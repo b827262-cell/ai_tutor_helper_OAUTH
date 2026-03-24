@@ -3126,4 +3126,72 @@ ${lessonPointPrompt || modePrompt}
     return { imageUrl: url };
   }),
 
+  /** 取得書本 QA 問答集（按章節分類） */
+  getBookQA: protectedProcedure.input(z.object({ bookId: z.number() })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 取得書本章節列表（用於分類顯示）
+    const chapters = await db2
+      .select({ id: smartBookChapters.id, title: smartBookChapters.title, sortOrder: smartBookChapters.sortOrder, parentChapterId: smartBookChapters.parentChapterId })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(smartBookChapters.sortOrder);
+
+    // 取得所有 QA（含無章節的全書通用 QA）
+    const qaList = await db2
+      .select()
+      .from(smartBookChapterQA)
+      .where(eq(smartBookChapterQA.bookId, input.bookId))
+      .orderBy(smartBookChapterQA.chapterId, smartBookChapterQA.sortOrder);
+
+    return { chapters, qaList };
+  }),
+
+  /** 管理員：新增 QA */
+  adminAddQA: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().nullable(),
+    question: z.string().min(1),
+    answer: z.string().min(1),
+    sortOrder: z.number().default(0),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.insert(smartBookChapterQA).values({
+      bookId: input.bookId,
+      chapterId: input.chapterId ?? 0,
+      question: input.question,
+      answer: input.answer,
+      sortOrder: input.sortOrder,
+    });
+    return { success: true };
+  }),
+
+  /** 管理員：更新 QA */
+  adminUpdateQA: protectedProcedure.input(z.object({
+    id: z.number(),
+    question: z.string().min(1).optional(),
+    answer: z.string().min(1).optional(),
+    sortOrder: z.number().optional(),
+    chapterId: z.number().nullable().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const { id, ...updates } = input;
+    await db2.update(smartBookChapterQA).set(updates as any).where(eq(smartBookChapterQA.id, id));
+    return { success: true };
+  }),
+
+  /** 管理員：刪除 QA */
+  adminDeleteQA: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookChapterQA).where(eq(smartBookChapterQA.id, input.id));
+    return { success: true };
+  }),
+
 });

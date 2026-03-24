@@ -652,6 +652,205 @@ function PurchaseVerification({
   );
 }
 
+// ===== QA 問答集元件 =====
+function BookQATab({ bookId, qaData, isLoading }: {
+  bookId: number;
+  qaData?: { chapters: any[]; qaList: any[] };
+  isLoading: boolean;
+}) {
+  const [expandedQA, setExpandedQA] = useState<number | null>(null);
+  const [expandedChapter, setExpandedChapter] = useState<number | 'general' | null>(null);
+  const { user } = useAuth();
+  const isAdmin = (user as any)?.role === 'admin';
+  const utils = trpc.useUtils();
+
+  const addQAMutation = trpc.smartBookStudent.adminAddQA.useMutation({
+    onSuccess: () => utils.smartBookStudent.getBookQA.invalidate({ bookId }),
+  });
+  const deleteQAMutation = trpc.smartBookStudent.adminDeleteQA.useMutation({
+    onSuccess: () => utils.smartBookStudent.getBookQA.invalidate({ bookId }),
+  });
+
+  const [addingChapterId, setAddingChapterId] = useState<number | null | 'general'>(null);
+  const [newQ, setNewQ] = useState('');
+  const [newA, setNewA] = useState('');
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {[1,2,3].map(i => (
+          <div key={i} className="bg-white rounded-xl p-4 border animate-pulse">
+            <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
+            <div className="h-3 bg-gray-100 rounded w-1/2" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (!qaData || qaData.qaList.length === 0) {
+    return (
+      <div className="text-center py-16 text-gray-400">
+        <div className="text-5xl mb-3">💬</div>
+        <p className="text-base font-medium">尚無 QA 問答集</p>
+        <p className="text-sm mt-1">{isAdmin ? '請在下方新增 QA' : '老師尚未新增問答集'}</p>
+        {isAdmin && (
+          <button
+            className="mt-4 px-4 py-2 bg-orange-500 text-white rounded-lg text-sm hover:bg-orange-600"
+            onClick={() => setAddingChapterId('general')}
+          >
+            + 新增 QA
+          </button>
+        )}
+        {addingChapterId === 'general' && (
+          <div className="mt-4 bg-white border rounded-xl p-4 text-left max-w-lg mx-auto">
+            <p className="text-sm font-medium text-gray-700 mb-2">新增全書通用 QA</p>
+            <input className="w-full border rounded-lg px-3 py-2 text-sm mb-2" placeholder="問題" value={newQ} onChange={e => setNewQ(e.target.value)} />
+            <textarea className="w-full border rounded-lg px-3 py-2 text-sm mb-2 resize-none" rows={3} placeholder="解答" value={newA} onChange={e => setNewA(e.target.value)} />
+            <div className="flex gap-2">
+              <button className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm" onClick={() => { if (!newQ.trim() || !newA.trim()) return; addQAMutation.mutate({ bookId, chapterId: null, question: newQ, answer: newA }); setNewQ(''); setNewA(''); setAddingChapterId(null); }}>儲存</button>
+              <button className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-sm" onClick={() => setAddingChapterId(null)}>取消</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 按章節分組
+  const mainChapters = qaData.chapters.filter((c: any) => !c.parentChapterId);
+  const generalQAs = qaData.qaList.filter((q: any) => !q.chapterId || q.chapterId === 0);
+
+  return (
+    <div className="space-y-4">
+      {/* 全書通用 QA */}
+      {(generalQAs.length > 0 || (isAdmin)) && (
+        <div className="bg-white border rounded-xl overflow-hidden">
+          <button
+            className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
+            onClick={() => setExpandedChapter(expandedChapter === 'general' ? null : 'general')}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-base">📚</span>
+              <span className="font-medium text-sm text-gray-800">全書通用</span>
+              <span className="text-xs text-gray-400 bg-gray-100 rounded-full px-2 py-0.5">{generalQAs.length} 題</span>
+            </div>
+            <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform ${expandedChapter === 'general' ? 'rotate-90' : ''}`} />
+          </button>
+          {expandedChapter === 'general' && (
+            <div className="border-t divide-y">
+              {generalQAs.map((qa: any) => (
+                <div key={qa.id} className="px-4 py-3">
+                  <button
+                    className="w-full text-left"
+                    onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
+                      <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
+                    </div>
+                  </button>
+                  {expandedQA === qa.id && (
+                    <div className="mt-2 ml-5 flex items-start gap-2">
+                      <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
+                      <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                    </div>
+                  )}
+                  {isAdmin && (
+                    <button className="mt-1 ml-5 text-xs text-red-400 hover:text-red-600" onClick={() => deleteQAMutation.mutate({ id: qa.id })}>刪除</button>
+                  )}
+                </div>
+              ))}
+              {isAdmin && (
+                <div className="px-4 py-3">
+                  {addingChapterId === 'general' ? (
+                    <div>
+                      <input className="w-full border rounded-lg px-3 py-2 text-sm mb-2" placeholder="問題" value={newQ} onChange={e => setNewQ(e.target.value)} />
+                      <textarea className="w-full border rounded-lg px-3 py-2 text-sm mb-2 resize-none" rows={3} placeholder="解答" value={newA} onChange={e => setNewA(e.target.value)} />
+                      <div className="flex gap-2">
+                        <button className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm" onClick={() => { if (!newQ.trim() || !newA.trim()) return; addQAMutation.mutate({ bookId, chapterId: null, question: newQ, answer: newA }); setNewQ(''); setNewA(''); setAddingChapterId(null); }}>儲存</button>
+                        <button className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-sm" onClick={() => setAddingChapterId(null)}>取消</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button className="text-xs text-orange-500 hover:text-orange-700" onClick={() => { setAddingChapterId('general'); setNewQ(''); setNewA(''); }}>+ 新增 QA</button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 按章節分組的 QA */}
+      {mainChapters.map((chapter: any) => {
+        const chapterQAs = qaData.qaList.filter((q: any) => q.chapterId === chapter.id);
+        // 包含子章節的 QA
+        const subChapterIds = qaData.chapters.filter((c: any) => c.parentChapterId === chapter.id).map((c: any) => c.id);
+        const allRelatedQAs = [...chapterQAs, ...qaData.qaList.filter((q: any) => subChapterIds.includes(q.chapterId))];
+        if (allRelatedQAs.length === 0 && !isAdmin) return null;
+        return (
+          <div key={chapter.id} className="bg-white border rounded-xl overflow-hidden">
+            <button
+              className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
+              onClick={() => setExpandedChapter(expandedChapter === chapter.id ? null : chapter.id)}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-orange-500">{chapter.sortOrder + 1}</span>
+                <span className="font-medium text-sm text-gray-800">{chapter.title}</span>
+                <span className="text-xs text-gray-400 bg-gray-100 rounded-full px-2 py-0.5">{allRelatedQAs.length} 題</span>
+              </div>
+              <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform ${expandedChapter === chapter.id ? 'rotate-90' : ''}`} />
+            </button>
+            {expandedChapter === chapter.id && (
+              <div className="border-t divide-y">
+                {allRelatedQAs.map((qa: any) => (
+                  <div key={qa.id} className="px-4 py-3">
+                    <button
+                      className="w-full text-left"
+                      onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
+                        <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
+                      </div>
+                    </button>
+                    {expandedQA === qa.id && (
+                      <div className="mt-2 ml-5 flex items-start gap-2">
+                        <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
+                        <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                      </div>
+                    )}
+                    {isAdmin && (
+                      <button className="mt-1 ml-5 text-xs text-red-400 hover:text-red-600" onClick={() => deleteQAMutation.mutate({ id: qa.id })}>刪除</button>
+                    )}
+                  </div>
+                ))}
+                {isAdmin && (
+                  <div className="px-4 py-3">
+                    {addingChapterId === chapter.id ? (
+                      <div>
+                        <input className="w-full border rounded-lg px-3 py-2 text-sm mb-2" placeholder="問題" value={newQ} onChange={e => setNewQ(e.target.value)} />
+                        <textarea className="w-full border rounded-lg px-3 py-2 text-sm mb-2 resize-none" rows={3} placeholder="解答" value={newA} onChange={e => setNewA(e.target.value)} />
+                        <div className="flex gap-2">
+                          <button className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm" onClick={() => { if (!newQ.trim() || !newA.trim()) return; addQAMutation.mutate({ bookId, chapterId: chapter.id, question: newQ, answer: newA }); setNewQ(''); setNewA(''); setAddingChapterId(null); }}>儲存</button>
+                          <button className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-sm" onClick={() => setAddingChapterId(null)}>取消</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button className="text-xs text-orange-500 hover:text-orange-700" onClick={() => { setAddingChapterId(chapter.id); setNewQ(''); setNewA(''); }}>+ 新增 QA</button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ===== 收藏筆記本元件 =====
 // 螢光筆顏色定義
 const HIGHLIGHT_COLORS = [
@@ -1098,7 +1297,7 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz'>('chapters');
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa'>('chapters');
   const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
     { bookId: book.id, page: 1, pageSize: 30 },
     { enabled: activeTab === 'credits' }
@@ -1106,6 +1305,10 @@ function BookDetail({
   const myCreditsQuery = trpc.smartBookLearning.getCredits.useQuery(
     { bookId: book.id },
     { enabled: activeTab === 'credits' }
+  );
+  const qaQuery = trpc.smartBookStudent.getBookQA.useQuery(
+    { bookId: book.id },
+    { enabled: activeTab === 'qa' }
   );
 
   return (
@@ -1130,16 +1333,6 @@ function BookDetail({
               {book.author && <p className="text-white/70 text-sm mb-2">{book.author}</p>}
               {book.description && <p className="text-white/80 text-sm line-clamp-3">{book.description}</p>}
               {/* 總頁數已隱藏 */}
-              {/* 進度按鈕 */}
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-3 text-white border-white/40 hover:bg-white/20 hover:text-white bg-transparent text-xs"
-                onClick={() => setShowProgress(true)}
-              >
-                <BarChart3 className="w-3.5 h-3.5 mr-1.5" />
-                查看學習進度
-              </Button>
             </div>
           </div>
         </div>
@@ -1192,6 +1385,17 @@ function BookDetail({
             >
               <span className="text-base">🎯</span>
               測驗
+            </button>
+            <button
+              onClick={() => setActiveTab('qa')}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'qa'
+                  ? 'border-orange-600 text-orange-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <span className="text-base">💬</span>
+              QA
             </button>
           </div>
         </div>
@@ -1299,6 +1503,8 @@ function BookDetail({
               <span>即將推出：章節筋题、模擬考試、錯題本</span>
             </div>
           </div>
+        ) : activeTab === 'qa' ? (
+          <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} />
         ) : (
           <SavedNotebook bookId={book.id} />
         )}
