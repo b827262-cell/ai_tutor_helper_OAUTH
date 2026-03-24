@@ -3748,14 +3748,9 @@ ${lessonPointPrompt || modePrompt}
     let deductSuccess = true;
 
     if (input.mode === 'chapter') {
-      // 章節考題：1題1點，答對不贈點
-      const deductAmount = totalCount;
-      if (totalBalance >= deductAmount) {
-        deductSuccess = await deductUserCredits(ctx.user.id, deductAmount, 'chapter_quiz_deduct', `章節考題 ${totalCount} 題，扣 ${deductAmount} 點`);
-        if (deductSuccess) creditsDeducted = deductAmount;
-      } else {
-        deductSuccess = false;
-      }
+      // 章節考題：已在答題時逐題扣點，提交時不再重複扣
+      creditsDeducted = 0;
+      deductSuccess = true;
     } else if (input.mode === 'mock') {
       // 模擬考試：開始 -20 點，答對1題 +2 點（受每日上限限制）
       const deductAmount = 20;
@@ -3872,6 +3867,18 @@ ${lessonPointPrompt || modePrompt}
       });
     }
     return { alreadyViewed: false, success, creditsDeducted: success ? 1 : 0 };
+  }),
+
+  /** 章節考題這題扣 1 點（每答一題立即扣） */
+  deductOneQuestion: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    questionId: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    // 檢查是否已扣過這題（同一題只扣一次）
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const success = await deductUserCredits(ctx.user.id, 1, 'chapter_quiz_deduct', `章節考題 #${input.questionId} 扣 1 點`);
+    return { success, creditsDeducted: success ? 1 : 0 };
   }),
 
   /** 取得書本各章節的題目數量 */

@@ -163,14 +163,48 @@ export const smartBookLearningRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const limit = input.pageSize || input.limit;
       const offset = ((input.page || 1) - 1) * limit;
-      const transactions = await db
-        .select()
+
+      // 查詢書本專屬賺點記錄（賺點/首次解鎖等）
+      const bookTxs = await db
+        .select({
+          id: smartBookCreditTransactions.id,
+          amount: smartBookCreditTransactions.amount,
+          type: smartBookCreditTransactions.type,
+          description: smartBookCreditTransactions.description,
+          createdAt: smartBookCreditTransactions.createdAt,
+          source: sql<string>`'book'`,
+        })
         .from(smartBookCreditTransactions)
         .where(and(eq(smartBookCreditTransactions.bookId, input.bookId), eq(smartBookCreditTransactions.userId, ctx.user.id)))
         .orderBy(desc(smartBookCreditTransactions.createdAt))
-        .limit(limit)
-        .offset(offset);
-      return { transactions, total: transactions.length };
+        .limit(50);
+
+      // 查詢全域點數記錄（考題扣點/賺點/簡答查看等）
+      const { creditTransactions } = await import("../../drizzle/schema");
+      const globalTxs = await db
+        .select({
+          id: creditTransactions.id,
+          amount: creditTransactions.amount,
+          type: creditTransactions.type,
+          description: creditTransactions.description,
+          createdAt: creditTransactions.createdAt,
+          source: sql<string>`'global'`,
+        })
+        .from(creditTransactions)
+        .where(and(
+          eq(creditTransactions.userId, ctx.user.id),
+          inArray(creditTransactions.type, ['qa_view', 'chapter_quiz_deduct', 'mock_exam_deduct', 'quiz_reward'])
+        ))
+        .orderBy(desc(creditTransactions.createdAt))
+        .limit(50);
+
+      // 合並兩個記錄，依時間排序
+      const allTxs = [...bookTxs, ...globalTxs].sort((a, b) => {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      const transactions = allTxs.slice(offset, offset + limit);
+      return { transactions, total: allTxs.length };
     }),
 
   // 首次進入書本（自動贈點，每本書只送一次）

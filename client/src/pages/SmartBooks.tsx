@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { emitDeductCredits } from "@/components/CoinAnimation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -690,6 +691,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     { enabled: false }
   );
 
+  const deductOneQuestionMutation = trpc.smartBookStudent.deductOneQuestion.useMutation();
+
   const submitMutation = trpc.smartBookStudent.submitQuizAnswers.useMutation({
     onSuccess: (data) => {
       setQuizResult(data);
@@ -767,13 +770,23 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     setQuizType('wrong');
     setMode('doing');
   };
-
   const handleAnswer = (optIdx: number) => {
+
     // 如果已經作答過就不再處理
     if (userAnswers[currentIdx] !== null) return;
     const newAnswers = [...userAnswers];
     newAnswers[currentIdx] = optIdx;
     setUserAnswers(newAnswers);
+
+    // 章節考題：這題立即扣 1 點，並觸發金幣飛走動畫
+    if (quizType === 'chapter' || quizType === 'wrong') {
+      const q = questions[currentIdx];
+      if (q) {
+        deductOneQuestionMutation.mutate({ bookId, questionId: q.id });
+        emitDeductCredits(1);
+      }
+    }
+
     // 點選後 600ms 自動跳下一題
     setTimeout(() => {
       if (currentIdx < questions.length - 1) {
