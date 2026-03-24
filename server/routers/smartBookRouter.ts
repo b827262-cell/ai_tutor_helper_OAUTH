@@ -3958,7 +3958,14 @@ ${lessonPointPrompt || modePrompt}
         eq(smartBookQuizSessions.mode, 'mock')
       ));
     const mockAttempts = mockSessions.length;
-    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter, mockAttempts };
+    // 查詢今日已賺點數
+    const todayStr2 = new Date().toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' }).replace(/\//g, '-');
+    const userInfoForEarned = await db2.select({
+      dailyEarnedCredits: users.dailyEarnedCredits,
+      dailyEarnedDate: users.dailyEarnedDate,
+    }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+    const todayEarned = userInfoForEarned[0]?.dailyEarnedDate === todayStr2 ? (userInfoForEarned[0]?.dailyEarnedCredits ?? 0) : 0;
+    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter, mockAttempts, todayEarned };
   }),
 
 });

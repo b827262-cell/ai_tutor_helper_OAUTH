@@ -892,11 +892,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         <div className="flex items-center justify-between mb-4">
           <button
             onClick={() => {
-              if (quizType === 'mock') {
-                setShowLeaveConfirm(true);
-              } else {
-                setMode('select');
-              }
+              setShowLeaveConfirm(true);
             }}
             className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
           >
@@ -909,8 +905,15 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
               <div className="bg-white rounded-2xl shadow-xl p-6 mx-4 max-w-sm w-full">
                 <div className="text-center mb-4">
                   <div className="text-4xl mb-2">⚠️</div>
-                  <h3 className="text-base font-bold text-gray-800 mb-1">確定要離開模擬考試？</h3>
-                  <p className="text-sm text-gray-500">離開將<span className="text-red-500 font-semibold">不計贈點</span>，已扣點不會退還。</p>
+                  <h3 className="text-base font-bold text-gray-800 mb-1">
+                    {quizType === 'mock' ? '確定要離開模擬考試？' : '確定要離開測驗？'}
+                  </h3>
+                  <p className="text-sm text-gray-500">
+                    {quizType === 'mock'
+                      ? <>離開將<span className="text-red-500 font-semibold">不計贈點</span>，已扣點不會退還。</>
+                      : <>已扣點不會退還，確定要離開？</>
+                    }
+                  </p>
                 </div>
                 <div className="flex gap-3">
                   <button
@@ -1200,6 +1203,13 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
             ) : '開始'}
           </button>
         </div>
+        {/* 每日賺點上限提示 */}
+        {(quizStats?.todayEarned ?? 0) >= 100 && !isLoadingMock && (
+          <div className="mt-2 flex items-center gap-1.5 bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">
+            <span className="text-orange-500 text-sm">🔔</span>
+            <p className="text-xs text-orange-600">今日已達賺點上限，仍可繼續練習但不計贈點</p>
+          </div>
+        )}
         {/* 出題中進度提示 */}
         {isLoadingMock && (
           <div className="mt-3 pt-3 border-t border-blue-100">
