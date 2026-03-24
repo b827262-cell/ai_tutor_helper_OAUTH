@@ -1,0 +1,15 @@
+{
+  "query": "SELECT id, title, processing_status FROM smart_books WHERE title LIKE '%資通安全%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, processing_status FROM smart_books WHERE title LIKE '%資通安全%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "資通安全管理",
+      "processing_status": "ready"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tprocessing_status\n180001\t資通安全管理\tready\n",
+  "stderr": "",
+  "execution_time_ms": 1569
+}

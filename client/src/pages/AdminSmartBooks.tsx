@@ -296,7 +296,7 @@ function ChapterEditor({
     { bookId },
     { enabled: isPollingQuizProgress, refetchInterval: isPollingQuizProgress ? 2000 : false }
   );
-  const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
+  const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateAllChaptersQuiz.useMutation({
     onMutate: () => setIsPollingQuizProgress(true),
     onSuccess: (data) => {
       setGeneratingQuizId(null);
@@ -304,7 +304,8 @@ function ChapterEditor({
       setIsPollingQuizProgress(false);
       setQuizGenProgress(null);
       refetchQuizCounts();
-      toast.success(`AI 出題完成！共生成 ${data.chaptersCount} 個章節的學習脚本。`);
+      refetchQuestionCounts();
+      toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節生成選擇題，請稍後在「題目管理」查看結果。`);
     },
     onError: (err) => {
       setGeneratingQuizId(null);

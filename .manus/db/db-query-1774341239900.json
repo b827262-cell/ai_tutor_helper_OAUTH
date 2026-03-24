@@ -1,0 +1,14 @@
+{
+  "query": "\nSELECT book_id, COUNT(*) as count FROM smart_book_review_questions GROUP BY book_id ORDER BY count DESC LIMIT 20;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT book_id, COUNT(*) as count FROM smart_book_review_questions GROUP BY book_id ORDER BY count DESC LIMIT 20;\n",
+  "rows": [
+    {
+      "book_id": "150010",
+      "count": "25"
+    }
+  ],
+  "messages": [],
+  "stdout": "book_id\tcount\n150010\t25\n",
+  "stderr": "",
+  "execution_time_ms": 1634
+}
