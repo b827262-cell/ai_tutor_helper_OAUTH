@@ -678,6 +678,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const [showWrongBook, setShowWrongBook] = useState(false);
   const [showAwardAnim, setShowAwardAnim] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [timeLeft, setTimeLeft] = useState<number>(60); // 每題倒數 60 秒
+  const timerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
 
@@ -813,6 +815,36 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     }
   };
 
+  // 每題倒數計時器：切題時重置 60 秒，時間到自動跳題或交卷
+  React.useEffect(() => {
+    if (mode !== 'doing') return;
+    setTimeLeft(60);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current!);
+          timerRef.current = null;
+          // 時間到：自動跳下一題或交卷
+          setCurrentIdx(idx => {
+            if (idx < questions.length - 1) {
+              return idx + 1; // 跳下一題（下一題的 useEffect 會再重置計時器）
+            } else {
+              // 最後一題時間到：直接交卷
+              setTimeout(() => handleSubmit(), 0);
+              return idx;
+            }
+          });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current!);
+    };
+  }, [currentIdx, mode]);
+
   const handleSubmit = () => {
     const answersPayload = questions.map((q, i) => ({
       questionId: q.id,
@@ -928,7 +960,16 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
               </div>
             </div>
           )}
-          <span className="text-sm text-gray-500">{currentIdx + 1} / {questions.length}</span>
+          <div className="flex items-center gap-3">
+            {/* 倒數計時器 */}
+            <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold ${
+              timeLeft <= 10 ? 'bg-red-100 text-red-600 animate-pulse' : timeLeft <= 20 ? 'bg-orange-100 text-orange-600' : 'bg-gray-100 text-gray-600'
+            }`}>
+              <span>⏱</span>
+              <span>{timeLeft}s</span>
+            </div>
+            <span className="text-sm text-gray-500">{currentIdx + 1} / {questions.length}</span>
+          </div>
         </div>
         <div className="bg-white border rounded-xl p-5 mb-4">
           <p className="text-sm font-medium text-gray-800 leading-relaxed mb-4">{q.question}</p>
@@ -1040,6 +1081,18 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
             100% { transform: translateY(0); opacity: 1; }
           }
         `}</style>
+        {/* 頂部按鈕列 */}
+        <div className="flex gap-3 mb-4">
+          <button onClick={() => { setMode('select'); refetchQuizStats(); }} className="flex-1 border rounded-xl py-2.5 text-sm text-gray-600 hover:bg-gray-50">返回列表</button>
+          <button
+            onClick={() => {
+              setUserAnswers(new Array(questions.length).fill(null));
+              setCurrentIdx(0);
+              setMode('doing');
+            }}
+            className="flex-1 bg-blue-600 text-white rounded-xl py-2.5 text-sm hover:bg-blue-700"
+          >再做一次</button>
+        </div>
         <div className="text-center py-6">
           <div className="text-5xl mb-3">{pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚'}</div>
           <h3 className="text-xl font-bold text-gray-800 mb-1">
@@ -1968,6 +2021,7 @@ function BookDetail({
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
   const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa'>('chapters');
+  const [quizTabKey, setQuizTabKey] = useState(0); // 每次點精選考題 tab 遞增，強制 BookQuizTab 重新掛載以重置 mode
   const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
     { bookId: book.id, page: 1, pageSize: 30 },
     { enabled: activeTab === 'credits' }
@@ -2028,7 +2082,7 @@ function BookDetail({
               章節目錄
             </button>
             <button
-              onClick={() => setActiveTab('quiz')}
+              onClick={() => { setActiveTab('quiz'); setQuizTabKey(k => k + 1); }}
               className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
                 activeTab === 'quiz'
                   ? 'border-green-600 text-green-700'
@@ -2200,7 +2254,7 @@ function BookDetail({
             </div>
           </div>
         ) : activeTab === 'quiz' ? (
-          <BookQuizTab bookId={book.id} chapters={data?.chapters || []} />
+          <BookQuizTab key={quizTabKey} bookId={book.id} chapters={data?.chapters || []} />
         ) : activeTab === 'qa' ? (
           <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} onCreditsChange={handleQACreditsChange} />
         ) : (
