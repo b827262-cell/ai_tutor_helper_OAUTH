@@ -1112,7 +1112,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         <div className="space-y-1 text-xs text-blue-600">
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">模擬考試：</span>
-            <span>每題扣 <strong>1 點</strong>，答對 <strong>+2 點</strong>；需一次做完才有贈點，中途離開不計分</span>
+            <span>每題扣 <strong>1 點</strong>，答對 <strong>+2 點</strong>；<strong>20 題全部作答完畢才有贈點</strong>，中途離開不計分</span>
           </div>
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">章節精選：</span>

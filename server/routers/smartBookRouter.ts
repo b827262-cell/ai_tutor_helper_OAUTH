@@ -3754,20 +3754,25 @@ ${lessonPointPrompt || modePrompt}
       deductSuccess = true;
     } else if (input.mode === 'mock') {
       // 模擬考試：已在答題時逐題扣點，提交時只計算贈點（答對1題 +2 點）
+      // 必須答完全部 20 題才給贈點，未全部作答不計分
       creditsDeducted = totalCount; // 達到前端顯示用
       deductSuccess = true;
-      // 計算可贈點數（每日上限 100 點）
-      const potentialEarn = correctCount * 2;
-      const remainingLimit = Math.max(0, DAILY_EARN_LIMIT - todayEarned);
-      const actualEarn = Math.min(potentialEarn, remainingLimit);
-      if (actualEarn > 0) {
-        await addUserCredits(ctx.user.id, actualEarn, 'quiz_reward', `模擬考試答對 ${correctCount} 題，贈 ${actualEarn} 點`);
-        // 更新今日已賺點數
-        await db2.update(users).set({
-          dailyEarnedCredits: todayEarned + actualEarn,
-          dailyEarnedDate: todayStr,
-        }).where(eq(users.id, ctx.user.id));
-        creditsEarned = actualEarn;
+      const MOCK_EXAM_REQUIRED = 20;
+      const allAnswered = input.answers.length >= MOCK_EXAM_REQUIRED;
+      if (allAnswered) {
+        // 計算可贈點數（每日上限 100 點）
+        const potentialEarn = correctCount * 2;
+        const remainingLimit = Math.max(0, DAILY_EARN_LIMIT - todayEarned);
+        const actualEarn = Math.min(potentialEarn, remainingLimit);
+        if (actualEarn > 0) {
+          await addUserCredits(ctx.user.id, actualEarn, 'quiz_reward', `模擬考試答對 ${correctCount} 題，贈 ${actualEarn} 點`);
+          // 更新今日已賺點數
+          await db2.update(users).set({
+            dailyEarnedCredits: todayEarned + actualEarn,
+            dailyEarnedDate: todayStr,
+          }).where(eq(users.id, ctx.user.id));
+          creditsEarned = actualEarn;
+        }
       }
     }
     // ===== 點數邏輯結束 =====
