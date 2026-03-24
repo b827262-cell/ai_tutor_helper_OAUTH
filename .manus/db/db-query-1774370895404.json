@@ -1,0 +1,210 @@
+{
+  "query": "SELECT c.id, c.title, c.start_page, c.end_page, c.parent_chapter_id,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE chapter_id = c.id) as lesson_count,\n  (SELECT COUNT(*) FROM smart_book_review_questions WHERE chapter_id = c.id) as quiz_count,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE chapter_id = c.id) as qa_count\nFROM smart_book_chapters c WHERE c.book_id = 210001 ORDER BY c.sort_order LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.id, c.title, c.start_page, c.end_page, c.parent_chapter_id,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE chapter_id = c.id) as lesson_count,\n  (SELECT COUNT(*) FROM smart_book_review_questions WHERE chapter_id = c.id) as quiz_count,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE chapter_id = c.id) as qa_count\nFROM smart_book_chapters c WHERE c.book_id = 210001 ORDER BY c.sort_order LIMIT 20;",
+  "rows": [
+    {
+      "id": "240001",
+      "title": "民法的基本觀念",
+      "start_page": "1",
+      "end_page": "8",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240002",
+      "title": "民法的法源與法律適用",
+      "start_page": "9",
+      "end_page": "19",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240003",
+      "title": "權利主體(一)自然人",
+      "start_page": "20",
+      "end_page": "30",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "5",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240004",
+      "title": "權利主體(二)法人",
+      "start_page": "31",
+      "end_page": "40",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "4",
+      "quiz_count": "1",
+      "qa_count": "5"
+    },
+    {
+      "id": "240005",
+      "title": "權利客體：物",
+      "start_page": "41",
+      "end_page": "47",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240006",
+      "title": "權利變動－法律行為總論",
+      "start_page": "48",
+      "end_page": "98",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240007",
+      "title": "法律行為的有效性",
+      "start_page": "99",
+      "end_page": "177",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "2",
+      "quiz_count": "5",
+      "qa_count": "6"
+    },
+    {
+      "id": "240008",
+      "title": "民法與社會規範的關係",
+      "start_page": "1",
+      "end_page": "3",
+      "parent_chapter_id": "240001",
+      "lesson_count": "5",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240009",
+      "title": "民法的領域與現代發展",
+      "start_page": "3",
+      "end_page": "8",
+      "parent_chapter_id": "240001",
+      "lesson_count": "5",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240010",
+      "title": "民法的法源",
+      "start_page": "9",
+      "end_page": "14",
+      "parent_chapter_id": "240002",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240011",
+      "title": "法律的解釋與適用",
+      "start_page": "14",
+      "end_page": "19",
+      "parent_chapter_id": "240002",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240012",
+      "title": "自然人的權利能力與行為能力",
+      "start_page": "20",
+      "end_page": "6",
+      "parent_chapter_id": "240003",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240013",
+      "title": "自然人的人格權、身分權保護與住所居所",
+      "start_page": "20",
+      "end_page": "8",
+      "parent_chapter_id": "240003",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240014",
+      "title": "法人的意義、種類與能力",
+      "start_page": "31",
+      "end_page": "34",
+      "parent_chapter_id": "240004",
+      "lesson_count": "4",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240015",
+      "title": "社團法人與財團法人的設立、組織與消滅",
+      "start_page": "35",
+      "end_page": "40",
+      "parent_chapter_id": "240004",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "5"
+    },
+    {
+      "id": "240016",
+      "title": "權利變動總論：法律事實與私法自治原則",
+      "start_page": "48",
+      "end_page": "3",
+      "parent_chapter_id": "240006",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240017",
+      "title": "意思表示：構成要素與生效時期",
+      "start_page": "48",
+      "end_page": "4",
+      "parent_chapter_id": "240006",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240018",
+      "title": "意思表示的解釋",
+      "start_page": "48",
+      "end_page": "5",
+      "parent_chapter_id": "240006",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240019",
+      "title": "法律行為的意義與種類概覽",
+      "start_page": "48",
+      "end_page": "6",
+      "parent_chapter_id": "240006",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    },
+    {
+      "id": "240020",
+      "title": "負擔行為與處分行為",
+      "start_page": "48",
+      "end_page": "9",
+      "parent_chapter_id": "240006",
+      "lesson_count": "0",
+      "quiz_count": "5",
+      "qa_count": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstart_page\tend_page\tparent_chapter_id\tlesson_count\tquiz_count\tqa_count\n240001\t民法的基本觀念\t1\t8\tNULL\t4\t5\t5\n240002\t民法的法源與法律適用\t9\t19\tNULL\t4\t5\t5\n240003\t權利主體(一)自然人\t20\t30\tNULL\t5\t5\t5\n240004\t權利主體(二)法人\t31\t40\tNULL\t4\t1\t5\n240005\t權利客體：物\t41\t47\tNULL\t4\t5\t5\n240006\t權利變動－法律行為總論\t48\t98\tNULL\t4\t5\t5\n240007\t法律行為的有效性\t99\t177\tNULL\t2\t5\t6\n240008\t民法與社會規範的關係\t1\t3\t240001\t5\t5\t5\n240009\t民法的領域與現代發展\t3\t8\t240001\t5\t5\t5\n240010\t民法的法源\t9\t14\t240002\t4\t5\t5\n240011\t法律的解釋與適用\t14\t19\t240002\t0\t5\t5\n240012\t自然人的權利能力與行為能力\t20\t6\t240003\t0\t5\t0\n240013\t自然人的人格權、身分權保護與住所居所\t20\t8\t240003\t0\t5\t0\n240014\t法人的意義、種類與能力\t31\t34\t240004\t4\t5\t5\n240015\t社團法人與財團法人的設立、組織與消滅\t35\t40\t240004\t0\t5\t5\n240016\t權利變動總論：法律事實與私法自治原則\t48\t3\t240006\t0\t5\t0\n240017\t意思表示：構成要素與生效時期\t48\t4\t240006\t0\t5\t0\n240018\t意思表示的解釋\t48\t5\t240006\t0\t5\t0\n240019\t法律行為的意義與種類概覽\t48\t6\t240006\t0\t5\t0\n240020\t負擔行為與處分行為\t48\t9\t240006\t0\t5\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1636
+}

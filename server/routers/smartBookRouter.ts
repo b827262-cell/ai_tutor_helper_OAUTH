@@ -2241,58 +2241,120 @@ ${chapterText}
         }
         const chapter = processChapters[i];
         const chapterTitle = chapter.title || `章節 ${i + 1}`;
-
-        // ── 步驟 1：生成知識點（UnitQA / Lesson）──
+        // ── 步驟 1：生成知識點（寫入 lesson_points 表）──
         await saveProgress(i, '生成知識點', chapterTitle);
         try {
-          const [lessonCountRow] = await db2.select({ c: count() }).from(sql`smart_book_unit_qa`)
-            .where(sql`book_id = ${input.bookId} AND chapter_id = ${chapter.id}`);
-          const lessonCount = Number((lessonCountRow as any)?.c ?? 0);
-          if (!input.replaceExisting && lessonCount > 0) {
+          const [existingLP] = await db2.select({ c: count() }).from(lessonPoints)
+            .where(and(eq(lessonPoints.bookId, input.bookId), eq(lessonPoints.chapterId, chapter.id)));
+          const lpCount = Number((existingLP as any)?.c ?? 0);
+          if (!input.replaceExisting && lpCount > 0) {
             skipped++;
           } else {
             if (input.replaceExisting) {
-              await db2.execute(sql`DELETE FROM smart_book_unit_qa WHERE book_id = ${input.bookId} AND chapter_id = ${chapter.id}`);
+              await db2.delete(lessonPoints).where(and(
+                eq(lessonPoints.bookId, input.bookId),
+                eq(lessonPoints.chapterId, chapter.id)
+              ));
             }
-            const chapterPages: string[] = [];
-            for (let p = chapter.startPage; p <= Math.min(chapter.endPage, chapter.startPage + 15); p++) {
-              const pageText = pageMap.get(p);
-              if (pageText) chapterPages.push(`[第${p}頁]\n${pageText}`);
+            // 取得章節文字（最多 8000 字）
+            let chapterText = '';
+            const pageIdxTyped = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+            if (Array.isArray(pageIdxTyped)) {
+              const startEntry = pageIdxTyped.find(p => p.page === chapter.startPage);
+              const endEntry = pageIdxTyped.find(p => p.page === Math.min(chapter.endPage, chapter.startPage + 15));
+              if (startEntry) {
+                const endChar = endEntry ? endEntry.endChar : (startEntry.endChar + 8000);
+                chapterText = (book.extractedText || '').slice(startEntry.startChar, endChar).slice(0, 8000)
+                  .replace(/（第\d+頁）/g, '').replace(/第\d+頁/g, '').replace(/\[第\d+頁\]/g, '');
+              }
             }
-            if (chapterPages.length > 0) {
-              const chapterContent = chapterPages.join('\n\n').slice(0, 6000);
-              const lessonResp = await invokeLLM({
+            if (chapterText.length > 0) {
+              const lpResp = await invokeLLM({
                 messages: [
-                  { role: 'system', content: '你是專業教師，請嚴格按照指定 JSON 格式回傳，不要有任何額外說明。' },
-                  { role: 'user', content: `你是一位專業教師，正在為學生設計互動學習腳本。\n書本：《${book.title}》\n章節：${chapter.title}（第${chapter.startPage}~${chapter.endPage}頁）\n以下是該章節的原文內容：\n${chapterContent}\n請根據以上內容，設計 3~5 個學習互動項目，格式為 JSON 陣列，每個項目包含 type(case_study/question/notice), pageRef, displayText, 並依型別加入對應欄位。請直接回傳 JSON 陣列。` },
+                  {
+                    role: 'system',
+                    content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
+請生成 3~6 個知識點，每個包含：
+1. 家教口吻的講解（2～3句，口語化、有溫度，點出「為什麼重要」）
+2. 引導式提問（「你覺得...?」、「那你想想看...」語氣，不要考試口吻）
+3. 3個選項（其中1個正確，干擾選項要合理但明顯錯誤）
+4. 正確答案索引（0-based）
+5. 提示文字（答錯或點「不太懂」時顯示，不直接給答案）
+6. 是否需要圖片（如果概念需要圖表才能理解，設為 true）
+重要規則：絕對不要在講解或提問中提及任何頁碼資訊。
+請以 JSON 格式回覆：{"points": [{"explanation": "...", "question": "...", "options": ["...", "...", "..."], "correctIndex": 0, "hint": "...", "needsImage": false}]}`
+                  },
+                  {
+                    role: 'user',
+                    content: `請根據以下章節內容，生成引導式學習知識點。
+章節標題：${chapter.title}
+章節內容：
+${chapterText}`
+                  },
                 ],
-                response_format: { type: 'json_object' } as any,
+                response_format: {
+                  type: 'json_schema',
+                  json_schema: {
+                    name: 'lesson_points',
+                    strict: true,
+                    schema: {
+                      type: 'object',
+                      properties: {
+                        points: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              explanation: { type: 'string' },
+                              question: { type: 'string' },
+                              options: { type: 'array', items: { type: 'string' } },
+                              correctIndex: { type: 'integer' },
+                              hint: { type: 'string' },
+                              needsImage: { type: 'boolean' },
+                            },
+                            required: ['explanation', 'question', 'options', 'correctIndex', 'hint', 'needsImage'],
+                            additionalProperties: false,
+                          },
+                        },
+                      },
+                      required: ['points'],
+                      additionalProperties: false,
+                    },
+                  },
+                } as any,
               });
-              const lessonContent = lessonResp?.choices?.[0]?.message?.content || '[]';
-              let lessonParsed: any;
-              try { lessonParsed = JSON.parse(lessonContent); } catch {
-                const match = lessonContent.match(/\[\s*\{[\s\S]*\}\s*\]/);
-                lessonParsed = match ? JSON.parse(match[0]) : [];
+              const lpContent = lpResp?.choices?.[0]?.message?.content || '{"points":[]}';
+              let lpParsed: { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; hint: string; needsImage: boolean }> };
+              try { lpParsed = JSON.parse(lpContent); } catch { lpParsed = { points: [] }; }
+              const lpItems = lpParsed?.points || [];
+              if (lpItems.length > 0) {
+                const maxSortRow = await db2.select({ s: lessonPoints.sortOrder }).from(lessonPoints)
+                  .where(eq(lessonPoints.chapterId, chapter.id)).orderBy(desc(lessonPoints.sortOrder)).limit(1);
+                const maxSort = maxSortRow[0]?.s ?? -1;
+                for (let j = 0; j < lpItems.length; j++) {
+                  const lp = lpItems[j];
+                  await db2.insert(lessonPoints).values({
+                    bookId: input.bookId,
+                    chapterId: chapter.id,
+                    sortOrder: maxSort + 1 + j,
+                    explanation: lp.explanation,
+                    question: lp.question,
+                    options: JSON.stringify(lp.options),
+                    correctIndex: lp.correctIndex,
+                    hint: lp.hint || null,
+                    needsImage: lp.needsImage ? 1 : 0,
+                    isPublished: 1,
+                    publishedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+                  });
+                }
+                successLesson++;
               }
-              const lessonItems = Array.isArray(lessonParsed) ? lessonParsed : (lessonParsed.items || lessonParsed.data || []);
-              for (let j = 0; j < lessonItems.length; j++) {
-                const item = lessonItems[j];
-                if (!item.type || !item.displayText) continue;
-                const qaType = item.type === 'case_study' ? 'case_study' : item.type === 'question' ? 'question' : 'notice';
-                await db2.execute(sql`INSERT INTO smart_book_unit_qa
-                  (book_id, chapter_id, qa_type, page_ref, case_label, display_text, question_text, options, correct_answer, explanation, sort_order, created_by)
-                  VALUES (${input.bookId}, ${chapter.id}, ${qaType}, ${(item.pageRef && !isNaN(Number(item.pageRef))) ? Number(item.pageRef) : null}, ${item.caseLabel ? String(item.caseLabel).slice(0, 100) : null},
-                  ${item.displayText}, ${item.questionText || null}, ${item.options ? JSON.stringify(item.options) : null},
-                  ${item.correctAnswer || null}, ${item.explanation || null}, ${j}, 1)`);
-              }
-              if (lessonItems.length > 0) successLesson++;
             }
           }
         } catch (e) {
           console.error(`[OneClick] Lesson 失敗 chapter=${chapter.id}:`, e);
           failed++;
         }
-
         // ── 步驟 2：生成精選簡答（QA）──
         if (isCancelled()) { await saveProgress(i, '已終止', '', 'cancelled'); return; }
         await saveProgress(i, '生成精選簡答', chapterTitle);

@@ -1,0 +1,290 @@
+{
+  "query": "SELECT c.id, c.title, c.start_page, c.end_page, c.parent_chapter_id,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE chapter_id = c.id) as lesson_count,\n  (SELECT COUNT(*) FROM smart_book_review_questions WHERE chapter_id = c.id) as quiz_count,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE chapter_id = c.id) as qa_count\nFROM smart_book_chapters c WHERE c.book_id = 180001 ORDER BY c.sort_order LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.id, c.title, c.start_page, c.end_page, c.parent_chapter_id,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE chapter_id = c.id) as lesson_count,\n  (SELECT COUNT(*) FROM smart_book_review_questions WHERE chapter_id = c.id) as quiz_count,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE chapter_id = c.id) as qa_count\nFROM smart_book_chapters c WHERE c.book_id = 180001 ORDER BY c.sort_order LIMIT 30;",
+  "rows": [
+    {
+      "id": "210001",
+      "title": "資通安全管理",
+      "start_page": "1",
+      "end_page": "2",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "9",
+      "quiz_count": "89",
+      "qa_count": "10"
+    },
+    {
+      "id": "210002",
+      "title": "資訊安全管理系統 (Information Security Management System, ISMS)",
+      "start_page": "3",
+      "end_page": "3",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "7",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210003",
+      "title": "ISO 27001: 2022",
+      "start_page": "4",
+      "end_page": "4",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "7",
+      "quiz_count": "89",
+      "qa_count": "10"
+    },
+    {
+      "id": "210004",
+      "title": "ISO 27001: 2013",
+      "start_page": "5",
+      "end_page": "5",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210005",
+      "title": "ISO 27001 PDCA",
+      "start_page": "6",
+      "end_page": "7",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "9",
+      "quiz_count": "89",
+      "qa_count": "10"
+    },
+    {
+      "id": "210006",
+      "title": "資訊安全監控中心 (Security Operations Center, SOC)",
+      "start_page": "8",
+      "end_page": "9",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210007",
+      "title": "電腦緊急應變團隊 (Computer Emergency Response Team, CERT)",
+      "start_page": "9",
+      "end_page": "9",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210008",
+      "title": "零信任架構 (Zero Trust Architecture, ZTA)",
+      "start_page": "10",
+      "end_page": "11",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210009",
+      "title": "資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)",
+      "start_page": "12",
+      "end_page": "13",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210010",
+      "title": "加解密安全協定",
+      "start_page": "14",
+      "end_page": "24",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "90",
+      "qa_count": "10"
+    },
+    {
+      "id": "210011",
+      "title": "防火牆(Firewall)",
+      "start_page": "25",
+      "end_page": "27",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "9",
+      "quiz_count": "89",
+      "qa_count": "10"
+    },
+    {
+      "id": "210012",
+      "title": "入侵偵測系統與入侵防禦系統",
+      "start_page": "28",
+      "end_page": "31",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "70",
+      "qa_count": "10"
+    },
+    {
+      "id": "210013",
+      "title": "資訊安全管制",
+      "start_page": "32",
+      "end_page": "33",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "9",
+      "quiz_count": "70",
+      "qa_count": "10"
+    },
+    {
+      "id": "210014",
+      "title": "使用者自攜設備(Bring Your Own Device, BYOD)",
+      "start_page": "34",
+      "end_page": "35",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "8",
+      "quiz_count": "70",
+      "qa_count": "10"
+    },
+    {
+      "id": "210015",
+      "title": "滲透測試(Penetration Testing)",
+      "start_page": "36",
+      "end_page": "36",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "7",
+      "quiz_count": "50",
+      "qa_count": "10"
+    },
+    {
+      "id": "210016",
+      "title": "資訊安全法案與演練",
+      "start_page": "37",
+      "end_page": "38",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "50",
+      "qa_count": "10"
+    },
+    {
+      "id": "210017",
+      "title": "名詞解釋",
+      "start_page": "39",
+      "end_page": "40",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "49",
+      "qa_count": "10"
+    },
+    {
+      "id": "210018",
+      "title": "回家作業",
+      "start_page": "41",
+      "end_page": "41",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "8",
+      "quiz_count": "50",
+      "qa_count": "8"
+    },
+    {
+      "id": "210019",
+      "title": "國家考試範例試題",
+      "start_page": "42",
+      "end_page": "80",
+      "parent_chapter_id": "NULL",
+      "lesson_count": "10",
+      "quiz_count": "50",
+      "qa_count": "10"
+    },
+    {
+      "id": "210020",
+      "title": "SSL/TLS協定",
+      "start_page": "14",
+      "end_page": "16",
+      "parent_chapter_id": "210010",
+      "lesson_count": "10",
+      "quiz_count": "50",
+      "qa_count": "10"
+    },
+    {
+      "id": "210021",
+      "title": "其他安全協定與應用",
+      "start_page": "17",
+      "end_page": "24",
+      "parent_chapter_id": "210010",
+      "lesson_count": "10",
+      "quiz_count": "50",
+      "qa_count": "10"
+    },
+    {
+      "id": "210022",
+      "title": "零信任架構",
+      "start_page": "42",
+      "end_page": "43",
+      "parent_chapter_id": "210019",
+      "lesson_count": "10",
+      "quiz_count": "48",
+      "qa_count": "10"
+    },
+    {
+      "id": "210023",
+      "title": "ISMS與資安管理",
+      "start_page": "43",
+      "end_page": "44",
+      "parent_chapter_id": "210019",
+      "lesson_count": "10",
+      "quiz_count": "45",
+      "qa_count": "10"
+    },
+    {
+      "id": "210024",
+      "title": "防火牆與網路防護",
+      "start_page": "44",
+      "end_page": "45",
+      "parent_chapter_id": "210019",
+      "lesson_count": "8",
+      "quiz_count": "45",
+      "qa_count": "10"
+    },
+    {
+      "id": "210025",
+      "title": "資安攻擊與防禦",
+      "start_page": "45",
+      "end_page": "46",
+      "parent_chapter_id": "210019",
+      "lesson_count": "10",
+      "quiz_count": "45",
+      "qa_count": "10"
+    },
+    {
+      "id": "210026",
+      "title": "偵測與回應機制",
+      "start_page": "46",
+      "end_page": "47",
+      "parent_chapter_id": "210019",
+      "lesson_count": "8",
+      "quiz_count": "45",
+      "qa_count": "10"
+    },
+    {
+      "id": "210027",
+      "title": "網路安全協定",
+      "start_page": "47",
+      "end_page": "48",
+      "parent_chapter_id": "210019",
+      "lesson_count": "8",
+      "quiz_count": "45",
+      "qa_count": "10"
+    },
+    {
+      "id": "210028",
+      "title": "資安風險與趨勢",
+      "start_page": "48",
+      "end_page": "80",
+      "parent_chapter_id": "210019",
+      "lesson_count": "10",
+      "quiz_count": "45",
+      "qa_count": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstart_page\tend_page\tparent_chapter_id\tlesson_count\tquiz_count\tqa_count\n210001\t資通安全管理\t1\t2\tNULL\t9\t89\t10\n210002\t資訊安全管理系統 (Information Security Management System, ISMS)\t3\t3\tNULL\t7\t90\t10\n210003\tISO 27001: 2022\t4\t4\tNULL\t7\t89\t10\n210004\tISO 27001: 2013\t5\t5\tNULL\t10\t90\t10\n210005\tISO 27001 PDCA\t6\t7\tNULL\t9\t89\t10\n210006\t資訊安全監控中心 (Security Operations Center, SOC)\t8\t9\tNULL\t10\t90\t10\n210007\t電腦緊急應變團隊 (Computer Emergency Response Team, CERT)\t9\t9\tNULL\t10\t90\t10\n210008\t零信任架構 (Zero Trust Architecture, ZTA)\t10\t11\tNULL\t10\t90\t10\n210009\t資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)\t12\t13\tNULL\t10\t90\t10\n210010\t加解密安全協定\t14\t24\tNULL\t10\t90\t10\n210011\t防火牆(Firewall)\t25\t27\tNULL\t9\t89\t10\n210012\t入侵偵測系統與入侵防禦系統\t28\t31\tNULL\t10\t70\t10\n210013\t資訊安全管制\t32\t33\tNULL\t9\t70\t10\n210014\t使用者自攜設備(Bring Your Own Device, BYOD)\t34\t35\tNULL\t8\t70\t10\n210015\t滲透測試(Penetration Testing)\t36\t36\tNULL\t7\t50\t10\n210016\t資訊安全法案與演練\t37\t38\tNULL\t10\t50\t10\n210017\t名詞解釋\t39\t40\tNULL\t10\t49\t10\n210018\t回家作業\t41\t41\tNULL\t8\t50\t8\n210019\t國家考試範例試題\t42\t80\tNULL\t10\t50\t10\n210020\tSSL/TLS協定\t14\t16\t210010\t10\t50\t10\n210021\t其他安全協定與應用\t17\t24\t210010\t10\t50\t10\n210022\t零信任架構\t42\t43\t210019\t10\t48\t10\n210023\tISMS與資安管理\t43\t44\t210019\t10\t45\t10\n210024\t防火牆與網路防護\t44\t45\t210019\t8\t45\t10\n210025\t資安攻擊與防禦\t45\t46\t210019\t10\t45\t10\n210026\t偵測與回應機制\t46\t47\t210019\t8\t45\t10\n210027\t網路安全協定\t47\t48\t210019\t8\t45\t10\n210028\t資安風險與趨勢\t48\t80\t210019\t10\t45\t10\n",
+  "stderr": "",
+  "execution_time_ms": 1566
+}

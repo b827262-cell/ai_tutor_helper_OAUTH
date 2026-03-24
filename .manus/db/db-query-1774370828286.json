@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, JSON_LENGTH(page_index) as page_count, LEFT(CAST(page_index AS CHAR), 200) as page_index_sample FROM smart_books WHERE page_index IS NOT NULL LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, JSON_LENGTH(page_index) as page_count, LEFT(CAST(page_index AS CHAR), 200) as page_index_sample FROM smart_books WHERE page_index IS NOT NULL LIMIT 1;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "資通安全管理",
+      "page_count": "81",
+      "page_index_sample": "[{\"endChar\": 1837, \"page\": 1, \"startChar\": 0, \"text\": \"資通安全管理\\n(Information Security Management)\\n目錄\\n資通安全管理(Information Security Management) ................ 1-1\\n資訊安全管理系統\\n(Information Security Mana"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tpage_count\tpage_index_sample\n180001\t資通安全管理\t81\t[{\"endChar\": 1837, \"page\": 1, \"startChar\": 0, \"text\": \"資通安全管理\\n(Information Security Management)\\n目錄\\n資通安全管理(Information Security Management) ................ 1-1\\n資訊安全管理系統\\n(Information Security Mana\n",
+  "stderr": "",
+  "execution_time_ms": 1674
+}

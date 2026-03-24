@@ -1,0 +1,170 @@
+{
+  "query": "SELECT id, title, start_page, end_page, parent_chapter_id, split_status FROM smart_book_chapters WHERE book_id = 180001 ORDER BY sort_order LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, start_page, end_page, parent_chapter_id, split_status FROM smart_book_chapters WHERE book_id = 180001 ORDER BY sort_order LIMIT 20;",
+  "rows": [
+    {
+      "id": "210001",
+      "title": "資通安全管理",
+      "start_page": "1",
+      "end_page": "2",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210002",
+      "title": "資訊安全管理系統 (Information Security Management System, ISMS)",
+      "start_page": "3",
+      "end_page": "3",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210003",
+      "title": "ISO 27001: 2022",
+      "start_page": "4",
+      "end_page": "4",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210004",
+      "title": "ISO 27001: 2013",
+      "start_page": "5",
+      "end_page": "5",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210005",
+      "title": "ISO 27001 PDCA",
+      "start_page": "6",
+      "end_page": "7",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210006",
+      "title": "資訊安全監控中心 (Security Operations Center, SOC)",
+      "start_page": "8",
+      "end_page": "9",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210007",
+      "title": "電腦緊急應變團隊 (Computer Emergency Response Team, CERT)",
+      "start_page": "9",
+      "end_page": "9",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210008",
+      "title": "零信任架構 (Zero Trust Architecture, ZTA)",
+      "start_page": "10",
+      "end_page": "11",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210009",
+      "title": "資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)",
+      "start_page": "12",
+      "end_page": "13",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210010",
+      "title": "加解密安全協定",
+      "start_page": "14",
+      "end_page": "24",
+      "parent_chapter_id": "NULL",
+      "split_status": "done"
+    },
+    {
+      "id": "210011",
+      "title": "防火牆(Firewall)",
+      "start_page": "25",
+      "end_page": "27",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210012",
+      "title": "入侵偵測系統與入侵防禦系統",
+      "start_page": "28",
+      "end_page": "31",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210013",
+      "title": "資訊安全管制",
+      "start_page": "32",
+      "end_page": "33",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210014",
+      "title": "使用者自攜設備(Bring Your Own Device, BYOD)",
+      "start_page": "34",
+      "end_page": "35",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210015",
+      "title": "滲透測試(Penetration Testing)",
+      "start_page": "36",
+      "end_page": "36",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210016",
+      "title": "資訊安全法案與演練",
+      "start_page": "37",
+      "end_page": "38",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210017",
+      "title": "名詞解釋",
+      "start_page": "39",
+      "end_page": "40",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210018",
+      "title": "回家作業",
+      "start_page": "41",
+      "end_page": "41",
+      "parent_chapter_id": "NULL",
+      "split_status": "none"
+    },
+    {
+      "id": "210019",
+      "title": "國家考試範例試題",
+      "start_page": "42",
+      "end_page": "80",
+      "parent_chapter_id": "NULL",
+      "split_status": "done"
+    },
+    {
+      "id": "210020",
+      "title": "SSL/TLS協定",
+      "start_page": "14",
+      "end_page": "16",
+      "parent_chapter_id": "210010",
+      "split_status": "none"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstart_page\tend_page\tparent_chapter_id\tsplit_status\n210001\t資通安全管理\t1\t2\tNULL\tnone\n210002\t資訊安全管理系統 (Information Security Management System, ISMS)\t3\t3\tNULL\tnone\n210003\tISO 27001: 2022\t4\t4\tNULL\tnone\n210004\tISO 27001: 2013\t5\t5\tNULL\tnone\n210005\tISO 27001 PDCA\t6\t7\tNULL\tnone\n210006\t資訊安全監控中心 (Security Operations Center, SOC)\t8\t9\tNULL\tnone\n210007\t電腦緊急應變團隊 (Computer Emergency Response Team, CERT)\t9\t9\tNULL\tnone\n210008\t零信任架構 (Zero Trust Architecture, ZTA)\t10\t11\tNULL\tnone\n210009\t資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)\t12\t13\tNULL\tnone\n210010\t加解密安全協定\t14\t24\tNULL\tdone\n210011\t防火牆(Firewall)\t25\t27\tNULL\tnone\n210012\t入侵偵測系統與入侵防禦系統\t28\t31\tNULL\tnone\n210013\t資訊安全管制\t32\t33\tNULL\tnone\n210014\t使用者自攜設備(Bring Your Own Device, BYOD)\t34\t35\tNULL\tnone\n210015\t滲透測試(Penetration Testing)\t36\t36\tNULL\tnone\n210016\t資訊安全法案與演練\t37\t38\tNULL\tnone\n210017\t名詞解釋\t39\t40\tNULL\tnone\n210018\t回家作業\t41\t41\tNULL\tnone\n210019\t國家考試範例試題\t42\t80\tNULL\tdone\n210020\tSSL/TLS協定\t14\t16\t210010\tnone\n",
+  "stderr": "",
+  "execution_time_ms": 1679
+}
