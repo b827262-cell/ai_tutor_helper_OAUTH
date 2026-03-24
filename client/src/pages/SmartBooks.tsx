@@ -48,6 +48,7 @@ import remarkGfm from "remark-gfm";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
+import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -805,7 +806,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                         i === wa.correctIndex ? 'bg-green-100 text-green-700 font-medium' :
                         i === wa.userAnswer ? 'bg-red-100 text-red-600' : 'bg-gray-50 text-gray-600'
                       }`}>
-                        {String.fromCharCode(65 + i)}. {opt}
+                        {String.fromCharCode(65 + i)}. {stripOptionPrefix(opt)}
                         {i === wa.correctIndex && ' ✓'}
                         {i === wa.userAnswer && i !== wa.correctIndex && ' ✗'}
                       </div>
@@ -854,7 +855,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                     : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50'
                 }`}
               >
-                <span className="font-medium mr-2">{String.fromCharCode(65 + i)}.</span>{opt}
+                <span className="font-medium mr-2">{String.fromCharCode(65 + i)}.</span>{stripOptionPrefix(opt)}
               </button>
             ))}
           </div>
@@ -926,8 +927,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                 </div>
                 {!isCorrect && (
                   <div className="ml-5 space-y-1">
-                    <p className="text-xs text-red-600">你的答案：{String.fromCharCode(65 + ua)}. {ua >= 0 ? q.options[ua] : '未作答'}</p>
-                    <p className="text-xs text-green-700">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {q.options[q.correctIndex]}</p>
+                    <p className="text-xs text-red-600">你的答案：{String.fromCharCode(65 + ua)}. {ua >= 0 ? stripOptionPrefix(q.options[ua]) : '未作答'}</p>
+                    <p className="text-xs text-green-700">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {stripOptionPrefix(q.options[q.correctIndex])}</p>
                     {q.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded px-2 py-1">💡 {q.hint}</p>}
                   </div>
                 )}
@@ -3800,7 +3801,7 @@ function ChapterLearning({
                           onClick={() => handleLessonOptionClick(idx)}
                           disabled={lessonAnswerState.answered || pendingOptionIndex !== null}
                         >
-                          <span className="font-bold mr-2">{['A', 'B', 'C', 'D'][idx]}.</span>{opt}
+                          <span className="font-bold mr-2">{['A', 'B', 'C', 'D'][idx]}.</span>{stripOptionPrefix(opt)}
                           {isPending && !lessonAnswerState.answered && <span className="ml-2 animate-pulse">⏳</span>}
                           {lessonAnswerState.answered && isSelected && lessonAnswerState.correct && <span className="ml-2">✅</span>}
                           {lessonAnswerState.answered && isSelected && !lessonAnswerState.correct && <span className="ml-2">❌</span>}

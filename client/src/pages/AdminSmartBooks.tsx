@@ -59,6 +59,7 @@ import {
   Pencil,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
+import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 // 設定 PDF.js worker （使用本地檔案，避免 CDN 版本不存在的問題）
@@ -1120,10 +1121,10 @@ function ChapterEditor({
                                   <p className="text-sm font-medium text-gray-800 mb-1">{idx+1}. {q.question}</p>
                                   <div className="space-y-0.5">
                                     {(q.options as string[]).map((opt, i) => (
-                                      <p key={i} className={`text-xs px-2 py-0.5 rounded ${
+                                        <p key={i} className={`text-xs px-2 py-0.5 rounded ${
                                         i === q.correctIndex ? 'bg-green-100 text-green-700 font-medium' : 'text-gray-500'
                                       }`}>
-                                        {String.fromCharCode(65+i)}. {opt}
+                                        {String.fromCharCode(65+i)}. {stripOptionPrefix(opt)}
                                       </p>
                                     ))}
                                   </div>
