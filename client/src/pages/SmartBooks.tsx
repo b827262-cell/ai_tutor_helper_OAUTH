@@ -677,6 +677,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number; creditsDeducted?: number; creditsEarned?: number; deductSuccess?: boolean; todayTotalEarned?: number } | null>(null);
   const [showWrongBook, setShowWrongBook] = useState(false);
   const [showAwardAnim, setShowAwardAnim] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
 
@@ -889,10 +890,41 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     return (
       <div>
         <div className="flex items-center justify-between mb-4">
-          <button onClick={() => setMode('select')} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+          <button
+            onClick={() => {
+              if (quizType === 'mock') {
+                setShowLeaveConfirm(true);
+              } else {
+                setMode('select');
+              }
+            }}
+            className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
+          >
             <ChevronLeft className="w-4 h-4" />
             離開測驗
           </button>
+          {/* 模擬考試離開確認對話框 */}
+          {showLeaveConfirm && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+              <div className="bg-white rounded-2xl shadow-xl p-6 mx-4 max-w-sm w-full">
+                <div className="text-center mb-4">
+                  <div className="text-4xl mb-2">⚠️</div>
+                  <h3 className="text-base font-bold text-gray-800 mb-1">確定要離開模擬考試？</h3>
+                  <p className="text-sm text-gray-500">離開將<span className="text-red-500 font-semibold">不計贈點</span>，已扣點不會退還。</p>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setShowLeaveConfirm(false)}
+                    className="flex-1 border rounded-xl py-2.5 text-sm text-gray-600 hover:bg-gray-50"
+                  >繼續作答</button>
+                  <button
+                    onClick={() => { setShowLeaveConfirm(false); setMode('select'); refetchQuizStats(); }}
+                    className="flex-1 bg-red-500 text-white rounded-xl py-2.5 text-sm hover:bg-red-600"
+                  >確定離開</button>
+                </div>
+              </div>
+            </div>
+          )}
           <span className="text-sm text-gray-500">{currentIdx + 1} / {questions.length}</span>
         </div>
         <div className="bg-white border rounded-xl p-5 mb-4">
@@ -1015,6 +1047,12 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
           {/* 模擬考試點數結算卡片 */}
           {isMock && (
             <div className="mx-auto max-w-xs mb-4">
+              {quizResult.totalCount < 20 && (
+                <div className="bg-orange-50 border border-orange-300 rounded-xl px-4 py-3 mb-3 text-center">
+                  <p className="text-sm text-orange-600 font-semibold">⚠️ 本次未完成全部題目，不計贈點</p>
+                  <p className="text-xs text-orange-400 mt-0.5">需作答完 20 題才會給予答對獎勵</p>
+                </div>
+              )}
               <div className={`rounded-2xl border-2 px-5 py-4 ${
                 netCredits >= 0 ? 'border-green-300 bg-green-50' : 'border-red-200 bg-red-50'
               }`}>
@@ -1140,7 +1178,12 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
       <div className="bg-white border rounded-xl p-4">
         <div className="flex items-center justify-between">
           <div>
-            <h4 className="font-semibold text-gray-800 text-sm">🎯 模擬考試</h4>
+            <h4 className="font-semibold text-gray-800 text-sm">
+              🎯 模擬考試
+              {(quizStats?.mockAttempts ?? 0) > 0 && (
+                <span className="ml-2 text-xs text-red-500 font-semibold">已考 {quizStats?.mockAttempts} 次</span>
+              )}
+            </h4>
             <p className="text-xs text-gray-400 mt-0.5">
               {quizStats?.totalQuestions
                 ? `題庫共 ${quizStats.totalQuestions} 題，每次隨機取 20 題`

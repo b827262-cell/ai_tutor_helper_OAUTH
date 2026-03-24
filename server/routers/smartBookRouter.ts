@@ -3949,7 +3949,16 @@ ${lessonPointPrompt || modePrompt}
         attemptsByChapter[s.chapterId] = (attemptsByChapter[s.chapterId] ?? 0) + 1;
       }
     }
-    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter };
+    // 查詢模擬考試總次數
+    const mockSessions = await db2.select({ id: smartBookQuizSessions.id })
+      .from(smartBookQuizSessions)
+      .where(and(
+        eq(smartBookQuizSessions.userId, ctx.user.id),
+        eq(smartBookQuizSessions.bookId, input.bookId),
+        eq(smartBookQuizSessions.mode, 'mock')
+      ));
+    const mockAttempts = mockSessions.length;
+    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter, mockAttempts };
   }),
 
 });
