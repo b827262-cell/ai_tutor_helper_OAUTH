@@ -790,27 +790,27 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   };
   const handleAnswer = (optIdx: number) => {
 
-    // 如果已經作答過就不再處理
-    if (userAnswers[currentIdx] !== null) return;
+    // 如果是第一次選這題（原本為 null），才扣點；已選過換選不重複扣點
+    const isFirstSelection = userAnswers[currentIdx] === null;
     const newAnswers = [...userAnswers];
     newAnswers[currentIdx] = optIdx;
     setUserAnswers(newAnswers);
 
-    // 所有考題類型：這題立即扣 1 點，並觸發金幣飛走動畫
-    const q = questions[currentIdx];
-    if (q) {
-      const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
-      deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
-      emitDeductCredits(1);
-    }
-
-    // 點選後 600ms 自動跳下一題
-    setTimeout(() => {
-      if (currentIdx < questions.length - 1) {
-        setCurrentIdx(i => i + 1);
+    // 所有考題類型：第一次選這題時扣 1 點，並觸發金幣飛走動畫
+    if (isFirstSelection) {
+      const q = questions[currentIdx];
+      if (q) {
+        const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
+        deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
+        emitDeductCredits(1);
       }
-      // 最後一題不自動提交，等學生手動點「提交答案」
-    }, 600);
+      // 第一次選才自動跳下一題；換選不跳題
+      setTimeout(() => {
+        if (currentIdx < questions.length - 1) {
+          setCurrentIdx(i => i + 1);
+        }
+      }, 600);
+    }
   };
 
   const handleSubmit = () => {
