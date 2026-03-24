@@ -1989,16 +1989,8 @@ function ChapterLearning({
     const parsed = saved ? parseInt(saved, 10) : NaN;
     return isNaN(parsed) ? FONT_SIZE_DEFAULT : Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, parsed));
   });
-  // 側欄收合狀態（視窗寬度 >= 1280px 時預設展開，否則預設收合）
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1280);
-  // 視窗縮小到 1280px 以下時自動收合側欄
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth < 1280) setSidebarOpen(false);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  // 側欄收合狀態（預設展開）
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   // 取得書本所有章節（用於側欄目錄）
   const { data: chaptersData, refetch: refetchChapters } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const allChapters = chaptersData?.chapters || [];
@@ -2862,7 +2854,7 @@ function ChapterLearning({
   return (
     <div
       className="flex bg-gray-50 overflow-hidden"
-      style={{ height: 'calc(100dvh - 4rem)' }}
+      style={{ height: '100%' }}
       onTouchStart={(e) => {
         const touch = e.touches[0];
         (e.currentTarget as any)._mainTouchStartX = touch.clientX;
@@ -3343,8 +3335,8 @@ function ChapterLearning({
       <div
         className={`bg-white border-r flex flex-col shrink-0 overflow-hidden transition-transform duration-300 md:transition-all md:duration-300 ${
           sidebarOpen
-            ? "fixed md:relative left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 translate-x-0"
-            : "fixed md:relative left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 -translate-x-full md:w-0 md:translate-x-0"
+            ? "fixed md:relative left-0 top-16 md:top-0 h-[calc(100dvh-4rem)] md:h-full z-40 w-72 translate-x-0"
+            : "fixed md:relative left-0 top-16 md:top-0 h-[calc(100dvh-4rem)] md:h-full z-40 w-72 -translate-x-full md:w-0 md:translate-x-0"
         }`}
         onTouchStart={(e) => {
           const touch = e.touches[0];
