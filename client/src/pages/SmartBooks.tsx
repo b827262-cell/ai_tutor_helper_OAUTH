@@ -178,25 +178,40 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+      <div className="p-4 max-w-6xl mx-auto">
+        <div className="mb-4">
+          <div className="h-7 w-36 bg-gray-200 rounded animate-pulse mb-2" />
+          <div className="h-4 w-52 bg-gray-100 rounded animate-pulse" />
+        </div>
+        <div className="h-4 w-20 bg-gray-100 rounded animate-pulse mb-3" />
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="bg-white border rounded-lg overflow-hidden shadow-sm">
+              <div className="aspect-[3/4] bg-gray-200 animate-pulse" />
+              <div className="p-2">
+                <div className="h-3 bg-gray-200 rounded animate-pulse mb-1" />
+                <div className="h-3 w-2/3 bg-gray-100 rounded animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <BookOpen className="w-7 h-7 text-blue-600" />
+    <div className="p-4 max-w-6xl mx-auto">
+      <div className="mb-4">
+        <h1 className="text-xl font-bold flex items-center gap-2">
+          <BookOpen className="w-6 h-6 text-blue-600" />
           智能書本
         </h1>
-        <p className="text-gray-500 text-sm mt-1">選擇書本，開始 AI 引導式學習</p>
+        <p className="text-gray-500 text-xs mt-1">選擇書本，開始 AI 引導式學習</p>
       </div>
 
       {/* 智能工具區 - 已移至智能專區，此處隱藏 */}
 
-      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">智能書本</h2>
+      <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">智能書本 {books?.length ? `（${books.length} 本）` : ''}</h2>
 
       {books?.length === 0 ? (
         <div className="text-center py-20 text-gray-400">
@@ -205,11 +220,11 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
           <p className="text-sm mt-1">請稍後再來查看</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3">
           {books?.map(book => (
             <div
               key={book.id}
-              className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group"
+              className="bg-white border rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group"
               onClick={() => onSelectBook(book)}
             >
               {/* 封面 */}
@@ -218,23 +233,22 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                   <img
                     src={book.coverImageUrl}
                     alt={book.title}
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
                   />
                 ) : (
-                  <BookOpen className="w-20 h-20 text-blue-200 group-hover:text-blue-300 transition-colors" />
+                  <BookOpen className="w-10 h-10 text-blue-200 group-hover:text-blue-300 transition-colors" />
                 )}
-
               </div>
 
               {/* 書本資訊 */}
-              <div className="p-4">
-                <h3 className="font-semibold text-sm line-clamp-2 mb-1 group-hover:text-blue-600 transition-colors">
+              <div className="p-2">
+                <h3 className="font-medium text-xs line-clamp-2 leading-tight mb-0.5 group-hover:text-blue-600 transition-colors">
                   {book.title}
                 </h3>
                 {book.author && (
-                  <p className="text-xs text-gray-500 mb-2">{book.author}</p>
+                  <p className="text-[10px] text-gray-400 truncate">{book.author}</p>
                 )}
-
               </div>
             </div>
           ))}
