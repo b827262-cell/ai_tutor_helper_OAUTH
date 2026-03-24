@@ -2388,8 +2388,11 @@ export const smartBookStudentRouter = router({
     }
 
     // 取得章節相關文字
+    // 【混合模式】引導式學習（isGuidedMode=true 且 isReviewMode=false）時不傳教材全文，省 token
+    // 自由問答（isReviewMode=true）或一般問答時才傳教材全文，保品質
+    const shouldIncludeChapterText = !input.isGuidedMode || input.isReviewMode;
     let chapterText = "";
-    if (chapter && book.extractedText && book.pageIndex) {
+    if (shouldIncludeChapterText && chapter && book.extractedText && book.pageIndex) {
       const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
       const startEntry = pageIndex.find(p => p.page === chapter!.startPage);
       const endEntry = pageIndex.find(p => p.page === chapter!.endPage);
