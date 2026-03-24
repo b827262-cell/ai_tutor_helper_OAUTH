@@ -337,6 +337,14 @@ function ChapterEditor({
     { bookId },
     { staleTime: 30 * 1000 }
   );
+  // 全書出題每章節題數
+  const [questionsPerChapter, setQuestionsPerChapter] = useState(5);
+  // 章節快速預覽 Modal（點擊 N題 標籤）
+  const [chapterQuizPreview, setChapterQuizPreview] = useState<{ chapterId: number; title: string } | null>(null);
+  const { data: chapterPreviewData, isLoading: chapterPreviewLoading } = trpc.smartBookAdmin.getBookQuestions.useQuery(
+    { bookId, chapterId: chapterQuizPreview?.chapterId },
+    { enabled: !!chapterQuizPreview }
+  );
   // 題目管理 Modal
   const [showQuizManager, setShowQuizManager] = useState(false);
   const [quizManagerSearch, setQuizManagerSearch] = useState('');
@@ -474,6 +482,20 @@ function ChapterEditor({
             <div className="flex items-center justify-between">
               <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
               <div className="flex items-center gap-1.5">
+                {/* 每章節題數選擇器 */}
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-green-600">每章</span>
+                  <select
+                    value={questionsPerChapter}
+                    onChange={e => setQuestionsPerChapter(Number(e.target.value))}
+                    className="h-7 text-xs border border-green-300 rounded px-1 bg-white text-green-700 focus:outline-none"
+                    disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
+                  >
+                    {[3, 5, 8, 10, 15, 20].map(n => (
+                      <option key={n} value={n}>{n}題</option>
+                    ))}
+                  </select>
+                </div>
                 <Button
                   size="sm"
                   variant="outline"
@@ -481,7 +503,7 @@ function ChapterEditor({
                   disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
                   onClick={() => {
                     setBatchGeneratingQuiz(true);
-                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
+                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter });
                   }}
                 >
                   {batchGeneratingQuiz
@@ -609,6 +631,20 @@ function ChapterEditor({
                                 <Loader2 className="w-3 h-3 animate-spin" />拆分中
                               </span>
                             )}
+                            {/* 題目數量標籤（可點擊預覽） */}
+                            {quizCountsData?.counts[ch.id] && quizCountsData.counts[ch.id].questions > 0 && (
+                              <button
+                                className={`text-xs px-1.5 py-0.5 rounded shrink-0 cursor-pointer transition-colors ${
+                                  quizCountsData.counts[ch.id].questions >= 3
+                                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                                    : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
+                                }`}
+                                onClick={() => setChapterQuizPreview({ chapterId: ch.id, title: ch.title })}
+                                title="點擊預覽題目"
+                              >
+                                {quizCountsData.counts[ch.id].questions}題
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -709,13 +745,17 @@ function ChapterEditor({
                               {st.title}
                             </button>
                             {quizCountsData?.counts[st.id] && (
-                              <span className={`text-xs px-1 py-0.5 rounded shrink-0 ${
-                                quizCountsData.counts[st.id].questions >= 3
-                                  ? 'bg-green-100 text-green-700'
-                                  : 'bg-orange-100 text-orange-700'
-                              }`}>
+                              <button
+                                className={`text-xs px-1 py-0.5 rounded shrink-0 cursor-pointer hover:opacity-80 transition-opacity ${
+                                  quizCountsData.counts[st.id].questions >= 3
+                                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                                    : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
+                                }`}
+                                onClick={() => setChapterQuizPreview({ chapterId: st.id, title: st.title })}
+                                title="點擊預覽題目"
+                              >
                                 {quizCountsData.counts[st.id].questions}題
-                              </span>
+                              </button>
                             )}
                           </div>
                           <span className="text-xs text-gray-400">第 {st.startPage}-{st.endPage} 頁</span>
@@ -1119,7 +1159,18 @@ function ChapterEditor({
                             ) : (
                               <div className="flex gap-2">
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium text-gray-800 mb-1">{idx+1}. {q.question}</p>
+                                  <div className="flex items-start gap-2 mb-1">
+                                    <p className="text-sm font-medium text-gray-800 flex-1">{idx+1}. {q.question}</p>
+                                    {q.difficulty && (
+                                      <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 font-medium ${
+                                        q.difficulty === 'easy' ? 'bg-green-100 text-green-700' :
+                                        q.difficulty === 'hard' ? 'bg-red-100 text-red-700' :
+                                        'bg-yellow-100 text-yellow-700'
+                                      }`}>
+                                        {q.difficulty === 'easy' ? '簡單' : q.difficulty === 'hard' ? '困難' : '中度'}
+                                      </span>
+                                    )}
+                                  </div>
                                   <div className="space-y-0.5">
                                     {(q.options as string[]).map((opt, i) => (
                                         <p key={i} className={`text-xs px-2 py-0.5 rounded ${
@@ -1162,6 +1213,76 @@ function ChapterEditor({
                 共 {allQuestionsData?.length ?? 0} 題選擇題
               </div>
               <Button variant="outline" onClick={() => setShowQuizManager(false)}>關閉</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 章節題目快速預覽 Modal */}
+      {chapterQuizPreview && (
+        <Dialog open onOpenChange={(open) => { if (!open) setChapterQuizPreview(null); }}>
+          <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <BookOpenCheck className="w-4 h-4 text-blue-600" />
+                {chapterQuizPreview.title}
+                <span className="text-sm font-normal text-gray-500 ml-1">題目預覽</span>
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex-1 overflow-y-auto mt-2 space-y-3 pr-1">
+              {chapterPreviewLoading ? (
+                <div className="text-center py-8 text-gray-400">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />載入中...
+                </div>
+              ) : !chapterPreviewData || chapterPreviewData.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <BookOpenCheck className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p>尚無選擇題，請先出題</p>
+                </div>
+              ) : (
+                chapterPreviewData.map((q, idx) => (
+                  <div key={q.id} className="border rounded-lg p-3 bg-gray-50">
+                    <div className="flex items-start gap-2 mb-2">
+                      <p className="text-sm font-medium text-gray-800 flex-1">{idx+1}. {q.question}</p>
+                      {q.difficulty && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 font-medium ${
+                          q.difficulty === 'easy' ? 'bg-green-100 text-green-700' :
+                          q.difficulty === 'hard' ? 'bg-red-100 text-red-700' :
+                          'bg-yellow-100 text-yellow-700'
+                        }`}>
+                          {q.difficulty === 'easy' ? '簡單' : q.difficulty === 'hard' ? '困難' : '中度'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-0.5 mb-2">
+                      {(q.options as string[]).map((opt, i) => (
+                        <p key={i} className={`text-xs px-2 py-0.5 rounded ${
+                          i === q.correctIndex ? 'bg-green-100 text-green-700 font-medium' : 'text-gray-500'
+                        }`}>
+                          {String.fromCharCode(65+i)}. {opt.replace(/^[A-D][.)．）]s*/,'')}
+                        </p>
+                      ))}
+                    </div>
+                    {q.hint && <p className="text-xs text-blue-500">解析：{q.hint}</p>}
+                  </div>
+                ))
+              )}
+            </div>
+            <DialogFooter className="mt-3 border-t pt-3">
+              <div className="text-xs text-gray-500 mr-auto">
+                共 {chapterPreviewData?.length ?? 0} 題選擇題
+                {chapterPreviewData && chapterPreviewData.length > 0 && (
+                  <span className="ml-2">
+                    簡單 {chapterPreviewData.filter(q => q.difficulty === 'easy').length} /
+                    中度 {chapterPreviewData.filter(q => !q.difficulty || q.difficulty === 'medium').length} /
+                    困難 {chapterPreviewData.filter(q => q.difficulty === 'hard').length}
+                  </span>
+                )}
+              </div>
+              <Button variant="outline" size="sm" onClick={() => { setShowQuizManager(true); setChapterQuizPreview(null); setTimeout(() => refetchAllQuestions(), 100); }}>
+                全書管理
+              </Button>
+              <Button variant="outline" onClick={() => setChapterQuizPreview(null)}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -1833,13 +1833,17 @@ ${chapterText}
   /** 取得全書所有選擇題（題目管理用） */
   getBookQuestions: adminProcedure.input(z.object({
     bookId: z.number(),
+    chapterId: z.number().optional(), // 如果指定 chapterId 則只取該章節的題目
   })).query(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const conditions = input.chapterId
+      ? and(eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, input.chapterId))
+      : eq(smartBookReviewQuestions.bookId, input.bookId);
     const questions = await db2
       .select()
       .from(smartBookReviewQuestions)
-      .where(eq(smartBookReviewQuestions.bookId, input.bookId))
+      .where(conditions)
       .orderBy(asc(smartBookReviewQuestions.chapterId), asc(smartBookReviewQuestions.id));
     return questions;
   }),
@@ -1851,6 +1855,7 @@ ${chapterText}
     options: z.array(z.string()).length(4),
     correctIndex: z.number().min(0).max(3),
     hint: z.string().optional(),
+    difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1859,6 +1864,7 @@ ${chapterText}
       options: input.options,
       correctIndex: input.correctIndex,
       hint: input.hint ?? null,
+      ...(input.difficulty ? { difficulty: input.difficulty } : {}),
     }).where(eq(smartBookReviewQuestions.id, input.questionId));
     return { success: true };
   }),
@@ -3430,15 +3436,50 @@ ${lessonPointPrompt || modePrompt}
     bookId: z.number(),
     chapterId: z.number(),
     count: z.number().min(1).max(20).optional().default(10),
+    excludeIds: z.array(z.number()).optional().default([]), // 排除最近做過的題目 ID
   })).query(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    const questions = await db2.select().from(smartBookReviewQuestions)
-      .where(and(eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, input.chapterId)))
-      .limit(input.count * 3); // 多取一些再隨機
-    // 隨機打亂後取前 N 題
-    const shuffled = questions.sort(() => Math.random() - 0.5).slice(0, input.count);
-    return shuffled;
+
+    // 取得所有題目
+    const allQ = await db2.select().from(smartBookReviewQuestions)
+      .where(and(
+        eq(smartBookReviewQuestions.bookId, input.bookId),
+        eq(smartBookReviewQuestions.chapterId, input.chapterId),
+      ));
+
+    if (allQ.length === 0) return [];
+
+    // 優先選沒做過的題目，若不夠再補充做過的
+    const notDone = allQ.filter(q => !input.excludeIds.includes(q.id));
+    const done = allQ.filter(q => input.excludeIds.includes(q.id));
+    const pool = notDone.length >= input.count ? notDone : [...notDone, ...done];
+
+    // 按難度分組
+    const easy = pool.filter(q => q.difficulty === 'easy');
+    const medium = pool.filter(q => q.difficulty === 'medium' || !q.difficulty);
+    const hard = pool.filter(q => q.difficulty === 'hard');
+
+    // 難度分布：簡單 40%、中度 40%、困難 20%
+    const easyTarget = Math.max(1, Math.round(input.count * 0.4));
+    const hardTarget = Math.max(1, Math.round(input.count * 0.2));
+    const mediumTarget = input.count - easyTarget - hardTarget;
+
+    const shuffle = <T>(arr: T[]) => arr.sort(() => Math.random() - 0.5);
+
+    const picked: typeof allQ = [];
+    picked.push(...shuffle(easy).slice(0, easyTarget));
+    picked.push(...shuffle(medium).slice(0, mediumTarget));
+    picked.push(...shuffle(hard).slice(0, hardTarget));
+
+    // 若數量不夠，用其他題目補充
+    if (picked.length < input.count) {
+      const pickedIds = new Set(picked.map(q => q.id));
+      const remaining = shuffle(pool.filter(q => !pickedIds.has(q.id)));
+      picked.push(...remaining.slice(0, input.count - picked.length));
+    }
+
+    return shuffle(picked).slice(0, input.count);
   }),
 
   /** 取得模擬考試題目（跨章節隨機抽題） */

@@ -1,0 +1,2 @@
+ALTER TABLE `smart_book_review_questions` ADD `difficulty` enum('easy','medium','hard') DEFAULT 'medium';--> statement-breakpoint
+CREATE INDEX `sbrq_difficulty_idx` ON `smart_book_review_questions` (`difficulty`);

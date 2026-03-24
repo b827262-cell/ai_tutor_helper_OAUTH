@@ -1680,6 +1680,7 @@ ${chapterContent}
     .input(z.object({
       bookId: z.number(),
       replaceExisting: z.boolean().default(false),
+      questionsPerChapter: z.number().min(1).max(30).default(5), // 每章節出幾題
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1699,6 +1700,7 @@ ${chapterContent}
       }
 
       const jobId = `quiz-autogen-${input.bookId}-${Date.now()}`;
+      const qCount = input.questionsPerChapter;
 
       // 背景執行，不等待
       setImmediate(async () => {
@@ -1725,8 +1727,8 @@ ${chapterContent}
                 ));
               const totalInBank = Number(countRow?.cnt ?? 0);
 
-              // 若題庫已有 >= 20 題且不替換，跳過
-              if (totalInBank >= 20 && !input.replaceExisting) {
+              // 若題庫已有 >= qCount*4 題且不替換，跳過（題庫已夠豐富）
+              if (totalInBank >= qCount * 4 && !input.replaceExisting) {
                 console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 已有 ${totalInBank} 題，跳過`);
                 continue;
               }
@@ -1742,17 +1744,27 @@ ${chapterContent}
                 .limit(50);
               const existingQTexts = existingQuestions.map(q => q.question).join('\n');
 
-              const prompt = `你是一位出題老師，請根據以下資訊出 5 道選擇題（四選一）作為本章節的複習測驗。
+              // 難度分布：簡單 40%、中度 40%、困難 20%
+              const easyCount = Math.max(1, Math.round(qCount * 0.4));
+              const hardCount = Math.max(1, Math.round(qCount * 0.2));
+              const mediumCount = qCount - easyCount - hardCount;
+
+              const prompt = `你是一位出題老師，請根據以下資訊出 ${qCount} 道選擇題（四選一）作為本章節的複習測驗。
 
 書名：${book.title}
 章節：${chapter.title}
+
+難度分布要求：
+- 簡單（easy）：${easyCount} 道 — 直接考察基本概念、定義，答案在書本中明確提到
+- 中度（medium）：${mediumCount} 道 — 需要理解和應用知識點，有一定思考量
+- 困難（hard）：${hardCount} 道 — 需要深度理解、比較分析或綜合判斷
 
 ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
 要求：
 1. 每題必須考察書本的具體知識點，不能出模糊或常識性問題
 2. 四個選項中只有一個正確答案
 3. 提供簡短的解析說明（hint）
-4. 題目難度適中，適合學生複習
+4. 每道題必須標注難度（difficulty）：easy / medium / hard
 
 請以 JSON 格式回傳，格式如下：
 {
@@ -1761,7 +1773,8 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       "question": "題目文字",
       "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
       "correctIndex": 0,
-      "hint": "解析說明"
+      "hint": "解析說明",
+      "difficulty": "medium"
     }
   ]
 }`;
@@ -1788,8 +1801,9 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                               options: { type: 'array', items: { type: 'string' } },
                               correctIndex: { type: 'integer' },
                               hint: { type: 'string' },
+                              difficulty: { type: 'string' },
                             },
-                            required: ['question', 'options', 'correctIndex', 'hint'],
+                            required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
                             additionalProperties: false,
                           },
                         },
@@ -1801,7 +1815,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                 },
               });
 
-              let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string }> = [];
+              let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string }> = [];
               try {
                 const raw = llmResponse.choices?.[0]?.message?.content || '{}';
                 const parsed = JSON.parse(raw);
@@ -1828,6 +1842,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
 
                 if (existing) continue;
 
+                const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
                 await db.insert(smartBookReviewQuestions).values({
                   bookId: input.bookId,
                   chapterId: chapter.id,
@@ -1835,6 +1850,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   options: q.options,
                   correctIndex: q.correctIndex,
                   hint: q.hint,
+                  difficulty: difficultyVal,
                   contentHash,
                 });
                 totalGenerated++;
@@ -1855,7 +1871,8 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         success: true,
         jobId,
         chaptersCount: allChapters.length,
-        message: `AI 出題任務已啟動，正在為 ${allChapters.length} 個章節生成選擇題，請稍後重新整理查看結果。`,
+        questionsPerChapter: qCount,
+        message: `AI 出題任務已啟動，正在為 ${allChapters.length} 個章節生成選擇題（每章節 ${qCount} 題），請稍後重新整理查看結果。`,
       };
     }),
 
