@@ -2570,7 +2570,7 @@ ${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以�
 
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 
-${(input.isGuidedMode && input.isInitial) ? '' : `【你的教學風格】
+${(input.isGuidedMode && input.isInitial) || input.isReviewMode ? '' : `【你的教學風格】
 你就像一位真人家教，教學方式如下：
 1. **主動講課**：不等學生問，主動把章節內容分成幾個主題，一個主題一個主題地講解
 2. **口語化表達**：用清楚易懂的繁體中文講解，避免直接照抄書本文字
