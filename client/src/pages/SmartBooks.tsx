@@ -960,16 +960,16 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
             return (
               <div key={q.id} className={`border rounded-xl p-4 ${ isCorrect ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50' }`}>
                 <div className="flex items-start gap-2 mb-2">
-                  <span className={`text-sm font-bold ${ isCorrect ? 'text-green-600' : 'text-red-500' }`}>{isCorrect ? '✓' : '✗'}</span>
+                  <span className={`text-sm font-bold shrink-0 ${ isCorrect ? 'text-green-600' : 'text-red-500' }`}>{isCorrect ? '✓' : '✗'}</span>
                   <p className="text-sm text-gray-800">{q.question}</p>
                 </div>
-                {!isCorrect && (
-                  <div className="ml-5 space-y-1">
+                <div className="ml-5 space-y-1">
+                  {!isCorrect && (
                     <p className="text-xs text-red-600">你的答案：{String.fromCharCode(65 + ua)}. {ua >= 0 ? stripOptionPrefix(q.options[ua]) : '未作答'}</p>
-                    <p className="text-xs text-green-700">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {stripOptionPrefix(q.options[q.correctIndex])}</p>
-                    {q.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded px-2 py-1">💡 {q.hint}</p>}
-                  </div>
-                )}
+                  )}
+                  <p className="text-xs text-green-700 font-medium">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {stripOptionPrefix(q.options[q.correctIndex])}</p>
+                  {q.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded px-2 py-1">💡 {q.hint}</p>}
+                </div>
               </div>
             );
           })}
