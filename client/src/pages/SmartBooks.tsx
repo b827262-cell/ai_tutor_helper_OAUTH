@@ -778,13 +778,12 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     newAnswers[currentIdx] = optIdx;
     setUserAnswers(newAnswers);
 
-    // 章節考題：這題立即扣 1 點，並觸發金幣飛走動畫
-    if (quizType === 'chapter' || quizType === 'wrong') {
-      const q = questions[currentIdx];
-      if (q) {
-        deductOneQuestionMutation.mutate({ bookId, questionId: q.id });
-        emitDeductCredits(1);
-      }
+    // 所有考題類型：這題立即扣 1 點，並觸發金幣飛走動畫
+    const q = questions[currentIdx];
+    if (q) {
+      const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
+      deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
+      emitDeductCredits(1);
     }
 
     // 點選後 600ms 自動跳下一題
@@ -1240,6 +1239,8 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
         setViewedQAIds(prev => new Set([...prev, variables.qaId]));
         setLastDeductMsg(`-${data.creditsDeducted} 點`);
         setTimeout(() => setLastDeductMsg(null), 2000);
+        // 觸發 Navbar 金幣動畫 + 即時更新點數
+        emitDeductCredits(data.creditsDeducted);
         onCreditsChange?.();
       }
       setDeductingQAId(null);
@@ -2001,6 +2002,34 @@ function BookDetail({
                 </div>
               </div>
             </div>
+            {/* 今日已賺點數進度條 */}
+            <div className="bg-white border border-gray-100 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-gray-700">&#127942; 今日已賺點數</span>
+                <span className="text-sm font-bold text-orange-600">
+                  {myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.todayEarned ?? 0)}
+                  <span className="text-gray-400 font-normal"> / 100 點</span>
+                </span>
+              </div>
+              <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
+                <div
+                  className="h-3 rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.min(100, ((myCreditsQuery.data?.todayEarned ?? 0) / 100) * 100)}%`,
+                    background: (myCreditsQuery.data?.todayEarned ?? 0) >= 100
+                      ? 'linear-gradient(90deg, #f59e0b, #ef4444)'
+                      : 'linear-gradient(90deg, #f59e0b, #fbbf24)',
+                  }}
+                />
+              </div>
+              <p className="text-xs text-gray-400 mt-1.5">
+                {(myCreditsQuery.data?.todayEarned ?? 0) >= 100
+                  ? '今日已達到最高上限！明天再來賺更多點數'
+                  : `還可賺 ${100 - (myCreditsQuery.data?.todayEarned ?? 0)} 點！去做模擬考試或看精選簡答賺點`
+                }
+              </p>
+            </div>
+
             {/* 點數明細列表 */}
             <div>
               <h3 className="text-sm font-semibold text-gray-600 mb-3">點數變動記錄</h3>
@@ -2036,7 +2065,7 @@ function BookDetail({
                             'chapter_quiz_deduct': '章節精選考題扣點',
                             'mock_exam_deduct': '模擬考試扣點',
                           } as Record<string, string>)[tx.type] || tx.type}</p>
-                          <p className="text-xs text-gray-400">{new Date(tx.createdAt).toLocaleString('zh-TW')}</p>
+                          <p className="text-xs text-gray-400">{new Date(typeof tx.createdAt === 'string' && !tx.createdAt.endsWith('Z') ? tx.createdAt + 'Z' : tx.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
                         </div>
                       </div>
                       <div className="text-right">

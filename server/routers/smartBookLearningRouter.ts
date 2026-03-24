@@ -138,9 +138,13 @@ export const smartBookLearningRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
       // 取得帳戶永久點數與每日點數（帳戶層級）
-      const [userRow] = await db.select({ permanentCredits: users.permanentCredits, dailyCredits: users.dailyCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const [userRow] = await db.select({ permanentCredits: users.permanentCredits, dailyCredits: users.dailyCredits, dailyEarnedCredits: users.dailyEarnedCredits, dailyEarnedDate: users.dailyEarnedDate }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
       const accountPermanentCredits = userRow?.permanentCredits ?? 0;
       const dailyBalance = userRow?.dailyCredits ?? 0;
+      // 計算今日已賺點數（若日期不是今天則歸零）
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const earnedDate = userRow?.dailyEarnedDate ? String(userRow.dailyEarnedDate).slice(0, 10) : '';
+      const todayEarned = earnedDate === todayStr ? (userRow?.dailyEarnedCredits ?? 0) : 0;
       // 檢查書本贈點是否已到期
       let balance = credit.balance;
       const balanceExpiresAt = (credit as any).balanceExpiresAt;
@@ -153,7 +157,7 @@ export const smartBookLearningRouter = router({
           balance = 0;
         }
       }
-      return { balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance, accountPermanentCredits, balanceExpiresAt: balanceExpiresAt || null };
+      return { balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance, accountPermanentCredits, balanceExpiresAt: balanceExpiresAt || null, todayEarned };
     }),
 
   getCreditHistory: protectedProcedure

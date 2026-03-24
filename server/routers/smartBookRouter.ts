@@ -3752,28 +3752,21 @@ ${lessonPointPrompt || modePrompt}
       creditsDeducted = 0;
       deductSuccess = true;
     } else if (input.mode === 'mock') {
-      // 模擬考試：開始 -20 點，答對1題 +2 點（受每日上限限制）
-      const deductAmount = 20;
-      if (totalBalance >= deductAmount) {
-        deductSuccess = await deductUserCredits(ctx.user.id, deductAmount, 'mock_exam_deduct', `模擬考試 ${totalCount} 題，扣 ${deductAmount} 點`);
-        if (deductSuccess) {
-          creditsDeducted = deductAmount;
-          // 計算可贈點數（每日上限 100 點）
-          const potentialEarn = correctCount * 2;
-          const remainingLimit = Math.max(0, DAILY_EARN_LIMIT - todayEarned);
-          const actualEarn = Math.min(potentialEarn, remainingLimit);
-          if (actualEarn > 0) {
-            await addUserCredits(ctx.user.id, actualEarn, 'quiz_reward', `模擬考試答對 ${correctCount} 題，贈 ${actualEarn} 點`);
-            // 更新今日已賺點數
-            await db2.update(users).set({
-              dailyEarnedCredits: todayEarned + actualEarn,
-              dailyEarnedDate: todayStr,
-            }).where(eq(users.id, ctx.user.id));
-            creditsEarned = actualEarn;
-          }
-        }
-      } else {
-        deductSuccess = false;
+      // 模擬考試：已在答題時逐題扣點，提交時只計算贈點（答對1題 +2 點）
+      creditsDeducted = totalCount; // 達到前端顯示用
+      deductSuccess = true;
+      // 計算可贈點數（每日上限 100 點）
+      const potentialEarn = correctCount * 2;
+      const remainingLimit = Math.max(0, DAILY_EARN_LIMIT - todayEarned);
+      const actualEarn = Math.min(potentialEarn, remainingLimit);
+      if (actualEarn > 0) {
+        await addUserCredits(ctx.user.id, actualEarn, 'quiz_reward', `模擬考試答對 ${correctCount} 題，贈 ${actualEarn} 點`);
+        // 更新今日已賺點數
+        await db2.update(users).set({
+          dailyEarnedCredits: todayEarned + actualEarn,
+          dailyEarnedDate: todayStr,
+        }).where(eq(users.id, ctx.user.id));
+        creditsEarned = actualEarn;
       }
     }
     // ===== 點數邏輯結束 =====
@@ -3869,15 +3862,16 @@ ${lessonPointPrompt || modePrompt}
     return { alreadyViewed: false, success, creditsDeducted: success ? 1 : 0 };
   }),
 
-  /** 章節考題這題扣 1 點（每答一題立即扣） */
+  /** 考題這題扣 1 點（每答一題立即扣，支援章節考題和模擬考試） */
   deductOneQuestion: protectedProcedure.input(z.object({
     bookId: z.number(),
     questionId: z.number(),
+    deductType: z.enum(['chapter_quiz_deduct', 'mock_exam_deduct']).default('chapter_quiz_deduct'),
   })).mutation(async ({ input, ctx }) => {
-    // 檢查是否已扣過這題（同一題只扣一次）
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    const success = await deductUserCredits(ctx.user.id, 1, 'chapter_quiz_deduct', `章節考題 #${input.questionId} 扣 1 點`);
+    const label = input.deductType === 'mock_exam_deduct' ? '模擬考試' : '章節考題';
+    const success = await deductUserCredits(ctx.user.id, 1, input.deductType, `${label} #${input.questionId} 扣 1 點`);
     return { success, creditsDeducted: success ? 1 : 0 };
   }),
 
