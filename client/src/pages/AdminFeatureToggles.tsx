@@ -218,7 +218,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting"];
 
   if (isLoading) {
     return (
