@@ -825,10 +825,20 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         if (prev <= 1) {
           clearInterval(timerRef.current!);
           timerRef.current = null;
-          // 時間到：自動跳下一題或交卷
+          // 時間到：若未作答則先扣點，再跳下一題或交卷
           setCurrentIdx(idx => {
+            // 若該題未作答（userAnswers[idx] === null），觸發扣點
+            const currentAnswers = userAnswers; // 關閉時的快照
+            if (currentAnswers[idx] === null) {
+              const q = questions[idx];
+              if (q) {
+                const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
+                deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
+                emitDeductCredits(1);
+              }
+            }
             if (idx < questions.length - 1) {
-              return idx + 1; // 跳下一題（下一題的 useEffect 會再重置計時器）
+              return idx + 1; // 跳下一題
             } else {
               // 最後一題時間到：直接交卷
               setTimeout(() => handleSubmit(), 0);
