@@ -1421,7 +1421,7 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
               <div key={qa.id} className="bg-white border rounded-xl px-4 py-3">
                 <button className="w-full text-left" onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}>
                   <div className="flex items-start gap-2">
-                    <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
+                    <span className="text-blue-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
                     <p className="text-sm text-gray-800 font-medium">{highlightText(qa.question, trimmed)}</p>
                   </div>
                 </button>
@@ -1495,7 +1495,7 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
                       onClick={() => handleExpandQA(qa.id)}
                     >
                       <div className="flex items-start gap-2">
-                        <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
+                        <span className="text-blue-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
                         <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
                         {viewedQAIds.has(qa.id) ? (
                           <span className="ml-auto text-xs text-green-500 bg-green-50 rounded-full px-1.5 py-0.5 shrink-0">✓ 已看</span>
