@@ -677,20 +677,20 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
 
-  const { data: quizStats } = trpc.smartBook.getBookQuizStats.useQuery({ bookId });
-  const { data: wrongAnswers, refetch: refetchWrong } = trpc.smartBook.getWrongAnswers.useQuery({ bookId, isLearned: false });
-  const { data: learnedWrong } = trpc.smartBook.getWrongAnswers.useQuery({ bookId, isLearned: true });
+  const { data: quizStats } = trpc.smartBookStudent.getBookQuizStats.useQuery({ bookId });
+  const { data: wrongAnswers, refetch: refetchWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: false });
+  const { data: learnedWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: true });
 
-  const chapterQsMutation = trpc.smartBook.getChapterQuestions.useQuery(
+  const chapterQsMutation = trpc.smartBookStudent.getChapterQuestions.useQuery(
     { bookId, chapterId: selectedChapterId ?? 0, count: 10 },
     { enabled: false }
   );
-  const mockQsMutation = trpc.smartBook.getMockExamQuestions.useQuery(
+  const mockQsMutation = trpc.smartBookStudent.getMockExamQuestions.useQuery(
     { bookId, count: 20 },
     { enabled: false }
   );
 
-  const submitMutation = trpc.smartBook.submitQuizAnswers.useMutation({
+  const submitMutation = trpc.smartBookStudent.submitQuizAnswers.useMutation({
     onSuccess: (data) => {
       setQuizResult(data);
       setMode('result');
@@ -699,7 +699,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     onError: () => toast.error('提交失敗，請稍後再試'),
   });
 
-  const markLearnedMutation = trpc.smartBook.markWrongAnswerLearned.useMutation({
+  const markLearnedMutation = trpc.smartBookStudent.markWrongAnswerLearned.useMutation({
     onSuccess: () => { refetchWrong(); toast.success('已標記為學會！'); },
   });
 
