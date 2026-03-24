@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -953,43 +953,28 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           <p className="text-xs text-blue-500">🤖 AI 回覆</p>
-                          <span className="text-xs text-gray-400">• 選取文字可畫螢光筆</span>
-                          {hasHighlights && (
-                            <button
-                              onClick={() => clearHighlights(item.id)}
-                              className="text-xs text-gray-400 hover:text-red-400 ml-auto"
-                              title="清除所有螢光筆標記"
-                            >
-                              ✕ 清除標記
-                            </button>
-                          )}
                         </div>
-                        {/* 螢光筆內容區域 - 相對定位以容納浮動工具列 */}
+                        {/* AI 回覆內容區域 */}
                         <div className="relative">
                           <div
-                            className={`highlight-content text-sm text-gray-700 leading-relaxed break-words w-full select-text cursor-text ${
+                            className={`text-sm text-gray-700 leading-relaxed break-words w-full ${
                               expandedItems[item.id] ? '' : 'line-clamp-4 overflow-hidden'
                             }`}
-                            onMouseUp={() => handleTextSelect(item.id, plainContent)}
                           >
-                            {hasHighlights ? (
-                              <HighlightedContent html={highlightedHtml} />
-                            ) : (
-                              <ReactMarkdown
-                                remarkPlugins={[remarkGfm]}
-                                components={{
-                                  p: ({children}) => <p className="mb-2 last:mb-0">{children}</p>,
-                                  strong: ({children}) => <strong className="font-semibold">{children}</strong>,
-                                  ul: ({children}) => <ul className="list-disc pl-4 mb-2">{children}</ul>,
-                                  ol: ({children}) => <ol className="list-decimal pl-4 mb-2">{children}</ol>,
-                                  li: ({children}) => <li className="mb-0.5">{children}</li>,
-                                  code: ({children}) => <code className="bg-gray-100 px-1 rounded text-xs">{children}</code>,
-                                }}
-                              >{plainContent}</ReactMarkdown>
-                            )}
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              components={{
+                                p: ({children}) => <p className="mb-2 last:mb-0">{children}</p>,
+                                strong: ({children}) => <strong className="font-semibold">{children}</strong>,
+                                ul: ({children}) => <ul className="list-disc pl-4 mb-2">{children}</ul>,
+                                ol: ({children}) => <ol className="list-decimal pl-4 mb-2">{children}</ol>,
+                                li: ({children}) => <li className="mb-0.5">{children}</li>,
+                                code: ({children}) => <code className="bg-gray-100 px-1 rounded text-xs">{children}</code>,
+                              }}
+                            >{plainContent}</ReactMarkdown>
                           </div>
-                          {/* 螢光筆選色工具列 */}
-                          {colorPicker && colorPicker.itemId === item.id && (
+                          {/* 螢光筆功能暫時關閉 */}
+                          {false && colorPicker && colorPicker.itemId === item.id && (
                             <div
                               ref={colorPickerRef}
                               className="absolute z-50 flex items-center gap-1 bg-white border border-gray-200 rounded-full shadow-lg px-2 py-1.5"
@@ -1557,7 +1542,28 @@ function ChapterLearning({
     { chapterId: chapter.id },
     { staleTime: 60 * 1000, placeholderData: (prev: any) => prev }
   );
-  const lessonPointsList = lessonPointsData?.points || [];
+  // 對知識點選項做隨機排列（每次載入章節時隨機，避免正確答案固定在第一個）
+  const lessonPointsList = useMemo(() => {
+    const points = lessonPointsData?.points || [];
+    return points.map((p: any) => {
+      if (!p.options) return p;
+      try {
+        let opts: string[] = JSON.parse(p.options);
+        if (typeof opts === 'string') opts = JSON.parse(opts);
+        if (!Array.isArray(opts) || opts.length === 0) return p;
+        const correctIdx = p.correctIndex ?? 0;
+        const correctAnswer = opts[correctIdx];
+        // Fisher-Yates shuffle
+        const shuffled = [...opts];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const newCorrectIndex = shuffled.indexOf(correctAnswer);
+        return { ...p, options: JSON.stringify(shuffled), correctIndex: newCorrectIndex };
+      } catch { return p; }
+    });
+  }, [lessonPointsData?.points]);
   const hasLessonPoints = lessonPointsData?.hasLessonPoints ?? false;
   // 取得學生的知識點學習進度
   const { data: lessonProgressData, refetch: refetchLessonProgress } = trpc.lessonPointsStudent.getProgress.useQuery(
