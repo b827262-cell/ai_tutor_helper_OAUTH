@@ -683,6 +683,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const { data: learnedWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: true });
 
   const utils = trpc.useUtils();
+  const [isLoadingChapter, setIsLoadingChapter] = useState(false);
   const mockQsMutation = trpc.smartBookStudent.getMockExamQuestions.useQuery(
     { bookId, count: 20 },
     { enabled: false }
@@ -703,6 +704,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
   const startChapterQuiz = async (chapterId: number) => {
     setSelectedChapterId(chapterId);
+    setIsLoadingChapter(true);
     try {
       // 直接用 utils.fetch 傳入正確的 chapterId，完全繞過 React state 非同步問題
       const data = await utils.smartBookStudent.getChapterQuestions.fetch(
@@ -720,6 +722,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
       setMode('doing');
     } catch (err) {
       toast.error('載入題目失敗，請稍後再試');
+    } finally {
+      setIsLoadingChapter(false);
     }
   };
 
@@ -1024,10 +1028,10 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                 </div>
                 <button
                   onClick={() => startChapterQuiz(ch.id)}
-                  disabled={count === 0 || chapterQsMutation.isFetching}
+                  disabled={count === 0 || (isLoadingChapter && selectedChapterId === ch.id)}
                   className="text-sm text-blue-600 border border-blue-300 rounded-xl px-3 py-1.5 hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {chapterQsMutation.isFetching && selectedChapterId === ch.id ? '載入中...' : '開始'}
+                  {isLoadingChapter && selectedChapterId === ch.id ? '載入中...' : '開始'}
                 </button>
               </div>
             );
