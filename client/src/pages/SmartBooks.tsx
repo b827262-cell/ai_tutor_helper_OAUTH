@@ -1216,7 +1216,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                   <p className="text-sm font-medium text-gray-800">{ch.title}</p>
                   {count > 0 ? (
                     <p className="text-xs text-green-600">
-                      題庫共 {count} 題，隨機取 5 題不重複
+                      題庫共 {count} 題，隨機取 5 題{(quizStats?.attemptsByChapter?.[ch.id] ?? 0) > 0 ? `・已考 ${quizStats?.attemptsByChapter?.[ch.id]} 次` : ''}
                     </p>
                   ) : (
                     <p className="text-xs text-gray-400">尚無題目</p>

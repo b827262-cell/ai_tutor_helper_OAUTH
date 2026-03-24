@@ -20,6 +20,7 @@ import {
   smartBookWrongAnswers,
   smartBookQuestionShown,
   smartBookQAViewed,
+  smartBookQuizSessions,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
@@ -3915,7 +3916,22 @@ ${lessonPointPrompt || modePrompt}
     const wrongCount = await db2.select({ id: smartBookWrongAnswers.id })
       .from(smartBookWrongAnswers)
       .where(and(eq(smartBookWrongAnswers.userId, ctx.user.id), eq(smartBookWrongAnswers.bookId, input.bookId), eq(smartBookWrongAnswers.isLearned, 0)));
-    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length };
+    // 查詢每個章節的考試次數
+    const chapterSessions = await db2.select({
+      chapterId: smartBookQuizSessions.chapterId,
+    }).from(smartBookQuizSessions)
+      .where(and(
+        eq(smartBookQuizSessions.userId, ctx.user.id),
+        eq(smartBookQuizSessions.bookId, input.bookId),
+        eq(smartBookQuizSessions.mode, 'chapter')
+      ));
+    const attemptsByChapter: Record<number, number> = {};
+    for (const s of chapterSessions) {
+      if (s.chapterId != null) {
+        attemptsByChapter[s.chapterId] = (attemptsByChapter[s.chapterId] ?? 0) + 1;
+      }
+    }
+    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter };
   }),
 
 });
