@@ -1034,6 +1034,17 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 }
 
 // ===== QA 問答集元件 =====
+// 高亮文字中的關鍵字
+function highlightText(text: string, keyword: string): React.ReactNode {
+  if (!keyword.trim()) return text;
+  const parts = text.split(new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+  return parts.map((part, i) =>
+    part.toLowerCase() === keyword.toLowerCase()
+      ? <mark key={i} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{part}</mark>
+      : part
+  );
+}
+
 function BookQATab({ bookId, qaData, isLoading }: {
   bookId: number;
   qaData?: { chapters: any[]; qaList: any[] };
@@ -1097,13 +1108,13 @@ function BookQATab({ bookId, qaData, isLoading }: {
                 <button className="w-full text-left" onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}>
                   <div className="flex items-start gap-2">
                     <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
-                    <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
+                    <p className="text-sm text-gray-800 font-medium">{highlightText(qa.question, trimmed)}</p>
                   </div>
                 </button>
                 {expandedQA === qa.id && (
                   <div className="mt-2 ml-5 flex items-start gap-2">
                     <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
-                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{highlightText(qa.answer, trimmed)}</p>
                   </div>
                 )}
               </div>

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BookMarked, Eye, EyeOff, Upload, X, Loader2, ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { BookMarked, Eye, EyeOff, Upload, X, Loader2, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AdminLessonPointEdit() {
@@ -15,9 +15,6 @@ export default function AdminLessonPointEdit() {
   const bookId = parseInt(params.bookId || "0");
   const lessonPointId = parseInt(params.lessonPointId || "0");
   const isNew = lessonPointId === 0;
-
-  // PDF 頁碼
-  const [currentPdfPage, setCurrentPdfPage] = useState(1);
 
   // 表單
   const [form, setForm] = useState({
@@ -44,7 +41,6 @@ export default function AdminLessonPointEdit() {
     { bookId },
     { enabled: bookId > 0 }
   );
-  const pdfUrl = chaptersData?.book?.pdfUrl ?? "";
   const chapters = chaptersData?.chapters ?? [];
 
   // 取得知識點資料（編輯模式）
@@ -196,67 +192,10 @@ export default function AdminLessonPointEdit() {
         </div>
       </div>
 
-      {/* 左右分割主體 */}
+      {/* 主體內容 */}
       <div className="flex flex-1 overflow-hidden">
-        {/* 左側：PDF 預覽 */}
-        <div className="w-1/2 flex flex-col border-r border-gray-200 bg-gray-50">
-          {pdfUrl ? (
-            <>
-              <div className="flex items-center gap-2 px-4 py-2 border-b border-gray-200 bg-white flex-shrink-0">
-                <span className="text-xs font-medium text-gray-600">📄 PDF 對照</span>
-                <div className="flex items-center gap-1 ml-auto">
-                  <button
-                    className="p-1 rounded hover:bg-gray-100 text-gray-500"
-                    onClick={() => setCurrentPdfPage(p => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs text-gray-500">第</span>
-                  <input
-                    type="number" min={1}
-                    value={currentPdfPage}
-                    onChange={e => setCurrentPdfPage(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-14 text-center text-sm border border-gray-200 rounded px-1 py-0.5"
-                  />
-                  <span className="text-xs text-gray-500">頁</span>
-                  <button
-                    className="p-1 rounded hover:bg-gray-100 text-gray-500"
-                    onClick={() => setCurrentPdfPage(p => p + 1)}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  {form.sourcePage > 0 && (
-                    <button
-                      onClick={() => setCurrentPdfPage(form.sourcePage)}
-                      className="ml-2 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded hover:bg-indigo-200"
-                    >
-                      跳到來源頁 P.{form.sourcePage}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <iframe
-                  src={`${pdfUrl}#page=${currentPdfPage}`}
-                  className="w-full h-full"
-                  style={{ minHeight: "100%" }}
-                  title="PDF 預覽"
-                />
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-gray-400">
-              <div className="text-center">
-                <div className="text-5xl mb-3">📄</div>
-                <p className="text-sm">此書本尚未設定 PDF</p>
-                <p className="text-xs mt-1 text-gray-300">可在「書本設定」中上傳 PDF</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 右側：編輯表單 */}
-        <div className="w-1/2 flex flex-col overflow-hidden bg-white">
+        {/* 編輯表單（全寬） */}
+        <div className="flex-1 flex flex-col overflow-hidden bg-white">
           <div className="flex-1 overflow-y-auto px-6 py-5">
             <div className="space-y-4 max-w-xl">
 

@@ -56,6 +56,7 @@ import {
   ChevronDown,
   MessageSquare,
   BookOpenCheck,
+  Pencil,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -320,6 +321,37 @@ function ChapterEditor({
   // 單個 Q&A 自訂題數
   const [showQACountPicker, setShowQACountPicker] = useState<number | null>(null); // chapterId
   const [singleQACount, setSingleQACount] = useState(5);
+  // 一鍵生成選擇題
+  const [generatingQuestionsId, setGeneratingQuestionsId] = useState<number | null>(null);
+  const generateChapterQuestions = trpc.smartBookAdmin.generateChapterQuestions.useMutation({
+    onSuccess: (data, vars) => {
+      setGeneratingQuestionsId(null);
+      refetchQuestionCounts();
+      toast.success(`生成完成！新增 ${data.inserted} 題（共 ${data.total} 題）`);
+    },
+    onError: (err) => { setGeneratingQuestionsId(null); toast.error('生成失敗：' + err.message); },
+  });
+  const { data: questionCountsData, refetch: refetchQuestionCounts } = trpc.smartBookAdmin.getBookQuestionCounts.useQuery(
+    { bookId },
+    { staleTime: 30 * 1000 }
+  );
+  // 題目管理 Modal
+  const [showQuizManager, setShowQuizManager] = useState(false);
+  const [quizManagerSearch, setQuizManagerSearch] = useState('');
+  const [quizManagerEditId, setQuizManagerEditId] = useState<number | null>(null);
+  const [quizManagerEditData, setQuizManagerEditData] = useState<any>(null);
+  const { data: allQuestionsData, refetch: refetchAllQuestions } = trpc.smartBookAdmin.getBookQuestions.useQuery(
+    { bookId },
+    { enabled: showQuizManager }
+  );
+  const updateQuestion = trpc.smartBookAdmin.updateQuestion.useMutation({
+    onSuccess: () => { refetchAllQuestions(); setQuizManagerEditId(null); toast.success('已更新'); },
+    onError: (err) => toast.error('更新失敗：' + err.message),
+  });
+  const deleteQuestion = trpc.smartBookAdmin.deleteQuestion.useMutation({
+    onSuccess: () => { refetchAllQuestions(); toast.success('已刪除'); },
+    onError: (err) => toast.error('刪除失敗：' + err.message),
+  });
   // Q&A 管理介面
   const [showQAManager, setShowQAManager] = useState<{ chapterId: number; title: string } | null>(null);
   const { data: qaList, refetch: refetchQA } = trpc.smartBookAdmin.getChapterQA.useQuery(
@@ -439,20 +471,31 @@ function ChapterEditor({
           <div className="bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
-                disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
-                onClick={() => {
-                  setBatchGeneratingQuiz(true);
-                  autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
-                }}
-              >
-                {batchGeneratingQuiz
-                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
-                  : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
+                  disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
+                  onClick={() => {
+                    setBatchGeneratingQuiz(true);
+                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
+                  }}
+                >
+                  {batchGeneratingQuiz
+                    ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
+                    : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs text-blue-700 border-blue-300 hover:bg-blue-50"
+                  onClick={() => { setShowQuizManager(true); setTimeout(() => refetchAllQuestions(), 100); }}
+                  title="查看和管理全書選擇題"
+                >
+                  <Pencil className="w-3 h-3 mr-1" />題目管理
+                </Button>
+              </div>
             </div>
             {batchGeneratingQuiz && quizAutoGenData !== undefined && (
               <div className="space-y-1">
@@ -956,6 +999,171 @@ function ChapterEditor({
           </DialogContent>
         </Dialog>
       )}
+
+      {/* 題目管理 Modal */}
+      {showQuizManager && (
+        <Dialog open onOpenChange={(open) => { if (!open) { setShowQuizManager(false); setQuizManagerEditId(null); } }}>
+          <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <BookOpenCheck className="w-5 h-5 text-blue-600" />
+                全書選擇題管理
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex items-center gap-2 mt-2">
+              <input
+                type="text"
+                placeholder="搜尋題目..."
+                value={quizManagerSearch}
+                onChange={e => setQuizManagerSearch(e.target.value)}
+                className="flex-1 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              />
+              <Button size="sm" variant="outline" onClick={() => refetchAllQuestions()} className="text-blue-600 border-blue-200">
+                <RefreshCw className="w-4 h-4 mr-1" />重新整理
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto mt-2 space-y-2 pr-1">
+              {!allQuestionsData ? (
+                <div className="text-center py-8 text-gray-400">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />載入中...
+                </div>
+              ) : allQuestionsData.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <BookOpenCheck className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p>尚無選擇題，請先使用「全書一鍵出題」</p>
+                </div>
+              ) : (() => {
+                const filtered = allQuestionsData.filter(q =>
+                  !quizManagerSearch ||
+                  q.question.toLowerCase().includes(quizManagerSearch.toLowerCase()) ||
+                  (q.options as string[]).some(o => o.toLowerCase().includes(quizManagerSearch.toLowerCase()))
+                );
+                const grouped = filtered.reduce((acc: Record<number, typeof filtered>, q) => {
+                  if (!acc[q.chapterId]) acc[q.chapterId] = [];
+                  acc[q.chapterId].push(q);
+                  return acc;
+                }, {});
+                return Object.entries(grouped).map(([chIdStr, qs]) => {
+                  const chId = parseInt(chIdStr);
+                  const chapter = chapters.find((c: any) => c.id === chId);
+                  return (
+                    <div key={chId} className="border rounded-lg overflow-hidden">
+                      <div className="bg-blue-50 px-3 py-2 flex items-center justify-between">
+                        <span className="text-sm font-medium text-blue-800">{chapter ? chapter.title : `章節 #${chId}`}</span>
+                        <span className="text-xs text-blue-500">{qs.length} 題</span>
+                      </div>
+                      <div className="divide-y">
+                        {qs.map((q, idx) => (
+                          <div key={q.id} className="p-3">
+                            {quizManagerEditId === q.id ? (
+                              <div className="space-y-2">
+                                <div>
+                                  <label className="text-xs text-gray-500 mb-1 block">題目</label>
+                                  <textarea
+                                    value={quizManagerEditData?.question ?? ''}
+                                    onChange={e => setQuizManagerEditData((d: any) => ({ ...d, question: e.target.value }))}
+                                    className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-blue-300"
+                                    rows={2}
+                                  />
+                                </div>
+                                {[0,1,2,3].map(i => (
+                                  <div key={i} className="flex items-center gap-2">
+                                    <button
+                                      onClick={() => setQuizManagerEditData((d: any) => ({ ...d, correctIndex: i }))}
+                                      className={`w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${
+                                        quizManagerEditData?.correctIndex === i ? 'border-green-500 bg-green-500' : 'border-gray-300'
+                                      }`}
+                                      title="設為正確答案"
+                                    />
+                                    <input
+                                      value={(quizManagerEditData?.options as string[])?.[i] ?? ''}
+                                      onChange={e => setQuizManagerEditData((d: any) => {
+                                        const opts = [...(d.options as string[])];
+                                        opts[i] = e.target.value;
+                                        return { ...d, options: opts };
+                                      })}
+                                      className="flex-1 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-300"
+                                      placeholder={`選項 ${String.fromCharCode(65+i)}`}
+                                    />
+                                  </div>
+                                ))}
+                                <div>
+                                  <label className="text-xs text-gray-500 mb-1 block">解析提示（可空）</label>
+                                  <textarea
+                                    value={quizManagerEditData?.hint ?? ''}
+                                    onChange={e => setQuizManagerEditData((d: any) => ({ ...d, hint: e.target.value }))}
+                                    className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-blue-300"
+                                    rows={2}
+                                  />
+                                </div>
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                                    onClick={() => updateQuestion.mutate({
+                                      questionId: q.id,
+                                      question: quizManagerEditData.question,
+                                      options: quizManagerEditData.options,
+                                      correctIndex: quizManagerEditData.correctIndex,
+                                      hint: quizManagerEditData.hint,
+                                    })}
+                                    disabled={updateQuestion.isPending}
+                                  >
+                                    {updateQuestion.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '儲存'}
+                                  </Button>
+                                  <Button size="sm" variant="outline" onClick={() => setQuizManagerEditId(null)}>取消</Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-gray-800 mb-1">{idx+1}. {q.question}</p>
+                                  <div className="space-y-0.5">
+                                    {(q.options as string[]).map((opt, i) => (
+                                      <p key={i} className={`text-xs px-2 py-0.5 rounded ${
+                                        i === q.correctIndex ? 'bg-green-100 text-green-700 font-medium' : 'text-gray-500'
+                                      }`}>
+                                        {String.fromCharCode(65+i)}. {opt}
+                                      </p>
+                                    ))}
+                                  </div>
+                                  {q.hint && <p className="text-xs text-blue-500 mt-1">解析：{q.hint}</p>}
+                                </div>
+                                <div className="flex flex-col gap-1 flex-shrink-0">
+                                  <button
+                                    onClick={() => { setQuizManagerEditId(q.id); setQuizManagerEditData({ question: q.question, options: q.options, correctIndex: q.correctIndex, hint: q.hint ?? '' }); }}
+                                    className="p-1 text-gray-400 hover:text-blue-600 rounded"
+                                    title="編輯"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => { if (confirm('確定刪除此題？')) deleteQuestion.mutate({ questionId: q.id }); }}
+                                    className="p-1 text-gray-400 hover:text-red-500 rounded"
+                                    title="刪除"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+            <DialogFooter className="mt-4 border-t pt-3">
+              <div className="flex items-center gap-2 text-xs text-gray-500 mr-auto">
+                共 {allQuestionsData?.length ?? 0} 題選擇題
+              </div>
+              <Button variant="outline" onClick={() => setShowQuizManager(false)}>關閉</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -1418,6 +1626,21 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
   // 批次生成 Q&A
   const [showBatchQADialog, setShowBatchQADialog] = useState(false);
+  const [showBookQAManager, setShowBookQAManager] = useState(false);
+  const [qaManagerSearch, setQAManagerSearch] = useState('');
+  const [qaManagerEditId, setQAManagerEditId] = useState<number | null>(null);
+  const [qaManagerEditQ, setQAManagerEditQ] = useState('');
+  const [qaManagerEditA, setQAManagerEditA] = useState('');
+  const { data: allBookQAData, refetch: refetchAllBookQA } = trpc.smartBookAdmin.getChapterQA.useQuery(
+    { bookId, chapterId: 0 },
+    { enabled: showBookQAManager }
+  );
+  const updateQA = trpc.smartBookAdmin.updateQA.useMutation({ onSuccess: () => refetchAllBookQA() });
+  const deleteQAItem = trpc.smartBookAdmin.deleteQA.useMutation({ onSuccess: () => refetchAllBookQA() });
+  const addQAItem = trpc.smartBookAdmin.addQA.useMutation({ onSuccess: () => refetchAllBookQA() });
+  const [newQAQ, setNewQAQ] = useState('');
+  const [newQAA, setNewQAA] = useState('');
+  const [newQAChapterId, setNewQAChapterId] = useState<number | null>(null);
   const [batchQACount, setBatchQACount] = useState(5);
   const [batchQAForce, setBatchQAForce] = useState(false);
   const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
@@ -1444,8 +1667,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
   const book = data?.book;
   const effectivePageOffset = book?.pageOffset || 0;
-  // currentPage 是 PDF 頁碼，初始值應從書本第 1 頁開始（= 1 + pageOffset）
+  // currentPage 是 PDF 頁碼，初始値應從書本第 1 頁開始（= 1 + pageOffset）
   const [currentPage, setCurrentPage] = useState(() => 1 + (book?.pageOffset || 0));
+  // 懶加載：預設不顯示 PDF，點擊按鈕才載入
+  const [pdfVisible, setPdfVisible] = useState(false);
   // 當 pageOffset 更新時，同步跳到書本第 1 頁
   useEffect(() => {
     setCurrentPage(1 + effectivePageOffset);
@@ -1517,6 +1742,16 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           ) : (
             <><MessageSquare className="w-4 h-4 mr-1" />一鍵生成 Q&A</>
           )}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
+          onClick={() => { setShowBookQAManager(true); setTimeout(() => refetchAllBookQA(), 100); }}
+          title="查看和管理全書 Q&A 問答集"
+        >
+          <BookOpen className="w-4 h-4 mr-1" />
+          QA 管理
         </Button>
         <Button
           variant="outline"
@@ -1712,18 +1947,223 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         </Dialog>
       )}
 
+      {/* 全書 QA 管理 Modal */}
+      {showBookQAManager && (
+        <Dialog open onOpenChange={(open) => { if (!open) { setShowBookQAManager(false); setQAManagerEditId(null); } }}>
+          <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-purple-600" />
+                全書 Q&A 管理 — {book.title}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex items-center gap-2 mt-2">
+              <input
+                type="text"
+                placeholder="搜尋問題或答案..."
+                value={qaManagerSearch}
+                onChange={e => setQAManagerSearch(e.target.value)}
+                className="flex-1 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-300"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => { refetchAllBookQA(); }}
+                className="text-purple-600 border-purple-200"
+              >
+                <RefreshCw className="w-4 h-4 mr-1" />重新整理
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto mt-2 space-y-2 pr-1">
+              {!allBookQAData ? (
+                <div className="text-center py-8 text-gray-400">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+                  載入中...
+                </div>
+              ) : allBookQAData.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p>尚無 Q&A，請先使用「一鍵生成 Q&A」</p>
+                </div>
+              ) : (() => {
+                const chapters = data?.chapters || [];
+                const filtered = allBookQAData.filter(qa =>
+                  !qaManagerSearch ||
+                  qa.question.toLowerCase().includes(qaManagerSearch.toLowerCase()) ||
+                  qa.answer.toLowerCase().includes(qaManagerSearch.toLowerCase())
+                );
+                // 按章節分組
+                const grouped = filtered.reduce((acc: Record<number, typeof filtered>, qa) => {
+                  if (!acc[qa.chapterId]) acc[qa.chapterId] = [];
+                  acc[qa.chapterId].push(qa);
+                  return acc;
+                }, {});
+                return Object.entries(grouped).map(([chIdStr, qas]) => {
+                  const chId = parseInt(chIdStr);
+                  const chapter = chapters.find((c: any) => c.id === chId);
+                  return (
+                    <div key={chId} className="border rounded-lg overflow-hidden">
+                      <div className="bg-purple-50 px-3 py-2 flex items-center justify-between">
+                        <span className="text-sm font-medium text-purple-800">
+                          {chapter ? chapter.title : `章節 #${chId}`}
+                        </span>
+                        <span className="text-xs text-purple-500">{qas.length} 題</span>
+                      </div>
+                      <div className="divide-y">
+                        {qas.map(qa => (
+                          <div key={qa.id} className="p-3">
+                            {qaManagerEditId === qa.id ? (
+                              <div className="space-y-2">
+                                <div>
+                                  <label className="text-xs text-gray-500 mb-1 block">問題</label>
+                                  <textarea
+                                    value={qaManagerEditQ}
+                                    onChange={e => setQAManagerEditQ(e.target.value)}
+                                    className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-purple-300"
+                                    rows={2}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-xs text-gray-500 mb-1 block">答案</label>
+                                  <textarea
+                                    value={qaManagerEditA}
+                                    onChange={e => setQAManagerEditA(e.target.value)}
+                                    className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-purple-300"
+                                    rows={3}
+                                  />
+                                </div>
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    className="bg-purple-600 hover:bg-purple-700 text-white"
+                                    onClick={() => updateQA.mutate({ qaId: qa.id, question: qaManagerEditQ, answer: qaManagerEditA }, {
+                                      onSuccess: () => { setQAManagerEditId(null); toast.success('已更新'); }
+                                    })}
+                                    disabled={updateQA.isPending}
+                                  >
+                                    {updateQA.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '儲存'}
+                                  </Button>
+                                  <Button size="sm" variant="outline" onClick={() => setQAManagerEditId(null)}>取消</Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-gray-800 mb-1">Q: {qa.question}</p>
+                                  <p className="text-sm text-gray-600">A: {qa.answer}</p>
+                                </div>
+                                <div className="flex flex-col gap-1 flex-shrink-0">
+                                  <button
+                                    onClick={() => { setQAManagerEditId(qa.id); setQAManagerEditQ(qa.question); setQAManagerEditA(qa.answer); }}
+                                    className="p-1 text-gray-400 hover:text-purple-600 rounded"
+                                    title="編輯"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => { if (confirm('確定刪除此 Q&A？')) deleteQAItem.mutate({ qaId: qa.id }, { onSuccess: () => toast.success('已刪除') }); }}
+                                    className="p-1 text-gray-400 hover:text-red-500 rounded"
+                                    title="刪除"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {/* 新增 QA */}
+                        {newQAChapterId === chId ? (
+                          <div className="p-3 bg-green-50 space-y-2">
+                            <div>
+                              <label className="text-xs text-gray-500 mb-1 block">新問題</label>
+                              <textarea
+                                value={newQAQ}
+                                onChange={e => setNewQAQ(e.target.value)}
+                                placeholder="輸入問題..."
+                                className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-green-300"
+                                rows={2}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-500 mb-1 block">新答案</label>
+                              <textarea
+                                value={newQAA}
+                                onChange={e => setNewQAA(e.target.value)}
+                                placeholder="輸入答案..."
+                                className="w-full border rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-green-300"
+                                rows={3}
+                              />
+                            </div>
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                className="bg-green-600 hover:bg-green-700 text-white"
+                                onClick={() => addQAItem.mutate({ bookId, chapterId: chId, question: newQAQ, answer: newQAA }, {
+                                  onSuccess: () => { setNewQAChapterId(null); setNewQAQ(''); setNewQAA(''); toast.success('已新增'); }
+                                })}
+                                disabled={!newQAQ.trim() || !newQAA.trim() || addQAItem.isPending}
+                              >
+                                {addQAItem.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '新增'}
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => { setNewQAChapterId(null); setNewQAQ(''); setNewQAA(''); }}>取消</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="p-2">
+                            <button
+                              onClick={() => { setNewQAChapterId(chId); setNewQAQ(''); setNewQAA(''); }}
+                              className="w-full text-xs text-green-600 hover:text-green-700 border border-dashed border-green-300 hover:border-green-400 rounded py-1.5 transition-colors"
+                            >
+                              + 新增 Q&A
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+            <DialogFooter className="mt-4 border-t pt-3">
+              <div className="flex items-center gap-2 text-xs text-gray-500 mr-auto">
+                共 {allBookQAData?.length ?? 0} 題 Q&A
+              </div>
+              <Button variant="outline" onClick={() => setShowBookQAManager(false)}>關閉</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* 分割畫面 */}
       <div className="flex flex-1 overflow-hidden">
-        {/* 左側：PDF 預覽 */}
-        <div className="w-3/5 border-r overflow-hidden">
-          <PdfViewer
-            pdfUrl={book.pdfUrl}
-            currentPage={currentPage}
-            onPageChange={setCurrentPage}
-            totalPages={book.totalPages}
-            pageOffset={effectivePageOffset}
-            onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
-          />
+        {/* 左側：PDF 預覽（懶加載） */}
+        <div className="w-3/5 border-r overflow-hidden flex flex-col">
+          {pdfVisible ? (
+            <PdfViewer
+              pdfUrl={book.pdfUrl}
+              currentPage={currentPage}
+              onPageChange={setCurrentPage}
+              totalPages={book.totalPages}
+              pageOffset={effectivePageOffset}
+              onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center h-full bg-gray-50 gap-4">
+              <FileText className="w-16 h-16 text-gray-300" />
+              <div className="text-center">
+                <p className="text-gray-500 font-medium mb-1">PDF 預覽（未載入）</p>
+                <p className="text-xs text-gray-400 mb-4">預設不載入 PDF，可加快頁面開啟速度</p>
+                <Button
+                  onClick={() => setPdfVisible(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  <Eye className="w-4 h-4 mr-2" />
+                  載入 PDF 預覽
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 右側：章節編輯 */}
@@ -1733,7 +2173,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             totalPages={book.totalPages}
             currentPdfPage={currentPage}
             pageOffset={effectivePageOffset}
-            onJumpToPage={setCurrentPage}
+            onJumpToPage={(page) => { setPdfVisible(true); setCurrentPage(page); }}
             onRefresh={() => refetch()}
           />
         </div>
