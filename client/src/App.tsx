@@ -286,7 +286,7 @@ function AppContent() {
       ) : (
         <div className="flex flex-col h-screen overflow-hidden">
           <Navbar />
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
             <Router />
           </div>
         </div>
