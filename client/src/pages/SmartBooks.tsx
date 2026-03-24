@@ -673,8 +673,9 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [userAnswers, setUserAnswers] = useState<(number | null)[]>([]);
   const [showResult, setShowResult] = useState(false);
-  const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number; creditsDeducted?: number; creditsEarned?: number; deductSuccess?: boolean } | null>(null);
+  const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number; creditsDeducted?: number; creditsEarned?: number; deductSuccess?: boolean; todayTotalEarned?: number } | null>(null);
   const [showWrongBook, setShowWrongBook] = useState(false);
+  const [showAwardAnim, setShowAwardAnim] = useState(false);
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
 
@@ -694,6 +695,11 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
       setQuizResult(data);
       setMode('result');
       refetchWrong();
+      // 模擬考試且有賺到點時播放領獎動畫
+      if (data.creditsEarned && data.creditsEarned > 0) {
+        setShowAwardAnim(true);
+        setTimeout(() => setShowAwardAnim(false), 3500);
+      }
     },
     onError: () => toast.error('提交失敗，請稍後再試'),
   });
@@ -920,33 +926,112 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   if (mode === 'result' && quizResult) {
     const pct = Math.round((quizResult.correctCount / quizResult.totalCount) * 100);
     const netCredits = (quizResult.creditsEarned ?? 0) - (quizResult.creditsDeducted ?? 0);
+    const isMock = quizType === 'mock';
+    const earned = quizResult.creditsEarned ?? 0;
+    const todayTotal = quizResult.todayTotalEarned ?? 0;
     return (
-      <div>
+      <div className="relative">
+        {/* 領獎動畫滞層 */}
+        {showAwardAnim && (
+          <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center">
+            <div className="text-center">
+              {/* 煙火大字 */}
+              <div style={{
+                fontSize: '80px',
+                animation: 'awardBounce 0.6s ease-out',
+                display: 'block',
+              }}>🏆</div>
+              <div style={{
+                fontSize: '32px',
+                fontWeight: 'bold',
+                color: '#16a34a',
+                textShadow: '0 2px 8px rgba(0,0,0,0.3)',
+                animation: 'awardFadeUp 0.8s ease-out 0.3s both',
+                background: 'rgba(255,255,255,0.95)',
+                borderRadius: '16px',
+                padding: '12px 28px',
+                marginTop: '12px',
+                boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+              }}>+{earned} 點入車！</div>
+              <div style={{
+                fontSize: '16px',
+                color: '#374151',
+                background: 'rgba(255,255,255,0.9)',
+                borderRadius: '12px',
+                padding: '8px 20px',
+                marginTop: '8px',
+                animation: 'awardFadeUp 0.8s ease-out 0.6s both',
+              }}>今日已累計賺取 {todayTotal} / 100 點</div>
+            </div>
+          </div>
+        )}
+        <style>{`
+          @keyframes awardBounce {
+            0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+            60% { transform: scale(1.3) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+          }
+          @keyframes awardFadeUp {
+            0% { transform: translateY(20px); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+          }
+        `}</style>
         <div className="text-center py-6">
           <div className="text-5xl mb-3">{pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚'}</div>
           <h3 className="text-xl font-bold text-gray-800 mb-1">
             {pct >= 80 ? '太棒了！' : pct >= 60 ? '不错喔！' : '繼續加油！'}
           </h3>
           <p className="text-gray-500 text-sm mb-3">答對 {quizResult.correctCount} / {quizResult.totalCount} 題（{pct}%）</p>
-          {/* 點數變化卡片 */}
-          {(quizResult.creditsDeducted !== undefined || quizResult.creditsEarned !== undefined) && (
-            <div className="inline-flex items-center gap-3 bg-gray-50 border rounded-xl px-4 py-2.5 mb-3 text-sm">
-              {quizResult.creditsDeducted !== undefined && quizResult.creditsDeducted > 0 && (
-                <span className="text-red-500">−{quizResult.creditsDeducted} 點</span>
-              )}
-              {quizResult.creditsEarned !== undefined && quizResult.creditsEarned > 0 && (
-                <span className="text-green-600">+{quizResult.creditsEarned} 點</span>
-              )}
-              {(quizResult.creditsDeducted ?? 0) > 0 || (quizResult.creditsEarned ?? 0) > 0 ? (
-                <span className={`font-bold ${netCredits >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                  對沖 {netCredits >= 0 ? '+' : ''}{netCredits} 點
-                </span>
-              ) : null}
-              {quizResult.deductSuccess === false && (
-                <span className="text-orange-500">點數不足，未扣點</span>
-              )}
+
+          {/* 模擬考試點數結算卡片 */}
+          {isMock && (
+            <div className="mx-auto max-w-xs mb-4">
+              <div className={`rounded-2xl border-2 px-5 py-4 ${
+                netCredits >= 0 ? 'border-green-300 bg-green-50' : 'border-red-200 bg-red-50'
+              }`}>
+                <p className="text-xs text-gray-500 mb-2 font-medium">🎯 本次模擬考試點數</p>
+                <div className="flex items-center justify-center gap-4 text-sm mb-2">
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">入場費</p>
+                    <p className="text-red-500 font-bold text-lg">−{quizResult.creditsDeducted ?? 0}</p>
+                  </div>
+                  <div className="text-gray-300 text-xl">+</div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">答對獎勵</p>
+                    <p className="text-green-600 font-bold text-lg">+{earned}</p>
+                  </div>
+                  <div className="text-gray-300 text-xl">=</div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">對沖</p>
+                    <p className={`font-bold text-xl ${netCredits >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                      {netCredits >= 0 ? '+' : ''}{netCredits}
+                    </p>
+                  </div>
+                </div>
+                {quizResult.deductSuccess === false ? (
+                  <p className="text-xs text-orange-500 text-center">點數不足，未扣點</p>
+                ) : (
+                  <div className="mt-2 pt-2 border-t border-gray-200">
+                    <p className="text-xs text-center text-gray-500">
+                      今日已累計賺取 
+                      <span className="font-bold text-orange-500">{todayTotal}</span>
+                       / 100 點
+                      {todayTotal >= 100 && <span className="text-green-600 ml-1">🌟 今日已達上限！</span>}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
+
+          {/* 章節考題點數資訊 */}
+          {!isMock && (quizResult.creditsDeducted ?? 0) > 0 && (
+            <div className="inline-flex items-center gap-2 bg-gray-50 border rounded-xl px-4 py-2 mb-3 text-sm">
+              <span className="text-red-500">−{quizResult.creditsDeducted} 點</span>
+              <span className="text-gray-400">| 章節精選考題</span>
+            </div>
+          )}
+
           {quizResult.wrongCount > 0 && (
             <p className="text-sm text-orange-600 bg-orange-50 rounded-xl px-4 py-2 inline-block mb-4">
               {quizResult.wrongCount} 題已加入錯題本
