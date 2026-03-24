@@ -682,10 +682,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const { data: wrongAnswers, refetch: refetchWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: false });
   const { data: learnedWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: true });
 
-  const chapterQsMutation = trpc.smartBookStudent.getChapterQuestions.useQuery(
-    { bookId, chapterId: selectedChapterId ?? 0, count: 10 },
-    { enabled: false }
-  );
+  const utils = trpc.useUtils();
   const mockQsMutation = trpc.smartBookStudent.getMockExamQuestions.useQuery(
     { bookId, count: 20 },
     { enabled: false }
@@ -706,17 +703,24 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
   const startChapterQuiz = async (chapterId: number) => {
     setSelectedChapterId(chapterId);
-    const result = await chapterQsMutation.refetch();
-    if (!result.data || result.data.length === 0) {
-      toast.error('此章節尚無題目，請先在後台生成題目');
-      return;
+    try {
+      // 直接用 utils.fetch 傳入正確的 chapterId，完全繞過 React state 非同步問題
+      const data = await utils.smartBookStudent.getChapterQuestions.fetch(
+        { bookId, chapterId, count: 10 }
+      );
+      if (!data || data.length === 0) {
+        toast.error('此章節尚無題目，請先在後台生成題目');
+        return;
+      }
+      const qs = data.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
+      setQuestions(qs);
+      setUserAnswers(new Array(qs.length).fill(null));
+      setCurrentIdx(0);
+      setQuizType('chapter');
+      setMode('doing');
+    } catch (err) {
+      toast.error('載入題目失敗，請稍後再試');
     }
-    const qs = result.data.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
-    setQuestions(qs);
-    setUserAnswers(new Array(qs.length).fill(null));
-    setCurrentIdx(0);
-    setQuizType('chapter');
-    setMode('doing');
   };
 
   const startMockExam = async () => {
