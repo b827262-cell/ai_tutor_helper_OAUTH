@@ -1775,6 +1775,29 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
   const [showBatchQAResult, setShowBatchQAResult] = useState(false);
   const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
+  // 一鍵全書處理
+  const [showOneClickDialog, setShowOneClickDialog] = useState(false);
+  const [isPollingOneClick, setIsPollingOneClick] = useState(false);
+  const { data: oneClickProgress } = trpc.smartBookAdmin.getBatchProcessProgress.useQuery(
+    { bookId },
+    { enabled: isPollingOneClick, refetchInterval: isPollingOneClick ? 3000 : false }
+  );
+  useEffect(() => {
+    if (oneClickProgress?.status === 'done') {
+      setIsPollingOneClick(false);
+      toast.success(`一鍵處理完成！簡答 ${oneClickProgress.successQA} 章、考題 ${oneClickProgress.successQuiz} 章、知識點 ${oneClickProgress.successLesson} 章`);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+    }
+  }, [oneClickProgress?.status]);
+  const batchProcessBook = trpc.smartBookAdmin.batchProcessBook.useMutation({
+    onSuccess: (data) => {
+      setShowOneClickDialog(false);
+      setIsPollingOneClick(true);
+      toast.info(data.message);
+    },
+    onError: (err) => toast.error('一鍵處理失敗：' + err.message),
+  });
+
   // 進度輯詢
   const [isPollingProgress, setIsPollingProgress] = useState(false);
   const { data: progressData } = trpc.smartBookAdmin.getBatchQAProgress.useQuery(
@@ -1891,6 +1914,20 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />
           重新處理
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-orange-600 border-orange-300 hover:bg-orange-50 hover:text-orange-700 font-medium"
+          onClick={() => setShowOneClickDialog(true)}
+          disabled={batchProcessBook.isPending || isPollingOneClick}
+          title="一鍵自動完成所有章節的知識點、考題、簡答生成"
+        >
+          {isPollingOneClick ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />處理中...</>
+          ) : (
+            <><Sparkles className="w-4 h-4 mr-1" />一鍵全書處理</>
+          )}
+        </Button>
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors"
@@ -1946,6 +1983,68 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+
+      {/* 一鍵全書處理 Dialog */}
+      {showOneClickDialog && (
+        <Dialog open onOpenChange={() => setShowOneClickDialog(false)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-orange-500" />
+                一鍵全書處理
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 text-sm text-orange-800 space-y-2">
+                <p className="font-medium">自動逐章完成以下內容：</p>
+                <ul className="space-y-1 text-xs list-none">
+                  <li>📚 知識點導引學習（導引式對話）</li>
+                  <li>❓ 精選考題（每章 10 題選擇題）</li>
+                  <li>💬 精選簡答（Q&A 問答集）</li>
+                </ul>
+                <p className="text-xs text-orange-600 mt-2">• 失敗的章節會自動跳過，不中斷整體流程</p>
+                <p className="text-xs text-orange-600">• 對話進行中可關閉此頁面，處理會在後台繼續</p>
+                <p className="text-xs text-orange-600">• 預計時間：依章節數量，大約 5~15 分鐘</p>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowOneClickDialog(false)}>取消</Button>
+              <Button
+                className="bg-orange-500 hover:bg-orange-600 text-white"
+                onClick={() => batchProcessBook.mutate({ bookId })}
+                disabled={batchProcessBook.isPending}
+              >
+                {batchProcessBook.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />起動中...</> : '確定開始'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 一鍵全書處理 進度顏示區塊 */}
+      {isPollingOneClick && oneClickProgress && (
+        <div className="fixed bottom-4 right-4 z-50 bg-white border border-orange-200 rounded-xl shadow-lg p-4 w-80">
+          <div className="flex items-center gap-2 mb-3">
+            <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+            <span className="text-sm font-medium text-orange-700">一鍵全書處理中...</span>
+            <span className="ml-auto text-xs text-gray-400">{oneClickProgress.current}/{oneClickProgress.total} 章</span>
+          </div>
+          {oneClickProgress.currentChapter && (
+            <p className="text-xs text-gray-500 mb-2 truncate">正在處理：{oneClickProgress.currentChapter}</p>
+          )}
+          <div className="w-full bg-orange-100 rounded-full h-2 mb-2">
+            <div
+              className="bg-orange-500 h-2 rounded-full transition-all duration-500"
+              style={{ width: oneClickProgress.total > 0 ? `${Math.round(oneClickProgress.current / oneClickProgress.total * 100)}%` : '0%' }}
+            />
+          </div>
+          <div className="flex gap-3 text-xs text-gray-500">
+            <span>簡答 ✓{oneClickProgress.successQA}</span>
+            <span>考題 ✓{oneClickProgress.successQuiz}</span>
+            <span>知識點 ✓{oneClickProgress.successLesson}</span>
+          </div>
+        </div>
       )}
 
       {/* 批次生成 Q&A 設定 Dialog */}
