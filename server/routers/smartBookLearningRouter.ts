@@ -257,29 +257,28 @@ export const smartBookLearningRouter = router({
       const settings = await getBookSettings(db, input.bookId);
       const cost = settings.questionCost;
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      const today = new Date().toISOString().slice(0, 10);
 
       // 取得書本贈點餘額（balance 字段）
       const bookBalance = credit.balance || 0;
 
-      // 取得有效每日點數
-      const needReset = credit.dailyResetAt !== today;
-      const currentDaily = needReset ? 0 : (credit.dailyBalance || 0);
-
-      // 取得帳戶永久點數
-      const [userRow] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      // 取得帳戶層級點數（與 getCredits 顯示一致）
+      const [userRow] = await db.select({
+        permanentCredits: users.permanentCredits,
+        dailyCredits: users.dailyCredits,
+      }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
       const accountPermanentCredits = userRow?.permanentCredits ?? 0;
+      const accountDailyCredits = userRow?.dailyCredits ?? 0;
 
-      // 檢查是否有足夠點數（書本贈點 + 每日 + 帳戶永久點數）
-      const totalAvailable = bookBalance + currentDaily + accountPermanentCredits;
+      // 檢查是否有足夠點數（書本贈點 + 帳戶今日 + 帳戶永久點數）
+      const totalAvailable = bookBalance + accountDailyCredits + accountPermanentCredits;
       if (totalAvailable < cost) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${cost} 點，書本贈點 ${bookBalance} 點，今日 ${currentDaily} 點，永久 ${accountPermanentCredits} 點）` });
+        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${cost} 點，書本贈點 ${bookBalance} 點，今日 ${accountDailyCredits} 點，永久 ${accountPermanentCredits} 點）` });
       }
 
-      // 扣點順序：1. 先扣書本贈點（balance）→ 2. 扣每日點數 → 3. 扣帳戶永久點數
+      // 扣點順序：1. 先扣書本贈點（balance）→ 2. 扣帳戶今日點數 → 3. 扣帳戶永久點數
       let remainingCost = cost;
       let newBookBalance = bookBalance;
-      let newDailyBalance = currentDaily;
+      let newAccountDaily = accountDailyCredits;
       let newAccountPermanent = accountPermanentCredits;
       let usedBook = 0, usedDaily = 0, usedPermanent = 0;
 
@@ -291,33 +290,33 @@ export const smartBookLearningRouter = router({
         remainingCost -= deduct;
       }
 
-      // Step 2: 再扣每日點數
-      if (remainingCost > 0 && newDailyBalance > 0) {
-        const deduct = Math.min(remainingCost, newDailyBalance);
-        newDailyBalance -= deduct;
+      // Step 2: 再扣帳戶今日點數
+      if (remainingCost > 0 && newAccountDaily > 0) {
+        const deduct = Math.min(remainingCost, newAccountDaily);
+        newAccountDaily -= deduct;
         usedDaily = deduct;
         remainingCost -= deduct;
       }
 
-      // Step 3: 最後扣永久點數
+      // Step 3: 最後扣帳戶永久點數
       if (remainingCost > 0) {
         newAccountPermanent -= remainingCost;
         usedPermanent = remainingCost;
         remainingCost = 0;
       }
 
-      // 更新書本贈點餘額
+      // 更新書本贈點餘額（如果有扣到）
       if (newBookBalance !== bookBalance) {
         await db.update(smartBookCredits)
           .set({ balance: newBookBalance, totalSpent: (credit.totalSpent || 0) + usedBook })
           .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
       }
 
-      // 更新每日點數
-      if (needReset || newDailyBalance !== currentDaily) {
-        await db.update(smartBookCredits)
-          .set({ dailyBalance: newDailyBalance, dailyResetAt: today })
-          .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+      // 更新帳戶今日點數（如果有扣到）
+      if (newAccountDaily !== accountDailyCredits) {
+        await db.update(users)
+          .set({ dailyCredits: newAccountDaily })
+          .where(eq(users.id, ctx.user.id));
       }
 
       // 更新帳戶永久點數（如果有扣到）
@@ -330,7 +329,7 @@ export const smartBookLearningRouter = router({
       // 組合描述文字
       const parts: string[] = [];
       if (usedBook > 0) parts.push(`書本贈點 ${usedBook}`);
-      if (usedDaily > 0) parts.push(`每日 ${usedDaily}`);
+      if (usedDaily > 0) parts.push(`今日 ${usedDaily}`);
       if (usedPermanent > 0) parts.push(`永久 ${usedPermanent}`);
       const description = `AI 問答扣點（${parts.join(' + ')}）`;
 
@@ -342,7 +341,7 @@ export const smartBookLearningRouter = router({
         balanceAfter: newBookBalance,
       });
 
-      return { success: true, newBalance: newAccountPermanent, newDailyBalance, newBookBalance, cost };
+      return { success: true, newBalance: newAccountPermanent, newDailyBalance: newAccountDaily, newBookBalance, cost };
     }),
 
   // --- 單元互動QA（學生端）---
