@@ -109,6 +109,7 @@ import AiQuestionPractice from "./pages/AiQuestionPractice";
 import SourceQuestionEditor from "./pages/SourceQuestionEditor";
 import AdminSmartBooks from "./pages/AdminSmartBooks";
 import AdminSmartBookVerifications from "./pages/AdminSmartBookVerifications";
+import AdminSmartBookQuizStats from "./pages/AdminSmartBookQuizStats";
 import AdminSmartBookUnitQA from "./pages/AdminSmartBookUnitQA";
 import AdminLessonPointEdit from "./pages/AdminLessonPointEdit";
 import SmartBooks from "./pages/SmartBooks";
@@ -216,6 +217,7 @@ function Router() {
       <Route path="/admin/ai-question-bank" component={AdminAiQuestionBank} />
       <Route path="/ai-question-practice" component={AiQuestionPractice} />
       <Route path="/admin/smart-books" component={AdminSmartBooks} />
+      <Route path="/admin/smart-book-quiz-stats" component={AdminSmartBookQuizStats} />
       <Route path="/admin/smart-book-verifications" component={AdminSmartBookVerifications} />
       <Route path="/admin/smart-book-unit-qa" component={AdminSmartBookUnitQA} />
       <Route path="/admin/smart-book-unit-qa/:bookId" component={AdminSmartBookUnitQA} />

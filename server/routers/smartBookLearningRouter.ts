@@ -1727,11 +1727,9 @@ ${chapterContent}
                 ));
               const totalInBank = Number(countRow?.cnt ?? 0);
 
-              // 若題庫已有 >= qCount*4 題且不替換，跳過（題庫已夠豐富）
-              if (totalInBank >= qCount * 4 && !input.replaceExisting) {
-                console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 已有 ${totalInBank} 題，跳過`);
-                continue;
-              }
+              // 題庫無上限累積，將現有題目傳給 AI 作為參考以避免重複
+              // （不再有跳過機制，每次出題都會繼續累積到題庫）
+              console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 現有 ${totalInBank} 題，繼續累積出題`);
 
               // 取得現有題目（用於去重提示）
               const existingQuestions = await db

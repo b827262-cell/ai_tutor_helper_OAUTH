@@ -2008,6 +2008,74 @@ ${chapterText}
       suspended: Number(suspended[0]?.count ?? 0),
     };
   }),
+
+  /** 取得所有學生的智能專書答題統計 */
+  getStudentQuizStats: adminProcedure.input(z.object({
+    bookId: z.number().optional(),
+    page: z.number().min(1).default(1),
+    pageSize: z.number().min(1).max(100).default(20),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 取得每位學生的答題統計（從 smart_book_question_shown 表統計）
+    const statsQuery = db2
+      .select({
+        userId: smartBookQuestionShown.userId,
+        bookId: smartBookQuestionShown.bookId,
+        totalShown: sql<number>`SUM(${smartBookQuestionShown.shownCount})`,
+        uniqueQuestions: sql<number>`COUNT(DISTINCT ${smartBookQuestionShown.questionId})`,
+        userName: users.name,
+        userNickname: users.nickname,
+        userEmail: users.email,
+        bookTitle: smartBooks.title,
+      })
+      .from(smartBookQuestionShown)
+      .leftJoin(users, eq(smartBookQuestionShown.userId, users.id))
+      .leftJoin(smartBooks, eq(smartBookQuestionShown.bookId, smartBooks.id));
+
+    const conditions = input.bookId ? [eq(smartBookQuestionShown.bookId, input.bookId)] : [];
+    const statsResult = conditions.length > 0
+      ? await statsQuery.where(and(...conditions)).groupBy(smartBookQuestionShown.userId, smartBookQuestionShown.bookId).orderBy(desc(sql`SUM(${smartBookQuestionShown.shownCount})`))
+      : await statsQuery.groupBy(smartBookQuestionShown.userId, smartBookQuestionShown.bookId).orderBy(desc(sql`SUM(${smartBookQuestionShown.shownCount})`));
+
+    // 取得每位學生的錯題數
+    const wrongCountsResult = await db2
+      .select({
+        userId: smartBookWrongAnswers.userId,
+        bookId: smartBookWrongAnswers.bookId,
+        wrongCount: sql<number>`COUNT(*)`,
+      })
+      .from(smartBookWrongAnswers)
+      .where(eq(smartBookWrongAnswers.isLearned, 0))
+      .groupBy(smartBookWrongAnswers.userId, smartBookWrongAnswers.bookId);
+
+    const wrongMap: Record<string, number> = {};
+    for (const w of wrongCountsResult) {
+      wrongMap[`${w.userId}_${w.bookId}`] = Number(w.wrongCount);
+    }
+
+    const total = statsResult.length;
+    const offset = (input.page - 1) * input.pageSize;
+    const paged = statsResult.slice(offset, offset + input.pageSize);
+
+    return {
+      total,
+      page: input.page,
+      pageSize: input.pageSize,
+      data: paged.map(s => ({
+        userId: s.userId,
+        userName: s.userName ?? '未知',
+        userNickname: s.userNickname ?? '',
+        userEmail: s.userEmail ?? '',
+        bookId: s.bookId,
+        bookTitle: s.bookTitle ?? '未知書本',
+        totalShown: Number(s.totalShown ?? 0),
+        uniqueQuestions: Number(s.uniqueQuestions ?? 0),
+        wrongCount: wrongMap[`${s.userId}_${s.bookId}`] ?? 0,
+      })),
+    };
+  }),
 });;
 
 // ===== 學生路由 =====
@@ -3531,11 +3599,63 @@ ${lessonPointPrompt || modePrompt}
   })).query(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    const questions = await db2.select().from(smartBookReviewQuestions)
-      .where(eq(smartBookReviewQuestions.bookId, input.bookId))
-      .limit(input.count * 3);
-    const shuffled = questions.sort(() => Math.random() - 0.5).slice(0, input.count);
-    return shuffled;
+
+    // 取得所有題目
+    const allQ = await db2.select().from(smartBookReviewQuestions)
+      .where(eq(smartBookReviewQuestions.bookId, input.bookId));
+
+    if (allQ.length === 0) return { questions: [], totalInBank: 0 };
+
+    // 取得該學生對此書本每題的出現次數
+    const shownRecords = await db2.select({
+      questionId: smartBookQuestionShown.questionId,
+      shownCount: smartBookQuestionShown.shownCount,
+    }).from(smartBookQuestionShown)
+      .where(and(
+        eq(smartBookQuestionShown.userId, ctx.user.id),
+        eq(smartBookQuestionShown.bookId, input.bookId),
+      ));
+
+    const shownMap: Record<number, number> = {};
+    for (const r of shownRecords) {
+      shownMap[r.questionId] = r.shownCount;
+    }
+
+    const MAX_SHOWN = 8; // 模擬考試最多被抄 8 次後才排到最後（比章節精選寬鬆）
+
+    const notMaxed = allQ.filter(q => (shownMap[q.id] ?? 0) < MAX_SHOWN);
+    const maxed = allQ.filter(q => (shownMap[q.id] ?? 0) >= MAX_SHOWN);
+    const pool = notMaxed.length >= input.count ? notMaxed : [...notMaxed, ...maxed];
+
+    const shuffle = <T>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
+    const finalPicked = shuffle(pool).slice(0, input.count);
+
+    // 更新每題的出現次數
+    for (const q of finalPicked) {
+      const existing = shownRecords.find(r => r.questionId === q.id);
+      if (existing) {
+        await db2.update(smartBookQuestionShown)
+          .set({ shownCount: (existing.shownCount ?? 0) + 1 })
+          .where(and(
+            eq(smartBookQuestionShown.userId, ctx.user.id),
+            eq(smartBookQuestionShown.questionId, q.id),
+          ));
+      } else {
+        const [chapter] = await db2.select({ chapterId: smartBookReviewQuestions.chapterId })
+          .from(smartBookReviewQuestions)
+          .where(eq(smartBookReviewQuestions.id, q.id))
+          .limit(1);
+        await db2.insert(smartBookQuestionShown).values({
+          userId: ctx.user.id,
+          questionId: q.id,
+          bookId: input.bookId,
+          chapterId: chapter?.chapterId ?? 0,
+          shownCount: 1,
+        });
+      }
+    }
+
+    return { questions: finalPicked, totalInBank: allQ.length };
   }),
 
   /** 提交測驗答案，記錄錯題 */

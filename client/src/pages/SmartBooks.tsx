@@ -728,12 +728,13 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   };
 
   const startMockExam = async () => {
-    const result = await mockQsMutation.refetch();
-    if (!result.data || result.data.length === 0) {
+    const result = await utils.smartBookStudent.getMockExamQuestions.fetch({ bookId, count: 20 });
+    const rawQuestions = result?.questions ?? [];
+    if (rawQuestions.length === 0) {
       toast.error('尚無題目，請先在後台生成題目');
       return;
     }
-    const qs = result.data.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
+    const qs = rawQuestions.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
     setQuestions(qs);
     setUserAnswers(new Array(qs.length).fill(null));
     setCurrentIdx(0);
@@ -979,14 +980,17 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         <div className="flex items-center justify-between">
           <div>
             <h4 className="font-semibold text-gray-800 text-sm">🎯 模擬考試</h4>
-            <p className="text-xs text-gray-400 mt-0.5">從全書隨機抽 20 題</p>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {quizStats?.totalQuestions
+                ? `題庫共 ${quizStats.totalQuestions} 題，每次隨機取 20 題`
+                : '從全書隨機抄 20 題'}
+            </p>
           </div>
           <button
             onClick={startMockExam}
-            disabled={mockQsMutation.isFetching}
             className="bg-blue-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-blue-700 disabled:opacity-50"
           >
-            {mockQsMutation.isFetching ? '載入中...' : '開始'}
+            開始
           </button>
         </div>
       </div>
