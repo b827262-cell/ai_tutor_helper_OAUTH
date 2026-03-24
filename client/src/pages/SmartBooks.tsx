@@ -1261,6 +1261,9 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
   const [expandedQA, setExpandedQA] = useState<number | null>(null);
   const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [inputValue, setInputValue] = useState('');
+  const isComposingRef = React.useRef(false);
+  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [viewedQAIds, setViewedQAIds] = useState<Set<number>>(new Set(qaData?.viewedQAIds ?? []));
   const [deductingQAId, setDeductingQAId] = useState<number | null>(null);
   const [lastDeductMsg, setLastDeductMsg] = useState<string | null>(null);
@@ -1323,6 +1326,13 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
   const mainChapters = qaData.chapters.filter((c: any) => !c.parentChapterId);
   const trimmed = searchQuery.trim().toLowerCase();
 
+  const handleSearchInput = (val: string) => {
+    setInputValue(val);
+    if (isComposingRef.current) return; // 組字中不觸發搜尋
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => setSearchQuery(val), 300);
+  };
+
   // 搜尋模式：直接列出所有符合的 QA
   if (trimmed) {
     const matched = qaData.qaList.filter((q: any) =>
@@ -1334,11 +1344,18 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
           <input
             type="text"
             placeholder="搜尋問題或答案..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            value={inputValue}
+            onChange={e => handleSearchInput(e.target.value)}
+            onCompositionStart={() => { isComposingRef.current = true; }}
+            onCompositionEnd={e => {
+              isComposingRef.current = false;
+              const val = (e.target as HTMLInputElement).value;
+              if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+              setSearchQuery(val);
+            }}
             className="w-full border rounded-xl px-4 py-2.5 text-sm pr-10 focus:outline-none focus:ring-2 focus:ring-blue-300"
           />
-          <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+          <button onClick={() => { setSearchQuery(''); setInputValue(''); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1385,8 +1402,15 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
         <input
           type="text"
           placeholder="搜尋問題或答案..."
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
+          value={inputValue}
+          onChange={e => handleSearchInput(e.target.value)}
+          onCompositionStart={() => { isComposingRef.current = true; }}
+          onCompositionEnd={e => {
+            isComposingRef.current = false;
+            const val = (e.target as HTMLInputElement).value;
+            if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+            setSearchQuery(val);
+          }}
           className="w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
         />
       </div>
@@ -2064,7 +2088,7 @@ function BookDetail({
               <p className="text-xs text-gray-400 mt-1.5">
                 {(myCreditsQuery.data?.todayEarned ?? 0) >= 100
                   ? '今日已達到最高上限！明天再來賺更多點數'
-                  : `還可賺 ${100 - (myCreditsQuery.data?.todayEarned ?? 0)} 點！去做模擬考試或看精選簡答賺點`
+                  : `還可賺 ${100 - (myCreditsQuery.data?.todayEarned ?? 0)} 點！去做模擬考試答對題目賺點`
                 }
               </p>
             </div>
