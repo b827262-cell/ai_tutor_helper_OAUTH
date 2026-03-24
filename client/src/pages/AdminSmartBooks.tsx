@@ -2389,23 +2389,6 @@ export default function AdminSmartBooks() {
           <p className="text-gray-500 text-sm mt-1">上傳書本 PDF，AI 自動解析章節，提供學生引導式學習</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="border-orange-300 text-orange-600 hover:bg-orange-50 text-xs"
-            title="清空管理員自己在所有書本的學習進度，方便測試學生視角"
-            onClick={() => {
-              if (confirm('確定清空所有書本的學習進度？（只清空管理員自己的進度，不影響學生）'))
-                resetAllProgressMutation.mutate({});
-            }}
-            disabled={resetAllProgressMutation.isPending}
-          >
-            {resetAllProgressMutation.isPending ? (
-              <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清空中...</>
-            ) : (
-              <>🔄 清空所有進度（測試）</>
-            )}
-          </Button>
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
             上傳書本
