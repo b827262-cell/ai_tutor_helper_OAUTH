@@ -2805,3 +2805,20 @@ export const smartBookQuizSessions = mysqlTable("smart_book_quiz_sessions", {
 ]);
 export type SmartBookQuizSession = typeof smartBookQuizSessions.$inferSelect;
 export type InsertSmartBookQuizSession = typeof smartBookQuizSessions.$inferInsert;
+
+// 題目出現次數記錄：記錄每個學生每道題被抽到幾次（用於控制重複上限）
+export const smartBookQuestionShown = mysqlTable("smart_book_question_shown", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(), // 關聯到 smart_book_review_questions
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  shownCount: int("shown_count").default(0).notNull(), // 被抽到的次數
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbqsh_userId_questionId_idx").on(table.userId, table.questionId),
+  index("sbqsh_userId_chapterId_idx").on(table.userId, table.chapterId),
+]);
+export type SmartBookQuestionShown = typeof smartBookQuestionShown.$inferSelect;
+export type InsertSmartBookQuestionShown = typeof smartBookQuestionShown.$inferInsert;

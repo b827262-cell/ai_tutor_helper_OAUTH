@@ -18,6 +18,7 @@ import {
   userUsageStats,
   smartBookReviewQuestions,
   smartBookWrongAnswers,
+  smartBookQuestionShown,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
@@ -3436,12 +3437,11 @@ ${lessonPointPrompt || modePrompt}
     bookId: z.number(),
     chapterId: z.number(),
     count: z.number().min(1).max(20).optional().default(5),
-    excludeIds: z.array(z.number()).optional().default([]), // 排除最近做過的題目 ID
   })).query(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    // 取得所有題目
+    // 取得該章節所有題目
     const allQ = await db2.select().from(smartBookReviewQuestions)
       .where(and(
         eq(smartBookReviewQuestions.bookId, input.bookId),
@@ -3450,10 +3450,29 @@ ${lessonPointPrompt || modePrompt}
 
     if (allQ.length === 0) return [];
 
-    // 優先選沒做過的題目，若不夠再補充做過的
-    const notDone = allQ.filter(q => !input.excludeIds.includes(q.id));
-    const done = allQ.filter(q => input.excludeIds.includes(q.id));
-    const pool = notDone.length >= input.count ? notDone : [...notDone, ...done];
+    // 取得該學生對此章節每題的出現次數
+    const shownRecords = await db2.select({
+      questionId: smartBookQuestionShown.questionId,
+      shownCount: smartBookQuestionShown.shownCount,
+    }).from(smartBookQuestionShown)
+      .where(and(
+        eq(smartBookQuestionShown.userId, ctx.user.id),
+        eq(smartBookQuestionShown.chapterId, input.chapterId),
+      ));
+
+    const shownMap: Record<number, number> = {};
+    for (const r of shownRecords) {
+      shownMap[r.questionId] = r.shownCount;
+    }
+
+    const MAX_SHOWN = 3; // 最多被抄 3 次後才排到最後
+
+    // 將題目分為：未達上限的、已達上限的
+    const notMaxed = allQ.filter(q => (shownMap[q.id] ?? 0) < MAX_SHOWN);
+    const maxed = allQ.filter(q => (shownMap[q.id] ?? 0) >= MAX_SHOWN);
+
+    // 優先從未達上限的題目抄，不夠再從已達上限的補充
+    const pool = notMaxed.length >= input.count ? notMaxed : [...notMaxed, ...maxed];
 
     // 按難度分組
     const easy = pool.filter(q => q.difficulty === 'easy');
@@ -3465,7 +3484,7 @@ ${lessonPointPrompt || modePrompt}
     const hardTarget = Math.max(1, Math.round(input.count * 0.2));
     const mediumTarget = input.count - easyTarget - hardTarget;
 
-    const shuffle = <T>(arr: T[]) => arr.sort(() => Math.random() - 0.5);
+    const shuffle = <T>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
     const picked: typeof allQ = [];
     picked.push(...shuffle(easy).slice(0, easyTarget));
@@ -3479,7 +3498,30 @@ ${lessonPointPrompt || modePrompt}
       picked.push(...remaining.slice(0, input.count - picked.length));
     }
 
-    return shuffle(picked).slice(0, input.count);
+    const finalPicked = shuffle(picked).slice(0, input.count);
+
+    // 更新每題的出現次數（背景更新，不阻塞回傳）
+    for (const q of finalPicked) {
+      const existing = shownRecords.find(r => r.questionId === q.id);
+      if (existing) {
+        await db2.update(smartBookQuestionShown)
+          .set({ shownCount: (existing.shownCount ?? 0) + 1 })
+          .where(and(
+            eq(smartBookQuestionShown.userId, ctx.user.id),
+            eq(smartBookQuestionShown.questionId, q.id),
+          ));
+      } else {
+        await db2.insert(smartBookQuestionShown).values({
+          userId: ctx.user.id,
+          questionId: q.id,
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          shownCount: 1,
+        });
+      }
+    }
+
+    return finalPicked;
   }),
 
   /** 取得模擬考試題目（跨章節隨機抽題） */

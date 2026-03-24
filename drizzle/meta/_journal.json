@@ -589,6 +589,13 @@
       "when": 1774342624004,
       "tag": "0083_fair_katie_power",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "5",
+      "when": 1774344880075,
+      "tag": "0084_lonely_mimic",
+      "breakpoints": true
     }
   ]
 }
