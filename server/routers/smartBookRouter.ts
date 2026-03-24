@@ -15,6 +15,7 @@ import {
   lessonProgress,
   lessonPoints,
   users,
+  userUsageStats,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
@@ -2811,6 +2812,54 @@ ${lessonPointPrompt || modePrompt}
 
     // 自動分析 AI 回應，生成快捷回應按鈕
     const quickReplies = generateQuickReplies(aiContent);
+
+    // 記錄 token 用量到 userUsageStats（非同步，不阻塞回傳）
+    const tokenUsage = (response as any)?.usage;
+    if (tokenUsage) {
+      const promptTokens = tokenUsage.prompt_tokens || tokenUsage.input_tokens || 0;
+      const completionTokens = tokenUsage.completion_tokens || tokenUsage.output_tokens || 0;
+      const totalTokens = tokenUsage.total_tokens || (promptTokens + completionTokens);
+      if (totalTokens > 0) {
+        (async () => {
+          try {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const todayStr = today.toISOString().slice(0, 19).replace('T', ' ');
+            // 先查詢今天是否已有記錄
+            const existing = await db2.select({ id: userUsageStats.id })
+              .from(userUsageStats)
+              .where(and(
+                eq(userUsageStats.userId, ctx.user.id),
+                sql`DATE(${userUsageStats.date}) = DATE(${todayStr})`
+              ))
+              .limit(1);
+            if (existing.length > 0) {
+              // 更新已有記錄
+              await db2.update(userUsageStats).set({
+                messageCount: sql`message_count + 1`,
+                inputTokens: sql`input_tokens + ${promptTokens}`,
+                outputTokens: sql`output_tokens + ${completionTokens}`,
+                totalTokens: sql`total_tokens + ${totalTokens}`,
+              }).where(eq(userUsageStats.id, existing[0].id));
+            } else {
+              // 新增今日記錄
+              await db2.insert(userUsageStats).values({
+                userId: ctx.user.id,
+                date: todayStr,
+                conversationCount: 0,
+                messageCount: 1,
+                inputTokens: promptTokens,
+                outputTokens: completionTokens,
+                totalTokens: totalTokens,
+                filesUploaded: 0,
+              });
+            }
+          } catch (err: any) {
+            console.error('[sendMessage] token usage record failed:', err?.message);
+          }
+        })();
+      }
+    }
 
     return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId };
   }),
