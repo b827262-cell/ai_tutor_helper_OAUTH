@@ -3801,6 +3801,19 @@ ${lessonPointPrompt || modePrompt}
     }
     // 今日累計賺取點數（含本次）
     const todayTotalEarned = todayEarned + creditsEarned;
+    // 寫入考試 session 記錄（用於累積次數統計）
+    try {
+      await db2.insert(smartBookQuizSessions).values({
+        userId: ctx.user.id,
+        bookId: input.bookId,
+        chapterId: input.chapterId ?? null,
+        mode: input.mode,
+        totalQuestions: totalCount,
+        correctCount,
+      });
+    } catch (e) {
+      console.error('[submitQuizAnswers] 寫入 session 失敗:', e);
+    }
     return { correctCount, totalCount, wrongCount: wrongAnswers.length, creditsDeducted, creditsEarned, deductSuccess, todayTotalEarned };
   }),
 
