@@ -664,7 +664,9 @@ export const smartBookAdminRouter = router({
 
     // 上傳 PDF 到 S3
     const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
-    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+    // 將檔名中的非 ASCII 字元（中文等）做 URL encode，確保 S3 key 安全
+    const safeFileName = encodeURIComponent(input.fileName);
+    const pdfKey = `smart-books/${Date.now()}-${safeFileName}`;
     const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
 
     // 上傳封面（如果有）
@@ -900,8 +902,10 @@ export const smartBookAdminRouter = router({
           }).where(eq(smartBooks.id, input.id));
 
           // 下載 PDF
-          const response = await fetch(freshBook.pdfUrl);
-          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+          // 確保 URL 正確編碼（處理中文檔名）
+          const encodedPdfUrl = freshBook.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+          const response = await fetch(encodedPdfUrl);
+          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(-50)})`);
           const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
           // 儲存到暫存路徑（用安全的 ASCII 檔名）
@@ -3536,10 +3540,32 @@ ${lessonPointPrompt || modePrompt}
       chapterId: smartBookReviewQuestions.chapterId,
     }).from(smartBookReviewQuestions)
       .where(eq(smartBookReviewQuestions.bookId, input.bookId));
+
+    // 取得所有章節（含父子關係），以便將子章節題目累加到父章節
+    const allChapters = await db2.select({
+      id: smartBookChapters.id,
+      parentChapterId: smartBookChapters.parentChapterId,
+    }).from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId));
+
+    // 建立 chapterId -> parentChapterId 的映射
+    const parentMap: Record<number, number | null> = {};
+    for (const ch of allChapters) {
+      parentMap[ch.id] = ch.parentChapterId ?? null;
+    }
+
+    // 計算每個章節的題目數（含子章節累加到父章節）
     const totalByChapter: Record<number, number> = {};
     for (const q of questions) {
+      // 直接計入該章節
       totalByChapter[q.chapterId] = (totalByChapter[q.chapterId] ?? 0) + 1;
+      // 若有父章節，也累加到父章節
+      const parentId = parentMap[q.chapterId];
+      if (parentId != null) {
+        totalByChapter[parentId] = (totalByChapter[parentId] ?? 0) + 1;
+      }
     }
+
     const totalQuestions = questions.length;
     const wrongCount = await db2.select({ id: smartBookWrongAnswers.id })
       .from(smartBookWrongAnswers)
