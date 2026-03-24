@@ -686,6 +686,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
   const utils = trpc.useUtils();
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
+  const [isLoadingMock, setIsLoadingMock] = useState(false);
+  const [loadingMockDots, setLoadingMockDots] = useState('');
   const mockQsMutation = trpc.smartBookStudent.getMockExamQuestions.useQuery(
     { bookId, count: 20 },
     { enabled: false }
@@ -737,18 +739,32 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   };
 
   const startMockExam = async () => {
-    const result = await utils.smartBookStudent.getMockExamQuestions.fetch({ bookId, count: 20 });
-    const rawQuestions = result?.questions ?? [];
-    if (rawQuestions.length === 0) {
-      toast.error('尚無題目，請先在後台生成題目');
-      return;
+    setIsLoadingMock(true);
+    setLoadingMockDots('');
+    // 動態點點動畫
+    const dotsInterval = setInterval(() => {
+      setLoadingMockDots(prev => prev.length >= 3 ? '' : prev + '.');
+    }, 400);
+    try {
+      const result = await utils.smartBookStudent.getMockExamQuestions.fetch({ bookId, count: 20 });
+      const rawQuestions = result?.questions ?? [];
+      if (rawQuestions.length === 0) {
+        toast.error('尚無題目，請先在後台生成題目');
+        return;
+      }
+      const qs = rawQuestions.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
+      setQuestions(qs);
+      setUserAnswers(new Array(qs.length).fill(null));
+      setCurrentIdx(0);
+      setQuizType('mock');
+      setMode('doing');
+    } catch (err) {
+      toast.error('出題失敗，請稍後再試');
+    } finally {
+      clearInterval(dotsInterval);
+      setIsLoadingMock(false);
+      setLoadingMockDots('');
     }
-    const qs = rawQuestions.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
-    setQuestions(qs);
-    setUserAnswers(new Array(qs.length).fill(null));
-    setCurrentIdx(0);
-    setQuizType('mock');
-    setMode('doing');
   };
 
   const startWrongReview = () => {
@@ -1132,11 +1148,34 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
           </div>
           <button
             onClick={startMockExam}
-            className="bg-blue-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-blue-700 disabled:opacity-50"
+            disabled={isLoadingMock}
+            className="bg-blue-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-blue-700 disabled:opacity-70 flex items-center gap-2 min-w-[72px] justify-center"
           >
-            開始
+            {isLoadingMock ? (
+              <><Loader2 className="w-4 h-4 animate-spin" />出題中</>
+            ) : '開始'}
           </button>
         </div>
+        {/* 出題中進度提示 */}
+        {isLoadingMock && (
+          <div className="mt-3 pt-3 border-t border-blue-100">
+            <div className="flex items-center gap-2">
+              <div className="flex gap-1">
+                {[0,1,2].map(i => (
+                  <div
+                    key={i}
+                    className="w-2 h-2 rounded-full bg-blue-400"
+                    style={{ animation: `thinkingBounce 1.2s ease-in-out ${i * 0.2}s infinite` }}
+                  />
+                ))}
+              </div>
+              <p className="text-xs text-blue-600 font-medium">
+                AI 正在為您精心出題{loadingMockDots}
+              </p>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">這可能需要 10~30 秒，請耐心等候</p>
+          </div>
+        )}
       </div>
 
       {/* 錯題本 */}
@@ -1911,28 +1950,6 @@ function BookDetail({
               章節目錄
             </button>
             <button
-              onClick={() => setActiveTab('notebook')}
-              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
-                activeTab === 'notebook'
-                  ? 'border-purple-600 text-purple-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              <NotebookPen className="w-4 h-4" />
-              📌 收藏筆記本
-            </button>
-            <button
-              onClick={() => setActiveTab('credits')}
-              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
-                activeTab === 'credits'
-                  ? 'border-yellow-600 text-yellow-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              <Coins className="w-4 h-4" />
-              💰 我的點數
-            </button>
-            <button
               onClick={() => setActiveTab('quiz')}
               className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
                 activeTab === 'quiz'
@@ -1953,6 +1970,28 @@ function BookDetail({
             >
               <span className="text-base">💬</span>
               精選簡答
+            </button>
+            <button
+              onClick={() => setActiveTab('notebook')}
+              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'notebook'
+                  ? 'border-purple-600 text-purple-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+              📌 收藏筆記本
+            </button>
+            <button
+              onClick={() => setActiveTab('credits')}
+              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'credits'
+                  ? 'border-yellow-600 text-yellow-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <Coins className="w-4 h-4" />
+              💰 我的點數
             </button>
           </div>
         </div>
