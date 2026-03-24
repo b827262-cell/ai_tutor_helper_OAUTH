@@ -1785,8 +1785,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   useEffect(() => {
     if (oneClickProgress?.status === 'done') {
       setIsPollingOneClick(false);
-      toast.success(`一鍵處理完成！簡答 ${oneClickProgress.successQA} 章、考題 ${oneClickProgress.successQuiz} 章、知識點 ${oneClickProgress.successLesson} 章`);
+      toast.success(`一鍵處理完成！拆分 ${oneClickProgress.successSplit ?? 0} 章、知識點 ${oneClickProgress.successLesson} 章、簡答 ${oneClickProgress.successQA} 章、考題 ${oneClickProgress.successQuiz} 章`);
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
+    } else if (oneClickProgress?.status === 'cancelled') {
+      setIsPollingOneClick(false);
+      toast.warning('一鍵處理已終止');
     }
   }, [oneClickProgress?.status]);
   const batchProcessBook = trpc.smartBookAdmin.batchProcessBook.useMutation({
@@ -1796,6 +1799,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       toast.info(data.message);
     },
     onError: (err) => toast.error('一鍵處理失敗：' + err.message),
+  });
+  const cancelBatchProcess = trpc.smartBookAdmin.cancelBatchProcess.useMutation({
+    onSuccess: (data) => {
+      if (data.success) toast.warning('已發送終止信號，處理將在當前步驟完成後停止');
+      else toast.error(data.message);
+    },
+    onError: (err) => toast.error('終止失敗：' + err.message),
   });
 
   // 進度輯詢
@@ -2022,28 +2032,62 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         </Dialog>
       )}
 
-      {/* 一鍵全書處理 進度顏示區塊 */}
+      {/* 一鍵全書處理 進度顯示區塊 */}
       {isPollingOneClick && oneClickProgress && (
         <div className="fixed bottom-4 right-4 z-50 bg-white border border-orange-200 rounded-xl shadow-lg p-4 w-80">
-          <div className="flex items-center gap-2 mb-3">
-            <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
-            <span className="text-sm font-medium text-orange-700">一鍵全書處理中...</span>
-            <span className="ml-auto text-xs text-gray-400">{oneClickProgress.current}/{oneClickProgress.total} 章</span>
+          <div className="flex items-center gap-2 mb-2">
+            {oneClickProgress.status === 'running' ? (
+              <Loader2 className="w-4 h-4 animate-spin text-orange-500 flex-shrink-0" />
+            ) : (
+              <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />
+            )}
+            <span className="text-sm font-medium text-orange-700 flex-1 truncate">
+              {oneClickProgress.currentStep || '一鍵全書處理中...'}
+            </span>
+            <span className="text-xs text-gray-400 flex-shrink-0">{oneClickProgress.current}/{oneClickProgress.total}</span>
           </div>
           {oneClickProgress.currentChapter && (
-            <p className="text-xs text-gray-500 mb-2 truncate">正在處理：{oneClickProgress.currentChapter}</p>
+            <p className="text-xs text-gray-500 mb-2 truncate">章節：{oneClickProgress.currentChapter}</p>
           )}
-          <div className="w-full bg-orange-100 rounded-full h-2 mb-2">
+          <div className="w-full bg-orange-100 rounded-full h-1.5 mb-2">
             <div
-              className="bg-orange-500 h-2 rounded-full transition-all duration-500"
+              className="bg-orange-500 h-1.5 rounded-full transition-all duration-500"
               style={{ width: oneClickProgress.total > 0 ? `${Math.round(oneClickProgress.current / oneClickProgress.total * 100)}%` : '0%' }}
             />
           </div>
-          <div className="flex gap-3 text-xs text-gray-500">
+          <div className="flex gap-2 text-xs text-gray-500 mb-3 flex-wrap">
+            {(oneClickProgress.successSplit ?? 0) > 0 && <span className="text-purple-600">拆分 ✓{oneClickProgress.successSplit}</span>}
+            <span>知識點 ✓{oneClickProgress.successLesson}</span>
             <span>簡答 ✓{oneClickProgress.successQA}</span>
             <span>考題 ✓{oneClickProgress.successQuiz}</span>
-            <span>知識點 ✓{oneClickProgress.successLesson}</span>
+            {oneClickProgress.failed > 0 && <span className="text-red-500">失敗 {oneClickProgress.failed}</span>}
           </div>
+          {oneClickProgress.status === 'running' && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => cancelBatchProcess.mutate({ bookId })}
+                disabled={cancelBatchProcess.isPending}
+                className="flex-1 py-1.5 px-3 rounded-lg text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 disabled:opacity-50 transition-colors"
+              >
+                {cancelBatchProcess.isPending ? '終止中...' : '⏹ 終止處理'}
+              </button>
+              <button
+                onClick={() => {
+                  cancelBatchProcess.mutate({ bookId }, {
+                    onSuccess: () => {
+                      setTimeout(() => {
+                        batchProcessBook.mutate({ bookId, replaceExisting: true });
+                      }, 1500);
+                    }
+                  });
+                }}
+                disabled={cancelBatchProcess.isPending || batchProcessBook.isPending}
+                className="flex-1 py-1.5 px-3 rounded-lg text-xs font-medium bg-orange-50 text-orange-600 border border-orange-200 hover:bg-orange-100 disabled:opacity-50 transition-colors"
+              >
+                🔄 全部重來
+              </button>
+            </div>
+          )}
         </div>
       )}
 
