@@ -32,6 +32,7 @@ import { promisify } from "util";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { createHash } from "crypto";
 
 const execAsync = promisify(exec);
 
@@ -1791,7 +1792,7 @@ ${chapterText}
     const items = (parsed.questions ?? []).filter((q: any) => Array.isArray(q.options) && q.options.length === 4);
     let inserted = 0;
     for (const item of items) {
-      const hash = require('crypto').createHash('sha256').update(item.question + JSON.stringify(item.options)).digest('hex');
+      const hash = createHash('sha256').update(item.question + JSON.stringify(item.options)).digest('hex');
       const existing = await db2.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
         .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
       if (existing.length === 0) {
@@ -2280,7 +2281,7 @@ ${chapterText}
                 const qaType = item.type === 'case_study' ? 'case_study' : item.type === 'question' ? 'question' : 'notice';
                 await db2.execute(sql`INSERT INTO smart_book_unit_qa
                   (book_id, chapter_id, qa_type, page_ref, case_label, display_text, question_text, options, correct_answer, explanation, sort_order, created_by)
-                  VALUES (${input.bookId}, ${chapter.id}, ${qaType}, ${item.pageRef || null}, ${item.caseLabel ? String(item.caseLabel).slice(0, 100) : null},
+                  VALUES (${input.bookId}, ${chapter.id}, ${qaType}, ${(item.pageRef && !isNaN(Number(item.pageRef))) ? Number(item.pageRef) : null}, ${item.caseLabel ? String(item.caseLabel).slice(0, 100) : null},
                   ${item.displayText}, ${item.questionText || null}, ${item.options ? JSON.stringify(item.options) : null},
                   ${item.correctAnswer || null}, ${item.explanation || null}, ${j}, 1)`);
               }
@@ -2360,7 +2361,7 @@ ${chapterText}
             const quizParsed = JSON.parse(quizContent);
             const items = (quizParsed.questions ?? []).filter((q: any) => Array.isArray(q.options) && q.options.length === 4);
             for (const item of items) {
-              const hash = require('crypto').createHash('sha256').update(item.question + JSON.stringify(item.options)).digest('hex');
+              const hash = createHash('sha256').update(item.question + JSON.stringify(item.options)).digest('hex');
               const existingH = await db2.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
                 .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
               if (existingH.length === 0) {

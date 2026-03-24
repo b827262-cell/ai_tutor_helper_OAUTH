@@ -1777,33 +1777,42 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
   // 一鍵全書處理
   const [showOneClickDialog, setShowOneClickDialog] = useState(false);
-  const [isPollingOneClick, setIsPollingOneClick] = useState(false);
-  const { data: oneClickProgress } = trpc.smartBookAdmin.getBatchProcessProgress.useQuery(
+  // 常態查詢進度（頁面載入即查，running 時每 3 秒刷新）
+  const { data: oneClickProgress, refetch: refetchOneClickProgress } = trpc.smartBookAdmin.getBatchProcessProgress.useQuery(
     { bookId },
-    { enabled: isPollingOneClick, refetchInterval: isPollingOneClick ? 3000 : false }
+    { refetchInterval: (query) => (query.state.data?.status === 'running' ? 3000 : false) }
   );
+  // 是否顯示進度浮窗：後端有 running 任務，或剛啟動（本地標記）
+  const [localRunning, setLocalRunning] = useState(false);
+  const isPollingOneClick = localRunning || oneClickProgress?.status === 'running';
+  const showProgressFloat = oneClickProgress != null && (oneClickProgress.status === 'running' || localRunning);
   useEffect(() => {
     if (oneClickProgress?.status === 'done') {
-      setIsPollingOneClick(false);
+      setLocalRunning(false);
       toast.success(`一鍵處理完成！拆分 ${oneClickProgress.successSplit ?? 0} 章、知識點 ${oneClickProgress.successLesson} 章、簡答 ${oneClickProgress.successQA} 章、考題 ${oneClickProgress.successQuiz} 章`);
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
     } else if (oneClickProgress?.status === 'cancelled') {
-      setIsPollingOneClick(false);
+      setLocalRunning(false);
       toast.warning('一鍵處理已終止');
     }
   }, [oneClickProgress?.status]);
   const batchProcessBook = trpc.smartBookAdmin.batchProcessBook.useMutation({
     onSuccess: (data) => {
       setShowOneClickDialog(false);
-      setIsPollingOneClick(true);
+      setLocalRunning(true);
+      refetchOneClickProgress();
       toast.info(data.message);
     },
     onError: (err) => toast.error('一鍵處理失敗：' + err.message),
   });
   const cancelBatchProcess = trpc.smartBookAdmin.cancelBatchProcess.useMutation({
     onSuccess: (data) => {
-      if (data.success) toast.warning('已發送終止信號，處理將在當前步驟完成後停止');
-      else toast.error(data.message);
+      if (data.success) {
+        toast.warning('已發送終止信號，處理將在當前步驟完成後停止');
+        refetchOneClickProgress();
+      } else {
+        toast.error(data.message);
+      }
     },
     onError: (err) => toast.error('終止失敗：' + err.message),
   });
@@ -1929,10 +1938,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           size="sm"
           className="text-orange-600 border-orange-300 hover:bg-orange-50 hover:text-orange-700 font-medium"
           onClick={() => setShowOneClickDialog(true)}
-          disabled={batchProcessBook.isPending || isPollingOneClick}
+          disabled={batchProcessBook.isPending || oneClickProgress?.status === 'running'}
           title="一鍵自動完成所有章節的知識點、考題、簡答生成"
         >
-          {isPollingOneClick ? (
+          {oneClickProgress?.status === 'running' ? (
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />處理中...</>
           ) : (
             <><Sparkles className="w-4 h-4 mr-1" />一鍵全書處理</>
@@ -2033,7 +2042,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       )}
 
       {/* 一鍵全書處理 進度顯示區塊 */}
-      {isPollingOneClick && oneClickProgress && (
+      {showProgressFloat && oneClickProgress && (
         <div className="fixed bottom-4 right-4 z-50 bg-white border border-orange-200 rounded-xl shadow-lg p-4 w-80">
           <div className="flex items-center gap-2 mb-2">
             {oneClickProgress.status === 'running' ? (
