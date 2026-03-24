@@ -1827,7 +1827,7 @@ function BookDetail({
             </div>
           </div>
         ) : activeTab === 'quiz' ? (
-          <BookQuizTab bookId={book.id} chapters={chapters} />
+          <BookQuizTab bookId={book.id} chapters={data?.chapters || []} />
         ) : activeTab === 'qa' ? (
           <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} />
         ) : (
