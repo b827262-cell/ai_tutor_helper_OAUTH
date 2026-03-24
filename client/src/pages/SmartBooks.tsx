@@ -3117,7 +3117,12 @@ function ChapterLearning({
 
   // ===== 引導式學習：處理選項點擊 =====
   const handleLessonOptionClick = (optionIndex: number) => {
-    if (lessonAnswerState.answered || pendingOptionIndex !== null) return;
+    // 答對後阻擋再點；答錯後允許繼續選擇
+    if ((lessonAnswerState.answered && lessonAnswerState.correct) || pendingOptionIndex !== null) return;
+    // 答錯後再次點選：先重置狀態再作答
+    if (lessonAnswerState.answered && !lessonAnswerState.correct) {
+      setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+    }
     setPendingOptionIndex(optionIndex); // 即時視覺反饋
     const currentPoint = lessonPointsList[currentLessonIndex];
     if (!currentPoint) return;
@@ -3150,13 +3155,8 @@ function ChapterLearning({
         // 複習測驗由 recordLessonAnswerMutation.onSuccess 中的 allCompleted 觸發
       }, 1500);
     }
-    // 答錯：顯示 hint 暗示，不直接給答案，學生可再次選擇
-    if (!isCorrect) {
-      setTimeout(() => {
-        setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
-        setPendingOptionIndex(null);
-      }, 2500);
-    }
+    // 答錯：保持紅色高亮 + 顯示 hint，不自動重置，學生可再次選擇
+    // （不做任何自動重置，等學生點其他選項再作答）
   };
 
   const handleAskSelected = () => {
@@ -4152,10 +4152,9 @@ function ChapterLearning({
                       const isPending = pendingOptionIndex === idx;
                       let btnClass = 'w-full text-left rounded-xl px-4 py-3 border text-sm font-medium transition-all duration-100 ';
                       if (lessonAnswerState.answered) {
-                        if (isSelected && lessonAnswerState.correct) btnClass += 'bg-green-100 border-green-400 text-green-800';
-                        else if (isSelected && !lessonAnswerState.correct) btnClass += 'bg-red-100 border-red-400 text-red-800';
-                        else if (isCorrect && !lessonAnswerState.correct) btnClass += 'bg-green-50 border-green-300 text-green-700';
-                        else btnClass += 'bg-gray-50 border-gray-200 text-gray-500 opacity-60';
+                        if (isSelected && lessonAnswerState.correct) btnClass += 'bg-green-100 border-green-400 text-green-800 cursor-not-allowed';
+                        else if (isSelected && !lessonAnswerState.correct) btnClass += 'bg-red-100 border-red-400 text-red-800 cursor-pointer hover:bg-red-50';
+                        else if (!lessonAnswerState.correct) btnClass += 'bg-white border-gray-200 text-gray-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 cursor-pointer';
                       } else if (isPending) {
                         // 即時視覺反饋：按下瞬間顯示藍色選中狀態
                         btnClass += 'bg-blue-100 border-blue-400 text-blue-800 scale-95 opacity-80';
@@ -4171,7 +4170,7 @@ function ChapterLearning({
                           className={btnClass}
                           style={{ fontSize: `${fontSize}px` }}
                           onClick={() => handleLessonOptionClick(idx)}
-                          disabled={lessonAnswerState.answered || pendingOptionIndex !== null}
+                          disabled={(lessonAnswerState.answered && lessonAnswerState.correct) || pendingOptionIndex !== null}
                         >
                           <span className="font-bold mr-2">{['A', 'B', 'C', 'D'][idx]}.</span>{stripOptionPrefix(opt)}
                           {isPending && !lessonAnswerState.answered && <span className="ml-2 animate-pulse">⏳</span>}
@@ -4183,23 +4182,19 @@ function ChapterLearning({
                   </div>
 
                   {/* 答題回饋 */}
-                  {lessonAnswerState.answered && (
-                    <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
-                      lessonAnswerState.correct ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-amber-50 border border-amber-200 text-amber-700'
-                    }`}>
-                      {lessonAnswerState.correct
-                        ? '✅ 答對了！繼續下一個知識點...'
-                        : (
-                          <div>
-                            <p className="font-semibold mb-1">❌ 這個選項不對，再想想看！</p>
-                            {hint && (
-                              <p className="text-sm text-amber-600">💡 提示：{hint}</p>
-                            )}
-                          </div>
-                        )}
+                  {lessonAnswerState.answered && lessonAnswerState.correct && (
+                    <div className="rounded-xl px-4 py-3 text-sm font-medium bg-green-50 border border-green-200 text-green-700">
+                      ✅ 答對了！繼續下一個知識點...
                     </div>
                   )}
-                  {/* 「我還不太懂」按鈕（選項下方，未答題時顯示） */}
+                  {/* 答錯提示：顯示 hint，保持可點選項 */}
+                  {lessonAnswerState.answered && !lessonAnswerState.correct && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm">
+                      <p className="font-semibold text-amber-700 mb-1">❌ 這個選項不對，再想想看！</p>
+                      <p className="text-amber-600">💡 提示：{hint || '想想看，哪個選項跟講解裡的概念最對應？'}</p>
+                    </div>
+                  )}
+                  {/* 「我還不太懂」按鈕（未答題時顯示） */}
                   {!lessonAnswerState.answered && (
                     <div className="pt-1">
                       {!showHint ? (
