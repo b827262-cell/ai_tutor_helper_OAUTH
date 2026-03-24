@@ -708,7 +708,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     try {
       // 直接用 utils.fetch 傳入正確的 chapterId，完全繞過 React state 非同步問題
       const data = await utils.smartBookStudent.getChapterQuestions.fetch(
-        { bookId, chapterId, count: 10 }
+        { bookId, chapterId, count: 5 }
       );
       if (!data || data.length === 0) {
         toast.error('此章節尚無題目，請先在後台生成題目');
@@ -1016,7 +1016,10 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
       {/* 章節精選 */}
       <div>
-        <h4 className="font-semibold text-gray-700 text-sm mb-2">📚 章節精選</h4>
+        <div className="flex items-center justify-between mb-2">
+          <h4 className="font-semibold text-gray-700 text-sm">📚 章節精選</h4>
+          <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">每次隨機取 5 題</span>
+        </div>
         <div className="space-y-2">
           {mainChapters.map((ch: any) => {
             const count = quizStats?.totalByChapter?.[ch.id] ?? 0;
@@ -1024,14 +1027,22 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
               <div key={ch.id} className="bg-white border rounded-xl p-3 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-800">{ch.title}</p>
-                  <p className="text-xs text-gray-400">{count > 0 ? `${count} 題` : '尚無題目'}</p>
+                  {count > 0 ? (
+                    <p className="text-xs text-green-600">
+                      題庫共 {count} 題，隨機取 5 題不重複
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-400">尚無題目</p>
+                  )}
                 </div>
                 <button
                   onClick={() => startChapterQuiz(ch.id)}
                   disabled={count === 0 || (isLoadingChapter && selectedChapterId === ch.id)}
-                  className="text-sm text-blue-600 border border-blue-300 rounded-xl px-3 py-1.5 hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="text-sm text-blue-600 border border-blue-300 rounded-xl px-3 py-1.5 hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
                 >
-                  {isLoadingChapter && selectedChapterId === ch.id ? '載入中...' : '開始'}
+                  {isLoadingChapter && selectedChapterId === ch.id ? (
+                    <><span className="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin inline-block"></span>載入中</>
+                  ) : '開始'}
                 </button>
               </div>
             );

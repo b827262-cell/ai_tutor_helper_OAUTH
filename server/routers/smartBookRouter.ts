@@ -3435,7 +3435,7 @@ ${lessonPointPrompt || modePrompt}
   getChapterQuestions: protectedProcedure.input(z.object({
     bookId: z.number(),
     chapterId: z.number(),
-    count: z.number().min(1).max(20).optional().default(10),
+    count: z.number().min(1).max(20).optional().default(5),
     excludeIds: z.array(z.number()).optional().default([]), // 排除最近做過的題目 ID
   })).query(async ({ input, ctx }) => {
     const db2 = await getDb();
