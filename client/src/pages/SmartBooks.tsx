@@ -804,7 +804,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
       if (q) {
         const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
         deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
-        emitDeductCredits(1);
+        // 用 setTimeout 確保在 render 完成後才觸發金幣動畫
+        setTimeout(() => emitDeductCredits(1), 0);
       }
       // 第一次選才自動跳下一題；換選不跳題
       setTimeout(() => {
