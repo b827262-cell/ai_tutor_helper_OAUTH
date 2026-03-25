@@ -25,6 +25,7 @@ const FEATURE_TOGGLE_KEYS = {
   AI_QUESTION_BANK: "feature_toggle_ai_question_bank",   // 8. 智能題庫練習
   SMART_BOOKS: "feature_toggle_smart_books",             // 9. 智能書本
   ACCOUNTING: "feature_toggle_accounting",               // 10. 會計實務助手
+  VIDEO_COURSE: "feature_toggle_video_course",             // 11. 智能函授
 } as const;
 
 // 內部開關 key（管理員測試用）
@@ -40,6 +41,7 @@ const INTERNAL_TOGGLE_KEYS = {
   AI_QUESTION_BANK: "feature_toggle_ai_question_bank_internal",
   SMART_BOOKS: "feature_toggle_smart_books_internal",
   ACCOUNTING: "feature_toggle_accounting_internal",
+  VIDEO_COURSE: "feature_toggle_video_course_internal",
 } as const;
 
 type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
@@ -58,6 +60,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.AI_QUESTION_BANK]: false,
   [FEATURE_TOGGLE_KEYS.SMART_BOOKS]: false,
   [FEATURE_TOGGLE_KEYS.ACCOUNTING]: true,
+  [FEATURE_TOGGLE_KEYS.VIDEO_COURSE]: false,              // 智能函授預設關閉（需管理員手動開啟）
   // 內部預設全部開啟
   [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -69,6 +72,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [INTERNAL_TOGGLE_KEYS.AUDITORY_HALL]: true,
   [INTERNAL_TOGGLE_KEYS.AI_QUESTION_BANK]: true,
   [INTERNAL_TOGGLE_KEYS.ACCOUNTING]: true,
+  [INTERNAL_TOGGLE_KEYS.VIDEO_COURSE]: true,              // 管理員內部開關預設開啟
 };
 
 async function getToggleValue(key: string): Promise<boolean> {
@@ -119,6 +123,7 @@ const VALID_FEATURE_KEYS = [
   "ai_question_bank",
   "smart_books",
   "accounting",
+  "video_course",
 ] as const;
 
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
