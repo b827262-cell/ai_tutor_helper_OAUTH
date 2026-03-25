@@ -434,6 +434,80 @@ export const videoCourseAdminRouter = router({
       return { success: true };
     }),
 
+  // 手動新增知識點（輸入時間範圍，AI 從 SRT 擷取字幕並生成摘要）
+  addKnowledgePoint: adminProcedure
+    .input(z.object({
+      unitId: z.number(),
+      title: z.string().min(1),
+      startSec: z.number().min(0),
+      endSec: z.number().min(0),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // 取得單元的 SRT 字幕
+      const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND", message: "單元不存在" });
+
+      // 從 SRT 擷取指定時間範圍內的字幕文字
+      const srtSource = unit.correctedSrt || unit.srtContent || "";
+      let summary = "";
+      if (srtSource) {
+        const entries = parseSRT(srtSource);
+        const segmentTexts = entries
+          .filter(e => e.startSec >= input.startSec && e.endSec <= input.endSec + 5)
+          .map(e => e.text)
+          .join("\n");
+
+        if (segmentTexts.trim()) {
+          // 呼叫 AI 根據這段字幕生成摘要
+          const resp = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一位課程設計助手。請根據以下課程字幕片段，為知識點「${input.title}」撰寫 2-3 句話的摘要，說明此段的核心內容。請直接輸出摘要文字，不要加任何前綴。`,
+              },
+              { role: "user", content: segmentTexts },
+            ],
+          });
+          summary = resp.choices?.[0]?.message?.content?.trim() ?? "";
+        }
+      }
+
+      // 計算 sortOrder（依 startSec 排序）
+      const existingPoints = await db2
+        .select()
+        .from(videoKnowledgePoints)
+        .where(eq(videoKnowledgePoints.unitId, input.unitId))
+        .orderBy(asc(videoKnowledgePoints.startSec));
+
+      // 插入新知識點
+      const [inserted] = await db2.insert(videoKnowledgePoints).values({
+        unitId: input.unitId,
+        title: input.title,
+        summary,
+        startSec: input.startSec,
+        endSec: input.endSec,
+        sortOrder: input.startSec, // 用 startSec 作為 sortOrder，確保排序正確
+      });
+
+      // 重新整理所有知識點的 sortOrder（依 startSec 重新編號）
+      const allPoints = await db2
+        .select()
+        .from(videoKnowledgePoints)
+        .where(eq(videoKnowledgePoints.unitId, input.unitId))
+        .orderBy(asc(videoKnowledgePoints.startSec));
+
+      for (let i = 0; i < allPoints.length; i++) {
+        await db2.update(videoKnowledgePoints)
+          .set({ sortOrder: i })
+          .where(eq(videoKnowledgePoints.id, allPoints[i].id));
+      }
+
+      return { success: true, summary };
+    }),
+
   // 更新校正後字幕（手動編輯後覆蓋）
   updateCorrectedSrt: adminProcedure
     .input(z.object({

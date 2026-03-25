@@ -426,6 +426,19 @@ export default function AdminVideoCourse() {
     id: number; title: string; summary: string; startSec: number; endSec: number;
   } | null>(null);
 
+  // 新增知識點
+  const [showAddKP, setShowAddKP] = useState(false);
+  const [newKP, setNewKP] = useState({ title: "", startSec: 0, endSec: 0 });
+  const addKP = trpc.videoCourseAdmin.addKnowledgePoint.useMutation({
+    onSuccess: (data) => {
+      refetchUnitDetail();
+      setShowAddKP(false);
+      setNewKP({ title: "", startSec: 0, endSec: 0 });
+      toast.success("知識點已新增！", { description: data.summary ? `AI 摘要：${data.summary.slice(0, 40)}...` : "已依時間排序" });
+    },
+    onError: (e) => toast.error(`新增失敗：${e.message}`),
+  });
+
   // 影片當前播放秒數追蹤
   const [videoCurrentSec, setVideoCurrentSec] = useState<number>(0);
   const videoIframeRef = useRef<HTMLIFrameElement>(null);
@@ -916,10 +929,18 @@ export default function AdminVideoCourse() {
         <div className="flex-1 min-w-0">
 
         {/* 知識點列表 */}
-        <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-blue-500" />
-          知識點（{unitDetail?.knowledgePoints?.length ?? 0} 個）
-        </h2>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-semibold text-gray-800 flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-blue-500" />
+            知識點（{unitDetail?.knowledgePoints?.length ?? 0} 個）
+          </h2>
+          {unitDetail && (
+            <Button size="sm" variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50"
+              onClick={() => { setNewKP({ title: "", startSec: Math.floor(videoCurrentSec), endSec: Math.floor(videoCurrentSec) + 60 }); setShowAddKP(true); }}>
+              <Plus className="w-4 h-4 mr-1" /> 新增知識點
+            </Button>
+          )}
+        </div>
 
         {!unitDetail?.knowledgePoints?.length ? (
           <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl">
@@ -996,6 +1017,64 @@ export default function AdminVideoCourse() {
             })}
           </div>
         )}
+
+          {/* 新增知識點 Dialog */}
+          <Dialog open={showAddKP} onOpenChange={setShowAddKP}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Plus className="w-5 h-5 text-blue-500" /> 新增知識點
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div>
+                  <label className="text-sm font-medium text-gray-700 mb-1 block">知識點標題 *</label>
+                  <Input
+                    placeholder="請輸入知識點標題"
+                    value={newKP.title}
+                    onChange={e => setNewKP(prev => ({ ...prev, title: e.target.value }))}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">開始時間（秒）</label>
+                    <div className="flex gap-1">
+                      <Input type="number" min={0} value={newKP.startSec}
+                        onChange={e => setNewKP(prev => ({ ...prev, startSec: parseInt(e.target.value) || 0 }))} />
+                      <Button type="button" variant="outline" size="sm" className="shrink-0 px-2 text-blue-600 border-blue-200"
+                        title={`帶入影片當前時間 ${Math.floor(videoCurrentSec)}s`}
+                        onClick={() => setNewKP(prev => ({ ...prev, startSec: Math.floor(videoCurrentSec) }))}>📍</Button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">{secToTime(newKP.startSec)}</p>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">結束時間（秒）</label>
+                    <div className="flex gap-1">
+                      <Input type="number" min={0} value={newKP.endSec}
+                        onChange={e => setNewKP(prev => ({ ...prev, endSec: parseInt(e.target.value) || 0 }))} />
+                      <Button type="button" variant="outline" size="sm" className="shrink-0 px-2 text-blue-600 border-blue-200"
+                        title={`帶入影片當前時間 ${Math.floor(videoCurrentSec)}s`}
+                        onClick={() => setNewKP(prev => ({ ...prev, endSec: Math.floor(videoCurrentSec) }))}>📍</Button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">{secToTime(newKP.endSec)}</p>
+                  </div>
+                </div>
+                <div className="bg-blue-50 rounded-lg p-3 text-xs text-blue-700">
+                  <p className="font-medium mb-1">✨ AI 自動生成摘要</p>
+                  <p>存入後，AI 會從字幕中擷取指定時間範圍的內容，自動生成摘要。新增後會依開始時間自動排序。</p>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setShowAddKP(false)}>取消</Button>
+                <Button
+                  disabled={!newKP.title.trim() || newKP.startSec >= newKP.endSec || addKP.isPending}
+                  onClick={() => addKP.mutate({ unitId: unitDetail!.id, title: newKP.title.trim(), startSec: newKP.startSec, endSec: newKP.endSec })}
+                  className="bg-blue-600 hover:bg-blue-700 text-white">
+                  {addKP.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" /> AI 生成中...</> : <><Sparkles className="w-4 h-4 mr-1" /> 儲存並生成摘要</>}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {/* 字幕對照檢視器 */}
           {unitDetail?.srtContent && unitDetail?.correctedSrt && (
