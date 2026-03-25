@@ -65,6 +65,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [answer, setAnswer] = useState("");
   const [pastedImage, setPastedImage] = useState<{ dataUrl: string; file: File } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
   const playerRef = useRef<HTMLIFrameElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -255,14 +256,6 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             allowFullScreen
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           />
-          {/* 字幕覆蓋層 */}
-          {currentSubtitle && (
-            <div className="absolute bottom-8 left-0 right-0 flex justify-center px-4 pointer-events-none">
-              <div className="bg-black/80 text-white text-sm px-4 py-2 rounded-lg max-w-lg text-center leading-relaxed">
-                {currentSubtitle.text}
-              </div>
-            </div>
-          )}
         </div>
       ) : (
         <div className="bg-gray-800 w-full" style={{ maxHeight: "60vh", aspectRatio: "16/9", position: "relative" }}>
@@ -271,6 +264,28 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           </div>
         </div>
       )}
+
+      {/* 字幕欄（影片下方黑色區域） */}
+      <div className="bg-black flex items-center justify-between px-4 py-2 min-h-[52px] gap-3">
+        <div
+          className="flex-1 text-white text-center leading-snug"
+          style={{ fontSize: `${subtitleFontSize}px`, minHeight: `${subtitleFontSize + 8}px` }}
+        >
+          {currentSubtitle?.text ?? ""}
+        </div>
+        {/* 字級調整 */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
+            className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
+          >－</button>
+          <span className="text-gray-400 text-xs w-8 text-center">{subtitleFontSize}px</span>
+          <button
+            onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
+            className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
+          >＋</button>
+        </div>
+      </div>
 
       {/* 知識點列表 */}
       <div className="flex-1 bg-white overflow-y-auto">
