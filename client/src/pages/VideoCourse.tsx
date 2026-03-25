@@ -379,7 +379,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-950">
+    <div className="flex flex-col h-screen bg-gray-950 overflow-hidden">
       {/* 頂部導覽 */}
       <div className="flex items-center gap-3 px-4 py-3 bg-gray-900 border-b border-gray-800">
         <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white" onClick={onBack}>
@@ -447,7 +447,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       </div>
 
       {/* 知識點列表 */}
-      <div className="flex-1 bg-white overflow-y-auto">
+      <div className="flex-1 bg-white overflow-y-auto" style={{ minHeight: 0 }}>
         <div className="p-4">
           <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-blue-500" />
@@ -463,7 +463,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                 return (
                   <button
                     key={kp.id}
-                    onClick={() => seekTo(kp.startSec)}
+                    onClick={() => { seekTo(kp.startSec); setCurrentSec(kp.startSec); }}
                     className={`w-full text-left rounded-xl p-3 transition-all border ${
                       isActive
                         ? "bg-blue-50 border-blue-300 shadow-sm"
