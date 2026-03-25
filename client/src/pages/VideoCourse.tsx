@@ -27,6 +27,159 @@ import { Streamdown } from "streamdown";
 
 type View = "courses" | "course-detail" | "unit-player";
 
+// ==================== 圖片裁切元件 ====================
+function ImageCropper({
+  src,
+  onConfirm,
+  onCancel,
+}: {
+  src: string;
+  onConfirm: (croppedDataUrl: string) => void;
+  onCancel: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [crop, setCrop] = useState({ x: 20, y: 20, w: 260, h: 160 });
+  const [dragging, setDragging] = useState<null | { type: string; startX: number; startY: number; origCrop: typeof crop }>(null);
+  const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = Math.min(img.naturalWidth, 600);
+      const scale = maxW / img.naturalWidth;
+      const dispW = maxW;
+      const dispH = img.naturalHeight * scale;
+      setImgSize({ w: dispW, h: dispH });
+      setCrop({ x: Math.round(dispW * 0.05), y: Math.round(dispH * 0.05), w: Math.round(dispW * 0.9), h: Math.round(dispH * 0.9) });
+    };
+    img.src = src;
+  }, [src]);
+
+  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+  const getHandle = (mx: number, my: number) => {
+    const { x, y, w, h } = crop;
+    const r = 10;
+    if (Math.abs(mx - x) < r && Math.abs(my - y) < r) return "tl";
+    if (Math.abs(mx - (x + w)) < r && Math.abs(my - y) < r) return "tr";
+    if (Math.abs(mx - x) < r && Math.abs(my - (y + h)) < r) return "bl";
+    if (Math.abs(mx - (x + w)) < r && Math.abs(my - (y + h)) < r) return "br";
+    if (mx > x && mx < x + w && my > y && my < y + h) return "move";
+    return null;
+  };
+
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const handle = getHandle(mx, my);
+    if (handle) {
+      e.preventDefault();
+      setDragging({ type: handle, startX: mx, startY: my, origCrop: { ...crop } });
+    }
+  }, [crop]);
+
+  const onMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!dragging) return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const dx = mx - dragging.startX;
+    const dy = my - dragging.startY;
+    const { x, y, w, h } = dragging.origCrop;
+    const minSize = 30;
+    if (dragging.type === "move") {
+      setCrop({
+        x: clamp(x + dx, 0, imgSize.w - w),
+        y: clamp(y + dy, 0, imgSize.h - h),
+        w, h,
+      });
+    } else if (dragging.type === "tl") {
+      const nx = clamp(x + dx, 0, x + w - minSize);
+      const ny = clamp(y + dy, 0, y + h - minSize);
+      setCrop({ x: nx, y: ny, w: x + w - nx, h: y + h - ny });
+    } else if (dragging.type === "tr") {
+      const ny = clamp(y + dy, 0, y + h - minSize);
+      setCrop({ x, y: ny, w: clamp(w + dx, minSize, imgSize.w - x), h: y + h - ny });
+    } else if (dragging.type === "bl") {
+      const nx = clamp(x + dx, 0, x + w - minSize);
+      setCrop({ x: nx, y, w: x + w - nx, h: clamp(h + dy, minSize, imgSize.h - y) });
+    } else if (dragging.type === "br") {
+      setCrop({ x, y, w: clamp(w + dx, minSize, imgSize.w - x), h: clamp(h + dy, minSize, imgSize.h - y) });
+    }
+  }, [dragging, imgSize]);
+
+  const onMouseUp = useCallback(() => setDragging(null), []);
+
+  const handleConfirm = () => {
+    const img = imgRef.current;
+    if (!img || !imgSize.w) return;
+    const scaleX = img.naturalWidth / imgSize.w;
+    const scaleY = img.naturalHeight / imgSize.h;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(crop.w * scaleX);
+    canvas.height = Math.round(crop.h * scaleY);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, crop.x * scaleX, crop.y * scaleY, crop.w * scaleX, crop.h * scaleY, 0, 0, canvas.width, canvas.height);
+    onConfirm(canvas.toDataURL("image/png"));
+  };
+
+  const { x, y, w, h } = crop;
+  const handles = [
+    { id: "tl", cx: x, cy: y },
+    { id: "tr", cx: x + w, cy: y },
+    { id: "bl", cx: x, cy: y + h },
+    { id: "br", cx: x + w, cy: y + h },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-600">拖曳裁切框調整範圍，確認後送出</p>
+      <div
+        ref={containerRef}
+        className="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100"
+        style={{ width: imgSize.w || "100%", maxWidth: "100%", height: imgSize.h || 200, cursor: dragging ? "grabbing" : "crosshair" }}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseMove}
+        onMouseUp={onMouseUp}
+        onMouseLeave={onMouseUp}
+      >
+        <img ref={imgRef} src={src} alt="截圖" style={{ width: imgSize.w, height: imgSize.h, display: "block", userSelect: "none", pointerEvents: "none" }} />
+        {/* 暗色遮罩 */}
+        <svg
+          className="absolute inset-0 pointer-events-none"
+          style={{ width: imgSize.w, height: imgSize.h }}
+          viewBox={`0 0 ${imgSize.w} ${imgSize.h}`}
+        >
+          <defs>
+            <mask id="crop-mask">
+              <rect width={imgSize.w} height={imgSize.h} fill="white" />
+              <rect x={x} y={y} width={w} height={h} fill="black" />
+            </mask>
+          </defs>
+          <rect width={imgSize.w} height={imgSize.h} fill="rgba(0,0,0,0.45)" mask="url(#crop-mask)" />
+          <rect x={x} y={y} width={w} height={h} fill="none" stroke="#f97316" strokeWidth={2} />
+          {handles.map(hd => (
+            <rect key={hd.id} x={hd.cx - 6} y={hd.cy - 6} width={12} height={12} fill="#f97316" rx={2} />
+          ))}
+        </svg>
+      </div>
+      <div className="flex gap-2">
+        <Button className="flex-1 bg-orange-500 hover:bg-orange-600 text-white" onClick={handleConfirm}>
+          確認裁切
+        </Button>
+        <Button variant="outline" className="flex-1" onClick={onCancel}>
+          取消
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function secToDisplay(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -61,9 +214,11 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
 
   const [currentSec, setCurrentSec] = useState(0);
   const [showQuestion, setShowQuestion] = useState(false);
+  const [questionMode, setQuestionMode] = useState<"text" | "screenshot">("text"); // 區分兩種模式
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [pastedImage, setPastedImage] = useState<{ dataUrl: string; file: File } | null>(null);
+  const [croppingImage, setCroppingImage] = useState<string | null>(null); // 待裁切的原始圖
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
   const playerRef = useRef<HTMLIFrameElement>(null);
@@ -139,25 +294,29 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     };
   }, [unit, currentSec, unitId]);
 
-  // 我有問題
+  // 我有問題（純文字）
   const handleAskQuestion = () => {
     pauseVideo();
+    setQuestionMode("text");
     setShowQuestion(true);
     setAnswer("");
     setPastedImage(null);
+    setCroppingImage(null);
   };
 
   // 截圖發問
   const handleScreenshotQuestion = () => {
     pauseVideo();
+    setQuestionMode("screenshot");
     setShowQuestion(true);
     setAnswer("");
     setPastedImage(null);
-    toast.info("影片已暫停，請截圖後在對話框中按 Ctrl+V 貼上");
+    setCroppingImage(null);
   };
 
-  // 處理貼上截圖（Ctrl+V）
+  // 處理貼上截圖（Ctrl+V）—— 只在截圖模式下有效
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
+    if (questionMode !== "screenshot") return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of Array.from(items)) {
@@ -166,14 +325,14 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         if (!file) continue;
         const reader = new FileReader();
         reader.onload = (ev) => {
-          setPastedImage({ dataUrl: ev.target?.result as string, file });
+          setCroppingImage(ev.target?.result as string); // 先進裁切模式
         };
         reader.readAsDataURL(file);
         e.preventDefault();
         break;
       }
     }
-  }, []);
+  }, [questionMode]);
 
   // 送出問題（含截圖）
   const submitQuestion = async () => {
@@ -342,22 +501,41 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       </div>
 
       {/* 問答 Dialog */}
-      <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); } }}>
-        <DialogContent className="max-w-lg" onPaste={handlePaste}>
+      <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); setCroppingImage(null); } }}>
+        <DialogContent className="max-w-xl" onPaste={handlePaste}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageCircleQuestion className="w-5 h-5 text-orange-500" />
-              {pastedImage ? "截圖發問" : "我有問題"}
+              {questionMode === "screenshot" ? "截圖發問" : "我有問題"}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="bg-orange-50 rounded-lg p-3 text-sm text-orange-700">
               影片已暫停在 <strong>{secToDisplay(currentSec)}</strong>，AI 會根據這段內容回答你的問題。
-              {!pastedImage && <span className="ml-2 text-orange-500 text-xs">截圖後可直接 Ctrl+V 貼上</span>}
+              {questionMode === "screenshot" && !pastedImage && !croppingImage && (
+                <span className="ml-2 text-orange-500 text-xs">截圖後按 Ctrl+V 貼上</span>
+              )}
             </div>
 
-            {/* 截圖預覽 */}
-            {pastedImage && (
+            {/* 裁切模式 */}
+            {croppingImage && (
+              <ImageCropper
+                src={croppingImage}
+                onConfirm={(cropped) => {
+                  const byteString = atob(cropped.split(",")[1]);
+                  const ab = new ArrayBuffer(byteString.length);
+                  const ia = new Uint8Array(ab);
+                  for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+                  const file = new File([ab], `screenshot-${Date.now()}.png`, { type: "image/png" });
+                  setPastedImage({ dataUrl: cropped, file });
+                  setCroppingImage(null);
+                }}
+                onCancel={() => setCroppingImage(null)}
+              />
+            )}
+
+            {/* 截圖預覽（裁切完成後）*/}
+            {!croppingImage && pastedImage && (
               <div className="relative rounded-xl overflow-hidden border border-gray-200">
                 <img src={pastedImage.dataUrl} alt="截圖" className="w-full max-h-48 object-contain bg-gray-50" />
                 <button
@@ -366,56 +544,66 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                 >
                   <X className="w-3 h-3" />
                 </button>
+                <button
+                  onClick={() => { setCroppingImage(pastedImage.dataUrl); setPastedImage(null); }}
+                  className="absolute top-2 right-10 bg-orange-500/80 text-white rounded-full px-2 py-0.5 text-xs hover:bg-orange-600"
+                >
+                  重新裁切
+                </button>
               </div>
             )}
 
-            {/* 貼上提示（無截圖時） */}
-            {!pastedImage && !answer && (
+            {/* 截圖模式：貼上提示 */}
+            {questionMode === "screenshot" && !pastedImage && !croppingImage && !answer && (
               <div
-                className="border-2 border-dashed border-gray-200 rounded-xl p-4 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-300 hover:text-orange-400 transition-colors"
+                className="border-2 border-dashed border-orange-200 rounded-xl p-6 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-400 hover:text-orange-500 transition-colors"
                 onClick={() => toast.info("請截圖後按 Ctrl+V 貼上")}
               >
-                <ImageIcon className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                點此或 Ctrl+V 貼上截圖（選填）
+                <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                <p>截圖後按 <kbd className="bg-gray-100 border border-gray-300 rounded px-1 text-xs">Ctrl+V</kbd> 貼上</p>
+                <p className="text-xs mt-1 text-gray-300">貼上後可用裁切框調整範圍</p>
               </div>
             )}
 
-            {answer ? (
-              <div className="bg-blue-50 rounded-xl p-4">
-                <p className="text-sm font-medium text-blue-700 mb-2">AI 回答：</p>
-                <div className="text-sm text-gray-800 leading-relaxed">
-                  <Streamdown>{answer}</Streamdown>
+            {/* 問答區（非裁切模式時顯示）*/}
+            {!croppingImage && (
+              answer ? (
+                <div className="bg-blue-50 rounded-xl p-4">
+                  <p className="text-sm font-medium text-blue-700 mb-2">AI 回答：</p>
+                  <div className="text-sm text-gray-800 leading-relaxed">
+                    <Streamdown>{answer}</Streamdown>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div>
-                <Textarea
-                  value={question}
-                  onChange={e => setQuestion(e.target.value)}
-                  placeholder={pastedImage ? "可補充說明（選填），或直接送出讓 AI 解釋截圖..." : "請輸入你的問題..."}
-                  rows={3}
-                  className="resize-none"
-                  onKeyDown={e => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      submitQuestion();
-                    }
-                  }}
-                />
-                <Button
-                  className="w-full mt-3"
-                  onClick={submitQuestion}
-                  disabled={(!question.trim() && !pastedImage) || askQuestion.isPending || isUploadingImage}
-                >
-                  {askQuestion.isPending || isUploadingImage ? (
-                    <><Loader2 className="w-4 h-4 animate-spin mr-2" /> {isUploadingImage ? "上傳截圖中..." : "AI 思考中..."}</>
-                  ) : (
-                    <><Send className="w-4 h-4 mr-2" /> 送出問題</>
-                  )}
-                </Button>
-              </div>
+              ) : (
+                <div>
+                  <Textarea
+                    value={question}
+                    onChange={e => setQuestion(e.target.value)}
+                    placeholder={pastedImage ? "可補充說明（選填），或直接送出讓 AI 解釋截圖..." : "請輸入你的問題..."}
+                    rows={3}
+                    className="resize-none"
+                    onKeyDown={e => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        submitQuestion();
+                      }
+                    }}
+                  />
+                  <Button
+                    className="w-full mt-3"
+                    onClick={submitQuestion}
+                    disabled={(!question.trim() && !pastedImage) || askQuestion.isPending || isUploadingImage}
+                  >
+                    {askQuestion.isPending || isUploadingImage ? (
+                      <><Loader2 className="w-4 h-4 animate-spin mr-2" /> {isUploadingImage ? "上傳截圖中..." : "AI 思考中..."}</>
+                    ) : (
+                      <><Send className="w-4 h-4 mr-2" /> 送出問題</>
+                    )}
+                  </Button>
+                </div>
+              )
             )}
-            {answer && (
+            {!croppingImage && answer && (
               <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); }}>
                 再問一個問題
               </Button>
