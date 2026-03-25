@@ -449,6 +449,49 @@ export default function AdminVideoCourse() {
     return () => clearInterval(interval);
   }, [view]);
 
+  /** 跳轉影片到指定秒數 */
+  const seekVideo = (sec: number) => {
+    videoIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }), "*"
+    );
+    // 也嘗試 YouTube IFrame API 格式
+    videoIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
+    );
+  };
+
+  /** 根據當前秒數找到對應字幕文字和 block index */
+  const currentSubtitleInfo = useMemo(() => {
+    const srt = unitDetail?.correctedSrt || unitDetail?.srtContent;
+    if (!srt) return { text: "", idx: -1 };
+    const blocks = parseSrtBlocks(srt);
+    const sec = videoCurrentSec;
+    for (let i = 0; i < blocks.length; i++) {
+      const parts = blocks[i].time.split(" --> ");
+      const start = srtTimeToSec(parts[0] ?? "");
+      const end = srtTimeToSec(parts[1] ?? "");
+      if (sec >= start && sec <= end) return { text: blocks[i].text, idx: i };
+    }
+    return { text: "", idx: -1 };
+  }, [videoCurrentSec, unitDetail?.correctedSrt, unitDetail?.srtContent]);
+
+  // 字幕行內編輯狀態
+  const [editingSubtitle, setEditingSubtitle] = useState<{ idx: number; text: string } | null>(null);
+  const updateCorrectedSrtMutation = trpc.videoCourseAdmin.updateCorrectedSrt.useMutation({
+    onSuccess: () => { refetchUnitDetail(); toast.success("字幕已更新"); setEditingSubtitle(null); },
+    onError: (e) => toast.error(`更新失敗：${e.message}`),
+  });
+
+  const handleSubtitleEdit = () => {
+    if (!editingSubtitle || !unitDetail) return;
+    const srt = unitDetail.correctedSrt || unitDetail.srtContent;
+    if (!srt) return;
+    const blocks = parseSrtBlocks(srt);
+    blocks[editingSubtitle.idx].text = editingSubtitle.text;
+    const newSrt = blocks.map((b, i) => `${i + 1}\n${b.time}\n${b.text}`).join("\n\n") + "\n";
+    updateCorrectedSrtMutation.mutate({ unitId: unitDetail.id, correctedSrt: newSrt });
+  };
+
   const selectedCourse = courses?.find(c => c.id === selectedCourseId);
 
   // ---- 處理 SRT 上傳 ----
@@ -798,6 +841,14 @@ export default function AdminVideoCourse() {
                 onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
             })()}
           </div>
+          {/* 同步字幕欄 */}
+          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[40px] flex items-center justify-center max-w-2xl">
+            {currentSubtitle ? (
+              <p className="text-white text-sm text-center leading-relaxed">{currentSubtitle}</p>
+            ) : (
+              <p className="text-gray-500 text-xs text-center">字幕同步中…</p>
+            )}
+          </div>
           <div className="mt-1 text-xs text-gray-400 flex items-center gap-1">
             <span>⏱ 當前播放位置：</span>
             <span className="font-mono font-semibold text-blue-600">{secToTime(Math.floor(videoCurrentSec))}（{Math.floor(videoCurrentSec)} 秒）</span>
@@ -862,10 +913,15 @@ export default function AdminVideoCourse() {
                   <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-gray-900">{kp.title}</h4>
                     {kp.summary && <p className="text-sm text-gray-600 mt-1">{kp.summary}</p>}
-                    <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                    <button
+                      className="flex items-center gap-2 mt-2 text-xs text-blue-500 hover:text-blue-700 hover:underline cursor-pointer transition-colors"
+                      title="點擊跳轉到此時間點"
+                      onClick={() => seekVideo(kp.startSec)}
+                    >
                       <Clock className="w-3 h-3" />
                       <span>{secToTime(kp.startSec)} — {secToTime(kp.endSec)}</span>
-                    </div>
+                      <span className="text-gray-400">▶</span>
+                    </button>
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <Button variant="ghost" size="sm" onClick={() => setEditingKP({ id: kp.id, title: kp.title, summary: kp.summary ?? "", startSec: kp.startSec, endSec: kp.endSec })}>
