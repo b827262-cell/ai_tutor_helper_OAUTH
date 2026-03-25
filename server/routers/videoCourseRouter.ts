@@ -277,6 +277,12 @@ export const videoCourseAdminRouter = router({
         const correctedSrt = correctionResp.choices?.[0]?.message?.content ?? unit.srtContent;
 
         // Step 2: AI 生成知識點（含時間戳記）
+        // 使用校正後的字幕來生成知識點
+        const correctedEntries = parseSRT(correctedSrt);
+        const correctedFullText = correctedEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
+        const totalSec = correctedEntries.length > 0 ? correctedEntries[correctedEntries.length - 1].endSec : 0;
+        const totalMin = Math.floor(totalSec / 60);
+
         const pointsResp = await invokeLLM({
           messages: [
             {
@@ -285,8 +291,15 @@ export const videoCourseAdminRouter = router({
 每個知識點需包含：
 - 標題（簡短、清楚，10字以內）
 - 摘要（2-3句話說明此知識點的核心內容）
-- 開始時間（秒數，整數）
-- 結束時間（秒數，整數）
+- 開始時間（startSec，秒數整數）
+- 結束時間（endSec，秒數整數）
+
+「時間碼規則」（非常重要）：
+1. startSec 和 endSec 必須是字幕中實際出現過的時間戳記轉換而來的秒數。
+2. 不得自行發明時間數字，必須從字幕中的 [HH:MM:SS] 戳記提取。
+3. 每個知識點的 startSec 必須小於 endSec。
+4. 全片字幕總長為 ${totalMin} 分鐘（${totalSec} 秒），所有知識點的時間範圍必須在 0 ~ ${totalSec} 秒之間。
+5. 知識點的時間範圍不得重疊。
 
 切割原則：
 - 每個知識點 1-5 分鐘
@@ -301,7 +314,7 @@ export const videoCourseAdminRouter = router({
   ]
 }`,
             },
-            { role: "user", content: fullText },
+            { role: "user", content: correctedFullText },
           ],
           response_format: {
             type: "json_schema",
