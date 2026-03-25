@@ -502,7 +502,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
 
       {/* 問答 Dialog */}
       <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); setCroppingImage(null); } }}>
-        <DialogContent className="max-w-xl" onPaste={handlePaste}>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto" onPaste={handlePaste}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageCircleQuestion className="w-5 h-5 text-orange-500" />
@@ -570,7 +570,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               answer ? (
                 <div className="bg-blue-50 rounded-xl p-4">
                   <p className="text-sm font-medium text-blue-700 mb-2">AI 回答：</p>
-                  <div className="text-sm text-gray-800 leading-relaxed">
+                  <div className="text-sm text-gray-800 leading-relaxed overflow-y-auto" style={{ maxHeight: "340px" }}>
                     <Streamdown>{answer}</Streamdown>
                   </div>
                 </div>
