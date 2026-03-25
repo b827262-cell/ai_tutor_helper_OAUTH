@@ -291,9 +291,9 @@ function AppContent() {
       {isChatPage ? (
         <Router />
       ) : isSmartBooksPage ? (
-        <div className="flex flex-col h-screen overflow-hidden">
+        <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
           <Navbar />
-          <div className="flex-1 overflow-hidden min-h-0">
+          <div className="flex-1 min-h-0" style={{ overflow: 'hidden', position: 'relative' }}>
             <Router />
           </div>
         </div>

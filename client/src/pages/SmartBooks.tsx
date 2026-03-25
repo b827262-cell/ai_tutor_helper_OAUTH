@@ -2051,7 +2051,7 @@ function BookDetail({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-gray-50" style={{ WebkitOverflowScrolling: 'touch' }}>
+    <div className="bg-gray-50" style={{ WebkitOverflowScrolling: 'touch', overflowY: 'auto', position: 'absolute', inset: 0 }}>
       {/* 書本封面橫幅 */}
       <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
         <div className="max-w-3xl mx-auto px-4 py-8">
