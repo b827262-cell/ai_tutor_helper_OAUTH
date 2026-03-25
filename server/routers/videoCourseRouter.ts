@@ -129,7 +129,14 @@ export const videoCourseAdminRouter = router({
         const points = await db2.select({ id: videoKnowledgePoints.id })
           .from(videoKnowledgePoints)
           .where(eq(videoKnowledgePoints.unitId, unit.id));
-        return { ...unit, pointsCount: points.length };
+        // 不回傳完整 SRT 內容（可能很大），改用布林值
+        const { srtContent, correctedSrt, ...unitWithoutSrt } = unit;
+        return {
+          ...unitWithoutSrt,
+          hasSrt: !!srtContent,
+          hasCorrectedSrt: !!correctedSrt,
+          pointsCount: points.length,
+        };
       }));
       return result;
     }),

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +43,151 @@ import {
 } from "lucide-react";
 
 type View = "courses" | "units" | "unit-detail";
+
+// ---- SRT 差異比較元件 ----
+function parseSrtBlocks(srt: string): { time: string; text: string }[] {
+  if (!srt) return [];
+  const blocks = srt.trim().replace(/\r\n/g, "\n").split(/\n\n+/);
+  return blocks.map(block => {
+    const lines = block.trim().split("\n");
+    if (lines.length < 2) return null;
+    const timeIdx = lines.findIndex(l => l.includes("-->"));
+    if (timeIdx < 0) return null;
+    const time = lines[timeIdx];
+    const text = lines.slice(timeIdx + 1).join(" ");
+    return { time, text };
+  }).filter(Boolean) as { time: string; text: string }[];
+}
+
+function diffWords(a: string, b: string): { text: string; type: "same" | "del" | "add" }[] {
+  const wa = a.split(/(\s+)/);
+  const wb = b.split(/(\s+)/);
+  const result: { text: string; type: "same" | "del" | "add" }[] = [];
+  let i = 0, j = 0;
+  while (i < wa.length || j < wb.length) {
+    if (i < wa.length && j < wb.length && wa[i] === wb[j]) {
+      result.push({ text: wa[i], type: "same" });
+      i++; j++;
+    } else if (j < wb.length && (i >= wa.length || !wa.slice(i, i + 3).includes(wb[j]))) {
+      result.push({ text: wb[j], type: "add" });
+      j++;
+    } else if (i < wa.length) {
+      result.push({ text: wa[i], type: "del" });
+      i++;
+    }
+  }
+  return result;
+}
+
+function SrtDiffViewer({ original, corrected }: { original: string; corrected: string }) {
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  const isSyncing = useRef(false);
+
+  const origBlocks = useMemo(() => parseSrtBlocks(original), [original]);
+  const corrBlocks = useMemo(() => parseSrtBlocks(corrected), [corrected]);
+  const maxLen = Math.max(origBlocks.length, corrBlocks.length);
+
+  const handleLeftScroll = useCallback(() => {
+    if (isSyncing.current) return;
+    isSyncing.current = true;
+    if (rightRef.current && leftRef.current) {
+      rightRef.current.scrollTop = leftRef.current.scrollTop;
+    }
+    requestAnimationFrame(() => { isSyncing.current = false; });
+  }, []);
+
+  const handleRightScroll = useCallback(() => {
+    if (isSyncing.current) return;
+    isSyncing.current = true;
+    if (leftRef.current && rightRef.current) {
+      leftRef.current.scrollTop = rightRef.current.scrollTop;
+    }
+    requestAnimationFrame(() => { isSyncing.current = false; });
+  }, []);
+
+  const changedCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < Math.min(origBlocks.length, corrBlocks.length); i++) {
+      if (origBlocks[i].text !== corrBlocks[i].text) count++;
+    }
+    return count;
+  }, [origBlocks, corrBlocks]);
+
+  return (
+    <div className="mt-6">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-semibold text-gray-800 flex items-center gap-2">
+          <FileText className="w-5 h-5 text-green-500" />
+          字幕對照
+        </h2>
+        {changedCount > 0 && (
+          <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-3 py-1">
+            AI 共校正 {changedCount} 處
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-0 rounded-xl overflow-hidden border border-gray-200">
+        {/* 標題列 */}
+        <div className="bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-600 border-b border-r border-gray-200">原始字幕</div>
+        <div className="bg-green-50 px-4 py-2 text-xs font-semibold text-green-700 border-b border-gray-200">AI 校正後</div>
+        {/* 內容區 */}
+        <div
+          ref={leftRef}
+          onScroll={handleLeftScroll}
+          className="overflow-y-auto bg-white border-r border-gray-200"
+          style={{ height: "400px" }}
+        >
+          {Array.from({ length: maxLen }).map((_, i) => {
+            const orig = origBlocks[i];
+            const corr = corrBlocks[i];
+            const changed = orig && corr && orig.text !== corr.text;
+            return (
+              <div key={i} className={`px-4 py-2 border-b border-gray-100 text-xs font-mono ${changed ? "bg-red-50" : ""}`}>
+                {orig ? (
+                  <>
+                    <div className="text-gray-400 mb-0.5">{orig.time}</div>
+                    <div className="text-gray-800">{orig.text}</div>
+                  </>
+                ) : <div className="text-gray-300 italic">—</div>}
+              </div>
+            );
+          })}
+        </div>
+        <div
+          ref={rightRef}
+          onScroll={handleRightScroll}
+          className="overflow-y-auto bg-white"
+          style={{ height: "400px" }}
+        >
+          {Array.from({ length: maxLen }).map((_, i) => {
+            const orig = origBlocks[i];
+            const corr = corrBlocks[i];
+            const changed = orig && corr && orig.text !== corr.text;
+            const diff = changed ? diffWords(orig.text, corr.text) : null;
+            return (
+              <div key={i} className={`px-4 py-2 border-b border-gray-100 text-xs font-mono ${changed ? "bg-green-50" : ""}`}>
+                {corr ? (
+                  <>
+                    <div className="text-gray-400 mb-0.5">{corr.time}</div>
+                    <div className="text-gray-800">
+                      {diff ? diff.map((d, di) => (
+                        d.type === "same" ? <span key={di}>{d.text}</span> :
+                        d.type === "del" ? null :
+                        <span key={di} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{d.text}</span>
+                      )) : corr.text}
+                    </div>
+                  </>
+                ) : <div className="text-gray-300 italic">—</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-xs text-gray-400 mt-2">黃色詞語為 AI 改動處，左右卷軒同步</p>
+    </div>
+  );
+}
 
 function secToTime(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -297,16 +442,16 @@ export default function AdminVideoCourse() {
                       {unit.aiStatus === "done" && <Badge className="bg-green-100 text-green-700 border-green-200"><CheckCircle2 className="w-3 h-3 mr-1" />AI 已處理</Badge>}
                       {unit.aiStatus === "processing" && <Badge className="bg-yellow-100 text-yellow-700 border-yellow-200"><Loader2 className="w-3 h-3 mr-1 animate-spin" />處理中</Badge>}
                       {unit.aiStatus === "error" && <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" />處理失敗</Badge>}
-                      {unit.aiStatus === "pending" && unit.srtContent && <Badge variant="secondary">待 AI 處理</Badge>}
+                      {unit.aiStatus === "pending" && unit.hasSrt && <Badge variant="secondary">待 AI 處理</Badge>}
                     </div>
                     <div className="flex items-center gap-4 mt-1 text-sm text-gray-500">
                       {unit.videoUrl && <span className="flex items-center gap-1"><Video className="w-3 h-3" /> 有影片</span>}
-                      {unit.srtContent && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
+                      {unit.hasSrt && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
                       {unit.pointsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" /> {unit.pointsCount} 個知識點</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    {unit.srtContent && unit.aiStatus !== "processing" && (
+                    {unit.hasSrt && unit.aiStatus !== "processing" && (
                       <Button size="sm" variant="outline" className="text-purple-600 border-purple-200 hover:bg-purple-50"
                         onClick={() => processUnit.mutate({ unitId: unit.id })}
                         disabled={processUnit.isPending}>
@@ -364,19 +509,26 @@ export default function AdminVideoCourse() {
                 <p className="text-xs text-gray-400 mt-1">支援 YouTube 不公開連結</p>
               </div>
               <div>
-                <label className="text-sm font-medium text-gray-700 mb-1 block">SRT 字幕檔</label>
-                <div className="flex items-center gap-3">
+                <label className="text-sm font-medium text-gray-700 mb-1 block">SRT 字幕</label>
+                <div className="flex items-center gap-2 mb-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => srtFileRef.current?.click()}>
                     <Upload className="w-4 h-4 mr-2" /> 選擇 .srt 檔案
                   </Button>
                   {editingUnit?.srtContent && (
                     <span className="text-sm text-green-600 flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4" /> 已載入字幕
+                      <CheckCircle2 className="w-4 h-4" /> 已載入字幕（{editingUnit.srtContent.length} 字元）
                     </span>
                   )}
                 </div>
                 <input ref={srtFileRef} type="file" accept=".srt" className="hidden" onChange={handleSrtUpload} />
-                <p className="text-xs text-gray-400 mt-1">上傳後可使用「AI 一鍵處理」自動校正字幕並生成知識點</p>
+                <Textarea
+                  value={editingUnit?.srtContent ?? ""}
+                  onChange={e => setEditingUnit(prev => prev ? { ...prev, srtContent: e.target.value } : prev)}
+                  placeholder={`1\n00:00:00,000 --> 00:00:05,000\n字幕內容...\n\n或直接貼上 SRT 檔案內容`}
+                  className="font-mono text-xs resize-none overflow-y-auto"
+                  style={{ height: "120px" }}
+                />
+                <p className="text-xs text-gray-400 mt-1">可上傳 .srt 檔案或直接貼上 SRT 內容，儲存後可使用「AI 一鍵處理」自動校正字幕並生成知識點</p>
               </div>
             </div>
             <DialogFooter>
@@ -435,7 +587,7 @@ export default function AdminVideoCourse() {
           <h1 className="text-xl font-bold text-gray-900">{unitDetail?.title}</h1>
           <p className="text-gray-500 text-sm">知識點管理</p>
         </div>
-        {unitDetail?.srtContent && unitDetail.aiStatus !== "processing" && (
+        {(unitDetail?.srtContent || unitDetail?.hasSrt) && unitDetail.aiStatus !== "processing" && (
           <Button variant="outline" className="text-purple-600 border-purple-200"
             onClick={() => processUnit.mutate({ unitId: unitDetail.id })}
             disabled={processUnit.isPending}>
@@ -526,15 +678,18 @@ export default function AdminVideoCourse() {
         </div>
       )}
 
-      {/* 校正後字幕預覽 */}
-      {unitDetail?.correctedSrt && (
+      {/* 字幕對照檢視器 */}
+      {unitDetail?.srtContent && unitDetail?.correctedSrt && (
+        <SrtDiffViewer original={unitDetail.srtContent} corrected={unitDetail.correctedSrt} />
+      )}
+      {unitDetail?.correctedSrt && !unitDetail?.srtContent && (
         <div className="mt-6">
           <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
             <FileText className="w-5 h-5 text-green-500" />
             AI 校正後字幕
           </h2>
           <div className="bg-gray-50 rounded-xl p-4 max-h-60 overflow-y-auto">
-            <pre className="text-xs text-gray-600 whitespace-pre-wrap font-mono">{unitDetail.correctedSrt.slice(0, 2000)}{unitDetail.correctedSrt.length > 2000 ? "\n..." : ""}</pre>
+            <pre className="text-xs text-gray-600 whitespace-pre-wrap font-mono">{unitDetail.correctedSrt}</pre>
           </div>
         </div>
       )}
