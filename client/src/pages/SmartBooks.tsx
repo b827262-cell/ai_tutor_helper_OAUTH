@@ -2880,21 +2880,26 @@ function ChapterLearning({
         setIsInitialDone(true);
       }
       // 待顯示完成訊息：AI streaming 結束後才插入，避免在 AI 解析前就出現
-      // 額外確認：AI 回應不包含 options（防止 AI 還在出題時就觸發完成）
-      const aiStillAsking = data.content.includes('```options');
-      if (pendingAllCompletedRef.current && !aiStillAsking) {
+      // 當所有知識點已完成（pendingAllCompletedRef.current=true）時，直接觸發完成狀態
+      // 並移除 AI 回覆中的選項區塊（最後一個知識點的 prompt 會附上選項，但完成後不應顯示）
+      if (pendingAllCompletedRef.current) {
         pendingAllCompletedRef.current = false;
         setTimeout(() => {
           setLessonAllCompleted(true);
           setIsReviewMode(true);
-          // 直接將完成訊息附加到 AI 最後一條回覆後面，不另開新對話框
+          // 直接將完成訊息附加到 AI 最後一條回覆後面，並移除選項區塊
           setMessages(prev => {
             const msgs = [...prev];
             const lastAiIdx = msgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
             if (lastAiIdx >= 0) {
+              // 移除最後一條 AI 回覆中的 options 和 answer 區塊（完成後不應顯示選項）
+              const cleanedContent = msgs[lastAiIdx].content
+                .replace(/```options\n[\s\S]*?\n```/g, '')
+                .replace(/```answer\n[\s\S]*?\n```/g, '')
+                .trimEnd();
               msgs[lastAiIdx] = {
                 ...msgs[lastAiIdx],
-                content: msgs[lastAiIdx].content + '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！',
+                content: cleanedContent + '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！',
               };
             } else {
               // 如果找不到上一條 AI 回覆，才另開新對話框
@@ -4597,6 +4602,11 @@ function ChapterLearning({
                                           // 若已是最後一個知識點，傳 isGuidedMode:true + lessonPoint:null
                                           // 讓 AI 進入「引導式學習完成」的鼓勵模式，而非從對話歷史推斷要繼續教下一個知識點
                                           const nextPointForCorrect = isLastPoint ? null : (lessonPointsList[nextIdx] || null);
+                                          // 當是最後一個知識點時，立即設定 pendingAllCompletedRef
+                                          // 不等待 recordLessonAnswerMutation.onSuccess，避免競爭條件導致完成狀態沒有被正確觸發
+                                          if (isLastPoint && !lessonAllCompleted) {
+                                            pendingAllCompletedRef.current = true;
+                                          }
                                           sendMessage.mutate({
                                             bookId: book.id,
                                             chapterId: chapter.id,
