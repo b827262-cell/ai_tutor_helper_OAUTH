@@ -290,7 +290,7 @@ function AppContent() {
       ) : isSmartBooksPage ? (
         <div className="flex flex-col h-screen overflow-hidden">
           <Navbar />
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 overflow-hidden min-h-0">
             <Router />
           </div>
         </div>
