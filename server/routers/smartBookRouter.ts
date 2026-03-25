@@ -1748,6 +1748,7 @@ ${chapterText}
     chapterId: z.number(),
     count: z.number().min(1).max(30).default(10),
     forceRegenerate: z.boolean().default(false),
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1760,32 +1761,64 @@ ${chapterText}
         and(eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, input.chapterId))
       );
     }
-    const prompt = `你是一位教育 AI。請根據以下書本章節內容，生成 ${input.count} 個高質量的單選題（每題 4 個選項）。
+    // 取得現有題目（用於去重提示）
+    const existingQuestions = await db2
+      .select({ question: smartBookReviewQuestions.question })
+      .from(smartBookReviewQuestions)
+      .where(and(eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, input.chapterId)))
+      .limit(50);
+    const existingQTexts = existingQuestions.map(q => q.question).join('\n');
+    // 依難度計算分布
+    const qCount = input.count;
+    let easyCount: number, mediumCount: number, hardCount: number;
+    if (input.difficulty === 'easy') {
+      easyCount = qCount; mediumCount = 0; hardCount = 0;
+    } else if (input.difficulty === 'medium') {
+      easyCount = 0; mediumCount = qCount; hardCount = 0;
+    } else if (input.difficulty === 'hard') {
+      easyCount = 0; mediumCount = 0; hardCount = qCount;
+    } else {
+      // mixed: 40% 簡單、40% 中等、20% 困難
+      easyCount = Math.max(1, Math.round(qCount * 0.4));
+      hardCount = Math.max(1, Math.round(qCount * 0.2));
+      mediumCount = qCount - easyCount - hardCount;
+    }
+    const prompt = `你是一位出題老師，請根據以下資訊出 ${qCount} 道選擇題（四選一）作為本章節的複習測驗。
+
 書名：${book.title}
 章節：${chapter.title}
 內容摘要：${(chapter as any).summary ?? ''}
 
-要求：
-1. 題目要清晰、具體，測驗此章節的核心概念
-2. 每題有且僅有 4 個選項（A/B/C/D），只有一個正確答案
-3. 選項要具有干擾性，不要太明顯
-4. 提供詳細解析（hint），說明為何正確答案是對的
-5. 不要包含頁碼引用
+難度分布要求：
+- 簡單（easy）：${easyCount} 道 — 直接考察基本概念、定義，答案在書本中明確提到
+- 中度（medium）：${mediumCount} 道 — 需要理解和應用知識點，有一定思考量
+- 困難（hard）：${hardCount} 道 — 需要深度理解、比較分析或綜合判斷
 
-請回傳 JSON 格式：
+${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
+要求：
+1. 每題必須考察書本的具體知識點，不能出模糊或常識性問題
+2. 四個選項中只有一個正確答案
+3. 提供簡短的解析說明（hint）
+4. 每道題必須標注難度（difficulty）：easy / medium / hard
+
+請以 JSON 格式回傳，格式如下：
 {
   "questions": [
     {
-      "question": "題目內容",
-      "options": ["A. ...", "B. ...", "C. ...", "D. ..."],
+      "question": "題目文字",
+      "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
       "correctIndex": 0,
-      "hint": "解析說明"
+      "hint": "解析說明",
+      "difficulty": "medium"
     }
   ]
 }`;
     const response = await invokeLLM({
-      messages: [{ role: 'user', content: prompt }],
-      response_format: { type: 'json_schema', json_schema: { name: 'quiz_list', strict: true, schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correctIndex: { type: 'integer' }, hint: { type: 'string' } }, required: ['question', 'options', 'correctIndex', 'hint'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false } } },
+      messages: [
+        { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
+        { role: 'user', content: prompt },
+      ],
+      response_format: { type: 'json_schema', json_schema: { name: 'quiz_list', strict: true, schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correctIndex: { type: 'integer' }, hint: { type: 'string' }, difficulty: { type: 'string' } }, required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false } } },
     });
     const content = response.choices[0]?.message?.content ?? '{"questions":[]}';
     const parsed = JSON.parse(content);
@@ -1796,6 +1829,7 @@ ${chapterText}
       const existing = await db2.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
         .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
       if (existing.length === 0) {
+        const difficultyVal = (['easy','medium','hard'].includes(item.difficulty) ? item.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
         await db2.insert(smartBookReviewQuestions).values({
           bookId: input.bookId,
           chapterId: input.chapterId,
@@ -1804,6 +1838,7 @@ ${chapterText}
           correctIndex: item.correctIndex,
           hint: item.hint ?? '',
           contentHash: hash,
+          difficulty: difficultyVal,
         });
         inserted++;
       }

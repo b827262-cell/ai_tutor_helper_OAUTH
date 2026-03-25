@@ -335,6 +335,7 @@ function ChapterEditor({
     onSuccess: (data, vars) => {
       setGeneratingQuestionsId(null);
       refetchQuestionCounts();
+      refetchReviewQuizCounts();
       toast.success(`生成完成！新增 ${data.inserted} 題（共 ${data.total} 題）`);
     },
     onError: (err) => { setGeneratingQuestionsId(null); toast.error('生成失敗：' + err.message); },
@@ -350,6 +351,14 @@ function ChapterEditor({
     return (localStorage.getItem('quizDifficulty') as any) || 'mixed';
   });
   const [showQuizDiffDialog, setShowQuizDiffDialog] = useState(false);
+  // 單章節出題難度+題數選擇 Dialog
+  const [showSingleChapterQuizDialog, setShowSingleChapterQuizDialog] = useState<{ chapterId: number; title: string } | null>(null);
+  const [singleChapterQuizCount, setSingleChapterQuizCount] = useState<number>(() => {
+    return parseInt(localStorage.getItem('singleChapterQuizCount') || '5', 10);
+  });
+  const [singleChapterQuizDifficulty, setSingleChapterQuizDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
+    return (localStorage.getItem('singleChapterQuizDifficulty') as any) || 'mixed';
+  });
   // 章節快速預覽 Modal（點擊 N題 標籤）
   const [chapterQuizPreview, setChapterQuizPreview] = useState<{ chapterId: number; title: string } | null>(null);
   const { data: chapterPreviewData, isLoading: chapterPreviewLoading } = trpc.smartBookAdmin.getBookQuestions.useQuery(
@@ -700,13 +709,12 @@ function ChapterEditor({
                               size="icon"
                               className="h-7 w-7 text-emerald-500 hover:text-emerald-700"
                               onClick={() => {
-                                setGeneratingQuizId(ch.id);
-                                autoGenerateQuiz.mutate({ bookId, chapterId: ch.id, replaceExisting: false });
+                                setShowSingleChapterQuizDialog({ chapterId: ch.id, title: ch.title });
                               }}
-                              disabled={generatingQuizId === ch.id}
-                              title="AI 自動出選擇題（章節完成測驗用）"
+                              disabled={generatingQuestionsId === ch.id}
+                              title="AI 出選擇題（可選難度與題數）"
                             >
-                              {generatingQuizId === ch.id
+                              {generatingQuestionsId === ch.id
                                 ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 : <BookOpenCheck className="w-3.5 h-3.5" />}
                             </Button>
@@ -785,13 +793,12 @@ function ChapterEditor({
                           size="icon"
                           className="h-6 w-6 text-green-500 hover:text-green-700 shrink-0"
                           onClick={() => {
-                            setGeneratingQuizId(st.id);
-                            autoGenerateQuiz.mutate({ bookId, chapterId: st.id, replaceExisting: false });
+                            setShowSingleChapterQuizDialog({ chapterId: st.id, title: st.title });
                           }}
-                          disabled={generatingQuizId === st.id}
-                          title="AI 自動出選擇題（章節完成測驗用）"
+                          disabled={generatingQuestionsId === st.id}
+                          title="AI 出選擇題（可選難度與題數）"
                         >
-                          {generatingQuizId === st.id
+                          {generatingQuestionsId === st.id
                             ? <Loader2 className="w-3 h-3 animate-spin" />
                             : <BookOpenCheck className="w-3 h-3" />}
                         </Button>
@@ -1097,6 +1104,95 @@ function ChapterEditor({
                 }}
               >
                 確定開始
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {/* 單章節出題 難度+題數選擇 Dialog */}
+      {showSingleChapterQuizDialog && (
+        <Dialog open onOpenChange={() => setShowSingleChapterQuizDialog(null)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <BookOpenCheck className="w-5 h-5 text-emerald-600" />
+                <span className="truncate">{showSingleChapterQuizDialog.title}</span>
+              </DialogTitle>
+              <p className="text-xs text-gray-500 mt-1">AI 出選擇題</p>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              {/* 題數選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">出題數量</p>
+                <div className="flex items-center gap-2">
+                  <div className="flex gap-1.5 flex-wrap">
+                    {[3, 5, 8, 10, 15, 20].map(n => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => { setSingleChapterQuizCount(n); localStorage.setItem('singleChapterQuizCount', String(n)); }}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-all ${
+                          singleChapterQuizCount === n
+                            ? 'bg-emerald-500 text-white border-emerald-500'
+                            : 'bg-white text-gray-600 border-gray-200 hover:border-emerald-300'
+                        }`}
+                      >
+                        {n} 題
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number" min={1} max={30} value={singleChapterQuizCount}
+                    onChange={e => { const v = Math.min(30, Math.max(1, parseInt(e.target.value) || 5)); setSingleChapterQuizCount(v); localStorage.setItem('singleChapterQuizCount', String(v)); }}
+                    className="ml-1 w-12 border rounded px-1 text-center text-xs h-7"
+                  />
+                </div>
+              </div>
+              {/* 難度選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">考題難度</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {([
+                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
+                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
+                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
+                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
+                  ]).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => { setSingleChapterQuizDifficulty(opt.value); localStorage.setItem('singleChapterQuizDifficulty', opt.value); }}
+                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
+                        singleChapterQuizDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
+                      }`}
+                    >
+                      <span className="font-bold">{opt.label}</span>
+                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">• 選擇會自動記住，下次開啟時自動帶入</p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowSingleChapterQuizDialog(null)}>取消</Button>
+              <Button
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={generateChapterQuestions.isPending}
+                onClick={() => {
+                  const { chapterId } = showSingleChapterQuizDialog!;
+                  setShowSingleChapterQuizDialog(null);
+                  setGeneratingQuestionsId(chapterId);
+                  generateChapterQuestions.mutate({
+                    bookId,
+                    chapterId,
+                    count: singleChapterQuizCount,
+                    difficulty: singleChapterQuizDifficulty,
+                    forceRegenerate: false,
+                  });
+                }}
+              >
+                {generateChapterQuestions.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />生成中...</> : '確定開始'}
               </Button>
             </DialogFooter>
           </DialogContent>
