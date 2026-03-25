@@ -1,4 +1,4 @@
-import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint } from "drizzle-orm/mysql-core"
+import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint, mediumtext } from "drizzle-orm/mysql-core"
 import { sql } from "drizzle-orm"
 
 export const announcementReads = mysqlTable("announcement_reads", {
@@ -2849,3 +2849,70 @@ export const userPreferences = mysqlTable("user_preferences", {
 });
 export type UserPreferences = typeof userPreferences.$inferSelect;
 export type InsertUserPreferences = typeof userPreferences.$inferInsert;
+
+// =============================================
+// 智能函授（影音課程）
+// =============================================
+
+// 函授課程（一個課程對應多個單元）
+export const videoCorses = mysqlTable("video_courses", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  coverImage: text("cover_image"),
+  sortOrder: int("sort_order").default(0).notNull(),
+  isPublished: tinyint("is_published").default(0).notNull(), // 0=草稿, 1=發布
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+});
+export type VideoCourse = typeof videoCorses.$inferSelect;
+export type InsertVideoCourse = typeof videoCorses.$inferInsert;
+
+// 函授單元（一個課程下的影音單元）
+export const videoUnits = mysqlTable("video_units", {
+  id: int("id").autoincrement().primaryKey(),
+  courseId: int("course_id").notNull(),
+  title: varchar("title", { length: 255 }).notNull(),         // 單元標題（AI 自動生成，可手動編輯）
+  videoUrl: text("video_url"),                                 // YouTube 或其他影片連結
+  videoStartSec: int("video_start_sec").default(0).notNull(), // 影片開始秒數（用於切割完整課程影片）
+  videoEndSec: int("video_end_sec").default(0).notNull(),     // 影片結束秒數（0 = 到結尾）
+  srtContent: mediumtext("srt_content"),                      // 原始 SRT 字幕內容
+  correctedSrt: mediumtext("corrected_srt"),                  // AI 校正後的字幕
+  aiStatus: varchar("ai_status", { length: 50 }).default("pending"), // pending/processing/done/error
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+});
+export type VideoUnit = typeof videoUnits.$inferSelect;
+export type InsertVideoUnit = typeof videoUnits.$inferInsert;
+
+// 函授知識點（從字幕 AI 切割出的知識點，含時間戳記）
+export const videoKnowledgePoints = mysqlTable("video_knowledge_points", {
+  id: int("id").autoincrement().primaryKey(),
+  unitId: int("unit_id").notNull(),
+  title: varchar("title", { length: 255 }).notNull(),  // 知識點標題
+  summary: text("summary"),                             // 知識點摘要
+  startSec: int("start_sec").default(0).notNull(),      // 開始秒數
+  endSec: int("end_sec").default(0).notNull(),          // 結束秒數
+  sortOrder: int("sort_order").default(0).notNull(),
+},
+(table) => [
+  index("vkp_unitId_idx").on(table.unitId),
+]);
+export type VideoKnowledgePoint = typeof videoKnowledgePoints.$inferSelect;
+export type InsertVideoKnowledgePoint = typeof videoKnowledgePoints.$inferInsert;
+
+// 函授學習進度
+export const videoProgress = mysqlTable("video_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  unitId: int("unit_id").notNull(),
+  lastPositionSec: int("last_position_sec").default(0).notNull(), // 上次播放位置
+  completedPointIds: text("completed_point_ids"),                  // JSON 陣列，已完成的知識點 ID
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("vp_userId_unitId_idx").on(table.userId, table.unitId),
+]);
+export type VideoProgress = typeof videoProgress.$inferSelect;
+export type InsertVideoProgress = typeof videoProgress.$inferInsert;

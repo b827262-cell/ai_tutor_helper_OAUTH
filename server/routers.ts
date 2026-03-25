@@ -64,6 +64,7 @@ import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBoo
 import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers/smartBookLearningRouter";
 import { accountingRouter } from "./routers/accountingRouter";
 import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
+import { videoCourseAdminRouter, videoCourseStudentRouter } from "./routers/videoCourseRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -200,6 +201,10 @@ export const appRouter = router({
   // ==================== 引導式學習備課系統 ====================
   lessonPointsAdmin: lessonPointsAdminRouter,
   lessonPointsStudent: lessonPointsStudentRouter,
+
+  // ==================== 智能函授 ====================
+  videoCourseAdmin: videoCourseAdminRouter,
+  videoCourseStudent: videoCourseStudentRouter,
 
   // ==================== 會計實務助手 ====================
   accounting: accountingRouter,

@@ -10,7 +10,7 @@ import {
   GraduationCap, FileEdit, Library, FileQuestion, FileText,
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
-  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical,
+  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -49,6 +49,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/ai-question-bank", label: "智能題庫管理", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/smart-books", label: "智能書本管理", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/smart-book-quiz-stats", label: "智能書本學習紀錄", icon: BarChart3, permission: "view_dashboard" },
+  { path: "/admin/video-course", label: "智能函授管理", icon: Video, permission: "view_dashboard" },
   { path: "/admin/smart-book-verifications", label: "學生驗證記錄", icon: ClipboardCheck, permission: "view_dashboard" },
   { path: "/admin/conversation-logs", label: "對話完整記錄", icon: MessageSquare, permission: "view_dashboard" },
   { path: "/admin/banned-users", label: "封鎖名單", icon: AlertTriangle, permission: "view_dashboard" },

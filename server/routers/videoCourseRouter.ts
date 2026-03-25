@@ -1,0 +1,563 @@
+import { z } from "zod";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress } from "../../drizzle/schema";
+import { eq, asc, and } from "drizzle-orm";
+import { invokeLLM } from "../_core/llm-providers";
+
+// ==================== 工具函數 ====================
+
+/** 解析 SRT 字幕檔，回傳 { index, startSec, endSec, text } 陣列 */
+function parseSRT(srtContent: string) {
+  const blocks = srtContent.trim().replace(/\r\n/g, "\n").split(/\n\n+/);
+  const entries: { index: number; startSec: number; endSec: number; text: string }[] = [];
+  for (const block of blocks) {
+    const lines = block.trim().split("\n");
+    if (lines.length < 3) continue;
+    const timeLine = lines[1];
+    const match = timeLine.match(
+      /(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})/
+    );
+    if (!match) continue;
+    const startSec =
+      parseInt(match[1]) * 3600 + parseInt(match[2]) * 60 + parseInt(match[3]);
+    const endSec =
+      parseInt(match[5]) * 3600 + parseInt(match[6]) * 60 + parseInt(match[7]);
+    const text = lines.slice(2).join(" ").trim();
+    entries.push({ index: parseInt(lines[0]), startSec, endSec, text });
+  }
+  return entries;
+}
+
+/** 將秒數轉換為 SRT 時間格式 */
+function secToSrtTime(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},000`;
+}
+
+/** 從 YouTube URL 提取 video ID */
+function extractYouTubeId(url: string): string | null {
+  const match = url.match(
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/
+  );
+  return match ? match[1] : null;
+}
+
+// ==================== 管理員 Router ====================
+
+export const videoCourseAdminRouter = router({
+  // 取得所有課程列表
+  listCourses: adminProcedure.query(async () => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const courses = await db2
+      .select()
+      .from(videoCorses)
+      .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
+    return courses;
+  }),
+
+  // 建立課程
+  createCourse: adminProcedure
+    .input(z.object({
+      title: z.string().min(1),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      const [result] = await db2.insert(videoCorses).values({
+        title: input.title,
+        description: input.description ?? null,
+        sortOrder: 0,
+        isPublished: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { id: (result as any).insertId };
+    }),
+
+  // 更新課程
+  updateCourse: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).optional(),
+      description: z.string().optional(),
+      isPublished: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { id, ...rest } = input;
+      await db2.update(videoCorses).set({ ...rest, updatedAt: Date.now() }).where(eq(videoCorses.id, id));
+      return { success: true };
+    }),
+
+  // 刪除課程
+  deleteCourse: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 刪除課程下的知識點和單元
+      const units = await db2.select({ id: videoUnits.id }).from(videoUnits).where(eq(videoUnits.courseId, input.id));
+      for (const unit of units) {
+        await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.unitId, unit.id));
+      }
+      await db2.delete(videoUnits).where(eq(videoUnits.courseId, input.id));
+      await db2.delete(videoCorses).where(eq(videoCorses.id, input.id));
+      return { success: true };
+    }),
+
+  // 取得課程下的所有單元
+  listUnits: adminProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const units = await db2
+        .select()
+        .from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder), asc(videoUnits.id));
+      // 取得每個單元的知識點數量
+      const result = await Promise.all(units.map(async (unit) => {
+        const points = await db2.select({ id: videoKnowledgePoints.id })
+          .from(videoKnowledgePoints)
+          .where(eq(videoKnowledgePoints.unitId, unit.id));
+        return { ...unit, pointsCount: points.length };
+      }));
+      return result;
+    }),
+
+  // 建立單元（貼連結 + 上傳 SRT）
+  createUnit: adminProcedure
+    .input(z.object({
+      courseId: z.number(),
+      title: z.string().min(1),
+      videoUrl: z.string().optional(),
+      srtContent: z.string().optional(),
+      videoStartSec: z.number().default(0),
+      videoEndSec: z.number().default(0),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 計算排序
+      const existing = await db2.select({ sortOrder: videoUnits.sortOrder })
+        .from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder));
+      const maxSort = existing.length > 0 ? Math.max(...existing.map(u => u.sortOrder)) + 1 : 0;
+      const now = Date.now();
+      const [result] = await db2.insert(videoUnits).values({
+        courseId: input.courseId,
+        title: input.title,
+        videoUrl: input.videoUrl ?? null,
+        srtContent: input.srtContent ?? null,
+        videoStartSec: input.videoStartSec,
+        videoEndSec: input.videoEndSec,
+        aiStatus: input.srtContent ? "pending" : "none",
+        sortOrder: maxSort,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { id: (result as any).insertId };
+    }),
+
+  // 更新單元
+  updateUnit: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().optional(),
+      videoUrl: z.string().optional(),
+      srtContent: z.string().optional(),
+      videoStartSec: z.number().optional(),
+      videoEndSec: z.number().optional(),
+      sortOrder: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { id, ...rest } = input;
+      const updateData: any = { ...rest, updatedAt: Date.now() };
+      if (rest.srtContent !== undefined) {
+        updateData.aiStatus = "pending";
+        updateData.correctedSrt = null;
+      }
+      await db2.update(videoUnits).set(updateData).where(eq(videoUnits.id, id));
+      return { success: true };
+    }),
+
+  // 刪除單元
+  deleteUnit: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.unitId, input.id));
+      await db2.delete(videoUnits).where(eq(videoUnits.id, input.id));
+      return { success: true };
+    }),
+
+  // 重新排序單元
+  reorderUnits: adminProcedure
+    .input(z.object({
+      courseId: z.number(),
+      unitIds: z.array(z.number()),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      for (let i = 0; i < input.unitIds.length; i++) {
+        await db2.update(videoUnits)
+          .set({ sortOrder: i, updatedAt: Date.now() })
+          .where(and(eq(videoUnits.id, input.unitIds[i]), eq(videoUnits.courseId, input.courseId)));
+      }
+      return { success: true };
+    }),
+
+  // 取得單元詳情（含知識點）
+  getUnit: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.id));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
+      const points = await db2.select().from(videoKnowledgePoints)
+        .where(eq(videoKnowledgePoints.unitId, input.id))
+        .orderBy(asc(videoKnowledgePoints.sortOrder));
+      return { ...unit, knowledgePoints: points };
+    }),
+
+  // AI 一鍵處理：校正字幕 + 生成知識點
+  processUnit: adminProcedure
+    .input(z.object({ unitId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!unit.srtContent) throw new TRPCError({ code: "BAD_REQUEST", message: "尚未上傳 SRT 字幕檔" });
+
+      // 標記為處理中
+      await db2.update(videoUnits).set({ aiStatus: "processing", updatedAt: Date.now() }).where(eq(videoUnits.id, input.unitId));
+
+      try {
+        const entries = parseSRT(unit.srtContent);
+        const fullText = entries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
+
+        // Step 1: AI 校正字幕
+        const correctionResp = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一位專業的字幕校正助手。請校正以下語音辨識字幕中的錯誤，包含：
+1. 錯別字（如「字案」→「資安」、「語言老師」→「老師」）
+2. 專業術語（如 OSI、TCP/IP、DNS 等）
+3. 斷句不自然的地方
+4. 口語化的贅詞可適度保留，但明顯的辨識錯誤要修正
+請保持原始的時間戳記格式，只修改文字內容，回傳完整的 SRT 格式。`,
+            },
+            { role: "user", content: unit.srtContent },
+          ],
+        });
+        const correctedSrt = correctionResp.choices?.[0]?.message?.content ?? unit.srtContent;
+
+        // Step 2: AI 生成知識點（含時間戳記）
+        const pointsResp = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一位課程設計助手。請根據以下課程字幕內容，分析並切割出 3-8 個知識點。
+每個知識點需包含：
+- 標題（簡短、清楚，10字以內）
+- 摘要（2-3句話說明此知識點的核心內容）
+- 開始時間（秒數，整數）
+- 結束時間（秒數，整數）
+
+切割原則：
+- 每個知識點 1-5 分鐘
+- 依主題轉換切割
+- 避免切在句子中間
+
+請以 JSON 格式回傳，格式如下：
+{
+  "title": "建議的單元標題",
+  "points": [
+    { "title": "知識點標題", "summary": "摘要內容", "startSec": 0, "endSec": 120 }
+  ]
+}`,
+            },
+            { role: "user", content: fullText },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "knowledge_points",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  title: { type: "string" },
+                  points: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        title: { type: "string" },
+                        summary: { type: "string" },
+                        startSec: { type: "integer" },
+                        endSec: { type: "integer" },
+                      },
+                      required: ["title", "summary", "startSec", "endSec"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["title", "points"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = pointsResp.choices?.[0]?.message?.content ?? "{}";
+        let parsed: { title?: string; points?: Array<{ title: string; summary: string; startSec: number; endSec: number }> } = {};
+        try {
+          parsed = JSON.parse(content);
+        } catch {
+          parsed = { points: [] };
+        }
+
+        // 刪除舊知識點
+        await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.unitId, input.unitId));
+
+        // 插入新知識點
+        const points = parsed.points ?? [];
+        for (let i = 0; i < points.length; i++) {
+          await db2.insert(videoKnowledgePoints).values({
+            unitId: input.unitId,
+            title: points[i].title,
+            summary: points[i].summary,
+            startSec: points[i].startSec,
+            endSec: points[i].endSec,
+            sortOrder: i,
+          });
+        }
+
+        // 更新單元：儲存校正字幕、AI 生成的標題、標記完成
+        const updateData: any = {
+          correctedSrt,
+          aiStatus: "done",
+          updatedAt: Date.now(),
+        };
+        if (parsed.title) {
+          updateData.title = parsed.title;
+        }
+        await db2.update(videoUnits).set(updateData).where(eq(videoUnits.id, input.unitId));
+
+        return {
+          success: true,
+          title: parsed.title ?? unit.title,
+          pointsCount: points.length,
+        };
+      } catch (err: any) {
+        await db2.update(videoUnits).set({ aiStatus: "error", updatedAt: Date.now() }).where(eq(videoUnits.id, input.unitId));
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: err.message });
+      }
+    }),
+
+  // 更新知識點
+  updateKnowledgePoint: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().optional(),
+      summary: z.string().optional(),
+      startSec: z.number().optional(),
+      endSec: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { id, ...rest } = input;
+      await db2.update(videoKnowledgePoints).set(rest).where(eq(videoKnowledgePoints.id, id));
+      return { success: true };
+    }),
+
+  // 刪除知識點
+  deleteKnowledgePoint: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 學生 Router ====================
+
+export const videoCourseStudentRouter = router({
+  // 取得已發布的課程列表
+  listCourses: protectedProcedure.query(async () => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const courses = await db2
+      .select()
+      .from(videoCorses)
+      .where(eq(videoCorses.isPublished, 1))
+      .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
+    return courses;
+  }),
+
+  // 取得課程下的單元列表（含知識點）
+  getCourse: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [course] = await db2.select().from(videoCorses)
+        .where(and(eq(videoCorses.id, input.courseId), eq(videoCorses.isPublished, 1)));
+      if (!course) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const units = await db2.select().from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder), asc(videoUnits.id));
+
+      const unitsWithPoints = await Promise.all(units.map(async (unit) => {
+        const points = await db2.select().from(videoKnowledgePoints)
+          .where(eq(videoKnowledgePoints.unitId, unit.id))
+          .orderBy(asc(videoKnowledgePoints.sortOrder));
+
+        // 取得學習進度
+        const [progress] = await db2.select().from(videoProgress)
+          .where(and(eq(videoProgress.userId, ctx.user.id), eq(videoProgress.unitId, unit.id)));
+
+        const completedIds: number[] = progress?.completedPointIds
+          ? JSON.parse(progress.completedPointIds)
+          : [];
+
+        return {
+          ...unit,
+          srtContent: undefined, // 不回傳原始 SRT
+          knowledgePoints: points,
+          lastPositionSec: progress?.lastPositionSec ?? 0,
+          completedPointIds: completedIds,
+        };
+      }));
+
+      return { ...course, units: unitsWithPoints };
+    }),
+
+  // 取得單元詳情（含校正後字幕）
+  getUnit: protectedProcedure
+    .input(z.object({ unitId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const points = await db2.select().from(videoKnowledgePoints)
+        .where(eq(videoKnowledgePoints.unitId, input.unitId))
+        .orderBy(asc(videoKnowledgePoints.sortOrder));
+
+      const [progress] = await db2.select().from(videoProgress)
+        .where(and(eq(videoProgress.userId, ctx.user.id), eq(videoProgress.unitId, input.unitId)));
+
+      return {
+        ...unit,
+        srtContent: undefined,
+        knowledgePoints: points,
+        lastPositionSec: progress?.lastPositionSec ?? 0,
+        completedPointIds: progress?.completedPointIds ? JSON.parse(progress.completedPointIds) : [],
+      };
+    }),
+
+  // 儲存學習進度
+  saveProgress: protectedProcedure
+    .input(z.object({
+      unitId: z.number(),
+      lastPositionSec: z.number(),
+      completedPointId: z.number().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [existing] = await db2.select().from(videoProgress)
+        .where(and(eq(videoProgress.userId, ctx.user.id), eq(videoProgress.unitId, input.unitId)));
+
+      let completedIds: number[] = existing?.completedPointIds
+        ? JSON.parse(existing.completedPointIds)
+        : [];
+
+      if (input.completedPointId && !completedIds.includes(input.completedPointId)) {
+        completedIds.push(input.completedPointId);
+      }
+
+      const now = Date.now();
+      if (existing) {
+        await db2.update(videoProgress).set({
+          lastPositionSec: input.lastPositionSec,
+          completedPointIds: JSON.stringify(completedIds),
+          updatedAt: now,
+        }).where(eq(videoProgress.id, existing.id));
+      } else {
+        await db2.insert(videoProgress).values({
+          userId: ctx.user.id,
+          unitId: input.unitId,
+          lastPositionSec: input.lastPositionSec,
+          completedPointIds: JSON.stringify(completedIds),
+          updatedAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
+  // AI 針對當前時間點內容回答問題
+  askQuestion: protectedProcedure
+    .input(z.object({
+      unitId: z.number(),
+      currentSec: z.number(),
+      question: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // 取得當前時間點附近的字幕內容（前後 60 秒）
+      const srt = unit.correctedSrt ?? unit.srtContent ?? "";
+      const entries = parseSRT(srt);
+      const contextEntries = entries.filter(
+        e => e.startSec >= Math.max(0, input.currentSec - 60) && e.startSec <= input.currentSec + 30
+      );
+      const contextText = contextEntries.map(e => e.text).join("。");
+
+      const resp = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: `你是一位課程助教。學生正在觀看影片，目前播放到第 ${Math.floor(input.currentSec / 60)} 分 ${input.currentSec % 60} 秒。
+以下是當前時間點附近的課程內容：
+「${contextText}」
+
+請根據這段內容回答學生的問題。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。
+回答要簡潔清楚，適合學生理解。`,
+          },
+          { role: "user", content: input.question },
+        ],
+      });
+
+      return {
+        answer: resp.choices?.[0]?.message?.content ?? "抱歉，無法回答這個問題。",
+      };
+    }),
+});

@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
@@ -74,6 +74,12 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     description: "稅務法規即時問答、AI 出題批改分錄練習，關閉後學生看不到會計實務助手入口",
     icon: Calculator,
     color: "text-emerald-500",
+  },
+  video_course: {
+    label: "②④ 智能函授",
+    description: "影音課程學習，AI 即時解答，支援 SRT 字幕同步與知識點跳轉，關閉後學生看不到此功能",
+    icon: Video,
+    color: "text-purple-500",
   },
 };
 
@@ -218,7 +224,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course"];
 
   if (isLoading) {
     return (

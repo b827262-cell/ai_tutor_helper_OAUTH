@@ -115,6 +115,8 @@ import AdminSmartBookUnitQA from "./pages/AdminSmartBookUnitQA";
 import AdminLessonPointEdit from "./pages/AdminLessonPointEdit";
 import SmartBooks from "./pages/SmartBooks";
 import AccountingAssistant from "./pages/AccountingAssistant";
+import VideoCourse from "./pages/VideoCourse";
+import AdminVideoCourse from "./pages/AdminVideoCourse";
 
 
 function Router() {
@@ -226,6 +228,9 @@ function Router() {
       <Route path="/admin/lesson-point-new/:bookId" component={AdminLessonPointEdit} />
       <Route path="/smart-books" component={SmartBooks} />
       <Route path="/accounting-assistant" component={AccountingAssistant} />
+      <Route path="/video-course" component={VideoCourse} />
+      <Route path="/video-course/:courseId" component={VideoCourse} />
+      <Route path="/admin/video-course" component={AdminVideoCourse} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path={"/404"} component={NotFound} />

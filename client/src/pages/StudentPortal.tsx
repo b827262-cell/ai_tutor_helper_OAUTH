@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator, Video } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -325,6 +325,24 @@ export default function StudentPortal() {
               <Button className="w-full" onClick={() => setLocation("/accounting-assistant")}>開始練習</Button>
             </CardContent>
           </Card>)}
+
+          {/* 智能函授 */}
+          {show("video_course") && (
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                <Video className="w-6 h-6 text-purple-500" />
+              </div>
+              <CardTitle>智能函授</CardTitle>
+              <CardDescription>
+                影音課程學習，AI 即時解答，字幕同步顯示，知識點一鍵跳轉，隨時暫停發問。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/video-course")}>進入課程</Button>
+            </CardContent>
+          </Card>
+          )}
         </div>
 
         {/* 公告欄 - 暫時隱藏 */}
