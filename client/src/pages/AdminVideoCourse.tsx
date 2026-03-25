@@ -849,7 +849,7 @@ export default function AdminVideoCourse() {
       <div className="flex gap-6 items-start">
         {/* 左欄：影片 + 字幕（sticky 固定） */}
         {unitDetail?.videoUrl && (
-          <div className="sticky top-4 flex flex-col items-center shrink-0" style={{ width: "min(560px, 55%)" }}>
+          <div className="sticky top-4 flex flex-col items-center shrink-0" style={{ width: "min(760px, 65%)" }}>
             <div className="rounded-xl overflow-hidden bg-black aspect-video w-full">
               {(() => {
                 const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
