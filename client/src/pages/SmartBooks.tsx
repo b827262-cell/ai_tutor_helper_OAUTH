@@ -2428,6 +2428,13 @@ function ChapterLearning({
   });
   // 側欄收合狀態（預設展開）
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // 是否為手機版（< 768px）
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   // 取得書本所有章節（用於側欄目錄）
   const { data: chaptersData, refetch: refetchChapters } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const allChapters = chaptersData?.chapters || [];
@@ -3747,17 +3754,21 @@ function ChapterLearning({
 
       {/* 左側章節目錄側欄 - mobile: fixed drawer，desktop: inline */}
       {/* 遮罩層（手機版側欄開啟時顯示） */}
-      {sidebarOpen && (
+      {isMobile && sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/40 z-30 md:hidden"
+          className="fixed inset-0 bg-black/40 z-30"
           onClick={() => setSidebarOpen(false)}
         />
       )}
       <div
-        className={`bg-white border-r flex flex-col shrink-0 overflow-hidden transition-transform duration-300 md:transition-all md:duration-300 ${
-          sidebarOpen
-            ? "fixed md:relative left-0 top-16 md:top-0 h-[calc(100dvh-4rem)] md:h-full z-40 w-72 translate-x-0"
-            : "fixed md:relative left-0 top-16 md:top-0 h-[calc(100dvh-4rem)] md:h-full z-40 w-72 -translate-x-full md:w-0 md:translate-x-0"
+        className={`bg-white border-r flex flex-col shrink-0 overflow-hidden transition-all duration-300 ${
+          isMobile
+            ? sidebarOpen
+              ? "fixed left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 translate-x-0"
+              : "fixed left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 -translate-x-full"
+            : sidebarOpen
+              ? "relative h-full w-72"
+              : "relative h-full w-0"
         }`}
         onTouchStart={(e) => {
           const touch = e.touches[0];
