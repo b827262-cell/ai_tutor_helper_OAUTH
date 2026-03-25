@@ -1075,9 +1075,9 @@ export default function AdminSmartBookUnitQA() {
                     <SelectValue placeholder="請選擇章節" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(chapters || []).map((ch: any) => (
+                    {(chapters || []).map((ch: any, chIdx: number) => (
                       <SelectItem key={ch.id} value={String(ch.id)}>
-                        第 {ch.chapterNumber} 章：{ch.title}
+                        第 {chIdx + 1} 章：{ch.title}
                       </SelectItem>
                     ))}
                   </SelectContent>

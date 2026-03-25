@@ -139,11 +139,11 @@ function ProgressDashboard({
 
               {/* 各章節進度 */}
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                {data.chapters.map((ch) => (
+                {data.chapters.map((ch, chIdx) => (
                   <div key={ch.id} className="space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-gray-700 truncate max-w-[70%]">
-                        Ch.{ch.chapterNumber} {ch.title}
+                        Ch.{chIdx + 1} {ch.title}
                       </span>
                       <span className="text-xs text-gray-500 shrink-0 ml-2">
                         {ch.progressPercent}%
@@ -1532,7 +1532,7 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
           className="w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
         />
       </div>
-      {mainChapters.map((chapter: any) => {
+      {mainChapters.map((chapter: any, chapterIdx: number) => {
         const chapterQAs = qaData.qaList.filter((q: any) => q.chapterId === chapter.id);
         const subChapterIds = qaData.chapters.filter((c: any) => c.parentChapterId === chapter.id).map((c: any) => c.id);
         const allRelatedQAs = [...chapterQAs, ...qaData.qaList.filter((q: any) => subChapterIds.includes(q.chapterId))];
@@ -1544,7 +1544,7 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
               onClick={() => setExpandedChapter(expandedChapter === chapter.id ? null : chapter.id)}
             >
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-orange-500">{chapter.sortOrder + 1}</span>
+                <span className="text-sm font-bold text-orange-500">{chapterIdx + 1}</span>
                 <span className="font-medium text-sm text-gray-800">{chapter.title}</span>
                 <span className="text-xs text-gray-400 bg-gray-100 rounded-full px-2 py-0.5">{allRelatedQAs.length} 題</span>
               </div>
