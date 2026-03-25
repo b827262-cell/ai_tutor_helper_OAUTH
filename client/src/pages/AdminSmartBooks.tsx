@@ -1777,6 +1777,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
   // 一鍵全書處理
   const [showOneClickDialog, setShowOneClickDialog] = useState(false);
+  // 難度選擇（記住上次選擇）
+  const [batchDifficulty, setBatchDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
+    return (localStorage.getItem('batchDifficulty') as any) || 'mixed';
+  });
   // 本地標記：剛點擊啟動時設 true，頁面重載後會重置為 false
   const [localRunning, setLocalRunning] = useState(false);
   // 常態查詢進度：頁面載入即查一次，running 時每 3 秒輪詢
@@ -2027,19 +2031,43 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                 <p className="font-medium">自動逐章完成以下內容：</p>
                 <ul className="space-y-1 text-xs list-none">
                   <li>📚 知識點導引學習（導引式對話）</li>
-                  <li>❓ 精選考題（每章 10 題選擇題）</li>
+                  <li>❓ 精選考題（每章 5 題選擇題）</li>
                   <li>💬 精選簡答（Q&A 問答集）</li>
                 </ul>
                 <p className="text-xs text-orange-600 mt-2">• 失敗的章節會自動跳過，不中斷整體流程</p>
                 <p className="text-xs text-orange-600">• 對話進行中可關閉此頁面，處理會在後台繼續</p>
                 <p className="text-xs text-orange-600">• 預計時間：依章節數量，大約 5~15 分鐘</p>
               </div>
+              {/* 難度選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">考題難度</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {([
+                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
+                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
+                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
+                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
+                  ]).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => { setBatchDifficulty(opt.value); localStorage.setItem('batchDifficulty', opt.value); }}
+                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
+                        batchDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
+                      }`}
+                    >
+                      <span className="font-bold">{opt.label}</span>
+                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowOneClickDialog(false)}>取消</Button>
               <Button
                 className="bg-orange-500 hover:bg-orange-600 text-white"
-                onClick={() => batchProcessBook.mutate({ bookId })}
+                onClick={() => batchProcessBook.mutate({ bookId, difficulty: batchDifficulty })}
                 disabled={batchProcessBook.isPending}
               >
                 {batchProcessBook.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />起動中...</> : '確定開始'}

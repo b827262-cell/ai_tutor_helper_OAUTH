@@ -2089,6 +2089,7 @@ ${chapterText}
   batchProcessBook: adminProcedure.input(z.object({
     bookId: z.number(),
     replaceExisting: z.boolean().default(false),
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2415,9 +2416,20 @@ ${chapterText}`
                 eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, chapter.id)
               ));
             }
+            // 依難度設定 prompt
+            const difficultyMap = {
+              easy: { label: '簡單', desc: '題目應考察基礎概念和定義，選項差異明顯，答案直觀，適合初學者。干擾選項應明顯錯誤。', count: 5 },
+              medium: { label: '中等', desc: '題目應考察概念理解和應用，需要一定思考，干擾選項合理但有明顯區別。', count: 5 },
+              hard: { label: '困難', desc: '題目應考察深度理解、分析比較或綜合應用，需要深入思考，干擾選項相似且具迷惑性，考驗精確理解。', count: 5 },
+              mixed: { label: '混合', desc: '請生成難度均衡的題目：2題簡單（基礎概念）、2題中等（理解應用）、1題困難（深度分析）。', count: 5 },
+            };
+            const diff = difficultyMap[input.difficulty ?? 'mixed'];
+            const difficultyInstruction = input.difficulty === 'mixed'
+              ? `難度分布：${diff.desc}`
+              : `難度要求（${diff.label}）：${diff.desc}`;
             const quizResp = await invokeLLM({
-              messages: [{ role: 'user', content: `你是一位教育 AI。請根據以下書本章節，生成 5 個高質量的單選題（每題 4 個選項）。\n書名：${book.title}\n章節：${chapter.title}\n內容摘要：${(chapter as any).summary ?? ''}\n請回傳 JSON：{"questions":[{"question":"題目","options":["A.","B.","C.","D."],"correctIndex":0,"hint":"解析"}]}` }],
-              response_format: { type: 'json_schema', json_schema: { name: 'quiz_list', strict: true, schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correctIndex: { type: 'integer' }, hint: { type: 'string' } }, required: ['question', 'options', 'correctIndex', 'hint'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false } } },
+              messages: [{ role: 'user', content: `你是一位教育 AI。請根據以下書本章節，生成 ${diff.count} 個高質量的單選題（每題 4 個選項）。\n${difficultyInstruction}\n書名：${book.title}\n章節：${chapter.title}\n內容摘要：${(chapter as any).summary ?? ''}\n請回傳 JSON：{"questions":[{"question":"題目","options":["A.","B.","C.","D."],"correctIndex":0,"hint":"解析","difficulty":"easy|medium|hard"}]}` }],
+              response_format: { type: 'json_schema', json_schema: { name: 'quiz_list', strict: true, schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correctIndex: { type: 'integer' }, hint: { type: 'string' }, difficulty: { type: 'string' } }, required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false } } },
             });
             const quizContent = quizResp?.choices?.[0]?.message?.content ?? '{"questions":[]}';
             const quizParsed = JSON.parse(quizContent);
@@ -2427,9 +2439,11 @@ ${chapterText}`
               const existingH = await db2.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
                 .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
               if (existingH.length === 0) {
+                const itemDifficulty = ['easy', 'medium', 'hard'].includes(item.difficulty) ? item.difficulty : (input.difficulty === 'mixed' ? 'medium' : (input.difficulty ?? 'medium'));
                 await db2.insert(smartBookReviewQuestions).values({
                   bookId: input.bookId, chapterId: chapter.id, question: item.question,
                   options: item.options, correctIndex: item.correctIndex, hint: item.hint ?? '', contentHash: hash,
+                  difficulty: itemDifficulty,
                 });
               }
             }
