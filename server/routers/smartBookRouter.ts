@@ -652,7 +652,7 @@ export const smartBookAdminRouter = router({
       .select()
       .from(smartBookChapters)
       .where(eq(smartBookChapters.bookId, input.id))
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
     return { book, chapters };
   }),
@@ -1154,7 +1154,7 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
       .select()
       .from(smartBookChapters)
       .where(eq(smartBookChapters.parentChapterId, input.chapterId))
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
     return { subTopics };
   }),
 
@@ -1186,7 +1186,7 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
         eq(smartBookChapters.bookId, input.bookId),
         isNull(smartBookChapters.parentChapterId),
       ))
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
     // 篩選需要拆分的章節
     const toSplit = allChapters.filter(ch => {
       const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
@@ -1431,7 +1431,7 @@ batchGenerateQA: adminProcedure.input(z.object({
       .select()
       .from(smartBookChapters)
       .where(eq(smartBookChapters.bookId, input.bookId))
-      .orderBy(smartBookChapters.sortOrder);
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
     const targetChapters = input.onlySubChapters
       ? allChapters.filter(c => c.parentChapterId !== null)
@@ -2100,7 +2100,7 @@ ${chapterText}
     }
     const allChapters = await db2.select().from(smartBookChapters)
       .where(eq(smartBookChapters.bookId, input.bookId))
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
     if (allChapters.length === 0) {
       throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節，請先建立章節" });
     }
@@ -2158,7 +2158,7 @@ ${chapterText}
             eq(smartBookChapters.bookId, input.bookId),
             isNull(smartBookChapters.parentChapterId),
           ))
-          .orderBy(asc(smartBookChapters.sortOrder));
+          .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
         const toSplit = mainChapters.filter(ch => {
           const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
           return pages >= 8 && ch.splitStatus !== 'done';
@@ -2231,7 +2231,7 @@ ${chapterText}
       // 拆分完成後，重新取得最新章節列表（包含子章節）
       const processChapters = await db2.select().from(smartBookChapters)
         .where(eq(smartBookChapters.bookId, input.bookId))
-        .orderBy(asc(smartBookChapters.sortOrder));
+        .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
       const newTotal = processChapters.length;
 
       for (let i = 0; i < processChapters.length; i++) {
@@ -2631,7 +2631,7 @@ export const smartBookStudentRouter = router({
           ? eq(smartBookChapters.bookId, input.bookId)
           : and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1))
       )
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
     // 取得學習進度
     const progress = await db2
@@ -3630,7 +3630,7 @@ ${lessonPointPrompt || modePrompt}
       .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber })
       .from(smartBookChapters)
       .where(eq(smartBookChapters.bookId, input.bookId))
-      .orderBy(asc(smartBookChapters.sortOrder));
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
     const progress = await db2
       .select()
@@ -3871,7 +3871,7 @@ ${lessonPointPrompt || modePrompt}
       .select({ id: smartBookChapters.id, title: smartBookChapters.title, sortOrder: smartBookChapters.sortOrder, parentChapterId: smartBookChapters.parentChapterId })
       .from(smartBookChapters)
       .where(eq(smartBookChapters.bookId, input.bookId))
-      .orderBy(smartBookChapters.sortOrder);
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
     // 取得所有 QA（含無章節的全書通用 QA）
     const qaList = await db2
