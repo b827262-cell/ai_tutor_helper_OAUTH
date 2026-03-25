@@ -2606,6 +2606,8 @@ function ChapterLearning({
   const lessonPointTriggeredRef = useRef<Set<string>>(new Set());
   // 標記開場白是否已完成（有知識點時，需等開場白完成後才觸發第一個知識點）
   const [isInitialDone, setIsInitialDone] = useState(false);
+  // 開場白畫面控制（無歷史記錄且未完成章節時，先顯示開場白）
+  const [showWelcome, setShowWelcome] = useState(false);
   // 用 ref 儲存最新的 lessonPointsList（供 onSuccess callback 使用）
   const lessonPointsListRef = useRef<any[]>([]);
 
@@ -2820,23 +2822,12 @@ function ChapterLearning({
       setIsInitialDone(false);
       setShowClearConfirm(false);
       setHistoryLoaded(true); // 標記為已處理，避免 useEffect 重複觸發
-      // 重新取得知識點進度（等待完成再觸發 AI 開場白，確保進度從 0 開始）
+      setMessages([]); // 清空對話
+      // 重新取得知識點進度，然後顯示開場白畫面
       refetchLessonProgress().then(() => {
         refetchChapters();
-        // 直接觸發 AI 開場白（不依賴 useEffect）
-        setLoading(true);
-        const streamingMsg = { role: 'assistant' as const, content: '', isStreaming: true };
-        setMessages([streamingMsg]);
-        sendMessage.mutate({
-          bookId: book.id,
-          chapterId: chapter.id,
-          message: '開始學習',
-          isInitial: true,
-          isReviewMode: false,
-          isGuidedMode: hasLessonPoints,
-          resumeFromIndex: 0,
-        });
-        toast.success('已清空紀錄，開始重新學習！');
+        setShowWelcome(true); // 顯示開場白畫面，等學生點「開始學習」
+        toast.success('已清空紀錄，請點擊「開始學習」重新開始！');
       });
     },
     onError: () => {
@@ -3008,35 +2999,27 @@ function ChapterLearning({
         setMessages(msgs);
       }
     } else {
-      // 無歷史：AI 主動開場
-      setLoading(true);
-      // 已完成章節：先顯示系統提示，再讓 AI 開場
+      // 無歷史：已完成章節 → 直接 AI 開場；未完成 → 顯示開場白畫面
       if (isCurrentChapterReviewed) {
+        // 已完成章節：直接 AI 開場
+        setLoading(true);
         setMessages([
           { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
           { role: "assistant", content: "", isStreaming: true },
         ]);
+        sendMessage.mutate({
+          bookId: book.id,
+          chapterId: chapter.id,
+          message: "開始學習",
+          isInitial: false,
+          isReviewMode: true,
+          isGuidedMode: false,
+          resumeFromIndex: 0,
+        });
       } else {
-        setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+        // 未完成章節：顯示開場白畫面，等學生點擊「開始學習」再觸發 AI
+        setShowWelcome(true);
       }
-      // 計算知識點進度（如果已有進度，傳入 resumeFromIndex 讓 AI 說「歡迎回來」）
-      const resumeIdx = (() => {
-        if (!hasLessonPoints || isCurrentChapterReviewed) return 0;
-        if (!lessonProgressData?.completedIds?.length || !lessonPointsList.length) return 0;
-        const completedIds = new Set(lessonProgressData.completedIds);
-        const firstIncomplete = lessonPointsList.findIndex((p: any) => !completedIds.has(p.id));
-        return firstIncomplete > 0 ? firstIncomplete : 0;
-      })();
-      sendMessage.mutate({
-        bookId: book.id,
-        chapterId: chapter.id,
-        message: "開始學習",
-        isInitial: !isCurrentChapterReviewed,
-        isReviewMode: isCurrentChapterReviewed,
-        // 如果有知識點，傳入 isGuidedMode 讓 AI 開場白結尾加上引導語
-        isGuidedMode: hasLessonPoints && !isCurrentChapterReviewed,
-        resumeFromIndex: resumeIdx,
-      });
     }
   }, [historyData, historyLoading, allChapters, historyLoaded, chapter.id, lessonPointsLoading]);
 
@@ -3286,6 +3269,7 @@ function ChapterLearning({
     setReviewQuizStatus('idle'); // 重置複習測驗狀態
     setCurrentLessonIndex(0); // 重置知識點索引
     setIsInitialDone(false); // 重置開場白完成標記
+    setShowWelcome(false); // 重置開場白畫面
   };
 
   return (
@@ -3794,7 +3778,7 @@ function ChapterLearning({
         }}
       >
         {/* 側欄標題 */}
-        <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
+        <div className="px-4 py-3 border-b flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-blue-600" />
             <span className="font-semibold text-sm text-gray-800">章節目錄</span>
@@ -3957,7 +3941,7 @@ function ChapterLearning({
       {/* 右側主區域 */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
       {/* 頂部標題 */}
-      <div className="bg-white border-b px-4 flex items-center gap-3 shrink-0" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))', paddingBottom: '0.625rem' }}>
+      <div className="bg-white border-b px-4 py-2.5 flex items-center gap-3 shrink-0">
         {/* 側欄展開按鈕（收合時顯示） */}
         <button
           onClick={() => setSidebarOpen(true)}
@@ -4125,7 +4109,7 @@ function ChapterLearning({
       )}
 
       {/* ===== 引導式學習模式：進度指示列 ===== */}
-      {hasLessonPoints && !lessonAllCompleted && !isReviewMode && (
+      {!showWelcome && hasLessonPoints && !lessonAllCompleted && !isReviewMode && (
         <div className="bg-white border-b px-4 py-2 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center">
@@ -4314,8 +4298,88 @@ function ChapterLearning({
         </div>
       )}
 
+      {/* 開場白畫面（無歷史記錄且未完成章節時顯示） */}
+      {showWelcome && messages.length === 0 && (
+        <div className="flex-1 overflow-y-auto flex items-center justify-center p-6">
+          <div className="max-w-md w-full">
+            {/* 書本封面 + 章節資訊 */}
+            <div className="bg-white rounded-2xl shadow-sm border p-6 mb-4">
+              <div className="flex items-center gap-3 mb-4">
+                {book.coverImageUrl ? (
+                  <img src={book.coverImageUrl} alt={book.title} className="w-14 h-18 object-contain rounded-lg border shadow-sm" style={{ height: '72px' }} />
+                ) : (
+                  <div className="w-14 h-18 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-lg border flex items-center justify-center" style={{ height: '72px' }}>
+                    <BookOpen className="w-7 h-7 text-blue-300" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-gray-400 mb-0.5">{book.title}</p>
+                  <h2 className="font-bold text-gray-900 text-base leading-tight">{chapter.title}</h2>
+                  {chapter.startPage && chapter.endPage && (
+                    <p className="text-xs text-gray-400 mt-1">p.{chapter.startPage} – {chapter.endPage}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* 知識點資訊 */}
+              {hasLessonPoints && (
+                <div className="bg-blue-50 rounded-xl px-4 py-3 mb-4">
+                  <div className="flex items-center gap-2 mb-1">
+                    <BookOpenCheck className="w-4 h-4 text-blue-600" />
+                    <span className="text-xs font-semibold text-blue-700">AI 引導式學習</span>
+                  </div>
+                  <p className="text-xs text-blue-600">本章節共有 <strong>{lessonPointsList.length}</strong> 個知識點，AI 家教會逐一引導你學習。</p>
+                </div>
+              )}
+
+              {/* 學習說明 */}
+              <div className="space-y-2 mb-5">
+                <div className="flex items-start gap-2">
+                  <span className="text-sm shrink-0">💬</span>
+                  <p className="text-xs text-gray-600">AI 家教會先講解重點內容，再引導你回答問題。</p>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-sm shrink-0">📚</span>
+                  <p className="text-xs text-gray-600">學習完成後可自由發問，AI 會直接回答你的問題。</p>
+                </div>
+              </div>
+
+              {/* 開始學習按鈕 */}
+              <button
+                onClick={() => {
+                  setShowWelcome(false);
+                  setLoading(true);
+                  setMessages([{ role: 'assistant', content: '', isStreaming: true }]);
+                  // 計算知識點進度
+                  const resumeIdx = (() => {
+                    if (!hasLessonPoints) return 0;
+                    if (!lessonProgressData?.completedIds?.length || !lessonPointsList.length) return 0;
+                    const completedIds = new Set(lessonProgressData.completedIds);
+                    const firstIncomplete = lessonPointsList.findIndex((p: any) => !completedIds.has(p.id));
+                    return firstIncomplete > 0 ? firstIncomplete : 0;
+                  })();
+                  sendMessage.mutate({
+                    bookId: book.id,
+                    chapterId: chapter.id,
+                    message: '開始學習',
+                    isInitial: true,
+                    isReviewMode: false,
+                    isGuidedMode: hasLessonPoints,
+                    resumeFromIndex: resumeIdx,
+                  });
+                }}
+                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2"
+              >
+                <BookOpen className="w-4 h-4" />
+                開始學習
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 對話主體（引導式學習模式 + 自由問答模式都顯示） */}
-      <div ref={chatContainerRef} className="flex-1 overflow-y-auto">
+      <div ref={chatContainerRef} className={`flex-1 overflow-y-auto ${showWelcome && messages.length === 0 ? 'hidden' : ''}`}>
         <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
           {messages.map((msg, idx) => (
             <div
@@ -4712,8 +4776,8 @@ function ChapterLearning({
         </div>
       </div>
 
-      {/* 學習進度條 - 輸入框上方 */}
-      {(() => {
+      {/* 學習進度條 - 輸入框上方（開場白畫面時隱藏） */}
+      {!showWelcome && (() => {
         const currentChapterData = allChapters.find((ch: any) => ch.id === chapter.id);
         const currentProgress = currentChapterData?.progress ?? chapter.progress ?? 0;
         const parentId = currentChapterData?.parentChapterId;
@@ -4797,8 +4861,8 @@ function ChapterLearning({
           </div>
         );
       })()}
-      {/* 輸入框 */}
-      <div className="bg-white px-4 py-3 shrink-0">
+      {/* 輸入框（開場白畫面時隱藏） */}
+      {!showWelcome && <div className="bg-white px-4 py-3 shrink-0">
         {/* 閱讀倒數計時器 */}
         {readingCountdown > 0 && readingPage && (
           <div className="max-w-4xl mx-auto mb-3">
@@ -4939,7 +5003,7 @@ function ChapterLearning({
         {/* 隱藏的檔案選取 input */}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
         <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
-      </div>
+      </div>}
       {/* 圖片裁切 Modal */}
       <ImageEditModal
         file={imageEditModal.file}

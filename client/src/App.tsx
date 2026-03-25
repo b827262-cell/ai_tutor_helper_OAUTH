@@ -278,6 +278,8 @@ function AppContent() {
 
   // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
+  // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
+  const isSmartBooksPage = location === '/smart-books' || location.startsWith('/smart-books/');
   return (
     <StudentAccessGuard>
       {/* 首次登入扣點規則說明彈窗（已停用） */}
@@ -285,6 +287,13 @@ function AppContent() {
       <CoinAnimation />
       {isChatPage ? (
         <Router />
+      ) : isSmartBooksPage ? (
+        <div className="flex flex-col h-screen overflow-hidden">
+          <Navbar />
+          <div className="flex-1 overflow-hidden">
+            <Router />
+          </div>
+        </div>
       ) : (
         <div className="flex flex-col h-screen overflow-hidden">
           <Navbar />
