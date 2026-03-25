@@ -279,9 +279,23 @@ export const videoCourseAdminRouter = router({
         // Step 2: AI 生成知識點（含時間戳記）
         // 使用校正後的字幕來生成知識點
         const correctedEntries = parseSRT(correctedSrt);
-        const correctedFullText = correctedEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
         const totalSec = correctedEntries.length > 0 ? correctedEntries[correctedEntries.length - 1].endSec : 0;
         const totalMin = Math.floor(totalSec / 60);
+
+        // 均勻採樣：從字幕中均勻抽取最多 80 個代表性片段
+        // 避免字幕條目太多導致 AI 上下文被截斷，無法看到影片後半段
+        const MAX_SAMPLES = 80;
+        let sampledEntries = correctedEntries;
+        if (correctedEntries.length > MAX_SAMPLES) {
+          const step = correctedEntries.length / MAX_SAMPLES;
+          sampledEntries = Array.from({ length: MAX_SAMPLES }, (_, i) => correctedEntries[Math.floor(i * step)]);
+          // 必須包含第一条和最後一条，確保時間範圍完整
+          if (sampledEntries[0] !== correctedEntries[0]) sampledEntries.unshift(correctedEntries[0]);
+          if (sampledEntries[sampledEntries.length - 1] !== correctedEntries[correctedEntries.length - 1]) {
+            sampledEntries.push(correctedEntries[correctedEntries.length - 1]);
+          }
+        }
+        const correctedFullText = sampledEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
 
         const pointsResp = await invokeLLM({
           messages: [
