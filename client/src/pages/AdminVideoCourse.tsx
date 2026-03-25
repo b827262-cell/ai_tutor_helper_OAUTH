@@ -124,22 +124,28 @@ function SrtDiffViewer({
 
   const maxLen = Math.max(origBlocks.length, localCorr.length);
 
+  /** 移除所有標點符號，不區分全形半形 */
+  const stripPunctuation = (s: string) =>
+    s.replace(/[\u3000-\u303f\uff00-\uffef\u2000-\u206f.,!?;:'"、。，．！？；：「」『』【】‘’“”\s]/g, "");
+
+  const hasRealDiff = (a: string, b: string) => stripPunctuation(a) !== stripPunctuation(b);
+
   const changedCount = useMemo(() => {
     let count = 0;
     for (let i = 0; i < Math.min(origBlocks.length, localCorr.length); i++) {
-      if (origBlocks[i].text !== localCorr[i].text) count++;
+      if (hasRealDiff(origBlocks[i].text, localCorr[i].text)) count++;
     }
     return count;
   }, [origBlocks, localCorr]);
 
-  // 篩選後的索引列表
+  // 篩選後的索引列表（篩選差異時只顯示實質文字错字，忽略標點符號差異）
   const visibleIndices = useMemo(() => {
     const indices = Array.from({ length: maxLen }, (_, i) => i);
     if (!filterDiff) return indices;
     return indices.filter(i => {
       const orig = origBlocks[i];
       const corr = localCorr[i];
-      return orig && corr && orig.text !== corr.text;
+      return orig && corr && hasRealDiff(orig.text, corr.text);
     });
   }, [filterDiff, maxLen, origBlocks, localCorr]);
 
@@ -454,7 +460,20 @@ export default function AdminVideoCourse() {
     videoIframeRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }), "*"
     );
-    // 也嘗試 YouTube IFrame API 格式
+    videoIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
+    );
+  };
+
+  /** 暫停影片 */
+  const pauseVideo = () => {
+    videoIframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"
+    );
+  };
+
+  /** 恢復播放 */
+  const resumeVideo = () => {
     videoIframeRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
     );
@@ -489,7 +508,10 @@ export default function AdminVideoCourse() {
     const blocks = parseSrtBlocks(srt);
     blocks[editingSubtitle.idx].text = editingSubtitle.text;
     const newSrt = blocks.map((b, i) => `${i + 1}\n${b.time}\n${b.text}`).join("\n\n") + "\n";
-    updateCorrectedSrtMutation.mutate({ unitId: unitDetail.id, correctedSrt: newSrt });
+    updateCorrectedSrtMutation.mutate(
+      { unitId: unitDetail.id, correctedSrt: newSrt },
+      { onSuccess: () => resumeVideo() }
+    );
   };
 
   const selectedCourse = courses?.find(c => c.id === selectedCourseId);
@@ -841,10 +863,41 @@ export default function AdminVideoCourse() {
                 onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
             })()}
           </div>
-          {/* 同步字幕欄 */}
-          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[40px] flex items-center justify-center max-w-2xl">
-            {currentSubtitle ? (
-              <p className="text-white text-sm text-center leading-relaxed">{currentSubtitle}</p>
+          {/* 同步字幕欄（可點擊編輯） */}
+          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] max-w-2xl">
+            {editingSubtitle !== null ? (
+              <div className="flex items-center gap-2">
+                <input
+                  autoFocus
+                  className="flex-1 bg-gray-800 text-white text-sm rounded px-2 py-1 outline-none border border-blue-400"
+                  value={editingSubtitle.text}
+                  onChange={e => setEditingSubtitle(prev => prev ? { ...prev, text: e.target.value } : prev)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") { e.preventDefault(); handleSubtitleEdit(); }
+                    if (e.key === "Escape") setEditingSubtitle(null);
+                  }}
+                />
+                <button
+                  className="text-xs bg-blue-500 text-white rounded px-2 py-1 hover:bg-blue-600 shrink-0"
+                  onClick={handleSubtitleEdit}
+                  disabled={updateCorrectedSrtMutation.isPending}
+                >
+                  {updateCorrectedSrtMutation.isPending ? "儲存中…" : "儲存"}
+                </button>
+                <button
+                  className="text-xs text-gray-400 hover:text-white shrink-0"
+                  onClick={() => { setEditingSubtitle(null); resumeVideo(); }}
+                >取消</button>
+              </div>
+            ) : currentSubtitleInfo.text ? (
+              <div
+                className="flex items-center gap-2 group cursor-pointer"
+                title="點擊編輯此字幕"
+                onClick={() => { pauseVideo(); setEditingSubtitle({ idx: currentSubtitleInfo.idx, text: currentSubtitleInfo.text }); }}
+              >
+                <p className="text-white text-sm text-center leading-relaxed flex-1">{currentSubtitleInfo.text}</p>
+                <span className="text-gray-500 text-xs opacity-0 group-hover:opacity-100 transition-opacity shrink-0">✏️ 點擊編輯</span>
+              </div>
             ) : (
               <p className="text-gray-500 text-xs text-center">字幕同步中…</p>
             )}
