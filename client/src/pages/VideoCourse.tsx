@@ -457,8 +457,25 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             <p className="text-gray-400 text-sm text-center py-6">尚未生成知識點</p>
           ) : (
             <div className="space-y-2">
-              {unit.knowledgePoints.map((kp, idx) => {
-                const isActive = currentSec >= kp.startSec && currentSec <= kp.endSec;
+              {(() => {
+                // 只選出最接近當前時間的單一知識點作為播放中
+                const kps = unit.knowledgePoints!;
+                let activeIdx = -1;
+                let minDist = Infinity;
+                kps.forEach((kp, i) => {
+                  if (currentSec >= kp.startSec && currentSec <= kp.endSec) {
+                    const dist = Math.abs(currentSec - kp.startSec);
+                    if (dist < minDist) { minDist = dist; activeIdx = i; }
+                  }
+                });
+                // 若沒有包含當前時間的知識點，找最後一個 startSec <= currentSec 的
+                if (activeIdx === -1) {
+                  for (let i = kps.length - 1; i >= 0; i--) {
+                    if (kps[i].startSec <= currentSec) { activeIdx = i; break; }
+                  }
+                }
+                return kps.map((kp, idx) => {
+                const isActive = idx === activeIdx;
                 const isCompleted = unit.completedPointIds?.includes(kp.id);
                 return (
                   <button
@@ -494,7 +511,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                     </div>
                   </button>
                 );
-              })}
+              });
+              })()}
             </div>
           )}
         </div>
