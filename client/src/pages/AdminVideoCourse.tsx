@@ -846,8 +846,8 @@ export default function AdminVideoCourse() {
 
       {/* 影片預覽 */}
       {unitDetail?.videoUrl && (
-        <div className="mb-4">
-          <div className="rounded-xl overflow-hidden bg-black aspect-video max-w-2xl">
+        <div className="mb-4 flex flex-col items-center">
+          <div className="rounded-xl overflow-hidden bg-black aspect-video w-full max-w-2xl">
             {(() => {
               const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
               if (ytId) {
@@ -864,7 +864,7 @@ export default function AdminVideoCourse() {
             })()}
           </div>
           {/* 同步字幕欄（可點擊編輯） */}
-          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] max-w-2xl">
+          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] w-full max-w-2xl">
             {editingSubtitle !== null ? (
               <div className="flex items-center gap-2">
                 <input
