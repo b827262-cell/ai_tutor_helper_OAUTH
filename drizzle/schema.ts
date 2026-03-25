@@ -2839,3 +2839,13 @@ export const smartBookQAViewed = mysqlTable("smart_book_qa_viewed", {
 ]);
 export type SmartBookQAViewed = typeof smartBookQAViewed.$inferSelect;
 export type InsertSmartBookQAViewed = typeof smartBookQAViewed.$inferInsert;
+
+// 使用者偏好設定（如側欄排序）
+export const userPreferences = mysqlTable("user_preferences", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull().unique(),
+  sidebarOrder: text("sidebar_order"), // JSON 字串，儲存側欄選單路徑順序陣列
+  updatedAt: bigint("updated_at", { mode: "number" }),
+});
+export type UserPreferences = typeof userPreferences.$inferSelect;
+export type InsertUserPreferences = typeof userPreferences.$inferInsert;

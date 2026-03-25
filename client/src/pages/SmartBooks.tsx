@@ -2675,6 +2675,7 @@ function ChapterLearning({
   const saveAllMutation = trpc.smartBookLearning.saveAllMessages.useMutation({
     onSuccess: (data) => {
       toast.success(`已收藏 ${data.saved} 則對話！`);
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId: book.id });
     },
     onError: () => toast.error('收藏失敗，請稍後再試'),
   });
@@ -2683,6 +2684,7 @@ function ChapterLearning({
   const saveFullConversationMutation = trpc.smartBookLearning.saveFullConversation.useMutation({
     onSuccess: (data) => {
       toast.success(`對話已儲存到收藏！標題：${data.title}`);
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId: book.id });
     },
     onError: () => toast.error('儲存失敗，請稍後再試'),
   });
@@ -2810,6 +2812,7 @@ function ChapterLearning({
   const saveMessageMutation = trpc.smartBookLearning.saveMessage.useMutation({
     onSuccess: (_, vars) => {
       toast.success('已收藏此回覆 ⭐');
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId: book.id });
     },
     onError: (e) => toast.error(e.message),
   });

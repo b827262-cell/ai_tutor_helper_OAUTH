@@ -610,6 +610,13 @@
       "when": 1774349774050,
       "tag": "0086_closed_metal_master",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "5",
+      "when": 1774420843218,
+      "tag": "0087_common_blazing_skull",
+      "breakpoints": true
     }
   ]
 }

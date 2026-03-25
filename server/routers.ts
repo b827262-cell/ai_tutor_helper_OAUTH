@@ -277,6 +277,35 @@ export const appRouter = router({
       await db.updateUser(ctx.user.id, { isFirstLogin: 0 } as any);
       return { success: true };
     }),
+    // 取得側欄排序設定
+    getSidebarOrder: protectedProcedure.query(async ({ ctx }) => {
+      const db2 = await getDb();
+      if (!db2) return { order: null };
+      const { userPreferences } = await import('../drizzle/schema');
+      const rows = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
+      if (rows.length === 0 || !rows[0].sidebarOrder) return { order: null };
+      try {
+        return { order: JSON.parse(rows[0].sidebarOrder) as string[] };
+      } catch {
+        return { order: null };
+      }
+    }),
+    // 儲存側欄排序設定
+    saveSidebarOrder: protectedProcedure
+      .input(z.object({ order: z.array(z.string()) }))
+      .mutation(async ({ ctx, input }) => {
+        const db2 = await getDb();
+        if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { userPreferences } = await import('../drizzle/schema');
+        const existing = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
+        const now = Date.now();
+        if (existing.length > 0) {
+          await db2.update(userPreferences).set({ sidebarOrder: JSON.stringify(input.order), updatedAt: now }).where(eq(userPreferences.userId, ctx.user.id));
+        } else {
+          await db2.insert(userPreferences).values({ userId: ctx.user.id, sidebarOrder: JSON.stringify(input.order), updatedAt: now });
+        }
+        return { success: true };
+      }),
     // 獲取當前用戶的權限列表
     getPermissions: protectedProcedure.query(({ ctx }) => {
       const permissions = [

@@ -144,17 +144,21 @@ export function AdminNavbar() {
     }
   });
   const [isDragMode, setIsDragMode] = useState(false);
-  const [itemOrder, setItemOrder] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [itemOrder, setItemOrder] = useState<string[]>([]);
 
   const { data: permissionsData } = trpc.auth.getPermissions.useQuery();
   const permissions = permissionsData?.permissions || {};
+
+  // 從資料庫讀取側欄排序
+  const { data: sidebarOrderData } = trpc.auth.getSidebarOrder.useQuery();
+  const saveSidebarOrderMutation = trpc.auth.saveSidebarOrder.useMutation();
+
+  // 資料庫排序載入後同步到 state
+  useEffect(() => {
+    if (sidebarOrderData?.order && sidebarOrderData.order.length > 0) {
+      setItemOrder(sidebarOrderData.order);
+    }
+  }, [sidebarOrderData]);
 
   // 篩選有權限的項目
   const filteredItems = ALL_NAV_ITEMS.filter((item) => {
@@ -184,9 +188,8 @@ export function AdminNavbar() {
       const newIndex = sortedItems.findIndex((i) => i.path === over.id);
       const newOrder = arrayMove(sortedItems, oldIndex, newIndex).map((i) => i.path);
       setItemOrder(newOrder);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
-      } catch {}
+      // 儲存到資料庫
+      saveSidebarOrderMutation.mutate({ order: newOrder });
     }
   };
 
@@ -298,7 +301,9 @@ export function AdminNavbar() {
         {/* 底部提示（排序模式時顯示） */}
         {isDragMode && (
           <div className="px-3 py-2 border-t border-border shrink-0 bg-muted/30">
-            <p className="text-xs text-muted-foreground">拖曳左側圖示調整順序，排序自動儲存</p>
+            <p className="text-xs text-muted-foreground">
+              {saveSidebarOrderMutation.isPending ? '儲存中...' : '拖曳左側圖示調整順序，已自動儲存到雲端'}
+            </p>
           </div>
         )}
       </div>
