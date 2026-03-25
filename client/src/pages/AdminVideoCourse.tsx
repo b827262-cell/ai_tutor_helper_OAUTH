@@ -58,14 +58,14 @@ export default function AdminVideoCourse() {
   // ---- 課程列表 ----
   const { data: courses, refetch: refetchCourses } = trpc.videoCourseAdmin.listCourses.useQuery();
   const createCourse = trpc.videoCourseAdmin.createCourse.useMutation({
-    onSuccess: () => { refetchCourses(); setShowCourseDialog(false); toast({ title: "課程已建立" }); },
-    onError: (e) => toast({ title: "建立失敗", description: e.message, variant: "destructive" }),
+    onSuccess: () => { refetchCourses(); setShowCourseDialog(false); toast.success("課程已建立"); },
+    onError: (e) => toast.error(`建立失敗：${e.message}`),
   });
   const updateCourse = trpc.videoCourseAdmin.updateCourse.useMutation({
-    onSuccess: () => { refetchCourses(); setShowCourseDialog(false); toast({ title: "已更新" }); },
+    onSuccess: () => { refetchCourses(); setShowCourseDialog(false); toast.success("已更新"); },
   });
   const deleteCourse = trpc.videoCourseAdmin.deleteCourse.useMutation({
-    onSuccess: () => { refetchCourses(); toast({ title: "課程已刪除" }); },
+    onSuccess: () => { refetchCourses(); toast.success("課程已刪除"); },
   });
 
   const [showCourseDialog, setShowCourseDialog] = useState(false);
@@ -78,22 +78,22 @@ export default function AdminVideoCourse() {
     { enabled: !!selectedCourseId }
   );
   const createUnit = trpc.videoCourseAdmin.createUnit.useMutation({
-    onSuccess: () => { refetchUnits(); setShowUnitDialog(false); toast({ title: "單元已建立" }); },
-    onError: (e) => toast({ title: "建立失敗", description: e.message, variant: "destructive" }),
+    onSuccess: () => { refetchUnits(); setShowUnitDialog(false); toast.success("單元已建立"); },
+    onError: (e) => toast.error(`建立失敗：${e.message}`),
   });
   const updateUnit = trpc.videoCourseAdmin.updateUnit.useMutation({
-    onSuccess: () => { refetchUnits(); setShowUnitDialog(false); toast({ title: "已更新" }); },
+    onSuccess: () => { refetchUnits(); setShowUnitDialog(false); toast.success("已更新"); },
   });
   const deleteUnit = trpc.videoCourseAdmin.deleteUnit.useMutation({
-    onSuccess: () => { refetchUnits(); toast({ title: "單元已刪除" }); },
+    onSuccess: () => { refetchUnits(); toast.success("單元已刪除"); },
   });
   const processUnit = trpc.videoCourseAdmin.processUnit.useMutation({
     onSuccess: (data) => {
       refetchUnits();
       if (view === "unit-detail") refetchUnitDetail();
-      toast({ title: `AI 處理完成！生成 ${data.pointsCount} 個知識點`, description: `單元標題：${data.title}` });
+      toast.success(`AI 處理完成！生成 ${data.pointsCount} 個知識點`, { description: `單元標題：${data.title}` });
     },
-    onError: (e) => toast({ title: "AI 處理失敗", description: e.message, variant: "destructive" }),
+    onError: (e) => toast.error(`AI 處理失敗：${e.message}`),
   });
 
   const [showUnitDialog, setShowUnitDialog] = useState(false);
@@ -112,10 +112,10 @@ export default function AdminVideoCourse() {
     { enabled: !!selectedUnitId }
   );
   const updateKP = trpc.videoCourseAdmin.updateKnowledgePoint.useMutation({
-    onSuccess: () => { refetchUnitDetail(); setEditingKP(null); toast({ title: "已更新" }); },
+    onSuccess: () => { refetchUnitDetail(); setEditingKP(null); toast.success("已更新"); },
   });
   const deleteKP = trpc.videoCourseAdmin.deleteKnowledgePoint.useMutation({
-    onSuccess: () => { refetchUnitDetail(); toast({ title: "知識點已刪除" }); },
+    onSuccess: () => { refetchUnitDetail(); toast.success("知識點已刪除"); },
   });
 
   const [editingKP, setEditingKP] = useState<{
