@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -88,7 +87,7 @@ export default function AdminSmartBookVerifications() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <AdminNavbar />
+      
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* 標題 */}
         <div className="mb-6">

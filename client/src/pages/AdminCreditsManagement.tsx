@@ -10,7 +10,6 @@ import { Loader2, Coins, Plus, Settings, Gift, CalendarDays, ShoppingCart, BookO
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { AdminNavbar } from "@/components/AdminNavbar";
 
 export default function AdminCreditsManagement() {
   const { user } = useAuth();
@@ -116,7 +115,7 @@ export default function AdminCreditsManagement() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
 
       <div className="container mx-auto px-4 py-8">
         <div className="mb-6">

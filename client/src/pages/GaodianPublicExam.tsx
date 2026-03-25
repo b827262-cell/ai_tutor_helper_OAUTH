@@ -9,7 +9,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Download, FileText, Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { toast } from 'sonner';
-import { AdminNavbar } from '@/components/AdminNavbar';
 
 export default function GaodianPublicExam() {
   const [htmlContent, setHtmlContent] = useState('');
@@ -271,7 +270,7 @@ export default function GaodianPublicExam() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8">
         <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">高點公職考古題</h1>

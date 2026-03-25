@@ -6,7 +6,6 @@ import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,7 +87,7 @@ export default function WebSearchStats() {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8">
         {/* 標題 */}
         <div className="mb-6">

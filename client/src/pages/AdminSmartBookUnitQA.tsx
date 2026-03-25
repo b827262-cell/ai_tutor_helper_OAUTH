@@ -3,7 +3,6 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 import { trpc } from "@/lib/trpc";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -699,7 +698,7 @@ export default function AdminSmartBookUnitQA() {
   if (!bookId) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <AdminNavbar />
+        
         <div className="flex items-center justify-center py-32 text-gray-400">
           <AlertCircle className="w-6 h-6 mr-2" />請從書本管理頁面進入
         </div>
@@ -709,7 +708,7 @@ export default function AdminSmartBookUnitQA() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <AdminNavbar />
+      
       <div className="px-4 py-4">
         {/* 標題 */}
         <div className="flex items-center justify-between mb-4">

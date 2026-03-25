@@ -4,7 +4,6 @@
  */
 
 import { useState } from 'react';
-import { AdminNavbar } from '@/components/AdminNavbar';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,7 +41,7 @@ export default function LatexValidationReport() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <AdminNavbar />
+      
       
       <div className="container mx-auto py-8 px-4">
         <div className="mb-6">

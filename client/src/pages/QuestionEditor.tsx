@@ -4,7 +4,6 @@
  */
 
 import { useState, useEffect, useMemo } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -415,7 +414,7 @@ export default function QuestionEditor() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="h-[calc(100vh-4rem)] flex flex-col overflow-hidden">
       {/* 頂部工具列 */}
       <div className="border-b bg-background px-4 py-3 flex items-center justify-between">

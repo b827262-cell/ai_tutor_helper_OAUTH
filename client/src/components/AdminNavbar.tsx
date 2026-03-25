@@ -1,142 +1,310 @@
 /**
- * 管理後台導覽列組件
- * 在所有管理後台頁面顯示，方便快速切換
- * 支援收合/展開功能，預設收合
+ * 管理後台左側欄組件
+ * 支援完全收合/展開功能，以及拖曳手動排序
+ * 排序結果存入 localStorage
  */
 
 import { Button } from "@/components/ui/button";
-import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp, Settings, ClipboardCheck, PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft, Smile, KeyRound, Globe, Headphones, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Home, BookOpen, MessageSquare, BarChart3, Image, Download,
+  GraduationCap, FileEdit, Library, FileQuestion, FileText,
+  Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
+  PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
+  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical,
+} from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { useRef, useEffect, useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+const STORAGE_KEY = "admin_sidebar_order";
+const SIDEBAR_OPEN_KEY = "admin_sidebar_open";
+
+const ALL_NAV_ITEMS = [
+  { path: "/admin", label: "管理員後台", icon: Home, permission: "view_dashboard" },
+  { path: "/admin/categories", label: "類科管理", icon: null, permission: "manage_categories" },
+  { path: "/admin/questions", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
+  { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen, permission: "view_exam_questions" },
+  { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
+  { path: "/admin/learning-resources", label: "學習資源管理", icon: Library, permission: "view_dashboard" },
+  { path: "/admin/learning-materials", label: "學習資料管理", icon: FileText, permission: "view_dashboard" },
+  { path: "/admin/lecture-materials", label: "講義知識庫管理", icon: BookMarked, permission: "view_dashboard" },
+  { path: "/admin/teachers", label: "老師管理", icon: UserCheck, permission: "view_dashboard" },
+  { path: "/material-conversation-management", label: "教材對話管理", icon: MessageSquare, permission: "view_dashboard" },
+  { path: "/admin/auditory-hall", label: "試聽館管理", icon: Headphones, permission: "view_dashboard" },
+  { path: "/admin/ai-question-bank", label: "智能題庫管理", icon: BookOpen, permission: "view_dashboard" },
+  { path: "/admin/smart-books", label: "智能書本管理", icon: BookOpen, permission: "view_dashboard" },
+  { path: "/admin/smart-book-quiz-stats", label: "智能書本學習紀錄", icon: BarChart3, permission: "view_dashboard" },
+  { path: "/admin/smart-book-verifications", label: "學生驗證記錄", icon: ClipboardCheck, permission: "view_dashboard" },
+  { path: "/admin/conversation-logs", label: "對話完整記錄", icon: MessageSquare, permission: "view_dashboard" },
+  { path: "/admin/banned-users", label: "封鎖名單", icon: AlertTriangle, permission: "view_dashboard" },
+  { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },
+  { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_dashboard" },
+  { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
+  { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
+  { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
+  { path: "/admin/credit-rules", label: "扣點規則設定", icon: Settings, permission: "view_dashboard" },
+  { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
+  { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
+  { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
+  { path: "/admin/essay-management", label: "申論題管理", icon: PenSquare, permission: "view_dashboard" },
+  { path: "/admin/token-stats", label: "Token 統計", icon: TrendingUp, permission: "view_dashboard" },
+  { path: "/admin/qa-cache-settings", label: "快取設定", icon: Settings, permission: "view_dashboard" },
+  { path: "/admin/qa-records", label: "問答記錄管理", icon: ClipboardCheck, permission: "view_dashboard" },
+  { path: "/admin/student-records", label: "學員學習記錄", icon: UserCheck, permission: "view_dashboard" },
+  { path: "/admin/behavior-alerts", label: "異常警告", icon: AlertTriangle, permission: "view_dashboard" },
+  { path: "/admin/feature-toggles", label: "功能開關設定", icon: ToggleLeft, permission: "view_dashboard" },
+  { path: "/admin/avatar-preview", label: "AI助教圖片", icon: Smile, permission: "view_dashboard" },
+  { path: "/admin/api-keys", label: "API Key 管理", icon: KeyRound, permission: "view_dashboard" },
+  { path: "/admin/web-search-stats", label: "搜尋用量統計", icon: Globe, permission: "view_dashboard" },
+  { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap, permission: "view_exam_questions" },
+  { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
+  { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap, permission: "view_exam_questions" },
+  { path: "/admin/exam-downloader", label: "考古題下載", icon: Download, permission: "manage_exam_questions" },
+];
+
+// 單一可排序的側欄項目
+function SortableNavItem({
+  item,
+  isActive,
+  onNavigate,
+  isDragMode,
+}: {
+  item: (typeof ALL_NAV_ITEMS)[0];
+  isActive: boolean;
+  onNavigate: (path: string) => void;
+  isDragMode: boolean;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.path,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  const Icon = item.icon;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm cursor-pointer select-none mb-0.5
+        ${isActive
+          ? "bg-primary text-primary-foreground font-medium"
+          : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        }
+        ${isDragging ? "z-50 shadow-lg bg-card" : ""}
+      `}
+      onClick={() => !isDragMode && onNavigate(item.path)}
+    >
+      {isDragMode && (
+        <span
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing text-muted-foreground/50 hover:text-muted-foreground shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical className="w-3.5 h-3.5" />
+        </span>
+      )}
+      {Icon ? (
+        <Icon className="w-3.5 h-3.5 shrink-0" />
+      ) : (
+        <span className="w-3.5 h-3.5 shrink-0" />
+      )}
+      <span className="truncate text-xs">{item.label}</span>
+    </div>
+  );
+}
 
 export function AdminNavbar() {
   const [location, setLocation] = useLocation();
-  const [isExpanded, setIsExpanded] = useState(false);
-  
-  // 獲取當前用戶的權限
+  const [isOpen, setIsOpen] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_OPEN_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [isDragMode, setIsDragMode] = useState(false);
+  const [itemOrder, setItemOrder] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const { data: permissionsData } = trpc.auth.getPermissions.useQuery();
   const permissions = permissionsData?.permissions || {};
 
-  const navItems = [
-    { path: "/admin", label: "管理員後台", icon: Home, permission: "view_dashboard" },
-    { path: "/admin/categories", label: "類科管理", icon: null, permission: "manage_categories" },
-    { path: "/admin/questions", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
-    { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen, permission: "view_exam_questions" },
-    { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
-    { path: "/admin/learning-resources", label: "學習資源管理", icon: Library, permission: "view_dashboard" },
-    { path: "/admin/learning-materials", label: "學習資料管理", icon: FileText, permission: "view_dashboard" },
-    { path: "/admin/lecture-materials", label: "講義知識庫管理", icon: BookMarked, permission: "view_dashboard" },
-    { path: "/admin/teachers", label: "老師管理", icon: UserCheck, permission: "view_dashboard" },
-    { path: "/material-conversation-management", label: "教材對話管理", icon: MessageSquare, permission: "view_dashboard" },
-    { path: "/admin/auditory-hall", label: "試聽館管理", icon: Headphones, permission: "view_dashboard" },
-    { path: "/admin/ai-question-bank", label: "智能題庫管理", icon: BookOpen, permission: "view_dashboard" },
-    { path: "/admin/smart-books", label: "智能書本管理", icon: BookOpen, permission: "view_dashboard" },
-    { path: "/admin/smart-book-quiz-stats", label: "智能書本學習紀錄", icon: BarChart3, permission: "view_dashboard" },
-    { path: "/admin/smart-book-verifications", label: "學生驗證記錄", icon: ClipboardCheck, permission: "view_dashboard" },
-    { path: "/admin/conversation-logs", label: "對話完整記錄", icon: MessageSquare, permission: "view_dashboard" },
-    { path: "/admin/banned-users", label: "封鎖名單", icon: AlertTriangle, permission: "view_dashboard" },
-    { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },
-    { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_feedback" },
-    { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
-    { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
-    { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
-    { path: "/admin/credit-rules", label: "扣點規則設定", icon: Settings, permission: "view_dashboard" },
-    { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
-    { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
-    { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
-    { path: "/admin/essay-management", label: "申論題管理", icon: PenSquare, permission: "view_dashboard" },
-    { path: "/admin/token-stats", label: "Token 統計", icon: TrendingUp, permission: "view_dashboard" },
-    { path: "/admin/qa-cache-settings", label: "快取設定", icon: Settings, permission: "view_dashboard" },
-    { path: "/admin/qa-records", label: "問答記錄管理", icon: ClipboardCheck, permission: "view_dashboard" },
-    { path: "/admin/student-records", label: "學員學習記錄", icon: UserCheck, permission: "view_dashboard" },
-    { path: "/admin/behavior-alerts", label: "異常警告", icon: AlertTriangle, permission: "view_dashboard" },
-    { path: "/admin/feature-toggles", label: "功能開關設定", icon: ToggleLeft, permission: "view_dashboard" },
-    { path: "/admin/avatar-preview", label: "AI助教圖片", icon: Smile, permission: "view_dashboard" },
-    { path: "/admin/api-keys", label: "API Key 管理", icon: KeyRound, permission: "view_dashboard" },
-    { path: "/admin/web-search-stats", label: "搜尋用量統計", icon: Globe, permission: "view_dashboard" },
-    { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap, permission: "view_exam_questions" },
-    { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
-    { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap, permission: "view_exam_questions" },
-    { path: "/admin/exam-downloader", label: "考古題下載", icon: Download, permission: "manage_exam_questions" },
-  ];
-  
-  // 篩選有權限的導航項目
-  const filteredNavItems = navItems.filter(item => {
+  // 篩選有權限的項目
+  const filteredItems = ALL_NAV_ITEMS.filter((item) => {
     if (!item.permission) return true;
     return permissions[item.permission] === true;
   });
 
-  // 找到當前頁面在導覽列中的索引（用於決定顯示哪些項目）
-  const activeIndex = filteredNavItems.findIndex(item =>
-    location === item.path || (item.path !== "/admin" && location.startsWith(item.path))
+  // 依照儲存的排序重新排列
+  const sortedItems = (() => {
+    if (itemOrder.length === 0) return filteredItems;
+    const orderMap = new Map(itemOrder.map((path, i) => [path, i]));
+    return [...filteredItems].sort((a, b) => {
+      const ai = orderMap.has(a.path) ? orderMap.get(a.path)! : 9999;
+      const bi = orderMap.has(b.path) ? orderMap.get(b.path)! : 9999;
+      return ai - bi;
+    });
+  })();
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
 
-  // 收合時顯示的項目：當前頁面 ± 周圍幾個，最多一排（約 8 個）
-  const COLLAPSED_COUNT = 8;
-  const getCollapsedItems = () => {
-    if (activeIndex === -1) return filteredNavItems.slice(0, COLLAPSED_COUNT);
-    const start = Math.max(0, Math.min(activeIndex - 2, filteredNavItems.length - COLLAPSED_COUNT));
-    return filteredNavItems.slice(start, start + COLLAPSED_COUNT);
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      const oldIndex = sortedItems.findIndex((i) => i.path === active.id);
+      const newIndex = sortedItems.findIndex((i) => i.path === over.id);
+      const newOrder = arrayMove(sortedItems, oldIndex, newIndex).map((i) => i.path);
+      setItemOrder(newOrder);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrder));
+      } catch {}
+    }
   };
 
-  const displayedItems = isExpanded ? filteredNavItems : getCollapsedItems();
-  const hasMore = filteredNavItems.length > COLLAPSED_COUNT;
+  const openSidebar = () => {
+    setIsOpen(true);
+    try { localStorage.setItem(SIDEBAR_OPEN_KEY, "true"); } catch {}
+  };
 
-  const navRef = useRef<HTMLElement>(null);
-  const [navHeight, setNavHeight] = useState(0);
+  const closeSidebar = () => {
+    setIsOpen(false);
+    setIsDragMode(false);
+    try { localStorage.setItem(SIDEBAR_OPEN_KEY, "false"); } catch {}
+  };
 
+  // 點擊側欄外部時收合
+  const sidebarRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!navRef.current) return;
-    const observer = new ResizeObserver(() => {
-      setNavHeight(navRef.current?.offsetHeight ?? 0);
-    });
-    observer.observe(navRef.current);
-    setNavHeight(navRef.current.offsetHeight);
-    return () => observer.disconnect();
-  }, [isExpanded]);
+    if (!isOpen) return;
+    const handleClick = (e: MouseEvent) => {
+      if (sidebarRef.current && !sidebarRef.current.contains(e.target as Node)) {
+        closeSidebar();
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [isOpen]);
 
   return (
     <>
-    <nav ref={navRef} className="border-b bg-card sticky top-0 z-40">
-      <div className="container mx-auto px-4 py-2 flex flex-wrap gap-1.5 items-center">
-        {displayedItems.map((item) => {
-          const isActive = location === item.path || (item.path !== "/admin" && location.startsWith(item.path));
-          const Icon = item.icon;
-          
-          return (
-            <Button
-              key={item.path}
-              variant={isActive ? "default" : "outline"}
-              size="sm"
-              onClick={() => setLocation(item.path)}
-              className="flex-shrink-0 text-xs h-7 px-2"
-            >
-              {Icon && <Icon className="w-3 h-3 mr-1" />}
-              {item.label}
-            </Button>
-          );
-        })}
+      {/* 漢堡選單按鈕（固定在左上角） */}
+      <button
+        onClick={openSidebar}
+        className={`fixed top-3 left-3 z-40 flex items-center justify-center w-8 h-8 rounded-md bg-card border border-border shadow-sm hover:bg-accent transition-colors ${isOpen ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+        title="展開選單"
+        aria-label="展開選單"
+      >
+        <Menu className="w-4 h-4" />
+      </button>
 
-        {/* 收合/展開按鈕 */}
-        {hasMore && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsExpanded(v => !v)}
-            className="flex-shrink-0 text-xs h-7 px-2 text-muted-foreground hover:text-foreground"
-            title={isExpanded ? "收合導覽列" : `展開全部 ${filteredNavItems.length} 個選項`}
+      {/* 遮罩層 */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/20"
+          onClick={closeSidebar}
+        />
+      )}
+
+      {/* 左側欄 */}
+      <div
+        ref={sidebarRef}
+        className={`fixed top-0 left-0 z-50 h-screen w-56 bg-card border-r border-border shadow-xl flex flex-col transition-transform duration-200 ease-in-out
+          ${isOpen ? "translate-x-0" : "-translate-x-full"}
+        `}
+      >
+        {/* 側欄標題 */}
+        <div className="flex items-center justify-between px-3 py-3 border-b border-border shrink-0">
+          <span className="text-sm font-semibold text-foreground">管理後台</span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setIsDragMode((v) => !v)}
+              className={`text-xs px-2 py-1 rounded-md transition-colors border ${
+                isDragMode
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground border-border"
+              }`}
+              title={isDragMode ? "完成排序" : "拖曳排序"}
+            >
+              {isDragMode ? "完成" : "排序"}
+            </button>
+            <button
+              onClick={closeSidebar}
+              className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-accent"
+              aria-label="收合選單"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* 選單項目列表 */}
+        <div className="flex-1 overflow-y-auto py-2 px-2">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
           >
-            {isExpanded ? (
-              <><ChevronUp className="w-3 h-3 mr-1" />收合</>
-            ) : (
-              <><ChevronDown className="w-3 h-3 mr-1" />更多 ({filteredNavItems.length - COLLAPSED_COUNT})</>
-            )}
-          </Button>
+            <SortableContext
+              items={sortedItems.map((i) => i.path)}
+              strategy={verticalListSortingStrategy}
+            >
+              {sortedItems.map((item) => {
+                const isActive =
+                  location === item.path ||
+                  (item.path !== "/admin" && location.startsWith(item.path));
+                return (
+                  <SortableNavItem
+                    key={item.path}
+                    item={item}
+                    isActive={isActive}
+                    onNavigate={(path) => {
+                      setLocation(path);
+                      closeSidebar();
+                    }}
+                    isDragMode={isDragMode}
+                  />
+                );
+              })}
+            </SortableContext>
+          </DndContext>
+        </div>
+
+        {/* 底部提示（排序模式時顯示） */}
+        {isDragMode && (
+          <div className="px-3 py-2 border-t border-border shrink-0 bg-muted/30">
+            <p className="text-xs text-muted-foreground">拖曳左側圖示調整順序，排序自動儲存</p>
+          </div>
         )}
       </div>
-    </nav>
-    {navHeight > 0 && <div style={{ height: navHeight }} aria-hidden="true" />}
     </>
   );
 }

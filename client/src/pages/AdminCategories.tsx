@@ -11,7 +11,6 @@ import { Loader2, Plus, Edit, Trash2, Home, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 // import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
-import { AdminNavbar } from "@/components/AdminNavbar";
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
@@ -208,7 +207,7 @@ export default function AdminCategories() {
   return (
     <div className="min-h-screen bg-background">
       {/* 管理後台導航列 */}
-      <AdminNavbar />
+      
 
       <div className="container mx-auto px-4 py-8">
         {categoriesQuery.isLoading || subjectsQuery.isLoading ? (

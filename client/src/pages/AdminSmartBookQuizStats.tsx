@@ -4,7 +4,6 @@
  */
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -48,7 +47,7 @@ export default function AdminSmartBookQuizStats() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <AdminNavbar />
+      
       <div className="max-w-7xl mx-auto px-4 py-8">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">

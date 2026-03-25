@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -164,7 +163,7 @@ export function AnnouncementManagement() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8 px-4 max-w-6xl">
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">公告管理</h1>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -156,7 +155,7 @@ export default function AdminAvatarPreview() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
 
       <div className="container mx-auto px-4 py-8 max-w-7xl">
         {/* 頁面標題 */}

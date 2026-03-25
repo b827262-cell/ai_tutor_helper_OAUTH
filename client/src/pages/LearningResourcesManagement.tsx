@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -221,7 +220,7 @@ export default function LearningResourcesManagement() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8">
         <div className="flex justify-between items-center mb-6">
           <div>

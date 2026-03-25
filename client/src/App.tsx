@@ -14,6 +14,7 @@ import Home from "./pages/Home";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import { AdminNavbar } from "./components/AdminNavbar";
 import Practice from "./pages/Practice";
 import Stats from "./pages/Stats";
 import AdminQuestions from "./pages/AdminQuestions";
@@ -280,6 +281,8 @@ function AppContent() {
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
   // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
   const isSmartBooksPage = location === '/smart-books' || location.startsWith('/smart-books/');
+  // 後台頁面統一加入 AdminNavbar（漢堡選單）
+  const isAdminPage = location === '/admin' || location.startsWith('/admin/');
   return (
     <StudentAccessGuard>
       {/* 首次登入扣點規則說明彈窗（已停用） */}
@@ -297,6 +300,7 @@ function AppContent() {
       ) : (
         <div className="flex flex-col h-screen overflow-hidden">
           <Navbar />
+          {isAdminPage && <AdminNavbar />}
           <div className="flex-1 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
             <Router />
           </div>

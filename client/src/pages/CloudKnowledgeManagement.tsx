@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -277,7 +276,7 @@ export function CloudKnowledgeManagement() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
       
       <div className="container py-8">
         <div className="mb-6">

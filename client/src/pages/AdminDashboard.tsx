@@ -1,6 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 // import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -144,7 +143,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen bg-background">
       {/* 管理後台導航列 */}
-      <AdminNavbar />
+      
 
       <div className="container mx-auto px-4 py-8">
         {/* 日期範圍選擇器 */}

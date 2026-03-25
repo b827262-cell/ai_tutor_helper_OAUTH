@@ -6,7 +6,6 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -5012,7 +5011,7 @@ export default function AdminAiQuestionBank() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
       <div className="container mx-auto py-6 px-4">
         <div className="mb-6">
           <h1 className="text-2xl font-bold flex items-center gap-2">

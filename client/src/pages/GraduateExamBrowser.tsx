@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Download, Search, BookOpen, GraduationCap, Star, CheckCircle2, XCircle, Loader2, Edit } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast as showToast } from "sonner";
-import { AdminNavbar } from "@/components/AdminNavbar";
 
 // 生成合法的檔名
 function generateSafeFilename(title: string, schoolName?: string): string {
@@ -765,7 +764,7 @@ export default function GraduateExamBrowser() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8 space-y-6">
       {/* 頁面標題和統計 */}
       <div className="space-y-2">

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -234,7 +233,7 @@ export default function BannerManagement() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8">
       <div className="flex items-center justify-between mb-6">
         <div>

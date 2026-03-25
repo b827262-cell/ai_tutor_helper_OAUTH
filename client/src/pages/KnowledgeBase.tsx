@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -665,7 +664,7 @@ export function KnowledgeBase() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-8">
         <div className="flex justify-between items-center mb-6">
           <div>

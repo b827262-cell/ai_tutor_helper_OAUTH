@@ -5,7 +5,6 @@
 
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -126,7 +125,7 @@ export default function PracticeExamManagement() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdminNavbar />
+      
       
       <div className="container mx-auto py-8">
         <div className="flex justify-between items-center mb-6">

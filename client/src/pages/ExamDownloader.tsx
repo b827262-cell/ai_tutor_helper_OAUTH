@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
-import { AdminNavbar } from '@/components/AdminNavbar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -386,7 +385,7 @@ export default function ExamDownloader() {
 
   return (
     <>
-      <AdminNavbar />
+      
       <div className="container mx-auto py-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold mb-2">考古題下載管理</h1>
