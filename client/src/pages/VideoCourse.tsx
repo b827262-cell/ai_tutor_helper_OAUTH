@@ -12,9 +12,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   ChevronLeft,
-  ChevronRight,
-  Play,
-  Pause,
   MessageCircleQuestion,
   CheckCircle2,
   Clock,
@@ -22,7 +19,9 @@ import {
   Video,
   Loader2,
   Send,
+  Camera,
   X,
+  ImageIcon,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 
@@ -58,44 +57,56 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
+  const uploadImageMutation = trpc.storage.uploadImage.useMutation();
 
   const [currentSec, setCurrentSec] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [showQuestion, setShowQuestion] = useState(false);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
-  const [activeKPId, setActiveKPId] = useState<number | null>(null);
+  const [pastedImage, setPastedImage] = useState<{ dataUrl: string; file: File } | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const playerRef = useRef<HTMLIFrameElement>(null);
   const progressSaved = useRef(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 解析字幕
   const subtitles = unit?.correctedSrt ? parseSRT(unit.correctedSrt) : [];
   const currentSubtitle = subtitles.find(s => currentSec >= s.startSec && currentSec <= s.endSec);
 
-  // 當前活躍知識點
-  const currentKP = unit?.knowledgePoints?.find(
-    kp => currentSec >= kp.startSec && currentSec <= kp.endSec
-  );
-
-  // YouTube Player API
+  // YouTube ID
   const ytId = unit?.videoUrl
     ? unit.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1]
     : null;
 
-  // 監聽 YouTube postMessage 取得播放時間
+  // 輪詢 YouTube 播放時間（每秒請求一次）
+  useEffect(() => {
+    if (!ytId) return;
+    const sendPoll = () => {
+      playerRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "listening" }),
+        "*"
+      );
+      playerRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func: "getPlayerState", args: [] }),
+        "*"
+      );
+    };
+    pollRef.current = setInterval(sendPoll, 1000);
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, [ytId]);
+
+  // 監聽 YouTube postMessage
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      if (typeof event.data === "string") {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.event === "infoDelivery" && data.info?.currentTime !== undefined) {
-            setCurrentSec(Math.floor(data.info.currentTime));
-          }
-          if (data.event === "onStateChange") {
-            setIsPlaying(data.info === 1);
-          }
-        } catch {}
-      }
+      try {
+        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data.event === "infoDelivery" && data.info?.currentTime !== undefined) {
+          setCurrentSec(Math.floor(data.info.currentTime));
+        }
+        if (data.event === "onStateChange" && data.info === 1) {
+          // 播放中，啟動輪詢
+        }
+      } catch {}
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
@@ -103,26 +114,19 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
 
   // 跳轉到知識點時間
   const seekTo = useCallback((sec: number) => {
-    if (playerRef.current?.contentWindow) {
-      playerRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }),
-        "*"
-      );
-      playerRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: "command", func: "playVideo", args: [] }),
-        "*"
-      );
-    }
+    playerRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }), "*"
+    );
+    playerRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
+    );
   }, []);
 
   // 暫停影片
   const pauseVideo = useCallback(() => {
-    if (playerRef.current?.contentWindow) {
-      playerRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
-        "*"
-      );
-    }
+    playerRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"
+    );
   }, []);
 
   // 儲存進度（離開時）
@@ -139,13 +143,71 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     pauseVideo();
     setShowQuestion(true);
     setAnswer("");
+    setPastedImage(null);
   };
 
+  // 截圖發問
+  const handleScreenshotQuestion = () => {
+    pauseVideo();
+    setShowQuestion(true);
+    setAnswer("");
+    setPastedImage(null);
+    toast.info("影片已暫停，請截圖後在對話框中按 Ctrl+V 貼上");
+  };
+
+  // 處理貼上截圖（Ctrl+V）
+  const handlePaste = useCallback((e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          setPastedImage({ dataUrl: ev.target?.result as string, file });
+        };
+        reader.readAsDataURL(file);
+        e.preventDefault();
+        break;
+      }
+    }
+  }, []);
+
+  // 送出問題（含截圖）
   const submitQuestion = async () => {
-    if (!question.trim()) return;
-    const resp = await askQuestion.mutateAsync({ unitId, currentSec, question });
+    if (!question.trim() && !pastedImage) return;
+    let imageUrl: string | undefined;
+
+    if (pastedImage) {
+      setIsUploadingImage(true);
+      try {
+        // 將 dataUrl 拆出 base64 部分上傳
+        const base64Data = pastedImage.dataUrl.split(",")[1];
+        const contentType = pastedImage.dataUrl.split(";")[0].replace("data:", "");
+        const result = await uploadImageMutation.mutateAsync({
+          filename: `screenshot-${Date.now()}.png`,
+          contentType,
+          base64Data,
+        });
+        imageUrl = result.url;
+      } catch {
+        // 若上傳失敗，直接用 dataUrl（部分 LLM 支援）
+        imageUrl = pastedImage.dataUrl;
+      } finally {
+        setIsUploadingImage(false);
+      }
+    }
+
+    const resp = await askQuestion.mutateAsync({
+      unitId,
+      currentSec,
+      question: question.trim() || "請看這張截圖，幫我解釋圖中的內容",
+      imageUrl,
+    });
     setAnswer(resp.answer);
     setQuestion("");
+    setPastedImage(null);
   };
 
   if (!unit) {
@@ -164,28 +226,38 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           <ChevronLeft className="w-4 h-4 mr-1" /> 返回
         </Button>
         <h1 className="text-white font-semibold text-sm flex-1 truncate">{unit.title}</h1>
-        <Button
-          size="sm"
-          className="bg-orange-500 hover:bg-orange-600 text-white shrink-0"
-          onClick={handleAskQuestion}
-        >
-          <MessageCircleQuestion className="w-4 h-4 mr-1" /> 我有問題
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
+            onClick={handleScreenshotQuestion}
+          >
+            <Camera className="w-4 h-4 mr-1" /> 截圖發問
+          </Button>
+          <Button
+            size="sm"
+            className="bg-orange-500 hover:bg-orange-600 text-white"
+            onClick={handleAskQuestion}
+          >
+            <MessageCircleQuestion className="w-4 h-4 mr-1" /> 我有問題
+          </Button>
+        </div>
       </div>
 
-      {/* 影片播放器 */}
+      {/* 影片播放器：限制最大高度，桌面版不超過 60vh */}
       {ytId ? (
-        <div className="relative bg-black" style={{ paddingBottom: "56.25%" }}>
+        <div className="relative bg-black w-full" style={{ maxHeight: "60vh", aspectRatio: "16/9" }}>
           <iframe
             ref={playerRef}
-            src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}`}
+            src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
             className="absolute inset-0 w-full h-full"
             allowFullScreen
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           />
           {/* 字幕覆蓋層 */}
           {currentSubtitle && (
-            <div className="absolute bottom-12 left-0 right-0 flex justify-center px-4 pointer-events-none">
+            <div className="absolute bottom-8 left-0 right-0 flex justify-center px-4 pointer-events-none">
               <div className="bg-black/80 text-white text-sm px-4 py-2 rounded-lg max-w-lg text-center leading-relaxed">
                 {currentSubtitle.text}
               </div>
@@ -193,7 +265,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           )}
         </div>
       ) : (
-        <div className="bg-gray-800 flex items-center justify-center" style={{ paddingBottom: "56.25%", position: "relative" }}>
+        <div className="bg-gray-800 w-full" style={{ maxHeight: "60vh", aspectRatio: "16/9", position: "relative" }}>
           <div className="absolute inset-0 flex items-center justify-center text-gray-500">
             <Video className="w-12 h-12" />
           </div>
@@ -201,7 +273,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       )}
 
       {/* 知識點列表 */}
-      <div className="flex-1 bg-white">
+      <div className="flex-1 bg-white overflow-y-auto">
         <div className="p-4">
           <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-blue-500" />
@@ -254,19 +326,45 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         </div>
       </div>
 
-      {/* 我有問題 Dialog */}
-      <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) setAnswer(""); }}>
-        <DialogContent className="max-w-lg">
+      {/* 問答 Dialog */}
+      <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); } }}>
+        <DialogContent className="max-w-lg" onPaste={handlePaste}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageCircleQuestion className="w-5 h-5 text-orange-500" />
-              我有問題
+              {pastedImage ? "截圖發問" : "我有問題"}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="bg-orange-50 rounded-lg p-3 text-sm text-orange-700">
               影片已暫停在 <strong>{secToDisplay(currentSec)}</strong>，AI 會根據這段內容回答你的問題。
+              {!pastedImage && <span className="ml-2 text-orange-500 text-xs">截圖後可直接 Ctrl+V 貼上</span>}
             </div>
+
+            {/* 截圖預覽 */}
+            {pastedImage && (
+              <div className="relative rounded-xl overflow-hidden border border-gray-200">
+                <img src={pastedImage.dataUrl} alt="截圖" className="w-full max-h-48 object-contain bg-gray-50" />
+                <button
+                  onClick={() => setPastedImage(null)}
+                  className="absolute top-2 right-2 bg-black/60 text-white rounded-full w-6 h-6 flex items-center justify-center hover:bg-black/80"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {/* 貼上提示（無截圖時） */}
+            {!pastedImage && !answer && (
+              <div
+                className="border-2 border-dashed border-gray-200 rounded-xl p-4 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-300 hover:text-orange-400 transition-colors"
+                onClick={() => toast.info("請截圖後按 Ctrl+V 貼上")}
+              >
+                <ImageIcon className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                點此或 Ctrl+V 貼上截圖（選填）
+              </div>
+            )}
+
             {answer ? (
               <div className="bg-blue-50 rounded-xl p-4">
                 <p className="text-sm font-medium text-blue-700 mb-2">AI 回答：</p>
@@ -279,7 +377,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                 <Textarea
                   value={question}
                   onChange={e => setQuestion(e.target.value)}
-                  placeholder="請輸入你的問題..."
+                  placeholder={pastedImage ? "可補充說明（選填），或直接送出讓 AI 解釋截圖..." : "請輸入你的問題..."}
                   rows={3}
                   className="resize-none"
                   onKeyDown={e => {
@@ -292,10 +390,10 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                 <Button
                   className="w-full mt-3"
                   onClick={submitQuestion}
-                  disabled={!question.trim() || askQuestion.isPending}
+                  disabled={(!question.trim() && !pastedImage) || askQuestion.isPending || isUploadingImage}
                 >
-                  {askQuestion.isPending ? (
-                    <><Loader2 className="w-4 h-4 animate-spin mr-2" /> AI 思考中...</>
+                  {askQuestion.isPending || isUploadingImage ? (
+                    <><Loader2 className="w-4 h-4 animate-spin mr-2" /> {isUploadingImage ? "上傳截圖中..." : "AI 思考中..."}</>
                   ) : (
                     <><Send className="w-4 h-4 mr-2" /> 送出問題</>
                   )}
@@ -303,7 +401,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               </div>
             )}
             {answer && (
-              <Button variant="outline" className="w-full" onClick={() => setAnswer("")}>
+              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); }}>
                 再問一個問題
               </Button>
             )}
@@ -361,42 +459,30 @@ function CourseDetail({
               <button
                 key={unit.id}
                 onClick={() => onSelectUnit(unit.id)}
-                className="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:shadow-sm transition-shadow"
+                className="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-50 text-blue-600 font-bold shrink-0">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-blue-600 font-bold text-sm shrink-0">
                     {idx + 1}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-gray-900">{unit.title}</h3>
-                    <div className="flex items-center gap-3 mt-1 text-sm text-gray-500">
-                      {totalPoints > 0 && (
-                        <span className="flex items-center gap-1">
-                          <BookOpen className="w-3 h-3" /> {totalPoints} 個知識點
-                        </span>
-                      )}
-                      {unit.lastPositionSec > 0 && (
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> 上次看到 {secToDisplay(unit.lastPositionSec)}
-                        </span>
-                      )}
-                    </div>
+                    <p className="font-semibold text-gray-900">{unit.title}</p>
                     {totalPoints > 0 && (
                       <div className="mt-2">
-                        <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
-                          <span>學習進度</span>
-                          <span>{completedPoints}/{totalPoints}</span>
+                        <div className="flex justify-between text-xs text-gray-500 mb-1">
+                          <span>{completedPoints}/{totalPoints} 知識點</span>
+                          <span>{progress}%</span>
                         </div>
-                        <div className="w-full bg-gray-100 rounded-full h-1.5">
+                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                           <div
-                            className="bg-blue-500 h-1.5 rounded-full transition-all"
+                            className="h-full bg-blue-500 rounded-full transition-all"
                             style={{ width: `${progress}%` }}
                           />
                         </div>
                       </div>
                     )}
                   </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400 shrink-0 mt-2" />
+                  <ChevronLeft className="w-4 h-4 text-gray-400 rotate-180 shrink-0 mt-1" />
                 </div>
               </button>
             );
@@ -407,19 +493,18 @@ function CourseDetail({
   );
 }
 
-// ==================== 主頁面（課程列表）====================
+// ==================== 課程列表 ====================
 export default function VideoCourse() {
+  const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();
   const [view, setView] = useState<View>("courses");
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
-
-  const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();
 
   if (view === "unit-player" && selectedUnitId) {
     return (
       <UnitPlayer
         unitId={selectedUnitId}
-        onBack={() => setView("course-detail")}
+        onBack={() => { setView("course-detail"); }}
       />
     );
   }
@@ -429,23 +514,18 @@ export default function VideoCourse() {
       <CourseDetail
         courseId={selectedCourseId}
         onBack={() => setView("courses")}
-        onSelectUnit={(unitId) => {
-          setSelectedUnitId(unitId);
-          setView("unit-player");
-        }}
+        onSelectUnit={(unitId) => { setSelectedUnitId(unitId); setView("unit-player"); }}
       />
     );
   }
 
   return (
     <div className="p-4 max-w-2xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">智能函授</h1>
-        <p className="text-gray-500 text-sm mt-1">影音課程學習，AI 即時解答</p>
-      </div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-2">智能函授</h1>
+      <p className="text-gray-500 text-sm mb-6">AI 輔助影音課程，邊看邊學</p>
 
       {isLoading ? (
-        <div className="flex items-center justify-center h-40">
+        <div className="flex items-center justify-center py-20">
           <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
         </div>
       ) : !courses?.length ? (
@@ -454,24 +534,23 @@ export default function VideoCourse() {
           <p>目前沒有可用的課程</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {courses.map(course => (
+        <div className="space-y-3">
+          {courses.map((course) => (
             <button
               key={course.id}
               onClick={() => { setSelectedCourseId(course.id); setView("course-detail"); }}
-              className="w-full text-left bg-white rounded-2xl border border-gray-200 p-5 hover:shadow-md transition-shadow"
+              className="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow"
             >
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shrink-0">
-                  <Video className="w-6 h-6 text-white" />
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
+                  <Video className="w-5 h-5 text-blue-500" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-bold text-gray-900 text-lg">{course.title}</h3>
-                  {course.description && (
-                    <p className="text-gray-500 text-sm mt-1 line-clamp-2">{course.description}</p>
-                  )}
+                  <p className="font-semibold text-gray-900">{course.title}</p>
+                  {course.description && <p className="text-sm text-gray-500 truncate">{course.description}</p>}
+                  <p className="text-xs text-gray-400 mt-0.5">{course.unitCount ?? 0} 個單元</p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-gray-400 shrink-0 mt-1" />
+                <ChevronLeft className="w-4 h-4 text-gray-400 rotate-180 shrink-0" />
               </div>
             </button>
           ))}

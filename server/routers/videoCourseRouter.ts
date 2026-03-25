@@ -533,6 +533,7 @@ export const videoCourseStudentRouter = router({
       unitId: z.number(),
       currentSec: z.number(),
       question: z.string(),
+      imageUrl: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -559,7 +560,15 @@ export const videoCourseStudentRouter = router({
 請根據這段內容回答學生的問題。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。
 回答要簡潔清楚，適合學生理解。`,
           },
-          { role: "user", content: input.question },
+          {
+            role: "user",
+            content: input.imageUrl
+              ? [
+                  { type: "text" as const, text: input.question || "請看這張截圖，幫我解釋圖中的內容" },
+                  { type: "image_url" as const, image_url: { url: input.imageUrl, detail: "high" as const } },
+                ]
+              : input.question,
+          },
         ],
       });
 
