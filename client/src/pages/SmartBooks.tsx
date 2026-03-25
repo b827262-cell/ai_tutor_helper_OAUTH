@@ -4512,6 +4512,7 @@ function ChapterLearning({
                                           chapterId: chapter.id,
                                           message: opt,
                                           isInitial: false,
+                                          isStartButton: true, // 開場白結束，直接進入第一個知識點
                                           isReviewMode: false,
                                           isGuidedMode: isInGuidedMode,
                                           lessonPoint: firstPoint ? {

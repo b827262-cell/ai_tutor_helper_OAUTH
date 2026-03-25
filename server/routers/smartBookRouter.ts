@@ -3089,6 +3089,7 @@ export const smartBookStudentRouter = router({
     chapterId: z.number().optional(),
     message: z.string(),
     isInitial: z.boolean().default(false), // 是否為章節初始化（AI 主動開場）
+    isStartButton: z.boolean().default(false), // 是否為點擊「✅ 開始！」按鈕（開場白結束，直接進入第一個知識點）
     isReviewMode: z.boolean().default(false), // 是否為複習問答模式
     isGuidedMode: z.boolean().default(false), // 是否為引導式學習模式
     resumeFromIndex: z.number().optional(), // 從第幾個知識點繼續（有進度時傳入）
@@ -3251,6 +3252,7 @@ ${codeBlock}
       let optsSummary = '';
       let optionsJsonStr = '[]';
       let correctAnswerStr = String(lp.correctIndex ?? 0);
+      const isStartButtonMode = input.isStartButton;
       if (lp.options) {
         try {
           let opts = JSON.parse(lp.options);
@@ -3273,7 +3275,12 @@ ${codeBlock}
       lessonPointPrompt = `
 【引導式知識點講解模式${isLastLessonPoint ? '（最後一個知識點）' : ''}】
 
-⚠️ 【絕對禁止】不要再提上一個知識點的問題或選項！學生已完成上一個知識點，現在必須立刻進入下一個新知識點。
+${isStartButtonMode ? `❗❗❗ 【開始按鈕模式】學生剛點擊「開始！」按鈕，開場白已結束。
+- 【絕對禁止】不要再做任何開場白、介紹、或說「那我們就從...開始說起」等開場語句
+- 【絕對禁止】不要說「好的，那我們就從...」、「讓我們開始今天的學習」等重複開場的語句
+- 直接進入第一個知識點的引導翻書和提問，不需要任何過渡語句
+- 第一句話就應該是引導翻書的句子，例如：「請翻到『${chapter?.title || '本章節'}』這一節，找到關於...的段落」
+` : '⚠️ 【絕對禁止】不要再提上一個知識點的問題或選項！學生已完成上一個知識點，現在必須立刻進入下一個新知識點。'}
 
 以下是下一個知識點的內容：
 「${lp.explanation}」
