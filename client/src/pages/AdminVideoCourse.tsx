@@ -824,8 +824,9 @@ export default function AdminVideoCourse() {
 
   // 單元詳情頁（知識點管理）
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
+    <div className="p-6 max-w-7xl mx-auto">
+      {/* 頁首列 */}
+      <div className="flex items-center gap-3 mb-4">
         <Button variant="ghost" size="sm" onClick={() => setView("units")}>
           <ChevronLeft className="w-4 h-4 mr-1" /> 返回單元列表
         </Button>
@@ -844,87 +845,92 @@ export default function AdminVideoCourse() {
         )}
       </div>
 
-      {/* 影片預覽 */}
-      {unitDetail?.videoUrl && (
-        <div className="mb-4 flex flex-col items-center">
-          <div className="rounded-xl overflow-hidden bg-black aspect-video w-full max-w-2xl">
-            {(() => {
-              const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
-              if (ytId) {
-                return <iframe
-                  ref={videoIframeRef}
-                  src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1`}
-                  className="w-full h-full"
-                  allowFullScreen
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                />;
-              }
-              return <video src={unitDetail.videoUrl} controls className="w-full h-full"
-                onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
-            })()}
-          </div>
-          {/* 同步字幕欄（可點擊編輯） */}
-          <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] w-full max-w-2xl">
-            {editingSubtitle !== null ? (
-              <div className="flex items-center gap-2">
-                <input
-                  autoFocus
-                  className="flex-1 bg-gray-800 text-white text-sm rounded px-2 py-1 outline-none border border-blue-400"
-                  value={editingSubtitle.text}
-                  onChange={e => setEditingSubtitle(prev => prev ? { ...prev, text: e.target.value } : prev)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") { e.preventDefault(); handleSubtitleEdit(); }
-                    if (e.key === "Escape") setEditingSubtitle(null);
-                  }}
-                />
-                <button
-                  className="text-xs bg-blue-500 text-white rounded px-2 py-1 hover:bg-blue-600 shrink-0"
-                  onClick={handleSubtitleEdit}
-                  disabled={updateCorrectedSrtMutation.isPending}
+      {/* 左右分欄主區 */}
+      <div className="flex gap-6 items-start">
+        {/* 左欄：影片 + 字幕（sticky 固定） */}
+        {unitDetail?.videoUrl && (
+          <div className="sticky top-4 flex flex-col items-center shrink-0" style={{ width: "min(560px, 55%)" }}>
+            <div className="rounded-xl overflow-hidden bg-black aspect-video w-full">
+              {(() => {
+                const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
+                if (ytId) {
+                  return <iframe
+                    ref={videoIframeRef}
+                    src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1`}
+                    className="w-full h-full"
+                    allowFullScreen
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  />;
+                }
+                return <video src={unitDetail.videoUrl} controls className="w-full h-full"
+                  onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
+              })()}
+            </div>
+            {/* 同步字幕欄（可點擊編輯） */}
+            <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] w-full">
+              {editingSubtitle !== null ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    autoFocus
+                    className="flex-1 bg-gray-800 text-white text-sm rounded px-2 py-1 outline-none border border-blue-400"
+                    value={editingSubtitle.text}
+                    onChange={e => setEditingSubtitle(prev => prev ? { ...prev, text: e.target.value } : prev)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") { e.preventDefault(); handleSubtitleEdit(); }
+                      if (e.key === "Escape") setEditingSubtitle(null);
+                    }}
+                  />
+                  <button
+                    className="text-xs bg-blue-500 text-white rounded px-2 py-1 hover:bg-blue-600 shrink-0"
+                    onClick={handleSubtitleEdit}
+                    disabled={updateCorrectedSrtMutation.isPending}
+                  >
+                    {updateCorrectedSrtMutation.isPending ? "儲存中…" : "儲存"}
+                  </button>
+                  <button
+                    className="text-xs text-gray-400 hover:text-white shrink-0"
+                    onClick={() => { setEditingSubtitle(null); resumeVideo(); }}
+                  >取消</button>
+                </div>
+              ) : currentSubtitleInfo.text ? (
+                <div
+                  className="flex items-center gap-2 group cursor-pointer"
+                  title="點擊編輯此字幕"
+                  onClick={() => { pauseVideo(); setEditingSubtitle({ idx: currentSubtitleInfo.idx, text: currentSubtitleInfo.text }); }}
                 >
-                  {updateCorrectedSrtMutation.isPending ? "儲存中…" : "儲存"}
-                </button>
-                <button
-                  className="text-xs text-gray-400 hover:text-white shrink-0"
-                  onClick={() => { setEditingSubtitle(null); resumeVideo(); }}
-                >取消</button>
-              </div>
-            ) : currentSubtitleInfo.text ? (
-              <div
-                className="flex items-center gap-2 group cursor-pointer"
-                title="點擊編輯此字幕"
-                onClick={() => { pauseVideo(); setEditingSubtitle({ idx: currentSubtitleInfo.idx, text: currentSubtitleInfo.text }); }}
-              >
-                <p className="text-white text-sm text-center leading-relaxed flex-1">{currentSubtitleInfo.text}</p>
-                <span className="text-gray-500 text-xs opacity-0 group-hover:opacity-100 transition-opacity shrink-0">✏️ 點擊編輯</span>
-              </div>
-            ) : (
-              <p className="text-gray-500 text-xs text-center">字幕同步中…</p>
-            )}
+                  <p className="text-white text-sm text-center leading-relaxed flex-1">{currentSubtitleInfo.text}</p>
+                  <span className="text-gray-500 text-xs opacity-0 group-hover:opacity-100 transition-opacity shrink-0">✏️ 點擊編輯</span>
+                </div>
+              ) : (
+                <p className="text-gray-500 text-xs text-center">字幕同步中…</p>
+              )}
+            </div>
+            <div className="mt-1 text-xs text-gray-400 flex items-center gap-1 self-start">
+              <span>⏱ 當前播放位置：</span>
+              <span className="font-mono font-semibold text-blue-600">{secToTime(Math.floor(videoCurrentSec))}（{Math.floor(videoCurrentSec)} 秒）</span>
+            </div>
           </div>
-          <div className="mt-1 text-xs text-gray-400 flex items-center gap-1">
-            <span>⏱ 當前播放位置：</span>
-            <span className="font-mono font-semibold text-blue-600">{secToTime(Math.floor(videoCurrentSec))}（{Math.floor(videoCurrentSec)} 秒）</span>
+        )}
+
+        {/* 右欄：知識點列表 + 字幕對照（可捲動） */}
+        <div className="flex-1 min-w-0">
+
+        {/* 知識點列表 */}
+        <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-blue-500" />
+          知識點（{unitDetail?.knowledgePoints?.length ?? 0} 個）
+        </h2>
+
+        {!unitDetail?.knowledgePoints?.length ? (
+          <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl">
+            <Sparkles className="w-10 h-10 mx-auto mb-3 opacity-40" />
+            <p>尚未生成知識點</p>
+            <p className="text-sm mt-1">請上傳 SRT 字幕後使用「AI 一鍵處理」自動生成</p>
           </div>
-        </div>
-      )}
-
-      {/* 知識點列表 */}
-      <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-        <BookOpen className="w-5 h-5 text-blue-500" />
-        知識點（{unitDetail?.knowledgePoints?.length ?? 0} 個）
-      </h2>
-
-      {!unitDetail?.knowledgePoints?.length ? (
-        <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl">
-          <Sparkles className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p>尚未生成知識點</p>
-          <p className="text-sm mt-1">請上傳 SRT 字幕後使用「AI 一鍵處理」自動生成</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {unitDetail.knowledgePoints.map((kp, idx) => (
-            <div key={kp.id} className="bg-white rounded-xl border border-gray-200 p-4">
+        ) : (
+          <div className="space-y-3">
+            {unitDetail.knowledgePoints.map((kp, idx) => {
+              return <div key={kp.id} className="bg-white rounded-xl border border-gray-200 p-4">
               {editingKP?.id === kp.id ? (
                 <div className="space-y-3">
                   <Input value={editingKP.title} onChange={e => setEditingKP(prev => prev ? { ...prev, title: e.target.value } : prev)} placeholder="知識點標題" />
@@ -986,32 +992,34 @@ export default function AdminVideoCourse() {
                   </div>
                 </div>
               )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 字幕對照檢視器 */}
-      {unitDetail?.srtContent && unitDetail?.correctedSrt && (
-        <SrtDiffViewer
-          original={unitDetail.srtContent}
-          corrected={unitDetail.correctedSrt}
-          unitId={unitDetail.id}
-          onSaved={refetchUnitDetail}
-          currentSec={videoCurrentSec}
-        />
-      )}
-      {unitDetail?.correctedSrt && !unitDetail?.srtContent && (
-        <div className="mt-6">
-          <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-green-500" />
-            AI 校正後字幕
-          </h2>
-          <div className="bg-gray-50 rounded-xl p-4 max-h-60 overflow-y-auto">
-            <pre className="text-xs text-gray-600 whitespace-pre-wrap font-mono">{unitDetail.correctedSrt}</pre>
+            </div>;
+            })}
           </div>
-        </div>
-      )}
+        )}
+
+          {/* 字幕對照檢視器 */}
+          {unitDetail?.srtContent && unitDetail?.correctedSrt && (
+            <SrtDiffViewer
+              original={unitDetail.srtContent}
+              corrected={unitDetail.correctedSrt}
+              unitId={unitDetail.id}
+              onSaved={refetchUnitDetail}
+              currentSec={videoCurrentSec}
+            />
+          )}
+          {unitDetail?.correctedSrt && !unitDetail?.srtContent && (
+            <div className="mt-6">
+              <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-green-500" />
+                AI 校正後字幕
+              </h2>
+              <div className="bg-gray-50 rounded-xl p-4 max-h-60 overflow-y-auto">
+                <pre className="text-xs text-gray-600 whitespace-pre-wrap font-mono">{unitDetail.correctedSrt}</pre>
+              </div>
+            </div>
+          )}
+        </div> {/* 右欄結束 */}
+      </div> {/* flex 分欄結束 */}
     </div>
   );
 }
