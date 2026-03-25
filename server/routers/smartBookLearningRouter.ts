@@ -1719,6 +1719,7 @@ ${chapterContent}
       bookId: z.number(),
       replaceExisting: z.boolean().default(false),
       questionsPerChapter: z.number().min(1).max(30).default(5), // 每章節出幾題
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1780,10 +1781,20 @@ ${chapterContent}
                 .limit(50);
               const existingQTexts = existingQuestions.map(q => q.question).join('\n');
 
-              // 難度分布：簡單 40%、中度 40%、困難 20%
-              const easyCount = Math.max(1, Math.round(qCount * 0.4));
-              const hardCount = Math.max(1, Math.round(qCount * 0.2));
-              const mediumCount = qCount - easyCount - hardCount;
+              // 依難度設定分布
+              let easyCount: number, mediumCount: number, hardCount: number;
+              if (input.difficulty === 'easy') {
+                easyCount = qCount; mediumCount = 0; hardCount = 0;
+              } else if (input.difficulty === 'medium') {
+                easyCount = 0; mediumCount = qCount; hardCount = 0;
+              } else if (input.difficulty === 'hard') {
+                easyCount = 0; mediumCount = 0; hardCount = qCount;
+              } else {
+                // mixed: 40% 簡單、40% 中等、20% 困難
+                easyCount = Math.max(1, Math.round(qCount * 0.4));
+                hardCount = Math.max(1, Math.round(qCount * 0.2));
+                mediumCount = qCount - easyCount - hardCount;
+              }
 
               const prompt = `你是一位出題老師，請根據以下資訊出 ${qCount} 道選擇題（四選一）作為本章節的複習測驗。
 

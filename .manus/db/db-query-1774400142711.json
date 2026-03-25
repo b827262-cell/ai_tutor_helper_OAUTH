@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, title FROM smart_books ORDER BY id LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title FROM smart_books ORDER BY id LIMIT 10;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "資通安全管理"
+    },
+    {
+      "id": "240001",
+      "title": "統計學補充講義"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\n180001\t資通安全管理\n240001\t統計學補充講義\n",
+  "stderr": "",
+  "execution_time_ms": 1536
+}

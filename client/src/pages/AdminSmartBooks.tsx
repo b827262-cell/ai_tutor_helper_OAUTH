@@ -507,10 +507,7 @@ function ChapterEditor({
                   variant="outline"
                   className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
                   disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
-                  onClick={() => {
-                    setBatchGeneratingQuiz(true);
-                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter });
-                  }}
+                  onClick={() => setShowQuizDiffDialog(true)}
                 >
                   {batchGeneratingQuiz
                     ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
@@ -1781,6 +1778,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchDifficulty, setBatchDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
     return (localStorage.getItem('batchDifficulty') as any) || 'mixed';
   });
+  // 全書一鍵出題難度選擇（記住上次選擇）
+  const [quizDifficulty, setQuizDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
+    return (localStorage.getItem('quizDifficulty') as any) || 'mixed';
+  });
+  const [showQuizDiffDialog, setShowQuizDiffDialog] = useState(false);
   // 本地標記：剛點擊啟動時設 true，頁面重載後會重置為 false
   const [localRunning, setLocalRunning] = useState(false);
   // 常態查詢進度：頁面載入即查一次，running 時每 3 秒輪詢
@@ -2016,6 +2018,58 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         </Dialog>
       )}
 
+      {/* 全書一鍵出題 難度選擇 Dialog */}
+      {showQuizDiffDialog && (
+        <Dialog open onOpenChange={() => setShowQuizDiffDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <BookOpenCheck className="w-5 h-5 text-green-600" />
+                全書一鍵出題
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">考題難度</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {([
+                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
+                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
+                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
+                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
+                  ]).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => { setQuizDifficulty(opt.value); localStorage.setItem('quizDifficulty', opt.value); }}
+                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
+                        quizDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
+                      }`}
+                    >
+                      <span className="font-bold">{opt.label}</span>
+                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">• 選擇會自動記住，下次開啟時自動帶入</p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowQuizDiffDialog(false)}>取消</Button>
+              <Button
+                className="bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => {
+                  setShowQuizDiffDialog(false);
+                  setBatchGeneratingQuiz(true);
+                  autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty });
+                }}
+              >
+                確定開始
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {/* 一鍵全書處理 Dialog */}
       {showOneClickDialog && (
         <Dialog open onOpenChange={() => setShowOneClickDialog(false)}>
