@@ -79,58 +79,132 @@ function diffWords(a: string, b: string): { text: string; type: "same" | "del" |
   return result;
 }
 
-function SrtDiffViewer({ original, corrected }: { original: string; corrected: string }) {
+function SrtDiffViewer({
+  original, corrected, unitId, onSaved,
+}: {
+  original: string;
+  corrected: string;
+  unitId: number;
+  onSaved?: () => void;
+}) {
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const isSyncing = useRef(false);
+  const [filterDiff, setFilterDiff] = useState(false);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editText, setEditText] = useState("");
+  // 本地可編輯的 corrected blocks
+  const [localCorr, setLocalCorr] = useState<{ time: string; text: string }[]>([]);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const updateCorrectedSrt = trpc.videoCourseAdmin.updateCorrectedSrt.useMutation({
+    onSuccess: () => { toast.success("字幕已更新覆蓋"); setIsDirty(false); onSaved?.(); },
+    onError: (e) => toast.error(`儲存失敗：${e.message}`),
+  });
 
   const origBlocks = useMemo(() => parseSrtBlocks(original), [original]);
   const corrBlocks = useMemo(() => parseSrtBlocks(corrected), [corrected]);
-  const maxLen = Math.max(origBlocks.length, corrBlocks.length);
+
+  // 初始化 localCorr
+  useEffect(() => {
+    setLocalCorr(parseSrtBlocks(corrected));
+    setIsDirty(false);
+    setEditingIdx(null);
+  }, [corrected]);
+
+  const maxLen = Math.max(origBlocks.length, localCorr.length);
+
+  const changedCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < Math.min(origBlocks.length, localCorr.length); i++) {
+      if (origBlocks[i].text !== localCorr[i].text) count++;
+    }
+    return count;
+  }, [origBlocks, localCorr]);
+
+  // 篩選後的索引列表
+  const visibleIndices = useMemo(() => {
+    const indices = Array.from({ length: maxLen }, (_, i) => i);
+    if (!filterDiff) return indices;
+    return indices.filter(i => {
+      const orig = origBlocks[i];
+      const corr = localCorr[i];
+      return orig && corr && orig.text !== corr.text;
+    });
+  }, [filterDiff, maxLen, origBlocks, localCorr]);
 
   const handleLeftScroll = useCallback(() => {
     if (isSyncing.current) return;
     isSyncing.current = true;
-    if (rightRef.current && leftRef.current) {
-      rightRef.current.scrollTop = leftRef.current.scrollTop;
-    }
+    if (rightRef.current && leftRef.current) rightRef.current.scrollTop = leftRef.current.scrollTop;
     requestAnimationFrame(() => { isSyncing.current = false; });
   }, []);
 
   const handleRightScroll = useCallback(() => {
     if (isSyncing.current) return;
     isSyncing.current = true;
-    if (leftRef.current && rightRef.current) {
-      leftRef.current.scrollTop = rightRef.current.scrollTop;
-    }
+    if (leftRef.current && rightRef.current) leftRef.current.scrollTop = rightRef.current.scrollTop;
     requestAnimationFrame(() => { isSyncing.current = false; });
   }, []);
 
-  const changedCount = useMemo(() => {
-    let count = 0;
-    for (let i = 0; i < Math.min(origBlocks.length, corrBlocks.length); i++) {
-      if (origBlocks[i].text !== corrBlocks[i].text) count++;
-    }
-    return count;
-  }, [origBlocks, corrBlocks]);
+  const startEdit = (i: number) => {
+    setEditingIdx(i);
+    setEditText(localCorr[i]?.text ?? "");
+  };
+
+  const commitEdit = (i: number) => {
+    if (editingIdx !== i) return;
+    setLocalCorr(prev => prev.map((b, idx) => idx === i ? { ...b, text: editText } : b));
+    setIsDirty(true);
+    setEditingIdx(null);
+  };
+
+  // 把 localCorr 重新組合成 SRT 字串
+  const buildSrt = () => {
+    return localCorr.map((b, i) => `${i + 1}\n${b.time}\n${b.text}`).join("\n\n") + "\n";
+  };
+
+  const handleSave = () => {
+    updateCorrectedSrt.mutate({ unitId, correctedSrt: buildSrt() });
+  };
 
   return (
     <div className="mt-6">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <h2 className="font-semibold text-gray-800 flex items-center gap-2">
           <FileText className="w-5 h-5 text-green-500" />
           字幕對照
         </h2>
-        {changedCount > 0 && (
-          <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-3 py-1">
-            AI 共校正 {changedCount} 處
-          </span>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {changedCount > 0 && (
+            <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-3 py-1">
+              AI 共校正 {changedCount} 處
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant={filterDiff ? "default" : "outline"}
+            className={filterDiff ? "bg-amber-500 hover:bg-amber-600 text-white" : "text-amber-700 border-amber-300"}
+            onClick={() => setFilterDiff(v => !v)}
+          >
+            {filterDiff ? `篩選中（${visibleIndices.length} 行）` : "篩選差異行"}
+          </Button>
+          {isDirty && (
+            <Button
+              size="sm"
+              className="bg-green-600 hover:bg-green-700 text-white"
+              onClick={handleSave}
+              disabled={updateCorrectedSrt.isPending}
+            >
+              {updateCorrectedSrt.isPending ? "儲存中..." : "更新覆蓋字幕"}
+            </Button>
+          )}
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-0 rounded-xl overflow-hidden border border-gray-200">
         {/* 標題列 */}
         <div className="bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-600 border-b border-r border-gray-200">原始字幕</div>
-        <div className="bg-green-50 px-4 py-2 text-xs font-semibold text-green-700 border-b border-gray-200">AI 校正後</div>
+        <div className="bg-green-50 px-4 py-2 text-xs font-semibold text-green-700 border-b border-gray-200">AI 校正後（點擊可編輯）</div>
         {/* 內容區 */}
         <div
           ref={leftRef}
@@ -138,9 +212,9 @@ function SrtDiffViewer({ original, corrected }: { original: string; corrected: s
           className="overflow-y-auto bg-white border-r border-gray-200"
           style={{ height: "400px" }}
         >
-          {Array.from({ length: maxLen }).map((_, i) => {
+          {visibleIndices.map(i => {
             const orig = origBlocks[i];
-            const corr = corrBlocks[i];
+            const corr = localCorr[i];
             const changed = orig && corr && orig.text !== corr.text;
             return (
               <div key={i} className={`px-4 py-2 border-b border-gray-100 text-xs font-mono ${changed ? "bg-red-50" : ""}`}>
@@ -160,23 +234,40 @@ function SrtDiffViewer({ original, corrected }: { original: string; corrected: s
           className="overflow-y-auto bg-white"
           style={{ height: "400px" }}
         >
-          {Array.from({ length: maxLen }).map((_, i) => {
+          {visibleIndices.map(i => {
             const orig = origBlocks[i];
-            const corr = corrBlocks[i];
+            const corr = localCorr[i];
             const changed = orig && corr && orig.text !== corr.text;
-            const diff = changed ? diffWords(orig.text, corr.text) : null;
+            const diff = (changed && editingIdx !== i) ? diffWords(orig.text, corr.text) : null;
+            const isEditing = editingIdx === i;
             return (
-              <div key={i} className={`px-4 py-2 border-b border-gray-100 text-xs font-mono ${changed ? "bg-green-50" : ""}`}>
+              <div
+                key={i}
+                className={`px-4 py-2 border-b border-gray-100 text-xs font-mono cursor-pointer group ${changed ? "bg-green-50" : ""} ${isEditing ? "ring-2 ring-inset ring-blue-400" : "hover:bg-blue-50"}`}
+                onClick={() => { if (!isEditing) startEdit(i); }}
+              >
                 {corr ? (
                   <>
                     <div className="text-gray-400 mb-0.5">{corr.time}</div>
-                    <div className="text-gray-800">
-                      {diff ? diff.map((d, di) => (
-                        d.type === "same" ? <span key={di}>{d.text}</span> :
-                        d.type === "del" ? null :
-                        <span key={di} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{d.text}</span>
-                      )) : corr.text}
-                    </div>
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        className="w-full text-xs font-mono border border-blue-300 rounded px-1 py-0.5 bg-white text-gray-900 outline-none"
+                        value={editText}
+                        onChange={e => setEditText(e.target.value)}
+                        onBlur={() => commitEdit(i)}
+                        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commitEdit(i); } if (e.key === "Escape") setEditingIdx(null); }}
+                        onClick={e => e.stopPropagation()}
+                      />
+                    ) : (
+                      <div className="text-gray-800">
+                        {diff ? diff.map((d, di) => (
+                          d.type === "same" ? <span key={di}>{d.text}</span> :
+                          d.type === "del" ? null :
+                          <span key={di} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{d.text}</span>
+                        )) : corr.text}
+                      </div>
+                    )}
                   </>
                 ) : <div className="text-gray-300 italic">—</div>}
               </div>
@@ -184,7 +275,7 @@ function SrtDiffViewer({ original, corrected }: { original: string; corrected: s
           })}
         </div>
       </div>
-      <p className="text-xs text-gray-400 mt-2">黃色詞語為 AI 改動處，左右卷軒同步</p>
+      <p className="text-xs text-gray-400 mt-2">黃色詞語為 AI 改動處；點擊右欄文字可直接編輯，Enter 確認，Esc 取消；有修改後會出現「更新覆蓋字幕」按鈕</p>
     </div>
   );
 }
@@ -680,7 +771,12 @@ export default function AdminVideoCourse() {
 
       {/* 字幕對照檢視器 */}
       {unitDetail?.srtContent && unitDetail?.correctedSrt && (
-        <SrtDiffViewer original={unitDetail.srtContent} corrected={unitDetail.correctedSrt} />
+        <SrtDiffViewer
+          original={unitDetail.srtContent}
+          corrected={unitDetail.correctedSrt}
+          unitId={unitDetail.id}
+          onSaved={refetchUnitDetail}
+        />
       )}
       {unitDetail?.correctedSrt && !unitDetail?.srtContent && (
         <div className="mt-6">

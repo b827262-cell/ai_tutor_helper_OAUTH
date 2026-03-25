@@ -406,6 +406,21 @@ export const videoCourseAdminRouter = router({
       await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.id, input.id));
       return { success: true };
     }),
+
+  // 更新校正後字幕（手動編輯後覆蓋）
+  updateCorrectedSrt: adminProcedure
+    .input(z.object({
+      unitId: z.number(),
+      correctedSrt: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db2.update(videoUnits)
+        .set({ correctedSrt: input.correctedSrt, updatedAt: Date.now() })
+        .where(eq(videoUnits.id, input.unitId));
+      return { success: true };
+    }),
 });
 
 // ==================== 學生 Router ====================
