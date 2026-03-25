@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT b.id, b.title, b.requireVerification, b.isPublic,\n       COUNT(c.id) as total_chapters,\n       SUM(CASE WHEN c.isEnabled = 1 THEN 1 ELSE 0 END) as enabled_chapters,\n       SUM(CASE WHEN c.isEnabled = 0 THEN 1 ELSE 0 END) as disabled_chapters\nFROM smart_books b\nLEFT JOIN smart_book_chapters c ON b.id = c.bookId\nWHERE b.title LIKE '%資通安全%'\nGROUP BY b.id, b.title, b.requireVerification, b.isPublic;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT b.id, b.title, b.requireVerification, b.isPublic,\n       COUNT(c.id) as total_chapters,\n       SUM(CASE WHEN c.isEnabled = 1 THEN 1 ELSE 0 END) as enabled_chapters,\n       SUM(CASE WHEN c.isEnabled = 0 THEN 1 ELSE 0 END) as disabled_chapters\nFROM smart_books b\nLEFT JOIN smart_book_chapters c ON b.id = c.bookId\nWHERE b.title LIKE '%資通安全%'\nGROUP BY b.id, b.title, b.requireVerification, b.isPublic;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 'c.bookid' in 'on clause'"
+  ]
+}

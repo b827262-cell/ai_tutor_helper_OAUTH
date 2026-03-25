@@ -2051,7 +2051,7 @@ function BookDetail({
   };
 
   return (
-    <div className="bg-gray-50" style={{ WebkitOverflowScrolling: 'touch', overflowY: 'auto', position: 'absolute', inset: 0 }}>
+    <div className="bg-gray-50">
       {/* 書本封面橫幅 */}
       <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
         <div className="max-w-3xl mx-auto px-4 py-8">
@@ -3960,7 +3960,7 @@ function ChapterLearning({
       {/* 右側主區域 */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
       {/* 頂部標題 */}
-      <div className="bg-white border-b px-4 py-2.5 flex items-center gap-3 shrink-0">
+      <div className="bg-white border-b px-2 sm:px-4 py-2.5 flex items-center gap-1.5 sm:gap-3 shrink-0 overflow-hidden">
         {/* 側欄展開按鈕（收合時顯示） */}
         <button
           onClick={() => setSidebarOpen(true)}
@@ -3989,7 +3989,7 @@ function ChapterLearning({
             >
               A-
             </button>
-            <span className="px-1.5 text-xs text-gray-400 border-x border-gray-200 select-none min-w-[28px] text-center">{fontSize}</span>
+            <span className="hidden sm:inline px-1.5 text-xs text-gray-400 border-x border-gray-200 select-none min-w-[28px] text-center">{fontSize}</span>
             <button
               onClick={() => changeFontSize(1)}
               disabled={fontSize >= FONT_SIZE_MAX}
@@ -3999,22 +3999,22 @@ function ChapterLearning({
               A+
             </button>
           </div>
-          <div className="text-xs text-gray-400 flex items-center gap-1 ml-1">
+          <div className="hidden md:flex text-xs text-gray-400 items-center gap-1 ml-1">
             <BookOpen className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">搭配書本閱讀</span>
+            <span>搭配書本閱讀</span>
           </div>
           {/* 點數顯示 */}
           {creditData !== undefined && (
-            <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1" title={`書本贈點：${creditData.balance ?? 0} 點 | 今日點數：${creditData.dailyBalance ?? 0} 點 | 永久點數：${(creditData as any).accountPermanentCredits ?? 0} 點`}>
-              <Coins className="w-3.5 h-3.5 text-yellow-500" />
+            <div className="flex items-center gap-1 bg-yellow-50 border border-yellow-200 rounded-full px-2 py-1" title={`書本贈點：${creditData.balance ?? 0} 點 | 今日點數：${creditData.dailyBalance ?? 0} 點 | 永久點數：${(creditData as any).accountPermanentCredits ?? 0} 點`}>
+              <Coins className="w-3 h-3 text-yellow-500" />
               {(creditData.balance ?? 0) > 0 && (
-                <span className="text-xs font-bold text-amber-600">贈 {creditData.balance}</span>
+                <span className="text-xs font-bold text-amber-600 hidden sm:inline">贈 {creditData.balance}</span>
               )}
               <span className="text-xs font-medium text-yellow-700">
-                今日 {creditData.dailyBalance ?? 0}
+                {creditData.dailyBalance ?? 0}
               </span>
               {((creditData as any).accountPermanentCredits ?? 0) > 0 && (
-                <span className="text-xs text-yellow-500">+{(creditData as any).accountPermanentCredits}</span>
+                <span className="text-xs text-yellow-500 hidden sm:inline">+{(creditData as any).accountPermanentCredits}</span>
               )}
             </div>
           )}
