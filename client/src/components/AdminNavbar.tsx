@@ -201,6 +201,13 @@ export function AdminNavbar() {
     try { localStorage.setItem(SIDEBAR_OPEN_KEY, "false"); } catch {}
   };
 
+  // 監聽來自 Navbar 的展開事件
+  useEffect(() => {
+    const handler = () => openSidebar();
+    window.addEventListener('open-admin-sidebar', handler);
+    return () => window.removeEventListener('open-admin-sidebar', handler);
+  }, []);
+
   // 點擊側欄外部時收合
   const sidebarRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -216,16 +223,6 @@ export function AdminNavbar() {
 
   return (
     <>
-      {/* 漢堡選單按鈕（固定在左上角） */}
-      <button
-        onClick={openSidebar}
-        className={`fixed top-3 left-3 z-40 flex items-center justify-center w-8 h-8 rounded-md bg-card border border-border shadow-sm hover:bg-accent transition-colors ${isOpen ? "opacity-0 pointer-events-none" : "opacity-100"}`}
-        title="展開選單"
-        aria-label="展開選單"
-      >
-        <Menu className="w-4 h-4" />
-      </button>
-
       {/* 遮罩層 */}
       {isOpen && (
         <div

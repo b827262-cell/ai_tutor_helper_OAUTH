@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BarChart3, LogOut, GraduationCap, FileEdit, Coins, ShoppingCart, BookOpen } from "lucide-react";
+import { Brain, Home, MessageSquare, BarChart3, LogOut, GraduationCap, FileEdit, Coins, ShoppingCart, BookOpen, Menu } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -129,6 +129,8 @@ export default function Navbar() {
     return featureToggles?.student_portal === true;
   })();
 
+  const isAdminPage = location === '/admin' || location.startsWith('/admin/');
+
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
@@ -143,11 +145,24 @@ export default function Navbar() {
   return (
     <nav className="border-b border-border bg-background sticky top-0 z-50 shadow-sm">
       <div className="container flex h-16 items-center justify-between">
-        {/* Logo */}
+        {/* Logo（admin 頁面時在左側加入漢堡選單按鈕） */}
+        <div className="flex items-center gap-2">
+        {isAdminPage && (
+          <button
+            id="admin-hamburger-btn"
+            className="flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+            title="展開選單"
+            aria-label="展開選單"
+            onClick={() => window.dispatchEvent(new CustomEvent('open-admin-sidebar'))}
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <Link href="/" className="flex items-center gap-2 font-bold text-lg hover:opacity-80 transition-opacity">
           <Brain className="w-6 h-6 text-primary" />
           <span>iBrain 智匯</span>
         </Link>
+        </div>
 
         {/* Navigation Links */}
         <div className="flex items-center gap-1">
