@@ -435,7 +435,14 @@ export const videoCourseStudentRouter = router({
       .from(videoCorses)
       .where(eq(videoCorses.isPublished, 1))
       .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
-    return courses;
+
+    // 附加每個課程的單元數量
+    const coursesWithCount = await Promise.all(courses.map(async (course) => {
+      const units = await db2.select({ id: videoUnits.id }).from(videoUnits)
+        .where(eq(videoUnits.courseId, course.id));
+      return { ...course, unitCount: units.length };
+    }));
+    return coursesWithCount;
   }),
 
   // 取得課程下的單元列表（含知識點）

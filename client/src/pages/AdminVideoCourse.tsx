@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,13 +79,21 @@ function diffWords(a: string, b: string): { text: string; type: "same" | "del" |
   return result;
 }
 
+/** 將 SRT 時間字串解析成秒數，例如 "00:01:23,456" → 83 */
+function srtTimeToSec(timeStr: string): number {
+  const m = timeStr.match(/(\d{2}):(\d{2}):(\d{2})[,.]/);
+  if (!m) return 0;
+  return parseInt(m[1]) * 3600 + parseInt(m[2]) * 60 + parseInt(m[3]);
+}
+
 function SrtDiffViewer({
-  original, corrected, unitId, onSaved,
+  original, corrected, unitId, onSaved, currentSec,
 }: {
   original: string;
   corrected: string;
   unitId: number;
   onSaved?: () => void;
+  currentSec?: number;
 }) {
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
@@ -93,6 +101,8 @@ function SrtDiffViewer({
   const [filterDiff, setFilterDiff] = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const [editStartSec, setEditStartSec] = useState<number>(0);
+  const [editEndSec, setEditEndSec] = useState<number>(0);
   // 本地可編輯的 corrected blocks
   const [localCorr, setLocalCorr] = useState<{ time: string; text: string }[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -150,11 +160,24 @@ function SrtDiffViewer({
   const startEdit = (i: number) => {
     setEditingIdx(i);
     setEditText(localCorr[i]?.text ?? "");
+    const timeLine = localCorr[i]?.time ?? "";
+    const parts = timeLine.split(" --> ");
+    setEditStartSec(parts[0] ? srtTimeToSec(parts[0]) : 0);
+    setEditEndSec(parts[1] ? srtTimeToSec(parts[1]) : 0);
+  };
+
+  /** 把秒數轉回 SRT 時間格式 00:mm:ss,000 */
+  const secToSrtTimeFull = (sec: number) => {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},000`;
   };
 
   const commitEdit = (i: number) => {
     if (editingIdx !== i) return;
-    setLocalCorr(prev => prev.map((b, idx) => idx === i ? { ...b, text: editText } : b));
+    const newTime = `${secToSrtTimeFull(editStartSec)} --> ${secToSrtTimeFull(editEndSec)}`;
+    setLocalCorr(prev => prev.map((b, idx) => idx === i ? { ...b, text: editText, time: newTime } : b));
     setIsDirty(true);
     setEditingIdx(null);
   };
@@ -220,7 +243,10 @@ function SrtDiffViewer({
               <div key={i} className={`px-4 py-2 border-b border-gray-100 text-xs font-mono ${changed ? "bg-red-50" : ""}`}>
                 {orig ? (
                   <>
-                    <div className="text-gray-400 mb-0.5">{orig.time}</div>
+                    <div className="text-gray-400 mb-0.5 flex items-center gap-2">
+                      <span className="text-blue-400 font-semibold">{secToTime(srtTimeToSec(orig.time.split(' --> ')[0]))}</span>
+                      <span className="text-gray-300 text-[10px]">{orig.time}</span>
+                    </div>
                     <div className="text-gray-800">{orig.text}</div>
                   </>
                 ) : <div className="text-gray-300 italic">—</div>}
@@ -248,7 +274,43 @@ function SrtDiffViewer({
               >
                 {corr ? (
                   <>
-                    <div className="text-gray-400 mb-0.5">{corr.time}</div>
+                    {isEditing ? (
+                      <div className="mb-1 space-y-1" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className="text-[10px] text-gray-400">開始秒：</span>
+                          <input
+                            type="number"
+                            className="w-16 text-xs font-mono border border-blue-300 rounded px-1 py-0.5 bg-white text-gray-900 outline-none"
+                            value={editStartSec}
+                            onChange={e => setEditStartSec(parseInt(e.target.value) || 0)}
+                          />
+                          {currentSec !== undefined && (
+                            <button
+                              className="text-[10px] bg-blue-100 text-blue-700 rounded px-1.5 py-0.5 hover:bg-blue-200"
+                              onClick={() => setEditStartSec(Math.floor(currentSec!))}
+                            >📍 {Math.floor(currentSec)}s</button>
+                          )}
+                          <span className="text-[10px] text-gray-400 ml-1">結束秒：</span>
+                          <input
+                            type="number"
+                            className="w-16 text-xs font-mono border border-blue-300 rounded px-1 py-0.5 bg-white text-gray-900 outline-none"
+                            value={editEndSec}
+                            onChange={e => setEditEndSec(parseInt(e.target.value) || 0)}
+                          />
+                          {currentSec !== undefined && (
+                            <button
+                              className="text-[10px] bg-blue-100 text-blue-700 rounded px-1.5 py-0.5 hover:bg-blue-200"
+                              onClick={() => setEditEndSec(Math.floor(currentSec!))}
+                            >📍 {Math.floor(currentSec)}s</button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-gray-400 mb-0.5 flex items-center gap-2">
+                        <span className="text-green-500 font-semibold">{secToTime(srtTimeToSec(corr.time.split(' --> ')[0]))}</span>
+                        <span className="text-gray-300 text-[10px]">{corr.time}</span>
+                      </div>
+                    )}
                     {isEditing ? (
                       <input
                         autoFocus
@@ -357,6 +419,35 @@ export default function AdminVideoCourse() {
   const [editingKP, setEditingKP] = useState<{
     id: number; title: string; summary: string; startSec: number; endSec: number;
   } | null>(null);
+
+  // 影片當前播放秒數追蹤
+  const [videoCurrentSec, setVideoCurrentSec] = useState<number>(0);
+  const videoIframeRef = useRef<HTMLIFrameElement>(null);
+
+  // 用 postMessage 向 YouTube iframe 詢問當前時間
+  useEffect(() => {
+    const handler = (e: MessageEvent) => {
+      try {
+        const data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+        if (data?.event === "infoDelivery" && data?.info?.currentTime !== undefined) {
+          setVideoCurrentSec(data.info.currentTime);
+        }
+      } catch {}
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, []);
+
+  // 定期詢問 YouTube iframe 當前時間
+  useEffect(() => {
+    if (view !== "unit-detail") return;
+    const interval = setInterval(() => {
+      videoIframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "listening", id: 1 }), "*"
+      );
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [view]);
 
   const selectedCourse = courses?.find(c => c.id === selectedCourseId);
 
@@ -690,19 +781,27 @@ export default function AdminVideoCourse() {
 
       {/* 影片預覽 */}
       {unitDetail?.videoUrl && (
-        <div className="mb-6 rounded-xl overflow-hidden bg-black aspect-video max-w-2xl">
-          {(() => {
-            const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
-            if (ytId) {
-              return <iframe
-                src={`https://www.youtube.com/embed/${ytId}`}
-                className="w-full h-full"
-                allowFullScreen
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              />;
-            }
-            return <video src={unitDetail.videoUrl} controls className="w-full h-full" />;
-          })()}
+        <div className="mb-4">
+          <div className="rounded-xl overflow-hidden bg-black aspect-video max-w-2xl">
+            {(() => {
+              const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
+              if (ytId) {
+                return <iframe
+                  ref={videoIframeRef}
+                  src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1`}
+                  className="w-full h-full"
+                  allowFullScreen
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                />;
+              }
+              return <video src={unitDetail.videoUrl} controls className="w-full h-full"
+                onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
+            })()}
+          </div>
+          <div className="mt-1 text-xs text-gray-400 flex items-center gap-1">
+            <span>⏱ 當前播放位置：</span>
+            <span className="font-mono font-semibold text-blue-600">{secToTime(Math.floor(videoCurrentSec))}（{Math.floor(videoCurrentSec)} 秒）</span>
+          </div>
         </div>
       )}
 
@@ -729,11 +828,25 @@ export default function AdminVideoCourse() {
                   <div className="flex gap-3">
                     <div className="flex-1">
                       <label className="text-xs text-gray-500 mb-1 block">開始（秒）</label>
-                      <Input type="number" value={editingKP.startSec} onChange={e => setEditingKP(prev => prev ? { ...prev, startSec: parseInt(e.target.value) || 0 } : prev)} />
+                      <div className="flex gap-1 items-center">
+                        <Input type="number" value={editingKP.startSec} onChange={e => setEditingKP(prev => prev ? { ...prev, startSec: parseInt(e.target.value) || 0 } : prev)} />
+                        <Button type="button" variant="outline" size="sm" className="shrink-0 text-blue-600 border-blue-200 px-2"
+                          title={`帶入當前時間 ${Math.floor(videoCurrentSec)}s`}
+                          onClick={() => setEditingKP(prev => prev ? { ...prev, startSec: Math.floor(videoCurrentSec) } : prev)}>
+                          📍
+                        </Button>
+                      </div>
                     </div>
                     <div className="flex-1">
                       <label className="text-xs text-gray-500 mb-1 block">結束（秒）</label>
-                      <Input type="number" value={editingKP.endSec} onChange={e => setEditingKP(prev => prev ? { ...prev, endSec: parseInt(e.target.value) || 0 } : prev)} />
+                      <div className="flex gap-1 items-center">
+                        <Input type="number" value={editingKP.endSec} onChange={e => setEditingKP(prev => prev ? { ...prev, endSec: parseInt(e.target.value) || 0 } : prev)} />
+                        <Button type="button" variant="outline" size="sm" className="shrink-0 text-blue-600 border-blue-200 px-2"
+                          title={`帶入當前時間 ${Math.floor(videoCurrentSec)}s`}
+                          onClick={() => setEditingKP(prev => prev ? { ...prev, endSec: Math.floor(videoCurrentSec) } : prev)}>
+                          📍
+                        </Button>
+                      </div>
                     </div>
                   </div>
                   <div className="flex gap-2 justify-end">
@@ -776,6 +889,7 @@ export default function AdminVideoCourse() {
           corrected={unitDetail.correctedSrt}
           unitId={unitDetail.id}
           onSaved={refetchUnitDetail}
+          currentSec={videoCurrentSec}
         />
       )}
       {unitDetail?.correctedSrt && !unitDetail?.srtContent && (
