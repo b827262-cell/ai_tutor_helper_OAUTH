@@ -547,6 +547,75 @@ export const videoCourseAdminRouter = router({
         .where(eq(videoUnits.id, input.unitId));
       return { success: true };
     }),
+
+  // ==================== SRT 分段分析 ====================
+  analyzeSrtSegments: adminProcedure
+    .input(z.object({ srtContent: z.string().min(10) }))
+    .mutation(async ({ input }) => {
+      const entries = parseSRT(input.srtContent);
+      if (entries.length === 0)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "無法解析 SRT 內容" });
+
+      const totalSec = entries[entries.length - 1]?.endSec ?? 0;
+      const totalMin = Math.floor(totalSec / 60);
+
+      const sample = entries.slice(0, 200).map(e => {
+        const mm = String(Math.floor(e.startSec / 60)).padStart(2, "0");
+        const ss = String(e.startSec % 60).padStart(2, "0");
+        return `[${mm}:${ss}] ${e.text}`;
+      }).join("\n");
+
+      const prompt = `你是一位課程內容分析師。以下是一段教學影片的 SRT 字幕內容（共 ${entries.length} 條，影片總長約 ${totalMin} 分鐘）。
+
+請分析字幕內容，找出 2~4 個自然的知識主題分段點，建議如何將此影片切割成幾個獨立的學習片段。
+
+每個分段需符合：
+1. 內容主題完整，有明確的開始與結束
+2. 時間範圍合理（每段至少 3 分鐘）
+3. 避免在句子中間切割
+
+字幕內容（前 200 條）：
+${sample}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "total_duration_min": ${totalMin},
+  "suggested_segments": [
+    {
+      "part": 1,
+      "label": "段落名稱（簡短描述主題）",
+      "start": "HH:MM:SS",
+      "end": "HH:MM:SS",
+      "reason": "為何在此切割的理由（一句話）"
+    }
+  ]
+}`;
+
+      const resp = await invokeLLM({
+        messages: [
+          { role: "system", content: "你是課程內容分析師，只回傳 JSON，不加任何說明文字。" },
+          { role: "user", content: prompt },
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const raw = resp.choices?.[0]?.message?.content ?? "{}";
+      let parsed: {
+        total_duration_min?: number;
+        suggested_segments?: { part: number; label: string; start: string; end: string; reason: string }[];
+      };
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回傳格式錯誤，請重試" });
+      }
+
+      return {
+        total_duration_min: parsed.total_duration_min ?? totalMin,
+        suggested_segments: parsed.suggested_segments ?? [],
+        entry_count: entries.length,
+      };
+    }),
 });
 
 // ==================== 學生 Router ====================
@@ -771,75 +840,5 @@ export const videoCourseStudentRouter = router({
       const db = await getDb();
       await db.delete(savedQa).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id)));
       return { success: true };
-    }),
-
-  // ==================== SRT 分段分析 ====================
-  analyzeSrtSegments: adminProcedure
-    .input(z.object({ srtContent: z.string().min(10) }))
-    .mutation(async ({ input }) => {
-      const entries = parseSRT(input.srtContent);
-      if (entries.length === 0)
-        throw new TRPCError({ code: "BAD_REQUEST", message: "無法解析 SRT 內容" });
-
-      const totalSec = entries[entries.length - 1]?.endSec ?? 0;
-      const totalMin = Math.floor(totalSec / 60);
-
-      // 取前 200 條字幕作為分析樣本
-      const sample = entries.slice(0, 200).map(e => {
-        const mm = String(Math.floor(e.startSec / 60)).padStart(2, "0");
-        const ss = String(e.startSec % 60).padStart(2, "0");
-        return `[${mm}:${ss}] ${e.text}`;
-      }).join("\n");
-
-      const prompt = `你是一位課程內容分析師。以下是一段教學影片的 SRT 字幕內容（共 ${entries.length} 條，影片總長約 ${totalMin} 分鐘）。
-
-請分析字幕內容，找出 2~4 個自然的知識主題分段點，建議如何將此影片切割成幾個獨立的學習片段。
-
-每個分段需符合：
-1. 內容主題完整，有明確的開始與結束
-2. 時間範圍合理（每段至少 3 分鐘）
-3. 避免在句子中間切割
-
-字幕內容（前 200 條）：
-${sample}
-
-請以 JSON 格式回傳，格式如下：
-{
-  "total_duration_min": ${totalMin},
-  "suggested_segments": [
-    {
-      "part": 1,
-      "label": "段落名稱（簡短描述主題）",
-      "start": "HH:MM:SS",
-      "end": "HH:MM:SS",
-      "reason": "為何在此切割的理由（一句話）"
-    }
-  ]
-}`;
-
-      const resp = await invokeLLM({
-        messages: [
-          { role: "system", content: "你是課程內容分析師，只回傳 JSON，不加任何說明文字。" },
-          { role: "user", content: prompt },
-        ],
-        response_format: { type: "json_object" },
-      });
-
-      const raw = resp.choices?.[0]?.message?.content ?? "{}";
-      let parsed: {
-        total_duration_min?: number;
-        suggested_segments?: { part: number; label: string; start: string; end: string; reason: string }[];
-      };
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回傳格式錯誤，請重試" });
-      }
-
-      return {
-        total_duration_min: parsed.total_duration_min ?? totalMin,
-        suggested_segments: parsed.suggested_segments ?? [],
-        entry_count: entries.length,
-      };
     }),
 });
