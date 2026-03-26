@@ -3,8 +3,7 @@ import { router, publicProcedure, protectedProcedure, adminProcedure } from "../
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa } from "../../drizzle/schema";
-import { desc } from "drizzle-orm";
-import { eq, asc, and } from "drizzle-orm";
+import { eq, asc, and, desc } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
 // ==================== 工具函數 ====================
@@ -734,7 +733,7 @@ export const videoCourseStudentRouter = router({
       return i;
     })
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       await db.insert(savedQa).values({
         userId: ctx.user.id,
         unitId: input.unitId,
@@ -753,7 +752,7 @@ export const videoCourseStudentRouter = router({
       return i ?? {};
     })
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const conditions = [eq(savedQa.userId, ctx.user.id)];
       if ((input as { unitId?: number }).unitId) {
         conditions.push(eq(savedQa.unitId, (input as { unitId: number }).unitId));
@@ -769,7 +768,7 @@ export const videoCourseStudentRouter = router({
       return i;
     })
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       await db.delete(savedQa).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id)));
       return { success: true };
     }),

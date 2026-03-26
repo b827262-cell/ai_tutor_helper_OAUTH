@@ -854,14 +854,9 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               )
             )}
             {!croppingImage && answer && (
-              <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); }}>
-                  再問一個問題
-                </Button>
-                <Button variant="outline" className="flex-1" onClick={() => { setShowQuestion(false); setShowSavedQA(true); refetchSavedQA(); }}>
-                  📑 查看收藏
-                </Button>
-              </div>
+              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); }}>
+                再問一個問題
+              </Button>
             )}
           </div>
         </DialogContent>
