@@ -217,10 +217,11 @@ function KnowledgePointCard({
   idx: number;
   isActive: boolean;
   isCompleted: boolean;
-  qaList: { id: number; question: string; referenceAnswer?: string | null }[];
+  qaList: { id: number; questionText: string; referenceAnswer?: string | null }[];
   onSeek: () => void;
 }) {
   const [expandedQA, setExpandedQA] = useState<number | null>(null);
+  const [showQA, setShowQA] = useState(false);
   return (
     <div className={`rounded-xl border transition-all ${
       isActive ? 'bg-blue-50 border-blue-300 shadow-sm' : 'bg-gray-50 border-gray-200'
@@ -254,30 +255,41 @@ function KnowledgePointCard({
           </div>
         </div>
       </button>
-      {/* QA 列表 */}
+      {/* QA 按鈕 + 展開列表 */}
       {qaList.length > 0 && (
-        <div className="border-t border-gray-200 px-3 pb-2">
-          <p className="text-xs text-gray-400 py-1.5 font-medium">Q&A</p>
-          <div className="space-y-1">
-            {qaList.map(qa => (
-              <div key={qa.id} className="rounded-lg overflow-hidden">
-                <button
-                  onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}
-                  className="w-full text-left flex items-start gap-1.5 py-1.5 px-2 rounded-lg hover:bg-white/70 transition-colors"
-                >
-                  <span className="text-orange-500 font-bold text-xs shrink-0 mt-0.5">Q</span>
-                  <span className="text-xs text-gray-700 leading-snug flex-1">{qa.question}</span>
-                  <span className="text-gray-400 text-xs shrink-0">{expandedQA === qa.id ? '▲' : '▼'}</span>
-                </button>
-                {expandedQA === qa.id && qa.referenceAnswer && (
-                  <div className="mx-2 mb-1.5 px-2 py-1.5 bg-white rounded-lg border border-blue-100">
-                    <span className="text-blue-600 font-bold text-xs">A</span>
-                    <span className="text-xs text-gray-600 ml-1 leading-relaxed">{qa.referenceAnswer}</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+        <div className="border-t border-gray-200">
+          <button
+            onClick={e => { e.stopPropagation(); setShowQA(!showQA); setExpandedQA(null); }}
+            className="w-full flex items-center justify-between px-3 py-1.5 bg-amber-50 hover:bg-amber-100 transition-colors"
+          >
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+              <span className="bg-amber-500 text-white rounded px-1 py-0.5 text-xs font-bold">Q&A</span>
+              {qaList.length} 題練習題
+            </span>
+            <span className="text-amber-500 text-xs">{showQA ? '▲' : '▼'}</span>
+          </button>
+          {showQA && (
+            <div className="px-3 pb-2 pt-1 space-y-1 bg-amber-50/50">
+              {qaList.map((qa, qIdx) => (
+                <div key={qa.id} className="rounded-lg overflow-hidden border border-amber-100">
+                  <button
+                    onClick={e => { e.stopPropagation(); setExpandedQA(expandedQA === qa.id ? null : qa.id); }}
+                    className="w-full text-left flex items-start gap-1.5 py-1.5 px-2 hover:bg-amber-50 transition-colors"
+                  >
+                    <span className="bg-orange-500 text-white font-bold text-xs shrink-0 rounded px-1 py-0.5 mt-0.5">Q{qIdx + 1}</span>
+                    <span className="text-xs text-gray-700 leading-snug flex-1">{qa.questionText}</span>
+                    <span className="text-amber-400 text-xs shrink-0 mt-0.5">{expandedQA === qa.id ? '▲' : '▼'}</span>
+                  </button>
+                  {expandedQA === qa.id && qa.referenceAnswer && (
+                    <div className="mx-2 mb-1.5 px-2 py-1.5 bg-blue-50 rounded-lg border border-blue-200">
+                      <span className="bg-blue-500 text-white font-bold text-xs rounded px-1 py-0.5">A</span>
+                      <span className="text-xs text-gray-700 ml-1.5 leading-relaxed">{qa.referenceAnswer}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
