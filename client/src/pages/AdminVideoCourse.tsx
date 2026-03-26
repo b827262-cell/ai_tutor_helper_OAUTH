@@ -1068,10 +1068,40 @@ export default function AdminVideoCourse() {
                 }} />
               </div>
 
-              {/* Step 2: 各段落 SRT + 影片連結 */}
+              {/* Step 2: 批次上傳所有 SRT */}
               {batchSegments.length > 0 && (
                 <div>
-                  <p className="text-sm font-semibold text-gray-700 mb-3">Step 2：為每段上傳 SRT 並填入影片連結（可空白）</p>
+                  <p className="text-sm font-semibold text-gray-700 mb-1">Step 2：批次上傳所有 SRT 檔案</p>
+                  <p className="text-xs text-gray-400 mb-3">檔名需包含 _part1、_part2... 系統自動對應段落</p>
+                  <div className="flex items-center gap-3 mb-4">
+                    <Button type="button" variant="outline" size="sm" onClick={() => {
+                      const input = document.createElement("input");
+                      input.type = "file";
+                      input.accept = ".srt";
+                      input.multiple = true;
+                      input.onchange = (e) => {
+                        const files = Array.from((e.target as HTMLInputElement).files ?? []);
+                        files.forEach(file => {
+                          const nameMatch = file.name.match(/_part(\d+)/i);
+                          const partNum = nameMatch ? parseInt(nameMatch[1]) : null;
+                          const reader = new FileReader();
+                          reader.onload = (ev) => {
+                            const content = ev.target?.result as string;
+                            setBatchSegments(prev => prev.map(s =>
+                              s.part === partNum ? { ...s, srtContent: content } : s
+                            ));
+                          };
+                          reader.readAsText(file);
+                        });
+                      };
+                      input.click();
+                    }}>
+                      <Upload className="w-4 h-4 mr-2" /> 一次選取所有 SRT
+                    </Button>
+                    <span className="text-xs text-gray-400">
+                      已載入：{batchSegments.filter(s => s.srtContent).length} / {batchSegments.length} 個
+                    </span>
+                  </div>
                   <div className="space-y-3">
                     {batchSegments.map((seg, idx) => (
                       <div key={idx} className="border border-gray-200 rounded-lg p-3 bg-gray-50">
@@ -1079,35 +1109,16 @@ export default function AdminVideoCourse() {
                           <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Part {seg.part}</span>
                           <span className="text-sm font-medium text-gray-800 flex-1">{seg.label}</span>
                           <span className="text-xs text-gray-400">{seg.start} ~ {seg.end}</span>
+                          {seg.srtContent
+                            ? <CheckCircle2 className="w-4 h-4 text-green-500" />
+                            : <span className="text-xs text-orange-400">未載入</span>}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Button type="button" variant="outline" size="sm" className="text-xs" onClick={() => {
-                            const input = document.createElement("input");
-                            input.type = "file";
-                            input.accept = ".srt";
-                            input.onchange = (e) => {
-                              const file = (e.target as HTMLInputElement).files?.[0];
-                              if (!file) return;
-                              const reader = new FileReader();
-                              reader.onload = (ev) => {
-                                const content = ev.target?.result as string;
-                                setBatchSegments(prev => prev.map((s, i) => i === idx ? { ...s, srtContent: content } : s));
-                              };
-                              reader.readAsText(file);
-                            };
-                            input.click();
-                          }}>
-                            <FileText className="w-3 h-3 mr-1" />
-                            {seg.srtContent ? "已載入 SRT" : "上傳 SRT"}
-                          </Button>
-                          {seg.srtContent && <CheckCircle2 className="w-4 h-4 text-green-500" />}
-                          <Input
-                            className="text-xs h-8 flex-1"
-                            placeholder="YouTube 連結（可空白）"
-                            value={seg.videoUrl}
-                            onChange={(e) => setBatchSegments(prev => prev.map((s, i) => i === idx ? { ...s, videoUrl: e.target.value } : s))}
-                          />
-                        </div>
+                        <Input
+                          className="text-xs h-8"
+                          placeholder="YouTube 連結（可空白）"
+                          value={seg.videoUrl}
+                          onChange={(e) => setBatchSegments(prev => prev.map((s, i) => i === idx ? { ...s, videoUrl: e.target.value } : s))}
+                        />
                       </div>
                     ))}
                   </div>
