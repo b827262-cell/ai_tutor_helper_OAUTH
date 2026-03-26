@@ -381,7 +381,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   }
 
   return (
-    <div className="flex flex-col h-screen bg-gray-950 overflow-hidden">
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: '#030712', overflow: 'hidden' }}>
       {/* 頂部導覽 */}
       <div className="flex items-center gap-3 px-4 py-3 bg-gray-900 border-b border-gray-800">
         <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white" onClick={onBack}>
