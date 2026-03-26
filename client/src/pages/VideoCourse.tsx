@@ -224,8 +224,28 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
   const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
   const playerRef = useRef<HTMLIFrameElement>(null);
+  const rightPanelRef = useRef<HTMLDivElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // 自訂全螢幕（讓右側影片+字幕一起全螢幕）
+  const toggleFullscreen = useCallback(() => {
+    const el = rightPanelRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  }, []);
+
+  // 監聽全螢幕變化
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handler);
+    return () => document.removeEventListener('fullscreenchange', handler);
+  }, []);
 
   // 解析字幕
   const subtitles = unit?.correctedSrt ? parseSRT(unit.correctedSrt) : [];
@@ -535,26 +555,25 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           }}
         >
 
-        {/* 影片播放器（占滿剩餘空間） */}
+        {/* 影片播放器（占滿剩餘空間，不用 absolute） */}
         <div
           style={{
             flex: 1,
             minHeight: 0,
-            position: 'relative',
             background: '#000',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            display: 'flex'
           }}
         >
           {ytId ? (
             <iframe
               ref={playerRef}
-              src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '90%', border: 'none' }}
-              allowFullScreen
+              src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1&fs=0`}
+              style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             />
           ) : (
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Video className="w-12 h-12 text-gray-500" />
             </div>
           )}
