@@ -257,24 +257,47 @@ export const videoCourseAdminRouter = router({
 
       try {
         const entries = parseSRT(unit.srtContent);
-        const fullText = entries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
+        console.log(`[processUnit] unitId=${input.unitId}, total entries=${entries.length}`);
 
-        // Step 1: AI 校正字幕
-        const correctionResp = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content: `你是一位專業的字幕校正助手。請校正以下語音辨識字幕中的錯誤，包含：
+        // Step 1: AI 校正字幕（分批處理，每批最多 150 條）
+        const BATCH_SIZE = 150;
+        let correctedSrt = unit.srtContent;
+        try {
+          const batches: typeof entries[] = [];
+          for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+            batches.push(entries.slice(i, i + BATCH_SIZE));
+          }
+          console.log(`[processUnit] correction batches: ${batches.length}`);
+
+          const correctedBatches: string[] = [];
+          for (let bi = 0; bi < batches.length; bi++) {
+            const batchSrt = batches[bi].map(e =>
+              `${e.index}\n${secToSrtTime(e.startSec)} --> ${secToSrtTime(e.endSec)}\n${e.text}`
+            ).join("\n\n");
+            console.log(`[processUnit] correcting batch ${bi + 1}/${batches.length}`);
+            const corrResp = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: `你是一位專業的字幕校正助手。請校正以下語音辨識字幕中的錯誤，包含：
 1. 錯別字（如「字案」→「資安」、「語言老師」→「老師」）
 2. 專業術語（如 OSI、TCP/IP、DNS 等）
 3. 斷句不自然的地方
-4. 口語化的贅詞可適度保留，但明顯的辨識錯誤要修正
+4. 口語化的贍詞可適度保留，但明顯的辨識錯誤要修正
 請保持原始的時間戳記格式，只修改文字內容，回傳完整的 SRT 格式。`,
-            },
-            { role: "user", content: unit.srtContent },
-          ],
-        });
-        const correctedSrt = correctionResp.choices?.[0]?.message?.content ?? unit.srtContent;
+                },
+                { role: "user", content: batchSrt },
+              ],
+            });
+            const corrBatch = corrResp.choices?.[0]?.message?.content ?? batchSrt;
+            correctedBatches.push(corrBatch.trim());
+          }
+          correctedSrt = correctedBatches.join("\n\n");
+          console.log(`[processUnit] correction done, corrected length=${correctedSrt.length}`);
+        } catch (corrErr: any) {
+          console.error(`[processUnit] correction failed: ${corrErr.message}, using original SRT`);
+          correctedSrt = unit.srtContent; // 校正失敗就用原始字幕
+        }
 
         // Step 2: AI 生成知識點（含時間戳記）
         // 使用校正後的字幕來生成知識點
@@ -297,6 +320,7 @@ export const videoCourseAdminRouter = router({
         }
         const correctedFullText = sampledEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
 
+        console.log(`[processUnit] generating knowledge points, sampled=${sampledEntries.length}, totalSec=${totalSec}`);
         const pointsResp = await invokeLLM({
           messages: [
             {
@@ -402,8 +426,9 @@ export const videoCourseAdminRouter = router({
           pointsCount: points.length,
         };
       } catch (err: any) {
+        console.error(`[processUnit] FAILED unitId=${input.unitId}:`, err.message, err.stack?.slice(0, 500));
         await db2.update(videoUnits).set({ aiStatus: "error", updatedAt: Date.now() }).where(eq(videoUnits.id, input.unitId));
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: err.message });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `AI 處理失敗：${err.message}` });
       }
     }),
 

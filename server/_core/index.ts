@@ -453,6 +453,11 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
+  // 延長 HTTP timeout，支援長時間 AI 處理任務（如字幕校正、知識點生成）
+  server.timeout = 600_000; // 10 分鐘
+  server.keepAliveTimeout = 620_000;
+  server.headersTimeout = 630_000;
+
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
