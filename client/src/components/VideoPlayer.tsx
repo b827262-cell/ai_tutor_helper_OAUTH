@@ -1,9 +1,10 @@
 /**
  * VideoPlayer - 通用影片播放器
- * 支援三種格式：
+ * 支援四種格式：
  *   1. YouTube (youtube.com / youtu.be)
  *   2. HLS 串流 (.m3u8) - 如 ibrain CloudFront
- *   3. 一般 MP4 直連
+ *   3. ibrain 網頁連結 (ibrain.com.tw / .aspx) - 自動解析為 HLS
+ *   4. 一般 MP4 直連
  *
  * 使用方式：
  *   <VideoPlayer url={videoUrl} seekTo={seekSec} onTimeUpdate={setSec} />
@@ -11,9 +12,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
+import { trpc } from "@/lib/trpc";
 
 interface VideoPlayerProps {
-  /** 影片 URL：YouTube 連結、.m3u8 HLS URL 或 .mp4 直連 */
+  /** 影片 URL：YouTube 連結、ibrain 網頁連結、.m3u8 HLS URL 或 .mp4 直連 */
   url: string;
   /** 跳轉到指定秒數（改變此值即觸發跳轉） */
   seekTo?: number;
@@ -23,19 +25,21 @@ interface VideoPlayerProps {
 }
 
 // ---- 判斷影片類型 ----
-function detectVideoType(url: string): "youtube" | "hls" | "mp4" | "unknown" {
+function detectVideoType(url: string): "youtube" | "hls" | "mp4" | "ibrain" | "unknown" {
   if (!url) return "unknown";
   const lower = url.toLowerCase();
   if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "youtube";
   if (lower.includes(".m3u8")) return "hls";
+  // ibrain 網頁連結（需後端解析）
+  if (lower.includes("ibrain.com.tw") || (lower.includes(".aspx") && !lower.includes(".m3u8"))) return "ibrain";
+  // CloudFront 但沒有 .m3u8 → 嘗試 HLS
+  if (lower.includes("cloudfront.net")) return "hls";
   if (lower.includes(".mp4") || lower.includes(".webm") || lower.includes(".ogg")) return "mp4";
-  // 嘗試判斷 ibrain CloudFront HLS（無副檔名但含 cloudfront）
-  if (lower.includes("cloudfront.net") || lower.includes("playlist") || lower.includes("chunklist")) return "hls";
   return "mp4"; // 預設嘗試 mp4
 }
 
 // ---- 取得 YouTube embed URL ----
-function getYouTubeEmbedUrl(url: string, startSec?: number): string {
+function getYouTubeEmbedUrl(url: string): string {
   let videoId = "";
   try {
     const u = new URL(url);
@@ -49,8 +53,7 @@ function getYouTubeEmbedUrl(url: string, startSec?: number): string {
     videoId = m ? m[1] : "";
   }
   if (!videoId) return url;
-  const start = startSec && startSec > 0 ? `&start=${Math.floor(startSec)}` : "";
-  return `https://www.youtube.com/embed/${videoId}?enablejsapi=1&rel=0${start}`;
+  return `https://www.youtube.com/embed/${videoId}?enablejsapi=1&rel=0`;
 }
 
 export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: VideoPlayerProps) {
@@ -61,11 +64,40 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
   const [loading, setLoading] = useState(true);
   const prevSeekRef = useRef<number | undefined>(undefined);
 
-  const type = detectVideoType(url);
+  // ibrain URL 解析
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const resolveVideoUrl = trpc.videoCourseAdmin.resolveVideoUrl.useMutation({
+    onSuccess: (data) => {
+      setResolvedUrl(data.resolvedUrl);
+      setResolveError(null);
+    },
+    onError: (err) => {
+      setResolveError(err.message);
+      setLoading(false);
+    },
+  });
+
+  const rawType = detectVideoType(url);
+  // 如果是 ibrain，等待解析後再決定播放 URL 和類型
+  const effectiveUrl = rawType === "ibrain" ? (resolvedUrl ?? null) : url;
+  const effectiveType = rawType === "ibrain"
+    ? (resolvedUrl ? detectVideoType(resolvedUrl) : "ibrain")
+    : rawType;
+
+  // ---- 觸發 ibrain URL 解析 ----
+  useEffect(() => {
+    if (rawType !== "ibrain") return;
+    setResolvedUrl(null);
+    setResolveError(null);
+    setLoading(true);
+    resolveVideoUrl.mutate({ url });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
   // ---- HLS / MP4 播放器初始化 ----
   useEffect(() => {
-    if (type === "youtube") return;
+    if (effectiveType === "youtube" || effectiveType === "ibrain" || !effectiveUrl) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -78,18 +110,13 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
       hlsRef.current = null;
     }
 
-    if (type === "hls") {
+    if (effectiveType === "hls") {
       if (Hls.isSupported()) {
         const hls = new Hls({
-          // 加入 Referer，讓 ibrain CloudFront 允許存取
-          xhrSetup: (xhr) => {
-            xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
-          },
-          // 緩衝設定
           maxBufferLength: 30,
           maxMaxBufferLength: 60,
         });
-        hls.loadSource(url);
+        hls.loadSource(effectiveUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setLoading(false);
@@ -104,7 +131,7 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
         hlsRef.current = hls;
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         // Safari 原生支援 HLS
-        video.src = url;
+        video.src = effectiveUrl;
         video.addEventListener("loadedmetadata", () => setLoading(false));
         video.play().catch(() => {});
       } else {
@@ -113,7 +140,7 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
       }
     } else {
       // MP4 直連
-      video.src = url;
+      video.src = effectiveUrl;
       video.addEventListener("loadedmetadata", () => setLoading(false), { once: true });
       video.addEventListener("error", () => {
         setError("影片載入失敗，請確認連結是否正確");
@@ -127,15 +154,14 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
         hlsRef.current = null;
       }
     };
-  }, [url, type]);
+  }, [effectiveUrl, effectiveType]);
 
   // ---- 時間跳轉（seekTo 改變時觸發） ----
   useEffect(() => {
     if (seekTo === undefined || seekTo === prevSeekRef.current) return;
     prevSeekRef.current = seekTo;
 
-    if (type === "youtube") {
-      // YouTube iframe API 跳轉
+    if (effectiveType === "youtube") {
       iframeRef.current?.contentWindow?.postMessage(
         JSON.stringify({ event: "command", func: "seekTo", args: [seekTo, true] }),
         "*"
@@ -147,17 +173,17 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
         video.play().catch(() => {});
       }
     }
-  }, [seekTo, type]);
+  }, [seekTo, effectiveType]);
 
   // ---- 時間更新回呼 ----
   useEffect(() => {
-    if (type === "youtube" || !onTimeUpdate) return;
+    if (effectiveType === "youtube" || !onTimeUpdate) return;
     const video = videoRef.current;
     if (!video) return;
     const handler = () => onTimeUpdate(Math.floor(video.currentTime));
     video.addEventListener("timeupdate", handler);
     return () => video.removeEventListener("timeupdate", handler);
-  }, [type, onTimeUpdate]);
+  }, [effectiveType, onTimeUpdate]);
 
   if (!url) {
     return (
@@ -167,13 +193,38 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
     );
   }
 
+  // ---- ibrain 解析中 ----
+  if (rawType === "ibrain" && !resolvedUrl && !resolveError) {
+    return (
+      <div className={`flex items-center justify-center bg-black rounded-lg ${className ?? "aspect-video"}`}>
+        <div className="flex flex-col items-center gap-2 text-white text-sm">
+          <div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          <span>正在解析影片連結...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- ibrain 解析失敗 ----
+  if (rawType === "ibrain" && resolveError) {
+    return (
+      <div className={`flex items-center justify-center bg-black/90 rounded-lg p-4 ${className ?? "aspect-video"}`}>
+        <div className="text-center text-white">
+          <p className="text-red-400 font-medium mb-1">⚠️ 無法解析影片連結</p>
+          <p className="text-sm text-gray-300">{resolveError}</p>
+          <p className="text-xs text-gray-400 mt-2">請在編輯單元中手動填入 HLS URL</p>
+        </div>
+      </div>
+    );
+  }
+
   // ---- YouTube ----
-  if (type === "youtube") {
+  if (effectiveType === "youtube" && effectiveUrl) {
     return (
       <div className={`relative ${className ?? "aspect-video"}`}>
         <iframe
           ref={iframeRef}
-          src={getYouTubeEmbedUrl(url)}
+          src={getYouTubeEmbedUrl(effectiveUrl)}
           className="w-full h-full rounded-lg"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
@@ -223,7 +274,12 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
   );
 }
 
-/** 判斷 URL 是否為 ibrain HLS 連結（給 UI 提示用） */
+/** 判斷 URL 是否為 ibrain 網頁連結 */
+export function isIbrainUrl(url: string): boolean {
+  return detectVideoType(url) === "ibrain";
+}
+
+/** 判斷 URL 是否為 HLS 連結 */
 export function isHlsUrl(url: string): boolean {
   return detectVideoType(url) === "hls";
 }

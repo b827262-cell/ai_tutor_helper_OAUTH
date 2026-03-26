@@ -431,6 +431,23 @@ export default function AdminVideoCourse() {
   const [deleteUnitId, setDeleteUnitId] = useState<number | null>(null);
   const [editingUnitId, setEditingUnitId] = useState<number | null>(null);
   const srtFileRef = useRef<HTMLInputElement>(null);
+  // ibrain URL 解析狀態
+  const [urlResolveStatus, setUrlResolveStatus] = useState<"idle" | "resolving" | "resolved" | "error">("idle");
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
+  const resolveVideoUrl = trpc.videoCourseAdmin.resolveVideoUrl.useMutation({
+    onSuccess: (data) => {
+      setResolvedVideoUrl(data.resolvedUrl);
+      setUrlResolveStatus("resolved");
+      if (data.resolvedUrl !== editingUnit?.videoUrl) {
+        setEditingUnit(prev => prev ? { ...prev, videoUrl: data.resolvedUrl } : prev);
+        toast.success(`已自動解析為 ${data.type === "hls" ? "HLS 串流" : data.type === "youtube" ? "YouTube" : "MP4"} 連結`);
+      }
+    },
+    onError: (err) => {
+      setUrlResolveStatus("error");
+      toast.error(err.message);
+    },
+  });
 
   // 編輯時載入完整 srtContent + 知識點
   const { data: editingUnitFull, refetch: refetchEditingUnit } = trpc.videoCourseAdmin.getUnit.useQuery(
@@ -1028,12 +1045,54 @@ export default function AdminVideoCourse() {
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">影片連結</label>
-                <Input
-                  value={editingUnit?.videoUrl ?? ""}
-                  onChange={e => setEditingUnit(prev => prev ? { ...prev, videoUrl: e.target.value } : prev)}
-                  placeholder="YouTube 連結 / ibrain HLS(.m3u8) / MP4 直連"
-                />
-                <p className="text-xs text-gray-400 mt-1">支援 YouTube、ibrain HLS 串流（.m3u8）、MP4 直連</p>
+                <div className="flex gap-2">
+                  <Input
+                    value={editingUnit?.videoUrl ?? ""}
+                    onChange={e => {
+                      setEditingUnit(prev => prev ? { ...prev, videoUrl: e.target.value } : prev);
+                      setUrlResolveStatus("idle");
+                      setResolvedVideoUrl(null);
+                    }}
+                    onBlur={e => {
+                      const val = e.target.value.trim();
+                      if (!val) return;
+                      // 如果是 ibrain 網頁連結，自動解析
+                      if ((val.includes("ibrain.com.tw") || val.includes(".aspx")) && !val.includes(".m3u8")) {
+                        setUrlResolveStatus("resolving");
+                        resolveVideoUrl.mutate({ url: val });
+                      }
+                    }}
+                    placeholder="YouTube 連結 / ibrain 網頁連結 / HLS(.m3u8) / MP4"
+                    className="flex-1"
+                  />
+                  {(editingUnit?.videoUrl?.includes("ibrain.com.tw") || editingUnit?.videoUrl?.includes(".aspx")) &&
+                    !editingUnit?.videoUrl?.includes(".m3u8") && (
+                    <button
+                      type="button"
+                      className="px-3 py-1 text-xs rounded bg-purple-100 text-purple-700 hover:bg-purple-200 whitespace-nowrap flex items-center gap-1"
+                      disabled={urlResolveStatus === "resolving"}
+                      onClick={() => {
+                        const val = editingUnit?.videoUrl?.trim();
+                        if (!val) return;
+                        setUrlResolveStatus("resolving");
+                        resolveVideoUrl.mutate({ url: val });
+                      }}
+                    >
+                      {urlResolveStatus === "resolving" ? (
+                        <><span className="animate-spin inline-block w-3 h-3 border border-purple-500 border-t-transparent rounded-full" /> 解析中...</>
+                      ) : (
+                        <>🔗 解析 HLS</>
+                      )}
+                    </button>
+                  )}
+                </div>
+                {urlResolveStatus === "resolved" && resolvedVideoUrl && (
+                  <p className="text-xs text-green-600 mt-1 flex items-center gap-1">✅ 已解析為 HLS 串流 URL</p>
+                )}
+                {urlResolveStatus === "error" && (
+                  <p className="text-xs text-red-500 mt-1">⚠️ 自動解析失敗，請手動輸入 HLS URL</p>
+                )}
+                <p className="text-xs text-gray-400 mt-1">支援 YouTube、ibrain 網頁連結（自動解析 HLS）、.m3u8 串流、MP4 直連</p>
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">SRT 字幕</label>

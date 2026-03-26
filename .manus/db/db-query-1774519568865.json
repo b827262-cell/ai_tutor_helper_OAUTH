@@ -1,0 +1,60 @@
+{
+  "query": "SELECT id, title, video_url FROM video_units WHERE video_url IS NOT NULL LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, video_url FROM video_units WHERE video_url IS NOT NULL LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "title": "密碼分析攻擊防護",
+      "video_url": "https://youtu.be/4GZZsO4Bhqo"
+    },
+    {
+      "id": "30009",
+      "title": "密碼分析攻擊防禦",
+      "video_url": "https://youtu.be/16gaAMWV0qw"
+    },
+    {
+      "id": "30010",
+      "title": "密碼雜湊攻擊與防禦",
+      "video_url": "https://youtu.be/NdbC-2Zvez4"
+    },
+    {
+      "id": "30011",
+      "title": "密碼攻擊類型解析",
+      "video_url": "https://youtu.be/EJyJ7yo16Ns"
+    },
+    {
+      "id": "30012",
+      "title": "密碼學攻擊與防禦策略",
+      "video_url": "https://youtu.be/EoDXIT3RjL0"
+    },
+    {
+      "id": "30013",
+      "title": "側通道攻擊與硬體安全模組（HSM）",
+      "video_url": "https://youtu.be/JRwew_ya2RQ"
+    },
+    {
+      "id": "30014",
+      "title": "量子計算對傳統密碼學的威脅",
+      "video_url": "https://youtu.be/bRjNtcpb9-0"
+    },
+    {
+      "id": "30015",
+      "title": "量子密碼學：量子金鑰分發（QKD）原理",
+      "video_url": "https://youtu.be/eiZUEMK975g"
+    },
+    {
+      "id": "30016",
+      "title": "後量子密碼學（PQC）與未來展望",
+      "video_url": "https://youtu.be/n8ztANMRrWw"
+    },
+    {
+      "id": "60001",
+      "title": "資安法規與資安專職人員要求",
+      "video_url": "https://www.ibrain.com.tw/test/MP4/manus.aspx?sF=A"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tvideo_url\n1\t密碼分析攻擊防護\thttps://youtu.be/4GZZsO4Bhqo\n30009\t密碼分析攻擊防禦\thttps://youtu.be/16gaAMWV0qw\n30010\t密碼雜湊攻擊與防禦\thttps://youtu.be/NdbC-2Zvez4\n30011\t密碼攻擊類型解析\thttps://youtu.be/EJyJ7yo16Ns\n30012\t密碼學攻擊與防禦策略\thttps://youtu.be/EoDXIT3RjL0\n30013\t側通道攻擊與硬體安全模組（HSM）\thttps://youtu.be/JRwew_ya2RQ\n30014\t量子計算對傳統密碼學的威脅\thttps://youtu.be/bRjNtcpb9-0\n30015\t量子密碼學：量子金鑰分發（QKD）原理\thttps://youtu.be/eiZUEMK975g\n30016\t後量子密碼學（PQC）與未來展望\thttps://youtu.be/n8ztANMRrWw\n60001\t資安法規與資安專職人員要求\thttps://www.ibrain.com.tw/test/MP4/manus.aspx?sF=A\n",
+  "stderr": "",
+  "execution_time_ms": 1570
+}

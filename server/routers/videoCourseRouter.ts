@@ -870,6 +870,120 @@ ${sample}
       }
       return { processedCount, totalCount: eligible.length };
     }),
+
+  // 解析影片 URL：自動偵測 ibrain 網頁連結並取得 HLS URL
+  resolveVideoUrl: adminProcedure
+    .input(z.object({ url: z.string().url() }))
+    .mutation(async ({ input }) => {
+      const url = input.url.trim();
+
+      // 如果已是 HLS URL，直接回傳
+      if (url.includes(".m3u8")) {
+        return { resolvedUrl: url, type: "hls" as const };
+      }
+
+      // 如果是 YouTube，直接回傳
+      if (url.includes("youtube.com") || url.includes("youtu.be")) {
+        return { resolvedUrl: url, type: "youtube" as const };
+      }
+
+      // 如果是 ibrain 網頁，解析取得 HLS URL
+      if (url.includes("ibrain.com.tw") || url.includes(".aspx")) {
+        try {
+          const https = await import("https");
+          const http = await import("http");
+
+          const fetchPage = (pageUrl: string): Promise<string> => {
+            return new Promise((resolve, reject) => {
+              const lib = pageUrl.startsWith("https") ? https : http;
+              const req = (lib as typeof https).get(
+                pageUrl,
+                {
+                  headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    "Referer": "https://www.ibrain.com.tw/",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                  },
+                },
+                (res) => {
+                  // 處理重導向
+                  if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                    fetchPage(res.headers.location).then(resolve).catch(reject);
+                    return;
+                  }
+                  let data = "";
+                  res.setEncoding("utf8");
+                  res.on("data", (chunk: string) => { data += chunk; });
+                  res.on("end", () => resolve(data));
+                }
+              );
+              req.on("error", reject);
+              req.setTimeout(10000, () => { req.destroy(); reject(new Error("Timeout")); });
+            });
+          };
+
+          const html = await fetchPage(url);
+
+          // 尋找 HLS URL 模式：.m3u8
+          const m3u8Match = html.match(/["'](https?:\/\/[^"']*\.m3u8[^"']*)["']/i);
+          if (m3u8Match) {
+            return { resolvedUrl: m3u8Match[1], type: "hls" as const };
+          }
+
+          // 尋找 Base64 編碼的 URL
+          const base64Matches = html.matchAll(/atob\(["']([A-Za-z0-9+/=]+)["']\)/g);
+          for (const match of base64Matches) {
+            try {
+              const decoded = Buffer.from(match[1], "base64").toString("utf8");
+              if (decoded.includes(".m3u8")) {
+                const innerMatch = decoded.match(/(https?:\/\/[^"'\s]*\.m3u8[^"'\s]*)/i);
+                if (innerMatch) {
+                  return { resolvedUrl: innerMatch[1], type: "hls" as const };
+                }
+              }
+              // 如果是 CloudFront URL
+              if (decoded.includes("cloudfront.net")) {
+                const cfMatch = decoded.match(/(https?:\/\/[^"'\s]+)/i);
+                if (cfMatch) {
+                  return { resolvedUrl: cfMatch[1], type: "hls" as const };
+                }
+              }
+            } catch {}
+          }
+
+          // 尋找 CloudFront URL
+          const cfMatch = html.match(/["'](https?:\/\/[a-z0-9]+\.cloudfront\.net\/[^"']+)["']/i);
+          if (cfMatch) {
+            const cfUrl = cfMatch[1];
+            // 如果是影片檔，嘗試拼接 playlist.m3u8
+            if (cfUrl.includes(".mp4") && !cfUrl.includes(".m3u8")) {
+              return { resolvedUrl: cfUrl + "/playlist.m3u8", type: "hls" as const };
+            }
+            return { resolvedUrl: cfUrl, type: "hls" as const };
+          }
+
+          // 尋找一般 MP4 URL
+          const mp4Match = html.match(/["'](https?:\/\/[^"']*\.mp4[^"']*)["']/i);
+          if (mp4Match) {
+            return { resolvedUrl: mp4Match[1], type: "mp4" as const };
+          }
+
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "無法從頁面中找到影片連結，請手動輸入 HLS URL",
+          });
+        } catch (err: any) {
+          if (err instanceof TRPCError) throw err;
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: `解析失敗：${err.message}，請手動輸入 HLS URL`,
+          });
+        }
+      }
+
+      // 其他 URL，直接回傳（假設是 MP4）
+      return { resolvedUrl: url, type: "mp4" as const };
+    }),
 });
 
 // ==================== 學生 Router ====================
