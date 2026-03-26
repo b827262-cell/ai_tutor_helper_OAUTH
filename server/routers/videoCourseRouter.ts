@@ -803,6 +803,8 @@ export const videoCourseStudentRouter = router({
 
       return {
         ...unit,
+        // 學生端使用 correctedSrt，若無則 fallback 到原始 srtContent
+        correctedSrt: unit.correctedSrt || unit.srtContent || null,
         srtContent: undefined,
         knowledgePoints: points,
         lastPositionSec: progress?.lastPositionSec ?? 0,
