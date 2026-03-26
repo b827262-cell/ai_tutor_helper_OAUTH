@@ -2916,3 +2916,20 @@ export const videoProgress = mysqlTable("video_progress", {
 ]);
 export type VideoProgress = typeof videoProgress.$inferSelect;
 export type InsertVideoProgress = typeof videoProgress.$inferInsert;
+
+// ==================== 收藏問答 ====================
+export const savedQa = mysqlTable("saved_qa", {
+  id: int().autoincrement().notNull(),
+  userId: int("user_id").notNull(),
+  unitId: int("unit_id").notNull(),          // 影片單元 ID
+  unitTitle: varchar("unit_title", { length: 255 }), // 單元標題（冗餘存方便顯示）
+  videoTimeSec: int("video_time_sec").notNull(), // 影片時間點（秒）
+  questionText: text("question_text").notNull(),
+  aiAnswer: text("ai_answer").notNull(),
+  screenshotUrl: varchar("screenshot_url", { length: 1024 }), // 截圖 URL（如有）
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("saved_qa_userId_idx").on(table.userId),
+  index("saved_qa_unitId_idx").on(table.unitId),
+]);

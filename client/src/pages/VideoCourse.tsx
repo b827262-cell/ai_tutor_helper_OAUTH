@@ -211,6 +211,9 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
+  const saveQAMutation = trpc.videoCourseStudent.saveQA.useMutation();
+  const { data: savedQAList, refetch: refetchSavedQA } = trpc.videoCourseStudent.listSavedQA.useQuery({ unitId }, { enabled: false });
+  const deleteSavedQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation();
 
   const [currentSec, setCurrentSec] = useState(0);
   const [showQuestion, setShowQuestion] = useState(false);
@@ -221,6 +224,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [croppingImage, setCroppingImage] = useState<string | null>(null); // 待裁切的原始圖
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
+  const [isSaved, setIsSaved] = useState(false); // 是否已收藏
+  const [showSavedQA, setShowSavedQA] = useState(false); // 收藏查詢面板
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
   const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
   const playerRef = useRef<HTMLIFrameElement>(null);
@@ -429,6 +434,14 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             size="sm"
             variant="outline"
             className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
+            onClick={() => { setShowSavedQA(true); refetchSavedQA(); }}
+          >
+            📑 我的收藏
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
             onClick={handleScreenshotQuestion}
           >
             <Camera className="w-4 h-4 mr-1" /> 截圖發問
@@ -555,14 +568,14 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           }}
         >
 
-        {/* 影片播放器（占滿剩餘空間，不用 absolute） */}
+        {/* 影片播放器（占滿右側，字幕疊加在影片底部） */}
         <div
           style={{
             flex: 1,
             minHeight: 0,
             background: '#000',
             overflow: 'hidden',
-            display: 'flex'
+            position: 'relative'
           }}
         >
           {ytId ? (
@@ -573,48 +586,63 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             />
           ) : (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Video className="w-12 h-12 text-gray-500" />
             </div>
           )}
-        </div>
 
-        {/* 字幕欄（固定 56px，始終可見） */}
-        <div
-          style={{
-            flexShrink: 0,
-            height: '56px',
-            background: '#111827',
-            borderTop: '1px solid #374151',
-            display: 'flex',
-            alignItems: 'center',
-            padding: '0 16px',
-            overflow: 'hidden'
-          }}
-        >
+          {/* 字幕疊加層（影片底部 YT 工具列上方） */}
           <div
             style={{
-              flex: 1,
-              color: '#fff',
-              textAlign: 'center',
-              fontSize: `${subtitleFontSize}px`,
-              lineHeight: 1.5,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap'
+              position: 'absolute',
+              bottom: '52px',   /* YT 底部工具列高度約 48-52px */
+              left: 0,
+              right: 0,
+              background: 'rgba(0,0,0,0.72)',
+              padding: '6px 48px 6px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              pointerEvents: 'none',
+              zIndex: 10
             }}
           >
-            {currentSubtitle?.text ?? ""}
+            <div
+              style={{
+                flex: 1,
+                color: '#fff',
+                textAlign: 'center',
+                fontSize: `${subtitleFontSize}px`,
+                lineHeight: 1.6,
+                textShadow: '0 1px 3px rgba(0,0,0,0.9)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-all'
+              }}
+            >
+              {currentSubtitle?.text ?? ""}
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '12px' }}>
+
+          {/* 字幕大小調整按鈕（右下角，影片底部工具列上方） */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '56px',
+              right: '8px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              zIndex: 11,
+              pointerEvents: 'auto'
+            }}
+          >
             <button
               onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
-              style={{ width: 24, height: 24, borderRadius: 4, background: '#374151', color: '#fff', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
+              style={{ width: 22, height: 22, borderRadius: 4, background: 'rgba(55,65,81,0.85)', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
             >－</button>
-            <span style={{ color: '#9ca3af', fontSize: 12, width: 32, textAlign: 'center' }}>{subtitleFontSize}px</span>
+            <span style={{ color: '#d1d5db', fontSize: 11, width: 28, textAlign: 'center' }}>{subtitleFontSize}</span>
             <button
               onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
-              style={{ width: 24, height: 24, borderRadius: 4, background: '#374151', color: '#fff', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
+              style={{ width: 22, height: 22, borderRadius: 4, background: 'rgba(55,65,81,0.85)', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
             >＋</button>
           </div>
         </div>
@@ -764,7 +792,34 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             {!croppingImage && (
               answer ? (
                 <div className="bg-blue-50 rounded-xl p-4">
-                  <p className="text-sm font-medium text-blue-700 mb-2">AI 回答：</p>
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-sm font-medium text-blue-700">AI 回答：</p>
+                    <button
+                      onClick={async () => {
+                        if (isSaved) return;
+                        await saveQAMutation.mutateAsync({
+                          unitId,
+                          unitTitle: unit?.title ?? "",
+                          videoTimeSec: currentSec,
+                          questionText: question,
+                          aiAnswer: answer,
+                        });
+                        setIsSaved(true);
+                        toast.success("已收藏此問答！");
+                      }}
+                      disabled={isSaved || saveQAMutation.isPending}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 4,
+                        padding: '4px 10px', borderRadius: 6, fontSize: 12, cursor: isSaved ? 'default' : 'pointer',
+                        background: isSaved ? '#d1fae5' : '#eff6ff',
+                        color: isSaved ? '#065f46' : '#1d4ed8',
+                        border: `1px solid ${isSaved ? '#6ee7b7' : '#93c5fd'}`,
+                        fontWeight: 500
+                      }}
+                    >
+                      {isSaved ? '★ 已收藏' : '☆ 收藏此問答'}
+                    </button>
+                  </div>
                   <div className="text-sm text-gray-800 leading-relaxed overflow-y-auto" style={{ maxHeight: "340px" }}>
                     <Streamdown>{answer}</Streamdown>
                   </div>
@@ -799,9 +854,55 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               )
             )}
             {!croppingImage && answer && (
-              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); }}>
-                再問一個問題
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); }}>
+                  再問一個問題
+                </Button>
+                <Button variant="outline" className="flex-1" onClick={() => { setShowQuestion(false); setShowSavedQA(true); refetchSavedQA(); }}>
+                  📑 查看收藏
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 收藏問答 Dialog */}
+      <Dialog open={showSavedQA} onOpenChange={setShowSavedQA}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              📑 收藏的問答
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            {!savedQAList || savedQAList.length === 0 ? (
+              <p className="text-center text-gray-400 py-8">還沒有收藏任何問答</p>
+            ) : (
+              savedQAList.map((item) => (
+                <div key={item.id} className="border border-gray-200 rounded-xl p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-orange-600 font-medium bg-orange-50 px-2 py-0.5 rounded">
+                      ‣ {secToDisplay(item.videoTimeSec)}
+                    </span>
+                    <button
+                      onClick={async () => {
+                        await deleteSavedQAMutation.mutateAsync({ id: item.id });
+                        refetchSavedQA();
+                        toast.success("已刪除收藏");
+                      }}
+                      className="text-xs text-red-400 hover:text-red-600"
+                    >
+                      刪除
+                    </button>
+                  </div>
+                  <p className="text-sm font-medium text-gray-800">🙋 {item.questionText}</p>
+                  <div className="text-sm text-gray-600 bg-blue-50 rounded-lg p-3 max-h-48 overflow-y-auto">
+                    <Streamdown>{item.aiAnswer}</Streamdown>
+                  </div>
+                  <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleString()}</p>
+                </div>
+              ))
             )}
           </div>
         </DialogContent>

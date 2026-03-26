@@ -2,7 +2,8 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress } from "../../drizzle/schema";
+import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa } from "../../drizzle/schema";
+import { desc } from "drizzle-orm";
 import { eq, asc, and } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
@@ -723,5 +724,53 @@ export const videoCourseStudentRouter = router({
       return {
         answer: resp.choices?.[0]?.message?.content ?? "抱歉，無法回答這個問題。",
       };
+    }),
+
+  // ==================== 收藏問答 ====================
+  saveQA: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { unitId: number; unitTitle?: string; videoTimeSec: number; questionText: string; aiAnswer: string; screenshotUrl?: string };
+      if (!i.unitId || !i.questionText || !i.aiAnswer) throw new Error("缺少必要欄位");
+      return i;
+    })
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      await db.insert(savedQa).values({
+        userId: ctx.user.id,
+        unitId: input.unitId,
+        unitTitle: input.unitTitle ?? null,
+        videoTimeSec: input.videoTimeSec,
+        questionText: input.questionText,
+        aiAnswer: input.aiAnswer,
+        screenshotUrl: input.screenshotUrl ?? null,
+      });
+      return { success: true };
+    }),
+
+  listSavedQA: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { unitId?: number } | undefined;
+      return i ?? {};
+    })
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const conditions = [eq(savedQa.userId, ctx.user.id)];
+      if ((input as { unitId?: number }).unitId) {
+        conditions.push(eq(savedQa.unitId, (input as { unitId: number }).unitId));
+      }
+      const rows = await db.select().from(savedQa).where(and(...conditions)).orderBy(desc(savedQa.createdAt));
+      return rows;
+    }),
+
+  deleteSavedQA: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { id: number };
+      if (!i.id) throw new Error("缺少 id");
+      return i;
+    })
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      await db.delete(savedQa).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id)));
+      return { success: true };
     }),
 });
