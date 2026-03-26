@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
-import VideoPlayer from "@/components/VideoPlayer";
+import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 
 type View = "courses" | "course-detail" | "unit-player";
 
@@ -239,6 +239,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     localStorage.setItem('videoCourse_splitRatio', r);
   };
   const playerRef = useRef<HTMLIFrameElement>(null);
+  const videoPlayerRef = useRef<VideoPlayerHandle>(null);
   const rightPanelRef = useRef<HTMLDivElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -295,7 +296,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     setCroppingImage(null);
   };
 
-  // 截圖發問
+  // 截圖發問（自動擷取影片畫面）
   const handleScreenshotQuestion = () => {
     pauseVideo();
     setQuestionMode("screenshot");
@@ -303,6 +304,13 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     setAnswer("");
     setPastedImage(null);
     setCroppingImage(null);
+    // 嘗試自動擷取當前影片畫面
+    setTimeout(() => {
+      const dataUrl = videoPlayerRef.current?.captureFrame();
+      if (dataUrl) {
+        setCroppingImage(dataUrl); // 直接進入裁切模式
+      }
+    }, 100); // 等影片暫停後再截圖
   };
 
   // 處理貼上截圖（Ctrl+V）—— 只在截圖模式下有效
@@ -546,6 +554,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         >
           {unit.videoUrl ? (
             <VideoPlayer
+              ref={videoPlayerRef}
               url={unit.videoUrl}
               seekTo={videoSeekTo}
               onTimeUpdate={setCurrentSec}
@@ -746,11 +755,11 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             {questionMode === "screenshot" && !pastedImage && !croppingImage && !answer && (
               <div
                 className="border-2 border-dashed border-orange-200 rounded-xl p-6 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-400 hover:text-orange-500 transition-colors"
-                onClick={() => toast.info("請截圖後按 Ctrl+V 貼上")}
+                onClick={() => toast.info("請截圖後按 Ctrl+V 貼上，或等待自動截圖載入")}
               >
                 <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p>截圖後按 <kbd className="bg-gray-100 border border-gray-300 rounded px-1 text-xs">Ctrl+V</kbd> 貼上</p>
-                <p className="text-xs mt-1 text-gray-300">貼上後可用裁切框調整範圍</p>
+                <p className="font-medium text-gray-500">影片截圖載入中...</p>
+                <p className="text-xs mt-1 text-gray-300">或手動截圖後按 <kbd className="bg-gray-100 border border-gray-300 rounded px-1 text-xs">Ctrl+V</kbd> 貼上</p>
               </div>
             )}
 

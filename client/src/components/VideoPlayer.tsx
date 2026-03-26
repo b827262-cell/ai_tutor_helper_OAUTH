@@ -10,7 +10,7 @@
  *   <VideoPlayer url={videoUrl} seekTo={seekSec} onTimeUpdate={setSec} />
  */
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from "react";
 import Hls from "hls.js";
 import { trpc } from "@/lib/trpc";
 
@@ -22,6 +22,13 @@ interface VideoPlayerProps {
   /** 播放時間更新回呼（秒） */
   onTimeUpdate?: (sec: number) => void;
   className?: string;
+}
+
+export interface VideoPlayerHandle {
+  /** 擷取當前影片畫面，回傳 dataUrl（PNG），失敗時回傳 null */
+  captureFrame: () => string | null;
+  /** 暫停影片 */
+  pause: () => void;
 }
 
 // ---- 判斷影片類型 ----
@@ -66,10 +73,35 @@ function getYouTubeEmbedUrl(url: string): string {
   return `https://www.youtube.com/embed/${videoId}?enablejsapi=1&rel=0`;
 }
 
-export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: VideoPlayerProps) {
+const VideoPlayer = forwardRef(function VideoPlayer(
+  { url, seekTo, onTimeUpdate, className }: VideoPlayerProps,
+  ref: React.Ref<VideoPlayerHandle>
+) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  // 暴露 captureFrame 和 pause 方法給父元件
+  useImperativeHandle(ref, () => ({
+    captureFrame: () => {
+      const video = videoRef.current;
+      if (!video || video.readyState < 2) return null;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/png");
+      } catch {
+        return null;
+      }
+    },
+    pause: () => {
+      videoRef.current?.pause();
+    },
+  }));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const prevSeekRef = useRef<number | undefined>(undefined);
@@ -285,7 +317,9 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
       />
     </div>
   );
-}
+});
+
+export default VideoPlayer;
 
 /** 判斷 URL 是否為 ibrain 網頁連結 */
 export function isIbrainUrl(url: string): boolean {
