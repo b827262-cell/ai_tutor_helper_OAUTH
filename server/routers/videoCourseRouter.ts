@@ -559,13 +559,30 @@ export const videoCourseAdminRouter = router({
       const totalSec = entries[entries.length - 1]?.endSec ?? 0;
       const totalMin = Math.floor(totalSec / 60);
 
-      const sample = entries.slice(0, 200).map(e => {
+      // 均勻採樣：每 30 秒取一條字幕，確保涵蓋全片內容
+      const SAMPLE_INTERVAL_SEC = 30;
+      const sampledEntries: typeof entries = [];
+      let nextSampleSec = 0;
+      for (const e of entries) {
+        if (e.startSec >= nextSampleSec) {
+          sampledEntries.push(e);
+          nextSampleSec = e.startSec + SAMPLE_INTERVAL_SEC;
+        }
+      }
+      // 最後一條必須包含
+      const lastEntry = entries[entries.length - 1];
+      if (lastEntry && sampledEntries[sampledEntries.length - 1]?.index !== lastEntry.index) {
+        sampledEntries.push(lastEntry);
+      }
+
+      const sample = sampledEntries.map(e => {
         const mm = String(Math.floor(e.startSec / 60)).padStart(2, "0");
         const ss = String(e.startSec % 60).padStart(2, "0");
         return `[${mm}:${ss}] ${e.text}`;
       }).join("\n");
 
       const prompt = `你是一位專業的課程內容分析師。以下是一段教學影片的 SRT 字幕內容（共 ${entries.length} 條，影片總長約 ${totalMin} 分鐘）。
+以下字幕為每 30 秒均勻採樣，共 ${sampledEntries.length} 條，涵蓋影片全程。
 
 請仔細分析字幕內容，依據實際的「知識重點變化」來切割影片。
 
@@ -575,8 +592,9 @@ export const videoCourseAdminRouter = router({
 3. 每段時長建議 3~15 分鐘（太短的小知識點可以合並）
 4. 不限制段數，完全依據內容重點來决定（通常 3~10 段）
 5. 每段標題要具體說明該段的知識重點（例：「對稱加密原理與 RSA 演算」）
+6. 最後一段的結束時間必須是影片結尾（${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}:00）
 
-字幕內容（前 200 條）：
+字幕內容（每 30 秒均勻採樣，全片涵蓋）：
 ${sample}
 
 請以 JSON 格式回傳，格式如下：
