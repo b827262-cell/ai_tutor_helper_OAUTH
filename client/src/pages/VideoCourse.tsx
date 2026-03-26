@@ -263,8 +263,7 @@ function KnowledgePointCard({
             className="w-full flex items-center justify-between px-3 py-1.5 bg-amber-50 hover:bg-amber-100 transition-colors"
           >
             <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
-              <span className="bg-amber-500 text-white rounded px-1 py-0.5 text-xs font-bold">Q&A</span>
-              {qaList.length} 題練習題
+              <span className="bg-amber-500 text-white rounded px-1 py-0.5 text-xs font-bold">Q&amp;A</span>
             </span>
             <span className="text-amber-500 text-xs">{showQA ? '▲' : '▼'}</span>
           </button>
@@ -621,9 +620,8 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
                 return kps.map((kp, idx) => {
                   const isActive = idx === activeIdx;
                   const isCompleted = unit.completedPointIds?.includes(kp.id);
-                  // 將 QA 平均分配給各知識點
-                  const perKp = kpCount > 0 ? Math.ceil(qaList.length / kpCount) : 0;
-                  const kpQAs = qaList.slice(idx * perKp, (idx + 1) * perKp);
+                  // 每個知識點都顯示全部 QA
+                  const kpQAs = qaList;
                   return (
                     <KnowledgePointCard
                       key={kp.id}
