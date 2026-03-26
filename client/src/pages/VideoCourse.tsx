@@ -423,19 +423,32 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         </div>
       </div>
 
-      {/* 主體：左右分欄 */}
-      <div className="flex flex-1 overflow-hidden">
+      {/* 主體：三分割 Grid（左欄 | 右上影片 / 右下字幕） */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'grid',
+          gridTemplateColumns: splitRatio === "3:7" ? "30% 1fr" : splitRatio === "1:1" ? "50% 1fr" : "70% 1fr",
+          gridTemplateRows: '1fr 56px',
+          transition: 'grid-template-columns 0.2s ease',
+          overflow: 'hidden'
+        }}
+      >
 
-        {/* 左側知識點側欄 */}
+        {/* 左側知識點側欄（跨兩列，獨立捲動） */}
         <div
-          className="shrink-0 bg-white border-r border-gray-200 flex flex-col"
           style={{
-            width: splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%",
-            transition: "width 0.2s ease",
-            overflow: "hidden"
+            gridRow: '1 / 3',
+            gridColumn: '1',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            background: '#fff',
+            borderRight: '1px solid #e5e7eb'
           }}
         >
-          <div className="px-4 pt-4 pb-2 border-b border-gray-100 shrink-0">
+          <div className="px-4 pt-4 pb-2 border-b border-gray-100" style={{ flexShrink: 0 }}>
             <h2 className="font-semibold text-gray-800 flex items-center gap-2 text-sm">
               <BookOpen className="w-4 h-4 text-blue-500" />
               知識點
@@ -512,53 +525,73 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           </div>
         </div>
 
-        {/* 右側：影片 + 字幕 */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-
-          {/* 影片播放器（占剩餘空間，保留字幕高度） */}
+        {/* 右上：影片播放器（獨立格子，完全填滿） */}
+        <div
+          style={{
+            gridRow: '1',
+            gridColumn: '2',
+            position: 'relative',
+            background: '#000',
+            overflow: 'hidden'
+          }}
+        >
           {ytId ? (
-            <div className="relative bg-black w-full" style={{ flex: 1, minHeight: 0 }}>
-              <iframe
-                ref={playerRef}
-                src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
-                className="absolute inset-0 w-full h-full"
-                allowFullScreen
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              />
-            </div>
+            <iframe
+              ref={playerRef}
+              src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
+              allowFullScreen
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            />
           ) : (
-            <div className="bg-gray-800 w-full relative" style={{ flex: 1, minHeight: 0 }}>
-              <div className="absolute inset-0 flex items-center justify-center text-gray-500">
-                <Video className="w-12 h-12" />
-              </div>
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Video className="w-12 h-12 text-gray-500" />
             </div>
           )}
+        </div>
 
-          {/* 字幕欄（固定在影片下方，始終可見） */}
-          <div className="bg-gray-900 border-t border-gray-700 flex items-center shrink-0" style={{ height: '56px', padding: '0 16px' }}>
-            {/* 字幕文字 */}
-            <div
-              className="flex-1 text-white text-center leading-relaxed truncate"
-              style={{ fontSize: `${subtitleFontSize}px` }}
-            >
-              {currentSubtitle?.text ?? ""}
-            </div>
-            {/* 字級調整 */}
-            <div className="flex items-center gap-1 shrink-0 ml-3">
-              <button
-                onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
-                className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
-              >－</button>
-              <span className="text-gray-400 text-xs w-8 text-center">{subtitleFontSize}px</span>
-              <button
-                onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
-                className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
-              >＋</button>
-            </div>
+        {/* 右下：字幕欄（獨立格子，固定 56px） */}
+        <div
+          style={{
+            gridRow: '2',
+            gridColumn: '2',
+            height: '56px',
+            background: '#111827',
+            borderTop: '1px solid #374151',
+            display: 'flex',
+            alignItems: 'center',
+            padding: '0 16px',
+            overflow: 'hidden'
+          }}
+        >
+          <div
+            style={{
+              flex: 1,
+              color: '#fff',
+              textAlign: 'center',
+              fontSize: `${subtitleFontSize}px`,
+              lineHeight: 1.5,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {currentSubtitle?.text ?? ""}
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '12px' }}>
+            <button
+              onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
+              style={{ width: 24, height: 24, borderRadius: 4, background: '#374151', color: '#fff', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
+            >－</button>
+            <span style={{ color: '#9ca3af', fontSize: 12, width: 32, textAlign: 'center' }}>{subtitleFontSize}px</span>
+            <button
+              onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
+              style={{ width: 24, height: 24, borderRadius: 4, background: '#374151', color: '#fff', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
+            >＋</button>
+          </div>
+        </div>
 
-        </div>{/* 右側結束 */}
-      </div>{/* 主體分欄結束 */}
+      </div>{/* 三分割 Grid 結束 */}
 
       {/* 舊的知識點列表佔位（已移至左側欄，此處保留空 div 以維持 DOM 結構） */}
       <div className="hidden">
