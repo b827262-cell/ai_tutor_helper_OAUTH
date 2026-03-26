@@ -463,12 +463,32 @@ export default function AdminVideoCourse() {
   }[]>([]);
   const batchJsonRef = useRef<HTMLInputElement>(null);
   const batchSrtRefs = useRef<HTMLInputElement[]>([]);
+  const batchProcessUnits = trpc.videoCourseAdmin.batchProcessUnits.useMutation({
+    onSuccess: (data) => {
+      refetchUnits();
+      if (data.processedCount > 0) toast.success(`✅ AI 字幕校正完成！已處理 ${data.processedCount} 個單元`);
+    },
+    onError: (e) => toast.error(`AI 批次校正失敗：${e.message}`),
+  });
+
+  const batchReanalyzeKP = trpc.videoCourseAdmin.batchReanalyzeKnowledgePoints.useMutation({
+    onSuccess: (data) => {
+      refetchUnits();
+      toast.success(`✅ 全部 AI 重新分析完成！已處理 ${data.processedCount} 個單元`);
+    },
+    onError: (e) => toast.error(`AI 重新分析失敗：${e.message}`),
+  });
+
   const batchCreateUnits = trpc.videoCourseAdmin.batchCreateUnits.useMutation({
     onSuccess: (data) => {
       refetchUnits();
       setShowBatchDialog(false);
       setBatchSegments([]);
-      toast.success(`成功建立 ${data.createdCount} 個單元！`);
+      toast.success(`成功建立 ${data.createdCount} 個單元！正在背景跑 AI 字幕校正...`);
+      // 批次建立後自動觸發背景 AI 字幕校正
+      if (selectedCourse?.id) {
+        setTimeout(() => batchProcessUnits.mutate({ courseId: selectedCourse.id }), 800);
+      }
     },
     onError: (e) => toast.error(`批次建立失敗：${e.message}`),
   });
@@ -912,6 +932,23 @@ export default function AdminVideoCourse() {
                 </Button>
               )}
             </div>
+          )}
+          {units && units.length > 0 && (
+            <Button
+              variant="outline"
+              className="text-purple-600 border-purple-200 hover:bg-purple-50"
+              disabled={batchReanalyzeKP.isPending || batchProcessUnits.isPending}
+              onClick={() => {
+                if (selectedCourse?.id) batchReanalyzeKP.mutate({ courseId: selectedCourse.id });
+              }}
+            >
+              {batchReanalyzeKP.isPending
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> AI 分析中...</>
+                : batchProcessUnits.isPending
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> AI 校正中...</>
+                : <><Sparkles className="w-4 h-4 mr-2" /> 全部 AI 重新分析知識點</>
+              }
+            </Button>
           )}
           <Button variant="outline" onClick={() => {
             setBatchSegments([]);

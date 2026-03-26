@@ -722,6 +722,128 @@ ${sample}
       }
       return { deletedCount: input.ids.length };
     }),
+
+  // ==================== 批次 AI 字幕校正（背景逐一處理） ====================
+  batchProcessUnits: adminProcedure
+    .input(z.object({ courseId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 取得所有有 SRT 但尚未 AI 處理的單元
+      const units = await db2.select().from(videoUnits)
+        .where(and(eq(videoUnits.courseId, input.courseId)))
+        .orderBy(asc(videoUnits.sortOrder));
+      const pendingUnits = units.filter(u => u.srtContent && (u.aiStatus === "pending" || u.aiStatus === "none"));
+      if (pendingUnits.length === 0) return { processedCount: 0, skippedCount: units.length };
+
+      let processedCount = 0;
+      for (const unit of pendingUnits) {
+        try {
+          await db2.update(videoUnits).set({ aiStatus: "processing", updatedAt: Date.now() }).where(eq(videoUnits.id, unit.id));
+          const entries = parseSRT(unit.srtContent!);
+          // 字幕校正
+          const BATCH_SIZE = 150;
+          let correctedSrt = unit.srtContent!;
+          try {
+            const batches: typeof entries[] = [];
+            for (let i = 0; i < entries.length; i += BATCH_SIZE) batches.push(entries.slice(i, i + BATCH_SIZE));
+            const correctedBatches: string[] = [];
+            for (const batch of batches) {
+              const batchSrt = batch.map(e => `${e.index}\n${secToSrtTime(e.startSec)} --> ${secToSrtTime(e.endSec)}\n${e.text}`).join("\n\n");
+              const corrResp = await invokeLLM({
+                messages: [
+                  { role: "system", content: `你是一位專業的字幕校正助手。請校正以下語音辨識字幕中的錯誤，包含：\n1. 錯別字（如「字案」→「資安」）\n2. 專業術語\n3. 斷句不自然的地方\n請保持原始的時間戳記格式，只修改文字內容，回傳完整的 SRT 格式。` },
+                  { role: "user", content: batchSrt },
+                ],
+              });
+              correctedBatches.push((corrResp.choices?.[0]?.message?.content ?? batchSrt).trim());
+            }
+            correctedSrt = correctedBatches.join("\n\n");
+          } catch { /* 校正失敗用原始字幕 */ }
+
+          await db2.update(videoUnits).set({ correctedSrt, aiStatus: "done", updatedAt: Date.now() }).where(eq(videoUnits.id, unit.id));
+          processedCount++;
+        } catch (err: any) {
+          console.error(`[batchProcessUnits] unitId=${unit.id} failed:`, err.message);
+          await db2.update(videoUnits).set({ aiStatus: "error", updatedAt: Date.now() }).where(eq(videoUnits.id, unit.id));
+        }
+      }
+      return { processedCount, skippedCount: units.length - pendingUnits.length };
+    }),
+
+  // ==================== 全部 AI 重新分析知識點（覆蓋現有知識點） ====================
+  batchReanalyzeKnowledgePoints: adminProcedure
+    .input(z.object({ courseId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const units = await db2.select().from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder));
+      const eligible = units.filter(u => u.srtContent || u.correctedSrt);
+      if (eligible.length === 0) return { processedCount: 0 };
+
+      let processedCount = 0;
+      for (const unit of eligible) {
+        try {
+          const srtSource = unit.correctedSrt || unit.srtContent!;
+          const correctedEntries = parseSRT(srtSource);
+          const totalSec = correctedEntries.length > 0 ? correctedEntries[correctedEntries.length - 1].endSec : 0;
+          const totalMin = Math.floor(totalSec / 60);
+          const MAX_SAMPLES = 80;
+          let sampledEntries = correctedEntries;
+          if (correctedEntries.length > MAX_SAMPLES) {
+            const step = correctedEntries.length / MAX_SAMPLES;
+            sampledEntries = Array.from({ length: MAX_SAMPLES }, (_, i) => correctedEntries[Math.floor(i * step)]);
+            if (sampledEntries[0] !== correctedEntries[0]) sampledEntries.unshift(correctedEntries[0]);
+            if (sampledEntries[sampledEntries.length - 1] !== correctedEntries[correctedEntries.length - 1]) sampledEntries.push(correctedEntries[correctedEntries.length - 1]);
+          }
+          const fullText = sampledEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
+
+          const pointsResp = await invokeLLM({
+            messages: [
+              { role: "system", content: `你是一位課程設計助手。請根據以下課程字幕內容，分析並切割出 3-8 個知識點。每個知識點需包含：標題（10字以內）、摘要（2-3句話）、startSec（秒數整數）、endSec（秒數整數）。時間碼必須來自字幕中實際出現的時間戳記，全片總長 ${totalSec} 秒。請以 JSON 格式回傳：{"title":"建議標題","points":[{"title":"","summary":"","startSec":0,"endSec":0}]}` },
+              { role: "user", content: fullText },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "knowledge_points",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    title: { type: "string" },
+                    points: { type: "array", items: { type: "object", properties: { title: { type: "string" }, summary: { type: "string" }, startSec: { type: "integer" }, endSec: { type: "integer" } }, required: ["title", "summary", "startSec", "endSec"], additionalProperties: false } },
+                  },
+                  required: ["title", "points"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const content = pointsResp.choices?.[0]?.message?.content ?? "{}";
+          let parsed: { title?: string; points?: Array<{ title: string; summary: string; startSec: number; endSec: number }> } = {};
+          try { parsed = JSON.parse(content); } catch { parsed = { points: [] }; }
+
+          // 刪除舊知識點並插入新的
+          await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.unitId, unit.id));
+          const points = parsed.points ?? [];
+          for (let i = 0; i < points.length; i++) {
+            await db2.insert(videoKnowledgePoints).values({
+              unitId: unit.id, title: points[i].title, summary: points[i].summary,
+              startSec: points[i].startSec, endSec: points[i].endSec, sortOrder: i,
+            });
+          }
+          await db2.update(videoUnits).set({ aiStatus: "done", updatedAt: Date.now() }).where(eq(videoUnits.id, unit.id));
+          processedCount++;
+        } catch (err: any) {
+          console.error(`[batchReanalyzeKP] unitId=${unit.id} failed:`, err.message);
+        }
+      }
+      return { processedCount, totalCount: eligible.length };
+    }),
 });
 
 // ==================== 學生 Router ====================
