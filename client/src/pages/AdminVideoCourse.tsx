@@ -414,6 +414,7 @@ export default function AdminVideoCourse() {
     onSuccess: (data) => {
       refetchUnits();
       if (view === "unit-detail") refetchUnitDetail();
+      if (showUnitDialog && editingUnitId) refetchEditingUnit();
       toast.success(`AI 處理完成！生成 ${data.pointsCount} 個知識點`, { description: `單元標題：${data.title}` });
     },
     onError: (e) => toast.error(`AI 處理失敗：${e.message}`),
@@ -430,8 +431,8 @@ export default function AdminVideoCourse() {
   const [editingUnitId, setEditingUnitId] = useState<number | null>(null);
   const srtFileRef = useRef<HTMLInputElement>(null);
 
-  // 編輯時載入完整 srtContent
-  const { data: editingUnitFull } = trpc.videoCourseAdmin.getUnit.useQuery(
+  // 編輯時載入完整 srtContent + 知識點
+  const { data: editingUnitFull, refetch: refetchEditingUnit } = trpc.videoCourseAdmin.getUnit.useQuery(
     { id: editingUnitId! },
     { enabled: !!editingUnitId }
   );
@@ -440,6 +441,19 @@ export default function AdminVideoCourse() {
       setEditingUnit(prev => prev ? { ...prev, srtContent: editingUnitFull.srtContent ?? "" } : prev);
     }
   }, [editingUnitFull, editingUnitId]);
+
+  // 批次删除單元
+  const [selectedUnitIds, setSelectedUnitIds] = useState<Set<number>>(new Set());
+  const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+  const batchDeleteUnits = trpc.videoCourseAdmin.batchDeleteUnits.useMutation({
+    onSuccess: (data) => {
+      refetchUnits();
+      setSelectedUnitIds(new Set());
+      setShowBatchDeleteConfirm(false);
+      toast.success(`已刪除 ${data.deletedCount} 個單元`);
+    },
+    onError: (e) => toast.error(`批次刪除失敗：${e.message}`),
+  });
 
   // ---- 批次建立單元 ----
   const [showBatchDialog, setShowBatchDialog] = useState(false);
@@ -873,6 +887,28 @@ export default function AdminVideoCourse() {
             <h1 className="text-xl font-bold text-gray-900">{selectedCourse?.title}</h1>
             <p className="text-gray-500 text-sm">影音單元管理</p>
           </div>
+          {units && units.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 rounded accent-red-500 cursor-pointer"
+                  checked={selectedUnitIds.size === units.length}
+                  ref={el => { if (el) el.indeterminate = selectedUnitIds.size > 0 && selectedUnitIds.size < units.length; }}
+                  onChange={e => {
+                    if (e.target.checked) setSelectedUnitIds(new Set(units.map(u => u.id)));
+                    else setSelectedUnitIds(new Set());
+                  }}
+                />
+                全選
+              </label>
+              {selectedUnitIds.size > 0 && (
+                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowBatchDeleteConfirm(true)}>
+                  <Trash2 className="w-4 h-4 mr-2" /> 刪除已選 ({selectedUnitIds.size})
+                </Button>
+              )}
+            </div>
+          )}
           <Button variant="outline" onClick={() => {
             setBatchSegments([]);
             setShowBatchDialog(true);
@@ -896,10 +932,24 @@ export default function AdminVideoCourse() {
         ) : (
           <div className="space-y-3">
             {units.map((unit, idx) => (
-              <div key={unit.id} className="bg-white rounded-xl border border-gray-200 p-4">
+              <div key={unit.id} className={`bg-white rounded-xl border p-4 ${selectedUnitIds.has(unit.id) ? "border-red-300 bg-red-50" : "border-gray-200"}`}>
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-blue-600 font-bold text-sm shrink-0 mt-0.5">
-                    {idx + 1}
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded accent-red-500 cursor-pointer mt-1"
+                      checked={selectedUnitIds.has(unit.id)}
+                      onChange={e => {
+                        setSelectedUnitIds(prev => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(unit.id); else next.delete(unit.id);
+                          return next;
+                        });
+                      }}
+                    />
+                    <div className="flex items-center justify-center w-7 h-7 rounded-full bg-blue-50 text-blue-600 font-bold text-xs">
+                      {idx + 1}
+                    </div>
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -951,8 +1001,8 @@ export default function AdminVideoCourse() {
         )}
 
         {/* 單元 Dialog */}
-        <Dialog open={showUnitDialog} onOpenChange={setShowUnitDialog}>
-          <DialogContent className="max-w-lg">
+        <Dialog open={showUnitDialog} onOpenChange={(open) => { setShowUnitDialog(open); if (!open) setEditingUnitId(null); }}>
+          <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingUnit?.id ? "編輯單元" : "新增單元"}</DialogTitle>
             </DialogHeader>
@@ -996,6 +1046,47 @@ export default function AdminVideoCourse() {
                 />
                 <p className="text-xs text-gray-400 mt-1">可上傳 .srt 檔案或直接貼上 SRT 內容，儲存後可使用「AI 一鍵處理」自動校正字幕並生成知識點</p>
               </div>
+              {/* 知識點區塊（編輯模式才顯示） */}
+              {editingUnit?.id && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm font-medium text-gray-700">知識點（{editingUnitFull?.knowledgePoints?.length ?? 0} 個）</label>
+                    {editingUnit.srtContent && (
+                      <Button
+                        type="button" size="sm" variant="outline"
+                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                        onClick={() => processUnit.mutate({ unitId: editingUnit.id! })}
+                        disabled={processUnit.isPending}
+                      >
+                        {processUnit.isPending && processUnit.variables?.unitId === editingUnit.id
+                          ? <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                          : <Sparkles className="w-3 h-3 mr-1" />}
+                        AI 重新生成
+                      </Button>
+                    )}
+                  </div>
+                  {!editingUnitFull?.knowledgePoints?.length ? (
+                    <p className="text-xs text-gray-400 bg-gray-50 rounded-lg p-3 text-center">
+                      尚無知識點。請上傳 SRT 後點擊「AI 重新生成」。
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {editingUnitFull.knowledgePoints.map((kp, i) => (
+                        <div key={kp.id} className="bg-gray-50 rounded-lg p-2.5 border border-gray-100">
+                          <div className="flex items-start gap-2">
+                            <span className="text-xs font-bold text-blue-500 mt-0.5 shrink-0">#{i + 1}</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-gray-800">{kp.title}</p>
+                              {kp.summary && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{kp.summary}</p>}
+                              <p className="text-xs text-gray-400 mt-0.5">{Math.floor(kp.startSec/60)}:{String(kp.startSec%60).padStart(2,'0')} ~ {Math.floor(kp.endSec/60)}:{String(kp.endSec%60).padStart(2,'0')}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowUnitDialog(false)}>取消</Button>
@@ -1021,19 +1112,38 @@ export default function AdminVideoCourse() {
           </DialogContent>
         </Dialog>
 
-        {/* 刪除確認 */}
+        {/* 別除確認 */}
         <AlertDialog open={!!deleteUnitId} onOpenChange={() => setDeleteUnitId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>確認刪除單元？</AlertDialogTitle>
-              <AlertDialogDescription>此操作將刪除單元及其所有知識點，無法復原。</AlertDialogDescription>
+              <AlertDialogTitle>確認別除單元？</AlertDialogTitle>
+              <AlertDialogDescription>此操作將別除單元及其所有知識點，無法復原。</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>取消</AlertDialogCancel>
               <AlertDialogAction className="bg-red-500 hover:bg-red-600" onClick={() => {
                 if (deleteUnitId) deleteUnit.mutate({ id: deleteUnitId });
                 setDeleteUnitId(null);
-              }}>刪除</AlertDialogAction>
+              }}>別除</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* 批次別除確認 */}
+        <AlertDialog open={showBatchDeleteConfirm} onOpenChange={setShowBatchDeleteConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>確認批次別除 {selectedUnitIds.size} 個單元？</AlertDialogTitle>
+              <AlertDialogDescription>此操作將別除選中的單元及其所有知識點，無法復原。</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction className="bg-red-500 hover:bg-red-600"
+                onClick={() => batchDeleteUnits.mutate({ ids: Array.from(selectedUnitIds) })}
+                disabled={batchDeleteUnits.isPending}>
+                {batchDeleteUnits.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                別除
+              </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -1154,6 +1264,13 @@ export default function AdminVideoCourse() {
                       srtContent: seg.srtContent || undefined,
                       videoStartSec: parseTimeToSec(seg.start),
                       videoEndSec: parseTimeToSec(seg.end),
+                      // 直接從 segments.json 建立知識點（不需 AI）
+                      knowledgePoints: [{
+                        title: seg.label,
+                        summary: seg.reason || undefined,
+                        startSec: parseTimeToSec(seg.start),
+                        endSec: parseTimeToSec(seg.end),
+                      }],
                     })),
                   });
                 }}

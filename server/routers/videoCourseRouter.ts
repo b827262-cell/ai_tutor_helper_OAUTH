@@ -654,6 +654,13 @@ ${sample}
         srtContent: z.string().optional(),
         videoStartSec: z.number().default(0),
         videoEndSec: z.number().default(0),
+        // 從 segments.json 直接帶入的知識點（不需 AI）
+        knowledgePoints: z.array(z.object({
+          title: z.string(),
+          summary: z.string().optional(),
+          startSec: z.number(),
+          endSec: z.number(),
+        })).optional(),
       })),
     }))
     .mutation(async ({ input }) => {
@@ -668,6 +675,7 @@ ${sample}
       const now = Date.now();
       const createdIds: number[] = [];
       for (const unit of input.units) {
+        const hasKp = unit.knowledgePoints && unit.knowledgePoints.length > 0;
         const [result] = await db2.insert(videoUnits).values({
           courseId: input.courseId,
           title: unit.title,
@@ -676,14 +684,43 @@ ${sample}
           srtContent: unit.srtContent ?? null,
           videoStartSec: unit.videoStartSec,
           videoEndSec: unit.videoEndSec,
-          aiStatus: unit.srtContent ? "pending" : "none",
+          // 若已有知識點則標記 done，否則依 SRT 決定
+          aiStatus: hasKp ? "done" : (unit.srtContent ? "pending" : "none"),
           sortOrder: maxSort++,
           createdAt: now,
           updatedAt: now,
         });
-        createdIds.push((result as any).insertId);
+        const unitId = (result as any).insertId;
+        createdIds.push(unitId);
+        // 同步建立知識點
+        if (hasKp) {
+          for (let i = 0; i < unit.knowledgePoints!.length; i++) {
+            const kp = unit.knowledgePoints![i];
+            await db2.insert(videoKnowledgePoints).values({
+              unitId,
+              title: kp.title,
+              summary: kp.summary ?? null,
+              startSec: kp.startSec,
+              endSec: kp.endSec,
+              sortOrder: i,
+            });
+          }
+        }
       }
       return { createdCount: createdIds.length, ids: createdIds };
+    }),
+
+  // ==================== 批次刪除單元 ====================
+  batchDeleteUnits: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1) }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      for (const id of input.ids) {
+        await db2.delete(videoKnowledgePoints).where(eq(videoKnowledgePoints.unitId, id));
+        await db2.delete(videoUnits).where(eq(videoUnits.id, id));
+      }
+      return { deletedCount: input.ids.length };
     }),
 });
 
