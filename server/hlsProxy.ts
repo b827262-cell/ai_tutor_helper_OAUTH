@@ -105,17 +105,29 @@ hlsProxyRouter.get("/hls-proxy", async (req: Request, res: Response) => {
       // 取得 base URL（去掉最後的檔名）
       const baseUrl = decodedUrl.substring(0, decodedUrl.lastIndexOf("/") + 1);
 
-      // 改寫 m3u8 中的相對路徑為 proxy URL
+      // 改寫 m3u8 中的相對路徑為 proxy URL（非 # 開頭的行）
       m3u8Content = m3u8Content.replace(/^(?!#)([^:\s][^\s]*)$/gm, (match) => {
         if (match.startsWith("http://") || match.startsWith("https://")) {
-          // 絕對 URL：直接 proxy
           return `/api/hls-proxy?url=${encodeURIComponent(match)}`;
         } else {
-          // 相對 URL：拼接 base URL 後 proxy
           const absoluteUrl = baseUrl + match;
           return `/api/hls-proxy?url=${encodeURIComponent(absoluteUrl)}`;
         }
       });
+
+      // 改寫 #EXT-X-KEY 中的 URI="..."（AES-128 加密金鑰 URL）
+      m3u8Content = m3u8Content.replace(
+        /#EXT-X-KEY:([^\n]*URI=")([^"]+)("[^\n]*)/g,
+        (_match, before, keyUri, after) => {
+          let proxyKeyUri: string;
+          if (keyUri.startsWith("http://") || keyUri.startsWith("https://")) {
+            proxyKeyUri = `/api/hls-proxy?url=${encodeURIComponent(keyUri)}`;
+          } else {
+            proxyKeyUri = `/api/hls-proxy?url=${encodeURIComponent(baseUrl + keyUri)}`;
+          }
+          return `#EXT-X-KEY:${before}${proxyKeyUri}${after}`;
+        }
+      );
 
       res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
       res.status(statusCode).send(m3u8Content);
