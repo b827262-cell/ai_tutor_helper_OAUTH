@@ -230,7 +230,13 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [lastQuestion, setLastQuestion] = useState(""); // 最後一次送出的問題文字
   const [showSavedQA, setShowSavedQA] = useState(false); // 收藏查詢面板
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
-  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
+  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">(
+    () => (localStorage.getItem('videoCourse_splitRatio') as "3:7" | "1:1" | "7:3") || "1:1"
+  );
+  const handleSplitRatio = (r: "3:7" | "1:1" | "7:3") => {
+    setSplitRatio(r);
+    localStorage.setItem('videoCourse_splitRatio', r);
+  };
   const playerRef = useRef<HTMLIFrameElement>(null);
   const rightPanelRef = useRef<HTMLDivElement>(null);
   const progressSaved = useRef(false);
@@ -424,7 +430,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           {(["3:7", "1:1", "7:3"] as const).map(r => (
             <button
               key={r}
-              onClick={() => setSplitRatio(r)}
+              onClick={() => handleSplitRatio(r)}
               title={r === "3:7" ? "知識點較寬" : r === "1:1" ? "均等" : "影片較寬"}
               className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
                 splitRatio === r
