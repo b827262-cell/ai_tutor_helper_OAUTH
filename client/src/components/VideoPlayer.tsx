@@ -347,18 +347,3 @@ const VideoPlayer = forwardRef(function VideoPlayer(
 });
 
 export default VideoPlayer;
-
-/** 判斷 URL 是否為 ibrain 網頁連結 */
-export function isIbrainUrl(url: string): boolean {
-  return detectVideoType(url) === "ibrain";
-}
-
-/** 判斷 URL 是否為 HLS 連結 */
-export function isHlsUrl(url: string): boolean {
-  return detectVideoType(url) === "hls";
-}
-
-/** 判斷 URL 是否為 YouTube 連結 */
-export function isYouTubeUrl(url: string): boolean {
-  return detectVideoType(url) === "youtube";
-}
