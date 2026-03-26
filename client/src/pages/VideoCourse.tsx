@@ -388,6 +388,22 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           <ChevronLeft className="w-4 h-4 mr-1" /> 返回
         </Button>
         <h1 className="text-white font-semibold text-sm flex-1 truncate">{unit.title}</h1>
+        {/* 左右分欄比例切換 */}
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-gray-500 text-xs">版面</span>
+          {(["3:7", "1:1", "7:3"] as const).map(r => (
+            <button
+              key={r}
+              onClick={() => setSplitRatio(r)}
+              title={r === "3:7" ? "知識點較寬" : r === "1:1" ? "均等" : "影片較寬"}
+              className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
+                splitRatio === r
+                  ? "bg-blue-500 text-white"
+                  : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+              }`}
+            >{r}</button>
+          ))}
+        </div>
         <div className="flex items-center gap-2 shrink-0">
           <Button
             size="sm"
@@ -411,7 +427,13 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       <div className="flex flex-1 overflow-hidden">
 
         {/* 左側知識點側欄 */}
-        <div className="w-72 shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden">
+        <div
+          className="shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden"
+          style={{
+            width: splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%",
+            transition: "width 0.2s ease"
+          }}
+        >
           <div className="px-4 pt-4 pb-2 border-b border-gray-100">
             <h2 className="font-semibold text-gray-800 flex items-center gap-2 text-sm">
               <BookOpen className="w-4 h-4 text-blue-500" />
@@ -492,31 +514,9 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         {/* 右側：影片 + 字幕 */}
         <div className="flex-1 flex flex-col overflow-hidden">
 
-          {/* 比例切換工具列 */}
-          <div className="flex items-center gap-1 px-3 py-1 bg-gray-900 border-b border-gray-800 shrink-0">
-            <span className="text-gray-500 text-xs mr-1">影片比例</span>
-            {(["3:7", "1:1", "7:3"] as const).map(r => (
-              <button
-                key={r}
-                onClick={() => setVideoRatio(r)}
-                className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
-                  videoRatio === r
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                }`}
-              >{r}</button>
-            ))}
-          </div>
-
-          {/* 影片播放器 */}
+          {/* 影片播放器（占剩餘空間） */}
           {ytId ? (
-            <div
-              className="relative bg-black w-full shrink-0"
-              style={{
-                flex: videoRatio === "3:7" ? "3 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "7 1 0%",
-                minHeight: 0
-              }}
-            >
+            <div className="relative bg-black w-full flex-1" style={{ minHeight: 0 }}>
               <iframe
                 ref={playerRef}
                 src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
@@ -526,27 +526,15 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               />
             </div>
           ) : (
-            <div
-              className="bg-gray-800 w-full relative"
-              style={{
-                flex: videoRatio === "3:7" ? "3 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "7 1 0%",
-                minHeight: 0
-              }}
-            >
+            <div className="bg-gray-800 w-full flex-1 relative" style={{ minHeight: 0 }}>
               <div className="absolute inset-0 flex items-center justify-center text-gray-500">
                 <Video className="w-12 h-12" />
               </div>
             </div>
           )}
 
-          {/* 字幕欄（影片下方，佔剩餘空間） */}
-          <div
-            className="bg-black flex flex-col"
-            style={{
-              flex: videoRatio === "3:7" ? "7 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "3 1 0%",
-              minHeight: 0
-            }}
-          >
+          {/* 字幕欄（影片下方固定高度） */}
+          <div className="bg-black flex flex-col shrink-0" style={{ height: '80px' }}>
             {/* 字幕文字區 */}
             <div className="flex-1 flex items-center justify-center px-6 overflow-hidden">
               <div
