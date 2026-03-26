@@ -212,7 +212,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const saveQAMutation = trpc.videoCourseStudent.saveQA.useMutation();
-  const { data: savedQAList, refetch: refetchSavedQA } = trpc.videoCourseStudent.listSavedQA.useQuery({ unitId }, { enabled: false });
+  const { data: savedQAList, refetch: refetchSavedQA } = trpc.videoCourseStudent.listSavedQA.useQuery({ unitId }, { enabled: !!unitId });
   const deleteSavedQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation();
 
   const [currentSec, setCurrentSec] = useState(0);
@@ -225,6 +225,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
   const [isSaved, setIsSaved] = useState(false); // 是否已收藏
+  const [lastImageUrl, setLastImageUrl] = useState<string | undefined>(undefined); // 最後一次問題的截圖 URL
   const [showSavedQA, setShowSavedQA] = useState(false); // 收藏查詢面板
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
   const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
@@ -393,6 +394,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       imageUrl,
     });
     setAnswer(resp.answer);
+    setLastImageUrl(imageUrl);
     setQuestion("");
     setPastedImage(null);
   };
@@ -436,7 +438,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
             onClick={() => { setShowSavedQA(true); refetchSavedQA(); }}
           >
-            📑 我的收藏
+            📑 我的收藏{savedQAList && savedQAList.length > 0 ? ` (${savedQAList.length})` : ''}
           </Button>
           <Button
             size="sm"
@@ -803,8 +805,10 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                           videoTimeSec: currentSec,
                           questionText: question,
                           aiAnswer: answer,
+                          screenshotUrl: lastImageUrl,
                         });
                         setIsSaved(true);
+                        refetchSavedQA();
                         toast.success("已收藏此問答！");
                       }}
                       disabled={isSaved || saveQAMutation.isPending}
@@ -854,7 +858,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               )
             )}
             {!croppingImage && answer && (
-              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); }}>
+              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); setLastImageUrl(undefined); }}>
                 再問一個問題
               </Button>
             )}
@@ -877,9 +881,18 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               savedQAList.map((item) => (
                 <div key={item.id} className="border border-gray-200 rounded-xl p-4 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-orange-600 font-medium bg-orange-50 px-2 py-0.5 rounded">
-                      ‣ {secToDisplay(item.videoTimeSec)}
-                    </span>
+                    <button
+                      onClick={() => {
+                        setShowSavedQA(false);
+                        seekTo(item.videoTimeSec);
+                        setCurrentSec(item.videoTimeSec);
+                        toast.success(`已跳轉到 ${secToDisplay(item.videoTimeSec)}`);
+                      }}
+                      className="text-xs text-orange-600 font-medium bg-orange-50 hover:bg-orange-100 px-2 py-0.5 rounded cursor-pointer transition-colors"
+                      title="點擊跳轉到此時間點"
+                    >
+                      ▶ {secToDisplay(item.videoTimeSec)}
+                    </button>
                     <button
                       onClick={async () => {
                         await deleteSavedQAMutation.mutateAsync({ id: item.id });
