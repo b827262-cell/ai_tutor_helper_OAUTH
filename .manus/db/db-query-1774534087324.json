@@ -1,0 +1,20 @@
+{
+  "query": "SELECT status, question_type, COUNT(*) as cnt FROM video_unit_questions GROUP BY status, question_type;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT status, question_type, COUNT(*) as cnt FROM video_unit_questions GROUP BY status, question_type;",
+  "rows": [
+    {
+      "status": "approved",
+      "question_type": "essay",
+      "cnt": "50"
+    },
+    {
+      "status": "approved",
+      "question_type": "choice",
+      "cnt": "120"
+    }
+  ],
+  "messages": [],
+  "stdout": "status\tquestion_type\tcnt\napproved\tessay\t50\napproved\tchoice\t120\n",
+  "stderr": "",
+  "execution_time_ms": 1689
+}

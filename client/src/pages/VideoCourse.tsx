@@ -605,14 +605,13 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
                 }
                 // 取得此單元的 QA 列表
                 const qaList = (unit as any).qaList ?? [];
+                const kpCount = kps.length;
                 return kps.map((kp, idx) => {
                   const isActive = idx === activeIdx;
                   const isCompleted = unit.completedPointIds?.includes(kp.id);
-                  // 找出屬於此知識點時間範圍內的 QA
-                  const kpQAs = qaList.filter((q: any) => {
-                    // 簡單匹配：QA 的 sortOrder 對應知識點索引，或用 title 匹配
-                    return q.sortOrder === idx + 1 || (q.sortOrder >= idx && q.sortOrder < idx + 2);
-                  });
+                  // 將 QA 平均分配給各知識點
+                  const perKp = kpCount > 0 ? Math.ceil(qaList.length / kpCount) : 0;
+                  const kpQAs = qaList.slice(idx * perKp, (idx + 1) * perKp);
                   return (
                     <KnowledgePointCard
                       key={kp.id}

@@ -953,36 +953,38 @@ export default function AdminVideoCourse() {
   if (view === "units") {
     return (
       <div className="p-6 max-w-4xl mx-auto">
-        <div className="flex items-center gap-3 mb-6">
+        {/* 第一列：標題 + 返回 */}
+        <div className="flex items-center gap-3 mb-3">
           <Button variant="ghost" size="sm" onClick={() => setView("courses")}>
             <ChevronLeft className="w-4 h-4 mr-1" /> 返回課程列表
           </Button>
           <div className="h-5 w-px bg-gray-300" />
-          <div className="flex-1">
-            <h1 className="text-xl font-bold text-gray-900">{selectedCourse?.title}</h1>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-xl font-bold text-gray-900 truncate">{selectedCourse?.title}</h1>
             <p className="text-gray-500 text-sm">影音單元管理</p>
           </div>
+        </div>
+        {/* 第二列：全選 + 所有按鈕 */}
+        <div className="flex items-center gap-2 mb-6 flex-wrap">
           {units && units.length > 0 && (
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 rounded accent-red-500 cursor-pointer"
-                  checked={selectedUnitIds.size === units.length}
-                  ref={el => { if (el) el.indeterminate = selectedUnitIds.size > 0 && selectedUnitIds.size < units.length; }}
-                  onChange={e => {
-                    if (e.target.checked) setSelectedUnitIds(new Set(units.map(u => u.id)));
-                    else setSelectedUnitIds(new Set());
-                  }}
-                />
-                全選
-              </label>
-              {selectedUnitIds.size > 0 && (
-                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowBatchDeleteConfirm(true)}>
-                  <Trash2 className="w-4 h-4 mr-2" /> 刪除已選 ({selectedUnitIds.size})
-                </Button>
-              )}
-            </div>
+            <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none shrink-0">
+              <input
+                type="checkbox"
+                className="w-4 h-4 rounded accent-red-500 cursor-pointer"
+                checked={selectedUnitIds.size === units.length}
+                ref={el => { if (el) el.indeterminate = selectedUnitIds.size > 0 && selectedUnitIds.size < units.length; }}
+                onChange={e => {
+                  if (e.target.checked) setSelectedUnitIds(new Set(units.map(u => u.id)));
+                  else setSelectedUnitIds(new Set());
+                }}
+              />
+              全選
+            </label>
+          )}
+          {selectedUnitIds.size > 0 && (
+            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowBatchDeleteConfirm(true)}>
+              <Trash2 className="w-4 h-4 mr-2" /> 刪除已選 ({selectedUnitIds.size})
+            </Button>
           )}
           {units && units.length > 0 && (
             <Button
@@ -1064,19 +1066,25 @@ export default function AdminVideoCourse() {
                       {unit.aiStatus === "error" && <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" />處理失敗</Badge>}
                       {unit.aiStatus === "pending" && unit.hasSrt && <Badge variant="secondary">待 AI 處理</Badge>}
                     </div>
-                    <div className="flex items-center gap-4 mt-1 text-sm text-gray-500">
-                      {unit.videoUrl && <span className="flex items-center gap-1"><Video className="w-3 h-3" /> 有影片</span>}
-                      {unit.hasSrt && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
-                      {unit.pointsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" /> {unit.pointsCount} 個知識點</span>}
-                      {(unit.choiceCount > 0 || unit.essayCount > 0) ? (
-                        <span className="flex items-center gap-1 text-green-600 font-medium">
-                          <FileQuestion className="w-3 h-3" />
-                          選擇題 {unit.choiceCount} 題
-                          {unit.essayCount > 0 && <>、QA {unit.essayCount} 題</>}
-                        </span>
-                      ) : (
-                        unit.pointsCount > 0 && <span className="flex items-center gap-1 text-gray-400 text-xs">尚無考題</span>
-                      )}
+                    <div className="flex flex-col gap-0.5 mt-1">
+                      {/* 第一行：影片 / 字幕 / 知識點 */}
+                      <div className="flex items-center gap-3 text-sm text-gray-500">
+                        {unit.videoUrl && <span className="flex items-center gap-1"><Video className="w-3 h-3" /> 有影片</span>}
+                        {unit.hasSrt && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
+                        {unit.pointsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" /> {unit.pointsCount} 個知識點</span>}
+                      </div>
+                      {/* 第二行：題目統計 */}
+                      <div className="flex items-center gap-3 text-sm">
+                        {(unit.choiceCount > 0 || unit.essayCount > 0) ? (
+                          <span className="flex items-center gap-1 text-green-600 font-medium">
+                            <FileQuestion className="w-3 h-3" />
+                            選擇題 {unit.choiceCount} 題
+                            {unit.essayCount > 0 && <span className="ml-2">QA {unit.essayCount} 題</span>}
+                          </span>
+                        ) : (
+                          unit.pointsCount > 0 && <span className="flex items-center gap-1 text-gray-400 text-xs"><FileQuestion className="w-3 h-3" /> 尚無考題</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
