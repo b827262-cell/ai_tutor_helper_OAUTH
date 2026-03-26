@@ -703,7 +703,16 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       </div>
 
       {/* 問答 Dialog */}
-      <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); setCroppingImage(null); } }}>
+      <Dialog open={showQuestion} onOpenChange={(open) => {
+        setShowQuestion(open);
+        if (!open) {
+          setAnswer("");
+          setPastedImage(null);
+          setCroppingImage(null);
+          // 關閉 Dialog 後自動恢復影片播放
+          videoPlayerRef.current?.play();
+        }
+      }}>
         <DialogContent className="max-w-3xl w-[90vw] max-h-[90vh] overflow-y-auto" onPaste={handlePaste}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -881,6 +890,19 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                       刪除
                     </button>
                   </div>
+                  {/* 截圖縮圖（若有）*/}
+                  {item.screenshotUrl && (
+                    <div className="mt-1 mb-1">
+                      <img
+                        src={item.screenshotUrl}
+                        alt="問題截圖"
+                        className="rounded-lg border border-gray-200 object-contain bg-gray-50 cursor-pointer hover:opacity-90 transition-opacity"
+                        style={{ maxHeight: 120, maxWidth: '100%' }}
+                        onClick={() => window.open(item.screenshotUrl!, '_blank')}
+                        title="點擊查看原圖"
+                      />
+                    </div>
+                  )}
                   <p className="text-sm font-medium text-gray-800">🙋 {item.questionText}</p>
                   <div className="text-sm text-gray-600 bg-blue-50 rounded-lg p-3 max-h-48 overflow-y-auto">
                     <Streamdown>{item.aiAnswer}</Streamdown>

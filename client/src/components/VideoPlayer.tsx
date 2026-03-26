@@ -29,6 +29,8 @@ export interface VideoPlayerHandle {
   captureFrame: () => string | null;
   /** 暫停影片 */
   pause: () => void;
+  /** 播放影片 */
+  play: () => void;
 }
 
 // ---- 判斷影片類型 ----
@@ -100,6 +102,9 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     },
     pause: () => {
       videoRef.current?.pause();
+    },
+    play: () => {
+      videoRef.current?.play().catch(() => {});
     },
   }));
   const [error, setError] = useState<string | null>(null);
