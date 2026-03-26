@@ -40,6 +40,8 @@ import {
   AlertCircle,
   Loader2,
   Upload,
+  Scissors,
+  Download,
 } from "lucide-react";
 
 type View = "courses" | "units" | "unit-detail";
@@ -376,6 +378,23 @@ export default function AdminVideoCourse() {
   const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string } | null>(null);
   const [deleteCourseId, setDeleteCourseId] = useState<number | null>(null);
 
+  // ---- SRT 分段工具 ----
+  const [showSrtTool, setShowSrtTool] = useState(false);
+  const [srtToolContent, setSrtToolContent] = useState("");
+  const [srtToolSegments, setSrtToolSegments] = useState<{
+    part: number; label: string; start: string; end: string; reason: string;
+  }[]>([]);
+  const [srtToolDuration, setSrtToolDuration] = useState(0);
+  const srtToolFileRef = useRef<HTMLInputElement>(null);
+  const analyzeSrtSegments = trpc.videoCourseAdmin.analyzeSrtSegments.useMutation({
+    onSuccess: (data) => {
+      setSrtToolSegments(data.suggested_segments);
+      setSrtToolDuration(data.total_duration_min);
+      toast.success(`AI 分析完成，建議 ${data.suggested_segments.length} 個分段`);
+    },
+    onError: (e) => toast.error(`分析失敗：${e.message}`),
+  });
+
   // ---- 單元列表 ----
   const { data: units, refetch: refetchUnits } = trpc.videoCourseAdmin.listUnits.useQuery(
     { courseId: selectedCourseId! },
@@ -552,9 +571,14 @@ export default function AdminVideoCourse() {
             <h1 className="text-2xl font-bold text-gray-900">智能函授管理</h1>
             <p className="text-gray-500 mt-1 text-sm">管理影音課程、上傳字幕、AI 生成知識點</p>
           </div>
-          <Button onClick={() => { setEditingCourse({ title: "", description: "" }); setShowCourseDialog(true); }}>
-            <Plus className="w-4 h-4 mr-2" /> 新增課程
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => { setSrtToolContent(""); setSrtToolSegments([]); setShowSrtTool(true); }}>
+              <Scissors className="w-4 h-4 mr-2" /> SRT 分段工具
+            </Button>
+            <Button onClick={() => { setEditingCourse({ title: "", description: "" }); setShowCourseDialog(true); }}>
+              <Plus className="w-4 h-4 mr-2" /> 新增課程
+            </Button>
+          </div>
         </div>
 
         {!courses?.length ? (
@@ -641,7 +665,144 @@ export default function AdminVideoCourse() {
           </DialogContent>
         </Dialog>
 
-        {/* 刪除確認 */}
+        {/* SRT 分段工具 Dialog */}
+        <Dialog open={showSrtTool} onOpenChange={setShowSrtTool}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Scissors className="w-5 h-5 text-blue-500" />
+                SRT 分段工具
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              {/* Step 1: 上傳 SRT */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 mb-2 block">Step 1：上傳 SRT 字幕檔</label>
+                <div className="flex items-center gap-3">
+                  <Button variant="outline" size="sm" onClick={() => srtToolFileRef.current?.click()}>
+                    <Upload className="w-4 h-4 mr-2" />
+                    {srtToolContent ? "已載入 SRT" : "選擇 SRT 檔案"}
+                  </Button>
+                  {srtToolContent && (
+                    <span className="text-sm text-green-600">
+                      ✓ 已載入，共 {srtToolContent.split(/\n\n+/).length} 條字幕
+                    </span>
+                  )}
+                </div>
+                <input
+                  ref={srtToolFileRef}
+                  type="file"
+                  accept=".srt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      setSrtToolContent(ev.target?.result as string);
+                      setSrtToolSegments([]);
+                    };
+                    reader.readAsText(file, "utf-8");
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+
+              {/* Step 2: AI 分析 */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 mb-2 block">Step 2：AI 分析建議分段</label>
+                <Button
+                  onClick={() => {
+                    if (!srtToolContent) { toast.error("請先上傳 SRT 檔案"); return; }
+                    analyzeSrtSegments.mutate({ srtContent: srtToolContent });
+                  }}
+                  disabled={!srtToolContent || analyzeSrtSegments.isPending}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {analyzeSrtSegments.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />分析中...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-2" />AI 分析建議分段</>
+                  )}
+                </Button>
+              </div>
+
+              {/* 分段結果 */}
+              {srtToolSegments.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm font-semibold text-gray-700">
+                      Step 3：確認時間段（可手動修改）
+                    </label>
+                    <span className="text-xs text-gray-400">影片總長約 {srtToolDuration} 分鐘</span>
+                  </div>
+                  <div className="space-y-3">
+                    {srtToolSegments.map((seg, i) => (
+                      <div key={i} className="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-xs font-bold bg-blue-100 text-blue-700 rounded-full px-2 py-0.5">Part {seg.part}</span>
+                          <Input
+                            value={seg.label}
+                            onChange={(e) => setSrtToolSegments(prev => prev.map((s, idx) => idx === i ? { ...s, label: e.target.value } : s))}
+                            className="h-7 text-sm font-medium flex-1"
+                            placeholder="段落名稱"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="text-gray-500 w-8">開始</span>
+                          <Input
+                            value={seg.start}
+                            onChange={(e) => setSrtToolSegments(prev => prev.map((s, idx) => idx === i ? { ...s, start: e.target.value } : s))}
+                            className="h-7 font-mono text-sm w-32"
+                            placeholder="HH:MM:SS"
+                          />
+                          <span className="text-gray-400">→</span>
+                          <span className="text-gray-500 w-8">結束</span>
+                          <Input
+                            value={seg.end}
+                            onChange={(e) => setSrtToolSegments(prev => prev.map((s, idx) => idx === i ? { ...s, end: e.target.value } : s))}
+                            className="h-7 font-mono text-sm w-32"
+                            placeholder="HH:MM:SS"
+                          />
+                        </div>
+                        {seg.reason && (
+                          <p className="text-xs text-gray-400 mt-1.5 italic">ℹ️ {seg.reason}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 下載 JSON */}
+                  <div className="mt-4 pt-3 border-t border-gray-200">
+                    <Button
+                      className="w-full bg-green-600 hover:bg-green-700 text-white"
+                      onClick={() => {
+                        const json = JSON.stringify({
+                          source_srt: "uploaded.srt",
+                          total_duration_min: srtToolDuration,
+                          suggested_segments: srtToolSegments,
+                        }, null, 2);
+                        const blob = new Blob([json], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "segments.json";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success("已下載 segments.json，可導入到本地剪輯工具");
+                      }}
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      下載 segments.json（給本地剪輯工具用）
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* 删除確認 */}
         <AlertDialog open={!!deleteCourseId} onOpenChange={() => setDeleteCourseId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
