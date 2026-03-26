@@ -691,7 +691,7 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
           <div
             style={{
               position: 'absolute',
-              bottom: '44px',   /* HTML5 video controls 高度約 40-44px */
+              bottom: '56px',   /* 往上移，避開 video controls 進度條拖曳區域 */
               left: 0,
               right: 0,
               background: 'rgba(0,0,0,0.72)',
@@ -722,7 +722,7 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
           <div
             style={{
               position: 'absolute',
-              bottom: '56px',
+              bottom: '100px',   /* 往上移，避開 video controls 進度條拖曳區域 */
               right: '8px',
               display: 'flex',
               alignItems: 'center',
