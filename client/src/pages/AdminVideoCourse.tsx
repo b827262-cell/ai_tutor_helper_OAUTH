@@ -432,7 +432,7 @@ export default function AdminVideoCourse() {
   // ---- 批次建立單元 ----
   const [showBatchDialog, setShowBatchDialog] = useState(false);
   const [batchSegments, setBatchSegments] = useState<{
-    part: number; label: string; start: string; end: string;
+    part: number; label: string; start: string; end: string; reason?: string;
     srtContent: string; videoUrl: string;
   }[]>([]);
   const batchJsonRef = useRef<HTMLInputElement>(null);
@@ -1058,6 +1058,7 @@ export default function AdminVideoCourse() {
                         label: s.label,
                         start: s.start,
                         end: s.end,
+                        reason: s.reason || "",
                         srtContent: "",
                         videoUrl: "",
                       })));
@@ -1135,6 +1136,7 @@ export default function AdminVideoCourse() {
                     courseId: selectedCourseId,
                     units: batchSegments.map(seg => ({
                       title: seg.label,
+                      description: seg.reason || undefined,
                       videoUrl: seg.videoUrl || undefined,
                       srtContent: seg.srtContent || undefined,
                       videoStartSec: parseTimeToSec(seg.start),

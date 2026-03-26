@@ -2876,6 +2876,7 @@ export const videoUnits = mysqlTable("video_units", {
   videoUrl: text("video_url"),                                 // YouTube 或其他影片連結
   videoStartSec: int("video_start_sec").default(0).notNull(), // 影片開始秒數（用於切割完整課程影片）
   videoEndSec: int("video_end_sec").default(0).notNull(),     // 影片結束秒數（0 = 到結尾）
+  description: text("description"),                           // 段落描述（來自 segments.json 的 reason）
   srtContent: mediumtext("srt_content"),                      // 原始 SRT 字幕內容
   correctedSrt: mediumtext("corrected_srt"),                  // AI 校正後的字幕
   aiStatus: varchar("ai_status", { length: 50 }).default("pending"), // pending/processing/done/error

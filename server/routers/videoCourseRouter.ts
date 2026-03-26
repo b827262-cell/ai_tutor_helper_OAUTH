@@ -649,6 +649,7 @@ ${sample}
       courseId: z.number(),
       units: z.array(z.object({
         title: z.string().min(1),
+        description: z.string().optional(),
         videoUrl: z.string().optional(),
         srtContent: z.string().optional(),
         videoStartSec: z.number().default(0),
@@ -671,6 +672,7 @@ ${sample}
           courseId: input.courseId,
           title: unit.title,
           videoUrl: unit.videoUrl ?? null,
+          description: unit.description ?? null,
           srtContent: unit.srtContent ?? null,
           videoStartSec: unit.videoStartSec,
           videoEndSec: unit.videoEndSec,
