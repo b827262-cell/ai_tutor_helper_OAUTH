@@ -423,24 +423,23 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         </div>
       </div>
 
-      {/* 主體：三分割 Grid（左欄 | 右上影片 / 右下字幕） */}
+      {/* 主體：左右分欄（左欄知識點獨立，右側影片+字幕垂直堆疊） */}
       <div
         style={{
           flex: 1,
           minHeight: 0,
-          display: 'grid',
-          gridTemplateColumns: splitRatio === "3:7" ? "30% 1fr" : splitRatio === "1:1" ? "50% 1fr" : "70% 1fr",
-          gridTemplateRows: '1fr 56px',
-          transition: 'grid-template-columns 0.2s ease',
+          display: 'flex',
+          flexDirection: 'row',
           overflow: 'hidden'
         }}
       >
 
-        {/* 左側知識點側欄（跨兩列，獨立捲動） */}
+        {/* 左側知識點側欄（獨立捲動，不被右側影響） */}
         <div
           style={{
-            gridRow: '1 / 3',
-            gridColumn: '1',
+            flexShrink: 0,
+            width: splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%",
+            transition: 'width 0.2s ease',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -525,11 +524,22 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           </div>
         </div>
 
-        {/* 右上：影片播放器（獨立格子，完全填滿） */}
+        {/* 右側：影片 + 字幕（垂直 flex，影片 flex-1，字幕固定 56px） */}
         <div
           style={{
-            gridRow: '1',
-            gridColumn: '2',
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
+
+        {/* 影片播放器（占滿剩餘空間） */}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
             position: 'relative',
             background: '#000',
             overflow: 'hidden'
@@ -539,7 +549,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             <iframe
               ref={playerRef}
               src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
+              style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '90%', border: 'none' }}
               allowFullScreen
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             />
@@ -550,11 +560,10 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           )}
         </div>
 
-        {/* 右下：字幕欄（獨立格子，固定 56px） */}
+        {/* 字幕欄（固定 56px，始終可見） */}
         <div
           style={{
-            gridRow: '2',
-            gridColumn: '2',
+            flexShrink: 0,
             height: '56px',
             background: '#111827',
             borderTop: '1px solid #374151',
@@ -591,7 +600,9 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           </div>
         </div>
 
-      </div>{/* 三分割 Grid 結束 */}
+        </div>{/* 右側影片+字幕結束 */}
+
+      </div>{/* 主體左右分欄結束 */}
 
       {/* 舊的知識點列表佔位（已移至左側欄，此處保留空 div 以維持 DOM 結構） */}
       <div className="hidden">
