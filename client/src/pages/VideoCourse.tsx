@@ -910,7 +910,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                   <div className="text-sm text-gray-600 bg-blue-50 rounded-lg p-3 max-h-48 overflow-y-auto">
                     <Streamdown>{item.aiAnswer}</Streamdown>
                   </div>
-                  <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
               ))
             )}
