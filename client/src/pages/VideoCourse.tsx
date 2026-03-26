@@ -222,7 +222,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
-  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("3:7");
+  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
   const playerRef = useRef<HTMLIFrameElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -428,13 +428,14 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
 
         {/* 左側知識點側欄 */}
         <div
-          className="shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden"
+          className="shrink-0 bg-white border-r border-gray-200 flex flex-col"
           style={{
             width: splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%",
-            transition: "width 0.2s ease"
+            transition: "width 0.2s ease",
+            overflow: "hidden"
           }}
         >
-          <div className="px-4 pt-4 pb-2 border-b border-gray-100">
+          <div className="px-4 pt-4 pb-2 border-b border-gray-100 shrink-0">
             <h2 className="font-semibold text-gray-800 flex items-center gap-2 text-sm">
               <BookOpen className="w-4 h-4 text-blue-500" />
               知識點
@@ -443,7 +444,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               ) : null}
             </h2>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 pb-6" style={{ minHeight: 0, overflowY: 'scroll' }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px', paddingBottom: '24px' }}>
           {!unit.knowledgePoints?.length ? (
             <p className="text-gray-400 text-sm text-center py-6">尚未生成知識點</p>
           ) : (
@@ -514,9 +515,9 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         {/* 右側：影片 + 字幕 */}
         <div className="flex-1 flex flex-col overflow-hidden">
 
-          {/* 影片播放器（占剩餘空間） */}
+          {/* 影片播放器（占剩餘空間，保留字幕高度） */}
           {ytId ? (
-            <div className="relative bg-black w-full flex-1" style={{ minHeight: 0 }}>
+            <div className="relative bg-black w-full" style={{ flex: 1, minHeight: 0 }}>
               <iframe
                 ref={playerRef}
                 src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
@@ -526,26 +527,24 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               />
             </div>
           ) : (
-            <div className="bg-gray-800 w-full flex-1 relative" style={{ minHeight: 0 }}>
+            <div className="bg-gray-800 w-full relative" style={{ flex: 1, minHeight: 0 }}>
               <div className="absolute inset-0 flex items-center justify-center text-gray-500">
                 <Video className="w-12 h-12" />
               </div>
             </div>
           )}
 
-          {/* 字幕欄（影片下方固定高度） */}
-          <div className="bg-black flex flex-col shrink-0" style={{ height: '80px' }}>
-            {/* 字幕文字區 */}
-            <div className="flex-1 flex items-center justify-center px-6 overflow-hidden">
-              <div
-                className="text-white text-center leading-relaxed"
-                style={{ fontSize: `${subtitleFontSize}px` }}
-              >
-                {currentSubtitle?.text ?? ""}
-              </div>
+          {/* 字幕欄（固定在影片下方，始終可見） */}
+          <div className="bg-gray-900 border-t border-gray-700 flex items-center shrink-0" style={{ height: '56px', padding: '0 16px' }}>
+            {/* 字幕文字 */}
+            <div
+              className="flex-1 text-white text-center leading-relaxed truncate"
+              style={{ fontSize: `${subtitleFontSize}px` }}
+            >
+              {currentSubtitle?.text ?? ""}
             </div>
-            {/* 字級調整列 */}
-            <div className="flex items-center justify-end gap-1 px-3 pb-2 shrink-0">
+            {/* 字級調整 */}
+            <div className="flex items-center gap-1 shrink-0 ml-3">
               <button
                 onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
                 className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
