@@ -1,0 +1,76 @@
+{
+  "query": "SELECT unit_id, question_type, status, COUNT(*) as cnt FROM video_unit_questions GROUP BY unit_id, question_type, status ORDER BY unit_id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT unit_id, question_type, status, COUNT(*) as cnt FROM video_unit_questions GROUP BY unit_id, question_type, status ORDER BY unit_id;",
+  "rows": [
+    {
+      "unit_id": "60001",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    },
+    {
+      "unit_id": "60001",
+      "question_type": "essay",
+      "status": "approved",
+      "cnt": "10"
+    },
+    {
+      "unit_id": "60002",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    },
+    {
+      "unit_id": "60002",
+      "question_type": "essay",
+      "status": "approved",
+      "cnt": "10"
+    },
+    {
+      "unit_id": "60003",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    },
+    {
+      "unit_id": "60003",
+      "question_type": "essay",
+      "status": "approved",
+      "cnt": "10"
+    },
+    {
+      "unit_id": "60004",
+      "question_type": "essay",
+      "status": "approved",
+      "cnt": "10"
+    },
+    {
+      "unit_id": "60004",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    },
+    {
+      "unit_id": "60005",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    },
+    {
+      "unit_id": "60005",
+      "question_type": "essay",
+      "status": "approved",
+      "cnt": "10"
+    },
+    {
+      "unit_id": "60006",
+      "question_type": "choice",
+      "status": "approved",
+      "cnt": "20"
+    }
+  ],
+  "messages": [],
+  "stdout": "unit_id\tquestion_type\tstatus\tcnt\n60001\tchoice\tapproved\t20\n60001\tessay\tapproved\t10\n60002\tchoice\tapproved\t20\n60002\tessay\tapproved\t10\n60003\tchoice\tapproved\t20\n60003\tessay\tapproved\t10\n60004\tessay\tapproved\t10\n60004\tchoice\tapproved\t20\n60005\tchoice\tapproved\t20\n60005\tessay\tapproved\t10\n60006\tchoice\tapproved\t20\n",
+  "stderr": "",
+  "execution_time_ms": 1589
+}
