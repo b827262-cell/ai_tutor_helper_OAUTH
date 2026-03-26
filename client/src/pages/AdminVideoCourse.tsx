@@ -427,7 +427,19 @@ export default function AdminVideoCourse() {
     srtContent: string;
   } | null>(null);
   const [deleteUnitId, setDeleteUnitId] = useState<number | null>(null);
+  const [editingUnitId, setEditingUnitId] = useState<number | null>(null);
   const srtFileRef = useRef<HTMLInputElement>(null);
+
+  // 編輯時載入完整 srtContent
+  const { data: editingUnitFull } = trpc.videoCourseAdmin.getUnit.useQuery(
+    { id: editingUnitId! },
+    { enabled: !!editingUnitId }
+  );
+  useEffect(() => {
+    if (editingUnitFull && editingUnitId) {
+      setEditingUnit(prev => prev ? { ...prev, srtContent: editingUnitFull.srtContent ?? "" } : prev);
+    }
+  }, [editingUnitFull, editingUnitId]);
 
   // ---- 批次建立單元 ----
   const [showBatchDialog, setShowBatchDialog] = useState(false);
@@ -922,6 +934,7 @@ export default function AdminVideoCourse() {
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => {
                       setEditingUnit({ id: unit.id, title: unit.title, videoUrl: unit.videoUrl ?? "", srtContent: "" });
+                      setEditingUnitId(unit.id);
                       setShowUnitDialog(true);
                     }}>
                       <Edit2 className="w-4 h-4" />
