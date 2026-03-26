@@ -1068,6 +1068,15 @@ export default function AdminVideoCourse() {
                       {unit.videoUrl && <span className="flex items-center gap-1"><Video className="w-3 h-3" /> 有影片</span>}
                       {unit.hasSrt && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
                       {unit.pointsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" /> {unit.pointsCount} 個知識點</span>}
+                      {(unit.choiceCount > 0 || unit.essayCount > 0) ? (
+                        <span className="flex items-center gap-1 text-green-600 font-medium">
+                          <FileQuestion className="w-3 h-3" />
+                          選擇題 {unit.choiceCount} 題
+                          {unit.essayCount > 0 && <>、QA {unit.essayCount} 題</>}
+                        </span>
+                      ) : (
+                        unit.pointsCount > 0 && <span className="flex items-center gap-1 text-gray-400 text-xs">尚無考題</span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

@@ -124,11 +124,16 @@ export const videoCourseAdminRouter = router({
         .from(videoUnits)
         .where(eq(videoUnits.courseId, input.courseId))
         .orderBy(asc(videoUnits.sortOrder), asc(videoUnits.id));
-      // 取得每個單元的知識點數量
+      // 取得每個單元的知識點數量與題目統計
       const result = await Promise.all(units.map(async (unit) => {
         const points = await db2.select({ id: videoKnowledgePoints.id })
           .from(videoKnowledgePoints)
           .where(eq(videoKnowledgePoints.unitId, unit.id));
+        const questions = await db2.select({ id: videoUnitQuestions.id, questionType: videoUnitQuestions.questionType })
+          .from(videoUnitQuestions)
+          .where(eq(videoUnitQuestions.unitId, unit.id));
+        const choiceCount = questions.filter(q => q.questionType === 'choice').length;
+        const essayCount = questions.filter(q => q.questionType === 'essay').length;
         // 不回傳完整 SRT 內容（可能很大），改用布林值
         const { srtContent, correctedSrt, ...unitWithoutSrt } = unit;
         return {
@@ -136,6 +141,8 @@ export const videoCourseAdminRouter = router({
           hasSrt: !!srtContent,
           hasCorrectedSrt: !!correctedSrt,
           pointsCount: points.length,
+          choiceCount,
+          essayCount,
         };
       }));
       return result;
