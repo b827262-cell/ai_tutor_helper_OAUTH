@@ -46,6 +46,7 @@ import {
   ListChecks,
   Search,
   RefreshCw,
+  FileQuestion,
 } from "lucide-react";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 
@@ -613,6 +614,24 @@ export default function AdminVideoCourse() {
   const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
   const [deleteQId, setDeleteQId] = useState<number | null>(null);
 
+  // ---- 批次出題 ----
+  const [showBatchGenQDialog, setShowBatchGenQDialog] = useState(false);
+  const [batchGenChoiceCount, setBatchGenChoiceCount] = useState<number>(5);
+  const [batchGenEssayCount, setBatchGenEssayCount] = useState<number>(5);
+  const [batchGenDifficulty, setBatchGenDifficulty] = useState<"easy"|"medium"|"hard"|"mixed">("mixed");
+  const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
+  const [batchGenOnlyWithout, setBatchGenOnlyWithout] = useState(true);
+
+  const batchGenerateQuestions = trpc.videoCourseQuestion.batchGenerateQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`批次出題完成！已處理 ${data.processedCount} 個單元，跳過 ${data.skippedCount} 個，共生成選擇題 ${data.totalChoice} 題、簡答題 ${data.totalEssay} 題${
+        data.errors.length > 0 ? `（${data.errors.length} 個單元出錯）` : ''
+      }`);
+      setShowBatchGenQDialog(false);
+    },
+    onError: (e) => toast.error(`批次出題失敗：${e.message}`),
+  });
+
   const generateQuestions = trpc.videoCourseQuestion.generateQuestions.useMutation({
     onSuccess: (data) => {
       toast.success(`出題完成！選擇題 ${data.generatedChoice} 題、簡答題 ${data.generatedEssay} 題`);
@@ -978,7 +997,20 @@ export default function AdminVideoCourse() {
                 ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> AI 分析中...</>
                 : batchProcessUnits.isPending
                 ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> AI 校正中...</>
-                : <><Sparkles className="w-4 h-4 mr-2" /> 全部 AI 重新分析知識點</>
+                : <><Sparkles className="w-4 h-4 mr-2" /> 全部 AI 分析知識點</>
+              }
+            </Button>
+          )}
+          {units && units.length > 0 && (
+            <Button
+              variant="outline"
+              className="text-green-600 border-green-200 hover:bg-green-50"
+              disabled={batchGenerateQuestions.isPending}
+              onClick={() => setShowBatchGenQDialog(true)}
+            >
+              {batchGenerateQuestions.isPending
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> 出題中...</>
+                : <><FileQuestion className="w-4 h-4 mr-2" /> 一鍵全部出考題</>
               }
             </Button>
           )}
@@ -1197,6 +1229,105 @@ export default function AdminVideoCourse() {
                   });
                 }}>
                 {generateQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />出題中...</> : <><Sparkles className="w-4 h-4 mr-2" />確定出題</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* 一鍵全部出考題 Dialog */}
+        <Dialog open={showBatchGenQDialog} onOpenChange={open => { setShowBatchGenQDialog(open); }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileQuestion className="w-5 h-5 text-green-600" />
+                一鍵全部出考題
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <p className="text-sm text-gray-500">對課程「{selectedCourse?.title}」下所有有知識點的單元自動出題。</p>
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">選擇題題數</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[0, 5, 10, 15, 20].map(n => (
+                    <button key={n}
+                      onClick={() => setBatchGenChoiceCount(n)}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                        batchGenChoiceCount === n
+                          ? 'bg-blue-500 text-white border-blue-500'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300'
+                      }`}>
+                      {n === 0 ? '不出' : `${n} 題`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">簡答題題數</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[0, 3, 5, 10].map(n => (
+                    <button key={n}
+                      onClick={() => setBatchGenEssayCount(n)}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                        batchGenEssayCount === n
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-orange-300'
+                      }`}>
+                      {n === 0 ? '不出' : `${n} 題`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">難易度</p>
+                <div className="flex gap-2 flex-wrap">
+                  {([['easy','簡單'],['medium','中等'],['hard','困難'],['mixed','混合']] as const).map(([v,l]) => (
+                    <button key={v}
+                      onClick={() => setBatchGenDifficulty(v)}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                        batchGenDifficulty === v
+                          ? 'bg-purple-500 text-white border-purple-500'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-purple-300'
+                      }`}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="checkbox" id="batchOnlyWithout" checked={batchGenOnlyWithout}
+                  onChange={e => setBatchGenOnlyWithout(e.target.checked)}
+                  className="w-4 h-4 rounded" />
+                <label htmlFor="batchOnlyWithout" className="text-sm text-gray-700">只對尚無考題的單元出題（建議勾選）</label>
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="checkbox" id="batchReplaceExisting" checked={batchGenReplaceExisting}
+                  onChange={e => setBatchGenReplaceExisting(e.target.checked)}
+                  className="w-4 h-4 rounded" />
+                <label htmlFor="batchReplaceExisting" className="text-sm text-gray-700">取代現有題目（勾選後會先清除該單元所有題目）</label>
+              </div>
+              {batchGenChoiceCount === 0 && batchGenEssayCount === 0 && (
+                <p className="text-sm text-red-500">請至少選擇一種題型的題數</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBatchGenQDialog(false)}>取消</Button>
+              <Button
+                className="bg-green-600 hover:bg-green-700 text-white"
+                disabled={batchGenerateQuestions.isPending || (batchGenChoiceCount === 0 && batchGenEssayCount === 0)}
+                onClick={() => {
+                  if (!selectedCourse?.id) return;
+                  batchGenerateQuestions.mutate({
+                    courseId: selectedCourse.id,
+                    choiceCount: batchGenChoiceCount,
+                    essayCount: batchGenEssayCount,
+                    difficulty: batchGenDifficulty,
+                    replaceExisting: batchGenReplaceExisting,
+                    onlyWithoutQuestions: batchGenOnlyWithout,
+                  });
+                }}>
+                {batchGenerateQuestions.isPending
+                  ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />出題中...</>
+                  : <><FileQuestion className="w-4 h-4 mr-2" />確定出題</>}
               </Button>
             </DialogFooter>
           </DialogContent>
