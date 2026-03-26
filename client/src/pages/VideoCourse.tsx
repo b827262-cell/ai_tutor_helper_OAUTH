@@ -668,7 +668,8 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
             minHeight: 0,
             background: '#000',
             overflow: 'visible',
-            position: 'relative'
+            position: 'relative',
+            paddingBottom: '44px'  /* 為 video controls 進度條預留空間，避免被容器截斷 */
           }}
         >
           {unit.videoUrl ? (
