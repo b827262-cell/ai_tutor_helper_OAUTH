@@ -405,9 +405,94 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         </div>
       </div>
 
-      {/* 影片播放器：限制最大高度，桌面版不超過 60vh */}
+      {/* 主體：左右分欄 */}
+      <div className="flex flex-1 overflow-hidden">
+
+        {/* 左側知識點側欄 */}
+        <div className="w-72 shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden">
+          <div className="px-4 pt-4 pb-2 border-b border-gray-100">
+            <h2 className="font-semibold text-gray-800 flex items-center gap-2 text-sm">
+              <BookOpen className="w-4 h-4 text-blue-500" />
+              知識點
+              {unit.knowledgePoints?.length ? (
+                <span className="ml-auto text-xs text-gray-400 font-normal">{unit.knowledgePoints.length} 個</span>
+              ) : null}
+            </h2>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3" style={{ minHeight: 0 }}>
+          {!unit.knowledgePoints?.length ? (
+            <p className="text-gray-400 text-sm text-center py-6">尚未生成知識點</p>
+          ) : (
+            <div className="space-y-2">
+              {(() => {
+                // 只選出最接近當前時間的單一知識點作為播放中
+                const kps = unit.knowledgePoints!;
+                let activeIdx = -1;
+                let minDist = Infinity;
+                kps.forEach((kp, i) => {
+                  if (currentSec >= kp.startSec && currentSec <= kp.endSec) {
+                    const dist = Math.abs(currentSec - kp.startSec);
+                    if (dist < minDist) { minDist = dist; activeIdx = i; }
+                  }
+                });
+                // 若沒有包含當前時間的知識點，找最後一個 startSec <= currentSec 的
+                if (activeIdx === -1) {
+                  for (let i = kps.length - 1; i >= 0; i--) {
+                    if (kps[i].startSec <= currentSec) { activeIdx = i; break; }
+                  }
+                }
+                return kps.map((kp, idx) => {
+                const isActive = idx === activeIdx;
+                const isCompleted = unit.completedPointIds?.includes(kp.id);
+                return (
+                  <button
+                    key={kp.id}
+                    onClick={() => { seekTo(kp.startSec); setCurrentSec(kp.startSec); }}
+                    className={`w-full text-left rounded-xl p-3 transition-all border ${
+                      isActive
+                        ? "bg-blue-50 border-blue-300 shadow-sm"
+                        : "bg-gray-50 border-gray-200 hover:bg-gray-100"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <div className={`flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold shrink-0 mt-0.5 ${
+                        isActive ? "bg-blue-500 text-white" : isCompleted ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
+                      }`}>
+                        {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1">
+                          <p className={`font-medium text-xs leading-snug ${isActive ? "text-blue-700" : "text-gray-800"}`}>
+                            {kp.title}
+                          </p>
+                          {isActive && (
+                            <Badge className="bg-blue-100 text-blue-700 border-blue-200 shrink-0 text-xs px-1 py-0 ml-auto">▶</Badge>
+                          )}
+                        </div>
+                        {kp.summary && (
+                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-3 leading-relaxed">{kp.summary}</p>
+                        )}
+                        <div className="flex items-center gap-1 mt-1 text-xs text-gray-400">
+                          <Clock className="w-3 h-3" />
+                          <span>{secToDisplay(kp.startSec)} — {secToDisplay(kp.endSec)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              });
+              })()}
+            </div>
+          )}
+          </div>
+        </div>
+
+        {/* 右側：影片 + 字幕 */}
+        <div className="flex-1 flex flex-col overflow-hidden">
+
+      {/* 影片播放器 */}
       {ytId ? (
-        <div className="relative bg-black w-full" style={{ maxHeight: "60vh", aspectRatio: "16/9" }}>
+        <div className="relative bg-black w-full flex-1" style={{ minHeight: 0 }}>
           <iframe
             ref={playerRef}
             src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
@@ -417,7 +502,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           />
         </div>
       ) : (
-        <div className="bg-gray-800 w-full" style={{ maxHeight: "60vh", aspectRatio: "16/9", position: "relative" }}>
+        <div className="bg-gray-800 w-full flex-1 relative" style={{ minHeight: 0 }}>
           <div className="absolute inset-0 flex items-center justify-center text-gray-500">
             <Video className="w-12 h-12" />
           </div>
@@ -425,7 +510,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
       )}
 
       {/* 字幕欄（影片下方黑色區域） */}
-      <div className="bg-black flex items-center justify-between px-4 py-2 min-h-[52px] gap-3">
+      <div className="bg-black flex items-center justify-between px-4 py-2 min-h-[52px] gap-3 shrink-0">
         <div
           className="flex-1 text-white text-center leading-snug"
           style={{ fontSize: `${subtitleFontSize}px`, minHeight: `${subtitleFontSize + 8}px` }}
@@ -446,8 +531,11 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         </div>
       </div>
 
-      {/* 知識點列表 */}
-      <div className="flex-1 bg-white overflow-y-auto" style={{ minHeight: 0 }}>
+        </div>{/* 右側結束 */}
+      </div>{/* 主體分欄結束 */}
+
+      {/* 舊的知識點列表佔位（已移至左側欄，此處保留空 div 以維持 DOM 結構） */}
+      <div className="hidden">
         <div className="p-4">
           <h2 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-blue-500" />
