@@ -128,11 +128,6 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
         const hls = new Hls({
           maxBufferLength: 30,
           maxMaxBufferLength: 60,
-          // 讓 hls.js 使用 proxy URL 作為 base，相對路徑也會正確解析
-          xhrSetup: (xhr, xhrUrl) => {
-            // 如果是相對路徑（已被 proxy 改寫），不需要額外處理
-            xhr.open("GET", xhrUrl, true);
-          },
         });
         hls.loadSource(proxyUrl);
         hls.attachMedia(video);
