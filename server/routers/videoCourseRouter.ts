@@ -576,9 +576,10 @@ export const videoCourseAdminRouter = router({
       }
 
       const sample = sampledEntries.map(e => {
-        const mm = String(Math.floor(e.startSec / 60)).padStart(2, "0");
+        const hh = String(Math.floor(e.startSec / 3600)).padStart(2, "0");
+        const mm = String(Math.floor((e.startSec % 3600) / 60)).padStart(2, "0");
         const ss = String(e.startSec % 60).padStart(2, "0");
-        return `[${mm}:${ss}] ${e.text}`;
+        return `[${hh}:${mm}:${ss}] ${e.text}`;
       }).join("\n");
 
       const prompt = `你是一位專業的課程內容分析師。以下是一段教學影片的 SRT 字幕內容（共 ${entries.length} 條，影片總長約 ${totalMin} 分鐘）。
@@ -636,9 +637,34 @@ ${sample}
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回傳格式錯誤，請重試" });
       }
 
+      // 後處理：修正 AI 可能輸出的錯誤時間格式（把 MM:SS:00 轉為 HH:MM:SS）
+      const fixTimeFormat = (t: string): string => {
+        if (!t) return t;
+        const parts = t.split(":");
+        if (parts.length === 3) {
+          const a = parseInt(parts[0]);
+          const b = parseInt(parts[1]);
+          const c = parseInt(parts[2]);
+          // 如果解析出的時間（以 HH:MM:SS 解讀）超過影片總長，
+          // 且第三部分是 00，嘗試以 MM:SS 重新解讀
+          if (c === 0 && (a * 3600 + b * 60) > totalSec && b < 60) {
+            const totalSeconds = a * 60 + b;
+            const hh = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+            const mm = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+            const ss = String(totalSeconds % 60).padStart(2, "0");
+            return `${hh}:${mm}:${ss}`;
+          }
+        }
+        return t;
+      };
+      const segments = (parsed.suggested_segments ?? []).map(seg => ({
+        ...seg,
+        start: fixTimeFormat(seg.start),
+        end: fixTimeFormat(seg.end),
+      }));
       return {
         total_duration_min: parsed.total_duration_min ?? totalMin,
-        suggested_segments: parsed.suggested_segments ?? [],
+        suggested_segments: segments,
         entry_count: entries.length,
       };
     }),
