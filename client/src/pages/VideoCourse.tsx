@@ -293,6 +293,10 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
   const saveQAMutation = trpc.videoCourseStudent.saveQA.useMutation();
   const { data: savedQAList, refetch: refetchSavedQA } = trpc.videoCourseStudent.listSavedQA.useQuery({ unitId }, { enabled: !!unitId });
   const deleteSavedQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation();
+  const { data: randomQuizData, refetch: refetchQuiz } = trpc.videoCourseQuestion.getRandomQuiz.useQuery(
+    { unitId, count: 5 },
+    { enabled: false } // 只在點擊小測驗時手動觸發
+  );
 
   const [currentSec, setCurrentSec] = useState(0);
   const [showQuestion, setShowQuestion] = useState(false);
@@ -328,6 +332,10 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
     () => parseFloat(localStorage.getItem('videoCourse_playbackRate') || '1')
   );
   const [showEndDialog, setShowEndDialog] = useState(false);
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
 
   // 自訂全螢幕（讓右側影片+字幕一起全螢幕）
   const toggleFullscreen = useCallback(() => {
@@ -848,7 +856,14 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
                       setScreenshotDataUrl(cropped);
                       setCroppingImage(null);
                     }}
-                    onCancel={() => setCroppingImage(null)}
+                    onCancel={() => {
+                      setCroppingImage(null);
+                      setShowQuestion(false);
+                      setScreenshotDataUrl(null);
+                      setAnswer("");
+                      setQuestion("");
+                      videoPlayerRef.current?.play();
+                    }}
                   />
                 )}
 
@@ -1147,15 +1162,22 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
             <Button
               variant="outline"
               className="w-full border-orange-300 text-orange-600 hover:bg-orange-50"
-              onClick={() => {
+              onClick={async () => {
                 setShowEndDialog(false);
-                // 小測驗：展開知識點左欄并滾動到頂部
-                const leftPanel = document.querySelector('[data-left-panel]') as HTMLElement | null;
-                if (leftPanel) leftPanel.scrollTo({ top: 0, behavior: 'smooth' });
-                toast.info('可在左側知識點列表中挑戰 Q&A！');
+                setQuizAnswers({});
+                setQuizSubmitted(false);
+                setQuizQuestions([]);
+                const result = await refetchQuiz();
+                const qs = result.data ?? [];
+                if (qs.length === 0) {
+                  toast.info('此單元尚未出選擇題，請先請老師出題！');
+                  return;
+                }
+                setQuizQuestions(qs);
+                setShowQuiz(true);
               }}
             >
-              📝 挑戰知識點 Q&A
+              📝 來個選擇題小測驗（5 題）
             </Button>
             <Button
               variant="ghost"
@@ -1165,6 +1187,98 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
               返回單元列表
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== 選擇題小測驗 Dialog ===== */}
+      <Dialog open={showQuiz} onOpenChange={(open) => {
+        if (!open) { setShowQuiz(false); setQuizSubmitted(false); }
+      }}>
+        <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-orange-600">
+              📝 選擇題小測驗
+            </DialogTitle>
+          </DialogHeader>
+          {quizSubmitted ? (
+            // 成績頁
+            <div className="space-y-4">
+              <div className="text-center py-4">
+                <div className="text-4xl font-bold text-orange-500">
+                  {quizQuestions.filter((q, i) => quizAnswers[i] === q.correctAnswer).length} / {quizQuestions.length}
+                </div>
+                <p className="text-gray-500 mt-1">答對題數</p>
+              </div>
+              {quizQuestions.map((q, i) => {
+                const isCorrect = quizAnswers[i] === q.correctAnswer;
+                return (
+                  <div key={q.id} className={`rounded-lg p-4 border-2 ${isCorrect ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50'}`}>
+                    <p className="font-medium text-sm mb-2">{i + 1}. {q.questionText}</p>
+                    {['A', 'B', 'C', 'D'].map(opt => {
+                      const val = q[`option${opt}` as keyof typeof q] as string | null;
+                      if (!val) return null;
+                      const isMyAnswer = quizAnswers[i] === opt;
+                      const isAnswer = q.correctAnswer === opt;
+                      return (
+                        <div key={opt} className={`text-sm px-3 py-1 rounded mt-1 ${
+                          isAnswer ? 'bg-green-200 font-semibold' : isMyAnswer ? 'bg-red-200' : 'bg-white'
+                        }`}>
+                          {opt}. {val} {isAnswer ? '✅' : isMyAnswer ? '❌' : ''}
+                        </div>
+                      );
+                    })}
+                    {q.explanation && <p className="text-xs text-gray-600 mt-2 border-t pt-2">解析：{q.explanation}</p>}
+                  </div>
+                );
+              })}
+              <div className="flex gap-3 pt-2">
+                <Button className="flex-1" onClick={() => { setQuizAnswers({}); setQuizSubmitted(false); }}>再做一次</Button>
+                <Button variant="outline" className="flex-1" onClick={() => setShowQuiz(false)}>關閉</Button>
+              </div>
+            </div>
+          ) : (
+            // 作答頁
+            <div className="space-y-5">
+              {quizQuestions.map((q, i) => (
+                <div key={q.id} className="border rounded-lg p-4">
+                  <p className="font-medium text-sm mb-3">{i + 1}. {q.questionText}</p>
+                  <div className="space-y-2">
+                    {(['A', 'B', 'C', 'D'] as const).map(opt => {
+                      const val = q[`option${opt}` as keyof typeof q] as string | null;
+                      if (!val) return null;
+                      return (
+                        <label key={opt} className={`flex items-center gap-2 cursor-pointer rounded-lg px-3 py-2 border transition-colors ${
+                          quizAnswers[i] === opt ? 'border-orange-400 bg-orange-50' : 'border-gray-200 hover:bg-gray-50'
+                        }`}>
+                          <input
+                            type="radio"
+                            name={`q-${i}`}
+                            value={opt}
+                            checked={quizAnswers[i] === opt}
+                            onChange={() => setQuizAnswers(prev => ({ ...prev, [i]: opt }))}
+                            className="accent-orange-500"
+                          />
+                          <span className="text-sm">{opt}. {val}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              <div className="flex gap-3 pt-2">
+                <Button
+                  className="flex-1 bg-orange-500 hover:bg-orange-600 text-white"
+                  disabled={Object.keys(quizAnswers).length < quizQuestions.length}
+                  onClick={() => setQuizSubmitted(true)}
+                >
+                  {Object.keys(quizAnswers).length < quizQuestions.length
+                    ? `還有 ${quizQuestions.length - Object.keys(quizAnswers).length} 題未作答`
+                    : '提交答案'}
+                </Button>
+                <Button variant="outline" className="flex-1" onClick={() => setShowQuiz(false)}>取消</Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -1517,6 +1517,26 @@ ${knowledgeContext}
       return { success: true };
     }),
 
+  // 前台學生隨機取選擇題小測驗
+  getRandomQuiz: protectedProcedure
+    .input(z.object({
+      unitId: z.number(),
+      count: z.number().min(1).max(20).default(5),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const rows = await db.select().from(videoUnitQuestions)
+        .where(and(
+          eq(videoUnitQuestions.unitId, input.unitId),
+          eq(videoUnitQuestions.questionType, "choice"),
+          eq(videoUnitQuestions.status, "approved"),
+        ))
+        .orderBy(asc(videoUnitQuestions.id));
+      // 隨機洗牌取前 count 題
+      const shuffled = [...rows].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, input.count);
+    }),
+
   // 清除單元所有題目
   clearQuestions: adminProcedure
     .input(z.object({ unitId: z.number() }))

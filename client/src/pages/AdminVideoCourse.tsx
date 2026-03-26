@@ -47,7 +47,7 @@ import {
   Search,
   RefreshCw,
 } from "lucide-react";
-import VideoPlayer from "@/components/VideoPlayer";
+import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 
 type View = "courses" | "units" | "unit-detail";
 
@@ -566,17 +566,18 @@ export default function AdminVideoCourse() {
   // seekTo state：改變此值觸發 VideoPlayer 跳轉
   const [videoSeekTo, setVideoSeekTo] = useState<number | undefined>(undefined);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const videoPlayerRef = useRef<VideoPlayerHandle>(null);
 
   /** 跳轉影片到指定秒數 */
   const seekVideo = (sec: number) => {
     setVideoSeekTo(sec);
   };
 
-  /** 暫停影片（VideoPlayer 元件內建 controls，此處保留相容性） */
-  const pauseVideo = () => {};
+  /** 暫停影片 */
+  const pauseVideo = () => { videoPlayerRef.current?.pause(); };
 
-  /** 恢復播放（VideoPlayer 元件內建 controls，此處保留相容性） */
-  const resumeVideo = () => {};
+  /** 恢復播放 */
+  const resumeVideo = () => { videoPlayerRef.current?.play(); };
 
   /** 根據當前秒數找到對應字幕文字和 block index */
   const currentSubtitleInfo = useMemo(() => {
@@ -1805,6 +1806,7 @@ export default function AdminVideoCourse() {
         {unitDetail?.videoUrl && (
           <div className="sticky top-4 flex flex-col items-center shrink-0 order-2" style={{ width: "min(820px, 60%)" }}>
             <VideoPlayer
+              ref={videoPlayerRef}
               url={unitDetail.videoUrl}
               seekTo={videoSeekTo}
               onTimeUpdate={setVideoCurrentSec}
