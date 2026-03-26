@@ -2,8 +2,8 @@
  * VideoPlayer - 通用影片播放器
  * 支援四種格式：
  *   1. YouTube (youtube.com / youtu.be)
- *   2. HLS 串流 (.m3u8) - 如 ibrain CloudFront
- *   3. ibrain 網頁連結 (ibrain.com.tw / .aspx) - 自動解析為 HLS
+ *   2. HLS 串流 (.m3u8) - 如 ibrain CloudFront（透過後端 proxy 解決 Referer 限制）
+ *   3. ibrain 網頁連結 (ibrain.com.tw / .aspx) - 後端解析 → proxy HLS
  *   4. 一般 MP4 直連
  *
  * 使用方式：
@@ -38,6 +38,16 @@ function detectVideoType(url: string): "youtube" | "hls" | "mp4" | "ibrain" | "u
   return "mp4"; // 預設嘗試 mp4
 }
 
+// ---- 將 HLS URL 轉換為後端 proxy URL（解決 Referer 限制）----
+function toProxyUrl(hlsUrl: string): string {
+  // 只對 cloudfront.net 或 ibrain 相關的 URL 使用 proxy
+  const lower = hlsUrl.toLowerCase();
+  if (lower.includes("cloudfront.net") || lower.includes("ibrain.com.tw")) {
+    return `/api/hls-proxy?url=${encodeURIComponent(hlsUrl)}`;
+  }
+  return hlsUrl;
+}
+
 // ---- 取得 YouTube embed URL ----
 function getYouTubeEmbedUrl(url: string): string {
   let videoId = "";
@@ -64,7 +74,7 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
   const [loading, setLoading] = useState(true);
   const prevSeekRef = useRef<number | undefined>(undefined);
 
-  // ibrain URL 解析
+  // ibrain URL 解析（後端解析網頁取得 HLS URL）
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
   const [resolveError, setResolveError] = useState<string | null>(null);
   const resolveVideoUrl = trpc.videoCourseAdmin.resolveVideoUrl.useMutation({
@@ -111,12 +121,20 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
     }
 
     if (effectiveType === "hls") {
+      // 使用後端 proxy URL 解決 Referer 限制
+      const proxyUrl = toProxyUrl(effectiveUrl);
+
       if (Hls.isSupported()) {
         const hls = new Hls({
           maxBufferLength: 30,
           maxMaxBufferLength: 60,
+          // 讓 hls.js 使用 proxy URL 作為 base，相對路徑也會正確解析
+          xhrSetup: (xhr, xhrUrl) => {
+            // 如果是相對路徑（已被 proxy 改寫），不需要額外處理
+            xhr.open("GET", xhrUrl, true);
+          },
         });
-        hls.loadSource(effectiveUrl);
+        hls.loadSource(proxyUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setLoading(false);
@@ -131,7 +149,7 @@ export default function VideoPlayer({ url, seekTo, onTimeUpdate, className }: Vi
         hlsRef.current = hls;
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         // Safari 原生支援 HLS
-        video.src = effectiveUrl;
+        video.src = proxyUrl;
         video.addEventListener("loadedmetadata", () => setLoading(false));
         video.play().catch(() => {});
       } else {

@@ -12,6 +12,7 @@ import { handleStreamChat } from "../learningMaterialsStream";
 import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
 import pdfProxyRouter from "../pdf-proxy";
+import hlsProxyRouter from "../hlsProxy";
 import guiApiRouter from "../guiApiRoutes";
 import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
 import { handleExternalChat } from "../routers/apiKeyRouter";
@@ -367,6 +368,9 @@ async function startServer() {
 
   // PDF proxy endpoint
   app.use("/api", pdfProxyRouter);
+
+  // HLS Proxy endpoint（代理 ibrain CloudFront 串流，自動加 Referer）
+  app.use("/api", hlsProxyRouter);
   
   // GUI API endpoint (簡單的 REST API 給本地端 GUI 使用)
   app.use("/api/gui", guiApiRouter);

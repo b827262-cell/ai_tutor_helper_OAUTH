@@ -924,14 +924,37 @@ ${sample}
 
           const html = await fetchPage(url);
 
-          // 尋找 HLS URL 模式：.m3u8
-          const m3u8Match = html.match(/["'](https?:\/\/[^"']*\.m3u8[^"']*)["']/i);
+          // 尋找直接的 HLS URL 模式：.m3u8
+          const m3u8Match = html.match(/["'](https?:\/\/[^"']*\.m3u8[^"']*)["|']/i);
           if (m3u8Match) {
             return { resolvedUrl: m3u8Match[1], type: "hls" as const };
           }
 
-          // 尋找 Base64 編碼的 URL
-          const base64Matches = html.matchAll(/atob\(["']([A-Za-z0-9+/=]+)["']\)/g);
+          // 尋找 BS5.decode() 模式（ibrain 自訂 Base64 解碼）
+          // 格式：hls:BS5.decode('BASE64_STRING') 或 hls:BS5.decode("BASE64_STRING")
+          const bs5HlsMatch = html.match(/hls\s*:\s*BS5\.decode\(["']([A-Za-z0-9+\/=]+)["']\)/i);
+          if (bs5HlsMatch) {
+            try {
+              const decoded = Buffer.from(bs5HlsMatch[1], "base64").toString("utf8");
+              if (decoded.startsWith("http")) {
+                return { resolvedUrl: decoded, type: "hls" as const };
+              }
+            } catch {}
+          }
+
+          // 尋找任何 BS5.decode() 並解碼，取得 HLS URL
+          const bs5AllMatches = html.matchAll(/BS5\.decode\(["']([A-Za-z0-9+\/=]+)["']\)/gi);
+          for (const match of bs5AllMatches) {
+            try {
+              const decoded = Buffer.from(match[1], "base64").toString("utf8");
+              if (decoded.includes(".m3u8")) {
+                return { resolvedUrl: decoded.trim(), type: "hls" as const };
+              }
+            } catch {}
+          }
+
+          // 尋找標準 atob() Base64 編碼的 URL
+          const base64Matches = html.matchAll(/atob\(["']([A-Za-z0-9+\/=]+)["']\)/g);
           for (const match of base64Matches) {
             try {
               const decoded = Buffer.from(match[1], "base64").toString("utf8");
@@ -941,7 +964,6 @@ ${sample}
                   return { resolvedUrl: innerMatch[1], type: "hls" as const };
                 }
               }
-              // 如果是 CloudFront URL
               if (decoded.includes("cloudfront.net")) {
                 const cfMatch = decoded.match(/(https?:\/\/[^"'\s]+)/i);
                 if (cfMatch) {
@@ -951,11 +973,11 @@ ${sample}
             } catch {}
           }
 
-          // 尋找 CloudFront URL
-          const cfMatch = html.match(/["'](https?:\/\/[a-z0-9]+\.cloudfront\.net\/[^"']+)["']/i);
+          // 尋找 CloudFront URL（在註解中或其他地方）
+          const cfMatch = html.match(/\/\/\s*(https?:\/\/[^\s]+cloudfront[^\s]+\.mp4)/i)
+            || html.match(/["'](https?:\/\/[a-z0-9]+\.cloudfront\.net\/[^"']+)["']/i);
           if (cfMatch) {
             const cfUrl = cfMatch[1];
-            // 如果是影片檔，嘗試拼接 playlist.m3u8
             if (cfUrl.includes(".mp4") && !cfUrl.includes(".m3u8")) {
               return { resolvedUrl: cfUrl + "/playlist.m3u8", type: "hls" as const };
             }
@@ -963,7 +985,7 @@ ${sample}
           }
 
           // 尋找一般 MP4 URL
-          const mp4Match = html.match(/["'](https?:\/\/[^"']*\.mp4[^"']*)["']/i);
+          const mp4Match = html.match(/["'](https?:\/\/[^"']*\.mp4[^"']*)["|']/i);
           if (mp4Match) {
             return { resolvedUrl: mp4Match[1], type: "mp4" as const };
           }

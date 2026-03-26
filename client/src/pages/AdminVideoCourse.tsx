@@ -434,6 +434,8 @@ export default function AdminVideoCourse() {
   // ibrain URL 解析狀態
   const [urlResolveStatus, setUrlResolveStatus] = useState<"idle" | "resolving" | "resolved" | "error">("idle");
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string | null>(null);
+  // 影片預覽狀態
+  const [showVideoPreview, setShowVideoPreview] = useState(false);
   const resolveVideoUrl = trpc.videoCourseAdmin.resolveVideoUrl.useMutation({
     onSuccess: (data) => {
       setResolvedVideoUrl(data.resolvedUrl);
@@ -1029,8 +1031,8 @@ export default function AdminVideoCourse() {
         )}
 
         {/* 單元 Dialog */}
-        <Dialog open={showUnitDialog} onOpenChange={(open) => { setShowUnitDialog(open); if (!open) setEditingUnitId(null); }}>
-          <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <Dialog open={showUnitDialog} onOpenChange={(open) => { setShowUnitDialog(open); if (!open) { setEditingUnitId(null); setShowVideoPreview(false); setUrlResolveStatus("idle"); setResolvedVideoUrl(null); } }}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingUnit?.id ? "編輯單元" : "新增單元"}</DialogTitle>
             </DialogHeader>
@@ -1092,7 +1094,30 @@ export default function AdminVideoCourse() {
                 {urlResolveStatus === "error" && (
                   <p className="text-xs text-red-500 mt-1">⚠️ 自動解析失敗，請手動輸入 HLS URL</p>
                 )}
-                <p className="text-xs text-gray-400 mt-1">支援 YouTube、ibrain 網頁連結（自動解析 HLS）、.m3u8 串流、MP4 直連</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-xs text-gray-400 flex-1">支援 YouTube、ibrain 網頁連結（自動解析 HLS）、.m3u8 串流、MP4 直連</p>
+                  {editingUnit?.videoUrl && (
+                    <button
+                      type="button"
+                      className="px-3 py-1 text-xs rounded bg-blue-100 text-blue-700 hover:bg-blue-200 whitespace-nowrap flex items-center gap-1 shrink-0"
+                      onClick={() => setShowVideoPreview(v => !v)}
+                    >
+                      {showVideoPreview ? <>🔺 關閉預覽</> : <>🎥 預覽影片</>}
+                    </button>
+                  )}
+                </div>
+                {/* 即時預覽播放器 */}
+                {showVideoPreview && editingUnit?.videoUrl && (
+                  <div className="mt-3 rounded-lg overflow-hidden border border-gray-200">
+                    <div className="bg-gray-50 px-3 py-1.5 text-xs text-gray-500 flex items-center gap-1">
+                      🎥 影片預覽（不需儲存，確認影片是否正確）
+                    </div>
+                    <VideoPlayer
+                      url={editingUnit.videoUrl}
+                      className="aspect-video w-full"
+                    />
+                  </div>
+                )}
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">SRT 字幕</label>
