@@ -1,0 +1,73 @@
+{
+  "query": "SELECT id, title, ai_status, LENGTH(srt_content) as srt_len, LENGTH(corrected_srt) as corrected_len FROM video_units ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, ai_status, LENGTH(srt_content) as srt_len, LENGTH(corrected_srt) as corrected_len FROM video_units ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "30016",
+      "title": "後量子密碼學（PQC）與未來展望",
+      "ai_status": "done",
+      "srt_len": "9283",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30015",
+      "title": "量子密碼學：量子金鑰分發（QKD）原理",
+      "ai_status": "done",
+      "srt_len": "10218",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30014",
+      "title": "量子計算對傳統密碼學的威脅",
+      "ai_status": "done",
+      "srt_len": "8247",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30013",
+      "title": "側通道攻擊與硬體安全模組（HSM）",
+      "ai_status": "done",
+      "srt_len": "7591",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30012",
+      "title": "密碼分析技術：已知明文攻擊與選擇明文攻擊",
+      "ai_status": "done",
+      "srt_len": "5725",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30011",
+      "title": "密碼分析的歷史案例：羅塞塔石碑與Enigma",
+      "ai_status": "done",
+      "srt_len": "6034",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30010",
+      "title": "密碼雜湊與加鹽：防禦字典攻擊",
+      "ai_status": "done",
+      "srt_len": "6935",
+      "corrected_len": "NULL"
+    },
+    {
+      "id": "30009",
+      "title": "密碼分析攻擊防禦",
+      "ai_status": "done",
+      "srt_len": "7556",
+      "corrected_len": "8012"
+    },
+    {
+      "id": "1",
+      "title": "密碼分析攻擊防護",
+      "ai_status": "done",
+      "srt_len": "67101",
+      "corrected_len": "66407"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tai_status\tsrt_len\tcorrected_len\n30016\t後量子密碼學（PQC）與未來展望\tdone\t9283\tNULL\n30015\t量子密碼學：量子金鑰分發（QKD）原理\tdone\t10218\tNULL\n30014\t量子計算對傳統密碼學的威脅\tdone\t8247\tNULL\n30013\t側通道攻擊與硬體安全模組（HSM）\tdone\t7591\tNULL\n30012\t密碼分析技術：已知明文攻擊與選擇明文攻擊\tdone\t5725\tNULL\n30011\t密碼分析的歷史案例：羅塞塔石碑與Enigma\tdone\t6034\tNULL\n30010\t密碼雜湊與加鹽：防禦字典攻擊\tdone\t6935\tNULL\n30009\t密碼分析攻擊防禦\tdone\t7556\t8012\n1\t密碼分析攻擊防護\tdone\t67101\t66407\n",
+  "stderr": "",
+  "execution_time_ms": 1601
+}

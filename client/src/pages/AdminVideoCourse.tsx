@@ -487,11 +487,15 @@ export default function AdminVideoCourse() {
     { enabled: !!selectedUnitId }
   );
   const updateKP = trpc.videoCourseAdmin.updateKnowledgePoint.useMutation({
-    onSuccess: () => { refetchUnitDetail(); setEditingKP(null); toast.success("已更新"); },
+    onSuccess: () => { refetchUnitDetail(); refetchEditingUnit(); setEditingKP(null); setDialogEditingKP(null); toast.success("已更新"); },
   });
   const deleteKP = trpc.videoCourseAdmin.deleteKnowledgePoint.useMutation({
-    onSuccess: () => { refetchUnitDetail(); toast.success("知識點已刪除"); },
+    onSuccess: () => { refetchUnitDetail(); refetchEditingUnit(); toast.success("知識點已刪除"); },
   });
+  // Dialog 內知識點 inline 編輯 state
+  const [dialogEditingKP, setDialogEditingKP] = useState<{
+    id: number; title: string; summary: string; startSec: number; endSec: number;
+  } | null>(null);
 
   const [editingKP, setEditingKP] = useState<{
     id: number; title: string; summary: string; startSec: number; endSec: number;
@@ -1070,17 +1074,61 @@ export default function AdminVideoCourse() {
                       尚無知識點。請上傳 SRT 後點擊「AI 重新生成」。
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                       {editingUnitFull.knowledgePoints.map((kp, i) => (
                         <div key={kp.id} className="bg-gray-50 rounded-lg p-2.5 border border-gray-100">
-                          <div className="flex items-start gap-2">
-                            <span className="text-xs font-bold text-blue-500 mt-0.5 shrink-0">#{i + 1}</span>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-gray-800">{kp.title}</p>
-                              {kp.summary && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{kp.summary}</p>}
-                              <p className="text-xs text-gray-400 mt-0.5">{Math.floor(kp.startSec/60)}:{String(kp.startSec%60).padStart(2,'0')} ~ {Math.floor(kp.endSec/60)}:{String(kp.endSec%60).padStart(2,'0')}</p>
+                          {dialogEditingKP?.id === kp.id ? (
+                            <div className="space-y-1.5">
+                              <input
+                                className="w-full text-sm border border-blue-300 rounded px-2 py-1 outline-none focus:ring-1 focus:ring-blue-400"
+                                value={dialogEditingKP.title}
+                                onChange={e => setDialogEditingKP(prev => prev ? { ...prev, title: e.target.value } : prev)}
+                                placeholder="知識點標題"
+                              />
+                              <textarea
+                                className="w-full text-xs border border-gray-200 rounded px-2 py-1 outline-none focus:ring-1 focus:ring-blue-400 resize-none"
+                                rows={3}
+                                value={dialogEditingKP.summary}
+                                onChange={e => setDialogEditingKP(prev => prev ? { ...prev, summary: e.target.value } : prev)}
+                                placeholder="摘要"
+                              />
+                              <div className="flex items-center gap-2 text-xs text-gray-500">
+                                <span>開始秒數</span>
+                                <input type="number" className="w-16 border border-gray-200 rounded px-1 py-0.5 text-xs" value={dialogEditingKP.startSec} onChange={e => setDialogEditingKP(prev => prev ? { ...prev, startSec: parseInt(e.target.value) || 0 } : prev)} />
+                                <span>結束秒數</span>
+                                <input type="number" className="w-16 border border-gray-200 rounded px-1 py-0.5 text-xs" value={dialogEditingKP.endSec} onChange={e => setDialogEditingKP(prev => prev ? { ...prev, endSec: parseInt(e.target.value) || 0 } : prev)} />
+                              </div>
+                              <div className="flex gap-2 justify-end">
+                                <button className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1" onClick={() => setDialogEditingKP(null)}>取消</button>
+                                <button
+                                  className="text-xs bg-blue-500 text-white rounded px-3 py-1 hover:bg-blue-600 disabled:opacity-50"
+                                  disabled={updateKP.isPending}
+                                  onClick={() => updateKP.mutate(dialogEditingKP)}
+                                >
+                                  {updateKP.isPending ? "儲存中…" : "儲存"}
+                                </button>
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="flex items-start gap-2 group">
+                              <span className="text-xs font-bold text-blue-500 mt-0.5 shrink-0">#{i + 1}</span>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-800">{kp.title}</p>
+                                {kp.summary && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{kp.summary}</p>}
+                                <p className="text-xs text-gray-400 mt-0.5">{Math.floor(kp.startSec/60)}:{String(kp.startSec%60).padStart(2,'0')} ~ {Math.floor(kp.endSec/60)}:{String(kp.endSec%60).padStart(2,'0')}</p>
+                              </div>
+                              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                <button
+                                  className="text-xs text-blue-500 hover:text-blue-700 px-1.5 py-0.5 rounded hover:bg-blue-50"
+                                  onClick={() => setDialogEditingKP({ id: kp.id, title: kp.title, summary: kp.summary ?? "", startSec: kp.startSec, endSec: kp.endSec })}
+                                >✒️</button>
+                                <button
+                                  className="text-xs text-red-400 hover:text-red-600 px-1.5 py-0.5 rounded hover:bg-red-50"
+                                  onClick={() => { if (confirm(`確認刪除「${kp.title}」？`)) deleteKP.mutate({ id: kp.id }); }}
+                                >🗑️</button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

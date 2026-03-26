@@ -1,0 +1,9 @@
+{
+  "query": "SELECT id, title, ai_status, LENGTH(srt_content) as srt_len, LENGTH(corrected_srt) as corrected_len FROM video_units WHERE title LIKE '%密碼破解%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, ai_status, LENGTH(srt_content) as srt_len, LENGTH(corrected_srt) as corrected_len FROM video_units WHERE title LIKE '%密碼破解%' LIMIT 5;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1613
+}
