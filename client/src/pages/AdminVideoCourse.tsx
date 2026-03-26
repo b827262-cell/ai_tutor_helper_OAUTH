@@ -474,6 +474,9 @@ export default function AdminVideoCourse() {
   const batchReanalyzeKP = trpc.videoCourseAdmin.batchReanalyzeKnowledgePoints.useMutation({
     onSuccess: (data) => {
       refetchUnits();
+      // 若目前在單元詳情頁，同步更新知識點列表
+      if (view === "unit-detail") refetchUnitDetail();
+      if (editingUnitId) refetchEditingUnit();
       toast.success(`✅ 全部 AI 重新分析完成！已處理 ${data.processedCount} 個單元`);
     },
     onError: (e) => toast.error(`AI 重新分析失敗：${e.message}`),
@@ -1020,6 +1023,8 @@ export default function AdminVideoCourse() {
                     <Button size="sm" variant="outline" onClick={() => {
                       setSelectedUnitId(unit.id);
                       setView("unit-detail");
+                      // 強制重新取得最新知識點（避免快取顯示舊資料）
+                      setTimeout(() => refetchUnitDetail(), 100);
                     }}>
                       查看 <ChevronRight className="w-4 h-4 ml-1" />
                     </Button>

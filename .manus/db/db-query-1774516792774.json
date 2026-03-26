@@ -1,0 +1,112 @@
+{
+  "query": "\nSELECT \n  vu.id as unit_id,\n  vu.title as unit_title,\n  vu.ai_status,\n  COUNT(vkp.id) as actual_points_count\nFROM video_units vu\nLEFT JOIN video_knowledge_points vkp ON vkp.unit_id = vu.id\nGROUP BY vu.id, vu.title, vu.ai_status\nORDER BY vu.id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  vu.id as unit_id,\n  vu.title as unit_title,\n  vu.ai_status,\n  COUNT(vkp.id) as actual_points_count\nFROM video_units vu\nLEFT JOIN video_knowledge_points vkp ON vkp.unit_id = vu.id\nGROUP BY vu.id, vu.title, vu.ai_status\nORDER BY vu.id;\n",
+  "rows": [
+    {
+      "unit_id": "1",
+      "unit_title": "密碼分析攻擊防護",
+      "ai_status": "done",
+      "actual_points_count": "7"
+    },
+    {
+      "unit_id": "30009",
+      "unit_title": "密碼分析攻擊防禦",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "30010",
+      "unit_title": "密碼雜湊攻擊與防禦",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "30011",
+      "unit_title": "密碼攻擊類型解析",
+      "ai_status": "done",
+      "actual_points_count": "3"
+    },
+    {
+      "unit_id": "30012",
+      "unit_title": "密碼學攻擊與防禦策略",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "30013",
+      "unit_title": "側通道攻擊與硬體安全模組（HSM）",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "30014",
+      "unit_title": "量子計算對傳統密碼學的威脅",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "30015",
+      "unit_title": "量子密碼學：量子金鑰分發（QKD）原理",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "30016",
+      "unit_title": "後量子密碼學（PQC）與未來展望",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "60001",
+      "unit_title": "資安法規與資安專職人員要求",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "60002",
+      "unit_title": "ISMS標準與ISO 27001/27002概述",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "60003",
+      "unit_title": "資安實務與新趨勢：AI、雲端及資料刪除",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "60004",
+      "unit_title": "資安證照與法規要求：以會員系統為例",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "60005",
+      "unit_title": "ISMS核心原則：CIA與持續改善",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "60006",
+      "unit_title": "ISMS組織架構與管理審查會議",
+      "ai_status": "done",
+      "actual_points_count": "4"
+    },
+    {
+      "unit_id": "60007",
+      "unit_title": "ISMS實施與稽核：程式交付與改善機會",
+      "ai_status": "done",
+      "actual_points_count": "5"
+    },
+    {
+      "unit_id": "60008",
+      "unit_title": "ISMS達成預期效果與後續探討",
+      "ai_status": "done",
+      "actual_points_count": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "unit_id\tunit_title\tai_status\tactual_points_count\n1\t密碼分析攻擊防護\tdone\t7\n30009\t密碼分析攻擊防禦\tdone\t4\n30010\t密碼雜湊攻擊與防禦\tdone\t4\n30011\t密碼攻擊類型解析\tdone\t3\n30012\t密碼學攻擊與防禦策略\tdone\t5\n30013\t側通道攻擊與硬體安全模組（HSM）\tdone\t5\n30014\t量子計算對傳統密碼學的威脅\tdone\t4\n30015\t量子密碼學：量子金鑰分發（QKD）原理\tdone\t5\n30016\t後量子密碼學（PQC）與未來展望\tdone\t5\n60001\t資安法規與資安專職人員要求\tdone\t5\n60002\tISMS標準與ISO 27001/27002概述\tdone\t5\n60003\t資安實務與新趨勢：AI、雲端及資料刪除\tdone\t5\n60004\t資安證照與法規要求：以會員系統為例\tdone\t4\n60005\tISMS核心原則：CIA與持續改善\tdone\t4\n60006\tISMS組織架構與管理審查會議\tdone\t4\n60007\tISMS實施與稽核：程式交付與改善機會\tdone\t5\n60008\tISMS達成預期效果與後續探討\tdone\t2\n",
+  "stderr": "",
+  "execution_time_ms": 3241
+}
