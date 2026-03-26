@@ -638,6 +638,20 @@
       "when": 1774502230051,
       "tag": "0090_steep_tomorrow_man",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "5",
+      "when": 1774528928486,
+      "tag": "0091_organic_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "5",
+      "when": 1774530412090,
+      "tag": "0092_fixed_oracle",
+      "breakpoints": true
     }
   ]
 }

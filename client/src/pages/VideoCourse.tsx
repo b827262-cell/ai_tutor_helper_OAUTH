@@ -209,8 +209,83 @@ function parseSRT(srtContent: string) {
   return entries;
 }
 
+// ==================== 知識點卡片（含 QA 展開）====================
+function KnowledgePointCard({
+  kp, idx, isActive, isCompleted, qaList, onSeek
+}: {
+  kp: { id: number; title: string; summary?: string | null; startSec: number; endSec: number };
+  idx: number;
+  isActive: boolean;
+  isCompleted: boolean;
+  qaList: { id: number; question: string; referenceAnswer?: string | null }[];
+  onSeek: () => void;
+}) {
+  const [expandedQA, setExpandedQA] = useState<number | null>(null);
+  return (
+    <div className={`rounded-xl border transition-all ${
+      isActive ? 'bg-blue-50 border-blue-300 shadow-sm' : 'bg-gray-50 border-gray-200'
+    }`}>
+      <button
+        onClick={onSeek}
+        className="w-full text-left p-3"
+      >
+        <div className="flex items-start gap-2">
+          <div className={`flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold shrink-0 mt-0.5 ${
+            isActive ? 'bg-blue-500 text-white' : isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-600'
+          }`}>
+            {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1">
+              <p className={`font-medium text-xs leading-snug ${isActive ? 'text-blue-700' : 'text-gray-800'}`}>
+                {kp.title}
+              </p>
+              {isActive && (
+                <Badge className="bg-blue-100 text-blue-700 border-blue-200 shrink-0 text-xs px-1 py-0 ml-auto">▶</Badge>
+              )}
+            </div>
+            {kp.summary && (
+              <p className="text-xs text-gray-500 mt-0.5 line-clamp-3 leading-relaxed">{kp.summary}</p>
+            )}
+            <div className="flex items-center gap-1 mt-1 text-xs text-gray-400">
+              <Clock className="w-3 h-3" />
+              <span>{secToDisplay(kp.startSec)} — {secToDisplay(kp.endSec)}</span>
+            </div>
+          </div>
+        </div>
+      </button>
+      {/* QA 列表 */}
+      {qaList.length > 0 && (
+        <div className="border-t border-gray-200 px-3 pb-2">
+          <p className="text-xs text-gray-400 py-1.5 font-medium">Q&A</p>
+          <div className="space-y-1">
+            {qaList.map(qa => (
+              <div key={qa.id} className="rounded-lg overflow-hidden">
+                <button
+                  onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}
+                  className="w-full text-left flex items-start gap-1.5 py-1.5 px-2 rounded-lg hover:bg-white/70 transition-colors"
+                >
+                  <span className="text-orange-500 font-bold text-xs shrink-0 mt-0.5">Q</span>
+                  <span className="text-xs text-gray-700 leading-snug flex-1">{qa.question}</span>
+                  <span className="text-gray-400 text-xs shrink-0">{expandedQA === qa.id ? '▲' : '▼'}</span>
+                </button>
+                {expandedQA === qa.id && qa.referenceAnswer && (
+                  <div className="mx-2 mb-1.5 px-2 py-1.5 bg-white rounded-lg border border-blue-100">
+                    <span className="text-blue-600 font-bold text-xs">A</span>
+                    <span className="text-xs text-gray-600 ml-1 leading-relaxed">{qa.referenceAnswer}</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ==================== 影片播放器元件 ====================
-function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) {
+function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: () => void; onNextUnit?: () => void }) {
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
@@ -249,6 +324,10 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   // VideoPlayer seekTo state
   const [videoSeekTo, setVideoSeekTo] = useState<number | undefined>(undefined);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(
+    () => parseFloat(localStorage.getItem('videoCourse_playbackRate') || '1')
+  );
+  const [showEndDialog, setShowEndDialog] = useState(false);
 
   // 自訂全螢幕（讓右側影片+字幕一起全螢幕）
   const toggleFullscreen = useCallback(() => {
@@ -434,6 +513,25 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             >{r}</button>
           ))}
         </div>
+        {/* 倍速切換 */}
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-gray-500 text-xs mr-1">速度</span>
+          {([0.75, 1, 1.25, 1.5, 2] as const).map(rate => (
+            <button
+              key={rate}
+              onClick={() => {
+                setPlaybackRate(rate);
+                localStorage.setItem('videoCourse_playbackRate', String(rate));
+                videoPlayerRef.current?.setPlaybackRate(rate);
+              }}
+              className={`px-1.5 py-0.5 rounded text-xs font-mono transition-colors ${
+                playbackRate === rate
+                  ? 'bg-orange-500 text-white'
+                  : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              }`}
+            >{rate}x</button>
+          ))}
+        </div>
         <div className="flex items-center gap-2 shrink-0">
           <Button
             size="sm"
@@ -500,7 +598,6 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           ) : (
             <div className="space-y-2">
               {(() => {
-                // 只選出最接近當前時間的單一知識點作為播放中
                 const kps = unit.knowledgePoints!;
                 let activeIdx = -1;
                 let minDist = Infinity;
@@ -510,52 +607,33 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                     if (dist < minDist) { minDist = dist; activeIdx = i; }
                   }
                 });
-                // 若沒有包含當前時間的知識點，找最後一個 startSec <= currentSec 的
                 if (activeIdx === -1) {
                   for (let i = kps.length - 1; i >= 0; i--) {
                     if (kps[i].startSec <= currentSec) { activeIdx = i; break; }
                   }
                 }
+                // 取得此單元的 QA 列表
+                const qaList = (unit as any).qaList ?? [];
                 return kps.map((kp, idx) => {
-                const isActive = idx === activeIdx;
-                const isCompleted = unit.completedPointIds?.includes(kp.id);
-                return (
-                  <button
-                    key={kp.id}
-                    onClick={() => { seekTo(kp.startSec); setCurrentSec(kp.startSec); }}
-                    className={`w-full text-left rounded-xl p-3 transition-all border ${
-                      isActive
-                        ? "bg-blue-50 border-blue-300 shadow-sm"
-                        : "bg-gray-50 border-gray-200 hover:bg-gray-100"
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <div className={`flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold shrink-0 mt-0.5 ${
-                        isActive ? "bg-blue-500 text-white" : isCompleted ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
-                      }`}>
-                        {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1">
-                          <p className={`font-medium text-xs leading-snug ${isActive ? "text-blue-700" : "text-gray-800"}`}>
-                            {kp.title}
-                          </p>
-                          {isActive && (
-                            <Badge className="bg-blue-100 text-blue-700 border-blue-200 shrink-0 text-xs px-1 py-0 ml-auto">▶</Badge>
-                          )}
-                        </div>
-                        {kp.summary && (
-                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-3 leading-relaxed">{kp.summary}</p>
-                        )}
-                        <div className="flex items-center gap-1 mt-1 text-xs text-gray-400">
-                          <Clock className="w-3 h-3" />
-                          <span>{secToDisplay(kp.startSec)} — {secToDisplay(kp.endSec)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                );
-              });
+                  const isActive = idx === activeIdx;
+                  const isCompleted = unit.completedPointIds?.includes(kp.id);
+                  // 找出屬於此知識點時間範圍內的 QA
+                  const kpQAs = qaList.filter((q: any) => {
+                    // 簡單匹配：QA 的 sortOrder 對應知識點索引，或用 title 匹配
+                    return q.sortOrder === idx + 1 || (q.sortOrder >= idx && q.sortOrder < idx + 2);
+                  });
+                  return (
+                    <KnowledgePointCard
+                      key={kp.id}
+                      kp={kp}
+                      idx={idx}
+                      isActive={isActive}
+                      isCompleted={isCompleted}
+                      qaList={kpQAs}
+                      onSeek={() => { seekTo(kp.startSec); setCurrentSec(kp.startSec); }}
+                    />
+                  );
+                });
               })()}
             </div>
           )}
@@ -589,6 +667,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               url={unit.videoUrl}
               seekTo={videoSeekTo}
               onTimeUpdate={setCurrentSec}
+              playbackRate={playbackRate}
+              onEnded={() => setShowEndDialog(true)}
               className="w-full h-full"
             />
           ) : (
@@ -1045,6 +1125,48 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 播放完成 Dialog */}
+      <Dialog open={showEndDialog} onOpenChange={setShowEndDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-green-600">
+              ✅ 完成此單元！
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-gray-600 text-sm">恭喜你看完「{unit?.title}」，接下來要做什麼？</p>
+          <div className="flex flex-col gap-3 mt-2">
+            {onNextUnit && (
+              <Button
+                className="w-full bg-blue-500 hover:bg-blue-600 text-white"
+                onClick={() => { setShowEndDialog(false); onNextUnit(); }}
+              >
+                ▶ 繼續看下一個影片
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              className="w-full border-orange-300 text-orange-600 hover:bg-orange-50"
+              onClick={() => {
+                setShowEndDialog(false);
+                // 小測驗：展開知識點左欄并滾動到頂部
+                const leftPanel = document.querySelector('[data-left-panel]') as HTMLElement | null;
+                if (leftPanel) leftPanel.scrollTo({ top: 0, behavior: 'smooth' });
+                toast.info('可在左側知識點列表中挑戰 Q&A！');
+              }}
+            >
+              📝 挑戰知識點 Q&A
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full text-gray-500"
+              onClick={() => { setShowEndDialog(false); onBack(); }}
+            >
+              返回單元列表
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1057,7 +1179,7 @@ function CourseDetail({
 }: {
   courseId: number;
   onBack: () => void;
-  onSelectUnit: (unitId: number) => void;
+  onSelectUnit: (unitId: number, unitIds: number[]) => void;
 }) {
   const { data: course } = trpc.videoCourseStudent.getCourse.useQuery({ courseId });
 
@@ -1095,7 +1217,7 @@ function CourseDetail({
             return (
               <button
                 key={unit.id}
-                onClick={() => onSelectUnit(unit.id)}
+                onClick={() => onSelectUnit(unit.id, course.units!.map((u: any) => u.id))}
                 className="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start gap-3">
@@ -1136,13 +1258,33 @@ export default function VideoCourse() {
   const [view, setView] = useState<View>("courses");
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
+  const [courseUnitIds, setCourseUnitIds] = useState<number[]>([]);
   const [, navigate] = useLocation();
+
+  const handleSelectUnit = (unitId: number, unitIds: number[]) => {
+    setSelectedUnitId(unitId);
+    setCourseUnitIds(unitIds);
+    setView("unit-player");
+  };
+
+  const handleNextUnit = () => {
+    if (!selectedUnitId || !courseUnitIds.length) return;
+    const idx = courseUnitIds.indexOf(selectedUnitId);
+    if (idx >= 0 && idx < courseUnitIds.length - 1) {
+      setSelectedUnitId(courseUnitIds[idx + 1]);
+    }
+  };
+
+  const hasNextUnit = selectedUnitId && courseUnitIds.length > 0
+    ? courseUnitIds.indexOf(selectedUnitId) < courseUnitIds.length - 1
+    : false;
 
   if (view === "unit-player" && selectedUnitId) {
     return (
       <UnitPlayer
         unitId={selectedUnitId}
         onBack={() => { setView("course-detail"); }}
+        onNextUnit={hasNextUnit ? handleNextUnit : undefined}
       />
     );
   }
@@ -1152,7 +1294,7 @@ export default function VideoCourse() {
       <CourseDetail
         courseId={selectedCourseId}
         onBack={() => setView("courses")}
-        onSelectUnit={(unitId) => { setSelectedUnitId(unitId); setView("unit-player"); }}
+        onSelectUnit={(unitId, unitIds) => handleSelectUnit(unitId, unitIds)}
       />
     );
   }

@@ -21,6 +21,10 @@ interface VideoPlayerProps {
   seekTo?: number;
   /** 播放時間更新回呼（秒） */
   onTimeUpdate?: (sec: number) => void;
+  /** 影片播放完成回呼 */
+  onEnded?: () => void;
+  /** 播放速度（0.5 ~ 2.0） */
+  playbackRate?: number;
   className?: string;
 }
 
@@ -31,6 +35,8 @@ export interface VideoPlayerHandle {
   pause: () => void;
   /** 播放影片 */
   play: () => void;
+  /** 設定播放速度（0.5 ~ 2.0） */
+  setPlaybackRate: (rate: number) => void;
 }
 
 // ---- 判斷影片類型 ----
@@ -76,7 +82,7 @@ function getYouTubeEmbedUrl(url: string): string {
 }
 
 const VideoPlayer = forwardRef(function VideoPlayer(
-  { url, seekTo, onTimeUpdate, className }: VideoPlayerProps,
+  { url, seekTo, onTimeUpdate, onEnded, playbackRate, className }: VideoPlayerProps,
   ref: React.Ref<VideoPlayerHandle>
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -105,6 +111,9 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     },
     play: () => {
       videoRef.current?.play().catch(() => {});
+    },
+    setPlaybackRate: (rate: number) => {
+      if (videoRef.current) videoRef.current.playbackRate = rate;
     },
   }));
   const [error, setError] = useState<string | null>(null);
@@ -235,6 +244,13 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     return () => video.removeEventListener("timeupdate", handler);
   }, [effectiveType, onTimeUpdate]);
 
+  // ---- 播放速度同步 ----
+  useEffect(() => {
+    if (videoRef.current && playbackRate) {
+      videoRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
   if (!url) {
     return (
       <div className={`flex items-center justify-center bg-gray-100 rounded-lg text-gray-400 text-sm ${className ?? "aspect-video"}`}>
@@ -314,7 +330,13 @@ const VideoPlayer = forwardRef(function VideoPlayer(
             onTimeUpdate(Math.floor(videoRef.current.currentTime));
           }
         }}
-        onLoadedMetadata={() => setLoading(false)}
+        onLoadedMetadata={() => {
+          setLoading(false);
+          if (playbackRate && videoRef.current) {
+            videoRef.current.playbackRate = playbackRate;
+          }
+        }}
+        onEnded={() => onEnded?.()}
         onError={() => {
           setError("影片載入失敗，請確認連結是否正確");
           setLoading(false);

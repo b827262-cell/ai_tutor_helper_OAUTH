@@ -42,6 +42,10 @@ import {
   Upload,
   Scissors,
   Download,
+  HelpCircle,
+  ListChecks,
+  Search,
+  RefreshCw,
 } from "lucide-react";
 import VideoPlayer from "@/components/VideoPlayer";
 
@@ -591,6 +595,46 @@ export default function AdminVideoCourse() {
 
   // 字幕行內編輯狀態
   const [editingSubtitle, setEditingSubtitle] = useState<{ idx: number; text: string } | null>(null);
+
+  // ---- 出考題相關 state ----
+  const [showGenerateQDialog, setShowGenerateQDialog] = useState(false);
+  const [showQManageDialog, setShowQManageDialog] = useState(false);
+  const [generateQUnitId, setGenerateQUnitId] = useState<number | null>(null);
+  const [generateQUnitTitle, setGenerateQUnitTitle] = useState("");
+  const [genChoiceCount, setGenChoiceCount] = useState<number>(5);
+  const [genEssayCount, setGenEssayCount] = useState<number>(5);
+  const [genDifficulty, setGenDifficulty] = useState<"easy"|"medium"|"hard"|"mixed">("mixed");
+  const [genReplaceExisting, setGenReplaceExisting] = useState(false);
+  const [qManageUnitId, setQManageUnitId] = useState<number | null>(null);
+  const [qManageUnitTitle, setQManageUnitTitle] = useState("");
+  const [qSearch, setQSearch] = useState("");
+  const [qTypeFilter, setQTypeFilter] = useState<"all"|"choice"|"essay">("all");
+  const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
+  const [deleteQId, setDeleteQId] = useState<number | null>(null);
+
+  const generateQuestions = trpc.videoCourseQuestion.generateQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`出題完成！選擇題 ${data.generatedChoice} 題、簡答題 ${data.generatedEssay} 題`);
+      setShowGenerateQDialog(false);
+      refetchQStats();
+    },
+    onError: (e) => toast.error(`出題失敗：${e.message}`),
+  });
+  const updateQuestion = trpc.videoCourseQuestion.updateQuestion.useMutation({
+    onSuccess: () => { toast.success("已儲存"); setEditingQuestion(null); refetchQList(); },
+    onError: (e) => toast.error(`儲存失敗：${e.message}`),
+  });
+  const deleteQuestion = trpc.videoCourseQuestion.deleteQuestion.useMutation({
+    onSuccess: () => { toast.success("已刪除"); setDeleteQId(null); refetchQList(); refetchQStats(); },
+  });
+  const { data: qStats, refetch: refetchQStats } = trpc.videoCourseQuestion.getQuestionStats.useQuery(
+    { unitId: generateQUnitId ?? 0 },
+    { enabled: !!generateQUnitId }
+  );
+  const { data: qList, refetch: refetchQList } = trpc.videoCourseQuestion.listQuestions.useQuery(
+    { unitId: qManageUnitId ?? 0, questionType: qTypeFilter, search: qSearch },
+    { enabled: !!qManageUnitId }
+  );
   const updateCorrectedSrtMutation = trpc.videoCourseAdmin.updateCorrectedSrt.useMutation({
     onSuccess: () => { refetchUnitDetail(); toast.success("字幕已更新"); setEditingSubtitle(null); },
     onError: (e) => toast.error(`更新失敗：${e.message}`),
@@ -1004,6 +1048,28 @@ export default function AdminVideoCourse() {
                         AI 一鍵處理
                       </Button>
                     )}
+                    <Button size="sm" variant="outline" className="text-green-600 border-green-200 hover:bg-green-50"
+                      onClick={() => {
+                        if (unit.pointsCount === 0) {
+                          toast.error("此單元尚無知識點，請先點擊「AI 一鍵處理」後再出題");
+                          return;
+                        }
+                        setGenerateQUnitId(unit.id);
+                        setGenerateQUnitTitle(unit.title);
+                        setShowGenerateQDialog(true);
+                      }}>
+                      <HelpCircle className="w-4 h-4 mr-1" /> 出考題
+                    </Button>
+                    <Button size="sm" variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                      onClick={() => {
+                        setQManageUnitId(unit.id);
+                        setQManageUnitTitle(unit.title);
+                        setQSearch("");
+                        setQTypeFilter("all");
+                        setShowQManageDialog(true);
+                      }}>
+                      <ListChecks className="w-4 h-4 mr-1" /> 題目管理
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => {
                       setSelectedUnitId(unit.id);
                       setView("unit-detail");
@@ -1029,6 +1095,290 @@ export default function AdminVideoCourse() {
             ))}
           </div>
         )}
+
+        {/* 出考題 Dialog */}
+        <Dialog open={showGenerateQDialog} onOpenChange={setShowGenerateQDialog}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-green-600" />
+                AI 出考題
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-5 py-2">
+              <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-600">
+                單元：<span className="font-semibold text-gray-800">{generateQUnitTitle}</span>
+                {qStats && (
+                  <span className="ml-3 text-xs text-gray-400">
+                    目前已有 選擇題 {qStats.choiceCount} 題、簡答題 {qStats.essayCount} 題
+                  </span>
+                )}
+              </div>
+
+              {/* 選擇題題數 */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 mb-2 block">選擇題題數</label>
+                <div className="flex gap-2 flex-wrap">
+                  {[0, 5, 10, 15, 20].map(n => (
+                    <button key={n} onClick={() => setGenChoiceCount(n)}
+                      className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                        genChoiceCount === n
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-white text-gray-700 border-gray-200 hover:border-blue-300"
+                      }`}>
+                      {n === 0 ? "不出" : `${n} 題`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 簡答題題數 */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 mb-2 block">簡答題題數</label>
+                <div className="flex gap-2 flex-wrap">
+                  {[0, 5, 10].map(n => (
+                    <button key={n} onClick={() => setGenEssayCount(n)}
+                      className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                        genEssayCount === n
+                          ? "bg-orange-500 text-white border-orange-500"
+                          : "bg-white text-gray-700 border-gray-200 hover:border-orange-300"
+                      }`}>
+                      {n === 0 ? "不出" : `${n} 題`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 難易度 */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 mb-2 block">難易度</label>
+                <div className="flex gap-2 flex-wrap">
+                  {([
+                    { value: "easy", label: "簡單", sub: "基礎概念", color: "text-green-700 border-green-300 bg-green-50", active: "bg-green-500 text-white border-green-500" },
+                    { value: "medium", label: "中等", sub: "理解應用", color: "text-yellow-700 border-yellow-300 bg-yellow-50", active: "bg-yellow-500 text-white border-yellow-500" },
+                    { value: "hard", label: "困難", sub: "深度分析", color: "text-red-700 border-red-300 bg-red-50", active: "bg-red-500 text-white border-red-500" },
+                    { value: "mixed", label: "混合", sub: "易中難均有", color: "text-purple-700 border-purple-300 bg-purple-50", active: "bg-purple-600 text-white border-purple-600" },
+                  ] as const).map(d => (
+                    <button key={d.value} onClick={() => setGenDifficulty(d.value)}
+                      className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors flex flex-col items-center min-w-[70px] ${
+                        genDifficulty === d.value ? d.active : d.color
+                      }`}>
+                      <span>{d.label}</span>
+                      <span className="text-xs opacity-75">{d.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 是否取代舊題 */}
+              <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                <input type="checkbox" checked={genReplaceExisting} onChange={e => setGenReplaceExisting(e.target.checked)} className="w-4 h-4 rounded" />
+                取代舊有題目（勾選後會先清除此單元所有題目）
+              </label>
+
+              {genChoiceCount === 0 && genEssayCount === 0 && (
+                <p className="text-sm text-red-500">請至少選擇一種題型的題數</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowGenerateQDialog(false)}>取消</Button>
+              <Button
+                className="bg-green-600 hover:bg-green-700 text-white"
+                disabled={generateQuestions.isPending || (genChoiceCount === 0 && genEssayCount === 0)}
+                onClick={() => {
+                  if (!generateQUnitId) return;
+                  generateQuestions.mutate({
+                    unitId: generateQUnitId,
+                    choiceCount: genChoiceCount,
+                    essayCount: genEssayCount,
+                    difficulty: genDifficulty,
+                    replaceExisting: genReplaceExisting,
+                  });
+                }}>
+                {generateQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />出題中...</> : <><Sparkles className="w-4 h-4 mr-2" />確定出題</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* 題目管理 Dialog */}
+        <Dialog open={showQManageDialog} onOpenChange={open => { setShowQManageDialog(open); if (!open) setEditingQuestion(null); }}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ListChecks className="w-5 h-5 text-blue-600" />
+                題目管理 — {qManageUnitTitle}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              {/* 搜尋與筛選 */}
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <Input placeholder="搜尋題目..." className="pl-9" value={qSearch}
+                    onChange={e => setQSearch(e.target.value)} />
+                </div>
+                <div className="flex gap-1">
+                  {(["all", "choice", "essay"] as const).map(t => (
+                    <button key={t} onClick={() => setQTypeFilter(t)}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                        qTypeFilter === t ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-200 hover:border-blue-300"
+                      }`}>
+                      {t === "all" ? "全部" : t === "choice" ? "選擇題" : "簡答題"}
+                    </button>
+                  ))}
+                </div>
+                <Button variant="outline" size="sm" onClick={refetchQList}><RefreshCw className="w-4 h-4" /></Button>
+              </div>
+
+              {/* 題目列表 */}
+              {!qList?.length ? (
+                <div className="text-center py-10 text-gray-400">此單元尚無題目，請先點擊「出考題」生成</div>
+              ) : (
+                <div className="space-y-3">
+                  {qList.map((q, idx) => (
+                    <div key={q.id} className="border border-gray-200 rounded-xl p-4">
+                      {editingQuestion?.id === q.id ? (
+                        /* 編輯模式 */
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              q.questionType === "choice" ? "bg-blue-100 text-blue-700" : "bg-orange-100 text-orange-700"
+                            }`}>{q.questionType === "choice" ? "選擇題" : "簡答題"}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${
+                              q.difficulty === "easy" ? "bg-green-100 text-green-700" :
+                              q.difficulty === "hard" ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-700"
+                            }`}>{q.difficulty === "easy" ? "簡單" : q.difficulty === "hard" ? "困難" : "中等"}</span>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">題目</label>
+                            <Textarea rows={3} value={editingQuestion.questionText}
+                              onChange={e => setEditingQuestion((prev: any) => ({ ...prev, questionText: e.target.value }))} />
+                          </div>
+                          {q.questionType === "choice" && (
+                            <div className="grid grid-cols-2 gap-2">
+                              {(["optionA", "optionB", "optionC", "optionD"] as const).map((opt, oi) => (
+                                <div key={opt}>
+                                  <label className="text-xs font-medium text-gray-500 mb-1 block">{["A","B","C","D"][oi]}</label>
+                                  <Input value={editingQuestion[opt] ?? ""}
+                                    onChange={e => setEditingQuestion((prev: any) => ({ ...prev, [opt]: e.target.value }))} />
+                                </div>
+                              ))}
+                              <div>
+                                <label className="text-xs font-medium text-gray-500 mb-1 block">正確答案</label>
+                                <select value={editingQuestion.correctAnswer ?? "A"}
+                                  onChange={e => setEditingQuestion((prev: any) => ({ ...prev, correctAnswer: e.target.value }))}
+                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+                                  {["A","B","C","D"].map(v => <option key={v} value={v}>{v}</option>)}
+                                </select>
+                              </div>
+                            </div>
+                          )}
+                          {q.questionType === "essay" && (
+                            <div>
+                              <label className="text-xs font-medium text-gray-500 mb-1 block">參考答案</label>
+                              <Textarea rows={4} value={editingQuestion.referenceAnswer ?? ""}
+                                onChange={e => setEditingQuestion((prev: any) => ({ ...prev, referenceAnswer: e.target.value }))} />
+                            </div>
+                          )}
+                          <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">解析</label>
+                            <Textarea rows={2} value={editingQuestion.explanation ?? ""}
+                              onChange={e => setEditingQuestion((prev: any) => ({ ...prev, explanation: e.target.value }))} />
+                          </div>
+                          <div className="flex gap-2 justify-end">
+                            <Button variant="outline" size="sm" onClick={() => setEditingQuestion(null)}>取消</Button>
+                            <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white"
+                              disabled={updateQuestion.isPending}
+                              onClick={() => updateQuestion.mutate({
+                                id: editingQuestion.id,
+                                questionText: editingQuestion.questionText,
+                                optionA: editingQuestion.optionA,
+                                optionB: editingQuestion.optionB,
+                                optionC: editingQuestion.optionC,
+                                optionD: editingQuestion.optionD,
+                                correctAnswer: editingQuestion.correctAnswer,
+                                referenceAnswer: editingQuestion.referenceAnswer,
+                                explanation: editingQuestion.explanation,
+                              })}>
+                              {updateQuestion.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "儲存"}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        /* 顯示模式 */
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <span className="text-xs text-gray-400 font-mono">#{idx + 1}</span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                q.questionType === "choice" ? "bg-blue-100 text-blue-700" : "bg-orange-100 text-orange-700"
+                              }`}>{q.questionType === "choice" ? "選擇題" : "簡答題"}</span>
+                              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                                q.difficulty === "easy" ? "bg-green-100 text-green-700" :
+                                q.difficulty === "hard" ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-700"
+                              }`}>{q.difficulty === "easy" ? "簡單" : q.difficulty === "hard" ? "困難" : "中等"}</span>
+                            </div>
+                            <div className="flex gap-1 shrink-0">
+                              <Button variant="ghost" size="sm" onClick={() => setEditingQuestion({ ...q })}>
+                                <Edit2 className="w-4 h-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" className="text-red-500" onClick={() => setDeleteQId(q.id)}>
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                          <p className="text-sm text-gray-800 font-medium mb-2">{q.questionText}</p>
+                          {q.questionType === "choice" && (
+                            <div className="grid grid-cols-2 gap-1 text-sm">
+                              {["A","B","C","D"].map((opt, oi) => {
+                                const val = [q.optionA, q.optionB, q.optionC, q.optionD][oi];
+                                const isCorrect = q.correctAnswer === opt;
+                                return val ? (
+                                  <div key={opt} className={`flex items-start gap-1 px-2 py-1 rounded ${
+                                    isCorrect ? "bg-green-50 text-green-700 font-medium" : "text-gray-600"
+                                  }`}>
+                                    <span className="font-mono shrink-0">{opt}.</span>
+                                    <span>{val}</span>
+                                  </div>
+                                ) : null;
+                              })}
+                            </div>
+                          )}
+                          {q.questionType === "essay" && q.referenceAnswer && (
+                            <div className="mt-2 bg-orange-50 rounded-lg p-2 text-sm text-orange-800">
+                              <span className="font-medium">參考答案：</span>{q.referenceAnswer}
+                            </div>
+                          )}
+                          {q.explanation && (
+                            <div className="mt-1 text-xs text-gray-400">解析：{q.explanation}</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* 刪除題目確認 */}
+        <AlertDialog open={!!deleteQId} onOpenChange={open => { if (!open) setDeleteQId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>確認刪除題目</AlertDialogTitle>
+              <AlertDialogDescription>此操作不可復原，確定要刪除這道題目嗎？</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction className="bg-red-600 hover:bg-red-700"
+                onClick={() => deleteQId && deleteQuestion.mutate({ id: deleteQId })}>
+                刪除
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* 單元 Dialog */}
         <Dialog open={showUnitDialog} onOpenChange={(open) => { setShowUnitDialog(open); if (!open) { setEditingUnitId(null); setShowVideoPreview(false); setUrlResolveStatus("idle"); setResolvedVideoUrl(null); } }}>

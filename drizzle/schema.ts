@@ -2934,3 +2934,29 @@ export const savedQa = mysqlTable("saved_qa", {
   index("saved_qa_userId_idx").on(table.userId),
   index("saved_qa_unitId_idx").on(table.unitId),
 ]);
+
+// ==================== 影片單元考題 ====================
+export const videoUnitQuestions = mysqlTable("video_unit_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  unitId: int("unit_id").notNull(),                              // 所屬影片單元
+  unitTitle: varchar("unit_title", { length: 255 }),             // 單元標題（冗餘，方便顯示）
+  questionType: varchar("question_type", { length: 20 }).default("choice").notNull(), // choice/essay
+  questionText: text("question_text").notNull(),                 // 題目內容
+  optionA: text("option_a"),                                     // 選擇題選項（簡答題為 null）
+  optionB: text("option_b"),
+  optionC: text("option_c"),
+  optionD: text("option_d"),
+  correctAnswer: varchar("correct_answer", { length: 10 }),      // A/B/C/D（簡答題為 null）
+  referenceAnswer: text("reference_answer"),                     // 簡答題參考答案
+  explanation: text("explanation"),                              // 解析
+  difficulty: varchar("difficulty", { length: 20 }).default("medium").notNull(), // easy/medium/hard
+  status: varchar("status", { length: 20 }).default("approved").notNull(),       // approved/pending/rejected
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("vuq_unitId_idx").on(table.unitId),
+]);
+export type VideoUnitQuestion = typeof videoUnitQuestions.$inferSelect;
+export type InsertVideoUnitQuestion = typeof videoUnitQuestions.$inferInsert;

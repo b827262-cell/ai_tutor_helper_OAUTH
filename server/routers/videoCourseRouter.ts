@@ -2,8 +2,8 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa } from "../../drizzle/schema";
-import { eq, asc, and, desc } from "drizzle-orm";
+import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa, videoUnitQuestions } from "../../drizzle/schema";
+import { eq, asc, and, desc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
 // ==================== 工具函數 ====================
@@ -1085,12 +1085,22 @@ export const videoCourseStudentRouter = router({
       const [progress] = await db2.select().from(videoProgress)
         .where(and(eq(videoProgress.userId, ctx.user.id), eq(videoProgress.unitId, input.unitId)));
 
+      // 取得已審核通過的 QA（簡答題）
+      const qaList = await db2.select().from(videoUnitQuestions)
+        .where(and(
+          eq(videoUnitQuestions.unitId, input.unitId),
+          eq(videoUnitQuestions.questionType, "essay"),
+          eq(videoUnitQuestions.status, "approved")
+        ))
+        .orderBy(asc(videoUnitQuestions.sortOrder), asc(videoUnitQuestions.id));
+
       return {
         ...unit,
         // 學生端使用 correctedSrt，若無則 fallback 到原始 srtContent
         correctedSrt: unit.correctedSrt || unit.srtContent || null,
         srtContent: undefined,
         knowledgePoints: points,
+        qaList,
         lastPositionSec: progress?.lastPositionSec ?? 0,
         completedPointIds: progress?.completedPointIds ? JSON.parse(progress.completedPointIds) : [],
       };
@@ -1231,6 +1241,288 @@ export const videoCourseStudentRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       await db.delete(savedQa).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 取得單元的考題（前台學生用）
+  listUnitQuestions: protectedProcedure
+    .input(z.object({
+      unitId: z.number(),
+      questionType: z.enum(["choice", "essay", "all"]).default("all"),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const conditions = [
+        eq(videoUnitQuestions.unitId, input.unitId),
+        eq(videoUnitQuestions.status, "approved"),
+      ];
+      if (input.questionType !== "all") {
+        conditions.push(eq(videoUnitQuestions.questionType, input.questionType));
+      }
+      const rows = await db.select().from(videoUnitQuestions)
+        .where(and(...conditions))
+        .orderBy(asc(videoUnitQuestions.sortOrder), asc(videoUnitQuestions.id));
+      return rows;
+    }),
+});
+
+// ==================== 影片課程考題 Admin Router ====================
+export const videoCourseQuestionRouter = router({
+
+  // 取得單元考題列表（後台管理）
+  listQuestions: adminProcedure
+    .input(z.object({
+      unitId: z.number(),
+      questionType: z.enum(["choice", "essay", "all"]).default("all"),
+      search: z.string().optional(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const conditions = [eq(videoUnitQuestions.unitId, input.unitId)];
+      if (input.questionType !== "all") {
+        conditions.push(eq(videoUnitQuestions.questionType, input.questionType));
+      }
+      const rows = await db.select().from(videoUnitQuestions)
+        .where(and(...conditions))
+        .orderBy(asc(videoUnitQuestions.sortOrder), asc(videoUnitQuestions.id));
+      // 前端搜尋過濾
+      if (input.search) {
+        const kw = input.search.toLowerCase();
+        return rows.filter(r => r.questionText.toLowerCase().includes(kw));
+      }
+      return rows;
+    }),
+
+  // 取得單元考題統計（選擇題幾題、簡答題幾題）
+  getQuestionStats: adminProcedure
+    .input(z.object({ unitId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const rows = await db.select().from(videoUnitQuestions)
+        .where(eq(videoUnitQuestions.unitId, input.unitId));
+      const choiceCount = rows.filter(r => r.questionType === "choice").length;
+      const essayCount = rows.filter(r => r.questionType === "essay").length;
+      return { total: rows.length, choiceCount, essayCount };
+    }),
+
+  // AI 出題（選擇題 + 簡答題，可混合）
+  generateQuestions: adminProcedure
+    .input(z.object({
+      unitId: z.number(),
+      choiceCount: z.number().min(0).max(20).default(0),
+      essayCount: z.number().min(0).max(10).default(0),
+      difficulty: z.enum(["easy", "medium", "hard", "mixed"]).default("mixed"),
+      replaceExisting: z.boolean().default(false),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      const [unit] = await db.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
+      if (!unit) throw new TRPCError({ code: "NOT_FOUND", message: "找不到單元" });
+
+      // 取得知識點
+      const points = await db.select().from(videoKnowledgePoints)
+        .where(eq(videoKnowledgePoints.unitId, input.unitId))
+        .orderBy(asc(videoKnowledgePoints.sortOrder));
+      if (points.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此單元尚無知識點，請先 AI 一鍵處理後再出題" });
+
+      const knowledgeContext = points.map((p, i) =>
+        `${i + 1}. 【${p.title}】${p.summary ?? ""}`
+      ).join("\n");
+
+      const difficultyLabel = {
+        easy: "簡單（基礎概念、記憶型）",
+        medium: "中等（理解應用）",
+        hard: "困難（深度分析）",
+        mixed: "混合（簡單、中等、困難均有）",
+      }[input.difficulty];
+
+      const now = Date.now();
+      let generatedChoice = 0;
+      let generatedEssay = 0;
+
+      // 清除舊題目
+      if (input.replaceExisting) {
+        await db.delete(videoUnitQuestions).where(eq(videoUnitQuestions.unitId, input.unitId));
+      }
+
+      // 生成選擇題
+      if (input.choiceCount > 0) {
+        const choicePrompt = `你是一位專業出題老師。請根據以下知識點，為「${unit.title}」這個單元出 ${input.choiceCount} 道選擇題。
+
+知識點：
+${knowledgeContext}
+
+要求：
+- 難易度：${difficultyLabel}
+- 每題有 A、B、C、D 四個選項，只有一個正確答案
+- 提供詳細解析
+- 題目要緊扣知識點內容
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "questionText": "題目內容",
+      "optionA": "A 選項",
+      "optionB": "B 選項",
+      "optionC": "C 選項",
+      "optionD": "D 選項",
+      "correctAnswer": "A",
+      "explanation": "解析內容",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+
+        const choiceResp = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是專業出題老師，只回傳 JSON，不要有任何其他文字。" },
+            { role: "user", content: choicePrompt },
+          ],
+          response_format: { type: "json_object" },
+        });
+        const choiceContent = choiceResp.choices?.[0]?.message?.content ?? "{}";
+        let choiceParsed: any = {};
+        try { choiceParsed = JSON.parse(choiceContent); } catch { choiceParsed = {}; }
+        const choiceQs = Array.isArray(choiceParsed.questions) ? choiceParsed.questions : [];
+        for (let i = 0; i < choiceQs.length; i++) {
+          const q = choiceQs[i];
+          if (!q.questionText) continue;
+          await db.insert(videoUnitQuestions).values({
+            unitId: input.unitId,
+            unitTitle: unit.title,
+            questionType: "choice",
+            questionText: q.questionText,
+            optionA: q.optionA ?? "",
+            optionB: q.optionB ?? "",
+            optionC: q.optionC ?? "",
+            optionD: q.optionD ?? "",
+            correctAnswer: q.correctAnswer ?? "A",
+            referenceAnswer: null,
+            explanation: q.explanation ?? null,
+            difficulty: q.difficulty ?? input.difficulty === "mixed" ? "medium" : input.difficulty,
+            status: "approved",
+            sortOrder: i,
+            createdAt: now,
+            updatedAt: now,
+          });
+          generatedChoice++;
+        }
+      }
+
+      // 生成簡答題
+      if (input.essayCount > 0) {
+        const essayPrompt = `你是一位專業出題老師。請根據以下知識點，為「${unit.title}」這個單元出 ${input.essayCount} 道簡答題。
+
+知識點：
+${knowledgeContext}
+
+要求：
+- 難易度：${difficultyLabel}
+- 簡答題需要學生用文字回答，不是選擇題
+- 提供詳細的參考答案
+- 題目要能考驗學生對知識點的理解與應用
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "questionText": "題目內容",
+      "referenceAnswer": "參考答案（詳細）",
+      "explanation": "評分重點或補充說明（可選）",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+
+        const essayResp = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是專業出題老師，只回傳 JSON，不要有任何其他文字。" },
+            { role: "user", content: essayPrompt },
+          ],
+          response_format: { type: "json_object" },
+        });
+        const essayContent = essayResp.choices?.[0]?.message?.content ?? "{}";
+        let essayParsed: any = {};
+        try { essayParsed = JSON.parse(essayContent); } catch { essayParsed = {}; }
+        const essayQs = Array.isArray(essayParsed.questions) ? essayParsed.questions : [];
+        for (let i = 0; i < essayQs.length; i++) {
+          const q = essayQs[i];
+          if (!q.questionText) continue;
+          await db.insert(videoUnitQuestions).values({
+            unitId: input.unitId,
+            unitTitle: unit.title,
+            questionType: "essay",
+            questionText: q.questionText,
+            optionA: null,
+            optionB: null,
+            optionC: null,
+            optionD: null,
+            correctAnswer: null,
+            referenceAnswer: q.referenceAnswer ?? null,
+            explanation: q.explanation ?? null,
+            difficulty: q.difficulty ?? (input.difficulty === "mixed" ? "medium" : input.difficulty),
+            status: "approved",
+            sortOrder: 1000 + i,
+            createdAt: now,
+            updatedAt: now,
+          });
+          generatedEssay++;
+        }
+      }
+
+      return { success: true, generatedChoice, generatedEssay };
+    }),
+
+  // 更新題目
+  updateQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      questionText: z.string().optional(),
+      optionA: z.string().optional().nullable(),
+      optionB: z.string().optional().nullable(),
+      optionC: z.string().optional().nullable(),
+      optionD: z.string().optional().nullable(),
+      correctAnswer: z.string().optional().nullable(),
+      referenceAnswer: z.string().optional().nullable(),
+      explanation: z.string().optional().nullable(),
+      difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+      status: z.enum(["approved", "pending", "rejected"]).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      const { id, ...rest } = input;
+      await db.update(videoUnitQuestions)
+        .set({ ...rest, updatedAt: Date.now() })
+        .where(eq(videoUnitQuestions.id, id));
+      return { success: true };
+    }),
+
+  // 刪除題目
+  deleteQuestion: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      await db.delete(videoUnitQuestions).where(eq(videoUnitQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // 批次刪除題目
+  batchDeleteQuestions: adminProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (input.ids.length === 0) return { success: true };
+      await db.delete(videoUnitQuestions).where(inArray(videoUnitQuestions.id, input.ids));
+      return { success: true };
+    }),
+
+  // 清除單元所有題目
+  clearQuestions: adminProcedure
+    .input(z.object({ unitId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      await db.delete(videoUnitQuestions).where(eq(videoUnitQuestions.unitId, input.unitId));
       return { success: true };
     }),
 });

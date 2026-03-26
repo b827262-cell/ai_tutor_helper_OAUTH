@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE `video_unit_questions`\n  MODIFY COLUMN `option_a` text NULL,\n  MODIFY COLUMN `option_b` text NULL,\n  MODIFY COLUMN `option_c` text NULL,\n  MODIFY COLUMN `option_d` text NULL,\n  MODIFY COLUMN `correct_answer` varchar(10) NULL,\n  ADD COLUMN `question_type` varchar(20) NOT NULL DEFAULT 'choice' AFTER `unit_title`,\n  ADD COLUMN `reference_answer` text NULL AFTER `correct_answer`\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE `video_unit_questions`\n  MODIFY COLUMN `option_a` text NULL,\n  MODIFY COLUMN `option_b` text NULL,\n  MODIFY COLUMN `option_c` text NULL,\n  MODIFY COLUMN `option_d` text NULL,\n  MODIFY COLUMN `correct_answer` varchar(10) NULL,\n  ADD COLUMN `question_type` varchar(20) NOT NULL DEFAULT 'choice' AFTER `unit_title`,\n  ADD COLUMN `reference_answer` text NULL AFTER `correct_answer`\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2086
+}
