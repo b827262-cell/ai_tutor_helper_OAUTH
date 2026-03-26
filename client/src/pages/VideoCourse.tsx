@@ -522,6 +522,26 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
           ))}
         </div>
 
+        {/* 倍速切換（頂部工具列，不遮蓋影片進度條） */}
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-gray-500 text-xs">速度</span>
+          {([0.75, 1, 1.25, 1.5, 2] as const).map(rate => (
+            <button
+              key={rate}
+              onClick={() => {
+                setPlaybackRate(rate);
+                localStorage.setItem('videoCourse_playbackRate', String(rate));
+                videoPlayerRef.current?.setPlaybackRate(rate);
+              }}
+              className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
+                playbackRate === rate
+                  ? 'bg-orange-500 text-white font-bold'
+                  : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              }`}
+            >{rate}x</button>
+          ))}
+        </div>
+
         <div className="flex items-center gap-2 shrink-0">
           <Button
             size="sm"
@@ -696,45 +716,6 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
             >
               {currentSubtitle?.text ?? ""}
             </div>
-          </div>
-
-          {/* 倍速切換（右下角，字幕大小按鈕上方） */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '88px',
-              right: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '3px',
-              zIndex: 11,
-              pointerEvents: 'auto',
-              background: 'rgba(0,0,0,0.55)',
-              borderRadius: '6px',
-              padding: '3px 5px'
-            }}
-          >
-            {([0.75, 1, 1.25, 1.5, 2] as const).map(rate => (
-              <button
-                key={rate}
-                onClick={() => {
-                  setPlaybackRate(rate);
-                  localStorage.setItem('videoCourse_playbackRate', String(rate));
-                  videoPlayerRef.current?.setPlaybackRate(rate);
-                }}
-                style={{
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                  background: playbackRate === rate ? '#f97316' : 'rgba(55,65,81,0.85)',
-                  color: '#fff',
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontWeight: playbackRate === rate ? 700 : 400
-                }}
-              >{rate}x</button>
-            ))}
           </div>
 
           {/* 字幕大小調整按鈕（右下角，影片底部工具列上方） */}
