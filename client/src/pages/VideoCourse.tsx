@@ -221,6 +221,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [croppingImage, setCroppingImage] = useState<string | null>(null); // 待裁切的原始圖
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
+  // 影片:字幕區高度比例 (videoFlex : subtitleFlex)
+  const [videoRatio, setVideoRatio] = useState<"3:7" | "1:1" | "7:3">("7:3");
   const playerRef = useRef<HTMLIFrameElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -490,46 +492,83 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
         {/* 右側：影片 + 字幕 */}
         <div className="flex-1 flex flex-col overflow-hidden">
 
-      {/* 影片播放器 */}
-      {ytId ? (
-        <div className="relative bg-black w-full flex-1" style={{ minHeight: 0 }}>
-          <iframe
-            ref={playerRef}
-            src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
-            className="absolute inset-0 w-full h-full"
-            allowFullScreen
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          />
-        </div>
-      ) : (
-        <div className="bg-gray-800 w-full flex-1 relative" style={{ minHeight: 0 }}>
-          <div className="absolute inset-0 flex items-center justify-center text-gray-500">
-            <Video className="w-12 h-12" />
+          {/* 比例切換工具列 */}
+          <div className="flex items-center gap-1 px-3 py-1 bg-gray-900 border-b border-gray-800 shrink-0">
+            <span className="text-gray-500 text-xs mr-1">影片比例</span>
+            {(["3:7", "1:1", "7:3"] as const).map(r => (
+              <button
+                key={r}
+                onClick={() => setVideoRatio(r)}
+                className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
+                  videoRatio === r
+                    ? "bg-blue-500 text-white"
+                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                }`}
+              >{r}</button>
+            ))}
           </div>
-        </div>
-      )}
 
-      {/* 字幕欄（影片下方黑色區域） */}
-      <div className="bg-black flex items-center justify-between px-4 py-2 min-h-[52px] gap-3 shrink-0">
-        <div
-          className="flex-1 text-white text-center leading-snug"
-          style={{ fontSize: `${subtitleFontSize}px`, minHeight: `${subtitleFontSize + 8}px` }}
-        >
-          {currentSubtitle?.text ?? ""}
-        </div>
-        {/* 字級調整 */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
-            className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
-          >－</button>
-          <span className="text-gray-400 text-xs w-8 text-center">{subtitleFontSize}px</span>
-          <button
-            onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
-            className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
-          >＋</button>
-        </div>
-      </div>
+          {/* 影片播放器 */}
+          {ytId ? (
+            <div
+              className="relative bg-black w-full shrink-0"
+              style={{
+                flex: videoRatio === "3:7" ? "3 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "7 1 0%",
+                minHeight: 0
+              }}
+            >
+              <iframe
+                ref={playerRef}
+                src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1`}
+                className="absolute inset-0 w-full h-full"
+                allowFullScreen
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              />
+            </div>
+          ) : (
+            <div
+              className="bg-gray-800 w-full relative"
+              style={{
+                flex: videoRatio === "3:7" ? "3 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "7 1 0%",
+                minHeight: 0
+              }}
+            >
+              <div className="absolute inset-0 flex items-center justify-center text-gray-500">
+                <Video className="w-12 h-12" />
+              </div>
+            </div>
+          )}
+
+          {/* 字幕欄（影片下方，佔剩餘空間） */}
+          <div
+            className="bg-black flex flex-col"
+            style={{
+              flex: videoRatio === "3:7" ? "7 1 0%" : videoRatio === "1:1" ? "1 1 0%" : "3 1 0%",
+              minHeight: 0
+            }}
+          >
+            {/* 字幕文字區 */}
+            <div className="flex-1 flex items-center justify-center px-6 overflow-hidden">
+              <div
+                className="text-white text-center leading-relaxed"
+                style={{ fontSize: `${subtitleFontSize}px` }}
+              >
+                {currentSubtitle?.text ?? ""}
+              </div>
+            </div>
+            {/* 字級調整列 */}
+            <div className="flex items-center justify-end gap-1 px-3 pb-2 shrink-0">
+              <button
+                onClick={() => setSubtitleFontSize(s => Math.max(10, s - 2))}
+                className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
+              >－</button>
+              <span className="text-gray-400 text-xs w-8 text-center">{subtitleFontSize}px</span>
+              <button
+                onClick={() => setSubtitleFontSize(s => Math.min(32, s + 2))}
+                className="w-6 h-6 rounded bg-gray-700 text-white text-xs hover:bg-gray-600 flex items-center justify-center"
+              >＋</button>
+            </div>
+          </div>
 
         </div>{/* 右側結束 */}
       </div>{/* 主體分欄結束 */}
