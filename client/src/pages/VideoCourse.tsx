@@ -468,7 +468,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           minHeight: 0,
           display: 'flex',
           flexDirection: 'row',
-          overflow: 'hidden'
+          overflow: 'visible'
         }}
       >
 
@@ -569,7 +569,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
-            overflow: 'hidden'
+            overflow: 'visible'
           }}
         >
 
@@ -579,7 +579,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             flex: 1,
             minHeight: 0,
             background: '#000',
-            overflow: 'hidden',
+            overflow: 'visible',
             position: 'relative'
           }}
         >
