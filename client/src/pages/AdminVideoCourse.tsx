@@ -43,6 +43,7 @@ import {
   Scissors,
   Download,
 } from "lucide-react";
+import VideoPlayer from "@/components/VideoPlayer";
 
 type View = "courses" | "units" | "unit-detail";
 
@@ -539,56 +540,20 @@ export default function AdminVideoCourse() {
 
   // 影片當前播放秒數追蹤
   const [videoCurrentSec, setVideoCurrentSec] = useState<number>(0);
-  const videoIframeRef = useRef<HTMLIFrameElement>(null);
-
-  // 用 postMessage 向 YouTube iframe 詢問當前時間
-  useEffect(() => {
-    const handler = (e: MessageEvent) => {
-      try {
-        const data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
-        if (data?.event === "infoDelivery" && data?.info?.currentTime !== undefined) {
-          setVideoCurrentSec(data.info.currentTime);
-        }
-      } catch {}
-    };
-    window.addEventListener("message", handler);
-    return () => window.removeEventListener("message", handler);
-  }, []);
-
-  // 定期詢問 YouTube iframe 當前時間
-  useEffect(() => {
-    if (view !== "unit-detail") return;
-    const interval = setInterval(() => {
-      videoIframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "listening", id: 1 }), "*"
-      );
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [view]);
+  // seekTo state：改變此值觸發 VideoPlayer 跳轉
+  const [videoSeekTo, setVideoSeekTo] = useState<number | undefined>(undefined);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   /** 跳轉影片到指定秒數 */
   const seekVideo = (sec: number) => {
-    videoIframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }), "*"
-    );
-    videoIframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
-    );
+    setVideoSeekTo(sec);
   };
 
-  /** 暫停影片 */
-  const pauseVideo = () => {
-    videoIframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"
-    );
-  };
+  /** 暫停影片（VideoPlayer 元件內建 controls，此處保留相容性） */
+  const pauseVideo = () => {};
 
-  /** 恢復播放 */
-  const resumeVideo = () => {
-    videoIframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
-    );
-  };
+  /** 恢復播放（VideoPlayer 元件內建 controls，此處保留相容性） */
+  const resumeVideo = () => {};
 
   /** 根據當前秒數找到對應字幕文字和 block index */
   const currentSubtitleInfo = useMemo(() => {
@@ -1062,13 +1027,13 @@ export default function AdminVideoCourse() {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium text-gray-700 mb-1 block">YouTube 影片連結</label>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">影片連結</label>
                 <Input
                   value={editingUnit?.videoUrl ?? ""}
                   onChange={e => setEditingUnit(prev => prev ? { ...prev, videoUrl: e.target.value } : prev)}
-                  placeholder="https://youtu.be/..."
+                  placeholder="YouTube 連結 / ibrain HLS(.m3u8) / MP4 直連"
                 />
-                <p className="text-xs text-gray-400 mt-1">支援 YouTube 不公開連結</p>
+                <p className="text-xs text-gray-400 mt-1">支援 YouTube、ibrain HLS 串流（.m3u8）、MP4 直連</p>
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">SRT 字幕</label>
@@ -1405,22 +1370,12 @@ export default function AdminVideoCourse() {
         {/* 右欄：影片 + 字幕（sticky 固定） */}
         {unitDetail?.videoUrl && (
           <div className="sticky top-4 flex flex-col items-center shrink-0 order-2" style={{ width: "min(820px, 60%)" }}>
-            <div className="rounded-xl overflow-hidden bg-black aspect-video w-full">
-              {(() => {
-                const ytId = unitDetail.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1];
-                if (ytId) {
-                  return <iframe
-                    ref={videoIframeRef}
-                    src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1`}
-                    className="w-full h-full"
-                    allowFullScreen
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  />;
-                }
-                return <video src={unitDetail.videoUrl} controls className="w-full h-full"
-                  onTimeUpdate={e => setVideoCurrentSec((e.target as HTMLVideoElement).currentTime)} />;
-              })()}
-            </div>
+            <VideoPlayer
+              url={unitDetail.videoUrl}
+              seekTo={videoSeekTo}
+              onTimeUpdate={setVideoCurrentSec}
+              className="rounded-xl overflow-hidden w-full aspect-video"
+            />
             {/* 同步字幕欄（可點擊編輯） */}
             <div className="mt-1 bg-black rounded-lg px-4 py-2 min-h-[44px] w-full">
               {editingSubtitle !== null ? (

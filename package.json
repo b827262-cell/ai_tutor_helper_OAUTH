@@ -85,6 +85,7 @@
     "file-type": "^21.3.0",
     "framer-motion": "^12.23.22",
     "googleapis": "^170.1.0",
+    "hls.js": "^1.6.15",
     "html2canvas": "^1.4.1",
     "input-otp": "^1.4.2",
     "jieba-js": "^1.0.2",

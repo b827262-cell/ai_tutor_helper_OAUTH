@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
+import VideoPlayer from "@/components/VideoPlayer";
 
 type View = "courses" | "course-detail" | "unit-player";
 
@@ -241,6 +242,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const rightPanelRef = useRef<HTMLDivElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // VideoPlayer seekTo state
+  const [videoSeekTo, setVideoSeekTo] = useState<number | undefined>(undefined);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // 自訂全螢幕（讓右側影片+字幕一起全螢幕）
@@ -265,61 +268,13 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const subtitles = unit?.correctedSrt ? parseSRT(unit.correctedSrt) : [];
   const currentSubtitle = subtitles.find(s => currentSec >= s.startSec && currentSec <= s.endSec);
 
-  // YouTube ID
-  const ytId = unit?.videoUrl
-    ? unit.videoUrl.match(/(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/)?.[1]
-    : null;
-
-  // 輪詢 YouTube 播放時間（每秒請求一次）
-  useEffect(() => {
-    if (!ytId) return;
-    const sendPoll = () => {
-      playerRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "listening" }),
-        "*"
-      );
-      playerRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func: "getPlayerState", args: [] }),
-        "*"
-      );
-    };
-    pollRef.current = setInterval(sendPoll, 1000);
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [ytId]);
-
-  // 監聽 YouTube postMessage
-  useEffect(() => {
-    const handler = (event: MessageEvent) => {
-      try {
-        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (data.event === "infoDelivery" && data.info?.currentTime !== undefined) {
-          setCurrentSec(Math.floor(data.info.currentTime));
-        }
-        if (data.event === "onStateChange" && data.info === 1) {
-          // 播放中，啟動輪詢
-        }
-      } catch {}
-    };
-    window.addEventListener("message", handler);
-    return () => window.removeEventListener("message", handler);
-  }, []);
-
-  // 跳轉到知識點時間
+  // 跳轉到知識點時間（通用，支援 YouTube / HLS / MP4）
   const seekTo = useCallback((sec: number) => {
-    playerRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }), "*"
-    );
-    playerRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"
-    );
+    setVideoSeekTo(sec);
   }, []);
 
-  // 暫停影片
-  const pauseVideo = useCallback(() => {
-    playerRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*"
-    );
-  }, []);
+  // 暫停影片（VideoPlayer 內建 controls，保留相容性）
+  const pauseVideo = useCallback(() => {}, []);
 
   // 儲存進度（離開時）
   useEffect(() => {
@@ -589,12 +544,12 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
             position: 'relative'
           }}
         >
-          {ytId ? (
-            <iframe
-              ref={playerRef}
-              src={`https://www.youtube.com/embed/${ytId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&start=${unit.lastPositionSec || 0}&widgetid=1&fs=0`}
-              style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          {unit.videoUrl ? (
+            <VideoPlayer
+              url={unit.videoUrl}
+              seekTo={videoSeekTo}
+              onTimeUpdate={setCurrentSec}
+              className="w-full h-full"
             />
           ) : (
             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -606,7 +561,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
           <div
             style={{
               position: 'absolute',
-              bottom: '52px',   /* YT 底部工具列高度約 48-52px */
+              bottom: '44px',   /* HTML5 video controls 高度約 40-44px */
               left: 0,
               right: 0,
               background: 'rgba(0,0,0,0.72)',
