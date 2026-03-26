@@ -49,7 +49,9 @@ function ImageCropper({
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
-      const maxW = Math.min(img.naturalWidth, 600);
+      // 取得容器實際寬度（Dialog 內容區），最大不超過 720px
+      const containerW = containerRef.current?.parentElement?.clientWidth || 700;
+      const maxW = Math.min(img.naturalWidth, containerW, 720);
       const scale = maxW / img.naturalWidth;
       const dispW = maxW;
       const dispH = img.naturalHeight * scale;
@@ -144,13 +146,13 @@ function ImageCropper({
       <div
         ref={containerRef}
         className="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100"
-        style={{ width: imgSize.w || "100%", maxWidth: "100%", height: imgSize.h || 200, cursor: dragging ? "grabbing" : "crosshair" }}
+        style={{ width: "100%", maxWidth: imgSize.w || "100%", height: imgSize.h || 200, cursor: dragging ? "grabbing" : "crosshair" }}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onMouseLeave={onMouseUp}
       >
-        <img ref={imgRef} src={src} alt="截圖" style={{ width: imgSize.w, height: imgSize.h, display: "block", userSelect: "none", pointerEvents: "none" }} />
+        <img ref={imgRef} src={src} alt="截圖" style={{ width: "100%", height: imgSize.h, display: "block", userSelect: "none", pointerEvents: "none" }} />
         {/* 暗色遮罩 */}
         <svg
           className="absolute inset-0 pointer-events-none"
@@ -274,8 +276,10 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     setVideoSeekTo(sec);
   }, []);
 
-  // 暫停影片（VideoPlayer 內建 controls，保留相容性）
-  const pauseVideo = useCallback(() => {}, []);
+  // 暫停影片
+  const pauseVideo = useCallback(() => {
+    videoPlayerRef.current?.pause();
+  }, []);
 
   // 儲存進度（離開時）
   useEffect(() => {
@@ -700,7 +704,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
 
       {/* 問答 Dialog */}
       <Dialog open={showQuestion} onOpenChange={(open) => { setShowQuestion(open); if (!open) { setAnswer(""); setPastedImage(null); setCroppingImage(null); } }}>
-        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto" onPaste={handlePaste}>
+        <DialogContent className="max-w-3xl w-[90vw] max-h-[90vh] overflow-y-auto" onPaste={handlePaste}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageCircleQuestion className="w-5 h-5 text-orange-500" />
