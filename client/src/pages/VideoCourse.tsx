@@ -221,8 +221,8 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [croppingImage, setCroppingImage] = useState<string | null>(null); // 待裁切的原始圖
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
-  // 影片:字幕區高度比例 (videoFlex : subtitleFlex)
-  const [videoRatio, setVideoRatio] = useState<"3:7" | "1:1" | "7:3">("7:3");
+  // 左右分欄寬度比例 (知識點側欄 : 影片區)
+  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("3:7");
   const playerRef = useRef<HTMLIFrameElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -421,7 +421,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               ) : null}
             </h2>
           </div>
-          <div className="flex-1 overflow-y-auto p-3" style={{ minHeight: 0 }}>
+          <div className="flex-1 overflow-y-auto p-3 pb-6" style={{ minHeight: 0, overflowY: 'scroll' }}>
           {!unit.knowledgePoints?.length ? (
             <p className="text-gray-400 text-sm text-center py-6">尚未生成知識點</p>
           ) : (
