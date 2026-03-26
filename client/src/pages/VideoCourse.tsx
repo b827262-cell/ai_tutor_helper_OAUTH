@@ -411,7 +411,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: '#030712', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#030712', overflow: 'hidden' }}>
       {/* 頂部導覽 */}
       <div className="flex items-center gap-3 px-4 py-3 bg-gray-900 border-b border-gray-800">
         <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white" onClick={onBack}>
@@ -1032,14 +1032,6 @@ export default function VideoCourse() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* 頂部導覽列 */}
-      <div className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
-        <Button variant="ghost" size="sm" className="text-gray-600 hover:text-gray-900" onClick={() => navigate('/smart-zone')}>
-          <ChevronLeft className="w-4 h-4 mr-1" /> 智能專區
-        </Button>
-        <span className="text-gray-300">|</span>
-        <span className="text-sm font-medium text-gray-700">智能函授</span>
-      </div>
       <div className="p-4 max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 mb-2">智能函授</h1>
       <p className="text-gray-500 text-sm mb-6">AI 輔助影音課程，邊看邊學</p>

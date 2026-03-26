@@ -284,7 +284,7 @@ function AppContent() {
 
   // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
-  // VideoCourse 頁面自帶全屏佈局，不被外層 overflow-y-auto 包裹
+  // VideoCourse 頁面自帶全屏佈局，需要 Navbar 但不需要 overflow-y-auto 包裹
   const isVideoCoursePage = location === '/video-course' || location.startsWith('/video-course/');
   // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
   const isSmartBooksPage = location === '/smart-books' || location.startsWith('/smart-books/');
@@ -295,8 +295,15 @@ function AppContent() {
       {/* 首次登入扣點規則說明彈窗（已停用） */}
       {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
       <CoinAnimation />
-      {isChatPage || isVideoCoursePage ? (
+      {isChatPage ? (
         <Router />
+      ) : isVideoCoursePage ? (
+        <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
+          <Navbar />
+          <div className="flex-1 min-h-0" style={{ overflow: 'hidden' }}>
+            <Router />
+          </div>
+        </div>
       ) : isSmartBooksPage ? (
         <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
           <Navbar />
