@@ -226,6 +226,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
   const [subtitleFontSize, setSubtitleFontSize] = useState(16); // px
   const [isSaved, setIsSaved] = useState(false); // 是否已收藏
   const [lastImageUrl, setLastImageUrl] = useState<string | undefined>(undefined); // 最後一次問題的截圖 URL
+  const [lastQuestion, setLastQuestion] = useState(""); // 最後一次送出的問題文字
   const [showSavedQA, setShowSavedQA] = useState(false); // 收藏查詢面板
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
   const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">("1:1");
@@ -395,6 +396,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
     });
     setAnswer(resp.answer);
     setLastImageUrl(imageUrl);
+    setLastQuestion(question.trim() || "請看這張截圖，幫我解釋圖中的內容");
     setQuestion("");
     setPastedImage(null);
   };
@@ -803,7 +805,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
                           unitId,
                           unitTitle: unit?.title ?? "",
                           videoTimeSec: currentSec,
-                          questionText: question,
+                          questionText: lastQuestion || question || "問答記錄",
                           aiAnswer: answer,
                           screenshotUrl: lastImageUrl,
                         });
@@ -858,7 +860,7 @@ function UnitPlayer({ unitId, onBack }: { unitId: number; onBack: () => void }) 
               )
             )}
             {!croppingImage && answer && (
-              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); setLastImageUrl(undefined); }}>
+              <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); setLastImageUrl(undefined); setLastQuestion(""); }}>
                 再問一個問題
               </Button>
             )}
