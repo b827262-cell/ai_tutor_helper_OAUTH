@@ -642,6 +642,47 @@ ${sample}
         entry_count: entries.length,
       };
     }),
+
+  // ==================== 批次建立單元 ====================
+  batchCreateUnits: adminProcedure
+    .input(z.object({
+      courseId: z.number(),
+      units: z.array(z.object({
+        title: z.string().min(1),
+        videoUrl: z.string().optional(),
+        srtContent: z.string().optional(),
+        videoStartSec: z.number().default(0),
+        videoEndSec: z.number().default(0),
+      })),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 取得目前最大排序
+      const existing = await db2.select({ sortOrder: videoUnits.sortOrder })
+        .from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder));
+      let maxSort = existing.length > 0 ? Math.max(...existing.map(u => u.sortOrder)) + 1 : 0;
+      const now = Date.now();
+      const createdIds: number[] = [];
+      for (const unit of input.units) {
+        const [result] = await db2.insert(videoUnits).values({
+          courseId: input.courseId,
+          title: unit.title,
+          videoUrl: unit.videoUrl ?? null,
+          srtContent: unit.srtContent ?? null,
+          videoStartSec: unit.videoStartSec,
+          videoEndSec: unit.videoEndSec,
+          aiStatus: unit.srtContent ? "pending" : "none",
+          sortOrder: maxSort++,
+          createdAt: now,
+          updatedAt: now,
+        });
+        createdIds.push((result as any).insertId);
+      }
+      return { createdCount: createdIds.length, ids: createdIds };
+    }),
 });
 
 // ==================== 學生 Router ====================

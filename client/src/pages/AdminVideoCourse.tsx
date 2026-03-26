@@ -429,6 +429,32 @@ export default function AdminVideoCourse() {
   const [deleteUnitId, setDeleteUnitId] = useState<number | null>(null);
   const srtFileRef = useRef<HTMLInputElement>(null);
 
+  // ---- 批次建立單元 ----
+  const [showBatchDialog, setShowBatchDialog] = useState(false);
+  const [batchSegments, setBatchSegments] = useState<{
+    part: number; label: string; start: string; end: string;
+    srtContent: string; videoUrl: string;
+  }[]>([]);
+  const batchJsonRef = useRef<HTMLInputElement>(null);
+  const batchSrtRefs = useRef<HTMLInputElement[]>([]);
+  const batchCreateUnits = trpc.videoCourseAdmin.batchCreateUnits.useMutation({
+    onSuccess: (data) => {
+      refetchUnits();
+      setShowBatchDialog(false);
+      setBatchSegments([]);
+      toast.success(`成功建立 ${data.createdCount} 個單元！`);
+    },
+    onError: (e) => toast.error(`批次建立失敗：${e.message}`),
+  });
+
+  // 解析 HH:MM:SS 為秒數
+  const parseTimeToSec = (t: string) => {
+    const parts = t.split(":").map(Number);
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+  };
+
   // ---- 單元詳情 ----
   const { data: unitDetail, refetch: refetchUnitDetail } = trpc.videoCourseAdmin.getUnit.useQuery(
     { id: selectedUnitId! },
@@ -835,6 +861,12 @@ export default function AdminVideoCourse() {
             <h1 className="text-xl font-bold text-gray-900">{selectedCourse?.title}</h1>
             <p className="text-gray-500 text-sm">影音單元管理</p>
           </div>
+          <Button variant="outline" onClick={() => {
+            setBatchSegments([]);
+            setShowBatchDialog(true);
+          }}>
+            <Upload className="w-4 h-4 mr-2" /> 批次建立單元
+          </Button>
           <Button onClick={() => {
             setEditingUnit({ title: "", videoUrl: "", srtContent: "" });
             setShowUnitDialog(true);
@@ -992,6 +1024,121 @@ export default function AdminVideoCourse() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* 批次建立單元 Dialog */}
+        <Dialog open={showBatchDialog} onOpenChange={(open) => { setShowBatchDialog(open); if (!open) setBatchSegments([]); }}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>批次建立單元</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-5 py-2">
+              {/* Step 1: 匯入 JSON */}
+              <div>
+                <p className="text-sm font-semibold text-gray-700 mb-2">Step 1：匯入 segments.json</p>
+                <div className="flex items-center gap-3">
+                  <Button type="button" variant="outline" size="sm" onClick={() => batchJsonRef.current?.click()}>
+                    <Upload className="w-4 h-4 mr-2" /> 選擇 segments.json
+                  </Button>
+                  {batchSegments.length > 0 && (
+                    <span className="text-sm text-green-600 flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" /> 已讀入 {batchSegments.length} 個段落
+                    </span>
+                  )}
+                </div>
+                <input ref={batchJsonRef} type="file" accept=".json" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => {
+                    try {
+                      const json = JSON.parse(ev.target?.result as string);
+                      const segs = json.suggested_segments ?? [];
+                      setBatchSegments(segs.map((s: any) => ({
+                        part: s.part,
+                        label: s.label,
+                        start: s.start,
+                        end: s.end,
+                        srtContent: "",
+                        videoUrl: "",
+                      })));
+                    } catch { toast.error("文件格式錯誤，請上傳正確的 segments.json"); }
+                  };
+                  reader.readAsText(file);
+                  e.target.value = "";
+                }} />
+              </div>
+
+              {/* Step 2: 各段落 SRT + 影片連結 */}
+              {batchSegments.length > 0 && (
+                <div>
+                  <p className="text-sm font-semibold text-gray-700 mb-3">Step 2：為每段上傳 SRT 並填入影片連結（可空白）</p>
+                  <div className="space-y-3">
+                    {batchSegments.map((seg, idx) => (
+                      <div key={idx} className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Part {seg.part}</span>
+                          <span className="text-sm font-medium text-gray-800 flex-1">{seg.label}</span>
+                          <span className="text-xs text-gray-400">{seg.start} ~ {seg.end}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button type="button" variant="outline" size="sm" className="text-xs" onClick={() => {
+                            const input = document.createElement("input");
+                            input.type = "file";
+                            input.accept = ".srt";
+                            input.onchange = (e) => {
+                              const file = (e.target as HTMLInputElement).files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = (ev) => {
+                                const content = ev.target?.result as string;
+                                setBatchSegments(prev => prev.map((s, i) => i === idx ? { ...s, srtContent: content } : s));
+                              };
+                              reader.readAsText(file);
+                            };
+                            input.click();
+                          }}>
+                            <FileText className="w-3 h-3 mr-1" />
+                            {seg.srtContent ? "已載入 SRT" : "上傳 SRT"}
+                          </Button>
+                          {seg.srtContent && <CheckCircle2 className="w-4 h-4 text-green-500" />}
+                          <Input
+                            className="text-xs h-8 flex-1"
+                            placeholder="YouTube 連結（可空白）"
+                            value={seg.videoUrl}
+                            onChange={(e) => setBatchSegments(prev => prev.map((s, i) => i === idx ? { ...s, videoUrl: e.target.value } : s))}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setShowBatchDialog(false); setBatchSegments([]); }}>取消</Button>
+              <Button
+                disabled={batchSegments.length === 0 || batchCreateUnits.isPending}
+                onClick={() => {
+                  if (!selectedCourseId) return;
+                  batchCreateUnits.mutate({
+                    courseId: selectedCourseId,
+                    units: batchSegments.map(seg => ({
+                      title: seg.label,
+                      videoUrl: seg.videoUrl || undefined,
+                      srtContent: seg.srtContent || undefined,
+                      videoStartSec: parseTimeToSec(seg.start),
+                      videoEndSec: parseTimeToSec(seg.end),
+                    })),
+                  });
+                }}
+              >
+                {batchCreateUnits.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+                建立 {batchSegments.length} 個單元
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
       </div>
     );
   }
