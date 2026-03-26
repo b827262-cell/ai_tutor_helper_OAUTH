@@ -302,7 +302,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
 
   // ---- HLS / MP4 ----
   return (
-    <div className={`relative bg-black rounded-lg overflow-hidden ${className ?? "aspect-video"}`}>
+    <div className={`relative bg-black rounded-lg overflow-visible ${className ?? "aspect-video"}`}>
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/80 z-10">
           <div className="flex flex-col items-center gap-2 text-white text-sm">
