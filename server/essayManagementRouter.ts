@@ -454,7 +454,7 @@ export const essayManagementRouter = router({
         source: z.enum(["past_exam", "featured", "teacher"]).optional(),
         year: z.string().optional(),
         subject: z.string().optional(),
-        standardAnswer: z.string().min(1, "標準答案為必填欄位"),
+        standardAnswer: z.string().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
