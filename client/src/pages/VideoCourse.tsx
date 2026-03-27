@@ -366,8 +366,9 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
     return () => document.removeEventListener('fullscreenchange', handler);
   }, []);
 
-  // 解析字幕
-  const subtitles = unit?.correctedSrt ? parseSRT(unit.correctedSrt) : [];
+  // 解析字幕（subtitlesEnabled === 0 時不顯示）
+  const subtitlesEnabled = unit?.subtitlesEnabled !== 0; // 預設開啟（null/undefined/1 都視為開啟）
+  const subtitles = (subtitlesEnabled && unit?.correctedSrt) ? parseSRT(unit.correctedSrt) : [];
   const currentSubtitle = subtitles.find(s => currentSec >= s.startSec && currentSec <= s.endSec);
 
   // 跳轉到知識點時間（通用，支援 YouTube / HLS / MP4）

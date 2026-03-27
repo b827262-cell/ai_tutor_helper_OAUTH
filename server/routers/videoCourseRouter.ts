@@ -193,6 +193,7 @@ export const videoCourseAdminRouter = router({
       videoStartSec: z.number().optional(),
       videoEndSec: z.number().optional(),
       sortOrder: z.number().optional(),
+      subtitlesEnabled: z.number().optional(), // 1=顯示, 0=隱藏
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -205,6 +206,23 @@ export const videoCourseAdminRouter = router({
       }
       await db2.update(videoUnits).set(updateData).where(eq(videoUnits.id, id));
       return { success: true };
+    }),
+
+  // 批次更新字幕開關
+  batchToggleSubtitles: adminProcedure
+    .input(z.object({
+      unitIds: z.array(z.number()),
+      subtitlesEnabled: z.number(), // 1=開啟, 0=關閉
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      for (const unitId of input.unitIds) {
+        await db2.update(videoUnits)
+          .set({ subtitlesEnabled: input.subtitlesEnabled, updatedAt: Date.now() })
+          .where(eq(videoUnits.id, unitId));
+      }
+      return { success: true, count: input.unitIds.length };
     }),
 
   // 刪除單元

@@ -470,6 +470,14 @@ export default function AdminVideoCourse() {
   // 批次删除單元
   const [selectedUnitIds, setSelectedUnitIds] = useState<Set<number>>(new Set());
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+  const batchToggleSubtitles = trpc.videoCourseAdmin.batchToggleSubtitles.useMutation({
+    onSuccess: (data, variables) => {
+      refetchUnits();
+      toast.success(`已${variables.subtitlesEnabled ? '開啟' : '關閉'} ${data.count} 個單元的字幕`);
+    },
+    onError: (e) => toast.error(`操作失敗：${e.message}`),
+  });
+
   const batchDeleteUnits = trpc.videoCourseAdmin.batchDeleteUnits.useMutation({
     onSuccess: (data) => {
       refetchUnits();
@@ -986,6 +994,26 @@ export default function AdminVideoCourse() {
               <Trash2 className="w-4 h-4 mr-2" /> 刪除已選 ({selectedUnitIds.size})
             </Button>
           )}
+          {selectedUnitIds.size > 0 && (
+            <Button
+              variant="outline"
+              className="text-blue-600 border-blue-200 hover:bg-blue-50"
+              disabled={batchToggleSubtitles.isPending}
+              onClick={() => batchToggleSubtitles.mutate({ unitIds: Array.from(selectedUnitIds), subtitlesEnabled: 1 })}
+            >
+              <Eye className="w-4 h-4 mr-2" /> 開啟字幕 ({selectedUnitIds.size})
+            </Button>
+          )}
+          {selectedUnitIds.size > 0 && (
+            <Button
+              variant="outline"
+              className="text-orange-600 border-orange-200 hover:bg-orange-50"
+              disabled={batchToggleSubtitles.isPending}
+              onClick={() => batchToggleSubtitles.mutate({ unitIds: Array.from(selectedUnitIds), subtitlesEnabled: 0 })}
+            >
+              <EyeOff className="w-4 h-4 mr-2" /> 關閉字幕 ({selectedUnitIds.size})
+            </Button>
+          )}
           {units && units.length > 0 && (
             <Button
               variant="outline"
@@ -1070,7 +1098,25 @@ export default function AdminVideoCourse() {
                       {/* 第一行：影片 / 字幕 / 知識點 */}
                       <div className="flex items-center gap-3 text-sm text-gray-500">
                         {unit.videoUrl && <span className="flex items-center gap-1"><Video className="w-3 h-3" /> 有影片</span>}
-                        {unit.hasSrt && <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> 有字幕</span>}
+                        {unit.hasSrt && (
+                          <span
+                            className={`flex items-center gap-1 cursor-pointer select-none transition-colors ${
+                              unit.subtitlesEnabled !== 0
+                                ? 'text-blue-600 hover:text-blue-800'
+                                : 'text-gray-400 hover:text-gray-600 line-through'
+                            }`}
+                            title={unit.subtitlesEnabled !== 0 ? '點擊關閉字幕' : '點擊開啟字幕'}
+                            onClick={() => batchToggleSubtitles.mutate({
+                              unitIds: [unit.id],
+                              subtitlesEnabled: unit.subtitlesEnabled !== 0 ? 0 : 1,
+                            })}
+                          >
+                            {unit.subtitlesEnabled !== 0
+                              ? <><Eye className="w-3 h-3" /> 字幕開啟</>
+                              : <><EyeOff className="w-3 h-3" /> 字幕關閉</>
+                            }
+                          </span>
+                        )}
                         {unit.pointsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" /> {unit.pointsCount} 個知識點</span>}
                       </div>
                       {/* 第二行：題目統計 */}

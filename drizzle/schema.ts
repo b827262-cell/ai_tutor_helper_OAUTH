@@ -2880,6 +2880,7 @@ export const videoUnits = mysqlTable("video_units", {
   srtContent: mediumtext("srt_content"),                      // 原始 SRT 字幕內容
   correctedSrt: mediumtext("corrected_srt"),                  // AI 校正後的字幕
   aiStatus: varchar("ai_status", { length: 50 }).default("pending"), // pending/processing/done/error
+  subtitlesEnabled: tinyint("subtitles_enabled").default(1).notNull(), // 1=顯示字幕, 0=隱藏字幕
   sortOrder: int("sort_order").default(0).notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
