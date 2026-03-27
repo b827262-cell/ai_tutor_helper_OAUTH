@@ -2928,7 +2928,7 @@ export const savedQa = mysqlTable("saved_qa", {
   videoTimeSec: int("video_time_sec").notNull(), // 影片時間點（秒）
   questionText: text("question_text").notNull(),
   aiAnswer: text("ai_answer").notNull(),
-  screenshotUrl: varchar("screenshot_url", { length: 1024 }), // 截圖 URL（如有）
+  screenshotUrl: mediumtext("screenshot_url"), // 截圖 URL 或 base64 dataUrl（如有）
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
 (table) => [
