@@ -715,6 +715,9 @@ function renderLoop(ts) {
 
   ctx.clearRect(0, 0, vw, vh);
 
+  // 先把整幀影片畫到 canvas（背景）
+  ctx.drawImage(vid, 0, 0, vw, vh);
+
   if (mosaicOn && smoothedBoxes.length > 0) {
   smoothedBoxes.forEach(box => {
       // 臉部中心點
