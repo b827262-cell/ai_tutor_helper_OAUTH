@@ -430,7 +430,10 @@ let edgeBL = 0;           // 底左區排除高度（%）
 let edgeBC = 0;           // 底中區排除高度（%）
 let edgeBR = 0;           // 底右區排除高度（%）
 let edgeBSplit = 33;       // 底部三區分割點（左右邊界，%）
-let showZone = false;     // 是否顯示偵測區域預覽框
+let showZone = false;
+// ── 敏感偵測框（左/右）──────────────────────────────────────────
+let sensitiveL = { on: false, x1: 0, y1: 0, x2: 30, y2: 100, conf: 0.15 };
+let sensitiveR = { on: false, x1: 70, y1: 0, x2: 100, y2: 100, conf: 0.15 };     // 是否顯示偵測區域預覽框
 let poseVisibility = 0.55; // Pose 引擎頭部關鍵點 visibility 門檻（低=低頭也偵測，高=防誤判）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
@@ -525,8 +528,20 @@ function onFaceResults(results) {
     mergeAndUpdate(); return;
   }
   missFaceCount = 0;
+  // 敏感框：對落在敏感框內的偵測結果降低門檻判斷
+  const allDetections = [...results.detections];
+  const filtered = allDetections.filter(det => {
+    const score = det.score?.[0] ?? 0;
+    const bb = det.boundingBox;
+    const cx = bb.xCenter * 100;
+    const cy = bb.yCenter * 100;
+    const inSensL = sensitiveL.on && cx >= sensitiveL.x1 && cx <= sensitiveL.x2 && cy >= sensitiveL.y1 && cy <= sensitiveL.y2;
+    const inSensR = sensitiveR.on && cx >= sensitiveR.x1 && cx <= sensitiveR.x2 && cy >= sensitiveR.y1 && cy <= sensitiveR.y2;
+    const threshold = (inSensL || inSensR) ? Math.min(sensitiveL.conf, sensitiveR.conf) : confidence;
+    return score >= threshold;
+  });
   // 依信心度由高到低排序，取前 maxFaces 張
-  const sorted = [...results.detections].sort((a, b) => {
+  const sorted = filtered.sort((a, b) => {
     const sa = a.score?.[0] ?? 0;
     const sb = b.score?.[0] ?? 0;
     return sb - sa;
@@ -900,6 +915,26 @@ function renderLoop(ts) {
       ctx.beginPath(); ctx.moveTo(splitR, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(splitR, vh); ctx.stroke();
     }
     ctx.setLineDash([]);
+    // 敏感框視覺化：藍色虛線框
+    [sensitiveL, sensitiveR].forEach((s, i) => {
+      if (!s.on) return;
+      const sx = Math.round(vw * s.x1 / 100);
+      const sy = Math.round(vh * s.y1 / 100);
+      const sw = Math.round(vw * (s.x2 - s.x1) / 100);
+      const sh = Math.round(vh * (s.y2 - s.y1) / 100);
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.setLineDash([8, 4]);
+      ctx.strokeStyle = 'rgba(96, 165, 250, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(147, 197, 253, 0.95)';
+      const fs2 = `bold ${Math.max(13, Math.round(vh * 0.028))}px sans-serif`;
+      ctx.font = fs2;
+      ctx.textAlign = 'center';
+      ctx.fillText(`敏感${i === 0 ? '左' : '右'} 門檻${Math.round(s.conf*100)}%`, sx + sw / 2, sy + Math.max(20, Math.round(sh * 0.1)));
+    });
   }
 
   // FPS
@@ -1264,7 +1299,9 @@ function saveSettings() {
     useEngFace, useEngPose, detectMode,
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
     maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
-    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift
+    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift,
+    sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
+    sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) }
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1368,6 +1405,29 @@ function loadSettings() {
       const chk = document.getElementById('chkShowZone');
       if (chk) chk.checked = showZone;
     }
+    // 敏感框還原
+    function restoreSens(saved, sensObj, prefix) {
+      if (!saved) return;
+      sensObj.on = !!saved.on;
+      if (saved.conf != null) sensObj.conf = saved.conf / 100;
+      if (saved.x1 != null) sensObj.x1 = saved.x1;
+      if (saved.x2 != null) sensObj.x2 = saved.x2;
+      if (saved.y1 != null) sensObj.y1 = saved.y1;
+      if (saved.y2 != null) sensObj.y2 = saved.y2;
+      const fields = [
+        ['Conf', Math.round(sensObj.conf*100)],
+        ['X1', sensObj.x1], ['X2', sensObj.x2],
+        ['Y1', sensObj.y1], ['Y2', sensObj.y2]
+      ];
+      fields.forEach(([f, v]) => {
+        const sld = document.getElementById('sld'+prefix+f);
+        const num = document.getElementById('num'+prefix+f);
+        if (sld) sld.value = v;
+        if (num) num.value = v;
+      });
+    }
+    restoreSens(s.sensitiveL, sensitiveL, 'SensL');
+    restoreSens(s.sensitiveR, sensitiveR, 'SensR');
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
@@ -1578,6 +1638,44 @@ document.addEventListener('keydown', (e) => {
 // 暫停時顯示幀資訊
 vid.addEventListener('pause', updateFrameInfo);
 vid.addEventListener('play',  () => { document.getElementById('frameInfo').textContent = ''; });
+
+// ── 敏感框開關按鈕 ──────────────────────────────────────────────
+function makeSensBtn(btnId, sensObj) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  function updateBtn() {
+    btn.textContent = sensObj.on ? '🔵 開啟中' : '⬜ 關閉';
+    btn.style.background = sensObj.on ? '#1d4ed8' : '';
+    btn.style.color = sensObj.on ? '#fff' : '';
+  }
+  updateBtn();
+  btn.onclick = () => { sensObj.on = !sensObj.on; updateBtn(); saveSettings(); };
+}
+makeSensBtn('btnSensL', sensitiveL);
+makeSensBtn('btnSensR', sensitiveR);
+
+// 敏感框滑桿事件
+[
+  ['sldSensLConf','numSensLConf', 5, 50, v => { sensitiveL.conf = v/100; }],
+  ['sldSensLX1',  'numSensLX1',  0, 50, v => { sensitiveL.x1 = +v; }],
+  ['sldSensLX2',  'numSensLX2',  5, 60, v => { sensitiveL.x2 = +v; }],
+  ['sldSensLY1',  'numSensLY1',  0, 80, v => { sensitiveL.y1 = +v; }],
+  ['sldSensLY2',  'numSensLY2', 20,100, v => { sensitiveL.y2 = +v; }],
+  ['sldSensRConf','numSensRConf', 5, 50, v => { sensitiveR.conf = v/100; }],
+  ['sldSensRX1',  'numSensRX1', 40, 95, v => { sensitiveR.x1 = +v; }],
+  ['sldSensRX2',  'numSensRX2', 50,100, v => { sensitiveR.x2 = +v; }],
+  ['sldSensRY1',  'numSensRY1',  0, 80, v => { sensitiveR.y1 = +v; }],
+  ['sldSensRY2',  'numSensRY2', 20,100, v => { sensitiveR.y2 = +v; }],
+].forEach(([sldId, numId, minV, maxV, applyFn]) => {
+  const sld = document.getElementById(sldId);
+  const num = document.getElementById(numId);
+  if (!sld || !num) return;
+  sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
+  num.addEventListener('change', () => {
+    const v = Math.min(maxV, Math.max(minV, +num.value));
+    num.value = v; sld.value = v; applyFn(v); saveSettings();
+  });
+});
 
 // ── 啟動 ────────────────────────────────────────────────
 // ── 批次處理 ───────────────────────────────────────────
