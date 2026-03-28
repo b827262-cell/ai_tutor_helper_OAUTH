@@ -708,17 +708,28 @@ function onFaceResults(results) {
       }
     }
     const bw = bb.width * vw;
-    const shift = faceDir * bw * (sideShift / 100);
+    const absShift = bw * (sideShift / 100);
     const rawX = bb.xCenter * vw - bw / 2;
+    let boxX = rawX;
+    let boxW = bw;
+    if (faceDir === -1) {
+      // 臉朝右：框左端往左移，徑後腦杜方向延伸框寬
+      boxX = rawX - absShift;
+      boxW = bw + absShift;
+    } else if (faceDir === 1) {
+      // 臉朝左：框左端不動，徑後腦杜方向（右）延伸框寬
+      boxX = rawX;
+      boxW = bw + absShift;
+    }
     return {
-      x:      rawX + shift,
+      x:      boxX,
       y:      bb.yCenter * vh - (bb.height * vh) / 2,
-      width:  bw,
+      width:  boxW,
       height: bb.height * vh,
       src: 'face',
       faceDir,
       rawX,
-      shift
+      shift: faceDir * absShift
     };
   }).filter(box => {
     // 臉部寬高比合理性檢查：臉部寬高比約 0.6~1.4，手掌寬高比往往 < 0.5 或 > 2.0
