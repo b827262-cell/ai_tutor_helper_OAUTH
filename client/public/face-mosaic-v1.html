@@ -310,10 +310,22 @@ select {
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面頂部此比例內的偵測框中心點排除</span>
     </div>
     <div class="slider-item">
-      <span>底部排除</span>
-      <input type="range" id="sldEdgeB" min="0" max="50" value="0">
-      <input type="number" class="num-input" id="numEdgeB" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面底部此比例內的偵測框中心點排除（可避免手被誤判）</span>
+      <span>底左排除</span>
+      <input type="range" id="sldEdgeBL" min="0" max="80" value="0">
+      <input type="number" class="num-input" id="numEdgeBL" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面左區底部排除高度</span>
+    </div>
+    <div class="slider-item">
+      <span>底中排除</span>
+      <input type="range" id="sldEdgeBC" min="0" max="80" value="0">
+      <input type="number" class="num-input" id="numEdgeBC" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面中區底部排除高度</span>
+    </div>
+    <div class="slider-item">
+      <span>底右排除</span>
+      <input type="range" id="sldEdgeBR" min="0" max="80" value="0">
+      <input type="number" class="num-input" id="numEdgeBR" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面右區底部排除高度</span>
     </div>
     <div class="slider-item">
       <span style="white-space:nowrap">顯示偵測區域</span>
@@ -381,7 +393,9 @@ let maxFaces   = 1;       // 最多偵測人臉數
 let edgeL = 0;            // 左側排除區域（占畫面寬度比例）
 let edgeR = 0;            // 右側排除區域（占畫面寬度比例）
 let edgeT = 0;            // 頂部排除區域（占畫面高度比例）
-let edgeB = 0;            // 底部排除區域（占畫面高度比例）
+let edgeBL = 0;           // 底左區排除高度（%）
+let edgeBC = 0;           // 底中區排除高度（%）
+let edgeBR = 0;           // 底右區排除高度（%）
 let showZone = false;     // 是否顯示偵測區域預覽框
 let confidence = 0.40;  // 降低預設値，讓側臉也能被偵測到
 let detectFreq = 1;   // 偵測頻率：每 N 幀偵測一次
@@ -710,17 +724,24 @@ function renderLoop(ts) {
     const lw  = Math.round(vw * edgeL / 100);
     const rw  = Math.round(vw * edgeR / 100);
     const tw  = Math.round(vh * edgeT / 100);
-    const bw  = Math.round(vh * edgeB / 100);
+    const thirdW = vw / 3;
+    const bwL = Math.round(vh * edgeBL / 100);
+    const bwC = Math.round(vh * edgeBC / 100);
+    const bwR = Math.round(vh * edgeBR / 100);
+    const maxBw = Math.max(bwL, bwC, bwR);
     const zx  = lw;
     const zy  = tw;
     const zw  = vw - lw - rw;
-    const zh  = vh - tw - bw;
+    const zh  = vh - tw - maxBw;
     const fs  = `bold ${Math.max(13, Math.round(vh * 0.028))}px sans-serif`;
     ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
     if (edgeL > 0) ctx.fillRect(0, 0, lw, vh);
     if (edgeR > 0) ctx.fillRect(vw - rw, 0, rw, vh);
     if (edgeT > 0) ctx.fillRect(lw, 0, zw, tw);
-    if (edgeB > 0) ctx.fillRect(lw, vh - bw, zw, bw);
+    // 底部三區獨立顯示
+    if (edgeBL > 0) ctx.fillRect(0,           vh - bwL, thirdW,     bwL);
+    if (edgeBC > 0) ctx.fillRect(thirdW,       vh - bwC, thirdW,     bwC);
+    if (edgeBR > 0) ctx.fillRect(thirdW * 2,   vh - bwR, vw - thirdW * 2, bwR);
     if (zw > 0 && zh > 0) {
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
       ctx.fillRect(zx, zy, zw, zh);
@@ -754,10 +775,29 @@ function renderLoop(ts) {
       ctx.textAlign = 'left';
       ctx.fillText(`頂部排除 ${edgeT}%`, lw + 6, tw - 6);
     }
-    if (edgeB > 0) {
-      ctx.beginPath(); ctx.moveTo(lw, vh - bw); ctx.lineTo(vw - rw, vh - bw); ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillText(`底部排除 ${edgeB}%`, lw + 6, vh - bw - 6);
+    // 底部三區虛線與標籤
+    if (edgeBL > 0) {
+      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(thirdW, vh - bwL); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(`底左 ${edgeBL}%`, thirdW / 2, vh - bwL - 6);
+    }
+    if (edgeBC > 0) {
+      ctx.beginPath(); ctx.moveTo(thirdW, vh - bwC); ctx.lineTo(thirdW * 2, vh - bwC); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(`底中 ${edgeBC}%`, thirdW * 1.5, vh - bwC - 6);
+    }
+    if (edgeBR > 0) {
+      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(`底右 ${edgeBR}%`, thirdW * 2.5, vh - bwR - 6);
+    }
+    // 三區分界線
+    if (edgeBL > 0 || edgeBC > 0 || edgeBR > 0) {
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(255,200,100,0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(thirdW, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(thirdW, vh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(thirdW * 2, vh); ctx.stroke();
     }
     ctx.setLineDash([]);
   }
@@ -1123,7 +1163,7 @@ function saveSettings() {
     mosaicOn, mosaicShape, showBox, smoothOn,
     useEngFace, useEngPose, detectMode,
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
-    maxFaces, edgeL, edgeR, edgeT, edgeB, showZone
+    maxFaces, edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, showZone
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1293,7 +1333,9 @@ document.getElementById('importFileInput').onchange = function() {
   ['sldEdgeL',   'numEdgeL',   0,  100, v => { edgeL = +v; saveSettings(); }],
   ['sldEdgeR',   'numEdgeR',   0,  100, v => { edgeR = +v; saveSettings(); }],
   ['sldEdgeT',   'numEdgeT',   0,  100, v => { edgeT = +v; saveSettings(); }],
-  ['sldEdgeB',   'numEdgeB',   0,  100, v => { edgeB = +v; saveSettings(); }],
+  ['sldEdgeBL',  'numEdgeBL',  0,  100, v => { edgeBL = +v; saveSettings(); }],
+  ['sldEdgeBC',  'numEdgeBC',  0,  100, v => { edgeBC = +v; saveSettings(); }],
+  ['sldEdgeBR',  'numEdgeBR',  0,  100, v => { edgeBR = +v; saveSettings(); }],
 ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
   const sld = document.getElementById(sldId);
   const num = document.getElementById(numId);
