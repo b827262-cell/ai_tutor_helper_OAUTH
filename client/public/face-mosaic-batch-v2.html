@@ -479,13 +479,13 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       <span style="white-space:nowrap;font-weight:600;color:#fb923c;">⚠️ 靠近警示</span>
       <button id="btnAlert" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區時閃爍橙色邊框，並在下方資訊框顯示即時狀態</span>
+      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區/強迫區時閃爍橘色邊框，並在下方資訊框顯示即時狀態</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:6px;">
       <span>警示距離</span>
       <input type="range" id="sldAlertDist" min="1" max="30" value="5" style="width:100px;">
       <input type="number" class="num-input" id="numAlertDist" min="1" max="30" value="5" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區邊界小於此距離時觸發警示</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區/強迫區邊界小於此距離時觸發警示</span>
     </div>
     <!-- 警示資訊框 -->
     <div id="alertInfoBox" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:.82rem;line-height:1.7;min-height:36px;">
@@ -1267,6 +1267,23 @@ function renderLoop(ts) {
             lines.push(`✅ 臉${bi+1} 距右敏感區 ${distR}%`);
           }
         }
+        // 檢查強迫區
+        forceZones.forEach((fz, fi) => {
+          if (!fz.on) return;
+          const dxFZ = Math.max(fz.x1 - bcx, bcx - fz.x2, 0);
+          const dyFZ = Math.max(fz.y1 - bcy, bcy - fz.y2, 0);
+          const distFZ = Math.round(Math.max(dxFZ, dyFZ));
+          if (dxFZ <= alertDist && dyFZ <= alertDist) {
+            nearAlert = true;
+            if (dxFZ === 0 && dyFZ === 0) {
+              lines.push(`🟠 臉${bi+1} 在強迫區${fi+1}內`);
+            } else {
+              lines.push(`⚠️ 臉${bi+1} 靠近強迫區${fi+1} 距離 ${distFZ}%`);
+            }
+          } else {
+            lines.push(`✅ 臉${bi+1} 距強迫區${fi+1} ${distFZ}%`);
+          }
+        });
       });
     }
     alertInfoLines = lines;

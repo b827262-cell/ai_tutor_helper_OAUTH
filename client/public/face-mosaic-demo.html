@@ -477,13 +477,13 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       <span style="white-space:nowrap;font-weight:600;color:#fb923c;">⚠️ 靠近警示</span>
       <button id="btnAlert" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區時閃爍橙色邊框，並在下方資訊框顯示即時狀態</span>
+      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區/強迫區時閃爍橘色邊框，並在下方資訊框顯示即時狀態</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:6px;">
       <span>警示距離</span>
       <input type="range" id="sldAlertDist" min="1" max="30" value="5" style="width:100px;">
       <input type="number" class="num-input" id="numAlertDist" min="1" max="30" value="5" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區邊界小於此距離時觸發警示</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區/強迫區邊界小於此距離時觸發警示</span>
     </div>
     <div id="alertInfoBox" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:.82rem;line-height:1.7;min-height:36px;">
       <div style="color:#64748b">開啟警示功能後顯示即時狀態</div>
@@ -602,6 +602,8 @@ let forceZones = [
 ];
 let poseVisibility = 0.35; // Pose 引擎頑部關鍵點 visibility 門檻（低=側臉也偵測，高=防誤判）
 let lockLastBox = false;   // C方案：偵測不到臉時鎖定最後框位繼續打馬賽克
+let alertOn = false;       // 靠近警示開關
+let alertDist = 5;         // 警示距離（%）：臉框中心距敏感區/強迫區邊界小於此值時觸發
 let lockedBoxes = [];      // 鎖定的框位（最後一次有效偵測結果）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
@@ -1204,6 +1206,71 @@ function renderLoop(ts) {
     });
   }
 
+  // 靠近警示：計算臉框距敏感區與強迫區的距離
+  if (alertOn) {
+    const vw2 = vid.videoWidth, vh2 = vid.videoHeight;
+    const infoBox = document.getElementById('alertInfoBox');
+    if (infoBox && vw2 && vh2) {
+      if (smoothedBoxes.length === 0) {
+        infoBox.innerHTML = '<div style="color:#64748b">\u672a偵測到臉部</div>';
+      } else {
+        const lines = [];
+        let anyAlert = false;
+        smoothedBoxes.forEach((box, bi) => {
+          const cx = (box.x + box.width  / 2) / vw2 * 100;
+          const cy = (box.y + box.height / 2) / vh2 * 100;
+          const faceLabel = smoothedBoxes.length > 1 ? `臉 ${bi + 1}` : '臉';
+          const parts = [];
+          // 敏感區距離
+          if (sensitiveL.on) {
+            const dx = Math.min(Math.abs(cx - sensitiveL.x1), Math.abs(cx - sensitiveL.x2));
+            const dy = Math.min(Math.abs(cy - sensitiveL.y1), Math.abs(cy - sensitiveL.y2));
+            const inBox = cx >= sensitiveL.x1 && cx <= sensitiveL.x2 && cy >= sensitiveL.y1 && cy <= sensitiveL.y2;
+            const dist = inBox ? 0 : Math.min(dx, dy);
+            const near = dist <= alertDist;
+            if (near) anyAlert = true;
+            parts.push(`左敏感區 ${near ? '⚠️' : '✅'} ${inBox ? '已進入' : '距' + Math.round(dist) + '%'}`);
+          }
+          if (sensitiveR.on) {
+            const dx = Math.min(Math.abs(cx - sensitiveR.x1), Math.abs(cx - sensitiveR.x2));
+            const dy = Math.min(Math.abs(cy - sensitiveR.y1), Math.abs(cy - sensitiveR.y2));
+            const inBox = cx >= sensitiveR.x1 && cx <= sensitiveR.x2 && cy >= sensitiveR.y1 && cy <= sensitiveR.y2;
+            const dist = inBox ? 0 : Math.min(dx, dy);
+            const near = dist <= alertDist;
+            if (near) anyAlert = true;
+            parts.push(`右敏感區 ${near ? '⚠️' : '✅'} ${inBox ? '已進入' : '距' + Math.round(dist) + '%'}`);
+          }
+          // 強迫區距離
+          forceZones.forEach((fz, fi) => {
+            if (!fz.on) return;
+            const dx = Math.min(Math.abs(cx - fz.x1), Math.abs(cx - fz.x2));
+            const dy = Math.min(Math.abs(cy - fz.y1), Math.abs(cy - fz.y2));
+            const inBox = cx >= fz.x1 && cx <= fz.x2 && cy >= fz.y1 && cy <= fz.y2;
+            const dist = inBox ? 0 : Math.min(dx, dy);
+            const near = dist <= alertDist;
+            if (near) anyAlert = true;
+            parts.push(`強迫區${fi + 1} ${near ? '⚠️' : '✅'} ${inBox ? '已進入' : '距' + Math.round(dist) + '%'}`);
+          });
+          if (parts.length > 0) {
+            lines.push(`<div style="color:${anyAlert ? '#fb923c' : '#4ade80'}">${faceLabel}: ${parts.join(' | ')}</div>`);
+          } else {
+            lines.push(`<div style="color:#64748b">${faceLabel}: 敏感區/強迫區均未開啟</div>`);
+          }
+        });
+        // 閪爍橘色邊框
+        const canvas = document.getElementById('cvsWrap') || document.querySelector('.video-wrap');
+        if (canvas) {
+          canvas.style.outline = anyAlert ? '3px solid #f97316' : '';
+        }
+        infoBox.innerHTML = lines.join('');
+      }
+    }
+  } else {
+    // 關閉時清除邊框
+    const canvas = document.getElementById('cvsWrap') || document.querySelector('.video-wrap');
+    if (canvas) canvas.style.outline = '';
+  }
+
   // FPS
   frameCount++;
   if (ts - lastFpsTime >= 1000) {
@@ -1571,7 +1638,8 @@ function saveSettings() {
     sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
     forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
     poseVisibility: Math.round(poseVisibility * 100),
-    lockLastBox
+    lockLastBox,
+    alertOn, alertDist
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1768,6 +1836,24 @@ function loadSettings() {
         btn.style.background = lockLastBox ? '#1d4ed8' : '';
         btn.style.color = lockLastBox ? '#fff' : '';
       }
+    }
+    if (s.alertOn != null) {
+      alertOn = !!s.alertOn;
+      const btn = document.getElementById('btnAlert');
+      if (btn) {
+        btn.textContent = alertOn ? '🟧 開啟中' : '⬜ 關閉';
+        btn.style.background = alertOn ? '#c2410c' : '';
+        btn.style.color = alertOn ? '#fff' : '';
+      }
+      const infoBox = document.getElementById('alertInfoBox');
+      if (infoBox && !alertOn) infoBox.innerHTML = '<div style="color:#64748b">開啟警示功能後顯示即時狀態</div>';
+    }
+    if (s.alertDist != null) {
+      alertDist = s.alertDist;
+      const sld = document.getElementById('sldAlertDist');
+      const num = document.getElementById('numAlertDist');
+      if (sld) sld.value = alertDist;
+      if (num) num.value = alertDist;
     }
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
