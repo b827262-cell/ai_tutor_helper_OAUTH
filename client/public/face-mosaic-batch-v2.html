@@ -363,6 +363,17 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測到側臉時，框往後腦方向偏移（佔框寬比例）</span>
     </div>
     <div class="slider-item">
+      <span>Pose門檻</span>
+      <input type="range" id="sldPoseVis" min="10" max="70" value="35">
+      <input type="number" class="num-input" id="numPoseVis" min="10" max="70" value="35"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">Pose引擎頑部關鍵點可見度門檻（低=側臉也偵測，高=防誤判）</span>
+    </div>
+    <div class="ctrl-row" style="margin-bottom:4px;">
+      <span class="ctrl-label">消失鎖定</span>
+      <button id="btnLockLastBox" class="btn btn-gray" style="padding:2px 12px;font-size:.8rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">偵測不到臉時，繼續在最後位置打馬賽克（直到再次偵測到臉）</span>
+    </div>
+    <div class="slider-item">
       <span>頂部排除</span>
       <input type="range" id="sldEdgeT" min="0" max="50" value="0">
       <input type="number" class="num-input" id="numEdgeT" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
@@ -460,6 +471,25 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
         <span>上</span><input type="range" id="sldFZ2Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y1" min="0" max="99" value="0" style="width:40px;">%
         <span>下</span><input type="range" id="sldFZ2Y2" min="1" max="100" value="55" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y2" min="1" max="100" value="55" style="width:40px;">%
       </div>
+    </div>
+  </div>
+
+  <!-- 靠近敏感區警示 -->
+  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #f97316;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="white-space:nowrap;font-weight:600;color:#fb923c;">⚠️ 靠近警示</span>
+      <button id="btnAlert" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區時閃爍橙色邊框，並在下方資訊框顯示即時狀態</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:6px;">
+      <span>警示距離</span>
+      <input type="range" id="sldAlertDist" min="1" max="30" value="5" style="width:100px;">
+      <input type="number" class="num-input" id="numAlertDist" min="1" max="30" value="5" style="width:40px;">%
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區邊界小於此距離時觸發警示</span>
+    </div>
+    <!-- 警示資訊框 -->
+    <div id="alertInfoBox" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:.82rem;line-height:1.7;min-height:36px;">
+      <div style="color:#64748b">開啟警示功能後顯示即時狀態</div>
     </div>
   </div>
 
@@ -573,7 +603,9 @@ let forceZones = [
   { on: false, mode: 'always', x1: 80, y1: 0, x2: 100, y2: 55 },  // 強迫區 1（mode: 'always'=永遠打, 'detect'=偵測觸發）
   { on: false, mode: 'always', x1:  0, y1: 0, x2:  20, y2: 55 },  // 強迫區 2
 ];
-let poseVisibility = 0.55; // Pose 引擎頭部關鍵點 visibility 門檻（低=低頭也偵測，高=防誤判）
+let poseVisibility = 0.35; // Pose 引擎頑部關鍵點 visibility 門檻（低=側臉也偵測，高=防誤判）
+let lockLastBox = false;   // C方案：偵測不到臉時鎖定最後框位繼續打馬賽克
+let lockedBoxes = [];      // 鎖定的框位（最後一次有效偵測結果）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
 let detectFreq = 1;   // 偵測頻率：每 N 幀偵測一次
@@ -603,6 +635,14 @@ let faceDetector = null, poseDetector = null;
 let faceReady = false, poseReady = false;
 
 let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
+
+// ── 靠近敏感區警示 ──────────────────────────────────────────────────
+let alertOn = false;          // 警示功能開關
+let alertDist = 5;            // 警示緩衝距離（%）
+let alertState = false;       // 目前是否處於警示狀態
+let alertFlash = false;       // 閃爍狀態
+let alertFlashTimer = null;   // 閃爍計時器
+let alertInfoLines = [];      // 警示資訊框的文字內容
 
 const vid = document.getElementById('vid');
 const cvs = document.getElementById('cvs');
@@ -914,12 +954,24 @@ function iou(a, b) {
   return inter / ((a.width*a.height) + (b.width*b.height) - inter);
 }
 
-// ── 平滑追蹤 ─────────────────────────────────────────────────────
+//// ── 平滑追蹤 ───────────────────────────────────────────────────
 function updateSmoothed(boxes) {
-  if (!smoothOn) { smoothedBoxes = boxes; return; }
+  if (!smoothOn) {
+    if (boxes.length > 0) { lockedBoxes = boxes; smoothedBoxes = boxes; }
+    else if (lockLastBox && lockedBoxes.length > 0) { smoothedBoxes = lockedBoxes; }
+    else { smoothedBoxes = []; }
+    return;
+  }
   if (boxes.length === 0) {
-    // 兩引擎都清空時才真正清空 smoothedBoxes
-    if (faceBoxes.length === 0 && poseBoxes.length === 0) smoothedBoxes = [];
+    // 兩引擎都清空時
+    if (faceBoxes.length === 0 && poseBoxes.length === 0) {
+      if (lockLastBox && lockedBoxes.length > 0) {
+        // C方案：鎖定最後框位繼續打馬賽克
+        smoothedBoxes = lockedBoxes;
+      } else {
+        smoothedBoxes = [];
+      }
+    }
     return;
   }
   if (smoothedBoxes.length !== boxes.length) { smoothedBoxes = boxes; return; }
@@ -936,6 +988,8 @@ function updateSmoothed(boxes) {
       shift:   b.shift ?? 0
     };
   });
+  // 有有效偵測結果時更新 lockedBoxes
+  if (smoothedBoxes.length > 0) lockedBoxes = [...smoothedBoxes];
 }
 
 // ── 繪製迴圈（rAF）────────────────────────────────────────────────
@@ -1163,6 +1217,96 @@ function renderLoop(ts) {
       ctx.textAlign = 'center';
       ctx.fillText(`強迫區${i + 1}`, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
     });
+  }
+
+  // ── 靠近敏感區警示判斷 ──
+  if (alertOn) {
+    const vw2 = cvs.width, vh2 = cvs.height;
+    let nearAlert = false;
+    const lines = [];
+    if (smoothedBoxes.length === 0) {
+      lines.push('ℹ️ 未偵測到臉部');
+    } else {
+      smoothedBoxes.forEach((box, bi) => {
+        const bx1 = box.x / vw2 * 100;
+        const by1 = box.y / vh2 * 100;
+        const bx2 = (box.x + box.width)  / vw2 * 100;
+        const by2 = (box.y + box.height) / vh2 * 100;
+        const bcx = (bx1 + bx2) / 2;
+        const bcy = (by1 + by2) / 2;
+        // 檢查左敏感框
+        if (sensitiveL.on) {
+          // 計算臉框中心距左敏感框最近邊界的距離
+          const dxL = Math.max(sensitiveL.x1 - bcx, bcx - sensitiveL.x2, 0);
+          const dyL = Math.max(sensitiveL.y1 - bcy, bcy - sensitiveL.y2, 0);
+          const distL = Math.round(Math.max(dxL, dyL));
+          if (dxL <= alertDist && dyL <= alertDist) {
+            nearAlert = true;
+            if (dxL === 0 && dyL === 0) {
+              lines.push(`🟠 臉${bi+1} 在左敏感區內`);
+            } else {
+              lines.push(`⚠️ 臉${bi+1} 靠近左敏感區 距離 ${distL}%`);
+            }
+          } else {
+            lines.push(`✅ 臉${bi+1} 距左敏感區 ${distL}%`);
+          }
+        }
+        // 檢查右敏感框
+        if (sensitiveR.on) {
+          const dxR = Math.max(sensitiveR.x1 - bcx, bcx - sensitiveR.x2, 0);
+          const dyR = Math.max(sensitiveR.y1 - bcy, bcy - sensitiveR.y2, 0);
+          const distR = Math.round(Math.max(dxR, dyR));
+          if (dxR <= alertDist && dyR <= alertDist) {
+            nearAlert = true;
+            if (dxR === 0 && dyR === 0) {
+              lines.push(`🟠 臉${bi+1} 在右敏感區內`);
+            } else {
+              lines.push(`⚠️ 臉${bi+1} 靠近右敏感區 距離 ${distR}%`);
+            }
+          } else {
+            lines.push(`✅ 臉${bi+1} 距右敏感區 ${distR}%`);
+          }
+        }
+      });
+    }
+    alertInfoLines = lines;
+    // 更新警示資訊框 DOM
+    const infoBox = document.getElementById('alertInfoBox');
+    if (infoBox) {
+      infoBox.innerHTML = lines.map(l => {
+        const color = l.startsWith('⚠') ? '#fb923c' : l.startsWith('🟠') ? '#f59e0b' : l.startsWith('✅') ? '#4ade80' : '#94a3b8';
+        return `<div style="color:${color};font-weight:${l.startsWith('⚠')||l.startsWith('🟠')?'700':'400'};">${l}</div>`;
+      }).join('');
+    }
+    // 閃爍狀態更新
+    if (nearAlert !== alertState) {
+      alertState = nearAlert;
+      if (nearAlert) {
+        clearInterval(alertFlashTimer);
+        alertFlashTimer = setInterval(() => { alertFlash = !alertFlash; }, 250);
+      } else {
+        clearInterval(alertFlashTimer);
+        alertFlashTimer = null;
+        alertFlash = false;
+      }
+    }
+    // 警示閃爍邊框
+    if (alertState && alertFlash) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251,146,60,0.9)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([]);
+      ctx.strokeRect(3, 3, vw2 - 6, vh2 - 6);
+      ctx.restore();
+    }
+  } else if (!alertOn && alertState) {
+    alertState = false;
+    clearInterval(alertFlashTimer);
+    alertFlashTimer = null;
+    alertFlash = false;
+    alertInfoLines = [];
+    const infoBox = document.getElementById('alertInfoBox');
+    if (infoBox) infoBox.innerHTML = '<div style="color:#64748b">警示功能已關閉</div>';
   }
 
   // FPS
@@ -1530,7 +1674,10 @@ function saveSettings() {
     edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift,
     sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
     sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
-    forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 }))
+    forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
+    alertOn, alertDist,
+    poseVisibility: Math.round(poseVisibility * 100),
+    lockLastBox
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1570,6 +1717,7 @@ function loadSettings() {
       ['sldSensRX2',  'numSensRX2',  s.sensitiveR?.x2,    v => { sensitiveR.x2 = +v; }],
       ['sldSensRY1',  'numSensRY1',  s.sensitiveR?.y1,    v => { sensitiveR.y1 = +v; }],
       ['sldSensRY2',  'numSensRY2',  s.sensitiveR?.y2,    v => { sensitiveR.y2 = +v; }],
+      ['sldPoseVis',  'numPoseVis',  s.poseVisibility,    v => { poseVisibility = v/100; }],
     ];
     sliders.forEach(([sldId, numId, val, fn]) => {
       if (val == null) return;
@@ -1718,6 +1866,32 @@ function loadSettings() {
           if (num) num.value = v;
         });
       });
+    }
+    // 靠近警示還原
+    if (s.alertOn != null) {
+      alertOn = !!s.alertOn;
+      const btn = document.getElementById('btnAlert');
+      if (btn) {
+        btn.textContent = alertOn ? '🟧 開啟中' : '⬜ 關閉';
+        btn.style.background = alertOn ? '#c2410c' : '';
+        btn.style.color = alertOn ? '#fff' : '';
+      }
+    }
+    if (s.alertDist != null) {
+      alertDist = s.alertDist;
+      const sld = document.getElementById('sldAlertDist');
+      const num = document.getElementById('numAlertDist');
+      if (sld) sld.value = alertDist;
+      if (num) num.value = alertDist;
+    }
+    if (s.lockLastBox != null) {
+      lockLastBox = !!s.lockLastBox;
+      const btn = document.getElementById('btnLockLastBox');
+      if (btn) {
+        btn.textContent = lockLastBox ? '🟦 開啟中' : '⬜ 關閉';
+        btn.style.background = lockLastBox ? '#1d4ed8' : '';
+        btn.style.color = lockLastBox ? '#fff' : '';
+      }
     }
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
@@ -2021,8 +2195,61 @@ forceZones.forEach((fz, i) => {
   });
 });
 
-// ── 啟動 ────────────────────────────────────────────────────
-// ── 批次處理────────────────────────────────────────
+// ── 靠近警示事件綁定 ──
+(function() {
+  const btnAlert = document.getElementById('btnAlert');
+  const sldAlertDist = document.getElementById('sldAlertDist');
+  const numAlertDist = document.getElementById('numAlertDist');
+  function updateAlertBtn() {
+    if (!btnAlert) return;
+    btnAlert.textContent = alertOn ? '🟧 開啟中' : '⬜ 關閉';
+    btnAlert.style.background = alertOn ? '#c2410c' : '';
+    btnAlert.style.color = alertOn ? '#fff' : '';
+    const infoBox = document.getElementById('alertInfoBox');
+    if (infoBox && !alertOn) infoBox.innerHTML = '<div style="color:#64748b">開啟警示功能後顯示即時狀態</div>';
+  }
+  if (btnAlert) btnAlert.addEventListener('click', () => { alertOn = !alertOn; updateAlertBtn(); saveSettings(); });
+  if (sldAlertDist) sldAlertDist.addEventListener('input', () => {
+    alertDist = +sldAlertDist.value;
+    if (numAlertDist) numAlertDist.value = alertDist;
+    saveSettings();
+  });
+  if (numAlertDist) numAlertDist.addEventListener('change', () => {
+    alertDist = Math.min(30, Math.max(1, +numAlertDist.value));
+    numAlertDist.value = alertDist;
+    if (sldAlertDist) sldAlertDist.value = alertDist;
+    saveSettings();
+  });
+  updateAlertBtn();
+})();// ── 消失鎖定按鈕事件 ──
+(function() {
+  const btn = document.getElementById('btnLockLastBox');
+  function updateLockBtn() {
+    if (!btn) return;
+    btn.textContent = lockLastBox ? '🟦 開啟中' : '⬜ 關閉';
+    btn.style.background = lockLastBox ? '#1d4ed8' : '';
+    btn.style.color = lockLastBox ? '#fff' : '';
+  }
+  if (btn) btn.addEventListener('click', () => { lockLastBox = !lockLastBox; if (!lockLastBox) lockedBoxes = []; updateLockBtn(); saveSettings(); });
+  updateLockBtn();
+})();
+
+// ── Pose visibility 門檻滑桿事件 ──
+(function() {
+  const sld = document.getElementById('sldPoseVis');
+  const num = document.getElementById('numPoseVis');
+  if (!sld || !num) return;
+  sld.value = Math.round(poseVisibility * 100);
+  num.value = Math.round(poseVisibility * 100);
+  sld.addEventListener('input', () => { num.value = sld.value; poseVisibility = +sld.value / 100; saveSettings(); });
+  num.addEventListener('change', () => {
+    const v = Math.min(70, Math.max(10, +num.value));
+    num.value = v; sld.value = v; poseVisibility = v / 100; saveSettings();
+  });
+})();
+
+// ── 啟動 ──────────────────────────────────────────────────
+// ── 批次處理處理──────────────────────────────────────────
 let batchFiles    = [];
 let batchIndex    = 0;
 let batchRunning  = false;
