@@ -1359,6 +1359,20 @@ function loadSettings() {
       ['sldEdgeT',   'numEdgeT',    s.edgeT,         v => { edgeT=+v; }],
       ['sldEdgeB',   'numEdgeB',    s.edgeB,         v => { edgeB=+v; }],
       ['sldSideShift','numSideShift', s.sideShift,     v => { sideShift=+v; }],
+      ['sldEdgeBL',  'numEdgeBL',   s.edgeBL,        v => { edgeBL=+v; }],
+      ['sldEdgeBC',  'numEdgeBC',   s.edgeBC,        v => { edgeBC=+v; }],
+      ['sldEdgeBR',  'numEdgeBR',   s.edgeBR,        v => { edgeBR=+v; }],
+      ['sldEdgeBSplit','numEdgeBSplit', s.edgeBSplit, v => { edgeBSplit=+v; }],
+      ['sldSensLConf','numSensLConf', s.sensitiveL?.conf,  v => { sensitiveL.conf = v/100; }],
+      ['sldSensLX1',  'numSensLX1',  s.sensitiveL?.x1,    v => { sensitiveL.x1 = +v; }],
+      ['sldSensLX2',  'numSensLX2',  s.sensitiveL?.x2,    v => { sensitiveL.x2 = +v; }],
+      ['sldSensLY1',  'numSensLY1',  s.sensitiveL?.y1,    v => { sensitiveL.y1 = +v; }],
+      ['sldSensLY2',  'numSensLY2',  s.sensitiveL?.y2,    v => { sensitiveL.y2 = +v; }],
+      ['sldSensRConf','numSensRConf', s.sensitiveR?.conf,  v => { sensitiveR.conf = v/100; }],
+      ['sldSensRX1',  'numSensRX1',  s.sensitiveR?.x1,    v => { sensitiveR.x1 = +v; }],
+      ['sldSensRX2',  'numSensRX2',  s.sensitiveR?.x2,    v => { sensitiveR.x2 = +v; }],
+      ['sldSensRY1',  'numSensRY1',  s.sensitiveR?.y1,    v => { sensitiveR.y1 = +v; }],
+      ['sldSensRY2',  'numSensRY2',  s.sensitiveR?.y2,    v => { sensitiveR.y2 = +v; }],
     ];
     sliders.forEach(([sldId, numId, val, fn]) => {
       if (val == null) return;
@@ -1458,8 +1472,19 @@ function loadSettings() {
         if (num) num.value = v;
       });
     }
-    restoreSens(s.sensitiveL, sensitiveL, 'SensL');
-    restoreSens(s.sensitiveR, sensitiveR, 'SensR');
+    // 敏感框開關按鈕視覺狀態更新（在 loadSettings 內直接更新，因為 makeSensBtn 尚未執行）
+    ['SensL','SensR'].forEach((prefix, i) => {
+      const sensObj = i === 0 ? sensitiveL : sensitiveR;
+      const saved   = i === 0 ? s.sensitiveL : s.sensitiveR;
+      if (!saved) return;
+      sensObj.on = !!saved.on;
+      const btn = document.getElementById('btn'+prefix);
+      if (btn) {
+        btn.textContent = sensObj.on ? '🔵 開啟中' : '⬜ 關閉';
+        btn.style.background = sensObj.on ? '#1d4ed8' : '';
+        btn.style.color      = sensObj.on ? '#fff'    : '';
+      }
+    });
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
