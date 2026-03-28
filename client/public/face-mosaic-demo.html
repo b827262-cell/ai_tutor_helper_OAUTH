@@ -709,13 +709,16 @@ function onFaceResults(results) {
     }
     const bw = bb.width * vw;
     const shift = faceDir * bw * (sideShift / 100);
+    const rawX = bb.xCenter * vw - bw / 2;
     return {
-      x:      bb.xCenter * vw - bw / 2 + shift,
+      x:      rawX + shift,
       y:      bb.yCenter * vh - (bb.height * vh) / 2,
       width:  bw,
       height: bb.height * vh,
       src: 'face',
-      faceDir
+      faceDir,
+      rawX,
+      shift
     };
   }).filter(box => {
     // 臉部寬高比合理性檢查：臉部寬高比約 0.6~1.4，手掌寬高比往往 < 0.5 或 > 2.0
@@ -908,7 +911,10 @@ function updateSmoothed(boxes) {
       y:      s.y      + EMA * (b.y      - s.y),
       width:  s.width  + EMA * (b.width  - s.width),
       height: s.height + EMA * (b.height - s.height),
-      src:    b.src
+      src:    b.src,
+      faceDir: b.faceDir ?? 0,
+      rawX:    b.rawX ?? b.x,
+      shift:   b.shift ?? 0
     };
   });
 }
@@ -962,9 +968,32 @@ function renderLoop(ts) {
         applyMosaic(x, y, w, h);
       }
       if (showBox) {
-        ctx.strokeStyle = box.src === 'pose' ? '#22c55e' : '#f59e0b';
+        // 青色實線 = 實際馬賽克的框（偏移後）
+        ctx.strokeStyle = '#00e5ff';
         ctx.lineWidth = 3;
+        ctx.setLineDash([]);
         ctx.strokeRect(x, y, w, h);
+        if (box.src === 'face' && box.faceDir !== 0 && box.rawX != null) {
+          const padL = fixedBoxOn ? 0 : Math.round(padding);
+          const rawFrameX = Math.max(0, Math.round(box.rawX - padL));
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(rawFrameX, y, w, h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#facc15';
+          ctx.font = 'bold 14px sans-serif';
+          const dir = box.faceDir === -1 ? '臉朝右→框左移' : '臉朝左←框右移';
+          ctx.fillText(`側臉 ${dir} ${Math.round(Math.abs(box.shift))}px`, x, y - 6);
+        } else if (box.src === 'face') {
+          ctx.fillStyle = '#00e5ff';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.fillText('正臉', x + 4, y + 16);
+        } else {
+          ctx.fillStyle = '#22c55e';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.fillText('Pose', x + 4, y + 16);
+        }
       }
     });
   }
