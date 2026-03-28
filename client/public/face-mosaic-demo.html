@@ -759,6 +759,37 @@ function renderLoop(ts) {
     });
   }
 
+  // 左右排除區域視覺化（半透明紅色色塊 + 白色虛線邊界）
+  if (edgeL > 0) {
+    const lw = Math.round(vw * edgeL / 100);
+    ctx.fillStyle = 'rgba(255, 60, 60, 0.25)';
+    ctx.fillRect(0, 0, lw, vh);
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(lw, 0); ctx.lineTo(lw, vh); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = `bold ${Math.max(14, Math.round(vh * 0.03))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`左排除 ${edgeL}%`, lw / 2, Math.round(vh * 0.06));
+  }
+  if (edgeR > 0) {
+    const rw = Math.round(vw * edgeR / 100);
+    const rx = vw - rw;
+    ctx.fillStyle = 'rgba(255, 60, 60, 0.25)';
+    ctx.fillRect(rx, 0, rw, vh);
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, vh); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = `bold ${Math.max(14, Math.round(vh * 0.03))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`右排除 ${edgeR}%`, rx + rw / 2, Math.round(vh * 0.06));
+  }
+
   // FPS
   frameCount++;
   if (ts - lastFpsTime >= 1000) {
