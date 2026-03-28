@@ -1021,10 +1021,13 @@ function renderLoop(ts) {
     const fh = Math.round(vh2 * (fz.y2 - fz.y1) / 100);
     if (fw <= 0 || fh <= 0) return;
     if (fz.mode === 'detect') {
+      // 只要臉框與強迫區有任何重疊即觸發
       const triggered = smoothedBoxes.some(box => {
-        const cx = (box.x + box.width / 2) / vw2 * 100;
-        const cy = (box.y + box.height / 2) / vh2 * 100;
-        return cx >= fz.x1 && cx <= fz.x2 && cy >= fz.y1 && cy <= fz.y2;
+        const bx1 = box.x / vw2 * 100;
+        const by1 = box.y / vh2 * 100;
+        const bx2 = (box.x + box.width)  / vw2 * 100;
+        const by2 = (box.y + box.height) / vh2 * 100;
+        return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
       });
       if (!triggered) return;
     }
