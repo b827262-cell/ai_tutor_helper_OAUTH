@@ -328,6 +328,12 @@ select {
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面右區底部排除高度</span>
     </div>
     <div class="slider-item">
+      <span>底部分割點</span>
+      <input type="range" id="sldEdgeBSplit" min="5" max="45" value="33">
+      <input type="number" class="num-input" id="numEdgeBSplit" min="5" max="45" value="33"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">左右分割點（左塊=0~此值，右塊=100-此值~100，中間為剩餘）</span>
+    </div>
+    <div class="slider-item">
       <span style="white-space:nowrap">顯示偵測區域</span>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
         <input type="checkbox" id="chkShowZone" style="width:16px;height:16px;cursor:pointer;">
@@ -396,6 +402,7 @@ let edgeT = 0;            // 頂部排除區域（占畫面高度比例）
 let edgeBL = 0;           // 底左區排除高度（%）
 let edgeBC = 0;           // 底中區排除高度（%）
 let edgeBR = 0;           // 底右區排除高度（%）
+let edgeBSplit = 33;       // 底部三區分割點（左右邊界，%）
 let showZone = false;     // 是否顯示偵測區域預覽框
 let confidence = 0.40;  // 降低預設値，讓側臉也能被偵測到
 let detectFreq = 1;   // 偵測頻率：每 N 幀偵測一次
@@ -600,17 +607,20 @@ function mergeAndUpdate() {
   if (useEngPose) all = all.concat(poseBoxes);
 
   // 左右上下邊緣排除
-  if (edgeL > 0 || edgeR > 0 || edgeT > 0 || edgeB > 0) {
-    all = all.filter(box => {
-      const cx = box.x + box.width / 2;
-      const cy = box.y + box.height / 2;
-      if (edgeL > 0 && cx < vw * edgeL / 100) return false;
-      if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) return false;
-      if (edgeT > 0 && cy < vh * edgeT / 100) return false;
-      if (edgeB > 0 && cy > vh * (1 - edgeB / 100)) return false;
-      return true;
-    });
-  }
+  all = all.filter(box => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    if (edgeL > 0 && cx < vw * edgeL / 100) return false;
+    if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) return false;
+    if (edgeT > 0 && cy < vh * edgeT / 100) return false;
+    // 底部三區排除：分割點可調整左右邊界
+    const splitL = vw * edgeBSplit / 100;
+    const splitR = vw * (1 - edgeBSplit / 100);
+    if (cx < splitL && edgeBL > 0 && cy > vh * (1 - edgeBL / 100)) return false;
+    if (cx >= splitL && cx < splitR && edgeBC > 0 && cy > vh * (1 - edgeBC / 100)) return false;
+    if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
+    return true;
+  });
 
   // NMS 去重疊（IoU > 0.3）
   const merged = nms(all, 0.3);
@@ -724,7 +734,8 @@ function renderLoop(ts) {
     const lw  = Math.round(vw * edgeL / 100);
     const rw  = Math.round(vw * edgeR / 100);
     const tw  = Math.round(vh * edgeT / 100);
-    const thirdW = vw / 3;
+    const splitL = Math.round(vw * edgeBSplit / 100);
+    const splitR = Math.round(vw * (1 - edgeBSplit / 100));
     const bwL = Math.round(vh * edgeBL / 100);
     const bwC = Math.round(vh * edgeBC / 100);
     const bwR = Math.round(vh * edgeBR / 100);
@@ -738,10 +749,10 @@ function renderLoop(ts) {
     if (edgeL > 0) ctx.fillRect(0, 0, lw, vh);
     if (edgeR > 0) ctx.fillRect(vw - rw, 0, rw, vh);
     if (edgeT > 0) ctx.fillRect(lw, 0, zw, tw);
-    // 底部三區獨立顯示
-    if (edgeBL > 0) ctx.fillRect(0,           vh - bwL, thirdW,     bwL);
-    if (edgeBC > 0) ctx.fillRect(thirdW,       vh - bwC, thirdW,     bwC);
-    if (edgeBR > 0) ctx.fillRect(thirdW * 2,   vh - bwR, vw - thirdW * 2, bwR);
+    // 底部三區獨立顯示（依分割點）
+    if (edgeBL > 0) ctx.fillRect(0,       vh - bwL, splitL,        bwL);
+    if (edgeBC > 0) ctx.fillRect(splitL,  vh - bwC, splitR - splitL, bwC);
+    if (edgeBR > 0) ctx.fillRect(splitR,  vh - bwR, vw - splitR,   bwR);
     if (zw > 0 && zh > 0) {
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
       ctx.fillRect(zx, zy, zw, zh);
@@ -777,27 +788,27 @@ function renderLoop(ts) {
     }
     // 底部三區虛線與標籤
     if (edgeBL > 0) {
-      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(thirdW, vh - bwL); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(splitL, vh - bwL); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底左 ${edgeBL}%`, thirdW / 2, vh - bwL - 6);
+      ctx.fillText(`底左 ${edgeBL}%`, splitL / 2, vh - bwL - 6);
     }
     if (edgeBC > 0) {
-      ctx.beginPath(); ctx.moveTo(thirdW, vh - bwC); ctx.lineTo(thirdW * 2, vh - bwC); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitL, vh - bwC); ctx.lineTo(splitR, vh - bwC); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底中 ${edgeBC}%`, thirdW * 1.5, vh - bwC - 6);
+      ctx.fillText(`底中 ${edgeBC}%`, (splitL + splitR) / 2, vh - bwC - 6);
     }
     if (edgeBR > 0) {
-      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitR, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底右 ${edgeBR}%`, thirdW * 2.5, vh - bwR - 6);
+      ctx.fillText(`底右 ${edgeBR}%`, (splitR + vw) / 2, vh - bwR - 6);
     }
     // 三區分界線
     if (edgeBL > 0 || edgeBC > 0 || edgeBR > 0) {
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(255,200,100,0.6)';
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(thirdW, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(thirdW, vh); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(thirdW * 2, vh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitL, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(splitL, vh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitR, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(splitR, vh); ctx.stroke();
     }
     ctx.setLineDash([]);
   }
@@ -1163,7 +1174,7 @@ function saveSettings() {
     mosaicOn, mosaicShape, showBox, smoothOn,
     useEngFace, useEngPose, detectMode,
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
-    maxFaces, edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, showZone
+    maxFaces, edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1259,7 +1270,8 @@ function loadSettings() {
       document.getElementById('numMaxFaces').value = maxFaces;
     }
     // edge 排除區域
-    const edgeMap = { edgeL: 'sldEdgeL', edgeR: 'sldEdgeR', edgeT: 'sldEdgeT', edgeB: 'sldEdgeB' };
+    const edgeMap = { edgeL: 'sldEdgeL', edgeR: 'sldEdgeR', edgeT: 'sldEdgeT',
+                      edgeBL: 'sldEdgeBL', edgeBC: 'sldEdgeBC', edgeBR: 'sldEdgeBR' };
     for (const [key, sldId] of Object.entries(edgeMap)) {
       if (s[key] != null) {
         window[key] = s[key]; // assign global
@@ -1268,6 +1280,13 @@ function loadSettings() {
         if (sld) sld.value = s[key];
         if (num) num.value = s[key];
       }
+    }
+    if (s.edgeBSplit != null) {
+      edgeBSplit = s.edgeBSplit;
+      const sld = document.getElementById('sldEdgeBSplit');
+      const num = document.getElementById('numEdgeBSplit');
+      if (sld) sld.value = edgeBSplit;
+      if (num) num.value = edgeBSplit;
     }
     // showZone checkbox
     if (s.showZone != null) {
@@ -1336,6 +1355,7 @@ document.getElementById('importFileInput').onchange = function() {
   ['sldEdgeBL',  'numEdgeBL',  0,  100, v => { edgeBL = +v; saveSettings(); }],
   ['sldEdgeBC',  'numEdgeBC',  0,  100, v => { edgeBC = +v; saveSettings(); }],
   ['sldEdgeBR',  'numEdgeBR',  0,  100, v => { edgeBR = +v; saveSettings(); }],
+  ['sldEdgeBSplit','numEdgeBSplit', 5, 45, v => { edgeBSplit = +v; saveSettings(); }],
 ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
   const sld = document.getElementById(sldId);
   const num = document.getElementById(numId);

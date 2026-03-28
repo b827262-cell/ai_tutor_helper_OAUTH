@@ -340,6 +340,12 @@ select {
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面右區底部排除高度</span>
     </div>
     <div class="slider-item">
+      <span>底部分割點</span>
+      <input type="range" id="sldEdgeBSplit" min="5" max="45" value="33">
+      <input type="number" class="num-input" id="numEdgeBSplit" min="5" max="45" value="33"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">左右分割點（左塊=0~此值，右塊=100-此值~100，中間為剩餘）</span>
+    </div>
+    <div class="slider-item">
       <span style="white-space:nowrap">顯示偵測區域</span>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
         <input type="checkbox" id="chkShowZone" style="width:16px;height:16px;cursor:pointer;">
@@ -423,6 +429,7 @@ let edgeT = 0;            // 頂部排除區域（占畫面高度比例）
 let edgeBL = 0;           // 底左區排除高度（%）
 let edgeBC = 0;           // 底中區排除高度（%）
 let edgeBR = 0;           // 底右區排除高度（%）
+let edgeBSplit = 33;       // 底部三區分割點（左右邊界，%）
 let showZone = false;     // 是否顯示偵測區域預覽框
 let poseVisibility = 0.55; // Pose 引擎頭部關鍵點 visibility 門檻（低=低頭也偵測，高=防誤判）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
@@ -573,11 +580,12 @@ function onFaceResults(results) {
     if (edgeL > 0 && cx < vw * edgeL / 100) return false;
     if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) return false;
     if (edgeT > 0 && cy < vh * edgeT / 100) return false;
-    // 底部三區排除：畫面分左中右三區，各區底部排除高度可獨立設定
-    const thirdW = vw / 3;
-    if (cx < thirdW && edgeBL > 0 && cy > vh * (1 - edgeBL / 100)) return false;
-    if (cx >= thirdW && cx < thirdW * 2 && edgeBC > 0 && cy > vh * (1 - edgeBC / 100)) return false;
-    if (cx >= thirdW * 2 && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
+    // 底部三區排除：分割點可調整左右邊界
+    const splitL = vw * edgeBSplit / 100;
+    const splitR = vw * (1 - edgeBSplit / 100);
+    if (cx < splitL && edgeBL > 0 && cy > vh * (1 - edgeBL / 100)) return false;
+    if (cx >= splitL && cx < splitR && edgeBC > 0 && cy > vh * (1 - edgeBC / 100)) return false;
+    if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
     return true;
   });
   mergeAndUpdate();
@@ -693,11 +701,12 @@ function mergeAndUpdate() {
       if (edgeL > 0 && pcx < vw * edgeL / 100) return false;
       if (edgeR > 0 && pcx > vw * (1 - edgeR / 100)) return false;
       if (edgeT > 0 && pcy < vh * edgeT / 100) return false;
-      // 底部三區排除
-      const thirdW = vw / 3;
-      if (pcx < thirdW && edgeBL > 0 && pcy > vh * (1 - edgeBL / 100)) return false;
-      if (pcx >= thirdW && pcx < thirdW * 2 && edgeBC > 0 && pcy > vh * (1 - edgeBC / 100)) return false;
-      if (pcx >= thirdW * 2 && edgeBR > 0 && pcy > vh * (1 - edgeBR / 100)) return false;
+      // 底部三區排除：分割點可調整左右邊界
+      const splitL = vw * edgeBSplit / 100;
+      const splitR = vw * (1 - edgeBSplit / 100);
+      if (pcx < splitL && edgeBL > 0 && pcy > vh * (1 - edgeBL / 100)) return false;
+      if (pcx >= splitL && pcx < splitR && edgeBC > 0 && pcy > vh * (1 - edgeBC / 100)) return false;
+      if (pcx >= splitR && edgeBR > 0 && pcy > vh * (1 - edgeBR / 100)) return false;
       return true;
     });
     all = all.concat(validPose);
@@ -814,7 +823,8 @@ function renderLoop(ts) {
     const lw  = Math.round(vw * edgeL / 100);
     const rw  = Math.round(vw * edgeR / 100);
     const tw  = Math.round(vh * edgeT / 100);
-    const thirdW = vw / 3;
+    const splitL = Math.round(vw * edgeBSplit / 100);
+    const splitR = Math.round(vw * (1 - edgeBSplit / 100));
     const bwL = Math.round(vh * edgeBL / 100);
     const bwC = Math.round(vh * edgeBC / 100);
     const bwR = Math.round(vh * edgeBR / 100);
@@ -829,10 +839,10 @@ function renderLoop(ts) {
     if (edgeL > 0) ctx.fillRect(0, 0, lw, vh);
     if (edgeR > 0) ctx.fillRect(vw - rw, 0, rw, vh);
     if (edgeT > 0) ctx.fillRect(lw, 0, zw, tw);
-    // 底部三區獨立顯示
-    if (edgeBL > 0) ctx.fillRect(0,           vh - bwL, thirdW,     bwL);
-    if (edgeBC > 0) ctx.fillRect(thirdW,       vh - bwC, thirdW,     bwC);
-    if (edgeBR > 0) ctx.fillRect(thirdW * 2,   vh - bwR, vw - thirdW * 2, bwR);
+    // 底部三區獨立顯示（依分割點）
+    if (edgeBL > 0) ctx.fillRect(0,       vh - bwL, splitL,        bwL);
+    if (edgeBC > 0) ctx.fillRect(splitL,  vh - bwC, splitR - splitL, bwC);
+    if (edgeBR > 0) ctx.fillRect(splitR,  vh - bwR, vw - splitR,   bwR);
     // 有效偵測區域：半透明綠色
     if (zw > 0 && zh > 0) {
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
@@ -872,27 +882,27 @@ function renderLoop(ts) {
     }
     // 底部三區虛線與標籤
     if (edgeBL > 0) {
-      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(thirdW, vh - bwL); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(splitL, vh - bwL); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底左 ${edgeBL}%`, thirdW / 2, vh - bwL - 6);
+      ctx.fillText(`底左 ${edgeBL}%`, splitL / 2, vh - bwL - 6);
     }
     if (edgeBC > 0) {
-      ctx.beginPath(); ctx.moveTo(thirdW, vh - bwC); ctx.lineTo(thirdW * 2, vh - bwC); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitL, vh - bwC); ctx.lineTo(splitR, vh - bwC); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底中 ${edgeBC}%`, thirdW * 1.5, vh - bwC - 6);
+      ctx.fillText(`底中 ${edgeBC}%`, (splitL + splitR) / 2, vh - bwC - 6);
     }
     if (edgeBR > 0) {
-      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitR, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
       ctx.textAlign = 'center';
-      ctx.fillText(`底右 ${edgeBR}%`, thirdW * 2.5, vh - bwR - 6);
+      ctx.fillText(`底右 ${edgeBR}%`, (splitR + vw) / 2, vh - bwR - 6);
     }
     // 三區分界線（底部有任一區開啟時顯示）
     if (edgeBL > 0 || edgeBC > 0 || edgeBR > 0) {
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(255,200,100,0.6)';
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(thirdW, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(thirdW, vh); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(thirdW * 2, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(thirdW * 2, vh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitL, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(splitL, vh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(splitR, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(splitR, vh); ctx.stroke();
     }
     ctx.setLineDash([]);
   }
@@ -1259,7 +1269,7 @@ function saveSettings() {
     useEngFace, useEngPose, detectMode,
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
     maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
-    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, showZone, sideShift
+    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1286,6 +1296,7 @@ function loadSettings() {
       ['sldEdgeBL',  'numEdgeBL',   s.edgeBL ?? 0,   v => { edgeBL=+v; }],
       ['sldEdgeBC',  'numEdgeBC',   s.edgeBC ?? 0,   v => { edgeBC=+v; }],
       ['sldEdgeBR',  'numEdgeBR',   s.edgeBR ?? 0,   v => { edgeBR=+v; }],
+      ['sldEdgeBSplit','numEdgeBSplit', s.edgeBSplit ?? 33, v => { edgeBSplit=+v; }],
       ['sldSideShift','numSideShift', s.sideShift,     v => { sideShift=+v; }],
     ];
     sliders.forEach(([sldId, numId, val, fn]) => {
@@ -1427,6 +1438,7 @@ document.getElementById('importFileInput').onchange = function() {
   ['sldEdgeBL',  'numEdgeBL',  0,  100, v => { edgeBL = +v; saveSettings(); }],
   ['sldEdgeBC',  'numEdgeBC',  0,  100, v => { edgeBC = +v; saveSettings(); }],
   ['sldEdgeBR',  'numEdgeBR',  0,  100, v => { edgeBR = +v; saveSettings(); }],
+  ['sldEdgeBSplit','numEdgeBSplit', 5, 45, v => { edgeBSplit = +v; saveSettings(); }],
   ['sldSideShift','numSideShift',0, 200, v => { sideShift = +v; saveSettings(); }],
 ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
   const sld = document.getElementById(sldId);
