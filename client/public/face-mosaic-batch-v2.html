@@ -157,32 +157,41 @@ select {
   flex: 1;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  align-items: center;
   overflow: hidden;
   background: #000;
   min-width: 0;
+  padding: 0;
 }
-/* 覆寫原本的 max-width 限制 */
+/* 16:9 比例容器：依右側寬度計算高度，不超出視窗高度 */
 .video-wrap {
   position: relative;
   width: 100% !important;
-  max-width: 100% !important;
-  margin: 0 !important;
+  max-width: calc((100vh) * 16 / 9) !important;
+  aspect-ratio: 16 / 9 !important;
+  max-height: 100vh !important;
+  margin: auto !important;
   background: #000;
-  flex: 1;
   overflow: hidden;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .progress-wrap {
-  max-width: 100% !important;
+  width: 100% !important;
+  max-width: calc((100vh) * 16 / 9) !important;
   margin: 0 !important;
   background: #1e293b; height: 6px; cursor: pointer; position: relative;
+  flex-shrink: 0;
 }
 .time-label {
-  max-width: 100% !important;
+  width: 100% !important;
+  max-width: calc((100vh) * 16 / 9) !important;
   margin: 4px 0 0 !important;
   padding: 0 8px !important;
   display: flex; justify-content: space-between;
   font-size: .75rem; color: #64748b;
+  flex-shrink: 0;
 }
 .controls {
   max-width: 100% !important;
