@@ -383,6 +383,34 @@ select {
         <span>下</span><input type="range" id="sldSensRY2" min="20" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numSensRY2" min="20" max="100" value="100" style="width:40px;">%
       </div>
     </div>
+    <!-- 強迫馬賽克區 1 -->
+    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;border-left:3px solid #f97316;padding-left:8px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="white-space:nowrap;font-weight:600;color:#f97316;">🟠 強迫區 1</span>
+        <button id="btnFZ1" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+        <span style="font-size:.75rem;color:#94a3b8;">不管有沒有偵測到臉，此區域內必定打馬賽克</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+        <span>左</span><input type="range" id="sldFZ1X1" min="0" max="99" value="80" style="width:70px;"><input type="number" class="num-input" id="numFZ1X1" min="0" max="99" value="80" style="width:40px;">%
+        <span>右</span><input type="range" id="sldFZ1X2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ1X2" min="1" max="100" value="100" style="width:40px;">%
+        <span>上</span><input type="range" id="sldFZ1Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y1" min="0" max="99" value="0" style="width:40px;">%
+        <span>下</span><input type="range" id="sldFZ1Y2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y2" min="1" max="100" value="100" style="width:40px;">%
+      </div>
+    </div>
+    <!-- 強迫馬賽克區 2 -->
+    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;border-left:3px solid #f97316;padding-left:8px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="white-space:nowrap;font-weight:600;color:#f97316;">🟠 強迫區 2</span>
+        <button id="btnFZ2" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+        <span style="font-size:.75rem;color:#94a3b8;">不管有沒有偵測到臉，此區域內必定打馬賽克</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+        <span>左</span><input type="range" id="sldFZ2X1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2X1" min="0" max="99" value="0" style="width:40px;">%
+        <span>右</span><input type="range" id="sldFZ2X2" min="1" max="100" value="20" style="width:70px;"><input type="number" class="num-input" id="numFZ2X2" min="1" max="100" value="20" style="width:40px;">%
+        <span>上</span><input type="range" id="sldFZ2Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y1" min="0" max="99" value="0" style="width:40px;">%
+        <span>下</span><input type="range" id="sldFZ2Y2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y2" min="1" max="100" value="100" style="width:40px;">%
+      </div>
+    </div>
   </div>
 
   <!-- 批次處理 -->
@@ -465,6 +493,11 @@ let showZone = false;     // 是否顯示偵測區域預覽框
 // ── 敏感偵測框（左/右）──────────────────────────────────────────
 let sensitiveL = { on: false, x1: 0, y1: 0, x2: 30, y2: 100, conf: 0.15 }; // 左敏感框
 let sensitiveR = { on: false, x1: 70, y1: 0, x2: 100, y2: 100, conf: 0.15 }; // 右敏感框
+// ── 強迫馬賽克區（不管有沒有偵測到臉，都強制打馬賽克）────────────
+let forceZones = [
+  { on: false, x1: 80, y1: 0, x2: 100, y2: 100 },  // 強迫區 1（預設右側）
+  { on: false, x1:  0, y1: 0, x2:  20, y2: 100 },  // 強迫區 2（預設左側）
+];
 let poseVisibility = 0.55; // Pose 引擎頭部關鍵點 visibility 門檻（低=低頭也偵測，高=防誤判）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
@@ -865,6 +898,19 @@ function renderLoop(ts) {
     });
   }
 
+  // ── 強迫馬賽克區：不管有沒有偵測到臉，都強制打馬賽克 ──
+  forceZones.forEach(fz => {
+    if (!fz.on) return;
+    const vw2 = vid.videoWidth, vh2 = vid.videoHeight;
+    const fx = Math.round(vw2 * fz.x1 / 100);
+    const fy = Math.round(vh2 * fz.y1 / 100);
+    const fw = Math.round(vw2 * (fz.x2 - fz.x1) / 100);
+    const fh = Math.round(vh2 * (fz.y2 - fz.y1) / 100);
+    if (fw <= 0 || fh <= 0) return;
+    ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
+    applyMosaic(fx, fy, fw, fh);
+  });
+
   // 排除區域 / 有效偵測區域視覺化（僅當 showZone 開啟時顯示）
   if (showZone) {
     const lw  = Math.round(vw * edgeL / 100);
@@ -970,6 +1016,23 @@ function renderLoop(ts) {
       ctx.font = fs;
       ctx.textAlign = 'center';
       ctx.fillText(`敏感${i === 0 ? '左' : '右'} 門檻${Math.round(s.conf*100)}%`, sx + sw / 2, sy + Math.max(20, Math.round(sh * 0.1)));
+    });
+    // 強迫馬賽克區視覺化：橙色虛線框
+    forceZones.forEach((fz, i) => {
+      if (!fz.on) return;
+      const fx = Math.round(vw * fz.x1 / 100);
+      const fy = Math.round(vh * fz.y1 / 100);
+      const fw = Math.round(vw * (fz.x2 - fz.x1) / 100);
+      const fh = Math.round(vh * (fz.y2 - fz.y1) / 100);
+      ctx.setLineDash([6, 3]);
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(fx + 1, fy + 1, fw - 2, fh - 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.95)';
+      ctx.font = fs;
+      ctx.textAlign = 'center';
+      ctx.fillText(`強迫區${i + 1}`, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
     });
   }
 
@@ -1337,7 +1400,8 @@ function saveSettings() {
     maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
     edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift,
     sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
-    sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) }
+    sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
+    forceZones: forceZones.map(fz => ({ ...fz }))
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1474,6 +1538,32 @@ function loadSettings() {
         const num = document.getElementById('num'+prefix+f);
         if (sld) sld.value = v;
         if (num) num.value = v;
+      });
+    }
+    // 強迫馬賽克區還原
+    if (Array.isArray(s.forceZones)) {
+      s.forceZones.forEach((saved, i) => {
+        if (!forceZones[i]) return;
+        forceZones[i].on = !!saved.on;
+        if (saved.x1 != null) forceZones[i].x1 = saved.x1;
+        if (saved.x2 != null) forceZones[i].x2 = saved.x2;
+        if (saved.y1 != null) forceZones[i].y1 = saved.y1;
+        if (saved.y2 != null) forceZones[i].y2 = saved.y2;
+        // 更新 UI
+        const p = 'FZ' + (i + 1);
+        const btn = document.getElementById('btnFZ' + (i + 1));
+        if (btn) {
+          btn.textContent = forceZones[i].on ? '🟠 開啟中' : '⬜ 關閉';
+          btn.style.background = forceZones[i].on ? '#c2410c' : '';
+          btn.style.color      = forceZones[i].on ? '#fff'    : '';
+        }
+        [['X1',saved.x1],['X2',saved.x2],['Y1',saved.y1],['Y2',saved.y2]].forEach(([f, v]) => {
+          if (v == null) return;
+          const sld = document.getElementById('sld'+p+f);
+          const num = document.getElementById('num'+p+f);
+          if (sld) sld.value = v;
+          if (num) num.value = v;
+        });
       });
     }
     // 敏感框開關按鈕視覺狀態更新（在 loadSettings 內直接更新，因為 makeSensBtn 尚未執行）
@@ -1894,8 +1984,41 @@ makeSensBtn('btnSensR', sensitiveR);
     num.value = v; sld.value = v; applyFn(v); saveSettings();
   });
 });
+// ── 強迫馬賽克區開關按鈕 ────────────────────────────────────────────────────
+forceZones.forEach((fz, i) => {
+  const btn = document.getElementById('btnFZ' + (i + 1));
+  if (!btn) return;
+  function updateFZBtn() {
+    btn.textContent = fz.on ? '🟠 開啟中' : '⬜ 關閉';
+    btn.style.background = fz.on ? '#c2410c' : '';
+    btn.style.color      = fz.on ? '#fff'    : '';
+  }
+  updateFZBtn();
+  btn.addEventListener('click', () => { fz.on = !fz.on; updateFZBtn(); saveSettings(); });
+});
 
-// ── 啟動 ──────────────────────────────────────────────
+// 強迫馬賽克區滑桿事件
+[
+  ['sldFZ1X1','numFZ1X1', 0, 99, v => { forceZones[0].x1 = +v; }],
+  ['sldFZ1X2','numFZ1X2', 1,100, v => { forceZones[0].x2 = +v; }],
+  ['sldFZ1Y1','numFZ1Y1', 0, 99, v => { forceZones[0].y1 = +v; }],
+  ['sldFZ1Y2','numFZ1Y2', 1,100, v => { forceZones[0].y2 = +v; }],
+  ['sldFZ2X1','numFZ2X1', 0, 99, v => { forceZones[1].x1 = +v; }],
+  ['sldFZ2X2','numFZ2X2', 1,100, v => { forceZones[1].x2 = +v; }],
+  ['sldFZ2Y1','numFZ2Y1', 0, 99, v => { forceZones[1].y1 = +v; }],
+  ['sldFZ2Y2','numFZ2Y2', 1,100, v => { forceZones[1].y2 = +v; }],
+].forEach(([sldId, numId, minV, maxV, applyFn]) => {
+  const sld = document.getElementById(sldId);
+  const num = document.getElementById(numId);
+  if (!sld || !num) return;
+  sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
+  num.addEventListener('change', () => {
+    const v = Math.min(maxV, Math.max(minV, +num.value));
+    num.value = v; sld.value = v; applyFn(v); saveSettings();
+  });
+});
+
+// ── 啟動 ────────────────────────────────────────────────────
 loadSettings();
 loadModels();</script>
 </body>
