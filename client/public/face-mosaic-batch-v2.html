@@ -137,6 +137,61 @@ select {
 .badge-face { background: #1d4ed8; color: #bfdbfe; }
 .badge-pose { background: #065f46; color: #6ee7b7; }
 
+/* ── 左右並排主布局 ── */
+.page-layout {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+.left-panel {
+  width: 520px;
+  min-width: 420px;
+  max-width: 560px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: #0f172a;
+  border-right: 1px solid #1e293b;
+}
+.right-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #000;
+  min-width: 0;
+}
+/* 覆寫原本的 max-width 限制 */
+.video-wrap {
+  position: relative;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  background: #000;
+  flex: 1;
+  overflow: hidden;
+  cursor: pointer;
+}
+.progress-wrap {
+  max-width: 100% !important;
+  margin: 0 !important;
+  background: #1e293b; height: 6px; cursor: pointer; position: relative;
+}
+.time-label {
+  max-width: 100% !important;
+  margin: 4px 0 0 !important;
+  padding: 0 8px !important;
+  display: flex; justify-content: space-between;
+  font-size: .75rem; color: #64748b;
+}
+.controls {
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
+.subtitle { text-align: left; color: #94a3b8; font-size: .78rem; margin-bottom: 8px; }
+
 #loadingOverlay {
   position: fixed; inset: 0; background: rgba(15,23,42,.93);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -161,29 +216,12 @@ select {
   <div id="loadBar"><div id="loadBarFill"></div></div>
 </div>
 
+<div class="page-layout">
+
+<!-- 左側：參數控制面板 -->
+<div class="left-panel">
 <h1>🎭 人臉馬賽克工具 v4</h1>
 <p class="subtitle">雙引擎偵測：正面 + 側面 + 背面 | MediaPipe GPU 加速</p>
-
-<div class="video-wrap">
-  <video id="vid" playsinline muted></video>
-  <canvas id="cvs"></canvas>
-  <div class="play-hint" id="playHint">▶</div>
-  <div class="status-bar">
-    <span><span class="dot"></span><span id="statusTxt">載入模型中...</span></span>
-    <span class="fps-badge" id="fpsBadge">-- fps | 偵測到 0 張臉</span>
-  </div>
-  <div class="rec-badge" id="recBadge">● 錄製中 0s</div>
-</div>
-
-<!-- 進度條 -->
-<div class="progress-wrap" id="progressWrap">
-  <div class="progress-fill" id="progressFill"></div>
-</div>
-<div class="time-label">
-  <span id="timeCurrent">0:00</span>
-  <span id="timeDuration">0:00</span>
-</div>
-
 <div class="controls">
 
   <!-- 影像來源 -->
@@ -459,7 +497,32 @@ select {
     </div>
     <div id="downloadLink"><a id="dlAnchor" download="mosaic_output.webm">⬇ 下載馬賽克影片</a></div>
   </div>
-</div>
+</div><!-- /.controls -->
+</div><!-- /.left-panel -->
+
+<!-- 右側：影片預覽 -->
+<div class="right-panel">
+  <div class="video-wrap">
+    <video id="vid" playsinline muted></video>
+    <canvas id="cvs"></canvas>
+    <div class="play-hint" id="playHint">▶</div>
+    <div class="status-bar">
+      <span><span class="dot"></span><span id="statusTxt">載入模型中...</span></span>
+      <span class="fps-badge" id="fpsBadge">-- fps | 偵測到 0 張臉</span>
+    </div>
+    <div class="rec-badge" id="recBadge">● 錄製中 0s</div>
+  </div>
+  <!-- 進度條 -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+  <div class="time-label">
+    <span id="timeCurrent">0:00</span>
+    <span id="timeDuration">0:00</span>
+  </div>
+</div><!-- /.right-panel -->
+
+</div><!-- /.page-layout -->
 
 <script>
 // ══════════════════════════════════════════════════════════════════
