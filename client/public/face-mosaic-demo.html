@@ -735,8 +735,10 @@ function onFaceResults(results) {
     };
   }).filter(box => {
     // 臉部寬高比合理性檢查：臉部寬高比約 0.6~1.4，手掌寬高比往往 < 0.5 或 > 2.0
+    // 側臉偏移後框寬會增加，所以側臉時放寬上限至 3.5
     const ratio = box.width / box.height;
-    if (ratio < 0.4 || ratio > 2.0) return false; // 寬高比不對，就是手或物體
+    const maxRatio = (box.faceDir !== 0) ? 3.5 : 2.0;
+    if (ratio < 0.4 || ratio > maxRatio) return false; // 寬高比不對，就是手或物體
     // 最小尺寸檢查：寬高都至少 20px（排除微小誤偵測）
     if (box.width < 20 || box.height < 20) return false;
     // 最大框大小檢查：寬或高超過畫面比例則視為誤判（手掌、物品等大屏區域）
