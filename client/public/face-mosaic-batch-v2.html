@@ -395,7 +395,7 @@ select {
         <span>左</span><input type="range" id="sldFZ1X1" min="0" max="99" value="80" style="width:70px;"><input type="number" class="num-input" id="numFZ1X1" min="0" max="99" value="80" style="width:40px;">%
         <span>右</span><input type="range" id="sldFZ1X2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ1X2" min="1" max="100" value="100" style="width:40px;">%
         <span>上</span><input type="range" id="sldFZ1Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y1" min="0" max="99" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldFZ1Y2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y2" min="1" max="100" value="100" style="width:40px;">%
+        <span>下</span><input type="range" id="sldFZ1Y2" min="1" max="100" value="55" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y2" min="1" max="100" value="55" style="width:40px;">%
       </div>
     </div>
     <!-- 強迫馬賽克區 2 -->
@@ -409,7 +409,7 @@ select {
         <span>左</span><input type="range" id="sldFZ2X1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2X1" min="0" max="99" value="0" style="width:40px;">%
         <span>右</span><input type="range" id="sldFZ2X2" min="1" max="100" value="20" style="width:70px;"><input type="number" class="num-input" id="numFZ2X2" min="1" max="100" value="20" style="width:40px;">%
         <span>上</span><input type="range" id="sldFZ2Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y1" min="0" max="99" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldFZ2Y2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y2" min="1" max="100" value="100" style="width:40px;">%
+        <span>下</span><input type="range" id="sldFZ2Y2" min="1" max="100" value="55" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y2" min="1" max="100" value="55" style="width:40px;">%
       </div>
     </div>
   </div>
@@ -496,8 +496,8 @@ let sensitiveL = { on: false, x1: 0, y1: 0, x2: 30, y2: 100, conf: 0.15 };
 let sensitiveR = { on: false, x1: 70, y1: 0, x2: 100, y2: 100, conf: 0.15 };     // 是否顯示偵測區域預覽框
 // ── 強迫馬賽克區（不管有沒有偵測到臉，都強制打馬賽克）────────────
 let forceZones = [
-  { on: false, x1: 80, y1: 0, x2: 100, y2: 100 },  // 強迫區 1（預設右側）
-  { on: false, x1:  0, y1: 0, x2:  20, y2: 100 },  // 強迫區 2（預設左側）
+  { on: false, x1: 80, y1: 0, x2: 100, y2: 55 },  // 強迫區 1（預設右側，下邊界預設 55%）
+  { on: false, x1:  0, y1: 0, x2:  20, y2: 55 },  // 強迫區 2（預設左側，下邊界預設 55%）
 ];
 let poseVisibility = 0.55; // Pose 引擎頭部關鍵點 visibility 門檻（低=低頭也偵測，高=防誤判）
 let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
