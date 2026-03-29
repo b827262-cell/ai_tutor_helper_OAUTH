@@ -422,6 +422,71 @@ export const featureTogglesRouter = router({
     }
   }),
 
+  // ===== 功能密碼保護（外部訪客需輸入密碼才能使用） =====
+  // 取得指定功能的密碼（管理員用）
+  getFeaturePassword: adminProcedure
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course']) }))
+    .query(async ({ input }) => {
+      try {
+        const database = await getDb();
+        if (!database) return { password: '' };
+        const key = `feature_password_${input.feature}`;
+        const rows = await database.select().from(systemSettings).where(eq(systemSettings.key, key));
+        return { password: rows.length > 0 ? rows[0].value : '' };
+      } catch {
+        return { password: '' };
+      }
+    }),
+  // 設定指定功能的密碼（管理員用）
+  setFeaturePassword: adminProcedure
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course']), password: z.string() }))
+    .mutation(async ({ input }) => {
+      try {
+        const database = await getDb();
+        if (!database) throw new Error('Database not available');
+        const key = `feature_password_${input.feature}`;
+        const existing = await database.select().from(systemSettings).where(eq(systemSettings.key, key));
+        if (existing.length > 0) {
+          await database.update(systemSettings).set({ value: input.password }).where(eq(systemSettings.key, key));
+        } else {
+          await database.insert(systemSettings).values({ key, value: input.password, description: `功能密碼: ${input.feature}` });
+        }
+        return { success: true };
+      } catch (error) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '設定密碼失敗' });
+      }
+    }),
+  // 驗證功能密碼（公開 procedure，外部使用者用）
+  verifyFeaturePassword: publicProcedure
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course']), password: z.string() }))
+    .mutation(async ({ input }) => {
+      try {
+        const database = await getDb();
+        if (!database) return { valid: false };
+        const key = `feature_password_${input.feature}`;
+        const rows = await database.select().from(systemSettings).where(eq(systemSettings.key, key));
+        // 若未設定密碼，直接放行
+        if (rows.length === 0 || rows[0].value === '') return { valid: true };
+        return { valid: rows[0].value === input.password };
+      } catch {
+        return { valid: false };
+      }
+    }),
+  // 檢查功能是否需要密碼（公開 procedure）
+  checkFeaturePasswordRequired: publicProcedure
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course']) }))
+    .query(async ({ input }) => {
+      try {
+        const database = await getDb();
+        if (!database) return { required: false };
+        const key = `feature_password_${input.feature}`;
+        const rows = await database.select().from(systemSettings).where(eq(systemSettings.key, key));
+        return { required: rows.length > 0 && rows[0].value !== '' };
+      } catch {
+        return { required: false };
+      }
+    }),
+
   // 管員員批量更新
   updateAll: adminProcedure
     .input(

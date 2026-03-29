@@ -1,18 +1,66 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator, Video } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator, Video, Lock } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
+
+type FeatureKey = 'smart_books' | 'video_course';
 
 export default function StudentPortal() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
 
   const isAdmin = user?.role === "admin";
+
+  // 密碼彈窗狀態
+  const [pwdDialog, setPwdDialog] = useState<{ open: boolean; feature: FeatureKey; targetPath: string }>({
+    open: false, feature: 'smart_books', targetPath: ''
+  });
+  const [pwdInput, setPwdInput] = useState('');
+  const [pwdError, setPwdError] = useState('');
+  const [pwdLoading, setPwdLoading] = useState(false);
+
+  const verifyPasswordMutation = trpc.featureToggles.verifyFeaturePassword.useMutation();
+  const smartBooksPasswordRequired = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'smart_books' });
+  const videoCoursePasswordRequired = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'video_course' });
+
+  // 需要密碼時彈出對話框，否則直接跳轉
+  const enterFeature = (feature: FeatureKey, path: string) => {
+    if (isAdmin) { setLocation(path); return; }
+    if (sessionStorage.getItem(`feature_unlocked_${feature}`) === '1') { setLocation(path); return; }
+    const required = feature === 'smart_books'
+      ? smartBooksPasswordRequired.data?.required
+      : videoCoursePasswordRequired.data?.required;
+    if (!required) { setLocation(path); return; }
+    setPwdInput('');
+    setPwdError('');
+    setPwdDialog({ open: true, feature, targetPath: path });
+  };
+
+  const handlePasswordSubmit = async () => {
+    if (!pwdInput.trim()) { setPwdError('請輸入密碼'); return; }
+    setPwdLoading(true);
+    try {
+      const result = await verifyPasswordMutation.mutateAsync({ feature: pwdDialog.feature, password: pwdInput.trim() });
+      if (result.valid) {
+        sessionStorage.setItem(`feature_unlocked_${pwdDialog.feature}`, '1');
+        setPwdDialog(prev => ({ ...prev, open: false }));
+        setLocation(pwdDialog.targetPath);
+      } else {
+        setPwdError('密碼錯誤，請重新輸入');
+      }
+    } catch {
+      setPwdError('驗證失敗，請稍後再試');
+    } finally {
+      setPwdLoading(false);
+    }
+  };
 
   // 外部開關（學生用）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
@@ -305,7 +353,10 @@ export default function StudentPortal() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/smart-books")}>進入書本</Button>
+              <Button className="w-full" onClick={() => enterFeature('smart_books', '/smart-books')}>
+                <Lock className="w-4 h-4 mr-2 opacity-50" />
+                進入書本
+              </Button>
             </CardContent>
           </Card>
           )}
@@ -339,7 +390,10 @@ export default function StudentPortal() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/video-course")}>進入課程</Button>
+              <Button className="w-full" onClick={() => enterFeature('video_course', '/video-course')}>
+                <Lock className="w-4 h-4 mr-2 opacity-50" />
+                進入課程
+              </Button>
             </CardContent>
           </Card>
           )}
@@ -351,6 +405,36 @@ export default function StudentPortal() {
         </div> */}
 
       </div>
+
+      {/* 密碼保護彈窗 */}
+      <Dialog open={pwdDialog.open} onOpenChange={(open) => setPwdDialog(prev => ({ ...prev, open }))}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Lock className="w-5 h-5" />
+              {pwdDialog.feature === 'smart_books' ? '智能書本' : '智能函授'} 存取驗證
+            </DialogTitle>
+            <DialogDescription>
+              此功能目前為內部測試階段，請輸入存取密碼。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-2">
+            <Input
+              type="password"
+              placeholder="請輸入存取密碼"
+              value={pwdInput}
+              onChange={(e) => { setPwdInput(e.target.value); setPwdError(''); }}
+              onKeyDown={(e) => e.key === 'Enter' && !pwdLoading && handlePasswordSubmit()}
+              autoFocus
+            />
+            {pwdError && <p className="text-sm text-destructive">{pwdError}</p>}
+            <Button className="w-full" onClick={handlePasswordSubmit} disabled={pwdLoading}>
+              {pwdLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              確認
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -5,9 +5,10 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const FEATURE_LABELS: Record<string, { label: string; description: string; icon: React.ElementType; color: string }> = {
   student_portal: {
@@ -225,6 +226,24 @@ export default function AdminFeatureToggles() {
   };
 
   const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course"];
+
+  // 密碼管理
+  const { data: smartBooksPwdData, refetch: refetchSmartBooksPwd } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'smart_books' });
+  const { data: videoCoursePwdData, refetch: refetchVideoCoursePwd } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'video_course' });
+  const [smartBooksPwd, setSmartBooksPwd] = useState('');
+  const [videoCoursePwd, setVideoCoursePwd] = useState('');
+  const [showSmartBooksPwd, setShowSmartBooksPwd] = useState(false);
+  const [showVideoCoursePwd, setShowVideoCoursePwd] = useState(false);
+  useEffect(() => { if (smartBooksPwdData?.password !== undefined) setSmartBooksPwd(smartBooksPwdData.password); }, [smartBooksPwdData]);
+  useEffect(() => { if (videoCoursePwdData?.password !== undefined) setVideoCoursePwd(videoCoursePwdData.password); }, [videoCoursePwdData]);
+  const setFeaturePasswordMutation = trpc.featureToggles.setFeaturePassword.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(`已更新${variables.feature === 'smart_books' ? '智能書本' : '智能函授'}密碼`);
+      if (variables.feature === 'smart_books') refetchSmartBooksPwd();
+      else refetchVideoCoursePwd();
+    },
+    onError: (error) => toast.error(`更新失敗：${error.message}`),
+  });
 
   if (isLoading) {
     return (
@@ -575,6 +594,100 @@ export default function AdminFeatureToggles() {
               onCheckedChange={handleExportWordToggle}
               disabled={exportWordLoading || exportWordPending}
             />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 內部測試密碼管理 */}
+      <Card className="border-amber-200">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-amber-100">
+              <KeyRound className="w-5 h-5 text-amber-600" />
+            </div>
+            <div>
+              <CardTitle className="text-base">內部測試密碼管理</CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                設定密碼後，外部使用者點進功能時需輸入正確密碼才能使用。空白表示不需要密碼。
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-4">
+          {/* 智能書本密碼 */}
+          <div className="p-4 rounded-lg border border-blue-200 bg-blue-50/30">
+            <div className="flex items-center gap-2 mb-3">
+              <BookOpen className="w-4 h-4 text-blue-500" />
+              <span className="text-sm font-medium">智能書本 存取密碼</span>
+              {smartBooksPwdData?.password ? (
+                <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已設密碼</Badge>
+              ) : (
+                <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">無需密碼</Badge>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Input
+                  type={showSmartBooksPwd ? 'text' : 'password'}
+                  placeholder="空白 = 不需要密碼"
+                  value={smartBooksPwd}
+                  onChange={(e) => setSmartBooksPwd(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowSmartBooksPwd(v => !v)}
+                >
+                  {showSmartBooksPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => setFeaturePasswordMutation.mutate({ feature: 'smart_books', password: smartBooksPwd })}
+                disabled={setFeaturePasswordMutation.isPending}
+              >
+                儲存
+              </Button>
+            </div>
+          </div>
+
+          {/* 智能函授密碼 */}
+          <div className="p-4 rounded-lg border border-purple-200 bg-purple-50/30">
+            <div className="flex items-center gap-2 mb-3">
+              <Video className="w-4 h-4 text-purple-500" />
+              <span className="text-sm font-medium">智能函授 存取密碼</span>
+              {videoCoursePwdData?.password ? (
+                <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已設密碼</Badge>
+              ) : (
+                <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">無需密碼</Badge>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Input
+                  type={showVideoCoursePwd ? 'text' : 'password'}
+                  placeholder="空白 = 不需要密碼"
+                  value={videoCoursePwd}
+                  onChange={(e) => setVideoCoursePwd(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowVideoCoursePwd(v => !v)}
+                >
+                  {showVideoCoursePwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => setFeaturePasswordMutation.mutate({ feature: 'video_course', password: videoCoursePwd })}
+                disabled={setFeaturePasswordMutation.isPending}
+              >
+                儲存
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
