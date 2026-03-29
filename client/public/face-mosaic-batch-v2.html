@@ -1093,7 +1093,31 @@ function renderLoop(ts) {
         return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
       });
       if (!triggered) return;
+      ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
+      applyMosaic(fx, fy, fw, fh);
+      return;
     }
+
+    if (fz.mode === 'side') {
+      // 分側觸發：臉框碰到強迫區時，依強迫區中心位置打對應半邊全高馬賽克
+      const triggered = smoothedBoxes.some(box => {
+        const bx1 = box.x / vw2 * 100;
+        const by1 = box.y / vh2 * 100;
+        const bx2 = (box.x + box.width)  / vw2 * 100;
+        const by2 = (box.y + box.height) / vh2 * 100;
+        return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
+      });
+      if (!triggered) return;
+      const fzCenterX = (fz.x1 + fz.x2) / 2;
+      const isRight = fzCenterX >= 50;
+      const halfW = Math.round(vw2 / 2);
+      const sx = isRight ? halfW : 0;
+      ctx.drawImage(vid, sx, 0, halfW, vh2, sx, 0, halfW, vh2);
+      applyMosaic(sx, 0, halfW, vh2);
+      return;
+    }
+
+    // mode === 'always'
     ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
     applyMosaic(fx, fy, fw, fh);
   });
@@ -1866,13 +1890,21 @@ function loadSettings() {
         const btnMode = document.getElementById('btnFZ' + (i + 1) + 'Mode');
         const label   = document.getElementById('labelFZ' + (i + 1));
         if (btnMode) {
-          const isDetect = forceZones[i].mode === 'detect';
-          btnMode.textContent = isDetect ? '🟢 偵測觸發' : '🔴 永遠打';
-          btnMode.style.background = isDetect ? '#15803d' : '#7c2d12';
+          const mode = forceZones[i].mode;
+          if (mode === 'detect') {
+            btnMode.textContent = '🟢 偵測觸發';
+            btnMode.style.background = '#15803d';
+            if (label) label.textContent = '偵測到臉框進入此區域時，才打馬賽克';
+          } else if (mode === 'side') {
+            btnMode.textContent = '🔵 分側觸發';
+            btnMode.style.background = '#1d4ed8';
+            if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
+          } else {
+            btnMode.textContent = '🔴 永遠打';
+            btnMode.style.background = '#7c2d12';
+            if (label) label.textContent = '不管有沒有偵測到臉，此區域內必定打馬賽克';
+          }
           btnMode.style.color = '#fff';
-          if (label) label.textContent = isDetect
-            ? '偵測到臉框進入此區域時，才打馬賽克'
-            : '不管有沒有偵測到臉，此區域內必定打馬賽克';
         }
         [['X1',saved.x1],['X2',saved.x2],['Y1',saved.y1],['Y2',saved.y2]].forEach(([f, v]) => {
           if (v == null) return;
@@ -2177,19 +2209,29 @@ forceZones.forEach((fz, i) => {
   }
   function updateFZModeBtn() {
     if (!btnMode) return;
-    const isDetect = fz.mode === 'detect';
-    btnMode.textContent = isDetect ? '🟢 偵測觸發' : '🔴 永遠打';
-    btnMode.style.background = isDetect ? '#15803d' : '#7c2d12';
+    if (fz.mode === 'detect') {
+      btnMode.textContent = '🟢 偵測觸發';
+      btnMode.style.background = '#15803d';
+      if (label) label.textContent = '偵測到臉框進入此區域時，才打馬賽克';
+    } else if (fz.mode === 'side') {
+      btnMode.textContent = '🔵 分側觸發';
+      btnMode.style.background = '#1d4ed8';
+      if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
+    } else {
+      btnMode.textContent = '🔴 永遠打';
+      btnMode.style.background = '#7c2d12';
+      if (label) label.textContent = '不管有沒有偵測到臉，此區域內必定打馬賽克';
+    }
     btnMode.style.color = '#fff';
-    if (label) label.textContent = isDetect
-      ? '偵測到臉框進入此區域時，才打馬賽克'
-      : '不管有沒有偵測到臉，此區域內必定打馬賽克';
   }
   updateFZBtn();
   updateFZModeBtn();
   btn.addEventListener('click', () => { fz.on = !fz.on; updateFZBtn(); saveSettings(); });
   if (btnMode) btnMode.addEventListener('click', () => {
-    fz.mode = fz.mode === 'detect' ? 'always' : 'detect';
+    // 三模式循環：always → detect → side → always
+    if (fz.mode === 'always') fz.mode = 'detect';
+    else if (fz.mode === 'detect') fz.mode = 'side';
+    else fz.mode = 'always';
     updateFZModeBtn(); saveSettings();
   });
 });
