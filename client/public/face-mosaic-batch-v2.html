@@ -636,7 +636,12 @@ let faceReady = false, poseReady = false;
 
 let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
 
-// ── 靠近敏感區警示 ──────────────────────────────────────────────────
+// 切換保護：偵測到 0 張臉時兩側強迫區都打，偵測到臉後立刻只打對應側
+let sideGuardActive = false;
+let sideGuardFrames = 0;
+const SIDE_GUARD_MAX = 15;
+
+// ── 靠近敷感區警示 ──────────────────────────────────────────────────
 let alertOn = false;          // 警示功能開關
 let alertDist = 5;            // 警示緩衝距離（%）
 let alertState = false;       // 目前是否處於警示狀態
@@ -1102,6 +1107,30 @@ function renderLoop(ts) {
       // 分側觸發：用即時原始框（faceBoxes+poseBoxes）判斷，避免平滑緩衝延遲
       const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
       const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
+      const halfW = Math.round(vw2 / 2);
+      const fzCenterX = (fz.x1 + fz.x2) / 2;
+      const isRight = fzCenterX >= 50;
+      const sx = isRight ? halfW : 0;
+      const osx = isRight ? 0 : halfW;
+
+      // 切換保護：當偵測到 0 張臉時，兩側強迫區都打，最多 SIDE_GUARD_MAX 幀
+      if (checkBoxes.length === 0) {
+        if (!sideGuardActive) { sideGuardActive = true; sideGuardFrames = 0; }
+        if (sideGuardFrames < SIDE_GUARD_MAX) {
+          sideGuardFrames++;
+          ctx.drawImage(vid, sx,  fy, halfW, fh, sx,  fy, halfW, fh);
+          applyMosaic(sx,  fy, halfW, fh);
+          ctx.drawImage(vid, osx, fy, halfW, fh, osx, fy, halfW, fh);
+          applyMosaic(osx, fy, halfW, fh);
+        }
+        return;
+      }
+
+      // 偵測到臉，重置保護狀態
+      sideGuardActive = false;
+      sideGuardFrames = 0;
+
+      // 檢查臉框是否碰到強迫區
       const triggered = checkBoxes.some(box => {
         const bx1 = box.x / vw2 * 100;
         const by1 = box.y / vh2 * 100;
@@ -1110,12 +1139,8 @@ function renderLoop(ts) {
         return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
       });
       if (!triggered) return;
-      // 判斷強迫區中心在左半還是右半
-      const fzCenterX = (fz.x1 + fz.x2) / 2;
-      const isRight = fzCenterX >= 50;
+
       // 只打強迫區高度範圍（不打全高）
-      const halfW = Math.round(vw2 / 2);
-      const sx = isRight ? halfW : 0;
       ctx.drawImage(vid, sx, fy, halfW, fh, sx, fy, halfW, fh);
       applyMosaic(sx, fy, halfW, fh);
       return;
