@@ -2028,6 +2028,9 @@ document.getElementById('btnRecord').onclick = () => {
     const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
       ? 'video/webm;codecs=vp9' : 'video/webm';
     const stream = cvs.captureStream(30);
+    // 加入影片音訊軌道（避免輸出無聲）
+    const audioTracks = vid.captureStream ? vid.captureStream().getAudioTracks() : [];
+    audioTracks.forEach(t => stream.addTrack(t));
     mediaRecorder = new MediaRecorder(stream, { mimeType });
     mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
     mediaRecorder.onstop = () => {
@@ -2381,6 +2384,9 @@ function _doStartBatchRecord(origName) {
   const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
     ? 'video/webm;codecs=vp9' : 'video/webm';
   const stream = cvs.captureStream(30);
+  // 加入影片音訊軌道（避免輸出無聲）
+  const audioTracks = vid.captureStream ? vid.captureStream().getAudioTracks() : [];
+  audioTracks.forEach(t => stream.addTrack(t));
   batchRecorder = new MediaRecorder(stream, { mimeType });
 
   batchRecorder.ondataavailable = e => { if (e.data.size > 0) batchRecChunks.push(e.data); };
