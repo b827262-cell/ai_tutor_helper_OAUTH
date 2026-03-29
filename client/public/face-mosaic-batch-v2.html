@@ -1099,8 +1099,10 @@ function renderLoop(ts) {
     }
 
     if (fz.mode === 'side') {
-      // 分側觸發：臉框碰到強迫區時，依強迫區中心位置打對應半邊全高馬賽克
-      const triggered = smoothedBoxes.some(box => {
+      // 分側觸發：用即時原始框（faceBoxes+poseBoxes）判斷，避免平滑緩衝延遲
+      const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
+      const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
+      const triggered = checkBoxes.some(box => {
         const bx1 = box.x / vw2 * 100;
         const by1 = box.y / vh2 * 100;
         const bx2 = (box.x + box.width)  / vw2 * 100;
@@ -1108,12 +1110,14 @@ function renderLoop(ts) {
         return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
       });
       if (!triggered) return;
+      // 判斷強迫區中心在左半還是右半
       const fzCenterX = (fz.x1 + fz.x2) / 2;
       const isRight = fzCenterX >= 50;
+      // 只打強迫區高度範圍（不打全高）
       const halfW = Math.round(vw2 / 2);
       const sx = isRight ? halfW : 0;
-      ctx.drawImage(vid, sx, 0, halfW, vh2, sx, 0, halfW, vh2);
-      applyMosaic(sx, 0, halfW, vh2);
+      ctx.drawImage(vid, sx, fy, halfW, fh, sx, fy, halfW, fh);
+      applyMosaic(sx, fy, halfW, fh);
       return;
     }
 
