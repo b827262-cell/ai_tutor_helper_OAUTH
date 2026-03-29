@@ -1091,18 +1091,30 @@ function renderLoop(ts) {
       // 分側觸發：用即時原始框（faceBoxes+poseBoxes）判斷，避免平滑緩衝延遲
       const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
       const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
+      const fzCenterX = (fz.x1 + fz.x2) / 2;
+      const isRight = fzCenterX >= 50;  // 強迫區在右半
+      const halfW = Math.round(vw2 / 2);
+      const sx = isRight ? halfW : 0;
+
+      // 觸發條件：
+      // 1. 臉框碰到強迫區本身
+      // 2. 臉框碰到對側敷感區（強迫區在右則偵測左敷感區，強迫區在左則偵測右敷感區）
+      const oppSens = isRight ? sensitiveL : sensitiveR;  // 對側敷感區
       const triggered = checkBoxes.some(box => {
         const bx1 = box.x / vw2 * 100;
         const by1 = box.y / vh2 * 100;
         const bx2 = (box.x + box.width)  / vw2 * 100;
         const by2 = (box.y + box.height) / vh2 * 100;
-        return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
+        // 碰到強迫區本身
+        const hitFZ = bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
+        // 碰到對側敷感區（需敷感區已開啟）
+        const hitOppSens = oppSens.on &&
+          bx1 < oppSens.x2 && bx2 > oppSens.x1 &&
+          by1 < oppSens.y2 && by2 > oppSens.y1;
+        return hitFZ || hitOppSens;
       });
       if (!triggered) return;
-      const fzCenterX = (fz.x1 + fz.x2) / 2;
-      const isRight = fzCenterX >= 50;
-      const halfW = Math.round(vw2 / 2);
-      const sx = isRight ? halfW : 0;
+
       // 只打強迫區高度範圍（不打全高）
       ctx.drawImage(vid, sx, fy, halfW, fh, sx, fy, halfW, fh);
       applyMosaic(sx, fy, halfW, fh);
