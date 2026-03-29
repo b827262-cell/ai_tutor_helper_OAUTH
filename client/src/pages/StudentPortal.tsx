@@ -34,9 +34,9 @@ export default function StudentPortal() {
   const enterFeature = (feature: FeatureKey, path: string) => {
     if (isAdmin) { setLocation(path); return; }
     if (sessionStorage.getItem(`feature_unlocked_${feature}`) === '1') { setLocation(path); return; }
-    const required = feature === 'smart_books'
-      ? smartBooksPasswordRequired.data?.required
-      : videoCoursePasswordRequired.data?.required;
+    const query = feature === 'smart_books' ? smartBooksPasswordRequired : videoCoursePasswordRequired;
+    // 查詢尚未完成時，預設顯示密碼彈窗（保守策略，不直接放行）
+    const required = query.isFetched ? query.data?.required : true;
     if (!required) { setLocation(path); return; }
     setPwdInput('');
     setPwdError('');
