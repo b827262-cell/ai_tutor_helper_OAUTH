@@ -896,8 +896,8 @@ ${sample}
       return { processedCount, totalCount: eligible.length };
     }),
 
-  // 解析影片 URL：自動偵測 ibrain 網頁連結並取得 HLS URL
-  resolveVideoUrl: adminProcedure
+  // 解析影片 URL：自動偵測 ibrain 網頁連結並取得 HLS URL（登入即可，學生也能呼叫）
+  resolveVideoUrl: protectedProcedure
     .input(z.object({ url: z.string().url() }))
     .mutation(async ({ input }) => {
       const url = input.url.trim();
