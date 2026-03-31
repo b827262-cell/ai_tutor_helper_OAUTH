@@ -1077,6 +1077,35 @@ function renderLoop(ts) {
     });
   }
 
+  // ── 敏感區自身打碼：偵測到臉在敏感區內則對敏感區範圍打馬賽克 ──
+  if (mosaicOn) {
+    const vw2 = vid.videoWidth, vh2 = vid.videoHeight;
+    const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
+    const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
+    [sensitiveL, sensitiveR].forEach(sens => {
+      if (!sens.on) return;
+      // 判斷是否有臉框與敏感區重疊
+      const triggered = checkBoxes.some(box => {
+        const bx1 = box.x / vw2 * 100;
+        const by1 = box.y / vh2 * 100;
+        const bx2 = (box.x + box.width)  / vw2 * 100;
+        const by2 = (box.y + box.height) / vh2 * 100;
+        return bx1 < sens.x2 && bx2 > sens.x1 &&
+               by1 < sens.y2 && by2 > sens.y1;
+      });
+      if (!triggered) return;
+      // 對敏感區範圍打馬賽克
+      const sx = Math.round(vw2 * sens.x1 / 100);
+      const sy = Math.round(vh2 * sens.y1 / 100);
+      const sw = Math.round(vw2 * (sens.x2 - sens.x1) / 100);
+      const sh = Math.round(vh2 * (sens.y2 - sens.y1) / 100);
+      if (sw > 0 && sh > 0) {
+        ctx.drawImage(vid, sx, sy, sw, sh, sx, sy, sw, sh);
+        applyMosaic(sx, sy, sw, sh);
+      }
+    });
+  }
+
   // ── 強迫馬賽克區 ──
   forceZones.forEach(fz => {
     if (!fz.on) return;
