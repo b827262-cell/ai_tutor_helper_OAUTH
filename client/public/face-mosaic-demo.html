@@ -472,6 +472,16 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     </div>
   </div>
 
+  <!-- 敏感側鎖定解除幀數設定 -->
+  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #7e22ce;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span style="white-space:nowrap;font-weight:600;color:#c084fc;">🟣 敏感側鎖定解除幀數</span>
+      <input type="range" id="sldSensSideRelease" min="5" max="120" value="30" style="width:100px;">
+      <input type="number" class="num-input" id="numSensSideRelease" min="5" max="300" value="30" style="width:44px;">
+      <span style="font-size:.75rem;color:#94a3b8;">幀（臉回到安全區需連續此幀數才解除鎖定，預設30幀≈1秒）</span>
+    </div>
+  </div>
+
   <!-- 靠近敏感區警示 -->
   <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #f97316;">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
@@ -639,6 +649,11 @@ let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
 let sideGuardActive = false;  // 目前是否處於切換保護狀態
 let sideGuardFrames = 0;       // 保護狀態已持續帧數
 const SIDE_GUARD_MAX = 15;     // 最多保護幾幀幀（防止無限期兩側打）
+
+// sens-side 模式：鎖定狀態（臉消失後繼續打碼，直到臉出現在安全區 N 幀後才解除）
+let sensSideLockState = [false, false]; // 每個強迫區的鎖定狀態
+let sensSideSafeCount = [0, 0];         // 每個強迫區「臉在安全區」的連續幀數計數
+let sensSideReleaseFrames = 30;         // 解除鎖定所需的安全幀數（預設30幀≈1秒）
 
 const vid = document.getElementById('vid');
 const cvs = document.getElementById('cvs');
@@ -1118,6 +1133,63 @@ function renderLoop(ts) {
       // 只打強迫區高度範圍（不打全高）
       ctx.drawImage(vid, sx, fy, halfW, fh, sx, fy, halfW, fh);
       applyMosaic(sx, fy, halfW, fh);
+      return;
+    }
+
+    if (fz.mode === 'sens-side') {
+      // 敏感側觸發（含鎖定機制）：
+      // - 臉框進入同側敏感區 → 觸發打碼並鎖定
+      // - 臉框消失 → 鎖定狀態下繼續打碼
+      // - 臉框出現且不在任何敏感區內，連續 N 幀後才解除鎖定
+      const fzIdx = forceZones.indexOf(fz);
+      const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
+      const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
+      const fzCenterX = (fz.x1 + fz.x2) / 2;
+      const isRight = fzCenterX >= 50;
+      const sameSens = isRight ? sensitiveR : sensitiveL;
+
+      if (!sameSens.on) {
+        // 同側敏感區未開啟：重置鎖定狀態
+        sensSideLockState[fzIdx] = false;
+        sensSideSafeCount[fzIdx] = 0;
+        return;
+      }
+
+      const hasFace = checkBoxes.length > 0;
+
+      if (hasFace) {
+        // 有偵測到臉：判斷是否在同側敏感區內
+        const inSameSens = checkBoxes.some(box => {
+          const bx1 = box.x / vw2 * 100;
+          const by1 = box.y / vh2 * 100;
+          const bx2 = (box.x + box.width)  / vw2 * 100;
+          const by2 = (box.y + box.height) / vh2 * 100;
+          return bx1 < sameSens.x2 && bx2 > sameSens.x1 &&
+                 by1 < sameSens.y2 && by2 > sameSens.y1;
+        });
+
+        if (inSameSens) {
+          // 臉在敏感區內：觸發並鎖定
+          sensSideLockState[fzIdx] = true;
+          sensSideSafeCount[fzIdx] = 0;
+        } else {
+          // 臉在安全區：累積安全幀數
+          if (sensSideLockState[fzIdx]) {
+            sensSideSafeCount[fzIdx]++;
+            if (sensSideSafeCount[fzIdx] >= sensSideReleaseFrames) {
+              // 連續安全 N 幀：解除鎖定
+              sensSideLockState[fzIdx] = false;
+              sensSideSafeCount[fzIdx] = 0;
+            }
+          }
+        }
+      }
+      // 臉消失時：不更新安全幀數，鎖定不解除（繼續打碼）
+
+      if (!sensSideLockState[fzIdx]) return;
+      // 鎖定中：打強迫區範圍馬賽克
+      ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
+      applyMosaic(fx, fy, fw, fh);
       return;
     }
 
@@ -1684,7 +1756,8 @@ function saveSettings() {
     forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
-    alertOn, alertDist
+    alertOn, alertDist,
+    sensSideReleaseFrames
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -1852,6 +1925,12 @@ function loadSettings() {
             btnMode.textContent = '🔵 分側觸發';
             btnMode.style.background = '#1d4ed8';
             if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
+          } else if (mode === 'sens-side') {
+            btnMode.textContent = '🟣 敏感側鎖定';
+            btnMode.style.background = '#7e22ce';
+            const fzCX = (forceZones[i].x1 + forceZones[i].x2) / 2;
+            const side = fzCX >= 50 ? '右' : '左';
+            if (label) label.textContent = `臉進入${side}敏感區即鎖定打碼，臉消失仍持續，臉回到安全區 ${sensSideReleaseFrames} 幀後才解除`;
           } else {
             btnMode.textContent = '🔴 永遠打';
             btnMode.style.background = '#7c2d12';
@@ -1907,6 +1986,13 @@ function loadSettings() {
       const num = document.getElementById('numAlertDist');
       if (sld) sld.value = alertDist;
       if (num) num.value = alertDist;
+    }
+    if (s.sensSideReleaseFrames != null) {
+      sensSideReleaseFrames = s.sensSideReleaseFrames;
+      const sld = document.getElementById('sldSensSideRelease');
+      const num = document.getElementById('numSensSideRelease');
+      if (sld) sld.value = sensSideReleaseFrames;
+      if (num) num.value = sensSideReleaseFrames;
     }
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
@@ -2319,9 +2405,26 @@ makeSensBtn('btnSensR', sensitiveR);
     num.value = v; sld.value = v; applyFn(v); saveSettings();
   });
 });
-// // ── 強迫馬賽克區開關按鈕 + 模式切換 ─────────────────────────────────
-forceZones.forEach((fz, i) => {
-  const idx = i + 1;
+// 敏感側鎖定解除幀數滑杆事件
+(function() {
+  const sld = document.getElementById('sldSensSideRelease');
+  const num = document.getElementById('numSensSideRelease');
+  if (!sld || !num) return;
+  sld.addEventListener('input', () => {
+    sensSideReleaseFrames = +sld.value;
+    num.value = sld.value;
+    saveSettings();
+  });
+  num.addEventListener('change', () => {
+    const v = Math.min(300, Math.max(5, +num.value));
+    sensSideReleaseFrames = v;
+    num.value = v; sld.value = Math.min(120, v);
+    saveSettings();
+  });
+})();
+
+// // ── 強迫馬賽克區開關按鈕 + 模式切換 ─────────────────────────────────────────────
+forceZones.forEach((fz, i) => { idx = i + 1;
   const btn     = document.getElementById('btnFZ' + idx);
   const btnMode = document.getElementById('btnFZ' + idx + 'Mode');
   const label   = document.getElementById('labelFZ' + idx);
@@ -2343,6 +2446,13 @@ forceZones.forEach((fz, i) => {
       btnMode.style.background = '#1d4ed8';
       btnMode.style.color = '#fff';
       if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
+    } else if (fz.mode === 'sens-side') {
+      btnMode.textContent = '🟣 敏感側鎖定';
+      btnMode.style.background = '#7e22ce';
+      btnMode.style.color = '#fff';
+      const fzCenterX = (fz.x1 + fz.x2) / 2;
+      const side = fzCenterX >= 50 ? '右' : '左';
+      if (label) label.textContent = `臉進入${side}敏感區即鎖定打碼，臉消失仍持續，臉回到安全區 ${sensSideReleaseFrames} 幀後才解除`;
     } else {
       btnMode.textContent = '🔴 永遠打';
       btnMode.style.background = '#7c2d12';
@@ -2354,10 +2464,15 @@ forceZones.forEach((fz, i) => {
   updateFZModeBtn();
   btn.addEventListener('click', () => { fz.on = !fz.on; updateFZBtn(); saveSettings(); });
   if (btnMode) btnMode.addEventListener('click', () => {
-    // 三模式循環：always → detect → side → always
+    // 四模式循環：always → detect → side → sens-side → always
     if (fz.mode === 'always') fz.mode = 'detect';
     else if (fz.mode === 'detect') fz.mode = 'side';
+    else if (fz.mode === 'side') fz.mode = 'sens-side';
     else fz.mode = 'always';
+    // 切換模式時重置鎖定狀態
+    const fzIdx = forceZones.indexOf(fz);
+    sensSideLockState[fzIdx] = false;
+    sensSideSafeCount[fzIdx] = 0;
     updateFZModeBtn(); saveSettings();
   });
 });
