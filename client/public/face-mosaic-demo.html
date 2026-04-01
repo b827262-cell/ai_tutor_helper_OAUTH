@@ -534,7 +534,13 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       <span style="white-space:nowrap;font-weight:600;color:#a78bfa;">🎯 動態觸發（Motion Detection）</span>
       <button id="btnMotion" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">中央偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:.78rem;">
+      <span style="color:#94a3b8;">偵測範圍：</span>
+      <button id="btnMotionZoneL" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">🔵 左敏感區 ⬜</button>
+      <button id="btnMotionZoneR" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">🔵 右敏感區 ⬜</button>
+      <button id="btnMotionZoneC" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">🟣 中央偵測區 ✅</button>
+      <span style="font-size:.72rem;color:#64748b;">（可複選，有變化即觸發 sens-side 強迫區打碼）</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
       <span>像素門檻</span>
@@ -546,7 +552,7 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <span>觸發比例</span>
       <input type="range" id="sldMotionRatio" min="1" max="30" value="3" style="width:90px;">
       <input type="number" class="num-input" id="numMotionRatio" min="1" max="30" value="3" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（中央偵測區內超過此比例像素變化才觸發）</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（各區內超過此比例像素變化才觸發）</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
       <span>鎖定幀數</span>
@@ -707,12 +713,17 @@ let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
 
 // ── Motion Detection（中央偵測區畫面變化偵測）────────────────────────
 let motionOn = false;          // 是否開啟 Motion Detection
+let motionZoneL = false;       // 左敏感區開關
+let motionZoneR = false;       // 右敏感區開關
+let motionZoneC = true;        // 中央偵測區開關
 let motionThresh = 8;          // 像素變化門檻（0~255，越低越靈敏）
-let motionRatio = 3;           // 觸發比例（%）：中央偵測區內超過此比例像素變化才觸發
-let motionLockFrames = 60;     // 觸發後鎖定幾幀（預設 60 幀 ≈ 2秒）
+let motionRatio = 3;           // 觸發比例（%）
+let motionLockFrames = 60;     // 觸發後鎖定幀數（預設 60 幀 ≈2秒）
 let motionLockCount = 0;       // 目前鎖定剩餘幀數
 let prevFrameCanvas = null;    // 上一幀的 canvas（用於比較）
 let prevFrameCtx = null;       // 上一幀的 context
+let prevFrameCanvasL = null, prevFrameCtxL = null; // 左敏感區上一幀
+let prevFrameCanvasR = null, prevFrameCtxR = null; // 右敏感區上一幀
 
 // 切換保護：偵測到 0 張臉時兩側強迫區都打，偵測到臉後立刻只打對應側
 let sideGuardActive = false;  // 目前是否處於切換保護狀態
@@ -1145,44 +1156,46 @@ function renderLoop(ts) {
     });
   }
 
-  // ── Motion Detection：中央偵測區畫面變化偵測 ──
-  if (motionOn && sensCenter.on) {
-    const scx = Math.round(vw * sensCenter.x1 / 100);
-    const scy = Math.round(vh * sensCenter.y1 / 100);
-    const scw = Math.round(vw * (sensCenter.x2 - sensCenter.x1) / 100);
-    const sch = Math.round(vh * (sensCenter.y2 - sensCenter.y1) / 100);
-    if (scw > 0 && sch > 0) {
-      // 初始化上一幀 canvas
-      if (!prevFrameCanvas) {
-        prevFrameCanvas = document.createElement('canvas');
-        prevFrameCanvas.width = scw;
-        prevFrameCanvas.height = sch;
-        prevFrameCtx = prevFrameCanvas.getContext('2d', { willReadFrequently: true });
-      } else if (prevFrameCanvas.width !== scw || prevFrameCanvas.height !== sch) {
-        prevFrameCanvas.width = scw;
-        prevFrameCanvas.height = sch;
-      }
-      // 取得目前幀中央偵測區的像素資料
-      const curData = ctx.getImageData(scx, scy, scw, sch);
-      if (prevFrameCtx._hasData) {
-        const prevData = prevFrameCtx.getImageData(0, 0, scw, sch);
-        let diffCount = 0;
-        const totalPixels = scw * sch;
-        for (let i = 0; i < curData.data.length; i += 4) {
-          const dr = Math.abs(curData.data[i]   - prevData.data[i]);
-          const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
-          const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
-          if ((dr + dg + db) / 3 > motionThresh) diffCount++;
-        }
-        const diffPct = diffCount / totalPixels * 100;
-        if (diffPct > motionRatio) {
-          motionLockCount = motionLockFrames; // 觸發鎖定
-        }
-      }
-      // 將目前幀存入 prevFrameCanvas
-      prevFrameCtx.putImageData(curData, 0, 0);
-      prevFrameCtx._hasData = true;
+  // ── Motion Detection：三區獨立偵測 ──
+  function checkMotionZone(zone, prevCvs, prevCtxRef, setPrevCvs, setPrevCtx) {
+    if (!zone || !zone.on) return false;
+    const zx = Math.round(vw * zone.x1 / 100);
+    const zy = Math.round(vh * zone.y1 / 100);
+    const zw = Math.round(vw * (zone.x2 - zone.x1) / 100);
+    const zh = Math.round(vh * (zone.y2 - zone.y1) / 100);
+    if (zw <= 0 || zh <= 0) return false;
+    if (!prevCvs || prevCvs.width !== zw || prevCvs.height !== zh) {
+      prevCvs = document.createElement('canvas');
+      prevCvs.width = zw; prevCvs.height = zh;
+      prevCtxRef.ctx = prevCvs.getContext('2d', { willReadFrequently: true });
+      setPrevCvs(prevCvs); setPrevCtx(prevCtxRef.ctx);
     }
+    const curData = ctx.getImageData(zx, zy, zw, zh);
+    let triggered = false;
+    if (prevCtxRef.ctx._hasData) {
+      const prevData = prevCtxRef.ctx.getImageData(0, 0, zw, zh);
+      let diffCount = 0;
+      const totalPixels = zw * zh;
+      for (let i = 0; i < curData.data.length; i += 4) {
+        const dr = Math.abs(curData.data[i]   - prevData.data[i]);
+        const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
+        const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
+        if ((dr + dg + db) / 3 > motionThresh) diffCount++;
+      }
+      if (diffCount / totalPixels * 100 > motionRatio) triggered = true;
+    }
+    prevCtxRef.ctx.putImageData(curData, 0, 0);
+    prevCtxRef.ctx._hasData = true;
+    return triggered;
+  }
+  if (motionOn) {
+    const refC = { ctx: prevFrameCtx };
+    const refL = { ctx: prevFrameCtxL };
+    const refR = { ctx: prevFrameCtxR };
+    const hitC = motionZoneC && checkMotionZone(sensCenter,  prevFrameCanvas,  refC, v => prevFrameCanvas  = v, v => prevFrameCtx  = v);
+    const hitL = motionZoneL && checkMotionZone(sensitiveL,  prevFrameCanvasL, refL, v => prevFrameCanvasL = v, v => prevFrameCtxL = v);
+    const hitR = motionZoneR && checkMotionZone(sensitiveR,  prevFrameCanvasR, refR, v => prevFrameCanvasR = v, v => prevFrameCtxR = v);
+    if (hitC || hitL || hitR) motionLockCount = motionLockFrames;
   }
   if (motionLockCount > 0) motionLockCount--;
 
@@ -1893,7 +1906,7 @@ function saveSettings() {
     lockLastBox,
     alertOn, alertDist,
     sensSideReleaseFrames,
-    motionOn, motionThresh, motionRatio, motionLockFrames
+    motionOn, motionZoneL, motionZoneR, motionZoneC, motionThresh, motionRatio, motionLockFrames
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -2156,8 +2169,18 @@ function loadSettings() {
     // Motion Detection 還原
     if (s.motionOn != null) {
       motionOn = !!s.motionOn;
+      if (s.motionZoneL != null) motionZoneL = !!s.motionZoneL;
+      if (s.motionZoneR != null) motionZoneR = !!s.motionZoneR;
+      if (s.motionZoneC != null) motionZoneC = !!s.motionZoneC;
       const btn = document.getElementById('btnMotion');
       if (btn) { btn.textContent = motionOn ? '🟣 開啟中' : '⬜ 關閉'; btn.style.background = motionOn ? '#7c3aed' : ''; btn.style.color = motionOn ? '#fff' : ''; }
+      // 更新三區按鈕狀態
+      const bL2 = document.getElementById('btnMotionZoneL');
+      const bR2 = document.getElementById('btnMotionZoneR');
+      const bC2 = document.getElementById('btnMotionZoneC');
+      if (bL2) { bL2.textContent = '🔵 左敏感區 ' + (motionZoneL ? '✅' : '⬜'); bL2.style.background = motionZoneL ? '#1d4ed8' : ''; bL2.style.color = motionZoneL ? '#fff' : ''; }
+      if (bR2) { bR2.textContent = '🔵 右敏感區 ' + (motionZoneR ? '✅' : '⬜'); bR2.style.background = motionZoneR ? '#1d4ed8' : ''; bR2.style.color = motionZoneR ? '#fff' : ''; }
+      if (bC2) { bC2.textContent = '🟣 中央偵測區 ' + (motionZoneC ? '✅' : '⬜'); bC2.style.background = motionZoneC ? '#7c3aed' : ''; bC2.style.color = motionZoneC ? '#fff' : ''; }
     }
     if (s.motionThresh != null) { motionThresh = s.motionThresh; const sld = document.getElementById('sldMotionThresh'); const num = document.getElementById('numMotionThresh'); if (sld) sld.value = motionThresh; if (num) num.value = motionThresh; }
     if (s.motionRatio  != null) { motionRatio  = s.motionRatio;  const sld = document.getElementById('sldMotionRatio');  const num = document.getElementById('numMotionRatio');  if (sld) sld.value = motionRatio;  if (num) num.value = motionRatio; }
@@ -2754,7 +2777,22 @@ forceZones.forEach((fz, i) => { idx = i + 1;
     btnMotion.style.background = motionOn ? '#7c3aed' : '';
     btnMotion.style.color = motionOn ? '#fff' : '';
   }
-  if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; if (!motionOn) { motionLockCount = 0; prevFrameCanvas = null; prevFrameCtx = null; } updateMotionBtn(); saveSettings(); });
+  function updateMotionZoneBtns() {
+    const bL = document.getElementById('btnMotionZoneL');
+    const bR = document.getElementById('btnMotionZoneR');
+    const bC = document.getElementById('btnMotionZoneC');
+    if (bL) { bL.textContent = '🔵 左敏感區 ' + (motionZoneL ? '✅' : '⬜'); bL.style.background = motionZoneL ? '#1d4ed8' : ''; bL.style.color = motionZoneL ? '#fff' : ''; }
+    if (bR) { bR.textContent = '🔵 右敏感區 ' + (motionZoneR ? '✅' : '⬜'); bR.style.background = motionZoneR ? '#1d4ed8' : ''; bR.style.color = motionZoneR ? '#fff' : ''; }
+    if (bC) { bC.textContent = '🟣 中央偵測區 ' + (motionZoneC ? '✅' : '⬜'); bC.style.background = motionZoneC ? '#7c3aed' : ''; bC.style.color = motionZoneC ? '#fff' : ''; }
+  }
+  if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; if (!motionOn) { motionLockCount = 0; prevFrameCanvas = null; prevFrameCtx = null; prevFrameCanvasL = null; prevFrameCtxL = null; prevFrameCanvasR = null; prevFrameCtxR = null; } updateMotionBtn(); saveSettings(); });
+  const bZL = document.getElementById('btnMotionZoneL');
+  const bZR = document.getElementById('btnMotionZoneR');
+  const bZC = document.getElementById('btnMotionZoneC');
+  if (bZL) bZL.addEventListener('click', () => { motionZoneL = !motionZoneL; if (!motionZoneL) { prevFrameCanvasL = null; prevFrameCtxL = null; } updateMotionZoneBtns(); saveSettings(); });
+  if (bZR) bZR.addEventListener('click', () => { motionZoneR = !motionZoneR; if (!motionZoneR) { prevFrameCanvasR = null; prevFrameCtxR = null; } updateMotionZoneBtns(); saveSettings(); });
+  if (bZC) bZC.addEventListener('click', () => { motionZoneC = !motionZoneC; if (!motionZoneC) { prevFrameCanvas = null; prevFrameCtx = null; } updateMotionZoneBtns(); saveSettings(); });
+  updateMotionZoneBtns();
   if (sldThresh) sldThresh.addEventListener('input', () => { motionThresh = +sldThresh.value; if (numThresh) numThresh.value = motionThresh; saveSettings(); });
   if (numThresh) numThresh.addEventListener('change', () => { motionThresh = Math.min(50, Math.max(1, +numThresh.value)); numThresh.value = motionThresh; if (sldThresh) sldThresh.value = motionThresh; saveSettings(); });
   if (sldRatio) sldRatio.addEventListener('input', () => { motionRatio = +sldRatio.value; if (numRatio) numRatio.value = motionRatio; saveSettings(); });

@@ -537,7 +537,15 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       <span style="white-space:nowrap;font-weight:600;color:#a78bfa;">🎯 動態觸發（Motion Detection）</span>
       <button id="btnMotion" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">中央偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
+      <span style="font-size:.75rem;color:#94a3b8;">偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
+    </div>
+    <!-- 三區獨立開關 -->
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;margin-bottom:6px;" id="motionZoneRow">
+      <span style="color:#94a3b8;white-space:nowrap;">偵測區域：</span>
+      <button id="btnMotionZoneL" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 左敏感區</button>
+      <button id="btnMotionZoneR" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 右敏感區</button>
+      <button id="btnMotionZoneC" class="btn" style="padding:2px 10px;font-size:.78rem;background:#7c3aed;color:#fff;">🎯 中央偵測區</button>
+      <span style="font-size:.72rem;color:#64748b;">(可多選，各自獨立偵測)</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
       <span>像素門檻</span>
@@ -549,7 +557,7 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <span>觸發比例</span>
       <input type="range" id="sldMotionRatio" min="1" max="30" value="3" style="width:90px;">
       <input type="number" class="num-input" id="numMotionRatio" min="1" max="30" value="3" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（中央偵測區內超過此比例像素變化才觸發）</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（各區內超過此比例像素變化才觸發）</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
       <span>鎖定幀數</span>
@@ -718,12 +726,17 @@ let sensSideReleaseFrames = 30;
 
 // ── 靠近敷// ── Motion Detection（中央偵測區畫面變化偵測）─────────────────────────────
 let motionOn = false;          // 是否開啟 Motion Detection
+let motionZoneL = false;       // 左敏感區開關
+let motionZoneR = false;       // 右敏感區開關
+let motionZoneC = true;        // 中央偵測區開關
 let motionThresh = 8;          // 像素變化門檻（0~255，越低越靈敏）
-let motionRatio = 3;           // 觸發比例（%，中央偵測區內超過此比例像素變化才觸發）
+let motionRatio = 3;           // 觸發比例（%）
 let motionLockFrames = 60;     // 觸發後鎖定幀數（預設 60≈2秒）
 let motionLockCount = 0;       // 目前鎖定剩餘幀數
-let prevFrameCanvas = null;    // 上一幀存儲
+let prevFrameCanvas = null;    // 中央區上一幀
 let prevFrameCtx = null;
+let prevFrameCanvasL = null, prevFrameCtxL = null; // 左敏感區上一幀
+let prevFrameCanvasR = null, prevFrameCtxR = null; // 右敏感區上一幀
 
 // ── 靠近敏感區警示 ──────────────────────────────────────────
 let alertOn = false;          // 警示功能開關
@@ -1168,36 +1181,47 @@ function renderLoop(ts) {
     });
   }
 
-  // ── Motion Detection：中央偵測區畫面變化偵測 ──
-  if (motionOn && sensCenter.on) {
-    const scx = Math.round(cvs.width  * sensCenter.x1 / 100);
-    const scy = Math.round(cvs.height * sensCenter.y1 / 100);
-    const scw = Math.round(cvs.width  * (sensCenter.x2 - sensCenter.x1) / 100);
-    const sch = Math.round(cvs.height * (sensCenter.y2 - sensCenter.y1) / 100);
-    if (scw > 0 && sch > 0) {
-      if (!prevFrameCanvas) {
-        prevFrameCanvas = document.createElement('canvas');
-        prevFrameCanvas.width = scw; prevFrameCanvas.height = sch;
-        prevFrameCtx = prevFrameCanvas.getContext('2d', { willReadFrequently: true });
-      } else if (prevFrameCanvas.width !== scw || prevFrameCanvas.height !== sch) {
-        prevFrameCanvas.width = scw; prevFrameCanvas.height = sch;
-      }
-      const curData = ctx.getImageData(scx, scy, scw, sch);
-      if (prevFrameCtx._hasData) {
-        const prevData = prevFrameCtx.getImageData(0, 0, scw, sch);
-        let diffCount = 0;
-        const totalPixels = scw * sch;
-        for (let i = 0; i < curData.data.length; i += 4) {
-          const dr = Math.abs(curData.data[i]   - prevData.data[i]);
-          const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
-          const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
-          if ((dr + dg + db) / 3 > motionThresh) diffCount++;
-        }
-        if (diffCount / totalPixels * 100 > motionRatio) motionLockCount = motionLockFrames;
-      }
-      prevFrameCtx.putImageData(curData, 0, 0);
-      prevFrameCtx._hasData = true;
+  // ── Motion Detection：三區各自偵測畫面變化 ──
+  function checkMotionZone(zone, pcArr, pcCtxArr) {
+    if (!zone || !zone.on) return;
+    const zx = Math.round(cvs.width  * zone.x1 / 100);
+    const zy = Math.round(cvs.height * zone.y1 / 100);
+    const zw = Math.round(cvs.width  * (zone.x2 - zone.x1) / 100);
+    const zh = Math.round(cvs.height * (zone.y2 - zone.y1) / 100);
+    if (zw <= 0 || zh <= 0) return;
+    if (!pcArr[0]) {
+      pcArr[0] = document.createElement('canvas');
+      pcArr[0].width = zw; pcArr[0].height = zh;
+      pcCtxArr[0] = pcArr[0].getContext('2d', { willReadFrequently: true });
+    } else if (pcArr[0].width !== zw || pcArr[0].height !== zh) {
+      pcArr[0].width = zw; pcArr[0].height = zh;
     }
+    const curData = ctx.getImageData(zx, zy, zw, zh);
+    if (pcCtxArr[0]._hasData) {
+      const prevData = pcCtxArr[0].getImageData(0, 0, zw, zh);
+      let diffCount = 0;
+      const totalPixels = zw * zh;
+      for (let i = 0; i < curData.data.length; i += 4) {
+        const dr = Math.abs(curData.data[i]   - prevData.data[i]);
+        const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
+        const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
+        if ((dr + dg + db) / 3 > motionThresh) diffCount++;
+      }
+      if (diffCount / totalPixels * 100 > motionRatio) motionLockCount = motionLockFrames;
+    }
+    pcCtxArr[0].putImageData(curData, 0, 0);
+    pcCtxArr[0]._hasData = true;
+  }
+  if (motionOn) {
+    const pcC = [prevFrameCanvas], pcCtxC = [prevFrameCtx];
+    const pcL = [prevFrameCanvasL], pcCtxL = [prevFrameCtxL];
+    const pcR = [prevFrameCanvasR], pcCtxR = [prevFrameCtxR];
+    if (motionZoneC) checkMotionZone(sensCenter, pcC, pcCtxC);
+    if (motionZoneL) checkMotionZone(sensLeft, pcL, pcCtxL);
+    if (motionZoneR) checkMotionZone(sensRight, pcR, pcCtxR);
+    prevFrameCanvas = pcC[0]; prevFrameCtx = pcCtxC[0];
+    prevFrameCanvasL = pcL[0]; prevFrameCtxL = pcCtxL[0];
+    prevFrameCanvasR = pcR[0]; prevFrameCtxR = pcCtxR[0];
   }
   if (motionLockCount > 0) motionLockCount--;
 
@@ -1936,7 +1960,7 @@ function saveSettings() {
     sensCenter: { ...sensCenter, conf: Math.round(sensCenter.conf*100) },
     forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
     alertOn, alertDist,
-    motionOn, motionThresh, motionRatio, motionLockFrames,
+    motionOn, motionZoneL, motionZoneR, motionZoneC, motionThresh, motionRatio, motionLockFrames,
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
     sensSideReleaseFrames
@@ -2201,6 +2225,18 @@ function loadSettings() {
         btn.style.background = motionOn ? '#7c3aed' : '';
         btn.style.color = motionOn ? '#fff' : '';
       }
+    }
+    if (s.motionZoneL != null) {
+      motionZoneL = !!s.motionZoneL;
+      updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
+    }
+    if (s.motionZoneR != null) {
+      motionZoneR = !!s.motionZoneR;
+      updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
+    }
+    if (s.motionZoneC != null) {
+      motionZoneC = !!s.motionZoneC;
+      updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
     }
     [
       ['motionThresh',     'sldMotionThresh', 'numMotionThresh'],
@@ -2794,7 +2830,14 @@ document.getElementById('chkShowZone').onchange = function() {
   saveSettings();
 };
 
-// ── Motion Detection 事件綁定 ──────────────────────────────────
+// ─// ── Motion Detection 事件綁定 ──────────────────────────────
+function updateMotionZoneBtn(btnId, isOn, label) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.textContent = isOn ? '🎯 ' + label : '⬜ ' + label;
+  btn.style.background = isOn ? '#7c3aed' : '';
+  btn.style.color = isOn ? '#fff' : '';
+}
 (function() {
   const btnMotion = document.getElementById('btnMotion');
   function updateMotionBtn() {
@@ -2804,6 +2847,25 @@ document.getElementById('chkShowZone').onchange = function() {
     btnMotion.style.color = motionOn ? '#fff' : '';
   }
   if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; updateMotionBtn(); saveSettings(); });
+  // 三區開關
+  const btnZoneL = document.getElementById('btnMotionZoneL');
+  const btnZoneR = document.getElementById('btnMotionZoneR');
+  const btnZoneC = document.getElementById('btnMotionZoneC');
+  if (btnZoneL) btnZoneL.addEventListener('click', () => {
+    motionZoneL = !motionZoneL;
+    updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
+    saveSettings();
+  });
+  if (btnZoneR) btnZoneR.addEventListener('click', () => {
+    motionZoneR = !motionZoneR;
+    updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
+    saveSettings();
+  });
+  if (btnZoneC) btnZoneC.addEventListener('click', () => {
+    motionZoneC = !motionZoneC;
+    updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
+    saveSettings();
+  });
   [
     ['sldMotionThresh','numMotionThresh', 1, 50, v => { motionThresh = +v; }],
     ['sldMotionRatio', 'numMotionRatio',  1, 30, v => { motionRatio  = +v; }],
@@ -2819,6 +2881,10 @@ document.getElementById('chkShowZone').onchange = function() {
     });
   });
   updateMotionBtn();
+  // 初始化三區按鈕狀態
+  updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
+  updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
+  updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
 })();
 
 // ── 啟動 ────────────────────────────────────────────
