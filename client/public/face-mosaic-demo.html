@@ -529,6 +529,33 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     </div>
   </div>
 
+  <!-- Motion Detection -->
+  <div class="output-box" id="motionBox">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="white-space:nowrap;font-weight:600;color:#a78bfa;">🎯 動態觸發（Motion Detection）</span>
+      <button id="btnMotion" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">中央偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
+      <span>像素門檻</span>
+      <input type="range" id="sldMotionThresh" min="1" max="50" value="8" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionThresh" min="1" max="50" value="8" style="width:40px;">
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（越低越靈敏，建議 5~15）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
+      <span>觸發比例</span>
+      <input type="range" id="sldMotionRatio" min="1" max="30" value="3" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionRatio" min="1" max="30" value="3" style="width:40px;">%
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（中央偵測區內超過此比例像素變化才觸發）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+      <span>鎖定幀數</span>
+      <input type="range" id="sldMotionLock" min="10" max="300" value="60" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionLock" min="10" max="300" value="60" style="width:50px;">幀
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（觸發後持續打碼幾幀，預設 60≈2秒）</span>
+    </div>
+  </div>
+
   <!-- 批次處理 -->
   <div class="output-box" id="batchBox">
     <h3>📂 批次打馬賽克（自動處理多部影片）</h3>
@@ -677,6 +704,15 @@ let faceDetector = null, poseDetector = null;
 let faceReady = false, poseReady = false;
 
 let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
+
+// ── Motion Detection（中央偵測區畫面變化偵測）────────────────────────
+let motionOn = false;          // 是否開啟 Motion Detection
+let motionThresh = 8;          // 像素變化門檻（0~255，越低越靈敏）
+let motionRatio = 3;           // 觸發比例（%）：中央偵測區內超過此比例像素變化才觸發
+let motionLockFrames = 60;     // 觸發後鎖定幾幀（預設 60 幀 ≈ 2秒）
+let motionLockCount = 0;       // 目前鎖定剩餘幀數
+let prevFrameCanvas = null;    // 上一幀的 canvas（用於比較）
+let prevFrameCtx = null;       // 上一幀的 context
 
 // 切換保護：偵測到 0 張臉時兩側強迫區都打，偵測到臉後立刻只打對應側
 let sideGuardActive = false;  // 目前是否處於切換保護狀態
@@ -902,17 +938,8 @@ function onPoseResults(results) {
     }
   }
 
-  // 額外檢查：如果有臉部偵測結果，姿態框中心必須在臉部框附近
-  if (faceBoxes.length > 0) {
-    const fb = faceBoxes[0];
-    const fcx = fb.x + fb.width/2, fcy = fb.y + fb.height/2;
-    const poseCx = (minX + maxX) / 2, poseCy = (minY + maxY) / 2;
-    if (Math.abs(poseCx - fcx) > fb.width * 1.5 || Math.abs(poseCy - fcy) > fb.height * 1.5) {
-      poseBoxes = []; mergeAndUpdate(); return;
-    }
-  }
-
   // 臉部引擎已偵測到且位置重疊時，跳過姿態框（避免重複框）
+  // 臉部引擎沒有結果時（背對/側面）， Pose 引擎獨立運作打碼
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   if (faceBoxes.length > 0) {
     const overlaps = faceBoxes.some(fb => {
@@ -920,6 +947,7 @@ function onPoseResults(results) {
       return Math.abs(cx - fcx) < (fb.width * 0.8) && Math.abs(cy - fcy) < (fb.height * 1.2);
     });
     if (overlaps) { poseBoxes = []; mergeAndUpdate(); return; }
+    // 臉部引擎有結果且不重疊（可能是另一個人），保留 Pose 框
   }
 
   const headH = Math.max(w, h) * 1.5;
@@ -939,21 +967,23 @@ function mergeAndUpdate() {
   let all = [];
   if (useEngFace) all = all.concat(faceBoxes);
 
-  // Pose 框額外過濾：若臉部引擎已有結果，姿態框中心必須在臉部框附近
+  // Pose 框過濾：全畫面獨立運作，不依賴臉部引擎結果
+  // 若臉部引擎已偵測到且位置重疊，則跳過 Pose 框（避免重複打碼）
   if (useEngPose && poseBoxes.length > 0) {
     const validPose = poseBoxes.filter(pb => {
       const pcx = pb.x + pb.width / 2;
       const pcy = pb.y + pb.height / 2;
-      // 若臉部引擎有結果，姿態框中心必須在臉部框 2 個寬度範圍內
+      // 若臉部引擎有結果且位置重疊，跳過 Pose 框（避免重複）
       if (faceBoxes.length > 0) {
-        return faceBoxes.some(fb => {
+        const overlaps = faceBoxes.some(fb => {
           const fcx = fb.x + fb.width / 2;
           const fcy = fb.y + fb.height / 2;
-          return Math.abs(pcx - fcx) < fb.width * 2 && Math.abs(pcy - fcy) < fb.height * 2;
+          return Math.abs(pcx - fcx) < fb.width * 1.5 && Math.abs(pcy - fcy) < fb.height * 1.5;
         });
+        if (overlaps) return false; // 重疊就跳過，不重疊就保留（背對/側面時臉部引擎偵測不到）
       }
-      // 若臉部引擎無結果，姿態框中心必須在畫面上半部（排除手裁到畫面下半的誤偵測）
-      return pcy < vh * 0.75;
+      // 姿態框中心必須在畫面上 85% 以內（排除手裁到畫面最底部的誤偵測）
+      return pcy < vh * 0.85;
     }).filter(pb => {
       // 左右上下邊緣排除
       const pcx = pb.x + pb.width / 2;
@@ -1115,6 +1145,47 @@ function renderLoop(ts) {
     });
   }
 
+  // ── Motion Detection：中央偵測區畫面變化偵測 ──
+  if (motionOn && sensCenter.on) {
+    const scx = Math.round(vw * sensCenter.x1 / 100);
+    const scy = Math.round(vh * sensCenter.y1 / 100);
+    const scw = Math.round(vw * (sensCenter.x2 - sensCenter.x1) / 100);
+    const sch = Math.round(vh * (sensCenter.y2 - sensCenter.y1) / 100);
+    if (scw > 0 && sch > 0) {
+      // 初始化上一幀 canvas
+      if (!prevFrameCanvas) {
+        prevFrameCanvas = document.createElement('canvas');
+        prevFrameCanvas.width = scw;
+        prevFrameCanvas.height = sch;
+        prevFrameCtx = prevFrameCanvas.getContext('2d', { willReadFrequently: true });
+      } else if (prevFrameCanvas.width !== scw || prevFrameCanvas.height !== sch) {
+        prevFrameCanvas.width = scw;
+        prevFrameCanvas.height = sch;
+      }
+      // 取得目前幀中央偵測區的像素資料
+      const curData = ctx.getImageData(scx, scy, scw, sch);
+      if (prevFrameCtx._hasData) {
+        const prevData = prevFrameCtx.getImageData(0, 0, scw, sch);
+        let diffCount = 0;
+        const totalPixels = scw * sch;
+        for (let i = 0; i < curData.data.length; i += 4) {
+          const dr = Math.abs(curData.data[i]   - prevData.data[i]);
+          const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
+          const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
+          if ((dr + dg + db) / 3 > motionThresh) diffCount++;
+        }
+        const diffPct = diffCount / totalPixels * 100;
+        if (diffPct > motionRatio) {
+          motionLockCount = motionLockFrames; // 觸發鎖定
+        }
+      }
+      // 將目前幀存入 prevFrameCanvas
+      prevFrameCtx.putImageData(curData, 0, 0);
+      prevFrameCtx._hasData = true;
+    }
+  }
+  if (motionLockCount > 0) motionLockCount--;
+
   // ── 強迫馬賽克區 ──
   forceZones.forEach(fz => {
     if (!fz.on) return;
@@ -1191,6 +1262,12 @@ function renderLoop(ts) {
         sensSideLockState[fzIdx] = false;
         sensSideSafeCount[fzIdx] = 0;
         return;
+      }
+
+      // Motion Detection 觸發：中央偵測區有畫面變化 → 鎖定強迫區
+      if (motionOn && motionLockCount > 0) {
+        sensSideLockState[fzIdx] = true;
+        sensSideSafeCount[fzIdx] = 0;
       }
 
       const hasFace = checkBoxes.length > 0;
@@ -1815,7 +1892,8 @@ function saveSettings() {
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
     alertOn, alertDist,
-    sensSideReleaseFrames
+    sensSideReleaseFrames,
+    motionOn, motionThresh, motionRatio, motionLockFrames
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -2075,6 +2153,15 @@ function loadSettings() {
       if (sld) sld.value = sensSideReleaseFrames;
       if (num) num.value = sensSideReleaseFrames;
     }
+    // Motion Detection 還原
+    if (s.motionOn != null) {
+      motionOn = !!s.motionOn;
+      const btn = document.getElementById('btnMotion');
+      if (btn) { btn.textContent = motionOn ? '🟣 開啟中' : '⬜ 關閉'; btn.style.background = motionOn ? '#7c3aed' : ''; btn.style.color = motionOn ? '#fff' : ''; }
+    }
+    if (s.motionThresh != null) { motionThresh = s.motionThresh; const sld = document.getElementById('sldMotionThresh'); const num = document.getElementById('numMotionThresh'); if (sld) sld.value = motionThresh; if (num) num.value = motionThresh; }
+    if (s.motionRatio  != null) { motionRatio  = s.motionRatio;  const sld = document.getElementById('sldMotionRatio');  const num = document.getElementById('numMotionRatio');  if (sld) sld.value = motionRatio;  if (num) num.value = motionRatio; }
+    if (s.motionLockFrames != null) { motionLockFrames = s.motionLockFrames; const sld = document.getElementById('sldMotionLock'); const num = document.getElementById('numMotionLock'); if (sld) sld.value = motionLockFrames; if (num) num.value = motionLockFrames; }
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
@@ -2652,8 +2739,32 @@ forceZones.forEach((fz, i) => { idx = i + 1;
   });
   updateAlertBtn();
 })();
+// ── Motion Detection 事件 ──
+(function() {
+  const btnMotion = document.getElementById('btnMotion');
+  const sldThresh = document.getElementById('sldMotionThresh');
+  const numThresh = document.getElementById('numMotionThresh');
+  const sldRatio  = document.getElementById('sldMotionRatio');
+  const numRatio  = document.getElementById('numMotionRatio');
+  const sldLock   = document.getElementById('sldMotionLock');
+  const numLock   = document.getElementById('numMotionLock');
+  function updateMotionBtn() {
+    if (!btnMotion) return;
+    btnMotion.textContent = motionOn ? '🟣 開啟中' : '⬜ 關閉';
+    btnMotion.style.background = motionOn ? '#7c3aed' : '';
+    btnMotion.style.color = motionOn ? '#fff' : '';
+  }
+  if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; if (!motionOn) { motionLockCount = 0; prevFrameCanvas = null; prevFrameCtx = null; } updateMotionBtn(); saveSettings(); });
+  if (sldThresh) sldThresh.addEventListener('input', () => { motionThresh = +sldThresh.value; if (numThresh) numThresh.value = motionThresh; saveSettings(); });
+  if (numThresh) numThresh.addEventListener('change', () => { motionThresh = Math.min(50, Math.max(1, +numThresh.value)); numThresh.value = motionThresh; if (sldThresh) sldThresh.value = motionThresh; saveSettings(); });
+  if (sldRatio) sldRatio.addEventListener('input', () => { motionRatio = +sldRatio.value; if (numRatio) numRatio.value = motionRatio; saveSettings(); });
+  if (numRatio) numRatio.addEventListener('change', () => { motionRatio = Math.min(30, Math.max(1, +numRatio.value)); numRatio.value = motionRatio; if (sldRatio) sldRatio.value = motionRatio; saveSettings(); });
+  if (sldLock) sldLock.addEventListener('input', () => { motionLockFrames = +sldLock.value; if (numLock) numLock.value = motionLockFrames; saveSettings(); });
+  if (numLock) numLock.addEventListener('change', () => { motionLockFrames = Math.min(300, Math.max(10, +numLock.value)); numLock.value = motionLockFrames; if (sldLock) sldLock.value = motionLockFrames; saveSettings(); });
+  updateMotionBtn();
+})();
 
-// ── 啟動 ────────────────────────────────────────────
+// ── 啟動 ────────────────────────────────────────────────
 loadSettings();
 loadModels();</script>
 </body>

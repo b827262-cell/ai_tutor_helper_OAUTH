@@ -532,6 +532,33 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     </div>
   </div>
 
+  <!-- Motion Detection -->
+  <div class="output-box" id="motionBox">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="white-space:nowrap;font-weight:600;color:#a78bfa;">🎯 動態觸發（Motion Detection）</span>
+      <button id="btnMotion" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">中央偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
+      <span>像素門檻</span>
+      <input type="range" id="sldMotionThresh" min="1" max="50" value="8" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionThresh" min="1" max="50" value="8" style="width:40px;">
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（越低越靈敏，建議 5~15）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
+      <span>觸發比例</span>
+      <input type="range" id="sldMotionRatio" min="1" max="30" value="3" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionRatio" min="1" max="30" value="3" style="width:40px;">%
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（中央偵測區內超過此比例像素變化才觸發）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+      <span>鎖定幀數</span>
+      <input type="range" id="sldMotionLock" min="10" max="300" value="60" style="width:90px;">
+      <input type="number" class="num-input" id="numMotionLock" min="10" max="300" value="60" style="width:50px;">幀
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（觸發後持續打碼幾幀，預設 60≈2秒）</span>
+    </div>
+  </div>
+
   <!-- 批次處理 -->
   <div class="output-box" id="batchBox">
     <h3>📂 批次打馬賽克（自動處理多部影片）</h3>
@@ -689,7 +716,16 @@ let sensSideLockState = [false, false];
 let sensSideSafeCount = [0, 0];
 let sensSideReleaseFrames = 30;
 
-// ── 靠近敷感區警示 ──────────────────────────────────────────────────
+// ── 靠近敷// ── Motion Detection（中央偵測區畫面變化偵測）─────────────────────────────
+let motionOn = false;          // 是否開啟 Motion Detection
+let motionThresh = 8;          // 像素變化門檻（0~255，越低越靈敏）
+let motionRatio = 3;           // 觸發比例（%，中央偵測區內超過此比例像素變化才觸發）
+let motionLockFrames = 60;     // 觸發後鎖定幀數（預設 60≈2秒）
+let motionLockCount = 0;       // 目前鎖定剩餘幀數
+let prevFrameCanvas = null;    // 上一幀存儲
+let prevFrameCtx = null;
+
+// ── 靠近敏感區警示 ──────────────────────────────────────────
 let alertOn = false;          // 警示功能開關
 let alertDist = 5;            // 警示緩衝距離（%）
 let alertState = false;       // 目前是否處於警示狀態
@@ -1132,6 +1168,39 @@ function renderLoop(ts) {
     });
   }
 
+  // ── Motion Detection：中央偵測區畫面變化偵測 ──
+  if (motionOn && sensCenter.on) {
+    const scx = Math.round(cvs.width  * sensCenter.x1 / 100);
+    const scy = Math.round(cvs.height * sensCenter.y1 / 100);
+    const scw = Math.round(cvs.width  * (sensCenter.x2 - sensCenter.x1) / 100);
+    const sch = Math.round(cvs.height * (sensCenter.y2 - sensCenter.y1) / 100);
+    if (scw > 0 && sch > 0) {
+      if (!prevFrameCanvas) {
+        prevFrameCanvas = document.createElement('canvas');
+        prevFrameCanvas.width = scw; prevFrameCanvas.height = sch;
+        prevFrameCtx = prevFrameCanvas.getContext('2d', { willReadFrequently: true });
+      } else if (prevFrameCanvas.width !== scw || prevFrameCanvas.height !== sch) {
+        prevFrameCanvas.width = scw; prevFrameCanvas.height = sch;
+      }
+      const curData = ctx.getImageData(scx, scy, scw, sch);
+      if (prevFrameCtx._hasData) {
+        const prevData = prevFrameCtx.getImageData(0, 0, scw, sch);
+        let diffCount = 0;
+        const totalPixels = scw * sch;
+        for (let i = 0; i < curData.data.length; i += 4) {
+          const dr = Math.abs(curData.data[i]   - prevData.data[i]);
+          const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
+          const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
+          if ((dr + dg + db) / 3 > motionThresh) diffCount++;
+        }
+        if (diffCount / totalPixels * 100 > motionRatio) motionLockCount = motionLockFrames;
+      }
+      prevFrameCtx.putImageData(curData, 0, 0);
+      prevFrameCtx._hasData = true;
+    }
+  }
+  if (motionLockCount > 0) motionLockCount--;
+
   // ── 強迫馬賽克區 ──
   forceZones.forEach(fz => {
     if (!fz.on) return;
@@ -1206,6 +1275,12 @@ function renderLoop(ts) {
         sensSideLockState[fzIdx] = false;
         sensSideSafeCount[fzIdx] = 0;
         return;
+      }
+
+      // Motion Detection 觸發：中央偵測區有畫面變化 → 鎖定強迫區
+      if (motionOn && motionLockCount > 0) {
+        sensSideLockState[fzIdx] = true;
+        sensSideSafeCount[fzIdx] = 0;
       }
 
       const hasFace = checkBoxes.length > 0;
@@ -1861,6 +1936,7 @@ function saveSettings() {
     sensCenter: { ...sensCenter, conf: Math.round(sensCenter.conf*100) },
     forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
     alertOn, alertDist,
+    motionOn, motionThresh, motionRatio, motionLockFrames,
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
     sensSideReleaseFrames
@@ -2117,6 +2193,29 @@ function loadSettings() {
       if (sld) sld.value = sensSideReleaseFrames;
       if (num) num.value = sensSideReleaseFrames;
     }
+    if (s.motionOn != null) {
+      motionOn = !!s.motionOn;
+      const btn = document.getElementById('btnMotion');
+      if (btn) {
+        btn.textContent = motionOn ? '🎯 開啟中' : '⬜ 關閉';
+        btn.style.background = motionOn ? '#7c3aed' : '';
+        btn.style.color = motionOn ? '#fff' : '';
+      }
+    }
+    [
+      ['motionThresh',     'sldMotionThresh', 'numMotionThresh'],
+      ['motionRatio',      'sldMotionRatio',  'numMotionRatio'],
+      ['motionLockFrames', 'sldMotionLock',   'numMotionLock'],
+    ].forEach(([key, sldId, numId]) => {
+      if (s[key] == null) return;
+      const sld = document.getElementById(sldId);
+      const num = document.getElementById(numId);
+      if (key === 'motionThresh') motionThresh = s[key];
+      else if (key === 'motionRatio') motionRatio = s[key];
+      else if (key === 'motionLockFrames') motionLockFrames = s[key];
+      if (sld) sld.value = s[key];
+      if (num) num.value = s[key];
+    });
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
@@ -2695,7 +2794,34 @@ document.getElementById('chkShowZone').onchange = function() {
   saveSettings();
 };
 
-// ── 啟動 ────────────────────────────────────────────────
+// ── Motion Detection 事件綁定 ──────────────────────────────────
+(function() {
+  const btnMotion = document.getElementById('btnMotion');
+  function updateMotionBtn() {
+    if (!btnMotion) return;
+    btnMotion.textContent = motionOn ? '🎯 開啟中' : '⬜ 關閉';
+    btnMotion.style.background = motionOn ? '#7c3aed' : '';
+    btnMotion.style.color = motionOn ? '#fff' : '';
+  }
+  if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; updateMotionBtn(); saveSettings(); });
+  [
+    ['sldMotionThresh','numMotionThresh', 1, 50, v => { motionThresh = +v; }],
+    ['sldMotionRatio', 'numMotionRatio',  1, 30, v => { motionRatio  = +v; }],
+    ['sldMotionLock',  'numMotionLock',  10,300, v => { motionLockFrames = +v; }],
+  ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
+    const sld = document.getElementById(sldId);
+    const num = document.getElementById(numId);
+    if (!sld || !num) return;
+    sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
+    num.addEventListener('change', () => {
+      const v = Math.min(maxV, Math.max(minV, +num.value));
+      num.value = v; sld.value = v; applyFn(v); saveSettings();
+    });
+  });
+  updateMotionBtn();
+})();
+
+// ── 啟動 ────────────────────────────────────────────
 loadSettings();
 loadModels();</script>
 </body>
