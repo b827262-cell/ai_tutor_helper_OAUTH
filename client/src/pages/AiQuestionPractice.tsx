@@ -2,7 +2,7 @@
  * 智能題庫 - 學生練習介面
  * 功能：題庫列表、練習設定、作答（鍵盤快捷鍵/M標記）、結果詳解、複習錯題、學習紀錄
  */
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import {
   BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
   RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck, BarChart2, PlayCircle,
-  FileText, Search, Filter, Sparkles, GraduationCap, PenLine, X
+  FileText, Search, Filter, Sparkles, GraduationCap, PenLine, X, MessageCircle, Send
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ImageEditModal } from "@/components/ImageEditModal";
@@ -1407,6 +1407,140 @@ function PracticeSession({
   );
 }
 
+// ==================== 針對題目追問 AI 的對話框 ====================
+function QuestionAskDialog({
+  open,
+  onClose,
+  questionData,
+}: {
+  open: boolean;
+  onClose: () => void;
+  questionData: {
+    question: string;
+    options?: Record<string, string> | null;
+    correctAnswer?: string | null;
+    explanation?: string | null;
+    userAnswer?: string | null;
+    isCorrect?: boolean | null;
+  } | null;
+}) {
+  const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+  const [inputText, setInputText] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const chatMutation = trpc.aiStudent.chatAboutQuestion.useMutation({
+    onSuccess: (data) => {
+      setMessages(prev => [...prev, { role: 'assistant', content: data.answer }]);
+    },
+    onError: (e) => {
+      toast.error(e.message);
+    },
+  });
+
+  // 切換題目時清空對話
+  useEffect(() => {
+    if (open) {
+      setMessages([]);
+      setInputText('');
+    }
+  }, [open, questionData?.question]);
+
+  // 自動捲到最下方
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSend = () => {
+    if (!inputText.trim() || chatMutation.isPending || !questionData) return;
+    const userMsg = inputText.trim();
+    setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+    setInputText('');
+    chatMutation.mutate({
+      question: questionData.question,
+      options: questionData.options,
+      correctAnswer: questionData.correctAnswer,
+      explanation: questionData.explanation,
+      userAnswer: questionData.userAnswer,
+      isCorrect: questionData.isCorrect,
+      messages,
+      userMessage: userMsg,
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-lg w-full flex flex-col" style={{ maxHeight: '80vh' }}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <MessageCircle className="w-4 h-4 text-primary" />
+            針對此題問 AI
+          </DialogTitle>
+        </DialogHeader>
+        {/* 題目摘要 */}
+        {questionData && (
+          <div className="text-xs text-muted-foreground bg-muted/50 rounded p-2 border-l-2 border-primary line-clamp-3">
+            {questionData.question}
+          </div>
+        )}
+        {/* 對話區 */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 py-2" style={{ minHeight: 160, maxHeight: 320 }}>
+          {messages.length === 0 && (
+            <p className="text-xs text-muted-foreground text-center py-4">請輸入您對此題的疑問，AI 將幫助您理解 💡</p>
+          )}
+          {messages.map((m, i) => (
+            <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+                m.role === 'user'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-foreground'
+              }`}>
+                {m.role === 'assistant'
+                  ? <MarkdownContent>{m.content}</MarkdownContent>
+                  : m.content
+                }
+              </div>
+            </div>
+          ))}
+          {chatMutation.isPending && (
+            <div className="flex justify-start">
+              <div className="bg-muted rounded-lg px-3 py-2 text-sm flex items-center gap-2">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                AI 思考中...
+              </div>
+            </div>
+          )}
+        </div>
+        {/* 輸入區 */}
+        <div className="flex gap-2 pt-2 border-t">
+          <Input
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="輸入問題，按 Enter 送出..."
+            disabled={chatMutation.isPending}
+            className="flex-1 text-sm"
+          />
+          <Button
+            size="sm"
+            onClick={handleSend}
+            disabled={!inputText.trim() || chatMutation.isPending}
+          >
+            <Send className="w-4 h-4" />
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ==================== 結果頁面 ====================
 function PracticeResult({
   result,
@@ -1422,6 +1556,7 @@ function PracticeResult({
   onBack: () => void;
 }) {
   const [showDetail, setShowDetail] = useState(true);
+  const [askAIQuestion, setAskAIQuestion] = useState<any | null>(null);
   const percentage = result.percentage ?? Math.round(((result.correctCount ?? 0) / (result.totalQuestions ?? 1)) * 100);
 
   const gradeInfo = percentage >= 80
@@ -1521,6 +1656,24 @@ function PracticeResult({
                         💡 {a.explanation}
                       </p>
                     )}
+                    {/* 繼續問 AI 按鈕 */}
+                    <div className="mt-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-xs h-7 border-primary/40 text-primary hover:bg-primary/5"
+                        onClick={() => setAskAIQuestion({
+                          question: a.question,
+                          options: a.options,
+                          correctAnswer: a.correctAnswer,
+                          explanation: a.explanation,
+                          userAnswer: a.userAnswer,
+                          isCorrect: a.isCorrect,
+                        })}
+                      >
+                        <MessageCircle className="w-3 h-3 mr-1" />繼續問 AI
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1528,6 +1681,13 @@ function PracticeResult({
           </CardContent>
         )}
       </Card>
+
+      {/* 針對題目追問 AI 的對話框 */}
+      <QuestionAskDialog
+        open={!!askAIQuestion}
+        onClose={() => setAskAIQuestion(null)}
+        questionData={askAIQuestion}
+      />
     </div>
   );
 }

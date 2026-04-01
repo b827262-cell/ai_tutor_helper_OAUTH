@@ -16,6 +16,7 @@ import {
   realExamQuestions,
   knowledgeBasePdfs,
   qaCache,
+  users,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray, not } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
@@ -3608,9 +3609,65 @@ ${question.explanation ? `出題註解（批改參考）：${question.explanatio
         message: `成功匯入 ${importedCount} 題申論題到申論題管理`,
       };
     }),
-});
 
-// ==================== 輔助函數 ====================
+  // ── 針對特定題目進行 AI 追問 ──────────────────────────────────────────
+  chatAboutQuestion: protectedProcedure
+    .input(z.object({
+      // 題目上下文
+      question: z.string(),
+      options: z.record(z.string()).optional().nullable(),
+      correctAnswer: z.string().optional().nullable(),
+      explanation: z.string().optional().nullable(),
+      userAnswer: z.string().optional().nullable(),
+      isCorrect: z.boolean().optional().nullable(),
+      // 對話歷史（前幾輪）
+      messages: z.array(z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string(),
+      })),
+      // 本次用戶提問
+      userMessage: z.string().min(1).max(1000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連接失敗' });
+      // 扣點（1點）
+      const [userRow] = await db.select({ credits: users.credits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!userRow || (userRow.credits ?? 0) < 1) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '點數不足，請先儲值' });
+      }
+      await db.update(users).set({ credits: (userRow.credits ?? 0) - 1 }).where(eq(users.id, ctx.user.id));
+
+      // 組建題目上下文
+      const optionsText = input.options
+        ? Object.entries(input.options).sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `  ${k}. ${v}`).join('\n')
+        : '';
+      const contextLines: string[] = [`【題目】${input.question}`];
+      if (optionsText) contextLines.push(`【選項】\n${optionsText}`);
+      if (input.correctAnswer) contextLines.push(`【正確答案】${input.correctAnswer}`);
+      if (input.userAnswer) contextLines.push(`【學生作答】${input.userAnswer}（${input.isCorrect ? '答對' : '答錯'}）`);
+      if (input.explanation) contextLines.push(`【官方解析】${input.explanation}`);
+      const questionContext = contextLines.join('\n');
+
+      const systemPrompt = `你是一位專業的考試輔導老師，正在幫助學生理解以下考題。
+請根據題目內容、選項和解析，清楚回答學生的問題。
+回答要有條理，適時舉例說明，幫助學生真正理解。
+
+${questionContext}`;
+
+      const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+        { role: 'system', content: systemPrompt },
+        ...input.messages.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content })),
+        { role: 'user', content: input.userMessage },
+      ];
+
+      const response = await invokeLLM({ messages });
+      const answer = response.choices?.[0]?.message?.content || '抱歉，無法取得回答，請稍後再試。';
+      return { answer };
+    }),
+});
+// ==================== 輔助函數 =====================
 
 // 打亂陣列
 function shuffleArray<T>(arr: T[]): T[] {
