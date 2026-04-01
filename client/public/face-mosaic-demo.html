@@ -344,6 +344,18 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（偵測框寬或高超過畫面此比例則排除，防止手被誤判）</span>
     </div>
     <div class="slider-item">
+      <span>最小框寬度</span>
+      <input type="range" id="sldMinBoxW" min="0" max="30" value="3">
+      <input type="number" class="num-input" id="numMinBoxW" min="0" max="50" value="3"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測框寬度小於畫面此比例則排除（過濾手部誤判）</span>
+    </div>
+    <div class="slider-item">
+      <span>最小框高度</span>
+      <input type="range" id="sldMinBoxH" min="0" max="30" value="3">
+      <input type="number" class="num-input" id="numMinBoxH" min="0" max="50" value="3"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測框高度小於畫面此比例則排除（過濾手部誤判）</span>
+    </div>
+    <div class="slider-item">
       <span>左邊排除</span>
       <input type="range" id="sldEdgeL" min="0" max="50" value="0">
       <input type="number" class="num-input" id="numEdgeL" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
@@ -611,6 +623,8 @@ let fixedBoxH   = 240;    // 固定框高（px）
 let fixedOffY   = -40;    // 固定框垂直偏移：負値=往上移（補頭頂）
 let maxFaces   = 1;       // 最多偵測人臉數
 let maxBoxRatio = 0.40;   // 偵測框寬或高超過畫面此比例則排除（防止手被誤判）
+let minBoxW = 3;           // 偵測框寬度最小值（佔畫面寬度%），小於此值排除
+let minBoxH = 3;           // 偵測框高度最小值（佔畫面高度%），小於此值排除
 let edgeL = 0;            // 左側排除區域（占畫面寬度比例）
 let edgeR = 0;            // 右側排除區域（占畫面寬度比例）
 let edgeT = 0;            // 頂部排除區域（占畫面高度比例）
@@ -814,8 +828,10 @@ function onFaceResults(results) {
     const ratio = box.width / box.height;
     const maxRatio = (box.faceDir !== 0) ? 3.5 : 2.0;
     if (ratio < 0.4 || ratio > maxRatio) return false; // 寬高比不對，就是手或物體
-    // 最小尺寸檢查：寬高都至少 20px（排除微小誤偵測）
+    // 最小尺寸檢查：寬高都至少 20px 且必須超過畫面最小比例（排除手部誤判）
     if (box.width < 20 || box.height < 20) return false;
+    if (minBoxW > 0 && box.width < vw * minBoxW / 100) return false;
+    if (minBoxH > 0 && box.height < vh * minBoxH / 100) return false;
     // 最大框大小檢查：寬或高超過畫面比例則視為誤判（手掌、物品等大屏區域）
     if (box.width > vw * maxBoxRatio || box.height > vh * maxBoxRatio) return false;
     // 左右邊緣排除：偵測框中心點在排除區域內則排除
@@ -1790,6 +1806,7 @@ function saveSettings() {
     useEngFace, useEngPose, detectMode,
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
     maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
+    minBoxW, minBoxH,
     edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift,
     sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
     sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
@@ -1819,6 +1836,8 @@ function loadSettings() {
       ['sldConf',   'numConf',    s.confidence,    v => { confidence=v/100; }],
       ['sldMaxFaces','numMaxFaces', s.maxFaces,      v => { maxFaces=+v; }],
       ['sldMaxBox',  'numMaxBox',   s.maxBoxRatio,   v => { maxBoxRatio=v/100; }],
+      ['sldMinBoxW', 'numMinBoxW',  s.minBoxW ?? 3,  v => { minBoxW=+v; }],
+      ['sldMinBoxH', 'numMinBoxH',  s.minBoxH ?? 3,  v => { minBoxH=+v; }],
       ['sldEdgeL',   'numEdgeL',    s.edgeL,         v => { edgeL=+v; }],
       ['sldEdgeR',   'numEdgeR',    s.edgeR,         v => { edgeR=+v; }],
       ['sldEdgeT',   'numEdgeT',    s.edgeT,         v => { edgeT=+v; }],
@@ -2112,6 +2131,8 @@ document.getElementById('importFileInput').onchange = function() {
   }],
   ['sldMaxFaces','numMaxFaces',1,  20,  v => { maxFaces = +v; saveSettings(); }],
   ['sldMaxBox',  'numMaxBox',  1,  100, v => { maxBoxRatio = v/100; saveSettings(); }],
+  ['sldMinBoxW', 'numMinBoxW', 0,   50, v => { minBoxW = +v; saveSettings(); }],
+  ['sldMinBoxH', 'numMinBoxH', 0,   50, v => { minBoxH = +v; saveSettings(); }],
   ['sldEdgeL',   'numEdgeL',   0,  100, v => { edgeL = +v; saveSettings(); }],
   ['sldEdgeR',   'numEdgeR',   0,  100, v => { edgeR = +v; saveSettings(); }],
   ['sldEdgeT',   'numEdgeT',   0,  100, v => { edgeT = +v; saveSettings(); }],
