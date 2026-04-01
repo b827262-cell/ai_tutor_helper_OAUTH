@@ -222,25 +222,14 @@ export async function streamMessageHandler(req: Request, res: Response) {
           console.log(`[streamMessage] is_academic=false 但不拒絕，繼續正常回答流程`);
         }
 
-        // 第二層：人名背景判斷
+        // 第二層：人名背景判斷（網路搜尋已停用，一律用 LLM 知識回答）
         if (classify.is_person_query === true) {
-          if (classify.is_famous_person === true) {
-            // 公認知名學者：繼續正常回答流程
-            console.log(`[streamMessage] 公認知名學者，直接回答`);
-          } else {
-            // 非公認知名 / 不確定：詢問是否需要搜尋
-            const creditsDetail = await db.getUserCreditsDetail(userId);
-            const balance = (creditsDetail as any)?.totalCredits ?? 0;
-            res.write(`data: ${JSON.stringify({ need_web_search: true, reason: '這位人物的資料我沒有相關資料，建議先自行搜尋相關資料；若需要我幫忙搜尋，將消耗 1 點', balance, isAdmin: userRole === 'admin' })}\n\n`);
-            res.write(`data: [DONE]\n\n`);
-            res.end();
-            return;
-          }
+          // 不論是否為知名學者，一律繼續正常回答流程，由 LLM 自行判斷
+          console.log(`[streamMessage] 人名查詢，直接用 LLM 知識回答`);
         }
 
-        // 第三層：一般知識搜尋判斷（只在 RAG 無結果後才觸發，這裡先記錄結果）
-        // 將 classify 結果傳遞給後續邏輯使用
-        (req as any)._classifyResult = classify;
+        // 記錄分類結果（need_web_search 已停用，不再觸發搜尋）
+        (req as any)._classifyResult = { ...classify, need_web_search: false };
 
       } catch (classifyErr) {
         console.warn(`[streamMessage] 課業相關性分類失敗，繼續正常流程:`, classifyErr);
@@ -264,42 +253,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
           ragContextBlock = ragResult.contextBlock;
           ragSources = ragResult.sources.map(s => ({ type: s.type, title: s.title }));
           console.log(`[streamMessage] RAG 命中：${ragResult.sources.length} 筆資料（法條 ${ragResult.sources.filter(s => s.type === 'law_article').length} 筆，考題 ${ragResult.sources.filter(s => s.type === 'exam_question').length} 筆，知識庫 ${ragResult.sources.filter(s => s.type === 'knowledge_chunk').length} 筆）`);
-        } else if (forceWebSearch) {
-          // forceWebSearch=true：用戶已確認，直接執行網路搜尋並扣點
-          console.log(`[streamMessage] forceWebSearch=true，執行網路搜尋："${content.slice(0, 80)}"`);
-          try {
-            const searchResponse = await webSearch(content, 5, { userId, isAdmin: userRole === 'admin' });
-            if (searchResponse && searchResponse.results.length > 0) {
-              ragContextBlock = "\n\n" + formatSearchResultsForLLM(searchResponse);
-              ragSources = [{ type: 'web_search', title: `網路搜尋（${searchResponse.engine}）` }];
-              webSearchUsed = true;
-              console.log(`[streamMessage] 網路搜尋成功（${searchResponse.engine}），${searchResponse.results.length} 筆結果`);
-              // 扣除 1 點（管理員也需扣點）
-              try {
-                await db.deductUserCredits(userId, 1, 'web_search', '網路搜尋 1 點');
-                console.log(`[Credits] 扣除 1 點（網路搜尋），用戶 ${userId}（${userRole}）`);
-              } catch (deductErr) {
-                console.warn(`[Credits] 網路搜尋扣點失敗:`, deductErr);
-              }
-            } else {
-              console.log(`[streamMessage] 網路搜尋無結果`);
-            }
-          } catch (searchError) {
-            console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
-          }
         } else {
-          // RAG 無結果且未強制搜尋：使用前面已計算的分類結果判斷是否需要搜尋
-          const classify = (req as any)._classifyResult;
-          if (classify && classify.need_web_search === true) {
-            const creditsDetail = await db.getUserCreditsDetail(userId);
-            const balance = (creditsDetail as any)?.totalCredits ?? 0;
-            res.write(`data: ${JSON.stringify({ need_web_search: true, reason: classify.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
-            res.write(`data: [DONE]\n\n`);
-            res.end();
-            return;
-          }
-          // 不需要搜尋：繼續正常回答流程
-          console.log(`[streamMessage] RAG 無結果但 LLM 判斷不需要網路搜尋，直接回答`);
+          // RAG 無結果：直接用 LLM 自身知識回答（網路搜尋功能已停用）
+          console.log(`[streamMessage] RAG 無結果，直接用 LLM 知識回答`);
         }
       } catch (error) {
         console.error("[streamMessage] RAG 查詢失敗:", error);
@@ -317,7 +273,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     const juniorTitle = userGender === 'female' ? '學妹' : userGender === 'male' ? '學弟' : '同學';
     
     // 共用的警告和基礎規則
-    const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 【主題限制 - 最高優先級】你是專門協助學習考試的 AI 助教。判斷問題是否與學習相關的核心原則：**看問題的目的，而不是看人名**。\n   ✅ 就算問題中有明星名字，只要問的是法律、學科、考試知識，就必須回答（例：「劉德華的著作權」「張學友唱他人的歌違反著作權法」「劉德華的民法責任」）\n   ❌ 下列問題才拒絕（純娛樂、與學習完全無關）：\n   - 明星的娛樂資訊、八卦、歌曲、電影評論\n   - 體育賽事結果、球員私事\n   - 政治人物的個人評論（非法律性問題）\n   - 股票投資、財經八卦\n   - 任何與學習完全無關的閒聊或娛樂話題\n   拒絕時說：「同學，這個問題超出我的學習輔助範圍喔！我是專門幫你備考的 AI 助教，如果有任何學科、考試、法條或證照的問題，儘管提出來！」\n5. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。\n6. 【對於不確定或不知道的資訊】：若對某學科知識不確定，請誠實說明「這部分我沒有相關資料，建議你直接查詢官方網站或向老師確認」，切勿猜測或捧造資訊。
+    const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 【主題限制 - 最高優先級】你是專門協助學習考試的 AI 助教。判斷問題是否與學習相關的核心原則：**看問題的目的，而不是看人名**。\n   ✅ 就算問題中有明星名字，只要問的是法律、學科、考試知識，就必須回答（例：「劉德華的著作權」「張學友唱他人的歌違反著作權法」「劉德華的民法責任」）\n   ❌ 下列問題才拒絕（純娛樂、與學習完全無關）：\n   - 明星的娛樂資訊、八卦、歌曲、電影評論\n   - 體育賽事結果、球員私事\n   - 政治人物的個人評論（非法律性問題）\n   - 股票投資、財經八卦\n   - 任何與學習完全無關的閒聊或娛樂話題\n   拒絕時說：「同學，這個問題超出我的學習輔助範圍喔！我是專門幫你備考的 AI 助教，如果有任何學科、考試、法條或證照的問題，儘管提出來！」\n5. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。\n6. 【對於不確定或不知道的資訊】：若對某學科知識不確定，請誠實說明「這部分我不太確定，建議你向老師確認或查閱教科書」，切勿猜測或捏造資訊。絕對不可建議學生「上網搜尋」或「自行搜尋網路」，因為本系統不提供網路搜尋功能。
 7. 【絕對禁止偽稱搜尋】：絕對不可在回覆中加上「以上資訊參考自網路搜尋結果」「根據網路資料」「根據搜尋結果」等語句。你的知識來自訓練資料，不是即時搜尋。如果不確定，請說「根據我的知識庫」或「建議向老師確認」，絕不能偽稱有搜尋。
 8. 【語言學習範圍限制】：本系統支援各學科的學習問題，但在「語言學習」方面，只支援英文領域。
    ✅ 允許回答：所有學科問題（法律、行政、管理、會計、對幾、心理等）、英文文法、英文單字、英文翻譯（中英互譯）、英文閱讀理解、英文寫作、英文考試準備（多益、雅思、托福、全民英檢等）。
