@@ -1413,61 +1413,63 @@ function renderLoop(ts) {
       ctx.beginPath(); ctx.moveTo(splitR, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(splitR, vh); ctx.stroke();
     }
     ctx.setLineDash([]);
-    // 敏感框視覺化：藍色虛線框
-    [sensitiveL, sensitiveR].forEach((s, i) => {
-      if (!s.on) return;
-      const sx = Math.round(vw * s.x1 / 100);
-      const sy = Math.round(vh * s.y1 / 100);
-      const sw = Math.round(vw * (s.x2 - s.x1) / 100);
-      const sh = Math.round(vh * (s.y2 - s.y1) / 100);
-      ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
-      ctx.fillRect(sx, sy, sw, sh);
-      ctx.setLineDash([8, 4]);
-      ctx.strokeStyle = 'rgba(96, 165, 250, 0.95)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(147, 197, 253, 0.95)';
-      ctx.font = fs;
-      ctx.textAlign = 'center';
-      ctx.fillText(`敏感${i === 0 ? '左' : '右'} 門檻${Math.round(s.conf*100)}%`, sx + sw / 2, sy + Math.max(20, Math.round(sh * 0.1)));
-    });
-    // 中央偵測區視覺化：紫色虛線框
-    if (sensCenter.on) {
-      const cx2 = Math.round(vw * sensCenter.x1 / 100);
-      const cy2 = Math.round(vh * sensCenter.y1 / 100);
-      const cw2 = Math.round(vw * (sensCenter.x2 - sensCenter.x1) / 100);
-      const ch2 = Math.round(vh * (sensCenter.y2 - sensCenter.y1) / 100);
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.12)';
-      ctx.fillRect(cx2, cy2, cw2, ch2);
-      ctx.setLineDash([10, 4]);
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx2 + 1, cy2 + 1, cw2 - 2, ch2 - 2);
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(216, 180, 254, 0.95)';
-      ctx.font = fs;
-      ctx.textAlign = 'center';
-      ctx.fillText(`中央偵測區 門溻${Math.round(sensCenter.conf*100)}%`, cx2 + cw2 / 2, cy2 + Math.max(20, Math.round(ch2 * 0.1)));
-    }
-    // 強迫馬賽克區視覺化：橙色虛線框
-    forceZones.forEach((fz, i) => {
-      if (!fz.on) return;
-      const fx = Math.round(vw * fz.x1 / 100);
-      const fy = Math.round(vh * fz.y1 / 100);
-      const fw = Math.round(vw * (fz.x2 - fz.x1) / 100);
-      const fh = Math.round(vh * (fz.y2 - fz.y1) / 100);
-      ctx.setLineDash([6, 3]);
-      ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(fx + 1, fy + 1, fw - 2, fh - 2);
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.95)';
-      ctx.font = fs;
-      ctx.textAlign = 'center';
-      ctx.fillText(`強迫區${i + 1}`, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
-    });
+  }  // end showZone
+
+  // 敏感框視覺化（各自 on 控制，不受 showZone 影響）
+  const _fsZ = `bold ${Math.max(13, Math.round(vh * 0.028))}px sans-serif`;
+  [sensitiveL, sensitiveR].forEach((s, i) => {
+    if (!s.on) return;
+    const sx = Math.round(vw * s.x1 / 100);
+    const sy = Math.round(vh * s.y1 / 100);
+    const sw = Math.round(vw * (s.x2 - s.x1) / 100);
+    const sh = Math.round(vh * (s.y2 - s.y1) / 100);
+    ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.setLineDash([8, 4]);
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(147, 197, 253, 0.95)';
+    ctx.font = _fsZ;
+    ctx.textAlign = 'center';
+    ctx.fillText(`敏感${i === 0 ? '左' : '右'} 門檻${Math.round(s.conf*100)}%`, sx + sw / 2, sy + Math.max(20, Math.round(sh * 0.1)));
+  });
+  // 中央偵測區視覺化（on 控制，不受 showZone 影響）
+  if (sensCenter.on) {
+    const cx2 = Math.round(vw * sensCenter.x1 / 100);
+    const cy2 = Math.round(vh * sensCenter.y1 / 100);
+    const cw2 = Math.round(vw * (sensCenter.x2 - sensCenter.x1) / 100);
+    const ch2 = Math.round(vh * (sensCenter.y2 - sensCenter.y1) / 100);
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.12)';
+    ctx.fillRect(cx2, cy2, cw2, ch2);
+    ctx.setLineDash([10, 4]);
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx2 + 1, cy2 + 1, cw2 - 2, ch2 - 2);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(216, 180, 254, 0.95)';
+    ctx.font = _fsZ;
+    ctx.textAlign = 'center';
+    ctx.fillText(`中央偵測區 門溻${Math.round(sensCenter.conf*100)}%`, cx2 + cw2 / 2, cy2 + Math.max(20, Math.round(ch2 * 0.1)));
   }
+  // 強迫馬賽克區視覺化（on 控制，不受 showZone 影響）
+  forceZones.forEach((fz, i) => {
+    if (!fz.on) return;
+    const fx = Math.round(vw * fz.x1 / 100);
+    const fy = Math.round(vh * fz.y1 / 100);
+    const fw = Math.round(vw * (fz.x2 - fz.x1) / 100);
+    const fh = Math.round(vh * (fz.y2 - fz.y1) / 100);
+    ctx.setLineDash([6, 3]);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fx + 1, fy + 1, fw - 2, fh - 2);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.95)';
+    ctx.font = _fsZ;
+    ctx.textAlign = 'center';
+    ctx.fillText(`強迫區${i + 1}`, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
+  });
 
   // 靠近警示：計算臉框距敏感區與強迫區的距離
   if (alertOn) {
