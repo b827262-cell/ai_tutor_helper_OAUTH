@@ -503,6 +503,39 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
     </div>
   </div>
 
+  <!-- Pose 自動強迫區 -->
+  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #22c55e;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="white-space:nowrap;font-weight:600;color:#4ade80;">🤖 Pose 自動強迫區</span>
+      <button id="btnPoseAutoForce" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">Pose 偵測到肩膀在畫面左/右側時，自動開啟對應強迫區打碼（綠色框）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+      <span>左側門溻</span>
+      <input type="range" id="sldPoseAutoForceL" min="5" max="45" value="20" style="width:80px;">
+      <input type="number" class="num-input" id="numPoseAutoForceL" min="5" max="45" value="20" style="width:44px;">%
+      <span style="margin-left:8px;">右側門溻</span>
+      <input type="range" id="sldPoseAutoForceR" min="55" max="95" value="80" style="width:80px;">
+      <input type="number" class="num-input" id="numPoseAutoForceR" min="55" max="95" value="80" style="width:44px;">%
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">(肩膀中心 X% &lt; 左側門溻則開左強迫區，&gt; 右側門溻則開右強迫區)</span>
+    </div>
+  </div>
+
+  <!-- 場景切換偵測 -->
+  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #06b6d4;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="white-space:nowrap;font-weight:600;color:#22d3ee;">🎬 場景切換偵測</span>
+      <button id="btnSceneChange" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
+      <span style="font-size:.75rem;color:#94a3b8;">鏡頭切換時立即清除舊馬賽克，避免殊位殘留</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
+      <span>亮度差異門溻</span>
+      <input type="range" id="sldSceneThresh" min="10" max="100" value="40" style="width:100px;">
+      <input type="number" class="num-input" id="numSceneThresh" min="10" max="100" value="40" style="width:44px;">
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">(越低越靈敏，建議 30~50，對應亮度差異 0-255)</span>
+    </div>
+  </div>
+
   <!-- 敏感側鎖定解除幀數設定 -->
   <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #7e22ce;">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -696,7 +729,19 @@ let useEngPose = true;
 
 let smoothedBoxes = [];
 const EMA = 0.4;
-let missThreshold = 30; // 連續 N 幀偵測不到才清空（避免低頭轉身漏掘，可自訂）
+let missThreshold = 30;
+
+// ── Pose 自動強迫區 ──────────────────────────────────────────────────
+let poseAutoForce = false;       // 是否啟用 Pose 自動強迫區
+let poseAutoForceL = 20;         // 肩膀中心 X% < 此值 → 開啟左強迫區
+let poseAutoForceR = 80;         // 肩膀中心 X% > 此值 → 開啟右強迫區
+let poseAutoForceLActive = false; // 目前左自動強迫區是否啟動
+let poseAutoForceRActive = false; // 目前右自動強迫區是否啟動
+
+// ── 場景切換偵測 ─────────────────────────────────────────────────────
+let sceneChangeDetect = false;   // 是否啟用場景切換偵測
+let sceneChangeThresh = 40;      // 亮度差異門檻（0-255，預設40）
+let lastFrameBrightness = -1;    // 上一幀的平均亮度
 let missFaceCount = 0;
 let missPoseCount = 0;
 
@@ -984,6 +1029,21 @@ function onPoseResults(results) {
 
   const headH = Math.max(w, h) * 1.5;
 
+  // ── Pose 自動強迫區：用肩膀中心判斷人在左還是右 ──
+  if (poseAutoForce && lShoulder && rShoulder &&
+      lShoulder.visibility > 0.3 && rShoulder.visibility > 0.3) {
+    const shoulderCenterX = (lShoulder.x + rShoulder.x) / 2 * 100; // 轉為 %
+    const wasL = poseAutoForceLActive;
+    const wasR = poseAutoForceRActive;
+    poseAutoForceLActive = shoulderCenterX < poseAutoForceL;
+    poseAutoForceRActive = shoulderCenterX > poseAutoForceR;
+    // 強迫區 2 = 左側（index 1）, 強迫區 1 = 右側（index 0）
+    if (forceZones[1]) forceZones[1].autoOn = poseAutoForceLActive;
+    if (forceZones[0]) forceZones[0].autoOn = poseAutoForceRActive;
+  } else if (poseAutoForce) {
+    // Pose 偵測不到肩膀時，保持上一幀狀態
+  }
+
   poseBoxes = [{
     x:      minX - w * 0.4,
     y:      minY - headH * 0.7,
@@ -1114,6 +1174,38 @@ function renderLoop(ts) {
   // 先把整幀影片畫到 canvas（背景）
   ctx.drawImage(vid, 0, 0, vw, vh);
 
+  // ── 場景切換偵測 ──
+  if (sceneChangeDetect) {
+    // 取畫面中心 10x10 區域的平均亮度
+    const sx = Math.round(vw * 0.45), sy = Math.round(vh * 0.45);
+    const sw = Math.round(vw * 0.1),  sh = Math.round(vh * 0.1);
+    const imgData = ctx.getImageData(sx, sy, sw, sh);
+    const d = imgData.data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      sum += (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114);
+    }
+    const brightness = sum / (d.length / 4);
+    if (lastFrameBrightness >= 0) {
+      const diff = Math.abs(brightness - lastFrameBrightness);
+      if (diff > sceneChangeThresh) {
+        // 場景切換！立即清除所有緩衝
+        smoothedBoxes = [];
+        lockedBoxes = [];
+        faceBoxes = [];
+        poseBoxes = [];
+        missFaceCount = 0;
+        missPoseCount = 0;
+        // 同時重置 Pose 自動強迫區狀態
+        poseAutoForceLActive = false;
+        poseAutoForceRActive = false;
+        if (forceZones[0]) forceZones[0].autoOn = false;
+        if (forceZones[1]) forceZones[1].autoOn = false;
+      }
+    }
+    lastFrameBrightness = brightness;
+  }
+
   if (mosaicOn && smoothedBoxes.length > 0) {
   smoothedBoxes.forEach(box => {
       // 臉部中心點
@@ -1227,7 +1319,8 @@ function renderLoop(ts) {
 
   // ── 強迫馬賽克區 ──
   forceZones.forEach(fz => {
-    if (!fz.on) return;
+    // fz.on = 手動開啟；fz.autoOn = Pose 自動強迫區啟動
+    if (!fz.on && !fz.autoOn) return;
     const vw2 = cvs.width, vh2 = cvs.height;
     const fx = Math.round(vw2 * fz.x1 / 100);
     const fy = Math.round(vh2 * fz.y1 / 100);
@@ -1466,22 +1559,24 @@ function renderLoop(ts) {
     ctx.textAlign = 'center';
     ctx.fillText(`中央偵測區 門溻${Math.round(sensCenter.conf*100)}%`, cx2 + cw2 / 2, cy2 + Math.max(20, Math.round(ch2 * 0.1)));
   }
-  // 強迫馬賽克區視覚化（需要 showZone 開啟且 on=true 才顯示）
+  // 強迫馬賽克區視覚化（showZone 開啟且 on 或 autoOn 才顯示）
   forceZones.forEach((fz, i) => {
-    if (!showZone || !fz.on) return;
+    if (!showZone || (!fz.on && !fz.autoOn)) return;
     const fx = Math.round(vw * fz.x1 / 100);
     const fy = Math.round(vh * fz.y1 / 100);
     const fw = Math.round(vw * (fz.x2 - fz.x1) / 100);
     const fh = Math.round(vh * (fz.y2 - fz.y1) / 100);
     ctx.setLineDash([6, 3]);
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
+    // autoOn 用綠色區分手動開啟（橙色）
+    ctx.strokeStyle = fz.autoOn && !fz.on ? 'rgba(34, 197, 94, 0.95)' : 'rgba(251, 146, 60, 0.95)';
     ctx.lineWidth = 2;
     ctx.strokeRect(fx + 1, fy + 1, fw - 2, fh - 2);
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.95)';
+    ctx.fillStyle = fz.autoOn && !fz.on ? 'rgba(34, 197, 94, 0.95)' : 'rgba(251, 146, 60, 0.95)';
     ctx.font = _fs2;
     ctx.textAlign = 'center';
-    ctx.fillText(`強迫區${i + 1}`, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
+    const label = fz.autoOn && !fz.on ? `強迫區${i + 1}★Pose` : `強迫區${i + 1}`;
+    ctx.fillText(label, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
   });
 
   // ── 靠近敏感區警示判斷 ──
@@ -1963,7 +2058,9 @@ function saveSettings() {
     motionOn, motionZoneL, motionZoneR, motionZoneC, motionThresh, motionRatio, motionLockFrames,
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
-    sensSideReleaseFrames
+    sensSideReleaseFrames,
+    poseAutoForce, poseAutoForceL, poseAutoForceR,
+    sceneChangeDetect, sceneChangeThresh
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -2252,6 +2349,47 @@ function loadSettings() {
       if (sld) sld.value = s[key];
       if (num) num.value = s[key];
     });
+    // Pose 自動強迫區還原
+    if (s.poseAutoForce != null) {
+      poseAutoForce = !!s.poseAutoForce;
+      const btn = document.getElementById('btnPoseAutoForce');
+      if (btn) {
+        btn.textContent = poseAutoForce ? '🤖 開啟中' : '⬜ 關閉';
+        btn.style.background = poseAutoForce ? '#16a34a' : '';
+        btn.style.color = poseAutoForce ? '#fff' : '';
+      }
+    }
+    if (s.poseAutoForceL != null) {
+      poseAutoForceL = s.poseAutoForceL;
+      const sld = document.getElementById('sldPoseAutoForceL');
+      const num = document.getElementById('numPoseAutoForceL');
+      if (sld) sld.value = poseAutoForceL;
+      if (num) num.value = poseAutoForceL;
+    }
+    if (s.poseAutoForceR != null) {
+      poseAutoForceR = s.poseAutoForceR;
+      const sld = document.getElementById('sldPoseAutoForceR');
+      const num = document.getElementById('numPoseAutoForceR');
+      if (sld) sld.value = poseAutoForceR;
+      if (num) num.value = poseAutoForceR;
+    }
+    // 場景切換偵測還原
+    if (s.sceneChangeDetect != null) {
+      sceneChangeDetect = !!s.sceneChangeDetect;
+      const btn = document.getElementById('btnSceneChange');
+      if (btn) {
+        btn.textContent = sceneChangeDetect ? '🎬 開啟中' : '⬜ 關閉';
+        btn.style.background = sceneChangeDetect ? '#0891b2' : '';
+        btn.style.color = sceneChangeDetect ? '#fff' : '';
+      }
+    }
+    if (s.sceneChangeThresh != null) {
+      sceneChangeThresh = s.sceneChangeThresh;
+      const sld = document.getElementById('sldSceneThresh');
+      const num = document.getElementById('numSceneThresh');
+      if (sld) sld.value = sceneChangeThresh;
+      if (num) num.value = sceneChangeThresh;
+    }
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
@@ -2886,8 +3024,60 @@ function updateMotionZoneBtn(btnId, isOn, label) {
   updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
   updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
 })();
+// ── Pose 自動強迫區事件綁定 ──────────────────────────────────────
+(function() {
+  const btn = document.getElementById('btnPoseAutoForce');
+  function updateBtn() {
+    if (!btn) return;
+    btn.textContent = poseAutoForce ? '🤖 開啟中' : '⬜ 關閉';
+    btn.style.background = poseAutoForce ? '#16a34a' : '';
+    btn.style.color = poseAutoForce ? '#fff' : '';
+  }
+  if (btn) btn.addEventListener('click', () => { poseAutoForce = !poseAutoForce; updateBtn(); saveSettings(); });
+  [
+    ['sldPoseAutoForceL','numPoseAutoForceL', 5, 45, v => { poseAutoForceL = +v; }],
+    ['sldPoseAutoForceR','numPoseAutoForceR',55, 95, v => { poseAutoForceR = +v; }],
+  ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
+    const sld = document.getElementById(sldId);
+    const num = document.getElementById(numId);
+    if (!sld || !num) return;
+    sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
+    num.addEventListener('change', () => {
+      const v = Math.min(maxV, Math.max(minV, +num.value));
+      num.value = v; sld.value = v; applyFn(v); saveSettings();
+    });
+  });
+  updateBtn();
+})();
 
-// ── 啟動 ────────────────────────────────────────────
+// ── 場景切換偵測事件綁定 ──────────────────────────────────────
+(function() {
+  const btn = document.getElementById('btnSceneChange');
+  function updateBtn() {
+    if (!btn) return;
+    btn.textContent = sceneChangeDetect ? '🎬 開啟中' : '⬜ 關閉';
+    btn.style.background = sceneChangeDetect ? '#0891b2' : '';
+    btn.style.color = sceneChangeDetect ? '#fff' : '';
+  }
+  if (btn) btn.addEventListener('click', () => {
+    sceneChangeDetect = !sceneChangeDetect;
+    if (!sceneChangeDetect) lastFrameBrightness = -1; // 重置亮度記錄
+    updateBtn();
+    saveSettings();
+  });
+  const sld = document.getElementById('sldSceneThresh');
+  const num = document.getElementById('numSceneThresh');
+  if (sld && num) {
+    sld.addEventListener('input', () => { num.value = sld.value; sceneChangeThresh = +sld.value; saveSettings(); });
+    num.addEventListener('change', () => {
+      const v = Math.min(100, Math.max(10, +num.value));
+      num.value = v; sld.value = v; sceneChangeThresh = v; saveSettings();
+    });
+  }
+  updateBtn();
+})();
+
+// ── 啟動 ──────────────────────────────────────────────
 loadSettings();
 loadModels();</script>
 </body>
