@@ -380,6 +380,17 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <input type="number" class="num-input" id="numSideShiftR" min="0" max="300" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉朝右時，框中心往右移（佔框寬比例）</span>
     </div>
+    <div class="slider-item" style="align-items:center;">
+      <span style="white-space:nowrap">🤚 Pose 手部排除</span>
+      <button id="btnPoseVerify" class="btn btn-success btn-active" style="padding:2px 10px;font-size:.78rem;">✅ 開啟</button>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">開啟後：臉部框必須在 Pose 頭部骨架附近，否則視為手部誤判排除</span>
+    </div>
+    <div class="slider-item" id="poseVerifyDistRow">
+      <span>排除距離門檻</span>
+      <input type="range" id="sldPoseVerifyDist" min="10" max="150" value="80">
+      <input type="number" class="num-input" id="numPoseVerifyDist" min="5" max="200" value="80"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉部框中心點距 Pose 頭部超過此距離（佔畫面寬%）則排除</span>
+    </div>
     <div class="slider-item">
       <span>Pose門檻</span>
       <input type="range" id="sldPoseVis" min="10" max="70" value="35">
@@ -733,6 +744,9 @@ let forceZones = [
 let poseVisibility = 0.35; // Pose 引擎頑部關鍵點 visibility 門檻（低=側臉也偵測，高=防誤判）
 let lockLastBox = false;   // C方案：偵測不到臉時鎖定最後框位繼續打馬賽克
 let lockedBoxes = [];      // 鎖定的框位（最後一次有效偵測結果）
+let poseVerifyFace = true;   // Pose 頭部位置驗證：臉部框必須在 Pose 頭部骨架附近才採用
+let poseVerifyDist = 80;     // Pose 驗證距離門檻（佔畫面寬度%），超過此距離則排除
+let poseHeadCenter = null;   // 最近一次 Pose 偵測到的頭部中心點 {x, y}（像素）
 let sideShiftL = 30;        // 臉朝左時框中心往左移（佔框寬比例%）
 let sideShiftR = 30;        // 臉朝右時框中心往右移（佔框寬比例%）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
@@ -1068,6 +1082,9 @@ function onPoseResults(results) {
     // Pose 偵測不到肩膀時，保持上一幀狀態
   }
 
+  // 儲存 Pose 頭部中心點，供臉部框驗證使用
+  poseHeadCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+
   poseBoxes = [{
     x:      minX - w * 0.4,
     y:      minY - headH * 0.7,
@@ -1081,7 +1098,21 @@ function onPoseResults(results) {
 function mergeAndUpdate() {
   const vw = vid.videoWidth, vh = vid.videoHeight;
   let all = [];
-  if (useEngFace) all = all.concat(faceBoxes);
+  if (useEngFace) {
+    let validFace = faceBoxes;
+    // Pose 頭部位置驗證：若開啟且 Pose 有偵測到頭部中心點，則臉部框中心點必須在距離門檻內
+    if (poseVerifyFace && poseHeadCenter && useEngPose) {
+      const distThresh = vw * poseVerifyDist / 100;
+      validFace = faceBoxes.filter(fb => {
+        const fcx = fb.x + fb.width / 2;
+        const fcy = fb.y + fb.height / 2;
+        const dx = fcx - poseHeadCenter.x;
+        const dy = fcy - poseHeadCenter.y;
+        return Math.sqrt(dx*dx + dy*dy) <= distThresh;
+      });
+    }
+    all = all.concat(validFace);
+  }
 
   // Pose 框額外過濾：若臉部引擎已有結果，姿態框中心必須在臉部框附近
   if (useEngPose && poseBoxes.length > 0) {
@@ -2148,7 +2179,8 @@ function saveSettings() {
     lockLastBox,
     sensSideReleaseFrames,
     poseAutoForce, poseAutoForceL, poseAutoForceR,
-    sceneChangeDetect, sceneChangeThresh
+    sceneChangeDetect, sceneChangeThresh,
+    poseVerifyFace, poseVerifyDist
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
@@ -2475,6 +2507,22 @@ function loadSettings() {
       if (sld) sld.value = poseAutoForceR;
       if (num) num.value = poseAutoForceR;
     }
+    // Pose 手部排除還原
+    if (s.poseVerifyFace != null) {
+      poseVerifyFace = !!s.poseVerifyFace;
+      const btn = document.getElementById('btnPoseVerify');
+      if (btn) {
+        btn.textContent = poseVerifyFace ? '\u2705 \u958b\u555f' : '\u2B1C \u95dc\u9589';
+        btn.className = 'btn ' + (poseVerifyFace ? 'btn-success btn-active' : 'btn-gray');
+      }
+    }
+    if (s.poseVerifyDist != null) {
+      poseVerifyDist = s.poseVerifyDist;
+      const sld = document.getElementById('sldPoseVerifyDist');
+      const num = document.getElementById('numPoseVerifyDist');
+      if (sld) sld.value = poseVerifyDist;
+      if (num) num.value = poseVerifyDist;
+    }
     // 場景切換偵測還原
     if (s.sceneChangeDetect != null) {
       sceneChangeDetect = !!s.sceneChangeDetect;
@@ -2495,6 +2543,14 @@ function loadSettings() {
     updateEngineStatus();
   } catch(e) { console.warn('讀取設定失敗', e); }
 }
+
+// ── Pose 手部排除按鈕 ──────────────────────────────────────────
+document.getElementById('btnPoseVerify').onclick = function() {
+  poseVerifyFace = !poseVerifyFace;
+  this.textContent = poseVerifyFace ? '\u2705 \u958b\u555f' : '\u2B1C \u95dc\u9589';
+  this.className = 'btn ' + (poseVerifyFace ? 'btn-success btn-active' : 'btn-gray');
+  saveSettings();
+};
 
 // ── 匯出 / 匯入設定 ───────────────────────────────────────────
 document.getElementById('btnExportSettings').onclick = () => {
@@ -2559,6 +2615,7 @@ document.getElementById('importFileInput').onchange = function() {
   ['sldEdgeBSplit','numEdgeBSplit', 5, 45, v => { edgeBSplit = +v; saveSettings(); }],
       ['sldSideShiftL','numSideShiftL',0, 300, v => { sideShiftL = +v; saveSettings(); }],
       ['sldSideShiftR','numSideShiftR',0, 300, v => { sideShiftR = +v; saveSettings(); }],
+      ['sldPoseVerifyDist','numPoseVerifyDist',5, 200, v => { poseVerifyDist = +v; saveSettings(); }],
 ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
   const sld = document.getElementById(sldId);
   const num = document.getElementById(numId);
