@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>人臉馬賽克工具 v4</title>
 
-<!-- MediaPipe Face Detection -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/face_detection.js" crossorigin="anonymous"></script>
-<!-- MediaPipe Pose -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
-<!-- MediaPipe Camera Utils -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+<!-- MediaPipe Face Detection（本地離線版） -->
+<script src="./mediapipe/face_detection/face_detection.js"></script>
+<!-- MediaPipe Pose（本地離線版） -->
+<script src="./mediapipe/pose/pose.js"></script>
+<!-- MediaPipe Camera Utils（本地離線版） -->
+<script src="./mediapipe/camera_utils/camera_utils.js"></script>
 
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -220,7 +220,7 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
 
 <div id="loadingOverlay">
   <div class="spinner"></div>
-  <div id="loadMsg">正在載入 MediaPipe 模型...<br><small style="color:#475569;font-size:.75rem;">首次載入需從 CDN 下載，請稍候</small></div>
+  <div id="loadMsg">正在載入 MediaPipe 模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small></div>
   <div id="loadBar"><div id="loadBarFill"></div></div>
 </div>
 
@@ -807,11 +807,11 @@ async function loadModels() {
 
   try {
     // 引擎A：FaceDetection（短距 + 全距模型）
-    msg.innerHTML = '載入 MediaPipe 臉部偵測模型...<br><small style="color:#475569;font-size:.75rem;">首次載入需從 CDN 下載，請稍候</small>';
+    msg.innerHTML = '載入 MediaPipe 臉部偵測模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small>';
     fill.style.width = '10%';
 
     faceDetector = new FaceDetection({
-      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/${f}`
+      locateFile: f => `./mediapipe/face_detection/${f}`
     });
     faceDetector.setOptions({
       model: 'full',          // full-range：支援更大角度側臉
@@ -823,10 +823,10 @@ async function loadModels() {
     fill.style.width = '50%';
 
     // 引擎B：Pose（偵測頭部關鍵點，用於背面/側面）
-    msg.innerHTML = '載入 MediaPipe 姿態偵測模型...<br><small style="color:#475569;font-size:.75rem;">首次載入需從 CDN 下載，請稍候</small>';
+    msg.innerHTML = '載入 MediaPipe 姿態偵測模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small>';
 
     poseDetector = new Pose({
-      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${f}`
+      locateFile: f => `./mediapipe/pose/${f}`
     });
     poseDetector.setOptions({
       modelComplexity: 1,
