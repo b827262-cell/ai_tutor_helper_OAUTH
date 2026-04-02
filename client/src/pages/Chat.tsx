@@ -1172,8 +1172,8 @@ export default function Chat() {
       file: imageFile,
       onConfirm: async (editedFile: File) => {
         setImageEditModal({ open: false, file: null, onConfirm: null });
-        setSelectedFiles(prev => [...prev, editedFile]);
         setIsUploadingFiles(true);
+        // 裁切確認後直接上傳並進入辨識流程，不加入輸入框
         try {
           await new Promise<void>((resolve, reject) => {
             const reader = new FileReader();
@@ -1187,18 +1187,34 @@ export default function Chat() {
                   fileName: editedFile.name,
                   mimeType: editedFile.type,
                 });
-                setUploadedFileIds((prev) => [...prev, result.fileId]);
-                setUploadedFiles((prev) => [...prev, {
+                const uploadedFile = {
                   fileId: Number(result.fileId),
                   fileUrl: result.fileUrl,
                   fileName: editedFile.name,
                   mimeType: editedFile.type,
-                }]);
-                toast.success(`圖片上傳成功`);
-                setTimeout(() => {
-                  const textarea = document.querySelector('textarea[placeholder*="輸入訊息"]') as HTMLTextAreaElement;
-                  if (textarea) textarea.focus();
-                }, 100);
+                };
+                // 直接觸發辨識確認對話框，不加入 uploadedFiles
+                setRecognitionConfirmDialog({
+                  open: true,
+                  imageUrl: result.fileUrl,
+                  extractedText: "",
+                  originalQuestion: message,
+                  isLoading: true,
+                  attachments: [uploadedFile],
+                  questionCount: 1,
+                });
+                setRecognitionEditText("");
+                // 開始辨識
+                extractImageTextMutation.mutateAsync({ imageUrl: result.fileUrl })
+                  .then((textResult) => {
+                    const extractedText = textResult.extractedText || "（無法辨識圖片內容，請手動輸入題目）";
+                    setRecognitionConfirmDialog(prev => ({ ...prev, extractedText, isLoading: false }));
+                    setRecognitionEditText(extractedText);
+                  })
+                  .catch(() => {
+                    setRecognitionConfirmDialog(prev => ({ ...prev, extractedText: "（辨識失敗，請手動輸入題目）", isLoading: false }));
+                    setRecognitionEditText("");
+                  });
                 resolve();
               } catch (error) {
                 toast.error(`圖片上傳失敗`);
