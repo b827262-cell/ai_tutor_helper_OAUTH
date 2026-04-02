@@ -598,6 +598,16 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <input type="number" class="num-input" id="numMotionLock" min="10" max="300" value="60" style="width:50px;">幀
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（觸發後持續打碼幾幀，預設 60≈2秒）</span>
     </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid #334155;">
+      <button id="btnFaceStableCheck" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;background:#15803d;color:#fff;">&#x1F9E0; 臉部穩定判斷 ✅</button>
+      <span style="font-size:.72rem;color:#64748b;">（擦黑板排除：臉部框不動時 Motion 觸發不打碼）</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-top:4px;">
+      <span>穩定門檻</span>
+      <input type="range" id="sldFaceStableThresh" min="1" max="20" value="3" style="width:90px;">
+      <input type="number" class="num-input" id="numFaceStableThresh" min="1" max="20" value="3" style="width:40px;">%
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（臉部框移動 &lt; 此値視為穩定，建議 2~5%）</span>
+    </div>
   </div>
 
   <!-- 批次處理 -->
@@ -783,8 +793,13 @@ let prevFrameCtx = null;
 let prevFrameCanvasL = null, prevFrameCtxL = null; // 左敏感區上一幀
 let prevFrameCanvasR = null, prevFrameCtxR = null; // 右敏感區上一幀
 
-// ── 靠近敏感區警示 ──────────────────────────────────────────
-let alertOn = false;          // 警示功能開關
+// ── 臉部框穩定性判斷（擦黑板動作排除）──
+let faceStableCheck = true;     // 是否開啟臉部框穩定性檢查（預設開啟）
+let faceStableThresh = 3;       // 臉部框移動門檻（%畫面寬度，低於此値視為穩定）
+let faceStableHistory = [];     // 臉部框位置歷史（最近 N 幀）
+const FACE_STABLE_HISTORY_LEN = 5; // 追蹤最近 5 幀
+
+// ── 靠近敏感區警示 ────────────────────────────────────────────────lertOn = false;          // 警示功能開關
 let alertDist = 5;            // 警示緩衝距離（%）
 let alertState = false;       // 目前是否處於警示狀態
 let alertFlash = false;       // 閃爍狀態
@@ -1299,21 +1314,45 @@ function renderLoop(ts) {
         const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
         if ((dr + dg + db) / 3 > motionThresh) diffCount++;
       }
-      if (diffCount / totalPixels * 100 > motionRatio) motionLockCount = motionLockFrames;
+      if (diffCount / totalPixels * 100 > motionRatio) pcCtxArr[1] = true; // 標記觸發
     }
     pcCtxArr[0].putImageData(curData, 0, 0);
     pcCtxArr[0]._hasData = true;
   }
+
+  // ── 臉部框位置歷史更新（每幀都記錄，用於穩定性判斷）──
+  const allBoxesForStable = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
+  if (allBoxesForStable.length > 0) {
+    const avgCx = allBoxesForStable.reduce((s, b) => s + (b.x + b.width  / 2) / cvs.width  * 100, 0) / allBoxesForStable.length;
+    const avgCy = allBoxesForStable.reduce((s, b) => s + (b.y + b.height / 2) / cvs.height * 100, 0) / allBoxesForStable.length;
+    faceStableHistory.push({ cx: avgCx, cy: avgCy });
+    if (faceStableHistory.length > FACE_STABLE_HISTORY_LEN) faceStableHistory.shift();
+  }
+
   if (motionOn) {
-    const pcC = [prevFrameCanvas], pcCtxC = [prevFrameCtx];
-    const pcL = [prevFrameCanvasL], pcCtxL = [prevFrameCtxL];
-    const pcR = [prevFrameCanvasR], pcCtxR = [prevFrameCtxR];
+    const pcC = [prevFrameCanvas, false], pcCtxC = [prevFrameCtx];
+    const pcL = [prevFrameCanvasL, false], pcCtxL = [prevFrameCtxL];
+    const pcR = [prevFrameCanvasR, false], pcCtxR = [prevFrameCtxR];
     if (motionZoneC) checkMotionZone(sensCenter, pcC, pcCtxC);
     if (motionZoneL) checkMotionZone(sensLeft, pcL, pcCtxL);
     if (motionZoneR) checkMotionZone(sensRight, pcR, pcCtxR);
     prevFrameCanvas = pcC[0]; prevFrameCtx = pcCtxC[0];
     prevFrameCanvasL = pcL[0]; prevFrameCtxL = pcCtxL[0];
     prevFrameCanvasR = pcR[0]; prevFrameCtxR = pcCtxR[0];
+    const anyHit = pcC[1] || pcL[1] || pcR[1];
+    if (anyHit) {
+      // 臉部框穩定性判斷：若開啟且有臉部框歷史，檢查臉部框是否穩定
+      let isFaceStable = false;
+      if (faceStableCheck && faceStableHistory.length >= 3) {
+        const xs = faceStableHistory.map(h => h.cx);
+        const ys = faceStableHistory.map(h => h.cy);
+        const maxDx = Math.max(...xs) - Math.min(...xs);
+        const maxDy = Math.max(...ys) - Math.min(...ys);
+        const maxMove = Math.max(maxDx, maxDy);
+        if (maxMove < faceStableThresh) isFaceStable = true;
+      }
+      if (!isFaceStable) motionLockCount = motionLockFrames;
+    }
   }
   if (motionLockCount > 0) motionLockCount--;
 
@@ -2056,6 +2095,7 @@ function saveSettings() {
     forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
     alertOn, alertDist,
     motionOn, motionZoneL, motionZoneR, motionZoneC, motionThresh, motionRatio, motionLockFrames,
+    faceStableCheck, faceStableThresh,
     poseVisibility: Math.round(poseVisibility * 100),
     lockLastBox,
     sensSideReleaseFrames,
@@ -2348,7 +2388,20 @@ function loadSettings() {
       else if (key === 'motionLockFrames') motionLockFrames = s[key];
       if (sld) sld.value = s[key];
       if (num) num.value = s[key];
-    });
+    ]);
+    // 臉部穩定判斷還原
+    if (s.faceStableCheck != null) {
+      faceStableCheck = !!s.faceStableCheck;
+      const btn = document.getElementById('btnFaceStableCheck');
+      if (btn) { btn.textContent = '\uD83E\uDDE0 臉部穩定判斷 ' + (faceStableCheck ? '\u2705' : '\u2B1C'); btn.style.background = faceStableCheck ? '#15803d' : ''; btn.style.color = faceStableCheck ? '#fff' : ''; }
+    }
+    if (s.faceStableThresh != null) {
+      faceStableThresh = s.faceStableThresh;
+      const sld = document.getElementById('sldFaceStableThresh');
+      const num = document.getElementById('numFaceStableThresh');
+      if (sld) sld.value = faceStableThresh;
+      if (num) num.value = faceStableThresh;
+    }
     // Pose 自動強迫區還原
     if (s.poseAutoForce != null) {
       poseAutoForce = !!s.poseAutoForce;
@@ -3017,15 +3070,27 @@ function updateMotionZoneBtn(btnId, isOn, label) {
       const v = Math.min(maxV, Math.max(minV, +num.value));
       num.value = v; sld.value = v; applyFn(v); saveSettings();
     });
-  });
-  updateMotionBtn();
+   updateMotionBtn();
   // 初始化三區按鈕狀態
   updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
   updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
-  updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
+  updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偉測區');
+  // 臉部穩定判斷事件
+  const btnFSC = document.getElementById('btnFaceStableCheck');
+  const sldFST = document.getElementById('sldFaceStableThresh');
+  const numFST = document.getElementById('numFaceStableThresh');
+  function updateFaceStableBtn() {
+    if (!btnFSC) return;
+    btnFSC.textContent = '\uD83E\uDDE0 臉部穩定判斷 ' + (faceStableCheck ? '\u2705' : '\u2B1C');
+    btnFSC.style.background = faceStableCheck ? '#15803d' : '';
+    btnFSC.style.color = faceStableCheck ? '#fff' : '';
+  }
+  if (btnFSC) btnFSC.addEventListener('click', () => { faceStableCheck = !faceStableCheck; updateFaceStableBtn(); saveSettings(); });
+  if (sldFST) sldFST.addEventListener('input', () => { faceStableThresh = +sldFST.value; if (numFST) numFST.value = faceStableThresh; saveSettings(); });
+  if (numFST) numFST.addEventListener('change', () => { faceStableThresh = Math.min(20, Math.max(1, +numFST.value)); numFST.value = faceStableThresh; if (sldFST) sldFST.value = faceStableThresh; saveSettings(); });
+  updateFaceStableBtn();
 })();
-// ── Pose 自動強迫區事件綁定 ──────────────────────────────────────
-(function() {
+// ── Pose 自動強迫區事件綁定 ──────────────────────────────────────────────unction() {
   const btn = document.getElementById('btnPoseAutoForce');
   function updateBtn() {
     if (!btn) return;
