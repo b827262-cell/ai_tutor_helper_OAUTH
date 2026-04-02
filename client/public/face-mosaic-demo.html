@@ -1200,13 +1200,33 @@ function renderLoop(ts) {
 
       let x, y, w, h;
       if (fixedBoxOn) {
-        // 固定框大小模式：以中心點 + 垂直偏移為基準
+        // 固定框大小模式：永遠以臉部中心點為錨點，框大小固定
+        // 允許框超出畫面邊緣，打碼時再裁切到畫面範圍內
         w = fixedBoxW;
         h = fixedBoxH;
-        x = Math.max(0, Math.round(cx - w / 2));
-        y = Math.max(0, Math.round(cy - h / 2 + fixedOffY)); // 加入偏移，負値往上
-        w = Math.min(vw - x, w);
-        h = Math.min(vh - y, h);
+        const rawX = Math.round(cx - w / 2);
+        const rawY = Math.round(cy - h / 2 + fixedOffY);
+        // 計算與畫面的交集（用於實際打碼）
+        const clipX = Math.max(0, rawX);
+        const clipY = Math.max(0, rawY);
+        const clipW = Math.min(vw, rawX + w) - clipX;
+        const clipH = Math.min(vh, rawY + h) - clipY;
+        if (clipW > 0 && clipH > 0) {
+          ctx.drawImage(vid, clipX, clipY, clipW, clipH, clipX, clipY, clipW, clipH);
+          if (mosaicShape === 'ellipse') {
+            applyMosaicEllipse(clipX, clipY, clipW, clipH);
+          } else {
+            applyMosaic(clipX, clipY, clipW, clipH);
+          }
+          if (showBox) {
+            // 以原始中心點繪製完整框（可超出邊緣）
+            ctx.strokeStyle = '#00e5ff';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([]);
+            ctx.strokeRect(rawX, rawY, w, h);
+          }
+        }
+        return; // 已自行處理，跳過下方的通用繪製
       } else {
         // 邊框擴大：左右下用 padding，上方獨立用 padTop
         const padL = Math.round(padding);
