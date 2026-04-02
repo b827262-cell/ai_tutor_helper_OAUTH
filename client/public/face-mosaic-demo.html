@@ -1498,8 +1498,8 @@ function renderLoop(ts) {
     if (edgeBL > 0) ctx.fillRect(0,       vh - bwL, splitL,        bwL);
     if (edgeBC > 0) ctx.fillRect(splitL,  vh - bwC, splitR - splitL, bwC);
     if (edgeBR > 0) ctx.fillRect(splitR,  vh - bwR, vw - splitR,   bwR);
-    // 有效偵測區域：半透明綠色
-    if (zw > 0 && zh > 0) {
+    // 有效偵測區域：只在 Pose 自動強迫區開啟時顯示
+    if (zw > 0 && zh > 0 && poseAutoForce) {
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
       ctx.fillRect(zx, zy, zw, zh);
       // 綠色虛線邊界

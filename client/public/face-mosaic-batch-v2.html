@@ -1521,7 +1521,8 @@ function renderLoop(ts) {
     if (edgeBL > 0) ctx.fillRect(0,       vh - bwL, splitL,        bwL);
     if (edgeBC > 0) ctx.fillRect(splitL,  vh - bwC, splitR - splitL, bwC);
     if (edgeBR > 0) ctx.fillRect(splitR,  vh - bwR, vw - splitR,   bwR);
-    if (zw > 0 && zh > 0) {
+    if (zw > 0 && zh > 0 && poseAutoForce) {
+      // 只在 Pose 自動強迫區開啟時才顯示綠色有效偵測區域
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
       ctx.fillRect(zx, zy, zw, zh);
       ctx.setLineDash([10, 6]);
