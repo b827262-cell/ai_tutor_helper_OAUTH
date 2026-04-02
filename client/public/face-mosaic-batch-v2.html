@@ -1747,6 +1747,24 @@ function renderLoop(ts) {
     if (infoBox) infoBox.innerHTML = '<div style="color:#64748b">警示功能已關閉</div>';
   }
 
+  // 批次處理時追蹤未偵測到臉部的時間點
+  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
+    const currentTime = vid.currentTime;
+    if (smoothedBoxes.length === 0) {
+      // 目前未偵測到臉部
+      if (lastNoFaceStart === null) {
+        lastNoFaceStart = currentTime;
+      }
+    } else {
+      // 目前有偵測到臉部
+      if (lastNoFaceStart !== null) {
+        // 結束上一段未偵測區間
+        noFaceIntervals.push({ start: lastNoFaceStart, end: currentTime });
+        lastNoFaceStart = null;
+      }
+    }
+  }
+
   // FPS
   frameCount++;
   if (ts - lastFpsTime >= 1000) {
@@ -2890,6 +2908,8 @@ let batchIndex    = 0;
 let batchRunning  = false;
 let batchRecChunks = [];
 let batchRecorder  = null;
+let noFaceIntervals = [];  // 記錄未偵測到臉部的時間區間 [{start, end}, ...]
+let lastNoFaceStart = null; // 目前連續未偵測的開始時間
 
 const batchFileInput = document.getElementById('batchFileInput');
 const btnBatchSelect = document.getElementById('btnBatchSelect');
@@ -2996,6 +3016,8 @@ function _doStartBatchRecord(origName) {
   vid.play(); // 現在才開始播放
 
   batchRecChunks = [];
+  noFaceIntervals = [];  // 重置未偵測時間點追蹤
+  lastNoFaceStart = null;
   const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
     ? 'video/webm;codecs=vp9' : 'video/webm';
   const stream = cvs.captureStream(30);
@@ -3008,11 +3030,12 @@ function _doStartBatchRecord(origName) {
 
   batchRecorder.onstop = () => {
     if (!batchRunning && batchRecChunks.length === 0) return;
-    // 自動下載
+    const baseName = origName.replace(/\.[^.]+$/, '');
+
+    // 自動下載 WebM
     const blob = new Blob(batchRecChunks, { type: 'video/webm' });
     const dlUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const baseName = origName.replace(/\.[^.]+$/, '');
     a.href = dlUrl;
     a.download = `mosaic_${baseName}.webm`;
     document.body.appendChild(a);
@@ -3020,13 +3043,50 @@ function _doStartBatchRecord(origName) {
     document.body.removeChild(a);
     URL.revokeObjectURL(dlUrl);
 
+    // 結束最後一段未偵測區間（如果影片結束時仍未偵測到臉）
+    if (lastNoFaceStart !== null) {
+      noFaceIntervals.push({ start: lastNoFaceStart, end: vid.duration || lastNoFaceStart + 1 });
+      lastNoFaceStart = null;
+    }
+
+    // 產生 SRT 字幕檔（如果有未偵測區間）
+    if (noFaceIntervals.length > 0) {
+      // SRT 時間格式轉換函數：hh:mm:ss,mmm
+      function toSrtTime(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = Math.floor(sec % 60);
+        const ms = Math.round((sec % 1) * 1000);
+        return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
+      }
+      let srtContent = '';
+      noFaceIntervals.forEach((iv, idx) => {
+        srtContent += `${idx + 1}\n`;
+        srtContent += `${toSrtTime(iv.start)} --> ${toSrtTime(iv.end)}\n`;
+        srtContent += `沒偵測到臉\n\n`;
+      });
+      const srtBlob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+      const srtUrl = URL.createObjectURL(srtBlob);
+      const srtA = document.createElement('a');
+      srtA.href = srtUrl;
+      srtA.download = `noface_${baseName}.srt`;
+      document.body.appendChild(srtA);
+      srtA.click();
+      document.body.removeChild(srtA);
+      URL.revokeObjectURL(srtUrl);
+    }
+
     // 標記完成
     const itemEl = document.getElementById(`bitem-${batchIndex}`);
-    if (itemEl) { itemEl.style.color = '#22c55e'; itemEl.textContent = `✅ ${origName}`; }
+    if (itemEl) {
+      const srtNote = noFaceIntervals.length > 0 ? ` (未偵測 ${noFaceIntervals.length} 段)` : '';
+      itemEl.style.color = '#22c55e';
+      itemEl.textContent = `✅ ${origName}${srtNote}`;
+    }
 
     batchIndex++;
     // 稍延再處理下一部，避免瀏覽器下載對話框被擋
-    setTimeout(processBatchItem, 800);
+    setTimeout(processBatchItem, 1200);
   };
 
   batchRecorder.start(100);
