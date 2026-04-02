@@ -369,10 +369,16 @@ h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
       <span style="font-size:.72rem;color:#64748b;margin-left:4px;">右側此比例內的偵測框中心點排除</span>
     </div>
     <div class="slider-item">
-      <span>側臉偏移</span>
-      <input type="range" id="sldSideShift" min="0" max="100" value="30">
-      <input type="number" class="num-input" id="numSideShift" min="0" max="200" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測到側臉時，框往後腦方向偏移（佔框寬比例）</span>
+      <span>左側臉偏移</span>
+      <input type="range" id="sldSideShiftL" min="0" max="150" value="30">
+      <input type="number" class="num-input" id="numSideShiftL" min="0" max="300" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉朝左時，框中心往左移（佔框寬比例）</span>
+    </div>
+    <div class="slider-item">
+      <span>右側臉偏移</span>
+      <input type="range" id="sldSideShiftR" min="0" max="150" value="30">
+      <input type="number" class="num-input" id="numSideShiftR" min="0" max="300" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
+      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉朝右時，框中心往右移（佔框寬比例）</span>
     </div>
     <div class="slider-item">
       <span>Pose門檻</span>
@@ -727,7 +733,8 @@ let forceZones = [
 let poseVisibility = 0.35; // Pose 引擎頑部關鍵點 visibility 門檻（低=側臉也偵測，高=防誤判）
 let lockLastBox = false;   // C方案：偵測不到臉時鎖定最後框位繼續打馬賽克
 let lockedBoxes = [];      // 鎖定的框位（最後一次有效偵測結果）
-let sideShift = 30;         // 側臉時框的水平偏移量（佔框寬比例%，臉朝右則框往左）
+let sideShiftL = 30;        // 臉朝左時框中心往左移（佔框寬比例%）
+let sideShiftR = 30;        // 臉朝右時框中心往右移（佔框寬比例%）
 let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
 let detectFreq = 1;   // 偵測頻率：每 N 幀偵測一次
 let detectMode = 'async'; // 'async' | 'sync' | 'pre'
@@ -917,22 +924,23 @@ function onFaceResults(results) {
       }
     }
     const bw = bb.width * vw;
-    const absShift = bw * (sideShift / 100);
-    // 側臉偏移邏輯：
-    // faceDir = -1 臉朝右：框往左移（x 減少 absShift），同時往右延伸框寬（覆蓋後腦杜）
-    // faceDir = +1 臉朝左：框往右移（x 增加 absShift），同時往左延伸框寬（覆蓋後腦杜）
-    const rawX = bb.xCenter * vw - bw / 2;
-    let boxX = rawX;
-    let boxW = bw;
+    const bh = bb.height * vh;
+    const rawCx = bb.xCenter * vw;
+    const rawX = rawCx - bw / 2;
+    // 側臉偏移邏輯：移動框的中心點，框大小不變
+    // faceDir = -1 臉朝右：框中心往右移（覆蓋後腦杜）
+    // faceDir = +1 臉朝左：框中心往左移（覆蓋後腦杜）
+    let shiftPx = 0;
     if (faceDir === -1) {
-      // 臉朝右：框左端往左移（從臉部左端延伸到後腦杜）
-      boxX = rawX - absShift;
-      boxW = bw + absShift; // 寬度延伸覆蓋後腦杜
+      // 臉朝右：框中心往右移
+      shiftPx = bw * (sideShiftR / 100);
     } else if (faceDir === 1) {
-      // 臉朝左：框左端不動，徑後腦杜方向（右）延伸框寬
-      boxX = rawX;
-      boxW = bw + absShift;
+      // 臉朝左：框中心往左移
+      shiftPx = -bw * (sideShiftL / 100);
     }
+    const newCx = rawCx + shiftPx;
+    const boxX = newCx - bw / 2;
+    const boxW = bw;
     return {
       x:      boxX,
       y:      bb.yCenter * vh - (bb.height * vh) / 2,
@@ -941,7 +949,7 @@ function onFaceResults(results) {
       src: 'face',
       faceDir,
       rawX,
-      shift: faceDir * absShift
+      shift: shiftPx
     };
   }).filter(box => {
     // 臉部寬高比合理性檢查：臉部寬高比約 0.6~1.4，手掌寬高比往往 < 0.5 或 > 2.0
@@ -2128,7 +2136,7 @@ function saveSettings() {
     fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
     maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
     minBoxW, minBoxH,
-    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShift,
+    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShiftL, sideShiftR,
     sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
     sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
     sensCenter: { ...sensCenter, conf: Math.round(sensCenter.conf*100) },
@@ -2167,7 +2175,8 @@ function loadSettings() {
       ['sldEdgeR',   'numEdgeR',    s.edgeR,         v => { edgeR=+v; }],
       ['sldEdgeT',   'numEdgeT',    s.edgeT,         v => { edgeT=+v; }],
       ['sldEdgeB',   'numEdgeB',    s.edgeB,         v => { edgeB=+v; }],
-      ['sldSideShift','numSideShift', s.sideShift,     v => { sideShift=+v; }],
+      ['sldSideShiftL','numSideShiftL', s.sideShiftL ?? s.sideShift ?? 30, v => { sideShiftL=+v; }],
+      ['sldSideShiftR','numSideShiftR', s.sideShiftR ?? s.sideShift ?? 30, v => { sideShiftR=+v; }],
       ['sldEdgeBL',  'numEdgeBL',   s.edgeBL,        v => { edgeBL=+v; }],
       ['sldEdgeBC',  'numEdgeBC',   s.edgeBC,        v => { edgeBC=+v; }],
       ['sldEdgeBR',  'numEdgeBR',   s.edgeBR,        v => { edgeBR=+v; }],
@@ -2548,7 +2557,8 @@ document.getElementById('importFileInput').onchange = function() {
   ['sldEdgeBC',  'numEdgeBC',  0,  100, v => { edgeBC = +v; saveSettings(); }],
   ['sldEdgeBR',  'numEdgeBR',  0,  100, v => { edgeBR = +v; saveSettings(); }],
   ['sldEdgeBSplit','numEdgeBSplit', 5, 45, v => { edgeBSplit = +v; saveSettings(); }],
-  ['sldSideShift','numSideShift',0, 200, v => { sideShift = +v; saveSettings(); }],
+      ['sldSideShiftL','numSideShiftL',0, 300, v => { sideShiftL = +v; saveSettings(); }],
+      ['sldSideShiftR','numSideShiftR',0, 300, v => { sideShiftR = +v; saveSettings(); }],
 ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
   const sld = document.getElementById(sldId);
   const num = document.getElementById(numId);
