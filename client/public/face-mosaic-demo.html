@@ -903,6 +903,24 @@ function onFaceResults(results) {
     return sb - sa;
   }).slice(0, maxFaces);
 
+  // 先檢查所有通過信心度的原始框，記錄排除區狀態（在 filter 之前）
+  {
+    let _hasEdgeL = false, _hasEdgeR = false;
+    sorted.forEach(det => {
+      const bb = det.boundingBox;
+      const rawCx = bb.xCenter * vw;
+      if (edgeL > 0 && rawCx < vw * edgeL / 100) _hasEdgeL = true;
+      if (edgeR > 0 && rawCx > vw * (1 - edgeR / 100)) _hasEdgeR = true;
+    });
+    window._edgeLActive = _hasEdgeL;
+    window._edgeRActive = _hasEdgeR;
+    // 若臉在排除區，立即清空 smoothedBoxes（跳過 lockLastBox）
+    if (_hasEdgeL || _hasEdgeR) {
+      smoothedBoxes = [];
+      lockedBoxes = [];
+    }
+  }
+
   faceBoxes = sorted.map(det => {
     const bb = det.boundingBox;
     const kps = det.keypoints || [];
@@ -1060,6 +1078,23 @@ function onPoseResults(results) {
   // 儲存 Pose 頭部中心點，供臉部框驗證使用
   poseHeadCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
 
+  // 先檢查 Pose 頭部框是否在排除區內（在設定 poseBoxes 之前）
+  {
+    const poseCx = (minX + maxX) / 2;
+    const poseCy = (minY + maxY) / 2;
+    let _hasEdgeL = edgeL > 0 && poseCx < vw * edgeL / 100;
+    let _hasEdgeR = edgeR > 0 && poseCx > vw * (1 - edgeR / 100);
+    // 若 Pose 頭部在排除區，更新狀態並立即清空
+    if (_hasEdgeL || _hasEdgeR) {
+      window._edgeLActive = _hasEdgeL;
+      window._edgeRActive = _hasEdgeR;
+      smoothedBoxes = [];
+      lockedBoxes = [];
+      poseBoxes = [];
+      mergeAndUpdate(); return;
+    }
+  }
+
   poseBoxes = [{
     x:      minX - w * 0.4,
     y:      minY - headH * 0.7,
@@ -1124,35 +1159,11 @@ function mergeAndUpdate() {
     all = all.concat(validPose);
   }
 
-  // 左/右排除區偵測：檢查被排除前的原始臉部框是否落在左/右排除區
-  let hasEdgeL = false, hasEdgeR = false;
-  if (edgeL > 0 || edgeR > 0) {
-    faceBoxes.forEach(fb => {
-      const fcx = fb.x + fb.width / 2;
-      if (edgeL > 0 && fcx < vw * edgeL / 100) hasEdgeL = true;
-      if (edgeR > 0 && fcx > vw * (1 - edgeR / 100)) hasEdgeR = true;
-    });
-    poseBoxes.forEach(pb => {
-      const pcx = pb.x + pb.width / 2;
-      if (edgeL > 0 && pcx < vw * edgeL / 100) hasEdgeL = true;
-      if (edgeR > 0 && pcx > vw * (1 - edgeR / 100)) hasEdgeR = true;
-    });
-  }
-  // 更新排除區狀態（供 renderLoop 顯示警告）
-  window._edgeLActive = hasEdgeL;
-  window._edgeRActive = hasEdgeR;
-  const inEdgeZone = hasEdgeL || hasEdgeR;
+  // 排除區狀態已在 onFaceResults/onPoseResults 中設定到 window._edgeLActive/_edgeRActive
+  // 若臉在排除區，已在上游直接清空並 return，不會到達這裡
 
   // NMS 去重疊（IoU > 0.3）
   const merged = nms(all, 0.3);
-
-  // 關鍵修復：若臉部框在排除區內（merged 為空且原始框在排除區）
-  // 強制跳過 lockLastBox，直接清空 smoothedBoxes，避免排除區內持續打碼
-  if (inEdgeZone && merged.length === 0) {
-    smoothedBoxes = [];
-    // 不更新 lockedBoxes，避免排除區的舊位置被鎖定
-    return;
-  }
 
   updateSmoothed(merged);
 }
