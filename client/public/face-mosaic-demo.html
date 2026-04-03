@@ -904,13 +904,17 @@ function onFaceResults(results) {
   }).slice(0, maxFaces);
 
   // 先檢查所有通過信心度的原始框，記錄排除區狀態（在 filter 之前）
+  // 重要：用框的「邊緣」判斷，只要框有任何部分進入排除區就觸發
   {
     let _hasEdgeL = false, _hasEdgeR = false;
     sorted.forEach(det => {
       const bb = det.boundingBox;
       const rawCx = bb.xCenter * vw;
-      if (edgeL > 0 && rawCx < vw * edgeL / 100) _hasEdgeL = true;
-      if (edgeR > 0 && rawCx > vw * (1 - edgeR / 100)) _hasEdgeR = true;
+      const halfW  = (bb.width  * vw) / 2;
+      // 框的左邊緣進入左排除區
+      if (edgeL > 0 && (rawCx - halfW) < vw * edgeL / 100) _hasEdgeL = true;
+      // 框的右邊緣進入右排除區
+      if (edgeR > 0 && (rawCx + halfW) > vw * (1 - edgeR / 100)) _hasEdgeR = true;
     });
     window._edgeLActive = _hasEdgeL;
     window._edgeRActive = _hasEdgeR;
@@ -1079,11 +1083,12 @@ function onPoseResults(results) {
   poseHeadCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
 
   // 先檢查 Pose 頭部框是否在排除區內（在設定 poseBoxes 之前）
+  // 用框的「邊緣」判斷，只要框有任何部分進入排除區就觸發
   {
     const poseCx = (minX + maxX) / 2;
-    const poseCy = (minY + maxY) / 2;
-    let _hasEdgeL = edgeL > 0 && poseCx < vw * edgeL / 100;
-    let _hasEdgeR = edgeR > 0 && poseCx > vw * (1 - edgeR / 100);
+    const poseHalfW = (maxX - minX) * 0.9; // Pose 框實際寬度的一半（框寬 = w*1.8）
+    let _hasEdgeL = edgeL > 0 && (poseCx - poseHalfW) < vw * edgeL / 100;
+    let _hasEdgeR = edgeR > 0 && (poseCx + poseHalfW) > vw * (1 - edgeR / 100);
     // 若 Pose 頭部在排除區，更新狀態並立即清空
     if (_hasEdgeL || _hasEdgeR) {
       window._edgeLActive = _hasEdgeL;
