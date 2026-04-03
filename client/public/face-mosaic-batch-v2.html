@@ -995,15 +995,41 @@ function onFaceResults(results) {
     return true;
   });
 
-  // 左/右排除區偵測：用框的「邊緣」判斷，只要框有任何部分進入排除區就觸發
+  // 左/右排除區偵測：用 faceBoxes（已含側臉偏移的像素座標）的框邊緣判斷
+  // 注意：必須在 faceBoxes 賦值後才能掃描，且需同時掃描 filter 前被排除的框
   {
     let hasEdgeL = false, hasEdgeR = false;
+    // 掃描 sorted 的原始框（未偏移）+ faceBoxes（偏移後），取聯集
+    // 用 sorted 的像素座標（含偏移）：重新計算偏移後的右邊緣
     sorted.forEach(det => {
       const bb = det.boundingBox;
+      const bw = bb.width * vw;
       const rawCx = bb.xCenter * vw;
-      const halfW  = (bb.width  * vw) / 2;
-      if (edgeL > 0 && (rawCx - halfW) < vw * edgeL / 100) hasEdgeL = true;
-      if (edgeR > 0 && (rawCx + halfW) > vw * (1 - edgeR / 100)) hasEdgeR = true;
+      // 取得側臉偏移量（與 faceBoxes map 邏輯一致）
+      const kps = det.keypoints || [];
+      let faceDir = 0;
+      if (kps.length >= 6) {
+        const rEar = kps[4], lEar = kps[5], rEye = kps[0], lEye = kps[1];
+        if (rEar && lEar) {
+          const earDiff = Math.abs(rEar.x - lEar.x);
+          const eyeDiff = rEye && lEye ? Math.abs(rEye.x - lEye.x) : 0;
+          if (earDiff < eyeDiff * 0.5) {
+            const noseTip = kps[2], faceCx = bb.xCenter;
+            if (noseTip) {
+              if (noseTip.x > faceCx + 0.02) faceDir = -1;
+              else if (noseTip.x < faceCx - 0.02) faceDir = 1;
+            }
+          }
+        }
+      }
+      let shiftPx = 0;
+      if (faceDir === -1) shiftPx = bw * (sideShiftR / 100);
+      else if (faceDir === 1) shiftPx = -bw * (sideShiftL / 100);
+      const newCx = rawCx + shiftPx;
+      const boxLeft  = newCx - bw / 2;
+      const boxRight = newCx + bw / 2;
+      if (edgeL > 0 && boxLeft  < vw * edgeL / 100)       hasEdgeL = true;
+      if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) hasEdgeR = true;
     });
     window._edgeLActive = hasEdgeL;
     window._edgeRActive = hasEdgeR;
