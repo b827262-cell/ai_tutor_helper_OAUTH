@@ -1,12 +1,12 @@
 #!/bin/bash
-# Face Mosaic Tool - Mac Launcher
+# Face Mosaic Tool - Batch Video Launcher
 # Double-click to start (first time: run "chmod +x START_Mac.command" in Terminal)
 
 cd "$(dirname "$0")"
 PORT=8787
 
 echo "================================================"
-echo "  Face Mosaic Tool - Offline Version"
+echo "  Face Mosaic Tool - Batch Video"
 echo "================================================"
 echo ""
 
@@ -27,20 +27,8 @@ SERVER_PID=$!
 sleep 1
 
 echo "[OK] Server running at http://localhost:$PORT"
-echo ""
-echo "Choose a tool:"
-echo "  1. Live Camera  (face-mosaic-demo.html)"
-echo "  2. Batch Video  (face-mosaic-batch-v2.html)"
-echo ""
-read -p "Enter 1 or 2 (default: 1): " choice
-
-if [ "$choice" = "2" ]; then
-    PAGE="face-mosaic-batch-v2.html"
-else
-    PAGE="face-mosaic-demo.html"
-fi
-
-open "http://localhost:$PORT/$PAGE"
+echo "[OK] Opening Batch Video tool..."
+open "http://localhost:$PORT/face-mosaic-batch-v2.html"
 
 echo ""
 echo "================================================"

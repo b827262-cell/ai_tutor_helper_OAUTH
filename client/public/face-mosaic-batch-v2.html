@@ -978,11 +978,13 @@ function onFaceResults(results) {
     if (minBoxH > 0 && box.height < vh * minBoxH / 100) return false;
     // 最大框大小檢查：寬或高超過畫面比例則視為誤判（手掌、物品等大屏區域）
     if (box.width > vw * maxBoxRatio || box.height > vh * maxBoxRatio) return false;
-    // 左右邊緣排除：偵測框中心點在排除區域內則排除
+    // 左右邊緣排除：框的邊緣碰到排除區就排除（右邊緣碰右排除區左界、左邊緣碰左排除區右界）
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    if (edgeL > 0 && cx < vw * edgeL / 100) return false;
-    if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) return false;
+    const boxRight  = box.x + box.width;   // 框右邊緣
+    const boxLeft   = box.x;               // 框左邊緣
+    if (edgeL > 0 && boxLeft  < vw * edgeL / 100) return false;
+    if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) return false;
     if (edgeT > 0 && cy < vh * edgeT / 100) return false;
     // 底部三區排除：分割點可調整左右邊界
     const splitL = vw * edgeBSplit / 100;

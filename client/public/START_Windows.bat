@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul 2>&1
-title Face Mosaic Tool - Starting...
+title Face Mosaic Tool - Batch Video
 
 echo ================================================
-echo   Face Mosaic Tool - Offline Version
+echo   Face Mosaic Tool - Batch Video
 echo ================================================
 echo.
 
@@ -36,22 +36,9 @@ start /b %PYTHON% -m http.server %PORT% --bind 127.0.0.1
 timeout /t 2 /nobreak >nul
 
 echo [OK] Server running at http://localhost:%PORT%
+echo [OK] Opening Batch Video tool...
 echo.
-echo Choose a tool to open:
-echo   1. Live Camera  (face-mosaic-demo.html)
-echo   2. Batch Video  (face-mosaic-batch-v2.html)
-echo.
-set /p choice=Enter 1 or 2 (default: 1): 
-
-if "%choice%"=="2" (
-    set PAGE=face-mosaic-batch-v2.html
-) else (
-    set PAGE=face-mosaic-demo.html
-)
-
-echo.
-echo [OK] Opening browser...
-start "" "http://localhost:%PORT%/%PAGE%"
+start "" "http://localhost:%PORT%/face-mosaic-batch-v2.html"
 
 echo.
 echo ================================================
