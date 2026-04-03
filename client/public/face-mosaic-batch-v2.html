@@ -914,7 +914,11 @@ function onFaceResults(results) {
     return sb - sa;
   }).slice(0, maxFaces);
 
-  faceBoxes = sorted.map(det => {
+  // 建立所有偵測框的像素座標（含側臉偏移），同時收集排除區資訊
+  // _edgeExcluded: 被排除區過濾掉的框（用於觸發警告）
+  let _edgeLActive = false, _edgeRActive = false;
+
+  const allBoxes = sorted.map(det => {
     const bb = det.boundingBox;
     const kps = det.keypoints || [];
     // MediaPipe FaceDetection keypoints: 0=rightEye, 1=leftEye, 2=noseTip, 3=mouth, 4=rightEar, 5=leftEar
@@ -926,14 +930,12 @@ function onFaceResults(results) {
       if (rEar && lEar) {
         const earDiff = Math.abs(rEar.x - lEar.x);
         const eyeDiff = rEye && lEye ? Math.abs(rEye.x - lEye.x) : 0;
-        // 如果其中一隻耳沒有被偵測到（側臉）
         if (earDiff < eyeDiff * 0.5) {
-          // 側臉：判斷臉朝哪邊
           const noseTip = kps[2];
           const faceCx = bb.xCenter;
           if (noseTip) {
-            if (noseTip.x > faceCx + 0.02) faceDir = -1; // 臉朝右，框往左
-            else if (noseTip.x < faceCx - 0.02) faceDir = 1; // 臉朝左，框往右
+            if (noseTip.x > faceCx + 0.02) faceDir = -1;
+            else if (noseTip.x < faceCx - 0.02) faceDir = 1;
           }
         }
       }
@@ -942,17 +944,9 @@ function onFaceResults(results) {
     const bh = bb.height * vh;
     const rawCx = bb.xCenter * vw;
     const rawX = rawCx - bw / 2;
-    // 側臉偏移邏輯：移動框的中心點，框大小不變
-    // faceDir = -1 臉朝右：框中心往右移（覆蓋後腦杜）
-    // faceDir = +1 臉朝左：框中心往左移（覆蓋後腦杜）
     let shiftPx = 0;
-    if (faceDir === -1) {
-      // 臉朝右：框中心往右移
-      shiftPx = bw * (sideShiftR / 100);
-    } else if (faceDir === 1) {
-      // 臉朝左：框中心往左移
-      shiftPx = -bw * (sideShiftL / 100);
-    }
+    if (faceDir === -1) shiftPx = bw * (sideShiftR / 100);
+    else if (faceDir === 1) shiftPx = -bw * (sideShiftL / 100);
     const newCx = rawCx + shiftPx;
     const boxX = newCx - bw / 2;
     const boxW = bw;
@@ -966,27 +960,40 @@ function onFaceResults(results) {
       rawX,
       shift: shiftPx
     };
-  }).filter(box => {
-    // 臉部寬高比合理性檢查：臉部寬高比約 0.6~1.4，手掌寬高比往往 < 0.5 或 > 2.0
-    // 側臉偏移後框寬會增加，所以側臉時放寬上限至 3.5
+  });
+
+  // ── 排除區偵測（在 filter 前掃描所有框）──────────────────────────
+  // 用偏移後的像素座標判斷框的邊緣是否碰到排除區
+  allBoxes.forEach(box => {
+    const boxRight = box.x + box.width;
+    const boxLeft  = box.x;
+    if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) _edgeRActive = true;
+    if (edgeL > 0 && boxLeft  < vw * edgeL / 100)       _edgeLActive = true;
+  });
+  window._edgeLActive = _edgeLActive;
+  window._edgeRActive = _edgeRActive;
+  _faceInEdgeZone = _edgeLActive || _edgeRActive;
+  if (_faceInEdgeZone) {
+    smoothedBoxes = [];
+    lockedBoxes   = [];
+  }
+
+  // ── 過濾排除區和其他條件 ─────────────────────────────────────────
+  faceBoxes = allBoxes.filter(box => {
     const ratio = box.width / box.height;
     const maxRatio = (box.faceDir !== 0) ? 3.5 : 2.0;
-    if (ratio < 0.4 || ratio > maxRatio) return false; // 寬高比不對，就是手或物體
-    // 最小尺寸檢查：寬高都至少 20px 且必須超過畫面最小比例（排除手部誤判）
+    if (ratio < 0.4 || ratio > maxRatio) return false;
     if (box.width < 20 || box.height < 20) return false;
     if (minBoxW > 0 && box.width < vw * minBoxW / 100) return false;
     if (minBoxH > 0 && box.height < vh * minBoxH / 100) return false;
-    // 最大框大小檢查：寬或高超過畫面比例則視為誤判（手掌、物品等大屏區域）
     if (box.width > vw * maxBoxRatio || box.height > vh * maxBoxRatio) return false;
-    // 左右邊緣排除：框的邊緣碰到排除區就排除（右邊緣碰右排除區左界、左邊緣碰左排除區右界）
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    const boxRight  = box.x + box.width;   // 框右邊緣
-    const boxLeft   = box.x;               // 框左邊緣
+    const boxRight = box.x + box.width;
+    const boxLeft  = box.x;
     if (edgeL > 0 && boxLeft  < vw * edgeL / 100) return false;
     if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) return false;
     if (edgeT > 0 && cy < vh * edgeT / 100) return false;
-    // 底部三區排除：分割點可調整左右邊界
     const splitL = vw * edgeBSplit / 100;
     const splitR = vw * (1 - edgeBSplit / 100);
     if (cx < splitL && edgeBL > 0 && cy > vh * (1 - edgeBL / 100)) return false;
@@ -994,52 +1001,6 @@ function onFaceResults(results) {
     if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
     return true;
   });
-
-  // 左/右排除區偵測：用 faceBoxes（已含側臉偏移的像素座標）的框邊緣判斷
-  // 注意：必須在 faceBoxes 賦值後才能掃描，且需同時掃描 filter 前被排除的框
-  {
-    let hasEdgeL = false, hasEdgeR = false;
-    // 掃描 sorted 的原始框（未偏移）+ faceBoxes（偏移後），取聯集
-    // 用 sorted 的像素座標（含偏移）：重新計算偏移後的右邊緣
-    sorted.forEach(det => {
-      const bb = det.boundingBox;
-      const bw = bb.width * vw;
-      const rawCx = bb.xCenter * vw;
-      // 取得側臉偏移量（與 faceBoxes map 邏輯一致）
-      const kps = det.keypoints || [];
-      let faceDir = 0;
-      if (kps.length >= 6) {
-        const rEar = kps[4], lEar = kps[5], rEye = kps[0], lEye = kps[1];
-        if (rEar && lEar) {
-          const earDiff = Math.abs(rEar.x - lEar.x);
-          const eyeDiff = rEye && lEye ? Math.abs(rEye.x - lEye.x) : 0;
-          if (earDiff < eyeDiff * 0.5) {
-            const noseTip = kps[2], faceCx = bb.xCenter;
-            if (noseTip) {
-              if (noseTip.x > faceCx + 0.02) faceDir = -1;
-              else if (noseTip.x < faceCx - 0.02) faceDir = 1;
-            }
-          }
-        }
-      }
-      let shiftPx = 0;
-      if (faceDir === -1) shiftPx = bw * (sideShiftR / 100);
-      else if (faceDir === 1) shiftPx = -bw * (sideShiftL / 100);
-      const newCx = rawCx + shiftPx;
-      const boxLeft  = newCx - bw / 2;
-      const boxRight = newCx + bw / 2;
-      if (edgeL > 0 && boxLeft  < vw * edgeL / 100)       hasEdgeL = true;
-      if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) hasEdgeR = true;
-    });
-    window._edgeLActive = hasEdgeL;
-    window._edgeRActive = hasEdgeR;
-    _faceInEdgeZone = hasEdgeL || hasEdgeR;
-    // 若臉在排除區，立即清空 smoothedBoxes（跳過 lockLastBox）
-    if (hasEdgeL || hasEdgeR) {
-      smoothedBoxes = [];
-      lockedBoxes = [];
-    }
-  }
 
   // SRT 字幕追蹤：記錄排除區時間段
   if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
