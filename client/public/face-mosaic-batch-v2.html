@@ -760,6 +760,7 @@ let useEngPose = true;
 
 let smoothedBoxes = [];
 const EMA = 0.4;
+let _faceInEdgeZone = false; // 臉部框進入排除區時設為 true，阻止 Pose 引擎獨立輸出
 let missThreshold = 30;
 
 // ── Pose 自動強迫區 ──────────────────────────────────────────────────
@@ -992,17 +993,31 @@ function onFaceResults(results) {
     return true;
   });
 
-  // 左/右排除區偵測：檢查被排除前的原始框是否落在左/右排除區
-  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
-    const currentTime = vid.currentTime;
-    // 檢查所有通過信心度的原始框（包含被排除的）
+  // 左/右排除區偵測：用框的「邊緣」判斷，只要框有任何部分進入排除區就觸發
+  {
     let hasEdgeL = false, hasEdgeR = false;
     sorted.forEach(det => {
       const bb = det.boundingBox;
-      const cx = bb.xCenter * vw;
-      if (edgeL > 0 && cx < vw * edgeL / 100) hasEdgeL = true;
-      if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) hasEdgeR = true;
+      const rawCx = bb.xCenter * vw;
+      const halfW  = (bb.width  * vw) / 2;
+      if (edgeL > 0 && (rawCx - halfW) < vw * edgeL / 100) hasEdgeL = true;
+      if (edgeR > 0 && (rawCx + halfW) > vw * (1 - edgeR / 100)) hasEdgeR = true;
     });
+    window._edgeLActive = hasEdgeL;
+    window._edgeRActive = hasEdgeR;
+    _faceInEdgeZone = hasEdgeL || hasEdgeR;
+    // 若臉在排除區，立即清空 smoothedBoxes（跳過 lockLastBox）
+    if (hasEdgeL || hasEdgeR) {
+      smoothedBoxes = [];
+      lockedBoxes = [];
+    }
+  }
+
+  // SRT 字幕追蹤：記錄排除區時間段
+  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
+    const currentTime = vid.currentTime;
+    const hasEdgeL = window._edgeLActive;
+    const hasEdgeR = window._edgeRActive;
     // 左排除區追蹤
     if (hasEdgeL) {
       if (lastEdgeLStart === null) lastEdgeLStart = currentTime;
@@ -1031,6 +1046,14 @@ function onFaceResults(results) {
 //   7=left_ear, 8=right_ear, 9=mouth_left, 10=mouth_right
 // 完全排除身體關鍵點（11+），避免手、手腕、肩膀被誤框
 function onPoseResults(results) {
+  // 若臉部引擎偵測到臉在排除區，停用 Pose 引擎獨立輸出（避免手部誤判為頭部）
+  if (_faceInEdgeZone) {
+    poseBoxes = [];
+    smoothedBoxes = [];
+    lockedBoxes = [];
+    mergeAndUpdate(); return;
+  }
+
   if (!results.poseLandmarks) {
     missPoseCount++;
     if (missPoseCount >= missThreshold) poseBoxes = [];
@@ -1841,8 +1864,38 @@ function renderLoop(ts) {
   if (ts - lastFpsTime >= 1000) {
     const fps = Math.round(frameCount * 1000 / (ts - lastFpsTime));
     frameCount = 0; lastFpsTime = ts;
+    const edgeBadge = (window._edgeLActive || window._edgeRActive)
+      ? ` | <span style="color:#ef4444;font-weight:700">⚠️ 排除區</span>` : '';
     document.getElementById('fpsBadge').innerHTML =
-      `${fps} fps | 偵測到 <span style="color:#f59e0b;font-weight:700">${smoothedBoxes.length}</span> 張臉`;
+      `${fps} fps | 偵測到 <span style="color:#f59e0b;font-weight:700">${smoothedBoxes.length}</span> 張臉${edgeBadge}`;
+  }
+
+  // 排除區 OSD 警告：紅框閃爍 + 大字提示
+  if (window._edgeLActive || window._edgeRActive) {
+    const flashOn = Math.floor(ts / 500) % 2 === 0;
+    const edgeLabels = [];
+    if (window._edgeLActive) edgeLabels.push('左排除區');
+    if (window._edgeRActive) edgeLabels.push('右排除區');
+    const edgeText = '⚠️ 臉進入' + edgeLabels.join('、') + '！馬賽克已停止';
+    if (flashOn) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239,68,68,0.9)';
+      ctx.lineWidth = Math.max(6, Math.round(vw2 * 0.008));
+      ctx.setLineDash([]);
+      ctx.strokeRect(3, 3, vw2 - 6, vh2 - 6);
+      ctx.restore();
+    }
+    const warnFs = `bold ${Math.max(22, Math.round(vh2 * 0.048))}px sans-serif`;
+    ctx.save();
+    ctx.font = warnFs;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 5;
+    ctx.strokeText(edgeText, vw2 / 2, Math.round(vh2 * 0.08));
+    ctx.fillStyle = flashOn ? 'rgba(239,68,68,1)' : 'rgba(255,150,150,1)';
+    ctx.fillText(edgeText, vw2 / 2, Math.round(vh2 * 0.08));
+    ctx.restore();
   }
 
   // 即時模式：按頻率非同步送偵測
