@@ -757,6 +757,7 @@ let useEngPose = true;
 
 let smoothedBoxes = [];
 const EMA = 0.4;
+let _faceInEdgeZone = false; // 臉部框進入排除區時設為 true，阻止 Pose 引擎獨立輸出
 let missThreshold = 30; // 連續 N 幀偵測不到才清空（避免低頭轉身漏揘，可自訂）
 let missFaceCount = 0;
 let missPoseCount = 0;
@@ -918,6 +919,7 @@ function onFaceResults(results) {
     });
     window._edgeLActive = _hasEdgeL;
     window._edgeRActive = _hasEdgeR;
+    _faceInEdgeZone = _hasEdgeL || _hasEdgeR; // 更新臉在排除區旗標
     // 若臉在排除區，立即清空 smoothedBoxes（跳過 lockLastBox）
     if (_hasEdgeL || _hasEdgeR) {
       smoothedBoxes = [];
@@ -1009,6 +1011,14 @@ function onFaceResults(results) {
 //   7=left_ear, 8=right_ear, 9=mouth_left, 10=mouth_right
 // 完全排除身體關鍵點（11+），避免手、手腕、肩膀被誤框
 function onPoseResults(results) {
+  // 若臉部引擎偵測到臉在排除區，停用 Pose 引擎獨立輸出（避免手部誤判為頭部）
+  if (_faceInEdgeZone) {
+    poseBoxes = [];
+    smoothedBoxes = [];
+    lockedBoxes = [];
+    mergeAndUpdate(); return;
+  }
+
   if (!results.poseLandmarks) {
     missPoseCount++;
     if (missPoseCount >= missThreshold) poseBoxes = [];
