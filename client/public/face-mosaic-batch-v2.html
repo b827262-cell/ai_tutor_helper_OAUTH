@@ -991,6 +991,38 @@ function onFaceResults(results) {
     if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
     return true;
   });
+
+  // 左/右排除區偵測：檢查被排除前的原始框是否落在左/右排除區
+  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
+    const currentTime = vid.currentTime;
+    // 檢查所有通過信心度的原始框（包含被排除的）
+    let hasEdgeL = false, hasEdgeR = false;
+    sorted.forEach(det => {
+      const bb = det.boundingBox;
+      const cx = bb.xCenter * vw;
+      if (edgeL > 0 && cx < vw * edgeL / 100) hasEdgeL = true;
+      if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) hasEdgeR = true;
+    });
+    // 左排除區追蹤
+    if (hasEdgeL) {
+      if (lastEdgeLStart === null) lastEdgeLStart = currentTime;
+    } else {
+      if (lastEdgeLStart !== null) {
+        edgeZoneIntervals.push({ start: lastEdgeLStart, end: currentTime, label: '左排除區' });
+        lastEdgeLStart = null;
+      }
+    }
+    // 右排除區追蹤
+    if (hasEdgeR) {
+      if (lastEdgeRStart === null) lastEdgeRStart = currentTime;
+    } else {
+      if (lastEdgeRStart !== null) {
+        edgeZoneIntervals.push({ start: lastEdgeRStart, end: currentTime, label: '右排除區' });
+        lastEdgeRStart = null;
+      }
+    }
+  }
+
   mergeAndUpdate();
 }
 // ── 引擎B 結果回呼（Pose → 頭部框） ─────────────────────────────────
@@ -2975,8 +3007,11 @@ let batchIndex    = 0;
 let batchRunning  = false;
 let batchRecChunks = [];
 let batchRecorder  = null;
-let noFaceIntervals = [];  // 記錄未偵測到臉部的時間區間 [{start, end}, ...]
+let noFaceIntervals = [];  // 記錄未偵測到臉部的時間區間 [{start, end, label?}, ...]
 let lastNoFaceStart = null; // 目前連續未偵測的開始時間
+let edgeZoneIntervals = []; // 記錄臉部進入左/右排除區的時間區間 [{start, end, label}, ...]
+let lastEdgeLStart = null;  // 左排除區連續進入的開始時間
+let lastEdgeRStart = null;  // 右排除區連續進入的開始時間
 
 const batchFileInput = document.getElementById('batchFileInput');
 const btnBatchSelect = document.getElementById('btnBatchSelect');
@@ -3085,6 +3120,9 @@ function _doStartBatchRecord(origName) {
   batchRecChunks = [];
   noFaceIntervals = [];  // 重置未偵測時間點追蹤
   lastNoFaceStart = null;
+  edgeZoneIntervals = []; // 重置左/右排除區追蹤
+  lastEdgeLStart = null;
+  lastEdgeRStart = null;
   const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
     ? 'video/webm;codecs=vp9' : 'video/webm';
   const stream = cvs.captureStream(30);
@@ -3115,9 +3153,23 @@ function _doStartBatchRecord(origName) {
       noFaceIntervals.push({ start: lastNoFaceStart, end: vid.duration || lastNoFaceStart + 1 });
       lastNoFaceStart = null;
     }
+    // 結束最後一段左/右排除區區間
+    if (lastEdgeLStart !== null) {
+      edgeZoneIntervals.push({ start: lastEdgeLStart, end: vid.duration || lastEdgeLStart + 1, label: '左排除區' });
+      lastEdgeLStart = null;
+    }
+    if (lastEdgeRStart !== null) {
+      edgeZoneIntervals.push({ start: lastEdgeRStart, end: vid.duration || lastEdgeRStart + 1, label: '右排除區' });
+      lastEdgeRStart = null;
+    }
 
-    // 產生 SRT 字幕檔（如果有未偵測區間）
-    if (noFaceIntervals.length > 0) {
+    // 產生 SRT 字幕檔（合並「沒偵測到臉」和「左/右排除區」）
+    const allSrtIntervals = [
+      ...noFaceIntervals.map(iv => ({ ...iv, label: '沒偵測到臉' })),
+      ...edgeZoneIntervals
+    ].sort((a, b) => a.start - b.start); // 依時間排序
+
+    if (allSrtIntervals.length > 0) {
       // SRT 時間格式轉換函數：hh:mm:ss,mmm
       function toSrtTime(sec) {
         const h = Math.floor(sec / 3600);
@@ -3127,10 +3179,10 @@ function _doStartBatchRecord(origName) {
         return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
       }
       let srtContent = '';
-      noFaceIntervals.forEach((iv, idx) => {
+      allSrtIntervals.forEach((iv, idx) => {
         srtContent += `${idx + 1}\n`;
         srtContent += `${toSrtTime(iv.start)} --> ${toSrtTime(iv.end)}\n`;
-        srtContent += `沒偵測到臉\n\n`;
+        srtContent += `${iv.label}\n\n`;
       });
       const srtBlob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
       const srtUrl = URL.createObjectURL(srtBlob);
@@ -3146,9 +3198,10 @@ function _doStartBatchRecord(origName) {
     // 標記完成
     const itemEl = document.getElementById(`bitem-${batchIndex}`);
     if (itemEl) {
+      const edgeNote = edgeZoneIntervals.length > 0 ? ` (排除區 ${edgeZoneIntervals.length} 段)` : '';
       const srtNote = noFaceIntervals.length > 0 ? ` (未偵測 ${noFaceIntervals.length} 段)` : '';
       itemEl.style.color = '#22c55e';
-      itemEl.textContent = `✅ ${origName}${srtNote}`;
+      itemEl.textContent = `✅ ${origName}${srtNote}${edgeNote}`;
     }
 
     batchIndex++;

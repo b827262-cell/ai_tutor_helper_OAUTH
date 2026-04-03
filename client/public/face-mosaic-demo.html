@@ -978,9 +978,24 @@ function onFaceResults(results) {
     if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
     return true;
   });
+
+  // 左/右排除區即時提示：檢查被排除前的原始框是否落在左/右排除區
+  {
+    let hasEdgeL = false, hasEdgeR = false;
+    sorted.forEach(det => {
+      const bb = det.boundingBox;
+      const cx = bb.xCenter * vw;
+      if (edgeL > 0 && cx < vw * edgeL / 100) hasEdgeL = true;
+      if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) hasEdgeR = true;
+    });
+    // 更新左/右排除區狀態，供 renderLoop 顯示字幕提示
+    window._edgeLActive = hasEdgeL;
+    window._edgeRActive = hasEdgeR;
+  }
+
   mergeAndUpdate();
 }
-// ── 引擎B 結果回呆（Pose → 頭部框） ─────────────────────────────────
+// ── 引擎否 結果回呉（Pose → 頭部框） ─────────────────────────────────
 // 僅使用頭部關鍵點：0=nose, 1=left_eye_inner, 2=left_eye, 3=left_eye_outer,
 //   4=right_eye_inner, 5=right_eye, 6=right_eye_outer,
 //   7=left_ear, 8=right_ear, 9=mouth_left, 10=mouth_right
@@ -1728,8 +1743,12 @@ function renderLoop(ts) {
   if (ts - lastFpsTime >= 1000) {
     const fps = Math.round(frameCount * 1000 / (ts - lastFpsTime));
     frameCount = 0; lastFpsTime = ts;
+    const edgeLabelParts = [];
+    if (window._edgeLActive) edgeLabelParts.push('<span style="color:#f87171;font-weight:700">左排除區</span>');
+    if (window._edgeRActive) edgeLabelParts.push('<span style="color:#f87171;font-weight:700">右排除區</span>');
+    const edgeLabel = edgeLabelParts.length > 0 ? ' | ' + edgeLabelParts.join(' ') : '';
     document.getElementById('fpsBadge').innerHTML =
-      `${fps} fps | 偵測到 <span style="color:#f59e0b;font-weight:700">${smoothedBoxes.length}</span> 張臉`;
+      `${fps} fps | 偵測到 <span style="color:#f59e0b;font-weight:700">${smoothedBoxes.length}</span> 張臉${edgeLabel}`;
   }
 
   // 即時模式：按頻率非同步送偵測
