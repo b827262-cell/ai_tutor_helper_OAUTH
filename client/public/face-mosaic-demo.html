@@ -979,20 +979,6 @@ function onFaceResults(results) {
     return true;
   });
 
-  // 左/右排除區即時提示：檢查被排除前的原始框是否落在左/右排除區
-  {
-    let hasEdgeL = false, hasEdgeR = false;
-    sorted.forEach(det => {
-      const bb = det.boundingBox;
-      const cx = bb.xCenter * vw;
-      if (edgeL > 0 && cx < vw * edgeL / 100) hasEdgeL = true;
-      if (edgeR > 0 && cx > vw * (1 - edgeR / 100)) hasEdgeR = true;
-    });
-    // 更新左/右排除區狀態，供 renderLoop 顯示字幕提示
-    window._edgeLActive = hasEdgeL;
-    window._edgeRActive = hasEdgeR;
-  }
-
   mergeAndUpdate();
 }
 // ── 引擎否 結果回呉（Pose → 頭部框） ─────────────────────────────────
@@ -1138,8 +1124,36 @@ function mergeAndUpdate() {
     all = all.concat(validPose);
   }
 
+  // 左/右排除區偵測：檢查被排除前的原始臉部框是否落在左/右排除區
+  let hasEdgeL = false, hasEdgeR = false;
+  if (edgeL > 0 || edgeR > 0) {
+    faceBoxes.forEach(fb => {
+      const fcx = fb.x + fb.width / 2;
+      if (edgeL > 0 && fcx < vw * edgeL / 100) hasEdgeL = true;
+      if (edgeR > 0 && fcx > vw * (1 - edgeR / 100)) hasEdgeR = true;
+    });
+    poseBoxes.forEach(pb => {
+      const pcx = pb.x + pb.width / 2;
+      if (edgeL > 0 && pcx < vw * edgeL / 100) hasEdgeL = true;
+      if (edgeR > 0 && pcx > vw * (1 - edgeR / 100)) hasEdgeR = true;
+    });
+  }
+  // 更新排除區狀態（供 renderLoop 顯示警告）
+  window._edgeLActive = hasEdgeL;
+  window._edgeRActive = hasEdgeR;
+  const inEdgeZone = hasEdgeL || hasEdgeR;
+
   // NMS 去重疊（IoU > 0.3）
   const merged = nms(all, 0.3);
+
+  // 關鍵修復：若臉部框在排除區內（merged 為空且原始框在排除區）
+  // 強制跳過 lockLastBox，直接清空 smoothedBoxes，避免排除區內持續打碼
+  if (inEdgeZone && merged.length === 0) {
+    smoothedBoxes = [];
+    // 不更新 lockedBoxes，避免排除區的舊位置被鎖定
+    return;
+  }
+
   updateSmoothed(merged);
 }
 // ── NMS ──────────────────────────────────────────────────────────
@@ -1526,6 +1540,39 @@ function renderLoop(ts) {
     ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
     applyMosaic(fx, fy, fw, fh);
   });
+
+  // 排除區警告 OSD：臉進入左/右排除區時，顯示醒目警告
+  if (window._edgeLActive || window._edgeRActive) {
+    // 閃爍效果：每 500ms 切換一次
+    const flashOn = Math.floor(Date.now() / 500) % 2 === 0;
+    const edgeLabels = [];
+    if (window._edgeLActive) edgeLabels.push('左排除區');
+    if (window._edgeRActive) edgeLabels.push('右排除區');
+    const edgeText = '⚠️ 臉進入' + edgeLabels.join('、') + '！馬賽克已停止';
+    // 畫面間歇性紅色邊框
+    if (flashOn) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239,68,68,0.9)';
+      ctx.lineWidth = Math.max(6, Math.round(vw * 0.008));
+      ctx.setLineDash([]);
+      ctx.strokeRect(3, 3, vw - 6, vh - 6);
+      ctx.restore();
+    }
+    // 中央大字警告
+    const warnFs = `bold ${Math.max(22, Math.round(vh * 0.048))}px sans-serif`;
+    ctx.save();
+    ctx.font = warnFs;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // 黑色描邊
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 5;
+    ctx.strokeText(edgeText, vw / 2, Math.round(vh * 0.08));
+    // 紅色文字
+    ctx.fillStyle = flashOn ? 'rgba(239,68,68,1)' : 'rgba(255,150,150,1)';
+    ctx.fillText(edgeText, vw / 2, Math.round(vh * 0.08));
+    ctx.restore();
+  }
 
   // 排除區域 / 有效偵測區域視覺化（僅當 showZone 開啟時顯示）
   if (showZone) {
