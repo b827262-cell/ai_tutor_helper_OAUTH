@@ -2,3394 +2,692 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>人臉馬賽克工具 v4</title>
-
-<!-- MediaPipe Face Detection -->
-<script src="./mediapipe/face_detection/face_detection.js"></script>
-<!-- MediaPipe Pose -->
-<script src="./mediapipe/pose/pose.js"></script>
-<!-- MediaPipe Camera Utils -->
-<script src="./mediapipe/camera_utils/camera_utils.js"></script>
-
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人臉馬賽克工具 v5（簡化版）</title>
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
-h1 { text-align: center; padding: 16px 0 2px; font-size: 1.5rem; }
-.subtitle { text-align: center; color: #94a3b8; font-size: .82rem; margin-bottom: 12px; }
-
-.video-wrap {
-  position: relative;
-  width: 100%; max-width: 960px;
-  margin: 0 auto;
-  background: #000;
-  aspect-ratio: 16/9;
-  overflow: hidden;
-  cursor: pointer;
-}
-#vid {
-  position: absolute; top: 0; left: 0;
-  width: 100%; height: 100%;
-  object-fit: contain;
-}
-#cvs {
-  position: absolute; top: 0; left: 0;
-  width: 100%; height: 100%;
-  pointer-events: none;
-}
-.play-hint {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-  background: rgba(0,0,0,.55); border-radius: 50%;
-  width: 64px; height: 64px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 2rem; z-index: 20;
-  opacity: 0; transition: opacity .3s; pointer-events: none;
-}
-.play-hint.show { opacity: 1; }
-.status-bar {
-  position: absolute; top: 8px; left: 12px; right: 12px;
-  display: flex; justify-content: space-between; align-items: center;
-  z-index: 10; pointer-events: none;
-}
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
-       display: inline-block; margin-right: 6px; }
-.fps-badge { background: rgba(0,0,0,.75); border-radius: 6px;
-             padding: 3px 12px; font-size: .78rem; }
-.rec-badge {
-  position: absolute; bottom: 10px; left: 12px; z-index: 10;
-  background: #dc2626; color: #fff; border-radius: 6px;
-  padding: 3px 10px; font-size: .75rem; display: none;
-}
-
-/* 進度條 */
-.progress-wrap {
-  max-width: 960px; margin: 0 auto;
-  background: #1e293b; height: 6px; cursor: pointer; position: relative;
-}
-.progress-fill { height: 100%; background: #3b82f6; width: 0%; pointer-events: none; }
-.progress-wrap:hover { height: 10px; }
-.time-label {
-  max-width: 960px; margin: 4px auto 0;
-  display: flex; justify-content: space-between;
-  font-size: .75rem; color: #64748b; padding: 0 2px;
-}
-
-.controls { max-width: 960px; margin: 10px auto; padding: 0 12px; }
-.ctrl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-.ctrl-label { color: #94a3b8; font-size: .82rem; min-width: 72px; }
-.btn {
-  padding: 5px 14px; border: none; border-radius: 8px; cursor: pointer;
-  font-size: .83rem; font-weight: 600; transition: opacity .15s;
-}
-.btn:hover { opacity: .85; }
-.btn-primary { background: #3b82f6; color: #fff; }
-.btn-success { background: #16a34a; color: #fff; }
-.btn-warning { background: #d97706; color: #fff; }
-.btn-danger  { background: #dc2626; color: #fff; }
-.btn-gray    { background: #475569; color: #fff; }
-.btn-active  { outline: 2px solid #f59e0b; }
-select {
-  background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
-  border-radius: 8px; padding: 5px 10px; font-size: .83rem;
-}
-.slider-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
-.slider-item { display: flex; align-items: center; gap: 6px; font-size: .82rem; }
-.slider-item input[type=range] { width: 140px; accent-color: #3b82f6; }
-.slider-val { min-width: 44px; color: #f59e0b; font-weight: 600; }
-.num-input {
-  width: 58px; background: #1e293b; color: #f59e0b;
-  border: 1px solid #475569; border-radius: 6px;
-  padding: 3px 6px; font-size: .82rem; font-weight: 600;
-  text-align: center;
-}
-.num-input:focus { outline: none; border-color: #3b82f6; }
-
-.output-box {
-  background: #1e293b; border-radius: 10px; padding: 12px 16px; margin-top: 8px;
-}
-.output-box h3 { font-size: .92rem; margin-bottom: 6px; color: #f59e0b; }
-.output-box p  { font-size: .78rem; color: #94a3b8; margin-bottom: 8px; }
-#downloadLink { display: none; margin-top: 6px; }
-#downloadLink a {
-  background: #0ea5e9; color: #fff; padding: 5px 16px;
-  border-radius: 8px; text-decoration: none; font-size: .83rem;
-}
-
-/* 偵測模式 radio */
-.radio-btn {
-  display: flex; align-items: center; gap: 5px;
-  background: #1e293b; border: 1.5px solid #334155;
-  border-radius: 8px; padding: 5px 12px;
-  cursor: pointer; font-size: .83rem; font-weight: 600;
-  color: #94a3b8; transition: border-color .15s, color .15s;
-}
-.radio-btn input[type=radio] { accent-color: #3b82f6; cursor: pointer; }
-.radio-btn:has(input:checked) {
-  border-color: #f59e0b; color: #f59e0b;
-  background: #1e293b;
-}
-
-/* 引擎標籤 */
-.engine-badge {
-  display: inline-block; font-size: .7rem; padding: 2px 7px;
-  border-radius: 4px; margin-left: 4px; font-weight: 600;
-}
-.badge-face { background: #1d4ed8; color: #bfdbfe; }
-.badge-pose { background: #065f46; color: #6ee7b7; }
-
-/* ── 左右並排主布局 ── */
-.page-layout {
-  display: flex;
-  height: 100vh;
-  overflow: hidden;
-}
-.left-panel {
-  width: 520px;
-  min-width: 420px;
-  max-width: 560px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  padding: 12px 14px;
-  background: #0f172a;
-  border-right: 1px solid #1e293b;
-}
-.right-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  overflow: hidden;
-  background: #000;
-  min-width: 0;
-  padding: 0;
-}
-/* 16:9 比例容器：依右側寬度計算高度，不超出視窗高度 */
-.video-wrap {
-  position: relative;
-  width: 100% !important;
-  max-width: calc((100vh) * 16 / 9) !important;
-  aspect-ratio: 16 / 9 !important;
-  max-height: 100vh !important;
-  margin: auto !important;
-  background: #000;
-  overflow: hidden;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.progress-wrap {
-  width: 100% !important;
-  max-width: calc((100vh) * 16 / 9) !important;
-  margin: 0 !important;
-  background: #1e293b; height: 6px; cursor: pointer; position: relative;
-  flex-shrink: 0;
-}
-.time-label {
-  width: 100% !important;
-  max-width: calc((100vh) * 16 / 9) !important;
-  margin: 4px 0 0 !important;
-  padding: 0 8px !important;
-  display: flex; justify-content: space-between;
-  font-size: .75rem; color: #64748b;
-  flex-shrink: 0;
-}
-.controls {
-  max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-h1 { text-align: left; padding: 8px 0 2px; font-size: 1.2rem; }
-.subtitle { text-align: left; color: #94a3b8; font-size: .78rem; margin-bottom: 8px; }
-
-#loadingOverlay {
-  position: fixed; inset: 0; background: rgba(15,23,42,.93);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  z-index: 999;
-}
-.spinner {
-  width: 48px; height: 48px; border: 4px solid #334155;
-  border-top-color: #3b82f6; border-radius: 50%;
-  animation: spin .8s linear infinite; margin-bottom: 14px;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-#loadMsg { color: #94a3b8; font-size: .88rem; text-align: center; max-width: 320px; }
-#loadBar { width: 240px; height: 4px; background: #334155; border-radius: 2px; margin-top: 10px; }
-#loadBarFill { height: 100%; width: 0%; background: #3b82f6; border-radius: 2px; transition: width .3s; }
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;height:100vh;overflow:hidden}
+/* 左側面板 */
+#panel{width:320px;min-width:220px;max-width:380px;background:#1e293b;border-right:1px solid #334155;overflow-y:auto;padding:12px;flex-shrink:0}
+#panel h2{font-size:.95rem;color:#38bdf8;margin-bottom:10px;border-bottom:1px solid #334155;padding-bottom:6px}
+.section{background:#0f172a;border-radius:8px;padding:10px;margin-bottom:10px}
+.section-title{font-size:.8rem;color:#94a3b8;margin-bottom:8px;font-weight:600;letter-spacing:.05em}
+.row{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.row label{font-size:.78rem;color:#cbd5e1;min-width:60px}
+input[type=range]{flex:1;min-width:80px;accent-color:#38bdf8}
+.num-input{width:46px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.78rem;padding:2px 4px;text-align:center}
+.hint{font-size:.72rem;color:#64748b;margin-bottom:6px;line-height:1.4}
+/* 按鈕 */
+.btn{padding:7px 14px;border-radius:6px;border:none;cursor:pointer;font-size:.82rem;font-weight:600;transition:opacity .15s}
+.btn:hover{opacity:.85}
+.btn-primary{background:#2563eb;color:#fff}
+.btn-danger{background:#dc2626;color:#fff}
+.btn-gray{background:#475569;color:#fff}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+/* 批次清單 */
+#batchList{list-style:none;font-size:.78rem;max-height:180px;overflow-y:auto;margin-top:6px}
+#batchList li{padding:3px 0;border-bottom:1px solid #1e293b;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 右側畫面 */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+#videoWrap{position:relative;flex:1;background:#000;overflow:hidden}
+video,canvas{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain}
+canvas{pointer-events:none}
+/* 狀態列 */
+#statusBar{background:#0f172a;border-top:1px solid #334155;padding:4px 12px;font-size:.78rem;color:#94a3b8;display:flex;justify-content:space-between;align-items:center}
+#statusTxt{color:#38bdf8;font-weight:600}
+#fpsTxt{color:#64748b}
+/* OSD 警告 */
+#osdWarn{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(220,38,38,.92);color:#fff;font-size:1.1rem;font-weight:700;padding:8px 22px;border-radius:8px;display:none;z-index:50;pointer-events:none;white-space:nowrap}
+/* 載入遮罩 */
+#loadingOverlay{position:absolute;inset:0;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+#loadBar{width:200px;height:8px;background:#1e293b;border-radius:4px;overflow:hidden;margin-top:12px}
+#loadFill{height:100%;background:#38bdf8;width:0;transition:width .3s}
+#loadMsg{font-size:.85rem;color:#94a3b8;margin-top:8px;text-align:center}
 </style>
 </head>
 <body>
 
-<div id="loadingOverlay">
-  <div class="spinner"></div>
-  <div id="loadMsg">正在載入 MediaPipe 模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small></div>
-  <div id="loadBar"><div id="loadBarFill"></div></div>
-</div>
+<!-- ═══════════════ 左側面板 ═══════════════ -->
+<div id="panel">
+  <h2>🎭 人臉馬賽克工具（簡化版）</h2>
 
-<div class="page-layout">
-
-<!-- 左側：參數控制面板 -->
-<div class="left-panel">
-<h1>🎭 人臉馬賽克工具 v4</h1>
-<p class="subtitle">雙引擎偵測：正面 + 側面 + 背面 | MediaPipe GPU 加速</p>
-<div class="controls">
-
-  <!-- 影像來源 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">影像來源：</span>
-    <button class="btn btn-primary" id="btnCamera">📷 攝影機</button>
-    <button class="btn btn-primary btn-active" id="btnUpload">📤 上傳影片</button>
-    <button class="btn btn-gray" id="btnFile">選擇影片檔</button>
-  </div>
-  <input type="file" id="fileInput" accept="video/*" style="display:none">
-
-  <!-- 偵測模式 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">偵測模式：</span>
-    <label class="radio-btn" id="lblModeAsync">
-      <input type="radio" name="detectMode" value="async" checked> ⚡ 即時模式
-    </label>
-    <label class="radio-btn" id="lblModeSync">
-      <input type="radio" name="detectMode" value="sync"> 🔒 同步模式（不漏幀）
-    </label>
-    <label class="radio-btn" id="lblModePre">
-      <input type="radio" name="detectMode" value="pre"> 🔮 預偵測模式（影片專用）
-    </label>
-    <span style="font-size:.73rem;color:#64748b;margin-left:6px;" id="modeHint">非同步偵測，FPS 最高</span>
-  </div>
-
-  <!-- 偵測引擎 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">偵測引擎：</span>
-    <button class="btn btn-primary btn-active" id="btnEngFace">
-      臉部偵測 <span class="engine-badge badge-face">正/側臉</span>
-    </button>
-    <button class="btn btn-success btn-active" id="btnEngPose">
-      姿態偵測 <span class="engine-badge badge-pose">背面/側面</span>
-    </button>
-    <span style="font-size:.75rem;color:#64748b;" id="engineStatus">雙引擎啟用</span>
-  </div>
-
-  <!-- 固定框大小 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">固定框大小：</span>
-    <button class="btn btn-gray" id="btnFixedBox">□ 關閉</button>
-    <div class="slider-item" id="fixedBoxSliders" style="display:none">
-      <span>寬</span>
-      <input type="range" id="sldFixedW" min="60" max="600" value="200" style="width:100px">
-      <input type="number" class="num-input" id="numFixedW" min="20" max="1920" value="200"><span style="color:#94a3b8;font-size:.75rem">px</span>
-      <span style="margin-left:10px">高</span>
-      <input type="range" id="sldFixedH" min="60" max="700" value="240" style="width:100px">
-      <input type="number" class="num-input" id="numFixedH" min="20" max="1080" value="240"><span style="color:#94a3b8;font-size:.75rem">px</span>
-      <span style="margin-left:10px">上移</span>
-      <input type="range" id="sldFixedOffY" min="-200" max="200" value="-40" style="width:100px">
-      <input type="number" class="num-input" id="numFixedOffY" min="-400" max="400" value="-40"><span style="color:#94a3b8;font-size:.75rem">px</span>
-    </div>
-    <span style="font-size:.75rem;color:#64748b;margin-left:6px;">開啟後以固定寬高追蹤臉部中心點；上移輸負値框往上移（補頭頂）</span>
-  </div>
-
-  <!-- 馬賽克效果 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">馬賽克效果：</span>
-    <button class="btn btn-success btn-active" id="btnMosaic">✅ 開啟中</button>
-    <span style="color:#94a3b8;font-size:.82rem;margin-left:8px;">形狀：</span>
-    <button class="btn btn-gray btn-active" id="btnShapeRect">■ 方形</button>
-    <button class="btn btn-gray" id="btnShapeEllipse">⬭ 圓形</button>
-    <span style="color:#94a3b8;font-size:.82rem;margin-left:8px;">顯示偵測框：</span>
-    <button class="btn btn-gray" id="btnShowBox">■ 關閉</button>
-    <span style="color:#94a3b8;font-size:.82rem;margin-left:8px;">平滑追蹤：</span>
-    <button class="btn btn-warning btn-active" id="btnSmooth">✅ 開啟</button>
-  </div>
-
-  <!-- 滑桿 -->
-  <div class="slider-row">
-    <div class="slider-item">
-      <span>馬賽克密度</span>
-      <input type="range" id="sldDensity" min="4" max="40" value="20">
-      <input type="number" class="num-input" id="numDensity" min="4" max="40" value="20"><span style="color:#94a3b8;font-size:.75rem">px</span>
-    </div>
-    <div class="slider-item">
-      <span>左右下擴大</span>
-      <input type="range" id="sldPad" min="0" max="500" value="80">
-      <input type="number" class="num-input" id="numPad" min="0" max="800" value="80"><span style="color:#94a3b8;font-size:.75rem">px</span>
-    </div>
-    <div class="slider-item">
-      <span>頭頂擴大</span>
-      <input type="range" id="sldPadTop" min="0" max="500" value="120">
-      <input type="number" class="num-input" id="numPadTop" min="0" max="800" value="120"><span style="color:#94a3b8;font-size:.75rem">px</span>
-    </div>
-    <div class="slider-item">
-      <span>偵測頻率</span>
-      <input type="range" id="sldFreq" min="1" max="6" value="1">
-      <input type="number" class="num-input" id="numFreq" min="1" max="30" value="1"><span style="color:#94a3b8;font-size:.75rem">幀</span>
-    </div>
-    <div class="slider-item">
-      <span>消失緩衝幀</span>
-      <input type="range" id="sldMiss" min="1" max="120" value="30">
-      <input type="number" class="num-input" id="numMiss" min="1" max="120" value="30"><span style="color:#94a3b8;font-size:.75rem">幀</span>
-    </div>
-    <div class="slider-item">
-      <span>信心門溃</span>
-      <input type="range" id="sldConf" min="5" max="95" value="40">
-      <input type="number" class="num-input" id="numConf" min="1" max="99" value="40"><span style="color:#94a3b8;font-size:.75rem">%</span>
-    </div>
-    <div class="slider-item">
-      <span>最多偵測臉數</span>
-      <input type="range" id="sldMaxFaces" min="1" max="10" value="1">
-      <input type="number" class="num-input" id="numMaxFaces" min="1" max="20" value="1"><span style="color:#94a3b8;font-size:.75rem">張</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">(１=只偵測最大一張臉)</span>
-    </div>
-    <div class="slider-item">
-      <span>最大框大小</span>
-      <input type="range" id="sldMaxBox" min="5" max="80" value="40">
-      <input type="number" class="num-input" id="numMaxBox" min="1" max="100" value="40"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（偵測框寬或高超過畫面此比例則排除，防止手被誤判）</span>
-    </div>
-    <div class="slider-item">
-      <span>最小框寬度</span>
-      <input type="range" id="sldMinBoxW" min="0" max="30" value="3">
-      <input type="number" class="num-input" id="numMinBoxW" min="0" max="50" value="3"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測框寬度小於畫面此比例則排除（過濾手部誤判）</span>
-    </div>
-    <div class="slider-item">
-      <span>最小框高度</span>
-      <input type="range" id="sldMinBoxH" min="0" max="30" value="3">
-      <input type="number" class="num-input" id="numMinBoxH" min="0" max="50" value="3"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">偵測框高度小於畫面此比例則排除（過濾手部誤判）</span>
-    </div>
-    <div class="slider-item">
-      <span>左邊排除</span>
+  <!-- 排除區設定 -->
+  <div class="section">
+    <div class="section-title">📐 排除區設定（框邊緣碰到即停止打碼）</div>
+    <div class="hint">設定後，臉部框的邊緣只要碰到排除區界線，馬賽克立即停止並顯示警告。</div>
+    <div class="row">
+      <label>左排除</label>
       <input type="range" id="sldEdgeL" min="0" max="50" value="0">
-      <input type="number" class="num-input" id="numEdgeL" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">左側此比例內的偵測框中心點排除</span>
+      <input type="number" class="num-input" id="numEdgeL" min="0" max="50" value="0">
+      <span style="font-size:.75rem;color:#94a3b8">%</span>
     </div>
-    <div class="slider-item">
-      <span>右邊排除</span>
-      <input type="range" id="sldEdgeR" min="0" max="50" value="0">
-      <input type="number" class="num-input" id="numEdgeR" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">右側此比例內的偵測框中心點排除</span>
+    <div class="row">
+      <label>右排除</label>
+      <input type="range" id="sldEdgeR" min="0" max="50" value="14">
+      <input type="number" class="num-input" id="numEdgeR" min="0" max="50" value="14">
+      <span style="font-size:.75rem;color:#94a3b8">%</span>
     </div>
-    <div class="slider-item">
-      <span>左側臉偏移</span>
-      <input type="range" id="sldSideShiftL" min="0" max="150" value="30">
-      <input type="number" class="num-input" id="numSideShiftL" min="0" max="300" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉朝左時，框中心往左移（佔框寬比例）</span>
-    </div>
-    <div class="slider-item">
-      <span>右側臉偏移</span>
-      <input type="range" id="sldSideShiftR" min="0" max="150" value="30">
-      <input type="number" class="num-input" id="numSideShiftR" min="0" max="300" value="30"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉朝右時，框中心往右移（佔框寬比例）</span>
-    </div>
-    <div class="slider-item" style="align-items:center;">
-      <span style="white-space:nowrap">🤚 Pose 手部排除</span>
-      <button id="btnPoseVerify" class="btn btn-success btn-active" style="padding:2px 10px;font-size:.78rem;">✅ 開啟</button>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">開啟後：臉部框必須在 Pose 頭部骨架附近，否則視為手部誤判排除</span>
-    </div>
-    <div class="slider-item" id="poseVerifyDistRow">
-      <span>排除距離門檻</span>
-      <input type="range" id="sldPoseVerifyDist" min="10" max="150" value="80">
-      <input type="number" class="num-input" id="numPoseVerifyDist" min="5" max="200" value="80"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉部框中心點距 Pose 頭部超過此距離（佔畫面寬%）則排除</span>
-    </div>
-    <div class="slider-item">
-      <span>Pose門檻</span>
-      <input type="range" id="sldPoseVis" min="10" max="70" value="35">
-      <input type="number" class="num-input" id="numPoseVis" min="10" max="70" value="35"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">Pose引擎頑部關鍵點可見度門檻（低=側臉也偵測，高=防誤判）</span>
-    </div>
-    <div class="ctrl-row" style="margin-bottom:4px;">
-      <span class="ctrl-label">消失鎖定</span>
-      <button id="btnLockLastBox" class="btn btn-gray" style="padding:2px 12px;font-size:.8rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">偵測不到臉時，繼續在最後位置打馬賽克（直到再次偵測到臉）</span>
-    </div>
-    <div class="slider-item">
-      <span>頂部排除</span>
+    <div class="row">
+      <label>上排除</label>
       <input type="range" id="sldEdgeT" min="0" max="50" value="0">
-      <input type="number" class="num-input" id="numEdgeT" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面頂部此比例內的偵測框中心點排除</span>
+      <input type="number" class="num-input" id="numEdgeT" min="0" max="50" value="0">
+      <span style="font-size:.75rem;color:#94a3b8">%</span>
     </div>
-    <div class="slider-item">
-      <span>底左排除</span>
-      <input type="range" id="sldEdgeBL" min="0" max="80" value="0">
-      <input type="number" class="num-input" id="numEdgeBL" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面左區底部排除高度</span>
+    <div class="row">
+      <label>下排除</label>
+      <input type="range" id="sldEdgeB" min="0" max="50" value="0">
+      <input type="number" class="num-input" id="numEdgeB" min="0" max="50" value="0">
+      <span style="font-size:.75rem;color:#94a3b8">%</span>
     </div>
-    <div class="slider-item">
-      <span>底中排除</span>
-      <input type="range" id="sldEdgeBC" min="0" max="80" value="0">
-      <input type="number" class="num-input" id="numEdgeBC" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面中區底部排除高度</span>
-    </div>
-    <div class="slider-item">
-      <span>底右排除</span>
-      <input type="range" id="sldEdgeBR" min="0" max="80" value="0">
-      <input type="number" class="num-input" id="numEdgeBR" min="0" max="100" value="0"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">畫面右區底部排除高度</span>
-    </div>
-    <div class="slider-item">
-      <span>底部分割點</span>
-      <input type="range" id="sldEdgeBSplit" min="5" max="45" value="33">
-      <input type="number" class="num-input" id="numEdgeBSplit" min="5" max="45" value="33"><span style="color:#94a3b8;font-size:.75rem">%</span>
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">左右分割點（左塊=0~此值，右塊=100-此值~100，中間為剩餘）</span>
-    </div>
-    <div class="slider-item">
-      <span style="white-space:nowrap">顯示偵測區域</span>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-        <input type="checkbox" id="chkShowZone" style="width:16px;height:16px;cursor:pointer;">
-        <span style="font-size:.82rem;color:#94a3b8;">勾選後在影片上顯示有效偵測區域（綠色）與排除區域（紅色）預覽框</span>
-      </label>
-    </div>
-    <!-- 左敏感框 -->
-    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span style="white-space:nowrap;font-weight:600;color:#60a5fa;">🔵 左敏感框</span>
-        <button id="btnSensL" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-        <span style="font-size:.75rem;color:#94a3b8;">框內信心門檻：</span>
-        <input type="range" id="sldSensLConf" min="5" max="50" value="15" style="width:90px;">
-        <input type="number" class="num-input" id="numSensLConf" min="5" max="50" value="15" style="width:44px;"><span style="font-size:.75rem;color:#94a3b8;">%</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-        <span>左</span><input type="range" id="sldSensLX1" min="0" max="50" value="0" style="width:70px;"><input type="number" class="num-input" id="numSensLX1" min="0" max="50" value="0" style="width:40px;">%
-        <span>右</span><input type="range" id="sldSensLX2" min="5" max="60" value="30" style="width:70px;"><input type="number" class="num-input" id="numSensLX2" min="5" max="60" value="30" style="width:40px;">%
-        <span>上</span><input type="range" id="sldSensLY1" min="0" max="80" value="0" style="width:70px;"><input type="number" class="num-input" id="numSensLY1" min="0" max="80" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldSensLY2" min="20" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numSensLY2" min="20" max="100" value="100" style="width:40px;">%
-      </div>
-    </div>
-    <!-- 右敏感框 -->
-    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span style="white-space:nowrap;font-weight:600;color:#60a5fa;">🔵 右敏感框</span>
-        <button id="btnSensR" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-        <span style="font-size:.75rem;color:#94a3b8;">框內信心門檻：</span>
-        <input type="range" id="sldSensRConf" min="5" max="50" value="15" style="width:90px;">
-        <input type="number" class="num-input" id="numSensRConf" min="5" max="50" value="15" style="width:44px;"><span style="font-size:.75rem;color:#94a3b8;">%</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-        <span>左</span><input type="range" id="sldSensRX1" min="40" max="95" value="70" style="width:70px;"><input type="number" class="num-input" id="numSensRX1" min="40" max="95" value="70" style="width:40px;">%
-        <span>右</span><input type="range" id="sldSensRX2" min="50" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numSensRX2" min="50" max="100" value="100" style="width:40px;">%
-        <span>上</span><input type="range" id="sldSensRY1" min="0" max="80" value="0" style="width:70px;"><input type="number" class="num-input" id="numSensRY1" min="0" max="80" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldSensRY2" min="20" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numSensRY2" min="20" max="100" value="100" style="width:40px;">%
-      </div>
-    </div>
-    <!-- 中央偵測區 -->
-    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;border-left:3px solid #a855f7;padding-left:8px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span style="white-space:nowrap;font-weight:600;color:#c084fc;">🟣 中央偵測區</span>
-        <button id="btnSensC" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-        <span style="font-size:.75rem;color:#94a3b8;">框內信心門溻：</span>
-        <input type="range" id="sldSensCConf" min="5" max="50" value="15" style="width:90px;">
-        <input type="number" class="num-input" id="numSensCConf" min="5" max="50" value="15" style="width:44px;"><span style="font-size:.75rem;color:#94a3b8;">%</span>
-        <span style="font-size:.72rem;color:#64748b;">獨立感應區，不影響左右敏感區的強迫區觸發</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-        <span>左</span><input type="range" id="sldSensCX1" min="0" max="80" value="10" style="width:70px;"><input type="number" class="num-input" id="numSensCX1" min="0" max="80" value="10" style="width:40px;">%
-        <span>右</span><input type="range" id="sldSensCX2" min="20" max="100" value="90" style="width:70px;"><input type="number" class="num-input" id="numSensCX2" min="20" max="100" value="90" style="width:40px;">%
-        <span>上</span><input type="range" id="sldSensCY1" min="0" max="80" value="30" style="width:70px;"><input type="number" class="num-input" id="numSensCY1" min="0" max="80" value="30" style="width:40px;">%
-        <span>下</span><input type="range" id="sldSensCY2" min="20" max="100" value="60" style="width:70px;"><input type="number" class="num-input" id="numSensCY2" min="20" max="100" value="60" style="width:40px;">%
-      </div>
-    </div>
-    <!-- 強迫馬賽克區 1 -->
-    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;border-left:3px solid #f97316;padding-left:8px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span style="white-space:nowrap;font-weight:600;color:#f97316;">🟠 強迫區 1</span>
-        <button id="btnFZ1" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-        <button id="btnFZ1Mode" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;" title="切換模式：永遠打馬賽克 或 偵測到臉進入才打">🔴 永遠打</button>
-        <span id="labelFZ1" style="font-size:.75rem;color:#94a3b8;">不管有沒有偵測到臉，此區域內必定打馬賽克</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-        <span>左</span><input type="range" id="sldFZ1X1" min="0" max="99" value="80" style="width:70px;"><input type="number" class="num-input" id="numFZ1X1" min="0" max="99" value="80" style="width:40px;">%
-        <span>右</span><input type="range" id="sldFZ1X2" min="1" max="100" value="100" style="width:70px;"><input type="number" class="num-input" id="numFZ1X2" min="1" max="100" value="100" style="width:40px;">%
-        <span>上</span><input type="range" id="sldFZ1Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y1" min="0" max="99" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldFZ1Y2" min="1" max="100" value="55" style="width:70px;"><input type="number" class="num-input" id="numFZ1Y2" min="1" max="100" value="55" style="width:40px;">%
-      </div>
-    </div>
-    <!-- 強迫馬賽克區 2 -->
-    <div class="slider-item" style="flex-direction:column;align-items:flex-start;gap:6px;border-left:3px solid #f97316;padding-left:8px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span style="white-space:nowrap;font-weight:600;color:#f97316;">🟠 強迫區 2</span>
-        <button id="btnFZ2" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-        <button id="btnFZ2Mode" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;" title="切換模式：永遠打馬賽克 或 偵測到臉進入才打">🔴 永遠打</button>
-        <span id="labelFZ2" style="font-size:.75rem;color:#94a3b8;">不管有沒有偵測到臉，此區域內必定打馬賽克</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-        <span>左</span><input type="range" id="sldFZ2X1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2X1" min="0" max="99" value="0" style="width:40px;">%
-        <span>右</span><input type="range" id="sldFZ2X2" min="1" max="100" value="20" style="width:70px;"><input type="number" class="num-input" id="numFZ2X2" min="1" max="100" value="20" style="width:40px;">%
-        <span>上</span><input type="range" id="sldFZ2Y1" min="0" max="99" value="0" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y1" min="0" max="99" value="0" style="width:40px;">%
-        <span>下</span><input type="range" id="sldFZ2Y2" min="1" max="100" value="55" style="width:70px;"><input type="number" class="num-input" id="numFZ2Y2" min="1" max="100" value="55" style="width:40px;">%
-      </div>
+    <div id="approachWarn" style="background:#7c2d12;border-radius:6px;padding:6px 10px;font-size:.78rem;display:none;margin-top:4px">
+      ⚠️ <span id="approachTxt"></span>
     </div>
   </div>
 
-  <!-- Pose 自動強迫區 -->
-  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #22c55e;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      <span style="white-space:nowrap;font-weight:600;color:#4ade80;">🤖 Pose 自動強迫區</span>
-      <button id="btnPoseAutoForce" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">Pose 偵測到肩膀在畫面左/右側時，自動開啟對應強迫區打碼（綠色框）</span>
+  <!-- 馬賽克設定 -->
+  <div class="section">
+    <div class="section-title">🟫 馬賽克設定</div>
+    <div class="row">
+      <label>格子大小</label>
+      <input type="range" id="sldPixel" min="4" max="40" value="16">
+      <input type="number" class="num-input" id="numPixel" min="4" max="40" value="16">
+      <span style="font-size:.75rem;color:#94a3b8">px</span>
     </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-      <span>左側門溻</span>
-      <input type="range" id="sldPoseAutoForceL" min="5" max="45" value="20" style="width:80px;">
-      <input type="number" class="num-input" id="numPoseAutoForceL" min="5" max="45" value="20" style="width:44px;">%
-      <span style="margin-left:8px;">右側門溻</span>
-      <input type="range" id="sldPoseAutoForceR" min="55" max="95" value="80" style="width:80px;">
-      <input type="number" class="num-input" id="numPoseAutoForceR" min="55" max="95" value="80" style="width:44px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">(肩膀中心 X% &lt; 左側門溻則開左強迫區，&gt; 右側門溻則開右強迫區)</span>
-    </div>
-  </div>
-
-  <!-- 場景切換偵測 -->
-  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #06b6d4;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      <span style="white-space:nowrap;font-weight:600;color:#22d3ee;">🎬 場景切換偵測</span>
-      <button id="btnSceneChange" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">鏡頭切換時立即清除舊馬賽克，避免殊位殘留</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-      <span>亮度差異門溻</span>
-      <input type="range" id="sldSceneThresh" min="10" max="100" value="40" style="width:100px;">
-      <input type="number" class="num-input" id="numSceneThresh" min="10" max="100" value="40" style="width:44px;">
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">(越低越靈敏，建議 30~50，對應亮度差異 0-255)</span>
-    </div>
-  </div>
-
-  <!-- 敏感側鎖定解除幀數設定 -->
-  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #7e22ce;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <span style="white-space:nowrap;font-weight:600;color:#c084fc;">🟣 敏感側鎖定解除幀數</span>
-      <input type="range" id="sldSensSideRelease" min="5" max="120" value="30" style="width:100px;">
-      <input type="number" class="num-input" id="numSensSideRelease" min="5" max="300" value="30" style="width:44px;">
-      <span style="font-size:.75rem;color:#94a3b8;">幀（臉回到安全區需連續此幀數才解除鎖定，預設30幀≈1秒）</span>
-    </div>
-  </div>
-
-  <!-- 靠近敏感區警示 -->
-  <div style="background:#1e293b;border-radius:8px;padding:10px 14px;margin:6px 0;border-left:3px solid #f97316;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      <span style="white-space:nowrap;font-weight:600;color:#fb923c;">⚠️ 靠近警示</span>
-      <button id="btnAlert" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">臉框靠近敏感區/強迫區時閃爍橘色邊框，並在下方資訊框顯示即時狀態</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:6px;">
-      <span>警示距離</span>
-      <input type="range" id="sldAlertDist" min="1" max="30" value="5" style="width:100px;">
-      <input type="number" class="num-input" id="numAlertDist" min="1" max="30" value="5" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">臉框中心距敏感區/強迫區邊界小於此距離時觸發警示</span>
-    </div>
-    <!-- 警示資訊框 -->
-    <div id="alertInfoBox" style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px 12px;font-size:.82rem;line-height:1.7;min-height:36px;">
-      <div style="color:#64748b">開啟警示功能後顯示即時狀態</div>
-    </div>
-  </div>
-
-  <!-- Motion Detection -->
-  <div class="output-box" id="motionBox">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      <span style="white-space:nowrap;font-weight:600;color:#a78bfa;">🎯 動態觸發（Motion Detection）</span>
-      <button id="btnMotion" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 關閉</button>
-      <span style="font-size:.75rem;color:#94a3b8;">偵測區內畫面有變化（有人走進來）→ 立即觸發 sens-side 強迫區打碼保護</span>
-    </div>
-    <!-- 三區獨立開關 -->
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;margin-bottom:6px;" id="motionZoneRow">
-      <span style="color:#94a3b8;white-space:nowrap;">偵測區域：</span>
-      <button id="btnMotionZoneL" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 左敏感區</button>
-      <button id="btnMotionZoneR" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;">⬜ 右敏感區</button>
-      <button id="btnMotionZoneC" class="btn" style="padding:2px 10px;font-size:.78rem;background:#7c3aed;color:#fff;">🎯 中央偵測區</button>
-      <span style="font-size:.72rem;color:#64748b;">(可多選，各自獨立偵測)</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
-      <span>像素門檻</span>
-      <input type="range" id="sldMotionThresh" min="1" max="50" value="8" style="width:90px;">
-      <input type="number" class="num-input" id="numMotionThresh" min="1" max="50" value="8" style="width:40px;">
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（越低越靈敏，建議 5~15）</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-bottom:4px;">
-      <span>觸發比例</span>
-      <input type="range" id="sldMotionRatio" min="1" max="30" value="3" style="width:90px;">
-      <input type="number" class="num-input" id="numMotionRatio" min="1" max="30" value="3" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（各區內超過此比例像素變化才觸發）</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;">
-      <span>鎖定幀數</span>
-      <input type="range" id="sldMotionLock" min="10" max="300" value="60" style="width:90px;">
-      <input type="number" class="num-input" id="numMotionLock" min="10" max="300" value="60" style="width:50px;">幀
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（觸發後持續打碼幾幀，預設 60≈2秒）</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid #334155;">
-      <button id="btnFaceStableCheck" class="btn btn-gray" style="padding:2px 10px;font-size:.78rem;background:#15803d;color:#fff;">&#x1F9E0; 臉部穩定判斷 ✅</button>
-      <span style="font-size:.72rem;color:#64748b;">（擦黑板排除：臉部框不動時 Motion 觸發不打碼）</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.78rem;color:#94a3b8;margin-top:4px;">
-      <span>穩定門檻</span>
-      <input type="range" id="sldFaceStableThresh" min="1" max="20" value="3" style="width:90px;">
-      <input type="number" class="num-input" id="numFaceStableThresh" min="1" max="20" value="3" style="width:40px;">%
-      <span style="font-size:.72rem;color:#64748b;margin-left:4px;">（臉部框移動 &lt; 此値視為穩定，建議 2~5%）</span>
+    <div class="row">
+      <label>框放大</label>
+      <input type="range" id="sldPad" min="0" max="60" value="20">
+      <input type="number" class="num-input" id="numPad" min="0" max="60" value="20">
+      <span style="font-size:.75rem;color:#94a3b8">%</span>
     </div>
   </div>
 
   <!-- 批次處理 -->
-  <div class="output-box" id="batchBox">
-    <h3>📂 批次打馬賽克（自動處理多部影片）</h3>
-    <p style="font-size:.82rem;color:#94a3b8;margin:0 0 8px">選擇多個影片 → 系統自動依序處理、完成後自動下載 WebM，直到全部完成。</p>
-    <div class="ctrl-row">
-      <button class="btn btn-primary" id="btnBatchSelect">📂 選擇多部影片</button>
-      <button class="btn btn-danger"  id="btnBatchStart" disabled>▶ 開始批次處理</button>
-      <button class="btn btn-gray"   id="btnBatchStop"  disabled>⏹ 中止</button>
-      <input type="file" id="batchFileInput" accept="video/*" multiple style="display:none">
+  <div class="section">
+    <div class="section-title">📁 批次打馬賽克</div>
+    <div class="hint">選擇多部影片，系統依序處理，完成後自動下載 WebM 和 SRT。</div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btnPickFiles">選擇影片</button>
+      <button class="btn btn-primary" id="btnStartBatch" disabled>▶ 開始批次</button>
+      <button class="btn btn-danger" id="btnStopBatch" disabled>■ 中止</button>
     </div>
-    <div id="batchStatus" style="margin-top:8px;font-size:.85rem;color:#94a3b8;">尚未選擇影片</div>
-    <div id="batchList"   style="margin-top:6px;font-size:.8rem;max-height:120px;overflow-y:auto;"></div>
+    <ul id="batchList"></ul>
+    <div id="batchProgress" style="font-size:.78rem;color:#94a3b8;margin-top:6px"></div>
   </div>
 
   <!-- 設定管理 -->
-  <div class="ctrl-row">
-    <span class="ctrl-label">設定管理：</span>
-    <button class="btn btn-gray" id="btnExportSettings">💾 匯出設定</button>
-    <button class="btn btn-gray" id="btnImportSettings">📂 匯入設定</button>
-    <input type="file" id="importFileInput" accept=".json" style="display:none">
-    <span style="font-size:.75rem;color:#64748b;margin-left:6px;">將所有參數存為 JSON 檔案，換電腦時匯入即可還原</span>
-  </div>
-
-  <!-- 逐幀控制 -->
-  <div class="ctrl-row" id="frameCtrlRow">
-    <span class="ctrl-label">逐幀控制：</span>
-    <button class="btn btn-gray" id="btnPrevFrame" title="上一幀（← 鍵）">◀ 上一幀</button>
-    <button class="btn btn-gray" id="btnNextFrame" title="下一幀（→ 鍵）">下一幀 ▶</button>
-    <span style="font-size:.78rem;color:#64748b;">暫停後可用 ← → 鍵逐幀移動，每次移動後自動重新偵測</span>
-    <span style="font-size:.78rem;color:#f59e0b;margin-left:8px;" id="frameInfo"></span>
-  </div>
-
-  <!-- 輸出 -->
-  <div class="output-box">
-    <h3>🎬 輸出馬賽克影片</h3>
-    <p>選好影片 → 按「⏺ 開始錄製」→ 影片結束後自動停止 → 點「⬇ 下載」取得 WebM 檔案。<br>
-    <span style="color:#64748b;">轉 MP4：<code style="color:#f59e0b;">ffmpeg -i mosaic_output.webm -c:v libx264 output.mp4</code></span></p>
-    <div class="ctrl-row">
-      <button class="btn btn-gray" id="btnReset">⏮ 回到第一幀</button>
-      <button class="btn btn-danger" id="btnRecord">⏺ 開始錄製</button>
-      <button class="btn btn-primary" id="btnStop">⏹ 停止並下載</button>
-      <span style="font-size:.8rem;color:#64748b;" id="recStatus">等待影片載入...</span>
+  <div class="section">
+    <div class="section-title">💾 設定管理</div>
+    <div class="btn-row">
+      <button class="btn btn-gray" id="btnSave">匯出設定</button>
+      <button class="btn btn-gray" id="btnLoad">匯入設定</button>
     </div>
-    <div id="downloadLink"><a id="dlAnchor" download="mosaic_output.webm">⬇ 下載馬賽克影片</a></div>
+    <input type="file" id="fileLoadSettings" accept=".json" style="display:none">
   </div>
-</div><!-- /.controls -->
-</div><!-- /.left-panel -->
+</div>
 
-<!-- 右側：影片預覽 -->
-<div class="right-panel">
-  <div class="video-wrap">
-    <video id="vid" playsinline muted></video>
+<!-- ═══════════════ 右側畫面 ═══════════════ -->
+<div id="main">
+  <div id="videoWrap">
+    <video id="vid" muted playsinline></video>
     <canvas id="cvs"></canvas>
-    <div class="play-hint" id="playHint">▶</div>
-    <div class="status-bar">
-      <span><span class="dot"></span><span id="statusTxt">載入模型中...</span></span>
-      <span class="fps-badge" id="fpsBadge">-- fps | 偵測到 0 張臉</span>
+    <div id="osdWarn"></div>
+    <div id="loadingOverlay">
+      <div style="font-size:1rem;color:#38bdf8">🔄 載入 AI 模型中...</div>
+      <div id="loadBar"><div id="loadFill"></div></div>
+      <div id="loadMsg">初始化中，請稍候</div>
     </div>
-    <div class="rec-badge" id="recBadge">● 錄製中 0s</div>
   </div>
-  <!-- 進度條 -->
-  <div class="progress-wrap" id="progressWrap">
-    <div class="progress-fill" id="progressFill"></div>
+  <div id="statusBar">
+    <span id="statusTxt">初始化中</span>
+    <span id="fpsTxt">-- fps</span>
   </div>
-  <div class="time-label">
-    <span id="timeCurrent">0:00</span>
-    <span id="timeDuration">0:00</span>
-  </div>
-</div><!-- /.right-panel -->
+</div>
 
-</div><!-- /.page-layout -->
+<!-- MediaPipe -->
+<script src="./mediapipe/face_detection/face_detection.js"></script>
+<script src="./mediapipe/pose/pose.js"></script>
 
 <script>
-// ══════════════════════════════════════════════════════════════════
-//  v4 雙引擎架構：
-//  引擎A：MediaPipe FaceDetection  → 正臉 + 側臉（含遮口罩）
-//  引擎B：MediaPipe Pose           → 從頭部關鍵點推算頭部框（背面/側面）
-//  兩者結果合併 → NMS 去重疊 → 平滑追蹤 → 馬賽克
-// ══════════════════════════════════════════════════════════════════
+'use strict';
 
-// ── 狀態 ──────────────────────────────────────────────────────────
-let mosaicOn  = true;
-let mosaicShape = 'rect'; // 'rect' | 'ellipse'
-let showBox   = false;
-let smoothOn  = true;
-let density   = 20;
-let padding   = 80;
-let padTop    = 120;    // 上方額外擴大（頭頂補償）
-let fixedBoxOn  = false;  // 固定框大小模式
-let fixedBoxW   = 200;    // 固定框寬（px）
-let fixedBoxH   = 240;    // 固定框高（px）
-let fixedOffY   = -40;    // 固定框垂直偏移：負値=往上移（補頭頂）
-let maxFaces   = 1;       // 最多偵測人臉數
-let maxBoxRatio = 0.40;   // 偵測框寬或高超過畫面此比例則排除（防止手被誤判）
-let minBoxW = 3;           // 偵測框寬度最小值（佔畫面寬度%），小於此值排除
-let minBoxH = 3;           // 偵測框高度最小值（佔畫面高度%），小於此值排除
-let edgeL = 0;            // 左側排除區域（占畫面寬度比例）
-let edgeR = 0;            // 右側排除區域（占畫面寬度比例）
-let edgeT = 0;            // 頂部排除區域（占畫面高度比例）
-let edgeBL = 0;           // 底左區排除高度（%）
-let edgeBC = 0;           // 底中區排除高度（%）
-let edgeBR = 0;           // 底右區排除高度（%）
-let edgeBSplit = 33;       // 底部三區分割點（左右邊界，%）
-let showZone = false;
-// ── 敏感偵測框（左/右）──────────────────────────────────────────
-let sensitiveL = { on: false, x1: 0, y1: 0, x2: 30, y2: 100, conf: 0.15 };
-let sensitiveR = { on: false, x1: 70, y1: 0, x2: 100, y2: 100, conf: 0.15 };
-// ── 中央偵測區（獨立感應，不影響左右敏感區的 sens-side 觸發）─────────────
-let sensCenter = { on: false, x1: 10, y1: 30, x2: 90, y2: 60, conf: 0.15 };
-// ── 強迫馬賽克區（不管有沒有偵測到臉，都強制打馬賽克）────────────
-let forceZones = [
-  { on: false, mode: 'always', x1: 80, y1: 0, x2: 100, y2: 55 },  // 強迫區 1（mode: 'always'=永遠打, 'detect'=偵測觸發）
-  { on: false, mode: 'always', x1:  0, y1: 0, x2:  20, y2: 55 },  // 強迫區 2
-];
-let poseVisibility = 0.35; // Pose 引擎頑部關鍵點 visibility 門檻（低=側臉也偵測，高=防誤判）
-let lockLastBox = false;   // C方案：偵測不到臉時鎖定最後框位繼續打馬賽克
-let lockedBoxes = [];      // 鎖定的框位（最後一次有效偵測結果）
-let poseVerifyFace = true;   // Pose 頭部位置驗證：臉部框必須在 Pose 頭部骨架附近才採用
-let poseVerifyDist = 80;     // Pose 驗證距離門檻（佔畫面寬度%），超過此距離則排除
-let poseHeadCenter = null;   // 最近一次 Pose 偵測到的頭部中心點 {x, y}（像素）
-let sideShiftL = 30;        // 臉朝左時框中心往左移（佔框寬比例%）
-let sideShiftR = 30;        // 臉朝右時框中心往右移（佔框寬比例%）
-let confidence = 0.40;  // 降低預設值，讓側臉也能被偵測到
-let detectFreq = 1;   // 偵測頻率：每 N 幀偵測一次
-let detectMode = 'async'; // 'async' | 'sync' | 'pre'
-let preCache = {};        // 預偵測快取：{ timeKey: boxes[] }
-let preStep = 1/15;       // 預偵測步進（秒）
-let preRunning = false;
-let useEngFace = true;
-let useEngPose = true;
+// ── 全域設定變數 ──────────────────────────────────────────────────
+let edgeL = 0, edgeR = 14, edgeT = 0, edgeB = 0;
+let pixelSize = 16, padPct = 20;
 
-let smoothedBoxes = [];
-const EMA = 0.4;
-let _faceInEdgeZone = false; // 臉部框進入排除區時設為 true，阻止 Pose 引擎獨立輸出
-let missThreshold = 30;
-
-// ── Pose 自動強迫區 ──────────────────────────────────────────────────
-let poseAutoForce = false;       // 是否啟用 Pose 自動強迫區
-let poseAutoForceL = 20;         // 肩膀中心 X% < 此值 → 開啟左強迫區
-let poseAutoForceR = 80;         // 肩膀中心 X% > 此值 → 開啟右強迫區
-let poseAutoForceLActive = false; // 目前左自動強迫區是否啟動
-let poseAutoForceRActive = false; // 目前右自動強迫區是否啟動
-
-// ── 場景切換偵測 ─────────────────────────────────────────────────────
-let sceneChangeDetect = false;   // 是否啟用場景切換偵測
-let sceneChangeThresh = 40;      // 亮度差異門檻（0-255，預設40）
-let lastFrameBrightness = -1;    // 上一幀的平均亮度
-let missFaceCount = 0;
-let missPoseCount = 0;
-
-// 最新偵測結果（兩引擎分別更新）
-let faceBoxes = [];
-let poseBoxes = [];
-
-let frameCount = 0, lastFpsTime = 0;
-let detectFrameIdx = 0;
-let renderRafId = null;
-let videoReady = false;
-let isCamera = false;
-let faceDetector = null, poseDetector = null;
+// ── 引擎狀態 ─────────────────────────────────────────────────────
+let faceDetector, poseDetector;
 let faceReady = false, poseReady = false;
+let faceBoxes = [], poseBoxes = [];
+let smoothedBoxes = [], lockedBoxes = [];
+const SMOOTH_ALPHA = 0.35;
+const LOCK_FRAMES  = 6;
+let lockCounters = [];
+let missFaceCount = 0;
+const MISS_THRESHOLD = 4;
 
-let mediaRecorder = null, recChunks = [], recStartTime = 0, recTimer = null;
+// ── 排除區偵測狀態 ───────────────────────────────────────────────
+let _edgeLActive = false, _edgeRActive = false;
+let _edgeTActive = false, _edgeBActive = false;
+let _faceInEdgeZone = false;
 
-// 切換保護：偵測到 0 張臉時兩側強迫區都打，偵測到臉後立刻只打對應側
-let sideGuardActive = false;
-let sideGuardFrames = 0;
-const SIDE_GUARD_MAX = 15;
+// ── 批次處理狀態 ─────────────────────────────────────────────────
+let batchFiles = [], batchIndex = 0, batchRunning = false;
+let batchRecorder = null, batchChunks = [];
+let noFaceIntervals = [], lastNoFaceStart = null;
+let edgeZoneIntervals = [], lastEdgeLStart = null, lastEdgeRStart = null;
+let lastEdgeTStart = null, lastEdgeBStart = null;
 
-// sens-side 模式：鎖定狀態（臉消失後繼續打碼，直到臉出現在安全區 N 幀後才解除）
-let sensSideLockState = [false, false];
-let sensSideSafeCount = [0, 0];
-let sensSideReleaseFrames = 30;
+// ── DOM ───────────────────────────────────────────────────────────
+const vid  = document.getElementById('vid');
+const cvs  = document.getElementById('cvs');
+const ctx2 = cvs.getContext('2d');
+const osdWarn = document.getElementById('osdWarn');
+const statusTxt = document.getElementById('statusTxt');
+const fpsTxt    = document.getElementById('fpsTxt');
+const approachWarn = document.getElementById('approachWarn');
+const approachTxt  = document.getElementById('approachTxt');
 
-// ── 靠近敷// ── Motion Detection（中央偵測區畫面變化偵測）─────────────────────────────
-let motionOn = false;          // 是否開啟 Motion Detection
-let motionZoneL = false;       // 左敏感區開關
-let motionZoneR = false;       // 右敏感區開關
-let motionZoneC = true;        // 中央偵測區開關
-let motionThresh = 8;          // 像素變化門檻（0~255，越低越靈敏）
-let motionRatio = 3;           // 觸發比例（%）
-let motionLockFrames = 60;     // 觸發後鎖定幀數（預設 60≈2秒）
-let motionLockCount = 0;       // 目前鎖定剩餘幀數
-let prevFrameCanvas = null;    // 中央區上一幀
-let prevFrameCtx = null;
-let prevFrameCanvasL = null, prevFrameCtxL = null; // 左敏感區上一幀
-let prevFrameCanvasR = null, prevFrameCtxR = null; // 右敏感區上一幀
+// ── 雙向同步滑桿 ─────────────────────────────────────────────────
+function bindSlider(sldId, numId, onChange) {
+  const sld = document.getElementById(sldId);
+  const num = document.getElementById(numId);
+  sld.addEventListener('input', () => { num.value = sld.value; onChange(sld.value); });
+  num.addEventListener('change', () => { sld.value = num.value; onChange(num.value); });
+}
+bindSlider('sldEdgeL', 'numEdgeL', v => { edgeL = +v; saveSettings(); });
+bindSlider('sldEdgeR', 'numEdgeR', v => { edgeR = +v; saveSettings(); });
+bindSlider('sldEdgeT', 'numEdgeT', v => { edgeT = +v; saveSettings(); });
+bindSlider('sldEdgeB', 'numEdgeB', v => { edgeB = +v; saveSettings(); });
+bindSlider('sldPixel', 'numPixel', v => { pixelSize = +v; saveSettings(); });
+bindSlider('sldPad',   'numPad',   v => { padPct = +v; saveSettings(); });
 
-// ── 臉部框穩定性判斷（擦黑板動作排除）──
-let faceStableCheck = true;     // 是否開啟臉部框穩定性檢查（預設開啟）
-let faceStableThresh = 3;       // 臉部框移動門檻（%畫面寬度，低於此値視為穩定）
-let faceStableHistory = [];     // 臉部框位置歷史（最近 N 幀）
-const FACE_STABLE_HISTORY_LEN = 5; // 追蹤最近 5 幀
-
-// ── 靠近敏感區警示 ──────────────────────────────────────────────────
-let alertOn = false;          // 警示功能開關
-let alertDist = 5;            // 警示緩衝距離（%）
-let alertState = false;       // 目前是否處於警示狀態
-let alertFlash = false;       // 閃爍狀態
-let alertFlashTimer = null;   // 閃爍計時器
-let alertInfoLines = [];      // 警示資訊框的文字內容
-
-const vid = document.getElementById('vid');
-const cvs = document.getElementById('cvs');
-const ctx = cvs.getContext('2d');
-
-// ── 載入 MediaPipe 模型 ────────────────────────────────────────────
-async function loadModels() {
-  const fill = document.getElementById('loadBarFill');
-  const msg  = document.getElementById('loadMsg');
-
+// ── 設定儲存/讀取 ────────────────────────────────────────────────
+function saveSettings() {
+  const s = { edgeL, edgeR, edgeT, edgeB, pixelSize, padPct };
+  try { localStorage.setItem('fmSimpleSettings', JSON.stringify(s)); } catch(e) {}
+}
+function loadSettings() {
   try {
-    // 引擎A：FaceDetection（短距 + 全距模型）
-    msg.innerHTML = '載入 MediaPipe 臉部偵測模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small>';
-    fill.style.width = '10%';
+    const s = JSON.parse(localStorage.getItem('fmSimpleSettings') || '{}');
+    const set = (sldId, numId, val, onChange) => {
+      if (val === undefined) return;
+      document.getElementById(sldId).value = val;
+      document.getElementById(numId).value = val;
+      onChange(val);
+    };
+    set('sldEdgeL','numEdgeL', s.edgeL, v => edgeL = +v);
+    set('sldEdgeR','numEdgeR', s.edgeR, v => edgeR = +v);
+    set('sldEdgeT','numEdgeT', s.edgeT, v => edgeT = +v);
+    set('sldEdgeB','numEdgeB', s.edgeB, v => edgeB = +v);
+    set('sldPixel','numPixel', s.pixelSize, v => pixelSize = +v);
+    set('sldPad',  'numPad',   s.padPct,    v => padPct = +v);
+  } catch(e) {}
+}
+loadSettings();
 
-    faceDetector = new FaceDetection({
-      locateFile: f => `./mediapipe/face_detection/${f}`
+// 匯出/匯入設定
+document.getElementById('btnSave').addEventListener('click', () => {
+  const s = { edgeL, edgeR, edgeT, edgeB, pixelSize, padPct };
+  const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'face-mosaic-settings.json'; a.click();
+});
+document.getElementById('btnLoad').addEventListener('click', () => {
+  document.getElementById('fileLoadSettings').click();
+});
+document.getElementById('fileLoadSettings').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const s = JSON.parse(ev.target.result);
+      localStorage.setItem('fmSimpleSettings', JSON.stringify(s));
+      loadSettings();
+    } catch(err) { alert('設定檔格式錯誤'); }
+  };
+  reader.readAsText(f);
+  e.target.value = '';
+});
+
+// ── 批次處理 ─────────────────────────────────────────────────────
+document.getElementById('btnPickFiles').addEventListener('click', () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.multiple = true;
+  inp.accept = 'video/*';
+  inp.addEventListener('change', e => {
+    batchFiles = Array.from(e.target.files);
+    const list = document.getElementById('batchList');
+    list.innerHTML = '';
+    batchFiles.forEach((f, i) => {
+      const li = document.createElement('li');
+      li.id = `bitem-${i}`;
+      li.textContent = `□ ${f.name}`;
+      list.appendChild(li);
     });
-    faceDetector.setOptions({
-      model: 'full',          // full-range：支援更大角度側臉
-      minDetectionConfidence: confidence
+    document.getElementById('btnStartBatch').disabled = batchFiles.length === 0;
+  });
+  inp.click();
+});
+
+document.getElementById('btnStartBatch').addEventListener('click', () => {
+  if (!faceReady || !poseReady) { alert('模型尚未載入完成，請稍候'); return; }
+  if (batchFiles.length === 0) { alert('請先選擇影片'); return; }
+  batchIndex = 0; batchRunning = true;
+  document.getElementById('btnStartBatch').disabled = true;
+  document.getElementById('btnStopBatch').disabled = false;
+  processBatchItem();
+});
+
+document.getElementById('btnStopBatch').addEventListener('click', () => {
+  batchRunning = false;
+  if (batchRecorder && batchRecorder.state === 'recording') batchRecorder.stop();
+  document.getElementById('btnStartBatch').disabled = false;
+  document.getElementById('btnStopBatch').disabled = true;
+  document.getElementById('batchProgress').textContent = '已中止';
+});
+
+function processBatchItem() {
+  if (!batchRunning || batchIndex >= batchFiles.length) {
+    batchRunning = false;
+    document.getElementById('btnStartBatch').disabled = false;
+    document.getElementById('btnStopBatch').disabled = true;
+    document.getElementById('batchProgress').textContent = batchIndex >= batchFiles.length ? '✅ 全部完成！' : '已中止';
+    return;
+  }
+  const file = batchFiles[batchIndex];
+  const origName = file.name;
+  const baseName = origName.replace(/\.[^.]+$/, '');
+  document.getElementById('batchProgress').textContent = `處理中 ${batchIndex + 1}/${batchFiles.length}：${origName}`;
+  const itemEl = document.getElementById(`bitem-${batchIndex}`);
+  if (itemEl) { itemEl.style.color = '#fbbf24'; itemEl.textContent = `▶ ${origName} 處理中...`; }
+
+  // 重置追蹤
+  noFaceIntervals = []; lastNoFaceStart = null;
+  edgeZoneIntervals = []; lastEdgeLStart = null; lastEdgeRStart = null;
+  lastEdgeTStart = null; lastEdgeBStart = null;
+
+  const url = URL.createObjectURL(file);
+  vid.src = url;
+  vid.currentTime = 0;
+  vid.playbackRate = 1;
+
+  vid.onloadedmetadata = () => {
+    cvs.width  = vid.videoWidth;
+    cvs.height = vid.videoHeight;
+    // 設定錄製
+    const stream = cvs.captureStream(30);
+    batchChunks = [];
+    batchRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 4000000 });
+    batchRecorder.ondataavailable = e => { if (e.data.size > 0) batchChunks.push(e.data); };
+    batchRecorder.onstop = () => {
+      // 收尾排除區時間段
+      const endTime = vid.duration || 0;
+      if (lastNoFaceStart !== null) { noFaceIntervals.push({ start: lastNoFaceStart, end: endTime, label: '沒偵測到臉' }); lastNoFaceStart = null; }
+      if (lastEdgeLStart !== null) { edgeZoneIntervals.push({ start: lastEdgeLStart, end: endTime, label: '左排除區' }); lastEdgeLStart = null; }
+      if (lastEdgeRStart !== null) { edgeZoneIntervals.push({ start: lastEdgeRStart, end: endTime, label: '右排除區' }); lastEdgeRStart = null; }
+      if (lastEdgeTStart !== null) { edgeZoneIntervals.push({ start: lastEdgeTStart, end: endTime, label: '上排除區' }); lastEdgeTStart = null; }
+      if (lastEdgeBStart !== null) { edgeZoneIntervals.push({ start: lastEdgeBStart, end: endTime, label: '下排除區' }); lastEdgeBStart = null; }
+
+      // 下載 WebM
+      const blob = new Blob(batchChunks, { type: 'video/webm' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `mosaic_${baseName}.webm`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+
+      // 下載 SRT
+      const allSrt = [
+        ...noFaceIntervals,
+        ...edgeZoneIntervals
+      ].sort((a, b) => a.start - b.start);
+
+      if (allSrt.length > 0) {
+        function toSrtTime(sec) {
+          const h = Math.floor(sec / 3600);
+          const m = Math.floor((sec % 3600) / 60);
+          const s = Math.floor(sec % 60);
+          const ms = Math.round((sec % 1) * 1000);
+          return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
+        }
+        let srtContent = '';
+        allSrt.forEach((iv, idx) => {
+          srtContent += `${idx + 1}\n${toSrtTime(iv.start)} --> ${toSrtTime(iv.end)}\n${iv.label}\n\n`;
+        });
+        const srtBlob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+        const sa = document.createElement('a');
+        sa.href = URL.createObjectURL(srtBlob);
+        sa.download = `noface_${baseName}.srt`;
+        document.body.appendChild(sa); sa.click(); document.body.removeChild(sa);
+      }
+
+      // 標記完成
+      if (itemEl) {
+        const edgeNote = edgeZoneIntervals.length > 0 ? ` (排除區 ${edgeZoneIntervals.length} 段)` : '';
+        const faceNote = noFaceIntervals.length > 0 ? ` (未偵測 ${noFaceIntervals.length} 段)` : '';
+        itemEl.style.color = '#22c55e';
+        itemEl.textContent = `✅ ${origName}${faceNote}${edgeNote}`;
+      }
+      URL.revokeObjectURL(url);
+      batchIndex++;
+      setTimeout(processBatchItem, 1200);
+    };
+    batchRecorder.start(500);
+    vid.play();
+  };
+
+  vid.onended = () => {
+    if (batchRecorder && batchRecorder.state === 'recording') {
+      setTimeout(() => batchRecorder.stop(), 300);
+    }
+  };
+}
+
+// ── 引擎 A 結果回呼（FaceDetection）─────────────────────────────
+function onFaceResults(results) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!results.detections || results.detections.length === 0) {
+    missFaceCount++;
+    if (missFaceCount >= MISS_THRESHOLD) faceBoxes = [];
+    // 記錄沒偵測到臉
+    if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
+      if (lastNoFaceStart === null) lastNoFaceStart = vid.currentTime;
+    }
+    _edgeLActive = false; _edgeRActive = false;
+    _edgeTActive = false; _edgeBActive = false;
+    _faceInEdgeZone = false;
+    mergeAndUpdate(); return;
+  }
+  missFaceCount = 0;
+  if (lastNoFaceStart !== null && batchRunning) {
+    noFaceIntervals.push({ start: lastNoFaceStart, end: vid.currentTime, label: '沒偵測到臉' });
+    lastNoFaceStart = null;
+  }
+
+  // 建立所有框的像素座標
+  const allBoxes = results.detections.map(det => {
+    const bb = det.boundingBox;
+    const bw = bb.width * vw;
+    const bh = bb.height * vh;
+    const cx = bb.xCenter * vw;
+    return {
+      x:      cx - bw / 2,
+      y:      bb.yCenter * vh - bh / 2,
+      width:  bw,
+      height: bh,
+      src: 'face'
+    };
+  });
+
+  // ── 排除區偵測（在 filter 前掃描所有框）──────────────────────
+  let hasEdgeL = false, hasEdgeR = false, hasEdgeT = false, hasEdgeB = false;
+  allBoxes.forEach(box => {
+    const boxRight  = box.x + box.width;
+    const boxLeft   = box.x;
+    const boxTop    = box.y;
+    const boxBottom = box.y + box.height;
+    if (edgeR > 0 && boxRight  > vw * (1 - edgeR / 100)) hasEdgeR = true;
+    if (edgeL > 0 && boxLeft   < vw * edgeL / 100)       hasEdgeL = true;
+    if (edgeT > 0 && boxTop    < vh * edgeT / 100)        hasEdgeT = true;
+    if (edgeB > 0 && boxBottom > vh * (1 - edgeB / 100)) hasEdgeB = true;
+  });
+  _edgeLActive = hasEdgeL; _edgeRActive = hasEdgeR;
+  _edgeTActive = hasEdgeT; _edgeBActive = hasEdgeB;
+  _faceInEdgeZone = hasEdgeL || hasEdgeR || hasEdgeT || hasEdgeB;
+
+  if (_faceInEdgeZone) {
+    smoothedBoxes = []; lockedBoxes = [];
+  }
+
+  // 記錄排除區時間段
+  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
+    const t = vid.currentTime;
+    if (hasEdgeL) { if (lastEdgeLStart === null) lastEdgeLStart = t; }
+    else { if (lastEdgeLStart !== null) { edgeZoneIntervals.push({ start: lastEdgeLStart, end: t, label: '左排除區' }); lastEdgeLStart = null; } }
+    if (hasEdgeR) { if (lastEdgeRStart === null) lastEdgeRStart = t; }
+    else { if (lastEdgeRStart !== null) { edgeZoneIntervals.push({ start: lastEdgeRStart, end: t, label: '右排除區' }); lastEdgeRStart = null; } }
+    if (hasEdgeT) { if (lastEdgeTStart === null) lastEdgeTStart = t; }
+    else { if (lastEdgeTStart !== null) { edgeZoneIntervals.push({ start: lastEdgeTStart, end: t, label: '上排除區' }); lastEdgeTStart = null; } }
+    if (hasEdgeB) { if (lastEdgeBStart === null) lastEdgeBStart = t; }
+    else { if (lastEdgeBStart !== null) { edgeZoneIntervals.push({ start: lastEdgeBStart, end: t, label: '下排除區' }); lastEdgeBStart = null; } }
+  }
+
+  // 過濾排除區
+  faceBoxes = allBoxes.filter(box => {
+    const boxRight  = box.x + box.width;
+    const boxLeft   = box.x;
+    const boxTop    = box.y;
+    const boxBottom = box.y + box.height;
+    const cy = box.y + box.height / 2;
+    if (edgeL > 0 && boxLeft   < vw * edgeL / 100)       return false;
+    if (edgeR > 0 && boxRight  > vw * (1 - edgeR / 100)) return false;
+    if (edgeT > 0 && boxTop    < vh * edgeT / 100)        return false;
+    if (edgeB > 0 && boxBottom > vh * (1 - edgeB / 100)) return false;
+    return true;
+  });
+
+  mergeAndUpdate();
+}
+
+// ── 引擎 B 結果回呼（Pose）───────────────────────────────────────
+function onPoseResults(results) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (_faceInEdgeZone) {
+    poseBoxes = []; smoothedBoxes = []; lockedBoxes = [];
+    mergeAndUpdate(); return;
+  }
+  if (!results.poseLandmarks) { poseBoxes = []; mergeAndUpdate(); return; }
+  const lm = results.poseLandmarks;
+  // 用鼻子(0)和耳朵(7,8)估算頭部框
+  const nose = lm[0], lEar = lm[7], rEar = lm[8];
+  if (!nose || !lEar || !rEar) { poseBoxes = []; mergeAndUpdate(); return; }
+  const xs = [nose.x, lEar.x, rEar.x];
+  const ys = [nose.y, lEar.y, rEar.y];
+  const minX = Math.min(...xs) * vw, maxX = Math.max(...xs) * vw;
+  const minY = Math.min(...ys) * vh, maxY = Math.max(...ys) * vh;
+  const w = (maxX - minX) * 2.2, h = (maxY - minY) * 3.0;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const box = { x: cx - w/2, y: cy - h/2, width: w, height: h, src: 'pose' };
+  // 排除區過濾
+  const boxRight = box.x + box.width, boxLeft = box.x;
+  const boxTop = box.y, boxBottom = box.y + box.height;
+  if ((edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) ||
+      (edgeL > 0 && boxLeft  < vw * edgeL / 100) ||
+      (edgeT > 0 && boxTop   < vh * edgeT / 100) ||
+      (edgeB > 0 && boxBottom > vh * (1 - edgeB / 100))) {
+    poseBoxes = []; mergeAndUpdate(); return;
+  }
+  poseBoxes = [box];
+  mergeAndUpdate();
+}
+
+// ── 合併兩引擎結果並更新 smoothedBoxes ──────────────────────────
+function mergeAndUpdate() {
+  if (_faceInEdgeZone) { smoothedBoxes = []; lockedBoxes = []; return; }
+  const merged = faceBoxes.length > 0 ? faceBoxes : poseBoxes;
+  if (merged.length === 0) {
+    // 鎖定最後框
+    lockedBoxes = lockedBoxes.map((b, i) => ({ ...b, _lock: (lockCounters[i] || 0) + 1 }));
+    lockCounters = lockedBoxes.map(b => b._lock);
+    lockedBoxes = lockedBoxes.filter((b, i) => lockCounters[i] <= LOCK_FRAMES);
+    lockCounters = lockCounters.filter(c => c <= LOCK_FRAMES);
+    smoothedBoxes = lockedBoxes;
+    return;
+  }
+  // 平滑更新
+  if (smoothedBoxes.length === 0) {
+    smoothedBoxes = merged.map(b => ({ ...b }));
+  } else {
+    smoothedBoxes = merged.map(nb => {
+      const ob = smoothedBoxes[0] || nb;
+      return {
+        x:      ob.x      * (1 - SMOOTH_ALPHA) + nb.x      * SMOOTH_ALPHA,
+        y:      ob.y      * (1 - SMOOTH_ALPHA) + nb.y      * SMOOTH_ALPHA,
+        width:  ob.width  * (1 - SMOOTH_ALPHA) + nb.width  * SMOOTH_ALPHA,
+        height: ob.height * (1 - SMOOTH_ALPHA) + nb.height * SMOOTH_ALPHA,
+        src: nb.src
+      };
     });
+  }
+  lockedBoxes = smoothedBoxes.map(b => ({ ...b }));
+  lockCounters = lockedBoxes.map(() => 0);
+}
+
+// ── 渲染迴圈 ─────────────────────────────────────────────────────
+let lastFrameTime = 0, frameCount = 0, fps = 0;
+let _osdFlash = false, _osdTimer = 0;
+
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!vid.videoWidth) return;
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  cvs.width = vw; cvs.height = vh;
+
+  // 繪製影片
+  ctx2.drawImage(vid, 0, 0, vw, vh);
+
+  // 繪製馬賽克
+  smoothedBoxes.forEach(box => {
+    const pad = padPct / 100;
+    const bx = Math.max(0, box.x - box.width  * pad / 2);
+    const by = Math.max(0, box.y - box.height * pad / 2);
+    const bw = Math.min(vw - bx, box.width  * (1 + pad));
+    const bh = Math.min(vh - by, box.height * (1 + pad));
+    applyMosaic(bx, by, bw, bh);
+  });
+
+  // 繪製排除區視覺化
+  const vwC = vw, vhC = vh;
+  ctx2.save();
+  ctx2.globalAlpha = 0.25;
+  ctx2.fillStyle = '#ef4444';
+  if (edgeL > 0) ctx2.fillRect(0, 0, vwC * edgeL / 100, vhC);
+  if (edgeR > 0) ctx2.fillRect(vwC * (1 - edgeR / 100), 0, vwC * edgeR / 100, vhC);
+  if (edgeT > 0) ctx2.fillRect(0, 0, vwC, vhC * edgeT / 100);
+  if (edgeB > 0) ctx2.fillRect(0, vhC * (1 - edgeB / 100), vwC, vhC * edgeB / 100);
+  ctx2.restore();
+
+  // 排除區警告 OSD
+  const now = Date.now();
+  if (_faceInEdgeZone) {
+    const parts = [];
+    if (_edgeLActive) parts.push('左');
+    if (_edgeRActive) parts.push('右');
+    if (_edgeTActive) parts.push('上');
+    if (_edgeBActive) parts.push('下');
+    const label = parts.join('/') + '排除區';
+    osdWarn.textContent = `⚠️ 臉進入${label}！馬賽克已停止`;
+    osdWarn.style.display = 'block';
+    // 紅框閃爍
+    if (now - _osdTimer > 500) { _osdFlash = !_osdFlash; _osdTimer = now; }
+    if (_osdFlash) {
+      ctx2.save();
+      ctx2.strokeStyle = '#ef4444';
+      ctx2.lineWidth = 12;
+      ctx2.strokeRect(6, 6, vwC - 12, vhC - 12);
+      ctx2.restore();
+    }
+  } else {
+    osdWarn.style.display = 'none';
+  }
+
+  // 靠近警告
+  const approachParts = [];
+  if (edgeR > 0 || edgeL > 0 || edgeT > 0 || edgeB > 0) {
+    smoothedBoxes.forEach(box => {
+      const WARN_MARGIN = 0.05;
+      const boxRight = box.x + box.width, boxLeft = box.x;
+      const boxTop = box.y, boxBottom = box.y + box.height;
+      if (edgeR > 0 && boxRight > vwC * (1 - edgeR / 100 - WARN_MARGIN)) approachParts.push('即將進入右排除區');
+      if (edgeL > 0 && boxLeft  < vwC * (edgeL / 100 + WARN_MARGIN))     approachParts.push('即將進入左排除區');
+      if (edgeT > 0 && boxTop   < vhC * (edgeT / 100 + WARN_MARGIN))     approachParts.push('即將進入上排除區');
+      if (edgeB > 0 && boxBottom > vhC * (1 - edgeB / 100 - WARN_MARGIN)) approachParts.push('即將進入下排除區');
+    });
+  }
+  if (approachParts.length > 0 && !_faceInEdgeZone) {
+    approachWarn.style.display = 'block';
+    approachTxt.textContent = approachParts[0];
+  } else {
+    approachWarn.style.display = 'none';
+  }
+
+  // FPS
+  frameCount++;
+  if (now - lastFrameTime >= 1000) {
+    fps = frameCount;
+    frameCount = 0;
+    lastFrameTime = now;
+    fpsTxt.textContent = `${fps} fps`;
+    const faceCount = smoothedBoxes.length;
+    statusTxt.textContent = `雙引擎偵測中 | 偵測到 ${faceCount} 張臉`;
+  }
+}
+
+// ── 馬賽克繪製 ───────────────────────────────────────────────────
+function applyMosaic(bx, by, bw, bh) {
+  if (bw <= 0 || bh <= 0) return;
+  const ps = pixelSize;
+  for (let y = by; y < by + bh; y += ps) {
+    for (let x = bx; x < bx + bw; x += ps) {
+      const pw = Math.min(ps, bx + bw - x);
+      const ph = Math.min(ps, by + bh - y);
+      const d = ctx2.getImageData(x + pw/2|0, y + ph/2|0, 1, 1).data;
+      ctx2.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`;
+      ctx2.fillRect(x, y, pw, ph);
+    }
+  }
+}
+
+// ── 模型初始化 ───────────────────────────────────────────────────
+const fill = document.getElementById('loadFill');
+const loadMsg = document.getElementById('loadMsg');
+
+async function initModels() {
+  try {
+    loadMsg.textContent = '載入臉部偵測模型...';
+    fill.style.width = '20%';
+    faceDetector = new FaceDetection({ locateFile: f => `./mediapipe/face_detection/${f}` });
+    faceDetector.setOptions({ model: 'short', minDetectionConfidence: 0.5 });
     faceDetector.onResults(onFaceResults);
     await faceDetector.initialize();
     faceReady = true;
     fill.style.width = '50%';
 
-    // 引擎B：Pose（偵測頭部關鍵點，用於背面/側面）
-    msg.innerHTML = '載入 MediaPipe 姿態偵測模型...<br><small style="color:#475569;font-size:.75rem;">從本地載入模型中...</small>';
-
-    poseDetector = new Pose({
-      locateFile: f => `./mediapipe/pose/${f}`
-    });
-    poseDetector.setOptions({
-      modelComplexity: 1,
-      smoothLandmarks: true,
-      minDetectionConfidence: 0.3,  // 降低門溻，讓邊緣也能偵測到
-      minTrackingConfidence: 0.3
-    });
+    loadMsg.textContent = '載入 Pose 模型...';
+    poseDetector = new Pose({ locateFile: f => `./mediapipe/pose/${f}` });
+    poseDetector.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.3, minTrackingConfidence: 0.3 });
     poseDetector.onResults(onPoseResults);
     await poseDetector.initialize();
     poseReady = true;
     fill.style.width = '100%';
 
     document.getElementById('loadingOverlay').style.display = 'none';
-    document.getElementById('statusTxt').textContent = '雙引擎偵測中';
-
-    if (videoReady) startLoop();
+    statusTxt.textContent = '雙引擎偵測中';
+    renderLoop();
   } catch(e) {
-    document.getElementById('loadMsg').innerHTML = '❌ 模型載入失敗：' + e.message +
-      '<br><small>請確認網路連線正常</small>';
+    loadMsg.innerHTML = '❌ 模型載入失敗：' + e.message;
     console.error(e);
   }
 }
 
-// ── 引擎A 結果回呼（FaceDetection）──────────────────────────────
-function onFaceResults(results) {
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  if (!results.detections || results.detections.length === 0) {
-    missFaceCount++;
-    if (missFaceCount >= missThreshold) faceBoxes = []; // 連續多幀不到才清空
-    mergeAndUpdate(); return;
+// ── 影片偵測迴圈 ─────────────────────────────────────────────────
+let detecting = false;
+async function detectLoop() {
+  if (!faceReady || !poseReady || !vid.videoWidth) {
+    requestAnimationFrame(detectLoop); return;
   }
-  missFaceCount = 0;
-  // 敏感框：對落在敏感框內的偵測結果降低門檻判斷
-  const allDetections = [...results.detections];
-  const filtered = allDetections.filter(det => {
-    const score = det.score?.[0] ?? 0;
-    const bb = det.boundingBox;
-    const cx = bb.xCenter * 100;
-    const cy = bb.yCenter * 100;
-    const inSensL = sensitiveL.on && cx >= sensitiveL.x1 && cx <= sensitiveL.x2 && cy >= sensitiveL.y1 && cy <= sensitiveL.y2;
-    const inSensR = sensitiveR.on && cx >= sensitiveR.x1 && cx <= sensitiveR.x2 && cy >= sensitiveR.y1 && cy <= sensitiveR.y2;
-    const inSensC = sensCenter.on && cx >= sensCenter.x1 && cx <= sensCenter.x2 && cy >= sensCenter.y1 && cy <= sensCenter.y2;
-    let threshold = confidence;
-    if (inSensL || inSensR) threshold = Math.min(threshold, sensitiveL.conf, sensitiveR.conf);
-    if (inSensC) threshold = Math.min(threshold, sensCenter.conf);
-    return score >= threshold;
-  });
-  // 依信心度由高到低排序，取前 maxFaces 張
-  const sorted = filtered.sort((a, b) => {
-    const sa = a.score?.[0] ?? 0;
-    const sb = b.score?.[0] ?? 0;
-    return sb - sa;
-  }).slice(0, maxFaces);
-
-  // 建立所有偵測框的像素座標（含側臉偏移），同時收集排除區資訊
-  // _edgeExcluded: 被排除區過濾掉的框（用於觸發警告）
-  let _edgeLActive = false, _edgeRActive = false;
-
-  const allBoxes = sorted.map(det => {
-    const bb = det.boundingBox;
-    const kps = det.keypoints || [];
-    // MediaPipe FaceDetection keypoints: 0=rightEye, 1=leftEye, 2=noseTip, 3=mouth, 4=rightEar, 5=leftEar
-    // 判斷臉朝向：比較左右耳的 X 座標
-    let faceDir = 0; // 0=正臉, -1=臉朝右（框往左）, 1=臉朝左（框往右）
-    if (kps.length >= 6) {
-      const rEar = kps[4], lEar = kps[5];
-      const rEye = kps[0], lEye = kps[1];
-      if (rEar && lEar) {
-        const earDiff = Math.abs(rEar.x - lEar.x);
-        const eyeDiff = rEye && lEye ? Math.abs(rEye.x - lEye.x) : 0;
-        if (earDiff < eyeDiff * 0.5) {
-          const noseTip = kps[2];
-          const faceCx = bb.xCenter;
-          if (noseTip) {
-            if (noseTip.x > faceCx + 0.02) faceDir = -1;
-            else if (noseTip.x < faceCx - 0.02) faceDir = 1;
-          }
-        }
-      }
-    }
-    const bw = bb.width * vw;
-    const bh = bb.height * vh;
-    const rawCx = bb.xCenter * vw;
-    const rawX = rawCx - bw / 2;
-    let shiftPx = 0;
-    if (faceDir === -1) shiftPx = bw * (sideShiftR / 100);
-    else if (faceDir === 1) shiftPx = -bw * (sideShiftL / 100);
-    const newCx = rawCx + shiftPx;
-    const boxX = newCx - bw / 2;
-    const boxW = bw;
-    return {
-      x:      boxX,
-      y:      bb.yCenter * vh - (bb.height * vh) / 2,
-      width:  boxW,
-      height: bb.height * vh,
-      src: 'face',
-      faceDir,
-      rawX,
-      shift: shiftPx
-    };
-  });
-
-  // ── 排除區偵測（在 filter 前掃描所有框）──────────────────────────
-  // 用偏移後的像素座標判斷框的邊緣是否碰到排除區
-  allBoxes.forEach(box => {
-    const boxRight = box.x + box.width;
-    const boxLeft  = box.x;
-    if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) _edgeRActive = true;
-    if (edgeL > 0 && boxLeft  < vw * edgeL / 100)       _edgeLActive = true;
-  });
-  window._edgeLActive = _edgeLActive;
-  window._edgeRActive = _edgeRActive;
-  _faceInEdgeZone = _edgeLActive || _edgeRActive;
-  if (_faceInEdgeZone) {
-    smoothedBoxes = [];
-    lockedBoxes   = [];
-  }
-
-  // ── 過濾排除區和其他條件 ─────────────────────────────────────────
-  faceBoxes = allBoxes.filter(box => {
-    const ratio = box.width / box.height;
-    const maxRatio = (box.faceDir !== 0) ? 3.5 : 2.0;
-    if (ratio < 0.4 || ratio > maxRatio) return false;
-    if (box.width < 20 || box.height < 20) return false;
-    if (minBoxW > 0 && box.width < vw * minBoxW / 100) return false;
-    if (minBoxH > 0 && box.height < vh * minBoxH / 100) return false;
-    if (box.width > vw * maxBoxRatio || box.height > vh * maxBoxRatio) return false;
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    const boxRight = box.x + box.width;
-    const boxLeft  = box.x;
-    if (edgeL > 0 && boxLeft  < vw * edgeL / 100) return false;
-    if (edgeR > 0 && boxRight > vw * (1 - edgeR / 100)) return false;
-    if (edgeT > 0 && cy < vh * edgeT / 100) return false;
-    const splitL = vw * edgeBSplit / 100;
-    const splitR = vw * (1 - edgeBSplit / 100);
-    if (cx < splitL && edgeBL > 0 && cy > vh * (1 - edgeBL / 100)) return false;
-    if (cx >= splitL && cx < splitR && edgeBC > 0 && cy > vh * (1 - edgeBC / 100)) return false;
-    if (cx >= splitR && edgeBR > 0 && cy > vh * (1 - edgeBR / 100)) return false;
-    return true;
-  });
-
-  // SRT 字幕追蹤：記錄排除區時間段
-  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
-    const currentTime = vid.currentTime;
-    const hasEdgeL = window._edgeLActive;
-    const hasEdgeR = window._edgeRActive;
-    // 左排除區追蹤
-    if (hasEdgeL) {
-      if (lastEdgeLStart === null) lastEdgeLStart = currentTime;
-    } else {
-      if (lastEdgeLStart !== null) {
-        edgeZoneIntervals.push({ start: lastEdgeLStart, end: currentTime, label: '左排除區' });
-        lastEdgeLStart = null;
-      }
-    }
-    // 右排除區追蹤
-    if (hasEdgeR) {
-      if (lastEdgeRStart === null) lastEdgeRStart = currentTime;
-    } else {
-      if (lastEdgeRStart !== null) {
-        edgeZoneIntervals.push({ start: lastEdgeRStart, end: currentTime, label: '右排除區' });
-        lastEdgeRStart = null;
-      }
-    }
-  }
-
-  mergeAndUpdate();
-}
-// ── 引擎B 結果回呼（Pose → 頭部框） ─────────────────────────────────
-// 僅使用頭部關鍵點：0=nose, 1=left_eye_inner, 2=left_eye, 3=left_eye_outer,
-//   4=right_eye_inner, 5=right_eye, 6=right_eye_outer,
-//   7=left_ear, 8=right_ear, 9=mouth_left, 10=mouth_right
-// 完全排除身體關鍵點（11+），避免手、手腕、肩膀被誤框
-function onPoseResults(results) {
-  // 若臉部引擎偵測到臉在排除區，停用 Pose 引擎獨立輸出（避免手部誤判為頭部）
-  if (_faceInEdgeZone) {
-    poseBoxes = [];
-    smoothedBoxes = [];
-    lockedBoxes = [];
-    mergeAndUpdate(); return;
-  }
-
-  if (!results.poseLandmarks) {
-    missPoseCount++;
-    if (missPoseCount >= missThreshold) poseBoxes = [];
-    mergeAndUpdate(); return;
-  }
-  missPoseCount = 0;
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  const lm = results.poseLandmarks;
-
-  // 僅用頭部關鍵點（0~10），提高 visibility 門溻避免邊緣誤偵測
-  const HEAD_IDX = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  const pts = HEAD_IDX
-    .map(i => lm[i])
-    .filter(p => p && p.visibility > poseVisibility); // 可調關鍵點可見度門溻
-
-  // 至少需要 4 個高可見度頭部點
-  if (pts.length < 4) { poseBoxes = []; mergeAndUpdate(); return; }
-
-  const xs = pts.map(p => p.x * vw);
-  const ys = pts.map(p => p.y * vh);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
-  const minY = Math.min(...ys), maxY = Math.max(...ys);
-
-  const w = maxX - minX;
-  const h = maxY - minY;
-
-  // 寬度合理性：不能超過畫面寬度 40%
-  if (w > vw * 0.40) { poseBoxes = []; mergeAndUpdate(); return; }
-
-  // 「集中度」檢查：高寬比不能超過 2.5
-  if (h > 0 && w / h < 0.25) { poseBoxes = []; mergeAndUpdate(); return; }
-
-  // 關鍵檢查：頭部點的 Y 座標必須在肩膀上方（防止手被誤認為頭部）
-  // 肩膀關鍵點：11=left_shoulder, 12=right_shoulder
-  const lShoulder = lm[11], rShoulder = lm[12];
-  if (lShoulder && rShoulder &&
-      lShoulder.visibility > 0.5 && rShoulder.visibility > 0.5) {
-    const shoulderY = Math.min(lShoulder.y, rShoulder.y) * vh;
-    // 頭部中心必須在肩膀上方（Y 座標較小）
-    const headCenterY = (minY + maxY) / 2;
-    if (headCenterY > shoulderY + 20) {
-      // 頭部中心在肩膀下方，對於正常人體不合理，認為是誤偵測
-      poseBoxes = []; mergeAndUpdate(); return;
-    }
-  }
-
-  // 額外檢查：如果有臉部偵測結果，姿態框中心必須在臉部框附近
-  if (faceBoxes.length > 0) {
-    const fb = faceBoxes[0];
-    const fcx = fb.x + fb.width/2, fcy = fb.y + fb.height/2;
-    const poseCx = (minX + maxX) / 2, poseCy = (minY + maxY) / 2;
-    if (Math.abs(poseCx - fcx) > fb.width * 1.5 || Math.abs(poseCy - fcy) > fb.height * 1.5) {
-      poseBoxes = []; mergeAndUpdate(); return;
-    }
-  }
-
-  // 臉部引擎已偵測到且位置重疊時，跳過姿態框（避免重複框）
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  if (faceBoxes.length > 0) {
-    const overlaps = faceBoxes.some(fb => {
-      const fcx = fb.x + fb.width/2, fcy = fb.y + fb.height/2;
-      return Math.abs(cx - fcx) < (fb.width * 0.8) && Math.abs(cy - fcy) < (fb.height * 1.2);
-    });
-    if (overlaps) { poseBoxes = []; mergeAndUpdate(); return; }
-  }
-
-  const headH = Math.max(w, h) * 1.5;
-
-  // ── Pose 自動強迫區：用肩膀中心判斷人在左還是右 ──
-  if (poseAutoForce && lShoulder && rShoulder &&
-      lShoulder.visibility > 0.3 && rShoulder.visibility > 0.3) {
-    const shoulderCenterX = (lShoulder.x + rShoulder.x) / 2 * 100; // 轉為 %
-    const wasL = poseAutoForceLActive;
-    const wasR = poseAutoForceRActive;
-    poseAutoForceLActive = shoulderCenterX < poseAutoForceL;
-    poseAutoForceRActive = shoulderCenterX > poseAutoForceR;
-    // 強迫區 2 = 左側（index 1）, 強迫區 1 = 右側（index 0）
-    if (forceZones[1]) forceZones[1].autoOn = poseAutoForceLActive;
-    if (forceZones[0]) forceZones[0].autoOn = poseAutoForceRActive;
-  } else if (poseAutoForce) {
-    // Pose 偵測不到肩膀時，保持上一幀狀態
-  }
-
-  // 儲存 Pose 頭部中心點，供臉部框驗證使用
-  poseHeadCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-
-  poseBoxes = [{
-    x:      minX - w * 0.4,
-    y:      minY - headH * 0.7,
-    width:  w * 1.8,
-    height: headH * 1.3,
-    src: 'pose'
-  }];
-  mergeAndUpdate();
-}
-// ── 合並兩引擎結果 + NMS + 平滑 ──────────────────────────────────────────────────────
-function mergeAndUpdate() {
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  let all = [];
-  if (useEngFace) {
-    let validFace = faceBoxes;
-    // Pose 頭部位置驗證：若開啟且 Pose 有偵測到頭部中心點，則臉部框中心點必須在距離門檻內
-    if (poseVerifyFace && poseHeadCenter && useEngPose) {
-      const distThresh = vw * poseVerifyDist / 100;
-      validFace = faceBoxes.filter(fb => {
-        const fcx = fb.x + fb.width / 2;
-        const fcy = fb.y + fb.height / 2;
-        const dx = fcx - poseHeadCenter.x;
-        const dy = fcy - poseHeadCenter.y;
-        return Math.sqrt(dx*dx + dy*dy) <= distThresh;
-      });
-    }
-    all = all.concat(validFace);
-  }
-
-  // Pose 框額外過濾：若臉部引擎已有結果，姿態框中心必須在臉部框附近
-  if (useEngPose && poseBoxes.length > 0) {
-    const validPose = poseBoxes.filter(pb => {
-      const pcx = pb.x + pb.width / 2;
-      const pcy = pb.y + pb.height / 2;
-      // 若臉部引擎有結果，姿態框中心必須在臉部框 2 個寬度範圍內
-      if (faceBoxes.length > 0) {
-        return faceBoxes.some(fb => {
-          const fcx = fb.x + fb.width / 2;
-          const fcy = fb.y + fb.height / 2;
-          return Math.abs(pcx - fcx) < fb.width * 2 && Math.abs(pcy - fcy) < fb.height * 2;
-        });
-      }
-      // 若臉部引擎無結果，姿態框中心必須在畫面上半部（排除手裁到畫面下半的誤偵測）
-      return pcy < vh * 0.75;
-    }).filter(pb => {
-      // 左右上下邊緣排除
-      const pcx = pb.x + pb.width / 2;
-      const pcy = pb.y + pb.height / 2;
-      if (edgeL > 0 && pcx < vw * edgeL / 100) return false;
-      if (edgeR > 0 && pcx > vw * (1 - edgeR / 100)) return false;
-      if (edgeT > 0 && pcy < vh * edgeT / 100) return false;
-      // 底部三區排除：分割點可調整左右邊界
-      const splitL = vw * edgeBSplit / 100;
-      const splitR = vw * (1 - edgeBSplit / 100);
-      if (pcx < splitL && edgeBL > 0 && pcy > vh * (1 - edgeBL / 100)) return false;
-      if (pcx >= splitL && pcx < splitR && edgeBC > 0 && pcy > vh * (1 - edgeBC / 100)) return false;
-      if (pcx >= splitR && edgeBR > 0 && pcy > vh * (1 - edgeBR / 100)) return false;
-      return true;
-    });
-    all = all.concat(validPose);
-  }
-
-  // NMS 去重疊（IoU > 0.3）
-  const merged = nms(all, 0.3);
-  updateSmoothed(merged);
-}
-// ── NMS ──────────────────────────────────────────────────────────
-function nms(boxes, thresh) {
-  if (boxes.length <= 1) return boxes;
-  const sorted = [...boxes].sort((a, b) => (b.width * b.height) - (a.width * a.height));
-  const keep = [], suppressed = new Set();
-  for (let i = 0; i < sorted.length; i++) {
-    if (suppressed.has(i)) continue;
-    keep.push(sorted[i]);
-    for (let j = i + 1; j < sorted.length; j++) {
-      if (!suppressed.has(j) && iou(sorted[i], sorted[j]) > thresh) suppressed.add(j);
-    }
-  }
-  return keep;
-}
-
-function iou(a, b) {
-  const ax2 = a.x + a.width, ay2 = a.y + a.height;
-  const bx2 = b.x + b.width, by2 = b.y + b.height;
-  const ix1 = Math.max(a.x, b.x), iy1 = Math.max(a.y, b.y);
-  const ix2 = Math.min(ax2, bx2),  iy2 = Math.min(ay2, by2);
-  const inter = Math.max(0, ix2-ix1) * Math.max(0, iy2-iy1);
-  if (!inter) return 0;
-  return inter / ((a.width*a.height) + (b.width*b.height) - inter);
-}
-
-//// ── 平滑追蹤 ───────────────────────────────────────────────────
-function updateSmoothed(boxes) {
-  if (!smoothOn) {
-    if (boxes.length > 0) { lockedBoxes = boxes; smoothedBoxes = boxes; }
-    else if (lockLastBox && lockedBoxes.length > 0) { smoothedBoxes = lockedBoxes; }
-    else { smoothedBoxes = []; }
-    return;
-  }
-  if (boxes.length === 0) {
-    // 兩引擎都清空時
-    if (faceBoxes.length === 0 && poseBoxes.length === 0) {
-      if (lockLastBox && lockedBoxes.length > 0) {
-        // C方案：鎖定最後框位繼續打馬賽克
-        smoothedBoxes = lockedBoxes;
-      } else {
-        smoothedBoxes = [];
-      }
-    }
-    return;
-  }
-  if (smoothedBoxes.length !== boxes.length) { smoothedBoxes = boxes; return; }
-  smoothedBoxes = boxes.map((b, i) => {
-    const s = smoothedBoxes[i];
-    return {
-      x:      s.x      + EMA * (b.x      - s.x),
-      y:      s.y      + EMA * (b.y      - s.y),
-      width:  s.width  + EMA * (b.width  - s.width),
-      height: s.height + EMA * (b.height - s.height),
-      src:    b.src,
-      faceDir: b.faceDir ?? 0,
-      rawX:    b.rawX ?? (b.x),
-      shift:   b.shift ?? 0
-    };
-  });
-  // 有有效偵測結果時更新 lockedBoxes
-  if (smoothedBoxes.length > 0) lockedBoxes = [...smoothedBoxes];
-}
-
-// ── 繪製迴圈（rAF）────────────────────────────────────────────────
-function renderLoop(ts) {
-  renderRafId = requestAnimationFrame(renderLoop);
-
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  if (!vw || !vh) return;
-
-  if (cvs.width  !== vw) cvs.width  = vw;
-  if (cvs.height !== vh) cvs.height = vh;
-
-  ctx.clearRect(0, 0, vw, vh);
-
-  // 先把整幀影片畫到 canvas（背景）
-  ctx.drawImage(vid, 0, 0, vw, vh);
-
-  // ── 場景切換偵測 ──
-  if (sceneChangeDetect) {
-    // 取畫面中心 10x10 區域的平均亮度
-    const sx = Math.round(vw * 0.45), sy = Math.round(vh * 0.45);
-    const sw = Math.round(vw * 0.1),  sh = Math.round(vh * 0.1);
-    const imgData = ctx.getImageData(sx, sy, sw, sh);
-    const d = imgData.data;
-    let sum = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      sum += (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114);
-    }
-    const brightness = sum / (d.length / 4);
-    if (lastFrameBrightness >= 0) {
-      const diff = Math.abs(brightness - lastFrameBrightness);
-      if (diff > sceneChangeThresh) {
-        // 場景切換！立即清除所有緩衝
-        smoothedBoxes = [];
-        lockedBoxes = [];
-        faceBoxes = [];
-        poseBoxes = [];
-        missFaceCount = 0;
-        missPoseCount = 0;
-        // 同時重置 Pose 自動強迫區狀態
-        poseAutoForceLActive = false;
-        poseAutoForceRActive = false;
-        if (forceZones[0]) forceZones[0].autoOn = false;
-        if (forceZones[1]) forceZones[1].autoOn = false;
-      }
-    }
-    lastFrameBrightness = brightness;
-  }
-
-  if (mosaicOn && smoothedBoxes.length > 0) {
-  smoothedBoxes.forEach(box => {
-      // 臉部中心點
-      const cx = box.x + box.width  / 2;
-      const cy = box.y + box.height / 2;
-
-      let x, y, w, h;
-      if (fixedBoxOn) {
-        // 固定框大小模式：永遠以臉部中心點為錨點，框大小固定
-        // 允許框超出畫面邊緣，打碼時再裁切到畫面範圍內
-        w = fixedBoxW;
-        h = fixedBoxH;
-        const rawX = Math.round(cx - w / 2);
-        const rawY = Math.round(cy - h / 2 + fixedOffY);
-        // 計算與畫面的交集（用於實際打碼）
-        const clipX = Math.max(0, rawX);
-        const clipY = Math.max(0, rawY);
-        const clipW = Math.min(vw, rawX + w) - clipX;
-        const clipH = Math.min(vh, rawY + h) - clipY;
-        if (clipW > 0 && clipH > 0) {
-          ctx.drawImage(vid, clipX, clipY, clipW, clipH, clipX, clipY, clipW, clipH);
-          if (mosaicShape === 'ellipse') {
-            applyMosaicEllipse(clipX, clipY, clipW, clipH);
-          } else {
-            applyMosaic(clipX, clipY, clipW, clipH);
-          }
-          if (showBox) {
-            // 以原始中心點繪製完整框（可超出邊緣）
-            ctx.strokeStyle = '#00e5ff';
-            ctx.lineWidth = 3;
-            ctx.setLineDash([]);
-            ctx.strokeRect(rawX, rawY, w, h);
-          }
-        }
-        return; // 已自行處理，跳過下方的通用繪製
-      } else {
-        // 邊框擴大：左右下用 padding，上方獨立用 padTop
-        const padL = Math.round(padding);
-        const padR = Math.round(padding);
-        const padT = Math.round(padTop);   // 上方獨立控制，覆蓋頭頂
-        const padB = Math.round(padding * 0.6);  // 下方少擴
-        x = Math.max(0, Math.round(box.x - padL));
-        y = Math.max(0, Math.round(box.y - padT));
-        w = Math.min(vw - x, Math.round(box.width  + padL + padR));
-        h = Math.min(vh - y, Math.round(box.height + padT + padB));
-      }
-      if (w <= 0 || h <= 0) return;
-      ctx.drawImage(vid, x, y, w, h, x, y, w, h);
-      if (mosaicShape === 'ellipse') {
-        applyMosaicEllipse(x, y, w, h);
-      } else {
-        applyMosaic(x, y, w, h);
-      }
-      if (showBox) {
-        // 青色虛線框 = 實際馬賽克的框（偏移後）
-        ctx.strokeStyle = '#00e5ff';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([]);
-        ctx.strokeRect(x, y, w, h);
-        // 如果是側臉且有偏移，額外畫出原始偵測框（黃色虛線）
-        if (box.src === 'face' && box.faceDir !== 0 && box.rawX != null) {
-          // 原始框 X = 目前框 X 減去偏移量（加上 padding 偏移）
-          const padL = fixedBoxOn ? 0 : Math.round(padding);
-          const rawFrameX = Math.max(0, Math.round(box.rawX - padL));
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([6, 4]);
-          ctx.strokeRect(rawFrameX, y, w, h);
-          ctx.setLineDash([]);
-          // 文字標註
-          ctx.fillStyle = '#facc15';
-          ctx.font = 'bold 14px sans-serif';
-          const dir = box.faceDir === -1 ? '臉朝右→框左移' : '臉朝左←框右移';
-          ctx.fillText(`側臉 ${dir} ${Math.round(Math.abs(box.shift))}px`, x, y - 6);
-        } else if (box.src === 'face') {
-          ctx.fillStyle = '#00e5ff';
-          ctx.font = 'bold 13px sans-serif';
-          ctx.fillText('正臉', x + 4, y + 16);
-        } else {
-          ctx.fillStyle = '#22c55e';
-          ctx.font = 'bold 13px sans-serif';
-          ctx.fillText('Pose', x + 4, y + 16);
-        }
-      }
-    });
-  }
-
-  // ── Motion Detection：三區各自偵測畫面變化 ──
-  function checkMotionZone(zone, pcArr, pcCtxArr) {
-    if (!zone || !zone.on) return;
-    const zx = Math.round(cvs.width  * zone.x1 / 100);
-    const zy = Math.round(cvs.height * zone.y1 / 100);
-    const zw = Math.round(cvs.width  * (zone.x2 - zone.x1) / 100);
-    const zh = Math.round(cvs.height * (zone.y2 - zone.y1) / 100);
-    if (zw <= 0 || zh <= 0) return;
-    if (!pcArr[0]) {
-      pcArr[0] = document.createElement('canvas');
-      pcArr[0].width = zw; pcArr[0].height = zh;
-      pcCtxArr[0] = pcArr[0].getContext('2d', { willReadFrequently: true });
-    } else if (pcArr[0].width !== zw || pcArr[0].height !== zh) {
-      pcArr[0].width = zw; pcArr[0].height = zh;
-    }
-    const curData = ctx.getImageData(zx, zy, zw, zh);
-    if (pcCtxArr[0]._hasData) {
-      const prevData = pcCtxArr[0].getImageData(0, 0, zw, zh);
-      let diffCount = 0;
-      const totalPixels = zw * zh;
-      for (let i = 0; i < curData.data.length; i += 4) {
-        const dr = Math.abs(curData.data[i]   - prevData.data[i]);
-        const dg = Math.abs(curData.data[i+1] - prevData.data[i+1]);
-        const db = Math.abs(curData.data[i+2] - prevData.data[i+2]);
-        if ((dr + dg + db) / 3 > motionThresh) diffCount++;
-      }
-      if (diffCount / totalPixels * 100 > motionRatio) pcCtxArr[1] = true; // 標記觸發
-    }
-    pcCtxArr[0].putImageData(curData, 0, 0);
-    pcCtxArr[0]._hasData = true;
-  }
-
-  // ── 臉部框位置歷史更新（每幀都記錄，用於穩定性判斷）──
-  const allBoxesForStable = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
-  if (allBoxesForStable.length > 0) {
-    const avgCx = allBoxesForStable.reduce((s, b) => s + (b.x + b.width  / 2) / cvs.width  * 100, 0) / allBoxesForStable.length;
-    const avgCy = allBoxesForStable.reduce((s, b) => s + (b.y + b.height / 2) / cvs.height * 100, 0) / allBoxesForStable.length;
-    faceStableHistory.push({ cx: avgCx, cy: avgCy });
-    if (faceStableHistory.length > FACE_STABLE_HISTORY_LEN) faceStableHistory.shift();
-  }
-
-  if (motionOn) {
-    const pcC = [prevFrameCanvas, false], pcCtxC = [prevFrameCtx];
-    const pcL = [prevFrameCanvasL, false], pcCtxL = [prevFrameCtxL];
-    const pcR = [prevFrameCanvasR, false], pcCtxR = [prevFrameCtxR];
-    if (motionZoneC) checkMotionZone(sensCenter, pcC, pcCtxC);
-    if (motionZoneL) checkMotionZone(sensLeft, pcL, pcCtxL);
-    if (motionZoneR) checkMotionZone(sensRight, pcR, pcCtxR);
-    prevFrameCanvas = pcC[0]; prevFrameCtx = pcCtxC[0];
-    prevFrameCanvasL = pcL[0]; prevFrameCtxL = pcCtxL[0];
-    prevFrameCanvasR = pcR[0]; prevFrameCtxR = pcCtxR[0];
-    const anyHit = pcC[1] || pcL[1] || pcR[1];
-    if (anyHit) {
-      // 臉部框穩定性判斷：若開啟且有臉部框歷史，檢查臉部框是否穩定
-      let isFaceStable = false;
-      if (faceStableCheck && faceStableHistory.length >= 3) {
-        const xs = faceStableHistory.map(h => h.cx);
-        const ys = faceStableHistory.map(h => h.cy);
-        const maxDx = Math.max(...xs) - Math.min(...xs);
-        const maxDy = Math.max(...ys) - Math.min(...ys);
-        const maxMove = Math.max(maxDx, maxDy);
-        if (maxMove < faceStableThresh) isFaceStable = true;
-      }
-      if (!isFaceStable) motionLockCount = motionLockFrames;
-    }
-  }
-  if (motionLockCount > 0) motionLockCount--;
-
-  // ── 強迫馬賽克區 ──
-  forceZones.forEach(fz => {
-    // fz.on = 手動開啟；fz.autoOn = Pose 自動強迫區啟動
-    if (!fz.on && !fz.autoOn) return;
-    const vw2 = cvs.width, vh2 = cvs.height;
-    const fx = Math.round(vw2 * fz.x1 / 100);
-    const fy = Math.round(vh2 * fz.y1 / 100);
-    const fw = Math.round(vw2 * (fz.x2 - fz.x1) / 100);
-    const fh = Math.round(vh2 * (fz.y2 - fz.y1) / 100);
-    if (fw <= 0 || fh <= 0) return;
-    if (fz.mode === 'detect') {
-      // 只要臉框與強迫區有任何重疊即觸發
-      const triggered = smoothedBoxes.some(box => {
-        const bx1 = box.x / vw2 * 100;
-        const by1 = box.y / vh2 * 100;
-        const bx2 = (box.x + box.width)  / vw2 * 100;
-        const by2 = (box.y + box.height) / vh2 * 100;
-        return bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
-      });
-      if (!triggered) return;
-      ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
-      applyMosaic(fx, fy, fw, fh);
-      return;
-    }
-
-    if (fz.mode === 'side') {
-      // 分側觸發：用即時原始框（faceBoxes+poseBoxes）判斷，避免平滑緩衝延遲
-      const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
-      const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
-      const fzCenterX = (fz.x1 + fz.x2) / 2;
-      const isRight = fzCenterX >= 50;  // 強迫區在右半
-      const halfW = Math.round(vw2 / 2);
-      const sx = isRight ? halfW : 0;
-
-      // 觸發條件：
-      // 1. 臉框碰到強迫區本身
-      // 2. 臉框碰到對側敷感區（強迫區在右則偵測左敷感區，強迫區在左則偵測右敷感區）
-      const oppSens = isRight ? sensitiveL : sensitiveR;  // 對側敷感區
-      const triggered = checkBoxes.some(box => {
-        const bx1 = box.x / vw2 * 100;
-        const by1 = box.y / vh2 * 100;
-        const bx2 = (box.x + box.width)  / vw2 * 100;
-        const by2 = (box.y + box.height) / vh2 * 100;
-        // 碰到強迫區本身
-        const hitFZ = bx1 < fz.x2 && bx2 > fz.x1 && by1 < fz.y2 && by2 > fz.y1;
-        // 碰到對側敷感區（需敷感區已開啟）
-        const hitOppSens = oppSens.on &&
-          bx1 < oppSens.x2 && bx2 > oppSens.x1 &&
-          by1 < oppSens.y2 && by2 > oppSens.y1;
-        return hitFZ || hitOppSens;
-      });
-      if (!triggered) return;
-
-      // 只打強迫區高度範圍（不打全高）
-      ctx.drawImage(vid, sx, fy, halfW, fh, sx, fy, halfW, fh);
-      applyMosaic(sx, fy, halfW, fh);
-      return;
-    }
-
-    if (fz.mode === 'sens-side') {
-      // 敏感側觸發（含鎖定機制）：
-      // - 臉框進入同側敏感區 → 觸發打碼並鎖定
-      // - 臉框消失 → 鎖定狀態下繼續打碼
-      // - 臉框出現且不在任何敏感區內，連續 N 幀後才解除鎖定
-      const fzIdx = forceZones.indexOf(fz);
-      const rawAll = (useEngFace ? faceBoxes : []).concat(useEngPose ? poseBoxes : []);
-      const checkBoxes = rawAll.length > 0 ? rawAll : smoothedBoxes;
-      const fzCenterX = (fz.x1 + fz.x2) / 2;
-      const isRight = fzCenterX >= 50;
-      const sameSens = isRight ? sensitiveR : sensitiveL;
-
-      if (!sameSens.on) {
-        sensSideLockState[fzIdx] = false;
-        sensSideSafeCount[fzIdx] = 0;
-        return;
-      }
-
-      // Motion Detection 觸發：中央偵測區有畫面變化 → 鎖定強迫區
-      if (motionOn && motionLockCount > 0) {
-        sensSideLockState[fzIdx] = true;
-        sensSideSafeCount[fzIdx] = 0;
-      }
-
-      const hasFace = checkBoxes.length > 0;
-
-      if (hasFace) {
-        const inSameSens = checkBoxes.some(box => {
-          const bx1 = box.x / vw2 * 100;
-          const by1 = box.y / vh2 * 100;
-          const bx2 = (box.x + box.width)  / vw2 * 100;
-          const by2 = (box.y + box.height) / vh2 * 100;
-          return bx1 < sameSens.x2 && bx2 > sameSens.x1 &&
-                 by1 < sameSens.y2 && by2 > sameSens.y1;
-        });
-
-        if (inSameSens) {
-          sensSideLockState[fzIdx] = true;
-          sensSideSafeCount[fzIdx] = 0;
-        } else {
-          if (sensSideLockState[fzIdx]) {
-            sensSideSafeCount[fzIdx]++;
-            if (sensSideSafeCount[fzIdx] >= sensSideReleaseFrames) {
-              sensSideLockState[fzIdx] = false;
-              sensSideSafeCount[fzIdx] = 0;
-            }
-          }
-        }
-      }
-
-      if (!sensSideLockState[fzIdx]) return;
-      ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
-      applyMosaic(fx, fy, fw, fh);
-      return;
-    }
-
-    // mode === 'always'
-    ctx.drawImage(vid, fx, fy, fw, fh, fx, fy, fw, fh);
-    applyMosaic(fx, fy, fw, fh);
-  });
-
-  // 排除區域 / 有效偵測區域視覺化（僅當 showZone 開啟時顯示）
-  if (showZone) {
-    const lw  = Math.round(vw * edgeL / 100);
-    const rw  = Math.round(vw * edgeR / 100);
-    const tw  = Math.round(vh * edgeT / 100);
-    const splitL = Math.round(vw * edgeBSplit / 100);
-    const splitR = Math.round(vw * (1 - edgeBSplit / 100));
-    const bwL = Math.round(vh * edgeBL / 100);
-    const bwC = Math.round(vh * edgeBC / 100);
-    const bwR = Math.round(vh * edgeBR / 100);
-    const maxBw = Math.max(bwL, bwC, bwR);
-    const zx  = lw;
-    const zy  = tw;
-    const zw  = vw - lw - rw;
-    const zh  = vh - tw - maxBw;
-    const fs  = `bold ${Math.max(13, Math.round(vh * 0.028))}px sans-serif`;
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
-    if (edgeL > 0) ctx.fillRect(0, 0, lw, vh);
-    if (edgeR > 0) ctx.fillRect(vw - rw, 0, rw, vh);
-    if (edgeT > 0) ctx.fillRect(lw, 0, zw, tw);
-    // 底部三區獨立顯示（依分割點）
-    if (edgeBL > 0) ctx.fillRect(0,       vh - bwL, splitL,        bwL);
-    if (edgeBC > 0) ctx.fillRect(splitL,  vh - bwC, splitR - splitL, bwC);
-    if (edgeBR > 0) ctx.fillRect(splitR,  vh - bwR, vw - splitR,   bwR);
-    if (zw > 0 && zh > 0 && poseAutoForce) {
-      // 只在 Pose 自動強迫區開啟時才顯示綠色有效偵測區域
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
-      ctx.fillRect(zx, zy, zw, zh);
-      ctx.setLineDash([10, 6]);
-      ctx.strokeStyle = 'rgba(74, 222, 128, 0.9)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(zx + 1, zy + 1, zw - 2, zh - 2);
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(74, 222, 128, 0.95)';
-      ctx.font = fs;
-      ctx.textAlign = 'center';
-      ctx.fillText('✔ 有效偵測區域', zx + zw / 2, zy + Math.max(20, Math.round(zh * 0.08)));
-    }
-    ctx.setLineDash([8, 5]);
-    ctx.strokeStyle = 'rgba(255, 100, 100, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.font = fs;
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    if (edgeL > 0) {
-      ctx.beginPath(); ctx.moveTo(lw, 0); ctx.lineTo(lw, vh); ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillText(`左排除 ${edgeL}%`, lw / 2, Math.round(vh * 0.05));
-    }
-    if (edgeR > 0) {
-      ctx.beginPath(); ctx.moveTo(vw - rw, 0); ctx.lineTo(vw - rw, vh); ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillText(`右排除 ${edgeR}%`, vw - rw / 2, Math.round(vh * 0.05));
-    }
-    if (edgeT > 0) {
-      ctx.beginPath(); ctx.moveTo(lw, tw); ctx.lineTo(vw - rw, tw); ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillText(`頂部排除 ${edgeT}%`, lw + 6, tw - 6);
-    }
-    // 底部三區虛線與標籤
-    if (edgeBL > 0) {
-      ctx.beginPath(); ctx.moveTo(0, vh - bwL); ctx.lineTo(splitL, vh - bwL); ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillText(`底左 ${edgeBL}%`, splitL / 2, vh - bwL - 6);
-    }
-    if (edgeBC > 0) {
-      ctx.beginPath(); ctx.moveTo(splitL, vh - bwC); ctx.lineTo(splitR, vh - bwC); ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillText(`底中 ${edgeBC}%`, (splitL + splitR) / 2, vh - bwC - 6);
-    }
-    if (edgeBR > 0) {
-      ctx.beginPath(); ctx.moveTo(splitR, vh - bwR); ctx.lineTo(vw, vh - bwR); ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillText(`底右 ${edgeBR}%`, (splitR + vw) / 2, vh - bwR - 6);
-    }
-    // 三區分界線
-    if (edgeBL > 0 || edgeBC > 0 || edgeBR > 0) {
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = 'rgba(255,200,100,0.6)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(splitL, vh - Math.max(bwL, bwC) - 10); ctx.lineTo(splitL, vh); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(splitR, vh - Math.max(bwC, bwR) - 10); ctx.lineTo(splitR, vh); ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }  // end showZone
-
-  // 敏感框視覚化（需要 showZone 開啟且 on=true 才顯示）
-  const _fs2 = `bold ${Math.max(13, Math.round(vh * 0.028))}px sans-serif`;
-  [sensitiveL, sensitiveR].forEach((s, i) => {
-    if (!showZone || !s.on) return;
-    const sx = Math.round(vw * s.x1 / 100);
-    const sy = Math.round(vh * s.y1 / 100);
-    const sw = Math.round(vw * (s.x2 - s.x1) / 100);
-    const sh = Math.round(vh * (s.y2 - s.y1) / 100);
-    ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
-    ctx.fillRect(sx, sy, sw, sh);
-    ctx.setLineDash([8, 4]);
-    ctx.strokeStyle = 'rgba(96, 165, 250, 0.95)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(147, 197, 253, 0.95)';
-    ctx.font = _fs2;
-    ctx.textAlign = 'center';
-    ctx.fillText(`敏感${i === 0 ? '左' : '右'} 門檻${Math.round(s.conf*100)}%`, sx + sw / 2, sy + Math.max(20, Math.round(sh * 0.1)));
-  });
-  // 中央偵測區視覚化（需要 showZone 開啟且 on=true 才顯示）
-  if (showZone && sensCenter.on) {
-    const cx2 = Math.round(vw * sensCenter.x1 / 100);
-    const cy2 = Math.round(vh * sensCenter.y1 / 100);
-    const cw2 = Math.round(vw * (sensCenter.x2 - sensCenter.x1) / 100);
-    const ch2 = Math.round(vh * (sensCenter.y2 - sensCenter.y1) / 100);
-    ctx.fillStyle = 'rgba(168, 85, 247, 0.12)';
-    ctx.fillRect(cx2, cy2, cw2, ch2);
-    ctx.setLineDash([10, 4]);
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx2 + 1, cy2 + 1, cw2 - 2, ch2 - 2);
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(216, 180, 254, 0.95)';
-    ctx.font = _fs2;
-    ctx.textAlign = 'center';
-    ctx.fillText(`中央偵測區 門溻${Math.round(sensCenter.conf*100)}%`, cx2 + cw2 / 2, cy2 + Math.max(20, Math.round(ch2 * 0.1)));
-  }
-  // 強迫馬賽克區視覚化（showZone 開啟且 on 或 autoOn 才顯示）
-  forceZones.forEach((fz, i) => {
-    if (!showZone || (!fz.on && !fz.autoOn)) return;
-    const fx = Math.round(vw * fz.x1 / 100);
-    const fy = Math.round(vh * fz.y1 / 100);
-    const fw = Math.round(vw * (fz.x2 - fz.x1) / 100);
-    const fh = Math.round(vh * (fz.y2 - fz.y1) / 100);
-    ctx.setLineDash([6, 3]);
-    // autoOn 用綠色區分手動開啟（橙色）
-    ctx.strokeStyle = fz.autoOn && !fz.on ? 'rgba(34, 197, 94, 0.95)' : 'rgba(251, 146, 60, 0.95)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(fx + 1, fy + 1, fw - 2, fh - 2);
-    ctx.setLineDash([]);
-    ctx.fillStyle = fz.autoOn && !fz.on ? 'rgba(34, 197, 94, 0.95)' : 'rgba(251, 146, 60, 0.95)';
-    ctx.font = _fs2;
-    ctx.textAlign = 'center';
-    const label = fz.autoOn && !fz.on ? `強迫區${i + 1}★Pose` : `強迫區${i + 1}`;
-    ctx.fillText(label, fx + fw / 2, fy + Math.max(20, Math.round(fh * 0.08)));
-  });
-
-  // ── 靠近敏感區警示判斷 ──
-  if (alertOn) {
-    const vw2 = cvs.width, vh2 = cvs.height;
-    let nearAlert = false;
-    const lines = [];
-    if (smoothedBoxes.length === 0) {
-      lines.push('ℹ️ 未偵測到臉部');
-    } else {
-      smoothedBoxes.forEach((box, bi) => {
-        const bx1 = box.x / vw2 * 100;
-        const by1 = box.y / vh2 * 100;
-        const bx2 = (box.x + box.width)  / vw2 * 100;
-        const by2 = (box.y + box.height) / vh2 * 100;
-        const bcx = (bx1 + bx2) / 2;
-        const bcy = (by1 + by2) / 2;
-        // 檢查左敏感框
-        if (sensitiveL.on) {
-          // 計算臉框中心距左敏感框最近邊界的距離
-          const dxL = Math.max(sensitiveL.x1 - bcx, bcx - sensitiveL.x2, 0);
-          const dyL = Math.max(sensitiveL.y1 - bcy, bcy - sensitiveL.y2, 0);
-          const distL = Math.round(Math.max(dxL, dyL));
-          if (dxL <= alertDist && dyL <= alertDist) {
-            nearAlert = true;
-            if (dxL === 0 && dyL === 0) {
-              lines.push(`🟠 臉${bi+1} 在左敏感區內`);
-            } else {
-              lines.push(`⚠️ 臉${bi+1} 靠近左敏感區 距離 ${distL}%`);
-            }
-          } else {
-            lines.push(`✅ 臉${bi+1} 距左敏感區 ${distL}%`);
-          }
-        }
-        // 檢查右敏感框
-        if (sensitiveR.on) {
-          const dxR = Math.max(sensitiveR.x1 - bcx, bcx - sensitiveR.x2, 0);
-          const dyR = Math.max(sensitiveR.y1 - bcy, bcy - sensitiveR.y2, 0);
-          const distR = Math.round(Math.max(dxR, dyR));
-          if (dxR <= alertDist && dyR <= alertDist) {
-            nearAlert = true;
-            if (dxR === 0 && dyR === 0) {
-              lines.push(`🟠 臉${bi+1} 在右敏感區內`);
-            } else {
-              lines.push(`⚠️ 臉${bi+1} 靠近右敏感區 距離 ${distR}%`);
-            }
-          } else {
-            lines.push(`✅ 臉${bi+1} 距右敏感區 ${distR}%`);
-          }
-        }
-        // 檢查強迫區
-        forceZones.forEach((fz, fi) => {
-          if (!fz.on) return;
-          const dxFZ = Math.max(fz.x1 - bcx, bcx - fz.x2, 0);
-          const dyFZ = Math.max(fz.y1 - bcy, bcy - fz.y2, 0);
-          const distFZ = Math.round(Math.max(dxFZ, dyFZ));
-          if (dxFZ <= alertDist && dyFZ <= alertDist) {
-            nearAlert = true;
-            if (dxFZ === 0 && dyFZ === 0) {
-              lines.push(`🟠 臉${bi+1} 在強迫區${fi+1}內`);
-            } else {
-              lines.push(`⚠️ 臉${bi+1} 靠近強迫區${fi+1} 距離 ${distFZ}%`);
-            }
-          } else {
-            lines.push(`✅ 臉${bi+1} 距強迫區${fi+1} ${distFZ}%`);
-          }
-        });
-      });
-    }
-    alertInfoLines = lines;
-    // 更新警示資訊框 DOM
-    const infoBox = document.getElementById('alertInfoBox');
-    if (infoBox) {
-      infoBox.innerHTML = lines.map(l => {
-        const color = l.startsWith('⚠') ? '#fb923c' : l.startsWith('🟠') ? '#f59e0b' : l.startsWith('✅') ? '#4ade80' : '#94a3b8';
-        return `<div style="color:${color};font-weight:${l.startsWith('⚠')||l.startsWith('🟠')?'700':'400'};">${l}</div>`;
-      }).join('');
-    }
-    // 閃爍狀態更新
-    if (nearAlert !== alertState) {
-      alertState = nearAlert;
-      if (nearAlert) {
-        clearInterval(alertFlashTimer);
-        alertFlashTimer = setInterval(() => { alertFlash = !alertFlash; }, 250);
-      } else {
-        clearInterval(alertFlashTimer);
-        alertFlashTimer = null;
-        alertFlash = false;
-      }
-    }
-    // 警示閃爍邊框
-    if (alertState && alertFlash) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(251,146,60,0.9)';
-      ctx.lineWidth = 5;
-      ctx.setLineDash([]);
-      ctx.strokeRect(3, 3, vw2 - 6, vh2 - 6);
-      ctx.restore();
-    }
-  } else if (!alertOn && alertState) {
-    alertState = false;
-    clearInterval(alertFlashTimer);
-    alertFlashTimer = null;
-    alertFlash = false;
-    alertInfoLines = [];
-    const infoBox = document.getElementById('alertInfoBox');
-    if (infoBox) infoBox.innerHTML = '<div style="color:#64748b">警示功能已關閉</div>';
-  }
-
-  // 批次處理時追蹤未偵測到臉部的時間點
-  if (batchRunning && batchRecorder && batchRecorder.state === 'recording') {
-    const currentTime = vid.currentTime;
-    if (smoothedBoxes.length === 0) {
-      // 目前未偵測到臉部
-      if (lastNoFaceStart === null) {
-        lastNoFaceStart = currentTime;
-      }
-    } else {
-      // 目前有偵測到臉部
-      if (lastNoFaceStart !== null) {
-        // 結束上一段未偵測區間
-        noFaceIntervals.push({ start: lastNoFaceStart, end: currentTime });
-        lastNoFaceStart = null;
-      }
-    }
-  }
-
-  // FPS
-  frameCount++;
-  if (ts - lastFpsTime >= 1000) {
-    const fps = Math.round(frameCount * 1000 / (ts - lastFpsTime));
-    frameCount = 0; lastFpsTime = ts;
-    const edgeBadge = (window._edgeLActive || window._edgeRActive)
-      ? ` | <span style="color:#ef4444;font-weight:700">⚠️ 排除區</span>` : '';
-    document.getElementById('fpsBadge').innerHTML =
-      `${fps} fps | 偵測到 <span style="color:#f59e0b;font-weight:700">${smoothedBoxes.length}</span> 張臉${edgeBadge}`;
-  }
-
-  // 排除區 OSD 警告：紅框閃爍 + 大字提示
-  if (window._edgeLActive || window._edgeRActive) {
-    const flashOn = Math.floor(ts / 500) % 2 === 0;
-    const edgeLabels = [];
-    if (window._edgeLActive) edgeLabels.push('左排除區');
-    if (window._edgeRActive) edgeLabels.push('右排除區');
-    const edgeText = '⚠️ 臉進入' + edgeLabels.join('、') + '！馬賽克已停止';
-    if (flashOn) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(239,68,68,0.9)';
-      ctx.lineWidth = Math.max(6, Math.round(vw2 * 0.008));
-      ctx.setLineDash([]);
-      ctx.strokeRect(3, 3, vw2 - 6, vh2 - 6);
-      ctx.restore();
-    }
-    const warnFs = `bold ${Math.max(22, Math.round(vh2 * 0.048))}px sans-serif`;
-    ctx.save();
-    ctx.font = warnFs;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-    ctx.lineWidth = 5;
-    ctx.strokeText(edgeText, vw2 / 2, Math.round(vh2 * 0.08));
-    ctx.fillStyle = flashOn ? 'rgba(239,68,68,1)' : 'rgba(255,150,150,1)';
-    ctx.fillText(edgeText, vw2 / 2, Math.round(vh2 * 0.08));
-    ctx.restore();
-  }
-
-  // 即時模式：按頻率非同步送偵測
-  if (detectMode === 'async') {
-    detectFrameIdx++;
-    if (detectFrameIdx % detectFreq === 0) {
-      if (faceReady && useEngFace && !vid.paused) faceDetector.send({ image: vid }).catch(() => {});
-      if (poseReady && useEngPose && !vid.paused) poseDetector.send({ image: vid }).catch(() => {});
-    }
-  } else if (detectMode === 'pre' && !vid.paused) {
-    // 預偵測模式：從快取取結果
-    const tk = Math.round(vid.currentTime / preStep);
-    const cached = preCache[tk];
-    if (cached) updateSmoothed(nms(cached, 0.3));
-  }
-  // sync 模式由 syncDetectLoop 驅動，renderLoop 不送偵測
-}
-
-// ── 橢圓形馬賽克 ─────────────────────────────────────────────────
-function applyMosaicEllipse(x, y, w, h) {
-  const d = Math.max(4, density);
-  // 先把整個矩形區域馬賽克化（在 offscreen canvas 上）
-  const off = document.createElement('canvas');
-  off.width = w; off.height = h;
-  const octx = off.getContext('2d');
-  octx.drawImage(cvs, x, y, w, h, 0, 0, w, h);
-  const imgData = octx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-  for (let by = 0; by < h; by += d) {
-    for (let bx = 0; bx < w; bx += d) {
-      const cx = Math.min(bx + Math.floor(d/2), w-1);
-      const cy = Math.min(by + Math.floor(d/2), h-1);
-      const ci = (cy * w + cx) * 4;
-      const r = data[ci], g = data[ci+1], b2 = data[ci+2];
-      for (let dy = 0; dy < d && by+dy < h; dy++) {
-        for (let dx = 0; dx < d && bx+dx < w; dx++) {
-          const pi = ((by+dy)*w + (bx+dx)) * 4;
-          data[pi]=r; data[pi+1]=g; data[pi+2]=b2;
-        }
-      }
-    }
-  }
-  octx.putImageData(imgData, 0, 0);
-  // 用橢圓形 clip 貼回主 canvas
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(x + w/2, y + h/2, w/2, h/2, 0, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.drawImage(off, 0, 0, w, h, x, y, w, h);
-  ctx.restore();
-}
-
-// ── 方形馬賽克繪製 ────────────────────────────────────────────────
-function applyMosaic(x, y, w, h) {
-  const d = Math.max(4, density);
-  const imgData = ctx.getImageData(x, y, w, h);
-  const data = imgData.data;
-  for (let by = 0; by < h; by += d) {
-    for (let bx = 0; bx < w; bx += d) {
-      const cx = Math.min(bx + Math.floor(d/2), w-1);
-      const cy = Math.min(by + Math.floor(d/2), h-1);
-      const ci = (cy * w + cx) * 4;
-      const r = data[ci], g = data[ci+1], b2 = data[ci+2];
-      for (let dy = 0; dy < d && by+dy < h; dy++) {
-        for (let dx = 0; dx < d && bx+dx < w; dx++) {
-          const pi = ((by+dy)*w + (bx+dx)) * 4;
-          data[pi]=r; data[pi+1]=g; data[pi+2]=b2;
-        }
-      }
-    }
-  }
-  ctx.putImageData(imgData, x, y);
-}
-
-// ── 同步偵測模式驅動 ──────────────────────────────────────────────
-// 輔助函數：用 Promise 包裝回呼，真正等待引擎結果回來
-function sendAndWaitFace(image) {
-  if (!useEngFace || !faceReady) return Promise.resolve();
-  return new Promise((resolve) => {
-    const origCb = onFaceResults;
-    faceDetector.onResults(res => {
-      faceDetector.onResults(origCb); // 恢復原始回呼
-      origCb(res);                    // 執行原始邏輯
-      resolve();
-    });
-    faceDetector.send({ image }).catch(resolve);
-  });
-}
-
-function sendAndWaitPose(image) {
-  if (!useEngPose || !poseReady) return Promise.resolve();
-  return new Promise((resolve) => {
-    const origCb = onPoseResults;
-    poseDetector.onResults(res => {
-      poseDetector.onResults(origCb);
-      origCb(res);
-      resolve();
-    });
-    poseDetector.send({ image }).catch(resolve);
-  });
-}
-
-let syncRunning = false;
-async function syncDetectLoop() {
-  if (syncRunning) return;
-  syncRunning = true;
-  while (detectMode === 'sync' && !vid.paused && !vid.ended) {
-    // 真正等待兩引擎回呼完成
-    await Promise.all([
-      sendAndWaitFace(vid),
-      sendAndWaitPose(vid)
-    ]);
-    // 等下一幀再繼續
-    await new Promise(r => requestAnimationFrame(r));
-  }
-  syncRunning = false;
-}
-
-// ── 預偵測模式 ────────────────────────────────────────────────────
-async function runPreDetect() {
-  if (preRunning || isCamera) return;
-  preRunning = true;
-  preCache = {};
-  const dur = vid.duration;
-  if (!dur) { preRunning = false; return; }
-  document.getElementById('modeHint').textContent = '⏳ 預偵測中...';
-  const savedTime = vid.currentTime;
-  vid.pause();
-
-  for (let t = 0; t <= dur; t += preStep) {
-    vid.currentTime = t;
-    await new Promise(r => { vid.onseeked = r; });
-    const tk = Math.round(t / preStep);
-    // 等兩引擎回呼
-    let fb = [], pb = [];
-    const p1 = useEngFace && faceReady
-      ? new Promise(r => { const orig = onFaceResults; faceDetector.onResults(res => { fb = parseFace(res); r(); faceDetector.onResults(onFaceResults); }); faceDetector.send({ image: vid }).catch(r); })
-      : Promise.resolve();
-    const p2 = useEngPose && poseReady
-      ? new Promise(r => { poseDetector.onResults(res => { pb = parsePose(res); r(); poseDetector.onResults(onPoseResults); }); poseDetector.send({ image: vid }).catch(r); })
-      : Promise.resolve();
-    await Promise.all([p1, p2]);
-    preCache[tk] = [...fb, ...pb];
-  }
-
-  vid.currentTime = savedTime;
-  preRunning = false;
-  document.getElementById('modeHint').textContent = '✅ 預偵測完成，播放即可';
-  vid.play();
-}
-
-// 把 FaceDetection 結果解析成 box 陣列（供預偵測用）
-function parseFace(results) {
-  if (!results.detections || !results.detections.length) return [];
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  return results.detections.map(det => {
-    const bb = det.boundingBox;
-    return { x: bb.xCenter*vw - bb.width*vw/2, y: bb.yCenter*vh - bb.height*vh/2,
-             width: bb.width*vw, height: bb.height*vh, src:'face' };
-  });
-}
-
-// 把 Pose 結果解析成 box 陣列（供預偵測用）—僅用頭部關鍵點
-function parsePose(results) {
-  if (!results.poseLandmarks) return [];
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  const lm = results.poseLandmarks;
-  const HEAD_IDX = [0,1,2,3,4,5,6,7,8,9,10];
-  const pts = HEAD_IDX.map(i=>lm[i]).filter(p=>p&&p.visibility>0.5);
-  if (pts.length < 3) return [];
-  const xs=pts.map(p=>p.x*vw), ys=pts.map(p=>p.y*vh);
-  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-  const w=maxX-minX, h=maxY-minY;
-  if (w > vw * 0.4) return []; // 寬度合理性檢查
-  const headH=Math.max(w,h)*1.5;
-  return [{ x:minX-w*0.4, y:minY-headH*0.7, width:w*1.8, height:headH*1.3, src:'pose' }];
-}
-
-// ── 啟動 / 停止 ───────────────────────────────────────────────────
-function startLoop() {
-  if (renderRafId) return;
-  vid.play();
-  renderRafId = requestAnimationFrame(renderLoop);
-  if (detectMode === 'sync') syncDetectLoop();
-}
-
-function stopLoop() {
-  if (renderRafId) { cancelAnimationFrame(renderRafId); renderRafId = null; }
-  smoothedBoxes = []; faceBoxes = []; poseBoxes = [];
-  ctx.clearRect(0, 0, cvs.width, cvs.height);
-  syncRunning = false;
-}
-
-// ── 影像來源 ──────────────────────────────────────────────────────
-document.getElementById('btnCamera').onclick = async () => {
-  stopLoop();
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    vid.srcObject = stream; vid.src = '';
-    isCamera = true; vid.play();
-    vid.onloadedmetadata = () => { videoReady = true; startLoop(); };
-  } catch(e) { alert('無法開啟攝影機：' + e.message); }
-};
-
-document.getElementById('btnUpload').onclick = () => document.getElementById('fileInput').click();
-document.getElementById('btnFile').onclick   = () => document.getElementById('fileInput').click();
-
-document.getElementById('fileInput').onchange = (e) => {
-  const file = e.target.files[0]; if (!file) return;
-  stopLoop();
-  isCamera = false;
-  const url = URL.createObjectURL(file);
-  vid.srcObject = null; vid.src = url;
-  vid.pause(); vid.currentTime = 0; videoReady = false;
-  vid.onloadedmetadata = () => {
-    videoReady = true;
-    document.getElementById('recStatus').textContent = '影片已載入，可開始錄製';
-    document.getElementById('timeDuration').textContent = fmtTime(vid.duration);
-    startLoop();
-  };
-  vid.load();
-};
-
-// ── 點擊影片播放/暫停 ─────────────────────────────────────────────
-document.querySelector('.video-wrap').addEventListener('click', () => {
-  if (!videoReady) return;
-  const hint = document.getElementById('playHint');
-  if (vid.paused) {
-    vid.play();
-    hint.textContent = '▶';
-  } else {
-    vid.pause();
-    hint.textContent = '⏸';
-    // 暫停時對靜止幀再偵測一次
-    if (faceReady && useEngFace) faceDetector.send({ image: vid }).catch(() => {});
-    if (poseReady && useEngPose) poseDetector.send({ image: vid }).catch(() => {});
-  }
-  hint.classList.add('show');
-  clearTimeout(hint._t);
-  hint._t = setTimeout(() => hint.classList.remove('show'), 800);
-});
-
-// ── 進度條 ────────────────────────────────────────────────────────
-function fmtTime(s) {
-  s = Math.floor(s || 0);
-  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
-}
-vid.addEventListener('timeupdate', () => {
-  if (!vid.duration) return;
-  document.getElementById('progressFill').style.width = (vid.currentTime/vid.duration*100)+'%';
-  document.getElementById('timeCurrent').textContent = fmtTime(vid.currentTime);
-});
-vid.addEventListener('loadedmetadata', () => {
-  document.getElementById('timeDuration').textContent = fmtTime(vid.duration);
-});
-
-const progressWrap = document.getElementById('progressWrap');
-let isDragging = false;
-function seekTo(e) {
-  if (!vid.duration) return;
-  const rect = progressWrap.getBoundingClientRect();
-  vid.currentTime = Math.max(0, Math.min(1, (e.clientX-rect.left)/rect.width)) * vid.duration;
-}
-progressWrap.addEventListener('mousedown', e => { isDragging = true; seekTo(e); });
-document.addEventListener('mousemove',  e => { if (isDragging) seekTo(e); });
-document.addEventListener('mouseup',    ()  => { isDragging = false; });
-progressWrap.addEventListener('touchstart', e => { isDragging=true; seekTo(e.touches[0]); }, {passive:true});
-document.addEventListener('touchmove',  e => { if (isDragging) seekTo(e.touches[0]); }, {passive:true});
-document.addEventListener('touchend',   ()  => { isDragging = false; });
-
-// ── 偵測模式切換 ──────────────────────────────────────────────────
-const modeHints = {
-  async: '非同步偵測，FPS 最高',
-  sync:  '每幀等偵測完才繼續，不漏幀，FPS 稍低',
-  pre:   '影片專用：先掃描全片再播放，完全不漏'
-};
-document.querySelectorAll('input[name="detectMode"]').forEach(radio => {
-  radio.addEventListener('change', () => {
-    detectMode = radio.value;
-    document.getElementById('modeHint').textContent = modeHints[detectMode];
-    if (detectMode === 'sync' && renderRafId && !vid.paused) syncDetectLoop();
-    if (detectMode === 'pre' && videoReady && !isCamera) runPreDetect();
-    saveSettings();
-  });
-});
-
-// ── 引擎開關 ──────────────────────────────────────────────────────
-document.getElementById('btnEngFace').onclick = function() {
-  useEngFace = !useEngFace;
-  this.className = 'btn ' + (useEngFace ? 'btn-primary btn-active' : 'btn-gray');
-  updateEngineStatus(); saveSettings();
-};
-document.getElementById('btnEngPose').onclick = function() {
-  useEngPose = !useEngPose;
-  this.className = 'btn ' + (useEngPose ? 'btn-success btn-active' : 'btn-gray');
-  updateEngineStatus(); saveSettings();
-};
-function updateEngineStatus() {
-  const both = useEngFace && useEngPose;
-  const none = !useEngFace && !useEngPose;
-  document.getElementById('engineStatus').textContent =
-    none ? '⚠️ 請至少啟用一個引擎' :
-    both ? '雙引擎啟用' :
-    useEngFace ? '僅臉部偵測' : '僅姿態偵測';
-}
-
-// ── 馬賽克 / 框 / 平滑 按鈕 ──────────────────────────────────────
-document.getElementById('btnMosaic').onclick = function() {
-  mosaicOn = !mosaicOn;
-  this.textContent = mosaicOn ? '✅ 開啟中' : '⬜ 關閉';
-  this.className = 'btn ' + (mosaicOn ? 'btn-success btn-active' : 'btn-gray');
-  saveSettings();
-};
-document.getElementById('btnShapeRect').onclick = function() {
-  mosaicShape = 'rect';
-  this.className = 'btn btn-gray btn-active';
-  document.getElementById('btnShapeEllipse').className = 'btn btn-gray';
-  saveSettings();
-};
-document.getElementById('btnShapeEllipse').onclick = function() {
-  mosaicShape = 'ellipse';
-  this.className = 'btn btn-gray btn-active';
-  document.getElementById('btnShapeRect').className = 'btn btn-gray';
-  saveSettings();
-};
-document.getElementById('btnShowBox').onclick = function() {
-  showBox = !showBox;
-  this.textContent = showBox ? '✅ 開啟' : '■ 關閉';
-  this.className = 'btn ' + (showBox ? 'btn-warning btn-active' : 'btn-gray');
-  saveSettings();
-};
-document.getElementById('btnSmooth').onclick = function() {
-  smoothOn = !smoothOn;
-  this.textContent = smoothOn ? '✅ 開啟' : '⬜ 關閉';
-  this.className = 'btn ' + (smoothOn ? 'btn-warning btn-active' : 'btn-gray');
-  saveSettings();
-};// ── 固定框大小按鈕 ─────────────────────────────────────────────────────
-document.getElementById('btnFixedBox').onclick = function() {
-  fixedBoxOn = !fixedBoxOn;
-  this.textContent = fixedBoxOn ? '✅ 固定框開啟' : '□ 關閉';
-  this.className = 'btn ' + (fixedBoxOn ? 'btn-warning btn-active' : 'btn-gray');
-  document.getElementById('fixedBoxSliders').style.display = fixedBoxOn ? 'flex' : 'none';
-  saveSettings();
-};
-// 固定框滑桿事件已由下方雙向同步區塊統一處理
-
-/// ── localStorage 儲存 / 讀取 ──────────────────────────────────────────────────────
-const STORAGE_KEY = 'faceMosaicSettings_v4';
-function saveSettings() {
-  const s = {
-    density, padding, padTop, detectFreq, missThreshold, confidence: Math.round(confidence*100),
-    mosaicOn, mosaicShape, showBox, smoothOn,
-    useEngFace, useEngPose, detectMode,
-    fixedBoxOn, fixedBoxW, fixedBoxH, fixedOffY,
-    maxFaces, maxBoxRatio: Math.round(maxBoxRatio*100),
-    minBoxW, minBoxH,
-    edgeL, edgeR, edgeT, edgeBL, edgeBC, edgeBR, edgeBSplit, showZone, sideShiftL, sideShiftR,
-    sensitiveL: { ...sensitiveL, conf: Math.round(sensitiveL.conf*100) },
-    sensitiveR: { ...sensitiveR, conf: Math.round(sensitiveR.conf*100) },
-    sensCenter: { ...sensCenter, conf: Math.round(sensCenter.conf*100) },
-    forceZones: forceZones.map(fz => ({ on: fz.on, mode: fz.mode, x1: fz.x1, x2: fz.x2, y1: fz.y1, y2: fz.y2 })),
-    alertOn, alertDist,
-    motionOn, motionZoneL, motionZoneR, motionZoneC, motionThresh, motionRatio, motionLockFrames,
-    faceStableCheck, faceStableThresh,
-    poseVisibility: Math.round(poseVisibility * 100),
-    lockLastBox,
-    sensSideReleaseFrames,
-    poseAutoForce, poseAutoForceL, poseAutoForceR,
-    sceneChangeDetect, sceneChangeThresh,
-    poseVerifyFace, poseVerifyDist
-  };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-}
-
-function loadSettings() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const s = JSON.parse(raw);
-
-    // 數字滑桿
-    const sliders = [
-      ['sldDensity','numDensity', s.density,       v => { density=+v; }],
-      ['sldPad',    'numPad',     s.padding,       v => { padding=+v; }],
-      ['sldPadTop', 'numPadTop',  s.padTop,        v => { padTop=+v;  }],
-      ['sldFreq',   'numFreq',    s.detectFreq,    v => { detectFreq=+v; }],
-      ['sldMiss',   'numMiss',    s.missThreshold, v => { missThreshold=+v; }],
-      ['sldConf',   'numConf',    s.confidence,    v => { confidence=v/100; }],
-      ['sldMaxFaces','numMaxFaces', s.maxFaces,      v => { maxFaces=+v; }],
-      ['sldMaxBox',  'numMaxBox',   s.maxBoxRatio,   v => { maxBoxRatio=v/100; }],
-      ['sldMinBoxW', 'numMinBoxW',  s.minBoxW ?? 3,  v => { minBoxW=+v; }],
-      ['sldMinBoxH', 'numMinBoxH',  s.minBoxH ?? 3,  v => { minBoxH=+v; }],
-      ['sldEdgeL',   'numEdgeL',    s.edgeL,         v => { edgeL=+v; }],
-      ['sldEdgeR',   'numEdgeR',    s.edgeR,         v => { edgeR=+v; }],
-      ['sldEdgeT',   'numEdgeT',    s.edgeT,         v => { edgeT=+v; }],
-      ['sldEdgeB',   'numEdgeB',    s.edgeB,         v => { edgeB=+v; }],
-      ['sldSideShiftL','numSideShiftL', s.sideShiftL ?? s.sideShift ?? 30, v => { sideShiftL=+v; }],
-      ['sldSideShiftR','numSideShiftR', s.sideShiftR ?? s.sideShift ?? 30, v => { sideShiftR=+v; }],
-      ['sldEdgeBL',  'numEdgeBL',   s.edgeBL,        v => { edgeBL=+v; }],
-      ['sldEdgeBC',  'numEdgeBC',   s.edgeBC,        v => { edgeBC=+v; }],
-      ['sldEdgeBR',  'numEdgeBR',   s.edgeBR,        v => { edgeBR=+v; }],
-      ['sldEdgeBSplit','numEdgeBSplit', s.edgeBSplit, v => { edgeBSplit=+v; }],
-      ['sldSensLConf','numSensLConf', s.sensitiveL?.conf,  v => { sensitiveL.conf = v/100; }],
-      ['sldSensLX1',  'numSensLX1',  s.sensitiveL?.x1,    v => { sensitiveL.x1 = +v; }],
-      ['sldSensLX2',  'numSensLX2',  s.sensitiveL?.x2,    v => { sensitiveL.x2 = +v; }],
-      ['sldSensLY1',  'numSensLY1',  s.sensitiveL?.y1,    v => { sensitiveL.y1 = +v; }],
-      ['sldSensLY2',  'numSensLY2',  s.sensitiveL?.y2,    v => { sensitiveL.y2 = +v; }],
-      ['sldSensRConf','numSensRConf', s.sensitiveR?.conf,  v => { sensitiveR.conf = v/100; }],
-      ['sldSensRX1',  'numSensRX1',  s.sensitiveR?.x1,    v => { sensitiveR.x1 = +v; }],
-      ['sldSensRX2',  'numSensRX2',  s.sensitiveR?.x2,    v => { sensitiveR.x2 = +v; }],
-      ['sldSensRY1',  'numSensRY1',  s.sensitiveR?.y1,    v => { sensitiveR.y1 = +v; }],
-      ['sldSensRY2',  'numSensRY2',  s.sensitiveR?.y2,    v => { sensitiveR.y2 = +v; }],
-      ['sldSensCConf','numSensCConf', s.sensCenter?.conf,  v => { sensCenter.conf = v/100; }],
-      ['sldSensCX1',  'numSensCX1',  s.sensCenter?.x1,    v => { sensCenter.x1 = +v; }],
-      ['sldSensCX2',  'numSensCX2',  s.sensCenter?.x2,    v => { sensCenter.x2 = +v; }],
-      ['sldSensCY1',  'numSensCY1',  s.sensCenter?.y1,    v => { sensCenter.y1 = +v; }],
-      ['sldSensCY2',  'numSensCY2',  s.sensCenter?.y2,    v => { sensCenter.y2 = +v; }],
-      ['sldPoseVis',  'numPoseVis',  s.poseVisibility,    v => { poseVisibility = v/100; }],
-    ];
-    sliders.forEach(([sldId, numId, val, fn]) => {
-      if (val == null) return;
-      const sld = document.getElementById(sldId);
-      const num = document.getElementById(numId);
-      sld.value = val;
-      num.value = val;
-      fn(val);
-    });
-
-    // 開關按鈕
-    if (s.mosaicOn != null) {
-      mosaicOn = s.mosaicOn;
-      const btn = document.getElementById('btnMosaic');
-      btn.textContent = mosaicOn ? '✅ 開啟中' : '⬜ 關閉';
-      btn.className = 'btn ' + (mosaicOn ? 'btn-success btn-active' : 'btn-gray');
-    }
-    if (s.mosaicShape) {
-      mosaicShape = s.mosaicShape;
-      document.getElementById('btnShapeRect').className = 'btn btn-gray' + (mosaicShape==='rect'?' btn-active':'');
-      document.getElementById('btnShapeEllipse').className = 'btn btn-gray' + (mosaicShape==='ellipse'?' btn-active':'');
-    }
-    if (s.showBox != null) {
-      showBox = s.showBox;
-      const btn = document.getElementById('btnShowBox');
-      btn.textContent = showBox ? '✅ 開啟' : '■ 關閉';
-      btn.className = 'btn ' + (showBox ? 'btn-warning btn-active' : 'btn-gray');
-    }
-    if (s.smoothOn != null) {
-      smoothOn = s.smoothOn;
-      const btn = document.getElementById('btnSmooth');
-      btn.textContent = smoothOn ? '✅ 開啟' : '⬜ 關閉';
-      btn.className = 'btn ' + (smoothOn ? 'btn-warning btn-active' : 'btn-gray');
-    }
-    if (s.useEngFace != null) {
-      useEngFace = s.useEngFace;
-      document.getElementById('btnEngFace').className = 'btn btn-primary' + (useEngFace?' btn-active':'');
-    }
-    if (s.useEngPose != null) {
-      useEngPose = s.useEngPose;
-      document.getElementById('btnEngPose').className = 'btn btn-success' + (useEngPose?' btn-active':'');
-    }
-    if (s.detectMode) {
-      detectMode = s.detectMode;
-      const radio = document.querySelector(`input[name="detectMode"][value="${detectMode}"]`);
-      if (radio) radio.checked = true;
-      document.getElementById('modeHint').textContent = modeHints[detectMode] || '';
-    }
-    // 固定框大小
-    if (s.fixedBoxOn != null) {
-      fixedBoxOn = s.fixedBoxOn;
-      const btn = document.getElementById('btnFixedBox');
-      btn.textContent = fixedBoxOn ? '✅ 固定框開啟' : '□ 關閉';
-      btn.className = 'btn ' + (fixedBoxOn ? 'btn-warning btn-active' : 'btn-gray');
-      document.getElementById('fixedBoxSliders').style.display = fixedBoxOn ? 'flex' : 'none';
-    }
-    if (s.fixedBoxW != null) {
-      fixedBoxW = s.fixedBoxW;
-      document.getElementById('sldFixedW').value = fixedBoxW;
-      document.getElementById('numFixedW').value = fixedBoxW;
-    }
-    if (s.fixedBoxH != null) {
-      fixedBoxH = s.fixedBoxH;
-      document.getElementById('sldFixedH').value = fixedBoxH;
-      document.getElementById('numFixedH').value = fixedBoxH;
-    }
-    if (s.fixedOffY != null) {
-      fixedOffY = s.fixedOffY;
-      document.getElementById('sldFixedOffY').value = fixedOffY;
-      document.getElementById('numFixedOffY').value = fixedOffY;
-    }
-    // maxFaces 和 maxBoxRatio 已由上方 sliders 陣列處理
-    // showZone checkbox
-    if (s.showZone != null) {
-      showZone = s.showZone;
-      const chk = document.getElementById('chkShowZone');
-      if (chk) chk.checked = showZone;
-    }
-    // 敏感框還原
-    function restoreSens(saved, sensObj, prefix) {
-      if (!saved) return;
-      sensObj.on = !!saved.on;
-      if (saved.conf != null) sensObj.conf = saved.conf / 100;
-      if (saved.x1 != null) sensObj.x1 = saved.x1;
-      if (saved.x2 != null) sensObj.x2 = saved.x2;
-      if (saved.y1 != null) sensObj.y1 = saved.y1;
-      if (saved.y2 != null) sensObj.y2 = saved.y2;
-      const fields = [
-        ['Conf', Math.round(sensObj.conf*100)],
-        ['X1', sensObj.x1], ['X2', sensObj.x2],
-        ['Y1', sensObj.y1], ['Y2', sensObj.y2]
-      ];
-      fields.forEach(([f, v]) => {
-        const sld = document.getElementById('sld'+prefix+f);
-        const num = document.getElementById('num'+prefix+f);
-        if (sld) sld.value = v;
-        if (num) num.value = v;
-      });
-    }
-    // 敏感框開關按鈕視覺狀態更新（在 loadSettings 內直接更新，因為 makeSensBtn 尚未執行）
-    ['SensL','SensR'].forEach((prefix, i) => {
-      const sensObj = i === 0 ? sensitiveL : sensitiveR;
-      const saved   = i === 0 ? s.sensitiveL : s.sensitiveR;
-      if (!saved) return;
-      sensObj.on = !!saved.on;
-      const btn = document.getElementById('btn'+prefix);
-      if (btn) {
-        btn.textContent = sensObj.on ? '🔵 開啟中' : '⬜ 關閉';
-        btn.style.background = sensObj.on ? '#1d4ed8' : '';
-        btn.style.color      = sensObj.on ? '#fff'    : '';
-      }
-    });
-    // 中央偵測區還原
-    if (s.sensCenter) {
-      sensCenter.on = !!s.sensCenter.on;
-      const btnC = document.getElementById('btnSensC');
-      if (btnC) {
-        btnC.textContent = sensCenter.on ? '🟣 開啟中' : '⬜ 關閉';
-        btnC.style.background = sensCenter.on ? '#7e22ce' : '';
-        btnC.style.color      = sensCenter.on ? '#fff'    : '';
-      }
-    }
-    // 強迫馬賽克區還原
-    if (Array.isArray(s.forceZones)) {
-      s.forceZones.forEach((saved, i) => {
-        if (!forceZones[i]) return;
-        forceZones[i].on = !!saved.on;
-        if (saved.mode) forceZones[i].mode = saved.mode;
-        if (saved.x1 != null) forceZones[i].x1 = saved.x1;
-        if (saved.x2 != null) forceZones[i].x2 = saved.x2;
-        if (saved.y1 != null) forceZones[i].y1 = saved.y1;
-        if (saved.y2 != null) forceZones[i].y2 = saved.y2;
-        const btn = document.getElementById('btnFZ' + (i + 1));
-        if (btn) {
-          btn.textContent = forceZones[i].on ? '🟠 開啟中' : '⬜ 關閉';
-          btn.style.background = forceZones[i].on ? '#c2410c' : '';
-          btn.style.color      = forceZones[i].on ? '#fff'    : '';
-        }
-        const btnMode = document.getElementById('btnFZ' + (i + 1) + 'Mode');
-        const label   = document.getElementById('labelFZ' + (i + 1));
-        if (btnMode) {
-          const mode = forceZones[i].mode;
-          if (mode === 'detect') {
-            btnMode.textContent = '🟢 偵測觸發';
-            btnMode.style.background = '#15803d';
-            if (label) label.textContent = '偵測到臉框進入此區域時，才打馬賽克';
-          } else if (mode === 'side') {
-            btnMode.textContent = '🔵 分側觸發';
-            btnMode.style.background = '#1d4ed8';
-            if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
-          } else if (mode === 'sens-side') {
-            btnMode.textContent = '🟣 敏感側鎖定';
-            btnMode.style.background = '#7e22ce';
-            const fzCX = (forceZones[i].x1 + forceZones[i].x2) / 2;
-            const side = fzCX >= 50 ? '右' : '左';
-            if (label) label.textContent = `臉進入${side}敏感區即鎖定打碼，臉消失仍持續，臉回到安全區 ${sensSideReleaseFrames} 幀後才解除`;
-          } else {
-            btnMode.textContent = '🔴 永遠打';
-            btnMode.style.background = '#7c2d12';
-            if (label) label.textContent = '不管有沒有偵測到臉，此區域內必定打馬賽克';
-          }
-          btnMode.style.color = '#fff';
-        }
-        [['X1',saved.x1],['X2',saved.x2],['Y1',saved.y1],['Y2',saved.y2]].forEach(([f, v]) => {
-          if (v == null) return;
-          const p = 'FZ' + (i + 1);
-          const sld = document.getElementById('sld'+p+f);
-          const num = document.getElementById('num'+p+f);
-          if (sld) sld.value = v;
-          if (num) num.value = v;
-        });
-      });
-    }
-    // 靠近警示還原
-    if (s.alertOn != null) {
-      alertOn = !!s.alertOn;
-      const btn = document.getElementById('btnAlert');
-      if (btn) {
-        btn.textContent = alertOn ? '🟧 開啟中' : '⬜ 關閉';
-        btn.style.background = alertOn ? '#c2410c' : '';
-        btn.style.color = alertOn ? '#fff' : '';
-      }
-    }
-    if (s.alertDist != null) {
-      alertDist = s.alertDist;
-      const sld = document.getElementById('sldAlertDist');
-      const num = document.getElementById('numAlertDist');
-      if (sld) sld.value = alertDist;
-      if (num) num.value = alertDist;
-    }
-    if (s.lockLastBox != null) {
-      lockLastBox = !!s.lockLastBox;
-      const btn = document.getElementById('btnLockLastBox');
-      if (btn) {
-        btn.textContent = lockLastBox ? '🟦 開啟中' : '⬜ 關閉';
-        btn.style.background = lockLastBox ? '#1d4ed8' : '';
-        btn.style.color = lockLastBox ? '#fff' : '';
-      }
-    }
-    if (s.sensSideReleaseFrames != null) {
-      sensSideReleaseFrames = s.sensSideReleaseFrames;
-      const sld = document.getElementById('sldSensSideRelease');
-      const num = document.getElementById('numSensSideRelease');
-      if (sld) sld.value = sensSideReleaseFrames;
-      if (num) num.value = sensSideReleaseFrames;
-    }
-    if (s.motionOn != null) {
-      motionOn = !!s.motionOn;
-      const btn = document.getElementById('btnMotion');
-      if (btn) {
-        btn.textContent = motionOn ? '🎯 開啟中' : '⬜ 關閉';
-        btn.style.background = motionOn ? '#7c3aed' : '';
-        btn.style.color = motionOn ? '#fff' : '';
-      }
-    }
-    if (s.motionZoneL != null) {
-      motionZoneL = !!s.motionZoneL;
-      updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
-    }
-    if (s.motionZoneR != null) {
-      motionZoneR = !!s.motionZoneR;
-      updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
-    }
-    if (s.motionZoneC != null) {
-      motionZoneC = !!s.motionZoneC;
-      updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
-    }
-    [
-      ['motionThresh',     'sldMotionThresh', 'numMotionThresh'],
-      ['motionRatio',      'sldMotionRatio',  'numMotionRatio'],
-      ['motionLockFrames', 'sldMotionLock',   'numMotionLock'],
-    ].forEach(([key, sldId, numId]) => {
-      if (s[key] == null) return;
-      const sld = document.getElementById(sldId);
-      const num = document.getElementById(numId);
-      if (key === 'motionThresh') motionThresh = s[key];
-      else if (key === 'motionRatio') motionRatio = s[key];
-      else if (key === 'motionLockFrames') motionLockFrames = s[key];
-      if (sld) sld.value = s[key];
-      if (num) num.value = s[key];
-    });
-    // 臉部穩定判斷還原
-    if (s.faceStableCheck != null) {
-      faceStableCheck = !!s.faceStableCheck;
-      const btn = document.getElementById('btnFaceStableCheck');
-      if (btn) { btn.textContent = '\uD83E\uDDE0 臉部穩定判斷 ' + (faceStableCheck ? '\u2705' : '\u2B1C'); btn.style.background = faceStableCheck ? '#15803d' : ''; btn.style.color = faceStableCheck ? '#fff' : ''; }
-    }
-    if (s.faceStableThresh != null) {
-      faceStableThresh = s.faceStableThresh;
-      const sld = document.getElementById('sldFaceStableThresh');
-      const num = document.getElementById('numFaceStableThresh');
-      if (sld) sld.value = faceStableThresh;
-      if (num) num.value = faceStableThresh;
-    }
-    // Pose 自動強迫區還原
-    if (s.poseAutoForce != null) {
-      poseAutoForce = !!s.poseAutoForce;
-      const btn = document.getElementById('btnPoseAutoForce');
-      if (btn) {
-        btn.textContent = poseAutoForce ? '🤖 開啟中' : '⬜ 關閉';
-        btn.style.background = poseAutoForce ? '#16a34a' : '';
-        btn.style.color = poseAutoForce ? '#fff' : '';
-      }
-    }
-    if (s.poseAutoForceL != null) {
-      poseAutoForceL = s.poseAutoForceL;
-      const sld = document.getElementById('sldPoseAutoForceL');
-      const num = document.getElementById('numPoseAutoForceL');
-      if (sld) sld.value = poseAutoForceL;
-      if (num) num.value = poseAutoForceL;
-    }
-    if (s.poseAutoForceR != null) {
-      poseAutoForceR = s.poseAutoForceR;
-      const sld = document.getElementById('sldPoseAutoForceR');
-      const num = document.getElementById('numPoseAutoForceR');
-      if (sld) sld.value = poseAutoForceR;
-      if (num) num.value = poseAutoForceR;
-    }
-    // Pose 手部排除還原
-    if (s.poseVerifyFace != null) {
-      poseVerifyFace = !!s.poseVerifyFace;
-      const btn = document.getElementById('btnPoseVerify');
-      if (btn) {
-        btn.textContent = poseVerifyFace ? '\u2705 \u958b\u555f' : '\u2B1C \u95dc\u9589';
-        btn.className = 'btn ' + (poseVerifyFace ? 'btn-success btn-active' : 'btn-gray');
-      }
-    }
-    if (s.poseVerifyDist != null) {
-      poseVerifyDist = s.poseVerifyDist;
-      const sld = document.getElementById('sldPoseVerifyDist');
-      const num = document.getElementById('numPoseVerifyDist');
-      if (sld) sld.value = poseVerifyDist;
-      if (num) num.value = poseVerifyDist;
-    }
-    // 場景切換偵測還原
-    if (s.sceneChangeDetect != null) {
-      sceneChangeDetect = !!s.sceneChangeDetect;
-      const btn = document.getElementById('btnSceneChange');
-      if (btn) {
-        btn.textContent = sceneChangeDetect ? '🎬 開啟中' : '⬜ 關閉';
-        btn.style.background = sceneChangeDetect ? '#0891b2' : '';
-        btn.style.color = sceneChangeDetect ? '#fff' : '';
-      }
-    }
-    if (s.sceneChangeThresh != null) {
-      sceneChangeThresh = s.sceneChangeThresh;
-      const sld = document.getElementById('sldSceneThresh');
-      const num = document.getElementById('numSceneThresh');
-      if (sld) sld.value = sceneChangeThresh;
-      if (num) num.value = sceneChangeThresh;
-    }
-    updateEngineStatus();
-  } catch(e) { console.warn('讀取設定失敗', e); }
-}
-
-// ── Pose 手部排除按鈕 ──────────────────────────────────────────
-document.getElementById('btnPoseVerify').onclick = function() {
-  poseVerifyFace = !poseVerifyFace;
-  this.textContent = poseVerifyFace ? '\u2705 \u958b\u555f' : '\u2B1C \u95dc\u9589';
-  this.className = 'btn ' + (poseVerifyFace ? 'btn-success btn-active' : 'btn-gray');
-  saveSettings();
-};
-
-// ── 匯出 / 匯入設定 ───────────────────────────────────────────
-document.getElementById('btnExportSettings').onclick = () => {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) { alert('尚未有設定可匯出'); return; }
-  const blob = new Blob([raw], { type: 'application/json' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url;
-  a.download = 'face-mosaic-settings.json';
-  a.click();
-  URL.revokeObjectURL(url);
-};
-
-document.getElementById('btnImportSettings').onclick = () => {
-  document.getElementById('importFileInput').click();
-};
-
-document.getElementById('importFileInput').onchange = function() {
-  const file = this.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
+  if (!detecting) {
+    detecting = true;
     try {
-      const s = JSON.parse(e.target.result);
-      // 寫入 localStorage 再呼叫 loadSettings 還原
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-      loadSettings();
-      alert('✅ 設定已還原！');
-    } catch(err) {
-      alert('✖ 匯入失敗：檔案格式不對');
-    }
-  };
-  reader.readAsText(file);
-  this.value = ''; // 重置，允許重複匯入同一檔案
-};
-
-// ── 滑桿 + 數字輸入框 雙向同步 ───────────────────────────────────────────
-// 格式：[sliderId, numInputId, min, max, applyFn]
-// applyFn(v) 處理實際變數并儲存
-[
-  ['sldDensity','numDensity', 4,  40,  v => { density       = +v; saveSettings(); }],
-  ['sldPad',    'numPad',     0,  800, v => { padding  = +v; saveSettings(); }],
-  ['sldPadTop', 'numPadTop',  0,  800, v => { padTop   = +v; saveSettings(); }],
-  ['sldFreq',   'numFreq',    1,  30,  v => { detectFreq    = +v; saveSettings(); }],
-  ['sldMiss',   'numMiss',    1,  120, v => { missThreshold = +v; saveSettings(); }],
-  ['sldConf',   'numConf',    1,  99,  v => {
-    confidence = v/100;
-    if (faceDetector) faceDetector.setOptions({ minDetectionConfidence: confidence });
-    saveSettings();
-  }],
-  ['sldMaxFaces','numMaxFaces',1,  20,  v => { maxFaces = +v; saveSettings(); }],
-  ['sldMaxBox',  'numMaxBox',  1,  100, v => { maxBoxRatio = v/100; saveSettings(); }],
-  ['sldMinBoxW', 'numMinBoxW', 0,   50, v => { minBoxW = +v; saveSettings(); }],
-  ['sldMinBoxH', 'numMinBoxH', 0,   50, v => { minBoxH = +v; saveSettings(); }],
-  ['sldEdgeL',   'numEdgeL',   0,  100, v => { edgeL = +v; saveSettings(); }],
-  ['sldEdgeR',   'numEdgeR',   0,  100, v => { edgeR = +v; saveSettings(); }],
-  ['sldEdgeT',   'numEdgeT',   0,  100, v => { edgeT = +v; saveSettings(); }],
-  ['sldEdgeBL',  'numEdgeBL',  0,  100, v => { edgeBL = +v; saveSettings(); }],
-  ['sldEdgeBC',  'numEdgeBC',  0,  100, v => { edgeBC = +v; saveSettings(); }],
-  ['sldEdgeBR',  'numEdgeBR',  0,  100, v => { edgeBR = +v; saveSettings(); }],
-  ['sldEdgeBSplit','numEdgeBSplit', 5, 45, v => { edgeBSplit = +v; saveSettings(); }],
-      ['sldSideShiftL','numSideShiftL',0, 300, v => { sideShiftL = +v; saveSettings(); }],
-      ['sldSideShiftR','numSideShiftR',0, 300, v => { sideShiftR = +v; saveSettings(); }],
-      ['sldPoseVerifyDist','numPoseVerifyDist',5, 200, v => { poseVerifyDist = +v; saveSettings(); }],
-].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-  const sld = document.getElementById(sldId);
-  const num = document.getElementById(numId);
-  // 滑桿 → 數字框
-  sld.oninput = () => {
-    const v = +sld.value;
-    num.value = v;
-    applyFn(v);
-  };
-  // 數字框 → 滑桿（Enter 或失焦時生效）
-  const syncFromNum = () => {
-    let v = +num.value;
-    if (isNaN(v)) return;
-    v = Math.max(minV, Math.min(maxV, v));
-    num.value = v;
-    sld.value = Math.max(+sld.min, Math.min(+sld.max, v)); // 滑桿有自己的 max
-    applyFn(v);
-  };
-  num.addEventListener('change', syncFromNum);
-  num.addEventListener('keydown', e => { if (e.key === 'Enter') { syncFromNum(); num.blur(); } });
-});
-
-// 固定框寬高雙向同步
-[['sldFixedW',   'numFixedW',   20,   1920, v=>{ fixedBoxW=+v;  saveSettings(); }],
- ['sldFixedH',   'numFixedH',   20,   1080, v=>{ fixedBoxH=+v;  saveSettings(); }],
- ['sldFixedOffY','numFixedOffY',-400,  400, v=>{ fixedOffY=+v;  saveSettings(); }]
-].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-  const sld = document.getElementById(sldId);
-  const num = document.getElementById(numId);
-  sld.oninput = () => { const v=+sld.value; num.value=v; applyFn(v); };
-  const syncFromNum = () => {
-    let v = +num.value;
-    if (isNaN(v)) return;
-    v = Math.max(minV, Math.min(maxV, v));
-    num.value = v;
-    sld.value = Math.max(+sld.min, Math.min(+sld.max, v));
-    applyFn(v);
-  };
-  num.addEventListener('change', syncFromNum);
-  num.addEventListener('keydown', e => { if (e.key === 'Enter') { syncFromNum(); num.blur(); } });
-});
-
-// ── 錄製 ──────────────────────────────────────────────────────────
-document.getElementById('btnRecord').onclick = () => {
-  if (!videoReady) { alert('請先選擇影片'); return; }
-  vid.pause(); vid.currentTime = 0;
-  document.getElementById('recStatus').textContent = '準備中...';
-  vid.onseeked = () => {
-    vid.onseeked = null;
-    if (!renderRafId) startLoop(); else vid.play();
-    recChunks = [];
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-      ? 'video/webm;codecs=vp9' : 'video/webm';
-    const stream = cvs.captureStream(30);
-    // 加入影片音訊軌道（避免輸出無聲）
-    const audioTracks = vid.captureStream ? vid.captureStream().getAudioTracks() : [];
-    audioTracks.forEach(t => stream.addTrack(t));
-    mediaRecorder = new MediaRecorder(stream, { mimeType });
-    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recChunks, { type: 'video/webm' });
-      const url  = URL.createObjectURL(blob);
-      document.getElementById('dlAnchor').href = url;
-      document.getElementById('downloadLink').style.display = 'block';
-      document.getElementById('recStatus').textContent = '✅ 錄製完成，可下載';
-    };
-    mediaRecorder.start(100);
-    recStartTime = Date.now();
-    document.getElementById('recBadge').style.display = 'block';
-    recTimer = setInterval(() => {
-      const s = Math.round((Date.now()-recStartTime)/1000);
-      document.getElementById('recBadge').textContent = `● 錄製中 ${s}s`;
-      document.getElementById('recStatus').textContent = `錄製中 ${s}s...`;
-    }, 1000);
-    vid.onended = stopRecording;
-  };
-};
-
-document.getElementById('btnStop').onclick = stopRecording;
-function stopRecording() {
-  if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
-  mediaRecorder.stop(); clearInterval(recTimer);
-  document.getElementById('recBadge').style.display = 'none';
+      await faceDetector.send({ image: vid });
+      await poseDetector.send({ image: vid });
+    } catch(e) {}
+    detecting = false;
+  }
+  requestAnimationFrame(detectLoop);
 }
 
-document.getElementById('btnReset').onclick = () => {
-  stopRecording(); vid.pause(); vid.currentTime = 0;
-  document.getElementById('recStatus').textContent = '已回到第一幀';
-};
-
-// ── 逐幀控制 ──────────────────────────────────────────────────────
-// 每幀時長（假設 30fps；若影片有 frameRate 可更精確）
-function getFrameDuration() {
-  // 嘗試從影片 duration 推算，預設 1/30 秒
-  return 1 / 30;
-}
-
-function stepFrame(delta) {
-  if (!videoReady) return;
-  // 確保暫停
-  vid.pause();
-  const fd = getFrameDuration();
-  const newTime = Math.max(0, Math.min(vid.duration || 0, vid.currentTime + delta * fd));
-  vid.currentTime = newTime;
-  // 跳到新位置後重新偵測
-  vid.onseeked = () => {
-    vid.onseeked = null;
-    // 強制重新偵測當前幀
-    if (faceReady  && useEngFace) faceDetector.send({ image: vid }).catch(() => {});
-    if (poseReady  && useEngPose) poseDetector.send({ image: vid }).catch(() => {});
-    // 更新 canvas（renderLoop 在 rAF 中持續跑，會自動繪製）
-    updateFrameInfo();
-  };
-}
-
-function updateFrameInfo() {
-  const fd = getFrameDuration();
-  const frameNum = Math.round(vid.currentTime / fd);
-  const totalFrames = vid.duration ? Math.round(vid.duration / fd) : '?';
-  document.getElementById('frameInfo').textContent =
-    `第 ${frameNum} 幀 / 共 ${totalFrames} 幀（${vid.currentTime.toFixed(3)}s）`;
-}
-
-document.getElementById('btnPrevFrame').onclick = () => stepFrame(-1);
-document.getElementById('btnNextFrame').onclick = () => stepFrame(1);
-
-// 鍵盤 ← → 逐幀（暫停時才生效）
-document.addEventListener('keydown', (e) => {
-  if (!videoReady) return;
-  // 避免在 input/range 上觸發
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'ArrowLeft') {
-    e.preventDefault();
-    if (vid.paused) stepFrame(-1);
-    else { vid.pause(); updateFrameInfo(); }
-  } else if (e.key === 'ArrowRight') {
-    e.preventDefault();
-    if (vid.paused) stepFrame(1);
-    else { vid.pause(); updateFrameInfo(); }
-  } else if (e.key === ' ') {
-    e.preventDefault();
-    if (vid.paused) { vid.play(); document.getElementById('frameInfo').textContent = ''; }
-    else { vid.pause(); updateFrameInfo(); }
-  }
-});
-
-// 暫停時顯示幀資訊
-vid.addEventListener('pause', updateFrameInfo);
-vid.addEventListener('play',  () => { document.getElementById('frameInfo').textContent = ''; });
-
-// ── 敏感框開關按鈕 ──────────────────────────────────────────────
-function makeSensBtn(btnId, sensObj) {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  function updateBtn() {
-    btn.textContent = sensObj.on ? '🔵 開啟中' : '⬜ 關閉';
-    btn.style.background = sensObj.on ? '#1d4ed8' : '';
-    btn.style.color = sensObj.on ? '#fff' : '';
-  }
-  updateBtn();
-  btn.onclick = () => { sensObj.on = !sensObj.on; updateBtn(); saveSettings(); };
-}
-makeSensBtn('btnSensL', sensitiveL);
-makeSensBtn('btnSensR', sensitiveR);
-// 中央偵測區開關按鈕
-(function() {
-  const btn = document.getElementById('btnSensC');
-  if (!btn) return;
-  function updateBtn() {
-    btn.textContent = sensCenter.on ? '🟣 開啟中' : '⬜ 關閉';
-    btn.style.background = sensCenter.on ? '#7e22ce' : '';
-    btn.style.color = sensCenter.on ? '#fff' : '';
-  }
-  updateBtn();
-  btn.onclick = () => { sensCenter.on = !sensCenter.on; updateBtn(); saveSettings(); };
-})();
-
-// 敏感框滑杆事件
-[
-  ['sldSensLConf','numSensLConf', 5, 50, v => { sensitiveL.conf = v/100; }],
-  ['sldSensLX1',  'numSensLX1',  0, 50, v => { sensitiveL.x1 = +v; }],
-  ['sldSensLX2',  'numSensLX2',  5, 60, v => { sensitiveL.x2 = +v; }],
-  ['sldSensLY1',  'numSensLY1',  0, 80, v => { sensitiveL.y1 = +v; }],
-  ['sldSensLY2',  'numSensLY2', 20,100, v => { sensitiveL.y2 = +v; }],
-  ['sldSensRConf','numSensRConf', 5, 50, v => { sensitiveR.conf = v/100; }],
-  ['sldSensRX1',  'numSensRX1', 40, 95, v => { sensitiveR.x1 = +v; }],
-  ['sldSensRX2',  'numSensRX2', 50,100, v => { sensitiveR.x2 = +v; }],
-  ['sldSensRY1',  'numSensRY1',  0, 80, v => { sensitiveR.y1 = +v; }],
-  ['sldSensRY2',  'numSensRY2', 20,100, v => { sensitiveR.y2 = +v; }],
-  ['sldSensCConf','numSensCConf', 5, 50, v => { sensCenter.conf = v/100; }],
-  ['sldSensCX1',  'numSensCX1',  0, 80, v => { sensCenter.x1 = +v; }],
-  ['sldSensCX2',  'numSensCX2', 20,100, v => { sensCenter.x2 = +v; }],
-  ['sldSensCY1',  'numSensCY1',  0, 80, v => { sensCenter.y1 = +v; }],
-  ['sldSensCY2',  'numSensCY2', 20,100, v => { sensCenter.y2 = +v; }],
-].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-  const sld = document.getElementById(sldId);
-  const num = document.getElementById(numId);
-  if (!sld || !num) return;
-  sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
-  num.addEventListener('change', () => {
-    const v = Math.min(maxV, Math.max(minV, +num.value));
-    num.value = v; sld.value = v; applyFn(v); saveSettings();
-  });
-});
-
-// ── 強迫馬賽克區開關按鈕 + 模式切換 ─────────────────────────────────
-forceZones.forEach((fz, i) => {
-  const idx = i + 1;
-  const btn     = document.getElementById('btnFZ' + idx);
-  const btnMode = document.getElementById('btnFZ' + idx + 'Mode');
-  const label   = document.getElementById('labelFZ' + idx);
-  if (!btn) return;
-
-  function updateFZBtn() {
-    btn.textContent = fz.on ? '🟠 開啟中' : '⬜ 關閉';
-    btn.style.background = fz.on ? '#c2410c' : '';
-    btn.style.color      = fz.on ? '#fff'    : '';
-  }
-  function updateFZModeBtn() {
-    if (!btnMode) return;
-    if (fz.mode === 'detect') {
-      btnMode.textContent = '🟢 偵測觸發';
-      btnMode.style.background = '#15803d';
-      if (label) label.textContent = '偵測到臉框進入此區域時，才打馬賽克';
-    } else if (fz.mode === 'side') {
-      btnMode.textContent = '🔵 分側觸發';
-      btnMode.style.background = '#1d4ed8';
-      if (label) label.textContent = '臉框碰到此區域時，強制打對應半邊全螢幕馬賽克，離開後恢復';
-    } else if (fz.mode === 'sens-side') {
-      btnMode.textContent = '🟣 敏感側鎖定';
-      btnMode.style.background = '#7e22ce';
-      const fzCenterX = (fz.x1 + fz.x2) / 2;
-      const side = fzCenterX >= 50 ? '右' : '左';
-      if (label) label.textContent = `臉進入${side}敏感區即鎖定打碼，臉消失仍持續，臉回到安全區 ${sensSideReleaseFrames} 幀後才解除`;
-    } else {
-      btnMode.textContent = '🔴 永遠打';
-      btnMode.style.background = '#7c2d12';
-      if (label) label.textContent = '不管有沒有偵測到臉，此區域內必定打馬賽克';
-    }
-    btnMode.style.color = '#fff';
-  }
-  updateFZBtn();
-  updateFZModeBtn();
-  btn.addEventListener('click', () => { fz.on = !fz.on; updateFZBtn(); saveSettings(); });
-  if (btnMode) btnMode.addEventListener('click', () => {
-    // 四模式循環：always → detect → side → sens-side → always
-    if (fz.mode === 'always') fz.mode = 'detect';
-    else if (fz.mode === 'detect') fz.mode = 'side';
-    else if (fz.mode === 'side') fz.mode = 'sens-side';
-    else fz.mode = 'always';
-    // 切換模式時重置鎖定狀態
-    const fzIdx = forceZones.indexOf(fz);
-    sensSideLockState[fzIdx] = false;
-    sensSideSafeCount[fzIdx] = 0;
-    updateFZModeBtn(); saveSettings();
-  });
-});
-
-// 強迫馬賽克區滑桿事件
-[
-  ['sldFZ1X1','numFZ1X1', 0, 99, v => { forceZones[0].x1 = +v; }],
-  ['sldFZ1X2','numFZ1X2', 1,100, v => { forceZones[0].x2 = +v; }],
-  ['sldFZ1Y1','numFZ1Y1', 0, 99, v => { forceZones[0].y1 = +v; }],
-  ['sldFZ1Y2','numFZ1Y2', 1,100, v => { forceZones[0].y2 = +v; }],
-  ['sldFZ2X1','numFZ2X1', 0, 99, v => { forceZones[1].x1 = +v; }],
-  ['sldFZ2X2','numFZ2X2', 1,100, v => { forceZones[1].x2 = +v; }],
-  ['sldFZ2Y1','numFZ2Y1', 0, 99, v => { forceZones[1].y1 = +v; }],
-  ['sldFZ2Y2','numFZ2Y2', 1,100, v => { forceZones[1].y2 = +v; }],
-].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-  const sld = document.getElementById(sldId);
-  const num = document.getElementById(numId);
-  if (!sld || !num) return;
-  sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
-  num.addEventListener('change', () => {
-    const v = Math.min(maxV, Math.max(minV, +num.value));
-    num.value = v; sld.value = v; applyFn(v); saveSettings();
-  });
-});
-
-// ── 靠近警示事件綁定 ──
-(function() {
-  const btnAlert = document.getElementById('btnAlert');
-  const sldAlertDist = document.getElementById('sldAlertDist');
-  const numAlertDist = document.getElementById('numAlertDist');
-  function updateAlertBtn() {
-    if (!btnAlert) return;
-    btnAlert.textContent = alertOn ? '🟧 開啟中' : '⬜ 關閉';
-    btnAlert.style.background = alertOn ? '#c2410c' : '';
-    btnAlert.style.color = alertOn ? '#fff' : '';
-    const infoBox = document.getElementById('alertInfoBox');
-    if (infoBox && !alertOn) infoBox.innerHTML = '<div style="color:#64748b">開啟警示功能後顯示即時狀態</div>';
-  }
-  if (btnAlert) btnAlert.addEventListener('click', () => { alertOn = !alertOn; updateAlertBtn(); saveSettings(); });
-  if (sldAlertDist) sldAlertDist.addEventListener('input', () => {
-    alertDist = +sldAlertDist.value;
-    if (numAlertDist) numAlertDist.value = alertDist;
-    saveSettings();
-  });
-  if (numAlertDist) numAlertDist.addEventListener('change', () => {
-    alertDist = Math.min(30, Math.max(1, +numAlertDist.value));
-    numAlertDist.value = alertDist;
-    if (sldAlertDist) sldAlertDist.value = alertDist;
-    saveSettings();
-  });
-  updateAlertBtn();
-})();
-
-// 敏感側鎖定解除幀數滑杆事件
-(function() {
-  const sld = document.getElementById('sldSensSideRelease');
-  const num = document.getElementById('numSensSideRelease');
-  if (!sld || !num) return;
-  sld.addEventListener('input', () => {
-    sensSideReleaseFrames = +sld.value;
-    num.value = sld.value;
-    saveSettings();
-  });
-  num.addEventListener('change', () => {
-    const v = Math.min(300, Math.max(5, +num.value));
-    sensSideReleaseFrames = v;
-    num.value = v; sld.value = Math.min(120, v);
-    saveSettings();
-  });
-})();
-
-// ── 消失鎖定按鈕事件 ──
-(function() {
-  const btn = document.getElementById('btnLockLastBox');
-  function updateLockBtn() {
-    if (!btn) return;
-    btn.textContent = lockLastBox ? '🟦 開啟中' : '⬜ 關閉';
-    btn.style.background = lockLastBox ? '#1d4ed8' : '';
-    btn.style.color = lockLastBox ? '#fff' : '';
-  }
-  if (btn) btn.addEventListener('click', () => { lockLastBox = !lockLastBox; if (!lockLastBox) lockedBoxes = []; updateLockBtn(); saveSettings(); });
-  updateLockBtn();
-})();
-
-// ── Pose visibility 門檻滑桿事件 ──
-(function() {
-  const sld = document.getElementById('sldPoseVis');
-  const num = document.getElementById('numPoseVis');
-  if (!sld || !num) return;
-  sld.value = Math.round(poseVisibility * 100);
-  num.value = Math.round(poseVisibility * 100);
-  sld.addEventListener('input', () => { num.value = sld.value; poseVisibility = +sld.value / 100; saveSettings(); });
-  num.addEventListener('change', () => {
-    const v = Math.min(70, Math.max(10, +num.value));
-    num.value = v; sld.value = v; poseVisibility = v / 100; saveSettings();
-  });
-})();
-
-// ── 啟動 ──────────────────────────────────────────────────
-// ── 批次處理處理──────────────────────────────────────────
-let batchFiles    = [];
-let batchIndex    = 0;
-let batchRunning  = false;
-let batchRecChunks = [];
-let batchRecorder  = null;
-let noFaceIntervals = [];  // 記錄未偵測到臉部的時間區間 [{start, end, label?}, ...]
-let lastNoFaceStart = null; // 目前連續未偵測的開始時間
-let edgeZoneIntervals = []; // 記錄臉部進入左/右排除區的時間區間 [{start, end, label}, ...]
-let lastEdgeLStart = null;  // 左排除區連續進入的開始時間
-let lastEdgeRStart = null;  // 右排除區連續進入的開始時間
-
-const batchFileInput = document.getElementById('batchFileInput');
-const btnBatchSelect = document.getElementById('btnBatchSelect');
-const btnBatchStart  = document.getElementById('btnBatchStart');
-const btnBatchStop   = document.getElementById('btnBatchStop');
-const batchStatus    = document.getElementById('batchStatus');
-const batchList      = document.getElementById('batchList');
-
-btnBatchSelect.onclick = () => batchFileInput.click();
-
-batchFileInput.onchange = function() {
-  batchFiles = Array.from(this.files);
-  if (!batchFiles.length) return;
-  btnBatchStart.disabled = false;
-  batchStatus.textContent = `已選擇 ${batchFiles.length} 部影片，按『開始批次處理』開始`;
-  batchStatus.style.color = '#f59e0b';
-  batchList.innerHTML = batchFiles.map((f,i) =>
-    `<div id="bitem-${i}" style="color:#64748b;padding:2px 0">□ ${f.name}</div>`
-  ).join('');
-  this.value = '';
-};
-
-btnBatchStart.onclick = () => {
-  if (!batchFiles.length) return;
-  batchRunning = true;
-  batchIndex   = 0;
-  btnBatchStart.disabled = true;
-  btnBatchStop.disabled  = false;
-  btnBatchSelect.disabled = true;
-  processBatchItem();
-};
-
-btnBatchStop.onclick = () => {
-  batchRunning = false;
-  if (batchRecorder && batchRecorder.state !== 'inactive') batchRecorder.stop();
-  batchStatus.textContent = '✖ 批次處理已中止';
-  batchStatus.style.color = '#ef4444';
-  btnBatchStart.disabled  = false;
-  btnBatchStop.disabled   = true;
-  btnBatchSelect.disabled = false;
-};
-
-function processBatchItem() {
-  if (!batchRunning || batchIndex >= batchFiles.length) {
-    // 全部完成
-    batchStatus.textContent = `✅ 全部完成！共處理 ${batchFiles.length} 部影片`;
-    batchStatus.style.color = '#22c55e';
-    btnBatchStart.disabled  = false;
-    btnBatchStop.disabled   = true;
-    btnBatchSelect.disabled = false;
-    batchRunning = false;
-    return;
-  }
-
-  const file = batchFiles[batchIndex];
-  const itemEl = document.getElementById(`bitem-${batchIndex}`);
-  if (itemEl) { itemEl.style.color = '#f59e0b'; itemEl.textContent = `▶ ${file.name} 處理中...`; }
-  batchStatus.textContent = `處理中：${batchIndex+1} / ${batchFiles.length} — ${file.name}`;
-  batchStatus.style.color = '#f59e0b';
-
-  // 載入影片
-  stopLoop();
-  isCamera = false;
-  const url = URL.createObjectURL(file);
-  vid.srcObject = null; vid.src = url;
-  vid.pause(); vid.currentTime = 0; videoReady = false;
-
-  vid.onloadedmetadata = () => {
-    videoReady = true;
-    document.getElementById('timeDuration').textContent = fmtTime(vid.duration);
-    // 回到第一幀再開始錄製
-    vid.currentTime = 0;
-    vid.onseeked = () => {
-      vid.onseeked = null;
-      startBatchRecord(file.name);
-    };
-  };
-  vid.load();
-}
-
-function startBatchRecord(origName) {
-  if (!batchRunning) return;
-
-  // 先啟動 renderLoop（不播放），讓 canvas 就緒
-  if (!renderRafId) { startLoop(); vid.pause(); }
-  else { vid.pause(); }
-
-  // 對第一幀發送偵測，等偵測器回傑後再開始錄製
-  const warmupPromises = [];
-  if (faceReady && useEngFace) warmupPromises.push(faceDetector.send({ image: vid }).catch(()=>{}));
-  if (poseReady && useEngPose) warmupPromises.push(poseDetector.send({ image: vid }).catch(()=>{}));
-
-  // 等偵測器回傑（最多等 800ms）再開始
-  Promise.race([
-    Promise.all(warmupPromises),
-    new Promise(r => setTimeout(r, 800))
-  ]).then(() => {
-    if (!batchRunning) return;
-    _doStartBatchRecord(origName);
-  });
-}
-
-function _doStartBatchRecord(origName) {
-  vid.play(); // 現在才開始播放
-
-  batchRecChunks = [];
-  noFaceIntervals = [];  // 重置未偵測時間點追蹤
-  lastNoFaceStart = null;
-  edgeZoneIntervals = []; // 重置左/右排除區追蹤
-  lastEdgeLStart = null;
-  lastEdgeRStart = null;
-  const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-    ? 'video/webm;codecs=vp9' : 'video/webm';
-  const stream = cvs.captureStream(30);
-  // 加入影片音訊軌道（避免輸出無聲）
-  const audioTracks = vid.captureStream ? vid.captureStream().getAudioTracks() : [];
-  audioTracks.forEach(t => stream.addTrack(t));
-  batchRecorder = new MediaRecorder(stream, { mimeType });
-
-  batchRecorder.ondataavailable = e => { if (e.data.size > 0) batchRecChunks.push(e.data); };
-
-  batchRecorder.onstop = () => {
-    if (!batchRunning && batchRecChunks.length === 0) return;
-    const baseName = origName.replace(/\.[^.]+$/, '');
-
-    // 自動下載 WebM
-    const blob = new Blob(batchRecChunks, { type: 'video/webm' });
-    const dlUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = dlUrl;
-    a.download = `mosaic_${baseName}.webm`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(dlUrl);
-
-    // 結束最後一段未偵測區間（如果影片結束時仍未偵測到臉）
-    if (lastNoFaceStart !== null) {
-      noFaceIntervals.push({ start: lastNoFaceStart, end: vid.duration || lastNoFaceStart + 1 });
-      lastNoFaceStart = null;
-    }
-    // 結束最後一段左/右排除區區間
-    if (lastEdgeLStart !== null) {
-      edgeZoneIntervals.push({ start: lastEdgeLStart, end: vid.duration || lastEdgeLStart + 1, label: '左排除區' });
-      lastEdgeLStart = null;
-    }
-    if (lastEdgeRStart !== null) {
-      edgeZoneIntervals.push({ start: lastEdgeRStart, end: vid.duration || lastEdgeRStart + 1, label: '右排除區' });
-      lastEdgeRStart = null;
-    }
-
-    // 產生 SRT 字幕檔（合並「沒偵測到臉」和「左/右排除區」）
-    const allSrtIntervals = [
-      ...noFaceIntervals.map(iv => ({ ...iv, label: '沒偵測到臉' })),
-      ...edgeZoneIntervals
-    ].sort((a, b) => a.start - b.start); // 依時間排序
-
-    if (allSrtIntervals.length > 0) {
-      // SRT 時間格式轉換函數：hh:mm:ss,mmm
-      function toSrtTime(sec) {
-        const h = Math.floor(sec / 3600);
-        const m = Math.floor((sec % 3600) / 60);
-        const s = Math.floor(sec % 60);
-        const ms = Math.round((sec % 1) * 1000);
-        return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
-      }
-      let srtContent = '';
-      allSrtIntervals.forEach((iv, idx) => {
-        srtContent += `${idx + 1}\n`;
-        srtContent += `${toSrtTime(iv.start)} --> ${toSrtTime(iv.end)}\n`;
-        srtContent += `${iv.label}\n\n`;
-      });
-      const srtBlob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
-      const srtUrl = URL.createObjectURL(srtBlob);
-      const srtA = document.createElement('a');
-      srtA.href = srtUrl;
-      srtA.download = `noface_${baseName}.srt`;
-      document.body.appendChild(srtA);
-      srtA.click();
-      document.body.removeChild(srtA);
-      URL.revokeObjectURL(srtUrl);
-    }
-
-    // 標記完成
-    const itemEl = document.getElementById(`bitem-${batchIndex}`);
-    if (itemEl) {
-      const edgeNote = edgeZoneIntervals.length > 0 ? ` (排除區 ${edgeZoneIntervals.length} 段)` : '';
-      const srtNote = noFaceIntervals.length > 0 ? ` (未偵測 ${noFaceIntervals.length} 段)` : '';
-      itemEl.style.color = '#22c55e';
-      itemEl.textContent = `✅ ${origName}${srtNote}${edgeNote}`;
-    }
-
-    batchIndex++;
-    // 稍延再處理下一部，避免瀏覽器下載對話框被擋
-    setTimeout(processBatchItem, 1200);
-  };
-
-  batchRecorder.start(100);
-
-  // 影片播完自動停止錄製
-  vid.onended = () => {
-    if (batchRecorder && batchRecorder.state !== 'inactive') batchRecorder.stop();
-  };
-}
-
-// chkShowZone 勾選框事件
-document.getElementById('chkShowZone').onchange = function() {
-  showZone = this.checked;
-  saveSettings();
-};
-
-// ─// ── Motion Detection 事件綁定 ──────────────────────────────
-function updateMotionZoneBtn(btnId, isOn, label) {
-  const btn = document.getElementById(btnId);
-  if (!btn) return;
-  btn.textContent = isOn ? '🎯 ' + label : '⬜ ' + label;
-  btn.style.background = isOn ? '#7c3aed' : '';
-  btn.style.color = isOn ? '#fff' : '';
-}
-(function() {
-  const btnMotion = document.getElementById('btnMotion');
-  function updateMotionBtn() {
-    if (!btnMotion) return;
-    btnMotion.textContent = motionOn ? '🎯 開啟中' : '⬜ 關閉';
-    btnMotion.style.background = motionOn ? '#7c3aed' : '';
-    btnMotion.style.color = motionOn ? '#fff' : '';
-  }
-  if (btnMotion) btnMotion.addEventListener('click', () => { motionOn = !motionOn; updateMotionBtn(); saveSettings(); });
-  // 三區開關
-  const btnZoneL = document.getElementById('btnMotionZoneL');
-  const btnZoneR = document.getElementById('btnMotionZoneR');
-  const btnZoneC = document.getElementById('btnMotionZoneC');
-  if (btnZoneL) btnZoneL.addEventListener('click', () => {
-    motionZoneL = !motionZoneL;
-    updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
-    saveSettings();
-  });
-  if (btnZoneR) btnZoneR.addEventListener('click', () => {
-    motionZoneR = !motionZoneR;
-    updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
-    saveSettings();
-  });
-  if (btnZoneC) btnZoneC.addEventListener('click', () => {
-    motionZoneC = !motionZoneC;
-    updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偵測區');
-    saveSettings();
-  });
-  [
-    ['sldMotionThresh','numMotionThresh', 1, 50, v => { motionThresh = +v; }],
-    ['sldMotionRatio', 'numMotionRatio',  1, 30, v => { motionRatio  = +v; }],
-    ['sldMotionLock',  'numMotionLock',  10,300, v => { motionLockFrames = +v; }],
-  ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-    const sld = document.getElementById(sldId);
-    const num = document.getElementById(numId);
-    if (!sld || !num) return;
-    sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
-    num.addEventListener('change', () => {
-      const v = Math.min(maxV, Math.max(minV, +num.value));
-      num.value = v; sld.value = v; applyFn(v); saveSettings();
-    });
-  });
-  updateMotionBtn();
-  // 初始化三區按鈕狀態
-  updateMotionZoneBtn('btnMotionZoneL', motionZoneL, '左敏感區');
-  updateMotionZoneBtn('btnMotionZoneR', motionZoneR, '右敏感區');
-  updateMotionZoneBtn('btnMotionZoneC', motionZoneC, '中央偉測區');
-  // 臉部穩定判斷事件
-  const btnFSC = document.getElementById('btnFaceStableCheck');
-  const sldFST = document.getElementById('sldFaceStableThresh');
-  const numFST = document.getElementById('numFaceStableThresh');
-  function updateFaceStableBtn() {
-    if (!btnFSC) return;
-    btnFSC.textContent = '\uD83E\uDDE0 臉部穩定判斷 ' + (faceStableCheck ? '\u2705' : '\u2B1C');
-    btnFSC.style.background = faceStableCheck ? '#15803d' : '';
-    btnFSC.style.color = faceStableCheck ? '#fff' : '';
-  }
-  if (btnFSC) btnFSC.addEventListener('click', () => { faceStableCheck = !faceStableCheck; updateFaceStableBtn(); saveSettings(); });
-  if (sldFST) sldFST.addEventListener('input', () => { faceStableThresh = +sldFST.value; if (numFST) numFST.value = faceStableThresh; saveSettings(); });
-  if (numFST) numFST.addEventListener('change', () => { faceStableThresh = Math.min(20, Math.max(1, +numFST.value)); numFST.value = faceStableThresh; if (sldFST) sldFST.value = faceStableThresh; saveSettings(); });
-  updateFaceStableBtn();
-})();
-// ── Pose 自動強迫區事件綁定 ──────────────────────────────────────────────
-(function() {
-  const btn = document.getElementById('btnPoseAutoForce');
-  function updateBtn() {
-    if (!btn) return;
-    btn.textContent = poseAutoForce ? '🤖 開啟中' : '⬜ 關閉';
-    btn.style.background = poseAutoForce ? '#16a34a' : '';
-    btn.style.color = poseAutoForce ? '#fff' : '';
-  }
-  if (btn) btn.addEventListener('click', () => { poseAutoForce = !poseAutoForce; updateBtn(); saveSettings(); });
-  [
-    ['sldPoseAutoForceL','numPoseAutoForceL', 5, 45, v => { poseAutoForceL = +v; }],
-    ['sldPoseAutoForceR','numPoseAutoForceR',55, 95, v => { poseAutoForceR = +v; }],
-  ].forEach(([sldId, numId, minV, maxV, applyFn]) => {
-    const sld = document.getElementById(sldId);
-    const num = document.getElementById(numId);
-    if (!sld || !num) return;
-    sld.addEventListener('input', () => { num.value = sld.value; applyFn(sld.value); saveSettings(); });
-    num.addEventListener('change', () => {
-      const v = Math.min(maxV, Math.max(minV, +num.value));
-      num.value = v; sld.value = v; applyFn(v); saveSettings();
-    });
-  });
-  updateBtn();
-})();
-
-// ── 場景切換偵測事件綁定 ──────────────────────────────────────
-(function() {
-  const btn = document.getElementById('btnSceneChange');
-  function updateBtn() {
-    if (!btn) return;
-    btn.textContent = sceneChangeDetect ? '🎬 開啟中' : '⬜ 關閉';
-    btn.style.background = sceneChangeDetect ? '#0891b2' : '';
-    btn.style.color = sceneChangeDetect ? '#fff' : '';
-  }
-  if (btn) btn.addEventListener('click', () => {
-    sceneChangeDetect = !sceneChangeDetect;
-    if (!sceneChangeDetect) lastFrameBrightness = -1; // 重置亮度記錄
-    updateBtn();
-    saveSettings();
-  });
-  const sld = document.getElementById('sldSceneThresh');
-  const num = document.getElementById('numSceneThresh');
-  if (sld && num) {
-    sld.addEventListener('input', () => { num.value = sld.value; sceneChangeThresh = +sld.value; saveSettings(); });
-    num.addEventListener('change', () => {
-      const v = Math.min(100, Math.max(10, +num.value));
-      num.value = v; sld.value = v; sceneChangeThresh = v; saveSettings();
-    });
-  }
-  updateBtn();
-})();
-
-// ── 啟動 ──────────────────────────────────────────────
-loadSettings();
-loadModels();</script>
+// 啟動
+initModels().then(() => detectLoop());
+</script>
 </body>
 </html>
