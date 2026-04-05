@@ -188,7 +188,7 @@ export default function Home() {
       // 建立新對話後清除快取，下次點擊才能正確找到這個新對話
       await utils.conversation.getActiveByStyle.invalidate({ style });
       await utils.conversation.getAllActiveByStyle.invalidate();
-      toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
+      toast.success(`已開啟新對話，目前免費無限提問！`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
     } catch (error) {
@@ -357,9 +357,9 @@ export default function Home() {
               </div>
               {/* 確認文字 */}
               <p className="text-sm text-foreground mb-1">
-                開啟新對話將扣除 <span className="font-bold text-primary">1 點</span>，可問 <span className="font-bold">5 個問題</span>。
+                🎉 目前免費使用，<span className="font-bold text-green-600">不扣點數</span>，問題數量無限制。
               </p>
-              <p className="text-xs text-muted-foreground mb-5">💡 已有未完成的對話會自動繼續，不會重複扣點。</p>
+              <p className="text-xs text-muted-foreground mb-5">💡 已有未完成的對話會自動繼續。</p>
               {/* 按鈕區 */}
               <div className="flex gap-3">
                 <Button
