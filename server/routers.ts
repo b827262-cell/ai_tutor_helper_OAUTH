@@ -2273,6 +2273,30 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
       }
       return db.getAllSystemSettings();
     }),
+
+    // 後端測試 Ollama 連線（避免前端 CORS 問題）
+    testOllamaConnection: protectedProcedure
+      .input(z.object({ url: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 8000);
+          const resp = await fetch(`${input.url.replace(/\/$/, '')}/api/tags`, {
+            signal: controller.signal,
+            headers: { 'ngrok-skip-browser-warning': 'true' },
+          });
+          clearTimeout(timeout);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json() as { models?: Array<{ name: string }> };
+          const models = (data.models || []).map((m) => m.name);
+          return { success: true, models };
+        } catch (e: any) {
+          return { success: false, error: e.message || 'Connection failed' };
+        }
+      }),
   }),  // ==================== 問題管理（管理員） ====================
   questions: router({
     // 獲取學生問題列表

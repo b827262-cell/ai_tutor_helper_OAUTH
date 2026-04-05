@@ -630,11 +630,26 @@ ${optLines}
           await new Promise(resolve => setTimeout(resolve, 20));
         }
       } else if (aiModel === 'gemma4') {
-        // 使用本地 Gemma4（ngrok Ollama）
+        // 使用本地 Gemma4（ngrok Ollama）——失敗時自動 fallback 到 Manus AI
         console.log(`[streamMessage] 使用 Gemma4 (ngrok Ollama) 回答`);
-        for await (const chunk of streamGemma4(messages)) {
-          fullResponse += chunk;
-          res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        let gemma4Failed = false;
+        try {
+          for await (const chunk of streamGemma4(messages)) {
+            fullResponse += chunk;
+            res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+          }
+        } catch (gemma4Err: any) {
+          console.error(`[Gemma4] 連線失敗，自動 fallback 到 Manus AI:`, gemma4Err.message);
+          gemma4Failed = true;
+          fullResponse = '';
+        }
+        if (gemma4Failed) {
+          // Fallback 到 Manus AI
+          console.log(`[streamMessage] Fallback 到 Manus AI`);
+          for await (const chunk of invokeLLMStream({ messages })) {
+            fullResponse += chunk;
+            res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+          }
         }
       } else {
         // 未命中快取，調用 Manus LLM 生成回答

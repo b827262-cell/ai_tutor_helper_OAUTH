@@ -46,25 +46,26 @@ export default function AdminAiSettings() {
     setMutation.mutate({ key: "ollama_url", value: ollamaUrl, description: "Ollama ngrok 端點 URL" });
   };
 
-  const handleTestConnection = async () => {
-    setTestStatus("testing");
-    try {
-      const res = await fetch(`${ollamaUrl}/api/tags`, {
-        headers: { "ngrok-skip-browser-warning": "true" },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const models = data.models?.map((m: any) => m.name).join("、") || "無模型";
+  const testConnectionMutation = trpc.settings.testOllamaConnection.useMutation({
+    onSuccess: (data) => {
+      if (data.success) {
+        const models = data.models?.join("、") || "無模型";
         toast.success(`連線成功！可用模型：${models}`);
         setTestStatus("ok");
       } else {
-        toast.error(`連線失敗：HTTP ${res.status}`);
+        toast.error(`連線失敗：${data.error}`);
         setTestStatus("fail");
       }
-    } catch (e: any) {
-      toast.error(`連線失敗：${e.message}`);
+    },
+    onError: (err) => {
+      toast.error(`測試失敗：${err.message}`);
       setTestStatus("fail");
-    }
+    },
+  });
+
+  const handleTestConnection = () => {
+    setTestStatus("testing");
+    testConnectionMutation.mutate({ url: ollamaUrl });
   };
 
   const isLoading = loadingModel || loadingUrl;
