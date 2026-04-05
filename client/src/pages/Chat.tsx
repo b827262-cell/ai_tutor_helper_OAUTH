@@ -1644,7 +1644,7 @@ export default function Chat() {
       await sendMessageWithStream({
         conversationId: activeConvId,
         content,
-        aiModel,
+        aiModel: activeModel,
         teachingMode,
         chatStyle,
         hintLevel: hintLevel !== "none" ? hintLevel : undefined,
