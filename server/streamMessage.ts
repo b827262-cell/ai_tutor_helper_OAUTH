@@ -595,14 +595,38 @@ ${optLines}
       const ngrokUrl = await db.getSystemSetting('ollama_url') || process.env.OLLAMA_NGROK_URL || 'https://lillian-idealess-bewilderedly.ngrok-free.dev';
       const model = 'gemma4:e4b';
       console.log(`[Gemma4] 使用 ngrok URL: ${ngrokUrl}`);
-      // 轉換 messages 格式（Ollama 不支援 system role 以外的多模態）
-      const ollamaMsgs = msgs.map((m: any) => ({
-        role: m.role,
-        content: typeof m.content === 'string' ? m.content
-          : Array.isArray(m.content)
-            ? m.content.filter((p: any) => p.type === 'text').map((p: any) => p.text).join(' ')
-            : String(m.content),
-      }));
+      // 轉換 messages 格式，支援多模態（圖片以 base64 傳入 Ollama images 欄位）
+      const ollamaMsgs: any[] = [];
+      for (const m of msgs) {
+        if (typeof m.content === 'string') {
+          ollamaMsgs.push({ role: m.role, content: m.content });
+        } else if (Array.isArray(m.content)) {
+          // 取出文字內容
+          const textParts = m.content.filter((p: any) => p.type === 'text').map((p: any) => p.text).join(' ');
+          // 取出圖片 URL，下載為 base64
+          const imageParts = m.content.filter((p: any) => p.type === 'image_url');
+          const images: string[] = [];
+          for (const imgPart of imageParts) {
+            try {
+              const imgUrl = imgPart.image_url?.url;
+              if (imgUrl) {
+                const imgResp = await fetch(imgUrl);
+                const imgBuf = await imgResp.arrayBuffer();
+                const b64 = Buffer.from(imgBuf).toString('base64');
+                images.push(b64);
+                console.log(`[Gemma4] 圖片已轉換為 base64，大小: ${b64.length} chars`);
+              }
+            } catch (imgErr: any) {
+              console.error(`[Gemma4] 圖片下載失敗:`, imgErr.message);
+            }
+          }
+          const msg: any = { role: m.role, content: textParts };
+          if (images.length > 0) msg.images = images;
+          ollamaMsgs.push(msg);
+        } else {
+          ollamaMsgs.push({ role: m.role, content: String(m.content) });
+        }
+      }
       const response = await fetch(`${ngrokUrl}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
