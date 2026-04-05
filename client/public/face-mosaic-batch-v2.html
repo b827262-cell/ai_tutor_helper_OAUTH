@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Face Mosaic Tool v6</title>
+<title>人臉馬賽克工具 v11</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;height:100vh;overflow:hidden}
@@ -42,53 +42,101 @@ canvas{pointer-events:none}
 .sub-section{background:#162032;border-radius:6px;padding:8px;margin-top:6px;display:none}
 .sub-section.active{display:block}
 .warn-hint{font-size:.72rem;color:#f87171;margin-top:4px;line-height:1.4}
+#playerBar{background:#0f172a;border-top:1px solid #334155;padding:6px 12px;display:flex;flex-direction:column;gap:4px}
+#timelineWrap{width:100%}
+#playerControls{display:flex;align-items:center;gap:6px}
+#playerControls .btn{padding:4px 10px;font-size:.8rem}
 </style>
 </head>
 <body>
 <div id="panel">
-  <h2>&#x1F3AD; Face Mosaic Tool v6</h2>
+  <h2>&#x1F3AD; 人臉馬賽克工具 v11</h2>
 
-  <div class="section">
-    <div class="section-title">&#x1F4D0; Exclusion Zones</div>
-    <div class="hint">When the face box EDGE touches the exclusion zone boundary: mosaic stops + OSD warning + SRT recorded</div>
-    <div class="row"><label>Left</label><input type="range" id="sldEdgeL" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeL" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
-    <div class="row"><label>Right</label><input type="range" id="sldEdgeR" min="0" max="50" value="14"><input type="number" class="num-input" id="numEdgeR" min="0" max="50" value="14"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
-    <div class="row"><label>Top</label><input type="range" id="sldEdgeT" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeT" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
-    <div class="row"><label>Bottom</label><input type="range" id="sldEdgeB" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeB" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
-    <div class="toggle-row" style="margin-top:4px"><input type="checkbox" id="chkShowEdge"><label for="chkShowEdge">Show red zone overlay</label></div>
-    <div class="warn-hint">&#x26A0; Turn OFF overlay before recording to avoid it being captured in video</div>
+  <div class="section" id="statusSection">
+    <div class="section-title">&#x1F4E1; 即時狀態</div>
+    <div id="liveStatus" style="font-size:.82rem;line-height:1.7;background:#0f172a;border-radius:6px;padding:8px;min-height:56px;color:#94a3b8">等待模型載入...</div>
   </div>
 
   <div class="section">
-    <div class="section-title">&#x1F7EB; Mosaic Settings</div>
-    <div class="row"><label>Pixel size</label><input type="range" id="sldPixel" min="4" max="40" value="16"><input type="number" class="num-input" id="numPixel" min="4" max="40" value="16"><span style="font-size:.72rem;color:#94a3b8">px</span></div>
-    <div class="row"><label>Shape</label><select id="selShape"><option value="rect">Rectangle</option><option value="circle">Circle/Oval</option></select></div>
-    <div class="toggle-row"><input type="checkbox" id="chkFixedBox"><label for="chkFixedBox">Fixed box size (ignore detection box)</label></div>
-    <div class="sub-section" id="fixedBoxSection">
-      <div class="row"><label>Width</label><input type="range" id="sldFixedW" min="5" max="80" value="25"><input type="number" class="num-input" id="numFixedW" min="5" max="80" value="25"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
-      <div class="row"><label>Height</label><input type="range" id="sldFixedH" min="5" max="80" value="30"><input type="number" class="num-input" id="numFixedH" min="5" max="80" value="30"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
-      <div class="hint">Centered on face detection point</div>
+    <div class="section-title">&#x1F4D0; 排除區設定</div>
+    <div class="hint">框的任一邊碰到排除區界線 → 馬賽克停止 + OSD 警示 + SRT 記錄</div>
+    <div class="row"><label>左排除</label><input type="range" id="sldEdgeL" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeL" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div class="row"><label>右排除</label><input type="range" id="sldEdgeR" min="0" max="50" value="14"><input type="number" class="num-input" id="numEdgeR" min="0" max="50" value="14"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div class="row"><label>上排除</label><input type="range" id="sldEdgeT" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeT" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div class="row"><label>下排除</label><input type="range" id="sldEdgeB" min="0" max="50" value="0"><input type="number" class="num-input" id="numEdgeB" min="0" max="50" value="0"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div class="toggle-row" style="margin-top:4px"><input type="checkbox" id="chkShowEdge"><label for="chkShowEdge">顯示排除區紅色框線</label></div>
+    <div class="toggle-row" style="margin-top:4px"><input type="checkbox" id="chkShowOsd" checked><label for="chkShowOsd">顯示 OSD 警告橫幅（畫面上方紅色文字）</label></div>
+    <div class="warn-hint">&#x26A0; 錄影時建議關閉以上兩項，避免被錄進影片</div>
+
+    <div style="margin-top:10px;border-top:1px solid #334155;padding-top:8px">
+      <div class="section-title" style="font-size:.8rem;margin-bottom:4px">&#x270B; 下方三區排除（手部防護）</div>
+      <div class="hint">畫面下方切成三區，各自可開關排除。框底邊進入該區即觸發。</div>
+      <div class="row"><label>左區高度</label><input type="range" id="sldBotLH" min="0" max="80" value="0"><input type="number" class="num-input" id="numBotLH" min="0" max="80" value="0"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+      <div class="row"><label>中區高度</label><input type="range" id="sldBotMH" min="0" max="80" value="0"><input type="number" class="num-input" id="numBotMH" min="0" max="80" value="0"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+      <div class="row"><label>右區高度</label><input type="range" id="sldBotRH" min="0" max="80" value="0"><input type="number" class="num-input" id="numBotRH" min="0" max="80" value="0"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+      <div class="row"><label>左區寬度</label><input type="range" id="sldBotLW" min="0" max="50" value="20"><input type="number" class="num-input" id="numBotLW" min="0" max="50" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>右區寬度</label><input type="range" id="sldBotRW" min="0" max="50" value="20"><input type="number" class="num-input" id="numBotRW" min="0" max="50" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div style="display:flex;gap:10px;margin-top:4px;font-size:.8rem">
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkBotL" checked> 左區排除</label>
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkBotM" checked> 中區排除</label>
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkBotR" checked> 右區排除</label>
+      </div>
     </div>
-    <div id="padRow" class="row" style="margin-top:4px"><label>Box expand</label><input type="range" id="sldPad" min="0" max="60" value="20"><input type="number" class="num-input" id="numPad" min="0" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div style="margin-top:10px;border-top:1px solid #334155;padding-top:8px">
+      <div class="section-title" style="font-size:.8rem;margin-bottom:4px">&#x1F534; 強迫打碼區（側臉防護）</div>
+      <div class="hint">臉進入左/右排除區時，在邊界內側強迫打圓形馬賽克，只跟隨X軸移動。</div>
+
+      <div style="margin-top:6px;font-size:.78rem;color:#f97316;font-weight:600">▶ 右側強迫區</div>
+      <div class="toggle-row"><input type="checkbox" id="chkForceR"><label for="chkForceR">啟用右側強迫打碼區</label></div>
+      <div class="toggle-row"><input type="checkbox" id="chkForceRBorder"><label for="chkForceRBorder">顯示外框線（調整用，錄影前關閉）</label></div>
+      <div class="row"><label>直徑</label><input type="range" id="sldForceRD" min="5" max="60" value="20"><input type="number" class="num-input" id="numForceRD" min="5" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>Y 座標</label><input type="range" id="sldForceRY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceRY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+
+      <div style="margin-top:8px;font-size:.78rem;color:#38bdf8;font-weight:600">▶ 左側強迫區</div>
+      <div class="toggle-row"><input type="checkbox" id="chkForceL"><label for="chkForceL">啟用左側強迫打碼區</label></div>
+      <div class="toggle-row"><input type="checkbox" id="chkForceLBorder"><label for="chkForceLBorder">顯示外框線（調整用，錄影前關閉）</label></div>
+      <div class="row"><label>直徑</label><input type="range" id="sldForceLD" min="5" max="60" value="20"><input type="number" class="num-input" id="numForceLD" min="5" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>Y 座標</label><input type="range" id="sldForceLY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceLY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+    </div>
   </div>
 
   <div class="section">
-    <div class="section-title">&#x1F4C1; Batch Processing</div>
-    <div class="hint">Select multiple videos. Auto-downloads WebM + SRT after each.</div>
+    <div class="section-title">&#x1F7EB; 馬賽克設定</div>
+    <div class="row"><label>格子大小</label><input type="range" id="sldPixel" min="4" max="40" value="16"><input type="number" class="num-input" id="numPixel" min="4" max="40" value="16"><span style="font-size:.72rem;color:#94a3b8">px</span></div>
+    <div class="row"><label>框形狀</label><select id="selShape"><option value="rect">方形</option><option value="circle">圓形/橢圓</option></select></div>
+    <div class="toggle-row"><input type="checkbox" id="chkFixedBox"><label for="chkFixedBox">固定框大小（不跟隨偵測框縮放）</label></div>
+    <div class="sub-section" id="fixedBoxSection">
+      <div class="row"><label>固定寬度</label><input type="range" id="sldFixedW" min="5" max="80" value="25"><input type="number" class="num-input" id="numFixedW" min="5" max="80" value="25"><span style="font-size:.72rem;color:#94a3b8">%W（畫面寬）</span></div>
+      <div class="row"><label>固定高度</label><input type="range" id="sldFixedH" min="5" max="80" value="30"><input type="number" class="num-input" id="numFixedH" min="5" max="80" value="30"><span style="font-size:.72rem;color:#94a3b8">%H（畫面高）</span></div>
+      <div class="hint">以臉部中心點為錨點繪製固定大小馬賽克框</div>
+    </div>
+    <div id="padRow" class="row" style="margin-top:4px"><label>框放大</label><input type="range" id="sldPad" min="0" max="60" value="20"><input type="number" class="num-input" id="numPad" min="0" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%</span></div>
+    <div class="row"><label>緩衝幀數</label><input type="range" id="sldLock" min="1" max="60" value="8"><input type="number" class="num-input" id="numLock" min="1" max="60" value="8"><span style="font-size:.72rem;color:#94a3b8">幀</span></div>
+    <div class="hint">偵測不到臉時，保留上一個框的幀數（轉側臉建議 15-20）</div>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #334155">
+      <div style="font-size:.72rem;color:#94a3b8;margin-bottom:4px">偵測引擎開關（可單獨切換測試）</div>
+      <div class="toggle-row"><input type="checkbox" id="chkEngFace" checked><label for="chkEngFace">&#x1F9E0; 引擎A：FaceDetection（正臉/半側臉）</label></div>
+      <div class="toggle-row"><input type="checkbox" id="chkEngPose" checked><label for="chkEngPose">&#x1F9CD; 引擎B：Pose（側臉/背面）</label></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">&#x1F4C1; 批次處理</div>
+    <div class="hint">選擇多部影片，依序處理，完成後自動下載 WebM + SRT</div>
     <div class="btn-row">
-      <button class="btn btn-primary" id="btnPickFiles">Select Videos</button>
-      <button class="btn btn-primary" id="btnStartBatch" disabled>&#x25B6; Start</button>
-      <button class="btn btn-danger" id="btnStopBatch" disabled>&#x25A0; Stop</button>
+      <button class="btn btn-primary" id="btnPickFiles">選擇影片</button>
+      <button class="btn btn-primary" id="btnStartBatch" disabled>&#x25B6; 開始</button>
+      <button class="btn btn-danger" id="btnStopBatch" disabled>&#x25A0; 中止</button>
     </div>
     <ul id="batchList"></ul>
     <div id="batchProgress" style="font-size:.78rem;color:#94a3b8;margin-top:6px"></div>
   </div>
 
   <div class="section">
-    <div class="section-title">&#x1F4BE; Settings</div>
+    <div class="section-title">&#x1F4BE; 設定管理</div>
     <div class="btn-row">
-      <button class="btn btn-gray" id="btnSave">Export</button>
-      <button class="btn btn-gray" id="btnLoad">Import</button>
+      <button class="btn btn-gray" id="btnSave">匯出設定</button>
+      <button class="btn btn-gray" id="btnLoad">匯入設定</button>
     </div>
     <input type="file" id="fileLoadSettings" accept=".json" style="display:none">
   </div>
@@ -100,12 +148,23 @@ canvas{pointer-events:none}
     <canvas id="cvs"></canvas>
     <div id="osdWarn"></div>
     <div id="loadingOverlay">
-      <div style="font-size:1rem;color:#38bdf8">Loading AI models...</div>
+      <div style="font-size:1rem;color:#38bdf8">載入 AI 模型中...</div>
       <div id="loadBar"><div id="loadFill"></div></div>
-      <div id="loadMsg">Initializing, please wait...</div>
+      <div id="loadMsg">初始化中，請稍候...</div>
     </div>
   </div>
-  <div id="statusBar"><span id="statusTxt">Initializing</span><span id="fpsTxt">-- fps</span></div>
+  <div id="statusBar"><span id="statusTxt">初始化中</span><span id="fpsTxt">-- fps</span></div>
+  <div id="playerBar">
+    <div id="timelineWrap">
+      <input type="range" id="timeline" min="0" max="1000" value="0" step="1" style="width:100%;accent-color:#38bdf8;cursor:pointer">
+    </div>
+    <div id="playerControls">
+      <button class="btn btn-gray" id="btnPrevFrame" title="上一幀 (左鍵)">&#9664;&#9664;</button>
+      <button class="btn btn-primary" id="btnPlayPause" title="播放/暫停 (點擊畫面)">&#9654;</button>
+      <button class="btn btn-gray" id="btnNextFrame" title="下一幀 (右鍵)">&#9654;&#9654;</button>
+      <span id="timeTxt" style="font-size:.78rem;color:#94a3b8;margin-left:8px;font-family:monospace">00:00.000 / 00:00</span>
+    </div>
+  </div>
 </div>
 
 <script src="./mediapipe/face_detection/face_detection.js"></script>
@@ -120,11 +179,27 @@ var pixelSize=16,padPct=20;
 var mosaicShape='rect';
 var fixedBox=false,fixedW=25,fixedH=30;
 var showEdge=false;
+var showOsd=true; // 顯示 OSD 警告橫幅
+
+// Bottom 3-zone exclusion
+var botLH=0,botMH=0,botRH=0,botLW=20,botRW=20;
+var botLExclude=true,botMExclude=true,botRExclude=true;
+var _faceInBotZone=false,_botZoneLabel='';
+var lastBotStart=null;
 
 // Engine state
 var faceDetector,poseDetector,faceReady=false,poseReady=false;
+var useEngFace=true,useEngPose=true; // 雙引擎開關
 var faceBoxes=[],poseBoxes=[],smoothedBoxes=[],lockedBoxes=[];
-var SMOOTH_ALPHA=0.35,LOCK_FRAMES=6,lockCounters=[],missFaceCount=0,MISS_THRESHOLD=4;
+var SMOOTH_ALPHA=0.35,LOCK_FRAMES=8,lockCounters=[],missFaceCount=0,MISS_THRESHOLD=2;
+// LOCK_FRAMES increased to 8 so locked box lasts longer during engine switch
+// MISS_THRESHOLD lowered to 2 so faceBoxes cleared only after 2 consecutive misses (was 4)
+
+// Force mosaic zone
+var forceR=false,forceRD=20,forceRY=40,forceRBorder=false;
+var forceL=false,forceLD=20,forceLY=40,forceLBorder=false;
+var _forceRActive=false,_forceLActive=false; // 目前是否正在強迫打碼
+var _forceRCx=0,_forceLCx=0; // 強迫區圓心 X（跟隨臉部）
 
 // Exclusion zone state
 var _edgeLActive=false,_edgeRActive=false,_edgeTActive=false,_edgeBActive=false;
@@ -135,6 +210,17 @@ var batchFiles=[],batchIndex=0,batchRunning=false,batchRecorder=null,batchChunks
 var noFaceIntervals=[],lastNoFaceStart=null;
 var edgeZoneIntervals=[];
 var lastEdgeLStart=null,lastEdgeRStart=null,lastEdgeTStart=null,lastEdgeBStart=null;
+
+// Jump detection state
+var jumpEvents=[]; // SRT records of abnormal jumps
+var _prevBoxCenter=null; // {x,y} center of previous frame's box
+var _jumpAlertUntil=0;  // timestamp to show jump alert in status panel
+var JUMP_DETECT_THRESH=0.18; // 18% of video width = abnormal jump
+
+// Mosaic disappear detection
+var _prevHadBox=false;       // whether previous frame had a smoothed box
+var _disappearAlertUntil=0; // timestamp to show disappear alert in status panel
+var disappearEvents=[];      // SRT records of mosaic disappear moments
 
 // DOM
 var vid=document.getElementById('vid');
@@ -158,8 +244,34 @@ bindSlider('sldPixel','numPixel',function(v){pixelSize=v;});
 bindSlider('sldPad','numPad',function(v){padPct=v;});
 bindSlider('sldFixedW','numFixedW',function(v){fixedW=v;});
 bindSlider('sldFixedH','numFixedH',function(v){fixedH=v;});
+bindSlider('sldLock','numLock',function(v){LOCK_FRAMES=v;});
+bindSlider('sldBotLH','numBotLH',function(v){botLH=v;saveSettings();});
+  bindSlider('sldBotMH','numBotMH',function(v){botMH=v;saveSettings();});
+  bindSlider('sldBotRH','numBotRH',function(v){botRH=v;saveSettings();});
+bindSlider('sldBotLW','numBotLW',function(v){botLW=v;saveSettings();});
+bindSlider('sldBotRW','numBotRW',function(v){botRW=v;saveSettings();});
+document.getElementById('chkBotL').addEventListener('change',function(e){botLExclude=e.target.checked;saveSettings();});
+document.getElementById('chkBotM').addEventListener('change',function(e){botMExclude=e.target.checked;saveSettings();});
+document.getElementById('chkBotR').addEventListener('change',function(e){botRExclude=e.target.checked;saveSettings();});
 
 document.getElementById('chkShowEdge').addEventListener('change',function(e){showEdge=e.target.checked;saveSettings();});
+// Force zone bindings
+document.getElementById('chkForceR').addEventListener('change',function(e){forceR=e.target.checked;saveSettings();});
+document.getElementById('chkForceRBorder').addEventListener('change',function(e){forceRBorder=e.target.checked;saveSettings();});
+document.getElementById('chkForceL').addEventListener('change',function(e){forceL=e.target.checked;saveSettings();});
+document.getElementById('chkForceLBorder').addEventListener('change',function(e){forceLBorder=e.target.checked;saveSettings();});
+bindSlider('sldForceRD','numForceRD',function(v){forceRD=v;});
+bindSlider('sldForceRY','numForceRY',function(v){forceRY=v;});
+bindSlider('sldForceLD','numForceLD',function(v){forceLD=v;});
+bindSlider('sldForceLY','numForceLY',function(v){forceLY=v;});
+
+document.getElementById('chkShowOsd').addEventListener('change',function(e){
+  showOsd=e.target.checked;
+  if(!showOsd) osdWarn.style.display='none';
+  saveSettings();
+});
+document.getElementById('chkEngFace').addEventListener('change',function(e){useEngFace=e.target.checked;if(!e.target.checked){faceBoxes=[];}saveSettings();});
+document.getElementById('chkEngPose').addEventListener('change',function(e){useEngPose=e.target.checked;if(!e.target.checked){poseBoxes=[];}saveSettings();});
 document.getElementById('selShape').addEventListener('change',function(e){mosaicShape=e.target.value;saveSettings();});
 document.getElementById('chkFixedBox').addEventListener('change',function(e){
   fixedBox=e.target.checked;
@@ -171,11 +283,15 @@ document.getElementById('chkFixedBox').addEventListener('change',function(e){
 // Settings persistence
 function saveSettings(){
   try{
-    localStorage.setItem('fmV6',JSON.stringify({
+    localStorage.setItem('fmV11',JSON.stringify({
       edgeL:edgeL,edgeR:edgeR,edgeT:edgeT,edgeB:edgeB,
       pixelSize:pixelSize,padPct:padPct,
       mosaicShape:mosaicShape,fixedBox:fixedBox,fixedW:fixedW,fixedH:fixedH,
-      showEdge:showEdge
+      showEdge:showEdge,lockFrames:LOCK_FRAMES,
+      botLH:botLH,botMH:botMH,botRH:botRH,botLW:botLW,botRW:botRW,botLExclude:botLExclude,botMExclude:botMExclude,botRExclude:botRExclude,
+      useEngFace:useEngFace,useEngPose:useEngPose,showOsd:showOsd,
+      forceR:forceR,forceRD:forceRD,forceRY:forceRY,forceRBorder:forceRBorder,
+      forceL:forceL,forceLD:forceLD,forceLY:forceLY,forceLBorder:forceLBorder
     }));
   }catch(e){}
 }
@@ -187,7 +303,7 @@ function applySlider(sId,nId,val,cb){
 }
 function loadSettings(){
   try{
-    var s=JSON.parse(localStorage.getItem('fmV6')||'{}');
+    var s=JSON.parse(localStorage.getItem('fmV11')||'{}');
     applySlider('sldEdgeL','numEdgeL',s.edgeL,function(v){edgeL=v;});
     applySlider('sldEdgeR','numEdgeR',s.edgeR,function(v){edgeR=v;});
     applySlider('sldEdgeT','numEdgeT',s.edgeT,function(v){edgeT=v;});
@@ -196,6 +312,7 @@ function loadSettings(){
     applySlider('sldPad','numPad',s.padPct,function(v){padPct=v;});
     applySlider('sldFixedW','numFixedW',s.fixedW,function(v){fixedW=v;});
     applySlider('sldFixedH','numFixedH',s.fixedH,function(v){fixedH=v;});
+    applySlider('sldLock','numLock',s.lockFrames,function(v){LOCK_FRAMES=v;});
     if(s.mosaicShape){mosaicShape=s.mosaicShape;document.getElementById('selShape').value=s.mosaicShape;}
     if(s.fixedBox!==undefined){
       fixedBox=s.fixedBox;
@@ -204,12 +321,35 @@ function loadSettings(){
       document.getElementById('padRow').style.display=fixedBox?'none':'';
     }
     if(s.showEdge!==undefined){showEdge=s.showEdge;document.getElementById('chkShowEdge').checked=showEdge;}
+    applySlider('sldLock','numLock',s.lockFrames,function(v){LOCK_FRAMES=v;});
+    applySlider('sldBotLH','numBotLH',s.botLH,function(v){botLH=v;});
+    applySlider('sldBotMH','numBotMH',s.botMH,function(v){botMH=v;});
+    applySlider('sldBotRH','numBotRH',s.botRH,function(v){botRH=v;});
+    applySlider('sldBotLW','numBotLW',s.botLW,function(v){botLW=v;});
+    applySlider('sldBotRW','numBotRW',s.botRW,function(v){botRW=v;});
+    if(s.botLExclude!==undefined){botLExclude=s.botLExclude;document.getElementById('chkBotL').checked=botLExclude;}
+    if(s.botMExclude!==undefined){botMExclude=s.botMExclude;document.getElementById('chkBotM').checked=botMExclude;}
+    if(s.botRExclude!==undefined){botRExclude=s.botRExclude;document.getElementById('chkBotR').checked=botRExclude;}
+    if(s.useEngFace!==undefined){useEngFace=s.useEngFace;document.getElementById('chkEngFace').checked=useEngFace;}
+    if(s.useEngPose!==undefined){useEngPose=s.useEngPose;document.getElementById('chkEngPose').checked=useEngPose;}
+    if(s.showOsd!==undefined){
+      showOsd=s.showOsd;
+      document.getElementById('chkShowOsd').checked=showOsd;
+    }
+    if(s.forceR!==undefined){forceR=s.forceR;document.getElementById('chkForceR').checked=forceR;}
+    if(s.forceRBorder!==undefined){forceRBorder=s.forceRBorder;document.getElementById('chkForceRBorder').checked=forceRBorder;}
+    if(s.forceL!==undefined){forceL=s.forceL;document.getElementById('chkForceL').checked=forceL;}
+    if(s.forceLBorder!==undefined){forceLBorder=s.forceLBorder;document.getElementById('chkForceLBorder').checked=forceLBorder;}
+    applySlider('sldForceRD','numForceRD',s.forceRD,function(v){forceRD=v;});
+    applySlider('sldForceRY','numForceRY',s.forceRY,function(v){forceRY=v;});
+    applySlider('sldForceLD','numForceLD',s.forceLD,function(v){forceLD=v;});
+    applySlider('sldForceLY','numForceLY',s.forceLY,function(v){forceLY=v;});
   }catch(e){}
 }
 loadSettings();
 
 document.getElementById('btnSave').addEventListener('click',function(){
-  var s={edgeL:edgeL,edgeR:edgeR,edgeT:edgeT,edgeB:edgeB,pixelSize:pixelSize,padPct:padPct,mosaicShape:mosaicShape,fixedBox:fixedBox,fixedW:fixedW,fixedH:fixedH,showEdge:showEdge};
+  var s={edgeL:edgeL,edgeR:edgeR,edgeT:edgeT,edgeB:edgeB,pixelSize:pixelSize,padPct:padPct,mosaicShape:mosaicShape,fixedBox:fixedBox,fixedW:fixedW,fixedH:fixedH,showEdge:showEdge,lockFrames:LOCK_FRAMES,botLH:botLH,botMH:botMH,botRH:botRH,botLW:botLW,botRW:botRW,botLExclude:botLExclude,botMExclude:botMExclude,botRExclude:botRExclude,useEngFace:useEngFace,useEngPose:useEngPose,showOsd:showOsd,forceR:forceR,forceRD:forceRD,forceRY:forceRY,forceRBorder:forceRBorder,forceL:forceL,forceLD:forceLD,forceLY:forceLY,forceLBorder:forceLBorder};
   var a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));
   a.download='face-mosaic-settings.json';a.click();
@@ -218,7 +358,7 @@ document.getElementById('btnLoad').addEventListener('click',function(){document.
 document.getElementById('fileLoadSettings').addEventListener('change',function(e){
   var f=e.target.files[0];if(!f)return;
   var r=new FileReader();
-  r.onload=function(ev){try{localStorage.setItem('fmV6',ev.target.result);loadSettings();}catch(err){alert('Invalid settings file');}};
+  r.onload=function(ev){try{localStorage.setItem('fmV11',ev.target.result);loadSettings();}catch(err){alert('設定檔格式錯誤');}};
   r.readAsText(f);e.target.value='';
 });
 
@@ -237,8 +377,8 @@ document.getElementById('btnPickFiles').addEventListener('click',function(){
 });
 
 document.getElementById('btnStartBatch').addEventListener('click',function(){
-  if(!faceReady||!poseReady){alert('Models not ready yet, please wait');return;}
-  if(!batchFiles.length){alert('Please select video files first');return;}
+  if(!faceReady||!poseReady){alert('AI 模型尚未就緒，請稍候');return;}
+  if(!batchFiles.length){alert('請先選擇影片檔案');return;}
   batchIndex=0;batchRunning=true;
   document.getElementById('btnStartBatch').disabled=true;
   document.getElementById('btnStopBatch').disabled=false;
@@ -250,7 +390,7 @@ document.getElementById('btnStopBatch').addEventListener('click',function(){
   if(batchRecorder&&batchRecorder.state==='recording')batchRecorder.stop();
   document.getElementById('btnStartBatch').disabled=false;
   document.getElementById('btnStopBatch').disabled=true;
-  document.getElementById('batchProgress').textContent='Stopped';
+  document.getElementById('batchProgress').textContent='已中止';
 });
 
 function toSrt(sec){
@@ -265,17 +405,20 @@ function processBatchItem(){
     batchRunning=false;
     document.getElementById('btnStartBatch').disabled=false;
     document.getElementById('btnStopBatch').disabled=true;
-    document.getElementById('batchProgress').textContent=batchIndex>=batchFiles.length?'All done!':'Stopped';
+    document.getElementById('batchProgress').textContent=batchIndex>=batchFiles.length?'全部完成！':'已中止';
     return;
   }
   var file=batchFiles[batchIndex];
   var baseName=file.name.replace(/\.[^.]+$/,'');
-  document.getElementById('batchProgress').textContent='Processing '+(batchIndex+1)+'/'+batchFiles.length+': '+file.name;
+  document.getElementById('batchProgress').textContent='處理中 '+(batchIndex+1)+'/'+batchFiles.length+': '+file.name;
   var itemEl=document.getElementById('bi-'+batchIndex);
-  if(itemEl){itemEl.style.color='#fbbf24';itemEl.textContent='>> '+file.name+' ...';}
+  if(itemEl){itemEl.style.color='#fbbf24';itemEl.textContent='>> '+file.name+' 處理中...';}
 
   noFaceIntervals=[];lastNoFaceStart=null;
   edgeZoneIntervals=[];lastEdgeLStart=null;lastEdgeRStart=null;lastEdgeTStart=null;lastEdgeBStart=null;
+  jumpEvents=[];_prevBoxCenter=null;
+  disappearEvents=[];_prevHadBox=false;_disappearAlertUntil=0;
+  lastBotStart=null;_faceInBotZone=false;
 
   var url=URL.createObjectURL(file);
   vid.src=url;vid.currentTime=0;vid.playbackRate=1;
@@ -288,31 +431,36 @@ function processBatchItem(){
     batchRecorder.ondataavailable=function(e){if(e.data.size>0)batchChunks.push(e.data);};
     batchRecorder.onstop=function(){
       var endTime=vid.duration||0;
-      if(lastNoFaceStart!==null){noFaceIntervals.push({start:lastNoFaceStart,end:endTime,label:'No face detected'});lastNoFaceStart=null;}
-      if(lastEdgeLStart!==null){edgeZoneIntervals.push({start:lastEdgeLStart,end:endTime,label:'Left exclusion zone'});lastEdgeLStart=null;}
-      if(lastEdgeRStart!==null){edgeZoneIntervals.push({start:lastEdgeRStart,end:endTime,label:'Right exclusion zone'});lastEdgeRStart=null;}
-      if(lastEdgeTStart!==null){edgeZoneIntervals.push({start:lastEdgeTStart,end:endTime,label:'Top exclusion zone'});lastEdgeTStart=null;}
-      if(lastEdgeBStart!==null){edgeZoneIntervals.push({start:lastEdgeBStart,end:endTime,label:'Bottom exclusion zone'});lastEdgeBStart=null;}
+      if(lastNoFaceStart!==null){noFaceIntervals.push({start:lastNoFaceStart,end:endTime,label:'未偵測到人臉'});lastNoFaceStart=null;}
+      if(lastEdgeLStart!==null){edgeZoneIntervals.push({start:lastEdgeLStart,end:endTime,label:'左排除區'});lastEdgeLStart=null;}
+      if(lastEdgeRStart!==null){edgeZoneIntervals.push({start:lastEdgeRStart,end:endTime,label:'右排除區'});lastEdgeRStart=null;}
+      if(lastEdgeTStart!==null){edgeZoneIntervals.push({start:lastEdgeTStart,end:endTime,label:'上排除區'});lastEdgeTStart=null;}
+      if(lastEdgeBStart!==null){edgeZoneIntervals.push({start:lastEdgeBStart,end:endTime,label:'下排除區'});lastEdgeBStart=null;}
+      if(lastBotStart!==null){edgeZoneIntervals.push({start:lastBotStart,end:endTime,label:_botZoneLabel||'下方區排除'});lastBotStart=null;}
 
       // Download WebM
       var blob=new Blob(batchChunks,{type:'video/webm'});
       var a=document.createElement('a');a.href=URL.createObjectURL(blob);
       a.download='mosaic_'+baseName+'.webm';document.body.appendChild(a);a.click();document.body.removeChild(a);
 
-      // Download SRT
-      var allSrt=noFaceIntervals.concat(edgeZoneIntervals).sort(function(a,b){return a.start-b.start;});
+      // Download SRT - always generate, includes all event types
+      var allSrt=noFaceIntervals.concat(edgeZoneIntervals).concat(jumpEvents).concat(disappearEvents).sort(function(a,b){return a.start-b.start;});
+      // Always download SRT (even if empty, for reference)
+      var srtContent='';
       if(allSrt.length>0){
-        var srtContent='';
         allSrt.forEach(function(iv,i){srtContent+=(i+1)+'\n'+toSrt(iv.start)+' --> '+toSrt(iv.end)+'\n'+iv.label+'\n\n';});
-        var sa=document.createElement('a');
-        sa.href=URL.createObjectURL(new Blob([srtContent],{type:'text/plain;charset=utf-8'}));
-        sa.download='noface_'+baseName+'.srt';document.body.appendChild(sa);sa.click();document.body.removeChild(sa);
+      } else {
+        srtContent='1\n00:00:00,000 --> 00:00:00,100\n（無異常事件）\n\n';
       }
+      var sa=document.createElement('a');
+      sa.href=URL.createObjectURL(new Blob([srtContent],{type:'text/plain;charset=utf-8'}));
+      sa.download='events_'+baseName+'.srt';document.body.appendChild(sa);sa.click();document.body.removeChild(sa);
 
       if(itemEl){
-        var en=edgeZoneIntervals.length>0?' [excl:'+edgeZoneIntervals.length+']':'';
-        var fn=noFaceIntervals.length>0?' [noface:'+noFaceIntervals.length+']':'';
-        itemEl.style.color='#22c55e';itemEl.textContent='[OK] '+file.name+fn+en;
+        var en=edgeZoneIntervals.length>0?' [排除:'+edgeZoneIntervals.length+']':'';
+        var fn=noFaceIntervals.length>0?' [無臉:'+noFaceIntervals.length+']':'';
+        var jn=jumpEvents.length>0?' [跳動:'+jumpEvents.length+']':'';
+        itemEl.style.color='#22c55e';itemEl.textContent='[完成] '+file.name+fn+en+jn;
       }
       URL.revokeObjectURL(url);
       batchIndex++;
@@ -352,30 +500,87 @@ function trackEdge(active,getStart,setStart,label){
   }
 }
 
+// ---- Anti-hand-interference filter ----
+// If a new box center jumps more than JUMP_THRESH of video width from previous,
+// treat it as a false detection (hand misdetect) and reject it.
+var JUMP_THRESH=0.40;  // 40% of video width - only reject extreme jumps (hand suddenly appears)
+var MIN_BOX_AREA=0.003; // min 0.3% of video area
+var MAX_BOX_AREA=0.55;  // max 55% of video area
+var _jumpMissCount=0;   // consecutive frames rejected by jump filter
+var JUMP_MISS_RESET=8;  // after 8 frames rejected, reset and accept new position
+function isValidBox(box,vw,vh){
+  var area=(box.width*box.height)/(vw*vh);
+  return area>=MIN_BOX_AREA&&area<=MAX_BOX_AREA;
+}
+function isSteadyBox(newBox,prevBoxes,vw){
+  // If no previous reference, always accept
+  if(!prevBoxes||!prevBoxes.length)return true;
+  // If jump filter has been rejecting for too many frames, reset and accept
+  if(_jumpMissCount>=JUMP_MISS_RESET){_jumpMissCount=0;return true;}
+  var prev=prevBoxes[0];
+  var prevCx=prev.x+prev.width/2,prevCy=prev.y+prev.height/2;
+  var newCx=newBox.x+newBox.width/2,newCy=newBox.y+newBox.height/2;
+  var dist=Math.sqrt(Math.pow(newCx-prevCx,2)+Math.pow(newCy-prevCy,2));
+  return dist<vw*JUMP_THRESH;
+}
+
+// Bottom 3-zone exclusion check (each sub-zone has its own height)
+function checkBotZone(box,vw,vh){
+  if(botLH<=0&&botMH<=0&&botRH<=0)return{inZone:false,label:''};
+  var bottom=box.y+box.height;
+  var cx=box.x+box.width/2;
+  var leftBound=vw*botLW/100;
+  var rightBound=vw*(1-botRW/100);
+  // Left sub-zone
+  if(botLH>0&&botLExclude&&cx<leftBound){
+    var zoneTopL=vh*(1-botLH/100);
+    if(bottom>=zoneTopL)return{inZone:true,label:'下方左區'};
+  }
+  // Right sub-zone
+  if(botRH>0&&botRExclude&&cx>rightBound){
+    var zoneTopR=vh*(1-botRH/100);
+    if(bottom>=zoneTopR)return{inZone:true,label:'下方右區'};
+  }
+  // Middle sub-zone
+  if(botMH>0&&botMExclude&&cx>=leftBound&&cx<=rightBound){
+    var zoneTopM=vh*(1-botMH/100);
+    if(bottom>=zoneTopM)return{inZone:true,label:'下方中區'};
+  }
+  return{inZone:false,label:''};
+}
+
 // Face detection callback
 function onFaceResults(results){
   var vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!useEngFace){faceBoxes=[];mergeAndUpdate();return;}
   if(!results.detections||!results.detections.length){
     missFaceCount++;
     if(missFaceCount>=MISS_THRESHOLD)faceBoxes=[];
-    if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-      if(lastNoFaceStart===null)lastNoFaceStart=vid.currentTime;
-    }
     _edgeLActive=false;_edgeRActive=false;_edgeTActive=false;_edgeBActive=false;
     _faceInEdgeZone=false;
     mergeAndUpdate();return;
   }
   missFaceCount=0;
-  if(lastNoFaceStart!==null&&batchRunning){
-    noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'No face detected'});
-    lastNoFaceStart=null;
-  }
 
   // Build pixel-coordinate boxes for ALL detections
-  var allBoxes=results.detections.map(function(det){
+  var rawBoxes=results.detections.map(function(det){
     var bb=det.boundingBox,bw=bb.width*vw,bh=bb.height*vh;
     return{x:bb.xCenter*vw-bw/2,y:bb.yCenter*vh-bh/2,width:bw,height:bh};
   });
+
+  // Anti-hand filter: remove boxes that are wrong size or jump too far
+  var prevRef=smoothedBoxes.length?smoothedBoxes:lockedBoxes;
+  var allBoxes=rawBoxes.filter(function(box){
+    var ok=isValidBox(box,vw,vh)&&isSteadyBox(box,prevRef,vw);
+    if(!ok)_jumpMissCount++;
+    return ok;
+  });
+  if(allBoxes.length)_jumpMissCount=0; // reset when we have valid boxes
+  // If all filtered out but we had raw boxes, fall back to size-only filter (no jump check)
+  if(!allBoxes.length&&rawBoxes.length){
+    allBoxes=rawBoxes.filter(function(box){return isValidBox(box,vw,vh);});
+    _jumpMissCount=0; // accepted via fallback, reset
+  }
 
   // Check exclusion zones using BOX EDGES (before any filtering)
   var hasL=false,hasR=false,hasT=false,hasB=false;
@@ -384,23 +589,65 @@ function onFaceResults(results){
     if(e.L)hasL=true;if(e.R)hasR=true;if(e.T)hasT=true;if(e.B)hasB=true;
   });
   _edgeLActive=hasL;_edgeRActive=hasR;_edgeTActive=hasT;_edgeBActive=hasB;
-  _faceInEdgeZone=hasL||hasR||hasT||hasB;
+
+  // Check bottom 3-zone exclusion
+  var botResult={inZone:false,label:''};
+  allBoxes.forEach(function(box){
+    var r=checkBotZone(box,vw,vh);
+    if(r.inZone){botResult=r;}
+  });
+  _faceInBotZone=botResult.inZone;
+  _botZoneLabel=botResult.label;
+
+  _faceInEdgeZone=hasL||hasR||hasT||hasB||_faceInBotZone;
+
+  // Update force mosaic zone X position from face boxes
+  {
+    var _allForceBoxes=allBoxes.length?allBoxes:(smoothedBoxes.length?smoothedBoxes:lockedBoxes);
+    if(_allForceBoxes.length){
+      var _fb=_allForceBoxes[0];
+      var _fcx=_fb.x+_fb.width/2;
+      // Right force zone: X clamped so circle doesn't cross right exclusion boundary
+      if(forceR&&hasR){
+        var _rBound=vw*(1-edgeR/100); // left edge of right exclusion zone
+        var _rRadius=vw*forceRD/100/2;
+        _forceRCx=Math.min(_fcx, _rBound-_rRadius); // don't go past boundary
+        _forceRActive=true;
+      } else {
+        _forceRActive=false;
+      }
+      // Left force zone: X clamped so circle doesn't cross left exclusion boundary
+      if(forceL&&hasL){
+        var _lBound=vw*edgeL/100; // right edge of left exclusion zone
+        var _lRadius=vw*forceLD/100/2;
+        _forceLCx=Math.max(_fcx, _lBound+_lRadius); // don't go past boundary
+        _forceLActive=true;
+      } else {
+        _forceLActive=false;
+      }
+    } else {
+      _forceRActive=false;
+      _forceLActive=false;
+    }
+  }
 
   // Immediately clear mosaic if in exclusion zone
   if(_faceInEdgeZone){smoothedBoxes=[];lockedBoxes=[];}
 
   // Record SRT intervals
   if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-    trackEdge(hasL,function(){return lastEdgeLStart;},function(v){lastEdgeLStart=v;},'Left exclusion zone');
-    trackEdge(hasR,function(){return lastEdgeRStart;},function(v){lastEdgeRStart=v;},'Right exclusion zone');
-    trackEdge(hasT,function(){return lastEdgeTStart;},function(v){lastEdgeTStart=v;},'Top exclusion zone');
-    trackEdge(hasB,function(){return lastEdgeBStart;},function(v){lastEdgeBStart=v;},'Bottom exclusion zone');
+    trackEdge(hasL,function(){return lastEdgeLStart;},function(v){lastEdgeLStart=v;},'左排除區');
+    trackEdge(hasR,function(){return lastEdgeRStart;},function(v){lastEdgeRStart=v;},'右排除區');
+    trackEdge(hasT,function(){return lastEdgeTStart;},function(v){lastEdgeTStart=v;},'上排除區');
+    trackEdge(hasB,function(){return lastEdgeBStart;},function(v){lastEdgeBStart=v;},'下排除區');
+    trackEdge(_faceInBotZone,function(){return lastBotStart;},function(v){lastBotStart=v;},_botZoneLabel||'下方區排除');
   }
 
   // Filter out boxes that are in exclusion zones
   faceBoxes=allBoxes.filter(function(box){
     var e=checkEdge(box,vw,vh);
-    return !e.L&&!e.R&&!e.T&&!e.B;
+    var b=checkBotZone(box,vw,vh);
+    return !e.L&&!e.R&&!e.T&&!e.B&&!b.inZone;
   });
 
   mergeAndUpdate();
@@ -409,36 +656,105 @@ function onFaceResults(results){
 // Pose detection callback
 function onPoseResults(results){
   var vw=vid.videoWidth,vh=vid.videoHeight;
-  if(_faceInEdgeZone){poseBoxes=[];smoothedBoxes=[];lockedBoxes=[];mergeAndUpdate();return;}
+  if(!useEngPose){poseBoxes=[];mergeAndUpdate();return;}
   if(!results.poseLandmarks){poseBoxes=[];mergeAndUpdate();return;}
   var lm=results.poseLandmarks,nose=lm[0],lEar=lm[7],rEar=lm[8];
   if(!nose||!lEar||!rEar){poseBoxes=[];mergeAndUpdate();return;}
-  var xs=[nose.x,lEar.x,rEar.x],ys=[nose.y,lEar.y,rEar.y];
-  var minX=Math.min.apply(null,xs)*vw,maxX=Math.max.apply(null,xs)*vw;
-  var minY=Math.min.apply(null,ys)*vh,maxY=Math.max.apply(null,ys)*vh;
-  var w=(maxX-minX)*2.2,h=(maxY-minY)*3.0,cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+  // Use ear-to-ear width for box size, nose as vertical anchor
+  var earDist=Math.abs(lEar.x-rEar.x)*vw;
+  var w=Math.max(earDist*2.8, 60); // width based on ear span
+  var h=w*1.2; // height slightly taller than wide
+  var cx=(lEar.x+rEar.x)/2*vw; // horizontal center between ears
+  // Vertical: use nose position, shift box upward so nose is ~60% down the box
+  var noseY=nose.y*vh;
+  var cy=noseY - h*0.1; // shift center up so box covers forehead too
   var box={x:cx-w/2,y:cy-h/2,width:w,height:h};
+  // Pose engine independently checks ALL exclusion zones (edge + bottom 3-zone)
   var e=checkEdge(box,vw,vh);
-  if(e.L||e.R||e.T||e.B){poseBoxes=[];mergeAndUpdate();return;}
+  var botR=checkBotZone(box,vw,vh);
+  if(e.L||e.R||e.T||e.B||botR.inZone){
+    poseBoxes=[];
+    // If Pose detects the box is in exclusion zone and Face engine hasn't set the flag yet,
+    // set it now so mosaic is cleared immediately
+    if(e.L||e.R||e.T||e.B){
+      _edgeLActive=_edgeLActive||e.L;
+      _edgeRActive=_edgeRActive||e.R;
+      _edgeTActive=_edgeTActive||e.T;
+      _edgeBActive=_edgeBActive||e.B;
+      _faceInEdgeZone=true;
+      smoothedBoxes=[];lockedBoxes=[];
+    }
+    if(botR.inZone){
+      _faceInBotZone=true;
+      _botZoneLabel=botR.label;
+      _faceInEdgeZone=true;
+      smoothedBoxes=[];lockedBoxes=[];
+    }
+    mergeAndUpdate();return;
+  }
   poseBoxes=[box];mergeAndUpdate();
 }
 
-// Merge both engines
+// ── NMS helpers ──────────────────────────────────────────────────
+function _iou(a,b){
+  var ax2=a.x+a.width,ay2=a.y+a.height;
+  var bx2=b.x+b.width,by2=b.y+b.height;
+  var ix1=Math.max(a.x,b.x),iy1=Math.max(a.y,b.y);
+  var ix2=Math.min(ax2,bx2),iy2=Math.min(ay2,by2);
+  var inter=Math.max(0,ix2-ix1)*Math.max(0,iy2-iy1);
+  if(!inter)return 0;
+  return inter/((a.width*a.height)+(b.width*b.height)-inter);
+}
+function _nms(boxes,thresh){
+  if(boxes.length<=1)return boxes;
+  // Sort by area descending (larger = higher priority)
+  var sorted=boxes.slice().sort(function(a,b){return(b.width*b.height)-(a.width*a.height);});
+  var keep=[],suppressed=new Set();
+  for(var i=0;i<sorted.length;i++){
+    if(suppressed.has(i))continue;
+    keep.push(sorted[i]);
+    for(var j=i+1;j<sorted.length;j++){
+      if(!suppressed.has(j)&&_iou(sorted[i],sorted[j])>thresh)suppressed.add(j);
+    }
+  }
+  return keep;
+}
+
+// Merge both engines simultaneously with NMS
 function mergeAndUpdate(){
-  if(_faceInEdgeZone){smoothedBoxes=[];lockedBoxes=[];return;}
-  var merged=faceBoxes.length>0?faceBoxes:poseBoxes;
+  if(_faceInEdgeZone){smoothedBoxes=[];lockedBoxes=[];
+    // When in exclusion zone, also close any open no-face interval
+    if(lastNoFaceStart!==null&&batchRunning){
+      noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'未偵測到人臉'});
+      lastNoFaceStart=null;
+    }
+    return;
+  }
+  // ── 雙引擎同時輸出，NMS 去重疊（IoU > 0.3）──
+  var all=faceBoxes.concat(poseBoxes);
+  var merged=_nms(all,0.3);
   if(!merged.length){
+    // No face from either engine - record SRT
+    if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
+      if(lastNoFaceStart===null)lastNoFaceStart=vid.currentTime;
+    }
     lockedBoxes=lockedBoxes.map(function(b,i){return Object.assign({},b,{_lock:(lockCounters[i]||0)+1});});
     lockCounters=lockedBoxes.map(function(b){return b._lock;});
     lockedBoxes=lockedBoxes.filter(function(_,i){return lockCounters[i]<=LOCK_FRAMES;});
     lockCounters=lockCounters.filter(function(c){return c<=LOCK_FRAMES;});
     smoothedBoxes=lockedBoxes;return;
   }
-  if(!smoothedBoxes.length){
+  // Face found - close any open no-face interval
+  if(lastNoFaceStart!==null&&batchRunning){
+    noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'未偵測到人臉'});
+    lastNoFaceStart=null;
+  }
+  if(!smoothedBoxes.length||smoothedBoxes.length!==merged.length){
+    // No previous box or count changed: snap directly
     smoothedBoxes=merged.map(function(b){return Object.assign({},b);});
   } else {
-    smoothedBoxes=merged.map(function(nb){
-      var ob=smoothedBoxes[0]||nb;
+    smoothedBoxes=merged.map(function(nb,i){
+      var ob=smoothedBoxes[i]||nb;
       return{
         x:ob.x*(1-SMOOTH_ALPHA)+nb.x*SMOOTH_ALPHA,
         y:ob.y*(1-SMOOTH_ALPHA)+nb.y*SMOOTH_ALPHA,
@@ -449,6 +765,35 @@ function mergeAndUpdate(){
   }
   lockedBoxes=smoothedBoxes.map(function(b){return Object.assign({},b);});
   lockCounters=lockedBoxes.map(function(){return 0;});
+
+  // Jump detection: compare new box center to previous
+  if(smoothedBoxes.length&&_prevBoxCenter&&vid.videoWidth){
+    var nb=smoothedBoxes[0];
+    var newCx=nb.x+nb.width/2,newCy=nb.y+nb.height/2;
+    var dx=Math.abs(newCx-_prevBoxCenter.x),dy=Math.abs(newCy-_prevBoxCenter.y);
+    var dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist>vid.videoWidth*JUMP_DETECT_THRESH){
+      // Abnormal jump detected
+      _jumpAlertUntil=Date.now()+2000; // show alert for 2 seconds
+      if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
+        jumpEvents.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'⚠ 框位置異常跳動（需人工確認）'});
+      }
+    }
+  }
+  if(smoothedBoxes.length){
+    var b0=smoothedBoxes[0];
+    _prevBoxCenter={x:b0.x+b0.width/2,y:b0.y+b0.height/2};
+  }
+
+  // Mosaic disappear detection: had box last frame, no box this frame
+  var hasBoxNow=(smoothedBoxes.length>0);
+  if(_prevHadBox&&!hasBoxNow&&!_faceInEdgeZone){
+    _disappearAlertUntil=Date.now()+2500;
+    if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
+      disappearEvents.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'⚠ 馬賽克瞬間消失（需人工確認）'});
+    }
+  }
+  _prevHadBox=hasBoxNow;
 }
 
 // Mosaic drawing
@@ -511,6 +856,37 @@ function renderLoop(){
   // Draw mosaic
   smoothedBoxes.forEach(function(box){drawMosaic(box,vw,vh);});
 
+  // Draw force mosaic zones
+  function drawForceMosaic(cx,cy,dPct,pixSz,showBorder,borderColor){
+    var vw2=vid.videoWidth,vh2=vid.videoHeight;
+    var r=vw2*dPct/100/2;
+    if(r<4)return;
+    // Apply circle mosaic
+    applyMosaicCircle(cx,cy,r,r);
+    // Draw border if enabled
+    if(showBorder){
+      ctx2.save();
+      ctx2.strokeStyle=borderColor||'#facc15';
+      ctx2.lineWidth=2;
+      ctx2.setLineDash([6,4]);
+      ctx2.beginPath();
+      ctx2.arc(cx,cy,r,0,Math.PI*2);
+      ctx2.stroke();
+      ctx2.setLineDash([]);
+      ctx2.restore();
+    }
+  }
+  if(_forceRActive&&forceR){
+    var _rvh=vid.videoHeight;
+    var _rcy=_rvh*forceRY/100;
+    drawForceMosaic(_forceRCx,_rcy,forceRD,pixelSize,forceRBorder,'#f97316');
+  }
+  if(_forceLActive&&forceL){
+    var _lvh=vid.videoHeight;
+    var _lcy=_lvh*forceLY/100;
+    drawForceMosaic(_forceLCx,_lcy,forceLD,pixelSize,forceLBorder,'#38bdf8');
+  }
+
   // Draw exclusion zone overlay (optional)
   if(showEdge){
     ctx2.save();ctx2.globalAlpha=0.25;ctx2.fillStyle='#ef4444';
@@ -518,6 +894,53 @@ function renderLoop(){
     if(edgeR>0)ctx2.fillRect(vw*(1-edgeR/100),0,vw*edgeR/100,vh);
     if(edgeT>0)ctx2.fillRect(0,0,vw,vh*edgeT/100);
     if(edgeB>0)ctx2.fillRect(0,vh*(1-edgeB/100),vw,vh*edgeB/100);
+    // Draw bottom 3-zone overlay (each sub-zone independent height)
+    {
+      var _leftW=vw*botLW/100;
+      var _rightW=vw*botRW/100;
+      var _midX=_leftW,_midW=vw-_leftW-_rightW;
+      var _anyZone=botLH>0||botMH>0||botRH>0;
+      if(_anyZone){
+        // Left zone
+        if(botLH>0){
+          var _zTL=vh*(1-botLH/100),_zHL=vh*botLH/100;
+          if(botLExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(0,_zTL,_leftW,_zHL);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botLExclude?'左區✖':'左區',_leftW/2,_zTL+18);
+          ctx2.shadowBlur=0;
+        }
+        // Middle zone
+        if(botMH>0){
+          var _zTM=vh*(1-botMH/100),_zHM=vh*botMH/100;
+          if(botMExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(_midX,_zTM,_midW,_zHM);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botMExclude?'中區✖':'中區',_midX+_midW/2,_zTM+18);
+          ctx2.shadowBlur=0;
+        }
+        // Right zone
+        if(botRH>0){
+          var _zTR=vh*(1-botRH/100),_zHR=vh*botRH/100;
+          if(botRExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(vw-_rightW,_zTR,_rightW,_zHR);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botRExclude?'右區✖':'右區',vw-_rightW/2,_zTR+18);
+          ctx2.shadowBlur=0;
+        }
+        // Vertical dividers
+        ctx2.globalAlpha=0.7;ctx2.strokeStyle='#f97316';ctx2.lineWidth=1;ctx2.setLineDash([4,4]);
+        ctx2.beginPath();ctx2.moveTo(_leftW,0);ctx2.lineTo(_leftW,vh);ctx2.stroke();
+        ctx2.beginPath();ctx2.moveTo(vw-_rightW,0);ctx2.lineTo(vw-_rightW,vh);ctx2.stroke();
+        ctx2.setLineDash([]);ctx2.textAlign='left';
+      }
+    }
     ctx2.restore();
   }
 
@@ -525,10 +948,10 @@ function renderLoop(){
   var now=Date.now();
   if(_faceInEdgeZone){
     var parts=[];
-    if(_edgeLActive)parts.push('Left');if(_edgeRActive)parts.push('Right');
-    if(_edgeTActive)parts.push('Top');if(_edgeBActive)parts.push('Bottom');
-    osdWarn.textContent='WARNING: Face in '+parts.join('/')+' exclusion zone! Mosaic stopped.';
-    osdWarn.style.display='block';
+    if(_edgeLActive)parts.push('左');if(_edgeRActive)parts.push('右');
+    if(_edgeTActive)parts.push('上');if(_edgeBActive)parts.push('下');
+    osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
+    if(showOsd)osdWarn.style.display='block';
     if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
     if(_osdFlash){
       ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;
@@ -543,14 +966,65 @@ function renderLoop(){
   if(now-lastFrameTime>=1000){
     fps=frameCount;frameCount=0;lastFrameTime=now;
     fpsTxt.textContent=fps+' fps';
-    statusTxt.textContent='Detecting | '+smoothedBoxes.length+' face(s)';
+    statusTxt.textContent='偵測中 | '+smoothedBoxes.length+' 張臉';
   }
+  // Live status panel update (every frame)
+  updateLiveStatus();
+}
+
+var liveStatusEl=null;
+function updateLiveStatus(){
+  if(!liveStatusEl)liveStatusEl=document.getElementById('liveStatus');
+  if(!liveStatusEl)return;
+  var lines=[];
+  if(!faceReady||!poseReady){
+    liveStatusEl.style.color='#94a3b8';
+    liveStatusEl.textContent='載入 AI 模型中...';
+    return;
+  }
+  if(!vid.videoWidth||vid.readyState<2){
+    liveStatusEl.style.color='#94a3b8';
+    liveStatusEl.textContent='就緒，請選擇影片並點「開始」';
+    return;
+  }
+  if(vid.paused){
+    lines.push('<span style="color:#fbbf24">‖ 暫停中 — 左右鍵逐幀</span>');
+  }
+  if(Date.now()<_jumpAlertUntil){
+    lines.push('<span style="color:#f97316;font-weight:700">🚨 框位置異常跳動！已記錄到 SRT</span>');
+  }
+  if(Date.now()<_disappearAlertUntil){
+    lines.push('<span style="color:#ef4444;font-weight:700">🚨 馬賽克瞬間消失！已記錄到 SRT</span>');
+  }
+  if(smoothedBoxes.length===0&&!_faceInEdgeZone){
+    lines.push('<span style="color:#f87171">⚠ 未偵測到人臉</span>');
+  } else if(_faceInEdgeZone){
+    var parts=[];
+    if(_edgeLActive)parts.push('左');
+    if(_edgeRActive)parts.push('右');
+    if(_edgeTActive)parts.push('上');
+    if(_edgeBActive)parts.push('下');
+    if(_faceInBotZone)parts.push(_botZoneLabel||'下方區');
+    lines.push('<span style="color:#ef4444;font-weight:700">🚨 臉部進入「'+parts.join('/')+'」排除區</span>');
+    lines.push('<span style="color:#fca5a5">→ 馬賽克已停止，正在記錄 SRT</span>');
+  } else {
+    lines.push('<span style="color:#4ade80">✅ 偵測到 '+smoothedBoxes.length+' 張臉，馬賽克中</span>');
+  }
+  if(edgeL>0||edgeR>0||edgeT>0||edgeB>0){
+    var zones=[];
+    if(edgeL>0)zones.push('左'+edgeL+'%');
+    if(edgeR>0)zones.push('右'+edgeR+'%');
+    if(edgeT>0)zones.push('上'+edgeT+'%');
+    if(edgeB>0)zones.push('下'+edgeB+'%');
+    lines.push('<span style="color:#94a3b8">排除區：'+zones.join(' | ')+'</span>');
+  }
+  liveStatusEl.innerHTML=lines.join('<br>');
 }
 
 // Model initialization
 async function initModels(){
   try{
-    document.getElementById('loadMsg').textContent='Loading face detection model...';
+    document.getElementById('loadMsg').textContent='載入人臉偵測模型...';
     document.getElementById('loadFill').style.width='20%';
     faceDetector=new FaceDetection({locateFile:function(f){return'./mediapipe/face_detection/'+f;}});
     faceDetector.setOptions({model:'short',minDetectionConfidence:0.5});
@@ -559,7 +1033,7 @@ async function initModels(){
     faceReady=true;
     document.getElementById('loadFill').style.width='50%';
 
-    document.getElementById('loadMsg').textContent='Loading Pose model...';
+    document.getElementById('loadMsg').textContent='載入姿態模型...';
     poseDetector=new Pose({locateFile:function(f){return'./mediapipe/pose/'+f;}});
     poseDetector.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:0.3,minTrackingConfidence:0.3});
     poseDetector.onResults(onPoseResults);
@@ -567,10 +1041,10 @@ async function initModels(){
     poseReady=true;
     document.getElementById('loadFill').style.width='100%';
     document.getElementById('loadingOverlay').style.display='none';
-    statusTxt.textContent='Ready - Dual engine active';
-    renderLoop();
+    statusTxt.textContent='就緒 - 雙引擎啟動';
+    // renderLoop is started in initModels().then() below
   }catch(e){
-    document.getElementById('loadMsg').innerHTML='Model load failed: '+e.message;
+    document.getElementById('loadMsg').innerHTML='模型載入失敗：'+e.message;
     console.error(e);
   }
 }
@@ -580,13 +1054,181 @@ async function detectLoop(){
   if(!faceReady||!poseReady||!vid.videoWidth){requestAnimationFrame(detectLoop);return;}
   if(!detecting){
     detecting=true;
+    // Reset exclusion zone flags at start of each frame
+    _edgeLActive=false;_edgeRActive=false;_edgeTActive=false;_edgeBActive=false;
+    _faceInBotZone=false;_botZoneLabel='';_faceInEdgeZone=false;
     try{await faceDetector.send({image:vid});await poseDetector.send({image:vid});}catch(e){}
     detecting=false;
   }
   requestAnimationFrame(detectLoop);
 }
 
-initModels().then(function(){detectLoop();});
+// ---- Player controls ----
+var FRAME_STEP=1/30;
+var _showPauseIcon=false;
+var _timelineDragging=false;
+var timeTxt=document.getElementById('timeTxt');
+var timeline=document.getElementById('timeline');
+var btnPlayPause=document.getElementById('btnPlayPause');
+var btnPrevFrame=document.getElementById('btnPrevFrame');
+var btnNextFrame=document.getElementById('btnNextFrame');
+
+function fmtTime(t){
+  var m=Math.floor(t/60),s=(t%60).toFixed(3);
+  return (m<10?'0':'')+m+':'+(parseFloat(s)<10?'0':'')+s;
+}
+function fmtTimeSec(t){
+  var m=Math.floor(t/60),s=Math.floor(t%60);
+  return (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+}
+function updatePlayerUI(){
+  if(!vid.duration)return;
+  if(!_timelineDragging){
+    timeline.value=Math.round((vid.currentTime/vid.duration)*1000);
+  }
+  timeTxt.textContent=fmtTime(vid.currentTime)+' / '+fmtTimeSec(vid.duration);
+  btnPlayPause.innerHTML=vid.paused?'&#9654;':'&#9646;&#9646;';
+}
+
+// Timeline drag
+timeline.addEventListener('mousedown',function(){_timelineDragging=true;});
+timeline.addEventListener('touchstart',function(){_timelineDragging=true;},{passive:true});
+timeline.addEventListener('input',function(){
+  if(vid.duration)vid.currentTime=(timeline.value/1000)*vid.duration;
+});
+timeline.addEventListener('mouseup',function(){_timelineDragging=false;});
+timeline.addEventListener('touchend',function(){_timelineDragging=false;});
+
+// Play/pause button
+btnPlayPause.addEventListener('click',function(){
+  if(!vid.src)return;
+  if(vid.paused){vid.play();}else{vid.pause();}
+});
+// Prev/Next frame
+btnPrevFrame.addEventListener('click',function(){
+  if(!vid.src)return;
+  if(!vid.paused)vid.pause();
+  vid.currentTime=Math.max(0,vid.currentTime-FRAME_STEP);
+});
+btnNextFrame.addEventListener('click',function(){
+  if(!vid.src)return;
+  if(!vid.paused)vid.pause();
+  vid.currentTime=Math.min(vid.duration||0,vid.currentTime+FRAME_STEP);
+});
+// Click canvas to pause/play
+cvs.style.cursor='pointer';
+cvs.addEventListener('click',function(){
+  if(!vid.src&&!vid.srcObject)return;
+  if(vid.paused){vid.play();}else{vid.pause();}
+});
+// Keyboard
+document.addEventListener('keydown',function(e){
+  if(!vid.src&&!vid.srcObject)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();
+    if(!vid.paused)vid.pause();
+    vid.currentTime=Math.max(0,Math.min(vid.duration||0,vid.currentTime+(e.key==='ArrowRight'?FRAME_STEP:-FRAME_STEP)));
+  }
+});
+// Video events
+vid.addEventListener('pause',function(){_showPauseIcon=true;updatePlayerUI();});
+vid.addEventListener('play',function(){_showPauseIcon=false;updatePlayerUI();});
+vid.addEventListener('timeupdate',function(){updatePlayerUI();});
+vid.addEventListener('loadedmetadata',function(){updatePlayerUI();});
+// Main render loop (with pause icon support)
+function renderLoopWithPause(){
+  requestAnimationFrame(renderLoopWithPause);
+  if(!vid.videoWidth)return;
+  var vw=vid.videoWidth,vh=vid.videoHeight;
+  cvs.width=vw;cvs.height=vh;
+  ctx2.drawImage(vid,0,0,vw,vh);
+  smoothedBoxes.forEach(function(box){drawMosaic(box,vw,vh);});
+  if(showEdge){
+    ctx2.save();ctx2.globalAlpha=0.25;ctx2.fillStyle='#ef4444';
+    if(edgeL>0)ctx2.fillRect(0,0,vw*edgeL/100,vh);
+    if(edgeR>0)ctx2.fillRect(vw*(1-edgeR/100),0,vw*edgeR/100,vh);
+    if(edgeT>0)ctx2.fillRect(0,0,vw,vh*edgeT/100);
+    if(edgeB>0)ctx2.fillRect(0,vh*(1-edgeB/100),vw,vh*edgeB/100);
+    // Draw bottom 3-zone overlay (each sub-zone independent height)
+    {
+      var _leftW2=vw*botLW/100;
+      var _rightW2=vw*botRW/100;
+      var _midX2=_leftW2,_midW2=vw-_leftW2-_rightW2;
+      var _anyZone2=botLH>0||botMH>0||botRH>0;
+      if(_anyZone2){
+        if(botLH>0){
+          var _zTL2=vh*(1-botLH/100),_zHL2=vh*botLH/100;
+          if(botLExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(0,_zTL2,_leftW2,_zHL2);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botLExclude?'左區✖':'左區',_leftW2/2,_zTL2+18);
+          ctx2.shadowBlur=0;
+        }
+        if(botMH>0){
+          var _zTM2=vh*(1-botMH/100),_zHM2=vh*botMH/100;
+          if(botMExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(_midX2,_zTM2,_midW2,_zHM2);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botMExclude?'中區✖':'中區',_midX2+_midW2/2,_zTM2+18);
+          ctx2.shadowBlur=0;
+        }
+        if(botRH>0){
+          var _zTR2=vh*(1-botRH/100),_zHR2=vh*botRH/100;
+          if(botRExclude){ctx2.globalAlpha=0.35;ctx2.fillStyle='#f97316';}
+          else{ctx2.globalAlpha=0.12;ctx2.fillStyle='#94a3b8';}
+          ctx2.fillRect(vw-_rightW2,_zTR2,_rightW2,_zHR2);
+          ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';ctx2.font='bold 13px sans-serif';ctx2.textAlign='center';
+          ctx2.shadowColor='#000';ctx2.shadowBlur=3;
+          ctx2.fillText(botRExclude?'右區✖':'右區',vw-_rightW2/2,_zTR2+18);
+          ctx2.shadowBlur=0;
+        }
+        ctx2.globalAlpha=0.7;ctx2.strokeStyle='#f97316';ctx2.lineWidth=1;ctx2.setLineDash([4,4]);
+        ctx2.beginPath();ctx2.moveTo(_leftW2,0);ctx2.lineTo(_leftW2,vh);ctx2.stroke();
+        ctx2.beginPath();ctx2.moveTo(vw-_rightW2,0);ctx2.lineTo(vw-_rightW2,vh);ctx2.stroke();
+        ctx2.setLineDash([]);ctx2.textAlign='left';
+      }
+    }
+    ctx2.restore();
+  }
+  var now=Date.now();
+  if(_faceInEdgeZone){
+    var parts=[];
+    if(_edgeLActive)parts.push('左');if(_edgeRActive)parts.push('右');
+    if(_edgeTActive)parts.push('上');if(_edgeBActive)parts.push('下');
+    osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
+    if(showOsd)osdWarn.style.display='block';
+    if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
+    if(_osdFlash){ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;ctx2.strokeRect(6,6,vw-12,vh-12);ctx2.restore();}
+  }else{osdWarn.style.display='none';}
+  if(_showPauseIcon){
+    // Small pause indicator at bottom-right corner, not blocking the face
+    var sz=Math.min(vw,vh)*0.032;
+    var px=vw-sz*3.5,py=vh-sz*3.5;
+    ctx2.save();
+    ctx2.globalAlpha=0.55;ctx2.fillStyle='#000';
+    ctx2.beginPath();ctx2.arc(px,py,sz*1.4,0,Math.PI*2);ctx2.fill();
+    ctx2.globalAlpha=0.9;ctx2.fillStyle='#fff';
+    ctx2.fillRect(px-sz*0.55,py-sz*0.7,sz*0.35,sz*1.4);
+    ctx2.fillRect(px+sz*0.2,py-sz*0.7,sz*0.35,sz*1.4);
+    ctx2.restore();
+  }
+  frameCount++;
+  if(now-lastFrameTime>=1000){
+    fps=frameCount;frameCount=0;lastFrameTime=now;
+    fpsTxt.textContent=fps+' fps';
+    statusTxt.textContent=(vid.paused?'‖ 暫停 | ':'偵測中 | ')+smoothedBoxes.length+' 張臉';
+  }
+  updateLiveStatus();
+}
+
+initModels().then(function(){
+  renderLoopWithPause(); // start render loop
+  detectLoop();          // start detection loop
+});
 })();
 </script>
 </body>

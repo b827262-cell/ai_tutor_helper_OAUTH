@@ -614,6 +614,41 @@ ${optLines}
     // Stream AI response
     let fullResponse = "";
     
+    // ==================== Gemma4 Ollama 串流（ngrok）====================
+    async function* streamGemma4(msgs: any[]): AsyncGenerator<string> {
+      const ngrokUrl = process.env.OLLAMA_NGROK_URL || 'https://lillian-idealess-bewilderedly.ngrok-free.dev';
+      const model = 'gemma4:e4b';
+      // 轉換 messages 格式（Ollama 不支援 system role 以外的多模態）
+      const ollamaMsgs = msgs.map((m: any) => ({
+        role: m.role,
+        content: typeof m.content === 'string' ? m.content
+          : Array.isArray(m.content)
+            ? m.content.filter((p: any) => p.type === 'text').map((p: any) => p.text).join(' ')
+            : String(m.content),
+      }));
+      const response = await fetch(`${ngrokUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+        body: JSON.stringify({ model, messages: ollamaMsgs, stream: true }),
+      });
+      if (!response.ok || !response.body) throw new Error(`Gemma4 API error: ${response.status}`);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const text = decoder.decode(value);
+          for (const line of text.split('\n').filter(l => l.trim())) {
+            try {
+              const data = JSON.parse(line);
+              if (data.message?.content) yield data.message.content;
+            } catch {}
+          }
+        }
+      } finally { reader.releaseLock(); }
+    }
+
     try {
       // 如果命中快取，直接返回快取的答案
       if (usedCache && cachedAnswer) {
@@ -630,8 +665,15 @@ ${optLines}
           // 稍微延遲，模擬打字效果
           await new Promise(resolve => setTimeout(resolve, 20));
         }
+      } else if (aiModel === 'gemma4') {
+        // 使用本地 Gemma4（ngrok Ollama）
+        console.log(`[streamMessage] 使用 Gemma4 (ngrok Ollama) 回答`);
+        for await (const chunk of streamGemma4(messages)) {
+          fullResponse += chunk;
+          res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        }
       } else {
-        // 未命中快取，調用 LLM 生成回答
+        // 未命中快取，調用 Manus LLM 生成回答
         for await (const chunk of invokeLLMStream({ messages })) {
           fullResponse += chunk;
           // Send chunk to client

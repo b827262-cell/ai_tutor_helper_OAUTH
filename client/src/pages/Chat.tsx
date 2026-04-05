@@ -539,8 +539,8 @@ export default function Chat() {
   }, [location]);
 
   const [message, setMessage] = useState("");
-  // 只使用 iBrain 智匯
-  const aiModel = "manus";
+  // AI 模型選擇：manus（預設）或 gemma4（本地 Ollama）
+  const [aiModel, setAiModel] = useState<"manus" | "gemma4">("manus");
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
@@ -3030,7 +3030,8 @@ export default function Chat() {
             return (
               <div className="mt-1 pb-0.5">
                 {/* 固定按鈕：提問規則 + 引導教學 */}
-                <div className="flex items-center justify-center gap-4">
+                <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowUploadRulesDialog(true)}
                     className="flex items-center gap-1 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
@@ -3038,8 +3039,35 @@ export default function Chat() {
                     <Info className="w-3 h-3" />
                     <span>提問規則</span>
                   </button>
-                  {/* 引導教學按鈕 - 暂時隱藏 */}
                 </div>
+                {/* AI 模型切換按鈕 */}
+                <div className="flex items-center gap-1 bg-muted rounded-full p-0.5">
+                  <button
+                    onClick={() => setAiModel('manus')}
+                    className={cn(
+                      'flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors',
+                      aiModel === 'manus'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <Brain className="w-3 h-3" />
+                    <span>Manus AI</span>
+                  </button>
+                  <button
+                    onClick={() => setAiModel('gemma4')}
+                    className={cn(
+                      'flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors',
+                      aiModel === 'gemma4'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <span>G4</span>
+                    <span>Gemma4</span>
+                  </button>
+                </div>
+              </div>
               </div>
             );
           })()}
