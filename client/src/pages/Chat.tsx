@@ -539,9 +539,9 @@ export default function Chat() {
   }, [location]);
 
   const [message, setMessage] = useState("");
-  // AI 模型由後台控制，前端只讀取顯示用
-  const { data: activeModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' }, { staleTime: 30000 });
-  const activeModel = (activeModelSetting as string | null | undefined) || 'gemma4';
+  // AI 模型由後台控制，前端只讀取顯示用（公開讀取，不需要管理員權限）
+  const { data: activeModelSetting } = trpc.settings.getActiveModel.useQuery(undefined, { staleTime: 30000 });
+  const activeModel = activeModelSetting || 'gemma4';
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';

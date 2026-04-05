@@ -2230,6 +2230,12 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
 
   // ==================== 系統設定 ====================
   settings: router({
+    // 獲取目前使用的 AI 模型（公開讀取，不需要管理員權限）
+    getActiveModel: publicProcedure.query(async () => {
+      const model = await db.getSystemSetting('ai_model');
+      return model || 'gemma4';
+    }),
+
     // 獲取系統設定
     get: protectedProcedure
       .input(z.object({ key: z.string() }))
