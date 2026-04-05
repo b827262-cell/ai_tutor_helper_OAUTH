@@ -2972,14 +2972,7 @@ export default function Chat() {
                     <Info className="w-3 h-3" />
                     <span>提問規則</span>
                   </button>
-                  {/* 目前使用模型標籤（後台控制，只顯示） */}
-                  <span className="text-xs text-muted-foreground flex items-center gap-1">
-                    {activeModel === 'gemma4' ? (
-                      <><span>G4</span><span>Gemma4</span></>
-                    ) : (
-                      <><Brain className="w-3 h-3" /><span>Manus AI</span></>
-                    )}
-                  </span>
+                  {/* 模型標籤已移除，不對外顯示使用哪個模型 */}
                 </div>
               </div>
             );
@@ -3247,9 +3240,6 @@ export default function Chat() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <span>📝</span> 提問規則
-              <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                {activeModel === 'gemma4' ? 'Gemma4 本地模型' : 'Manus AI 雲端模型'}
-              </span>
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 text-sm overflow-y-auto max-h-[70vh]">
@@ -3261,7 +3251,7 @@ export default function Chat() {
                 <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
                   <p className="font-semibold text-green-800 dark:text-green-200 mb-2">🎉 免費無限提問</p>
                   <ul className="space-y-1 text-green-700 dark:text-green-300">
-                    <li>• 目前使用 <strong>Gemma4 本地模型</strong>，全程免費</li>
+                    <li>• 目前全程免費使用</li>
                     <li>• <strong>純文字、圖片、延伸服務</strong>均不扣點</li>
                     <li>• <strong>問題數量無限制</strong>，想問幾個問幾個</li>
                   </ul>
@@ -3277,15 +3267,7 @@ export default function Chat() {
                   </ul>
                 </div>
 
-                {/* Gemma4 限制說明 */}
-                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
-                  <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">ℹ️ Gemma4 模型說明</p>
-                  <ul className="space-y-1 text-blue-700 dark:text-blue-300">
-                    <li>• 本地運行，回答速度取決於機器效能</li>
-                    <li>• 支援文字與圖片問答</li>
-                    <li>• 若回答較慢，請耐心等候</li>
-                  </ul>
-                </div>
+                {/* 模型說明已移除 */}
               </>
             ) : (
               /* === Manus AI 版提問規則 === */
