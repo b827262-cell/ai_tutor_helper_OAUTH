@@ -17,7 +17,10 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false, extraPointCost = 0, extraPointReason = '' } = req.body;
+    const { conversationId, content, aiModel: _aiModelFromClient = "gemma4", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false, extraPointCost = 0, extraPointReason = '' } = req.body;
+    // 從後台 system_settings 讀取 AI 模型設定（後台優先，預設 gemma4）
+    const systemAiModel = await db.getSystemSetting('ai_model') || 'gemma4';
+    const aiModel = systemAiModel; // 後台設定優先，忽略前端傳來的值
     console.log(`[streamMessage] chatStyle from body: ${chatStyle}, teachingMode: ${teachingMode}`);
     console.log(`[streamMessage] extraPointCost: ${extraPointCost}, extraPointReason: ${extraPointReason}, type: ${typeof extraPointCost}`);
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
@@ -60,49 +63,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
       return;
     }
 
-    // ==================== 點數扣除邏輯（從資料庫讀取規則）====================
-    const imageRule = await getRuleCost('image_upload');
-    {
-      const imageAttachments = (attachments || []).filter((a: any) => a.mimeType?.startsWith('image/'));
-      const hasImages = imageAttachments.length > 0;
-      
-      if (hasImages && imageRule > 0) {
-        // 圖片扣點：每張圖片扣 imageRule 點
-        const pointsToDeduct = imageRule;
-        
-        // 檢查點數餘額
-        const creditsDetail = await db.getUserCreditsDetail(userId);
-        const totalCredits = (creditsDetail as any)?.totalCredits || 0;
-        
-        if (totalCredits < pointsToDeduct) {
-          res.write(`data: ${JSON.stringify({ error: `點數不足！此次發送需要 ${pointsToDeduct} 點，您目前餘額 ${totalCredits} 點。請等到點數重置贈點或購買點數。` })}\n\n`);
-          res.end();
-          return;
-        }
-        
-        // 扣點
-        const deductSuccess = await db.deductUserCredits(
-          userId,
-          pointsToDeduct,
-          'image_upload',
-          `對話圖片問答（${pointsToDeduct} 點）`
-        );
-        
-        if (!deductSuccess) {
-          res.write(`data: ${JSON.stringify({ error: '點數扣除失敗，請稍後再試。' })}\n\n`);
-          res.end();
-          return;
-        }
-        
-        // 扣點成功後，查詢最新餘額並透過 SSE 通知前端
-        const newCreditsDetail = await db.getUserCreditsDetail(userId);
-        const newBalance = (newCreditsDetail as any)?.totalCredits ?? 0;
-        res.write(`data: ${JSON.stringify({ credits_deducted: pointsToDeduct, new_balance: newBalance })}\n\n`);
-        console.log(`[Credits] 圖片扣除 ${pointsToDeduct} 點，用戶 ${userId}（${userRole}），剩餘 ${newBalance} 點`);
-      }
-      // 純文字問題完全免費，不扣點
-      // 延伸服務不再扣點（已在管理後台設定為免費）
-    }
+    // ==================== 點數扣除邏輯（暫時停用，所有問答免費）====================
+    // const imageRule = await getRuleCost('image_upload'); // 已停用
+    console.log(`[Credits] 點數扣除已停用，所有問答免費`);
 
     // Save user message
     const userMessageId = await db.createMessage({
@@ -616,8 +579,9 @@ ${optLines}
     
     // ==================== Gemma4 Ollama 串流（ngrok）====================
     async function* streamGemma4(msgs: any[]): AsyncGenerator<string> {
-      const ngrokUrl = process.env.OLLAMA_NGROK_URL || 'https://lillian-idealess-bewilderedly.ngrok-free.dev';
+      const ngrokUrl = await db.getSystemSetting('ollama_url') || process.env.OLLAMA_NGROK_URL || 'https://lillian-idealess-bewilderedly.ngrok-free.dev';
       const model = 'gemma4:e4b';
+      console.log(`[Gemma4] 使用 ngrok URL: ${ngrokUrl}`);
       // 轉換 messages 格式（Ollama 不支援 system role 以外的多模態）
       const ollamaMsgs = msgs.map((m: any) => ({
         role: m.role,
@@ -691,23 +655,8 @@ ${optLines}
 
       // ==================== 延伸服務扣點（從資料庫讀取規則）====================
       const isFallbackResponse = fullResponse === '抱歉！因網路連線問題，請嘗試重新提問。';
-      const extraServiceCost = await getRuleCost('extra_service');
-      if (extraServiceCost > 0 && !isFallbackResponse) {
-        const deductExtra = await db.deductUserCredits(
-          userId,
-          extraServiceCost,
-          'extra_service',
-          extraPointReason || `延伸服務（${extraServiceCost} 點）`
-        );
-        if (deductExtra) {
-          const newCreditsDetailExtra = await db.getUserCreditsDetail(userId);
-          const newBalanceExtra = (newCreditsDetailExtra as any)?.totalCredits ?? 0;
-          res.write(`data: ${JSON.stringify({ credits_deducted: extraServiceCost, new_balance: newBalanceExtra, deduct_reason: extraPointReason })}\n\n`);
-          console.log(`[Credits] 延伸服務扣除 ${extraServiceCost} 點，用戶 ${userId}，${extraPointReason}，剩餘 ${newBalanceExtra} 點`);
-        } else {
-          console.warn(`[Credits] 延伸服務扣點失敗，用戶 ${userId}`);
-        }
-      }
+      // 延伸服務扣點已停用（所有延伸服務免費）
+      console.log(`[Credits] 延伸服務免費，用戶 ${userId}，${extraPointReason}`);
 
       // Save AI message to database
       await db.createMessage({

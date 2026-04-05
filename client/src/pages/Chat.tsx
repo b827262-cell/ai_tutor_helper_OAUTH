@@ -539,8 +539,9 @@ export default function Chat() {
   }, [location]);
 
   const [message, setMessage] = useState("");
-  // AI 模型選擇：manus（預設）或 gemma4（本地 Ollama）
-  const [aiModel, setAiModel] = useState<"manus" | "gemma4">("manus");
+  // AI 模型由後台控制，前端只讀取顯示用
+  const { data: activeModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' }, { staleTime: 30000 });
+  const activeModel = (activeModelSetting as string | null | undefined) || 'gemma4';
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
@@ -2509,53 +2510,7 @@ export default function Chat() {
                       </div>
                     )}
                     
-                    {/* 對話長度鎖定：用戶問題達到 5 個後顯示提示區塊 */}
-                    {messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length >= 5 && !isStreaming && (
-                      <div className="mx-auto max-w-2xl">
-                        <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-800">
-                          <div className="text-red-500 mt-0.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-red-800 dark:text-red-200">
-                              已達 5 個問題上限，無法繼續輸入
-                            </p>
-                            <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                              請開新對話繼續提問（扣 1 點）
-                            </p>
-                            <div className="flex flex-wrap gap-2 mt-2">
-                              <Button
-                                size="sm"
-                                className="h-7 text-xs bg-red-600 hover:bg-red-700 text-white"
-                                onClick={async () => {
-                                  try {
-                                    const result = await createConversationMutation.mutateAsync({ chatStyle });
-                                    setLocation(`/chat/${result.conversationId}`);
-                                    conversationsQuery.refetch();
-                                    setTeachingMode('direct');
-                                    setHintLevel('none');
-                                    setSidebarOpen(false);
-                                  } catch (err: any) {
-                                    const msg = err?.message || '建立對話失敗';
-                                    toast.error(msg, { duration: 5000 });
-                                  }
-                                }}
-                              >
-                                開新對話（扣 1 點）
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs"
-                                onClick={() => setLocation('/')}
-                              >
-                                取消回首頁
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    {/* 5 題限制已移除 */}
 
                     {/* 滚動到底部按鈕（當用戶向上滚動時顯示） */}
                     {!isUserAtBottom && (
@@ -2892,27 +2847,7 @@ export default function Chat() {
 
 
 
-          {/* 問題進度顯示（有對話時才顯示） */}
-          {messagesQuery.data && messagesQuery.data.length > 0 && (() => {
-            const userMsgCount = messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length;
-            const maxQuestions = 5;
-            const remaining = Math.max(0, maxQuestions - userMsgCount);
-            const isLocked = userMsgCount >= maxQuestions;
-            const progressPct = Math.min(100, (userMsgCount / maxQuestions) * 100);
-            return (
-              <div className="mb-2 flex items-center gap-2">
-                <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                  <div
-                    className={cn('h-full rounded-full transition-all', isLocked ? 'bg-red-500' : userMsgCount >= 4 ? 'bg-amber-500' : 'bg-primary')}
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <span className={cn('text-xs whitespace-nowrap flex-shrink-0', isLocked ? 'text-red-500 font-semibold' : 'text-muted-foreground')}>
-                  {isLocked ? '已達上限' : `已問 ${userMsgCount}／5 題，剩 ${remaining} 題`}
-                </span>
-              </div>
-            );
-          })()}
+          {/* 問題進度顯示已移除（無限題數） */}
 
           {/* 輸入區一行布局：+ 在左、輸入框在中、發送在右 */}
           <div className="flex items-end gap-2 mb-2">
@@ -2958,7 +2893,7 @@ export default function Chat() {
             <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
               <Textarea
                 ref={textareaRef}
-                placeholder={messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length >= 5 ? "已達 5 個問題上限，請開新對話繼續..." : isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
+                placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
                 value={message}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                   setMessage(e.target.value);
@@ -2986,7 +2921,7 @@ export default function Chat() {
                     handleSendMessage();
                   }
                 }}
-                disabled={sendMessageMutation.isPending || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length >= 5)}
+                disabled={sendMessageMutation.isPending || isUploadingFiles}
                 className="w-full min-h-[40px] max-h-[200px] resize-none border-0 shadow-none focus-visible:ring-0 rounded-xl px-3 py-2.5"
                 rows={1}
               />
@@ -2995,11 +2930,11 @@ export default function Chat() {
             {/* 發送按鈕 - 右側 */}
             <button
               onClick={() => handleSendMessage()}
-              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length >= 5)}
+              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
               title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
               className={cn(
                 'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
-                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length >= 5)
+                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles
                   ? 'bg-muted text-muted-foreground cursor-not-allowed'
                   : 'bg-primary text-primary-foreground hover:bg-primary/90'
               )}
@@ -3029,9 +2964,7 @@ export default function Chat() {
             const hasImage = prevImageAttachments.length > 0;
             return (
               <div className="mt-1 pb-0.5">
-                {/* 固定按鈕：提問規則 + 引導教學 */}
                 <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowUploadRulesDialog(true)}
                     className="flex items-center gap-1 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
@@ -3039,35 +2972,15 @@ export default function Chat() {
                     <Info className="w-3 h-3" />
                     <span>提問規則</span>
                   </button>
-                </div>
-                {/* AI 模型切換按鈕 */}
-                <div className="flex items-center gap-1 bg-muted rounded-full p-0.5">
-                  <button
-                    onClick={() => setAiModel('manus')}
-                    className={cn(
-                      'flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors',
-                      aiModel === 'manus'
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
+                  {/* 目前使用模型標籤（後台控制，只顯示） */}
+                  <span className="text-xs text-muted-foreground flex items-center gap-1">
+                    {activeModel === 'gemma4' ? (
+                      <><span>G4</span><span>Gemma4</span></>
+                    ) : (
+                      <><Brain className="w-3 h-3" /><span>Manus AI</span></>
                     )}
-                  >
-                    <Brain className="w-3 h-3" />
-                    <span>Manus AI</span>
-                  </button>
-                  <button
-                    onClick={() => setAiModel('gemma4')}
-                    className={cn(
-                      'flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors',
-                      aiModel === 'gemma4'
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    <span>G4</span>
-                    <span>Gemma4</span>
-                  </button>
+                  </span>
                 </div>
-              </div>
               </div>
             );
           })()}
@@ -3334,40 +3247,82 @@ export default function Chat() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <span>📝</span> 提問規則
+              <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                {activeModel === 'gemma4' ? 'Gemma4 本地模型' : 'Manus AI 雲端模型'}
+              </span>
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 text-sm overflow-y-auto max-h-[70vh]">
-            {/* 點數使用攻略 */}
-            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
-              <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">💰 點數使用攻略</p>
-              <ul className="space-y-1 text-blue-700 dark:text-blue-300">
-                 <li>• <strong>開新對話</strong>：扣1 點，可問 5 個問題</li>
-                <li>• <strong>對話中傳圖片</strong>：每張圖片扣 1 點</li>
-                <li>• <strong>純文字提問</strong>：不消耗點數</li>
-                <li>• <strong>延伸服務</strong>：詳細解說、舉個實例、來個測驗 免費</li>
-                <li>• <strong>點數重置</strong>：每日 00:00 屆期自動失效，未用點數不予遷延、累積或折換，系統將於每日 00:00 重新發放。</li>
-              </ul>
-            </div>
 
-            {/* 拍照與上傳準則 */}
-            <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 border border-amber-200 dark:border-amber-800">
-              <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">📷 拍照與上傳準則</p>
-              <ul className="space-y-1.5 text-amber-700 dark:text-amber-300">
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>單圖單題</strong>：每次上傳 1 張圖片，且圖中僅含 1 個題目，辨識精準</span></li>
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>清晰呼現</strong>：請確保文字清晰、不歪斜，並避免開反光或模糊區境</span></li>
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>小提醒</strong>：若圖中包含多個題目，系統可能僅針對部分內容進行回覆</span></li>
-              </ul>
-            </div>
+            {activeModel === 'gemma4' ? (
+              /* === Gemma4 版提問規則 === */
+              <>
+                {/* 免費無限提問 */}
+                <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
+                  <p className="font-semibold text-green-800 dark:text-green-200 mb-2">🎉 免費無限提問</p>
+                  <ul className="space-y-1 text-green-700 dark:text-green-300">
+                    <li>• 目前使用 <strong>Gemma4 本地模型</strong>，全程免費</li>
+                    <li>• <strong>純文字、圖片、延伸服務</strong>均不扣點</li>
+                    <li>• <strong>問題數量無限制</strong>，想問幾個問幾個</li>
+                  </ul>
+                </div>
 
-            {/* 讓 AI 更聰明的小技巧 */}
-            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
-              <p className="font-semibold text-green-800 dark:text-green-200 mb-2">💡 讓 AI 更聰明的小技巧</p>
-              <ul className="space-y-1.5 text-green-700 dark:text-green-300">
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>框選重點</strong>：讓題目填滿畫面，減少多餘的空白背景</span></li>
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>光線充足</strong>：在明亮環境下拍攝，避免陰影或逆光</span></li>
-                <li className="flex items-start gap-1.5"><span>•</span><span><strong>善用截圖</strong>：轉貼（Ctrl+V）或截圖的效果比翻拍更好</span></li>
-              </ul>
-            </div>
+                {/* 拍照與上傳準則 */}
+                <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 border border-amber-200 dark:border-amber-800">
+                  <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">📷 拍照與上傳準則</p>
+                  <ul className="space-y-1.5 text-amber-700 dark:text-amber-300">
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>單圖單題</strong>：每次上傳 1 張圖片，且圖中僅含 1 個題目，辨識精準</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>清晰呼現</strong>：請確保文字清晰、不歪斜，避免反光或模糊</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>善用截圖</strong>：轉貼（Ctrl+V）或截圖效果比翹拍更好</span></li>
+                  </ul>
+                </div>
+
+                {/* Gemma4 限制說明 */}
+                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+                  <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">ℹ️ Gemma4 模型說明</p>
+                  <ul className="space-y-1 text-blue-700 dark:text-blue-300">
+                    <li>• 本地運行，回答速度取決於機器效能</li>
+                    <li>• 支援文字與圖片問答</li>
+                    <li>• 若回答較慢，請耐心等候</li>
+                  </ul>
+                </div>
+              </>
+            ) : (
+              /* === Manus AI 版提問規則 === */
+              <>
+                {/* 點數使用攻略 */}
+                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+                  <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">💰 點數使用攻略</p>
+                  <ul className="space-y-1 text-blue-700 dark:text-blue-300">
+                    <li>• <strong>開新對話</strong>：扤1 點</li>
+                    <li>• <strong>對話中傳圖片</strong>：每張圖片扤1 點</li>
+                    <li>• <strong>純文字提問</strong>：不消耗點數</li>
+                    <li>• <strong>延伸服務</strong>：詳細解說、裉個實例、來個測驗 免費</li>
+                    <li>• <strong>點數重置</strong>：每日 00:00 重新發放</li>
+                  </ul>
+                </div>
+
+                {/* 拍照與上傳準則 */}
+                <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 border border-amber-200 dark:border-amber-800">
+                  <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">📷 拍照與上傳準則</p>
+                  <ul className="space-y-1.5 text-amber-700 dark:text-amber-300">
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>單圖單題</strong>：每次上傳 1 張圖片，且圖中僅含 1 個題目，辨識精準</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>清晰呼現</strong>：請確保文字清晰、不歪斜，避免反光或模糊</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>善用截圖</strong>：轉貼（Ctrl+V）或截圖效果比翹拍更好</span></li>
+                  </ul>
+                </div>
+
+                {/* 讓 AI 更聰明的小技巧 */}
+                <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
+                  <p className="font-semibold text-green-800 dark:text-green-200 mb-2">💡 讓 AI 更聰明的小技巧</p>
+                  <ul className="space-y-1.5 text-green-700 dark:text-green-300">
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>框選重點</strong>：讓題目填満畫面，減少多餘的空白背景</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>光線充足</strong>：在明亮環境下拍攝，避免陰影或逆光</span></li>
+                    <li className="flex items-start gap-1.5"><span>•</span><span><strong>善用截圖</strong>：轉貼（Ctrl+V）或截圖的效果比翹拍更好</span></li>
+                  </ul>
+                </div>
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

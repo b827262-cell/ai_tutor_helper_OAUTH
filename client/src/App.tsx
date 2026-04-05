@@ -106,6 +106,7 @@ import BannedUsers from "./pages/BannedUsers";
 import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
+import AdminAiSettings from "./pages/AdminAiSettings";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
 import SourceQuestionEditor from "./pages/SourceQuestionEditor";
 import AdminSmartBooks from "./pages/AdminSmartBooks";
@@ -181,6 +182,7 @@ function Router() {
       <Route path="/admin/users" component={UserManagement} />
       <Route path="/admin/teachers" component={TeacherManagement} />
       <Route path="/admin/feature-toggles" component={AdminFeatureToggles} />
+      <Route path="/admin/ai-settings" component={AdminAiSettings} />
       <Route path="/admin/avatar-preview" component={AdminAvatarPreview} />
       <Route path="/admin/api-keys" component={AdminApiKeys} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
