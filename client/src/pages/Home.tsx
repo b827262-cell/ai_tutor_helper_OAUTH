@@ -443,7 +443,6 @@ function TutorCard({
   onClick: () => void;
 }) {
   const hasActiveConv = !!activeConvInfo;
-  const remainingQuestions = hasActiveConv ? (5 - activeConvInfo!.userMsgCount) : 0;
   return (
     <button
       onClick={onClick}
@@ -457,12 +456,7 @@ function TutorCard({
       `}
       aria-label={`選擇${tutor.name}`}
     >
-      {/* 進行中標記（左上角） */}
-      {hasActiveConv && !isLoading && (
-        <div className="absolute top-1.5 left-1.5 text-white text-xs font-bold px-2 py-1 rounded-full leading-none z-10 shadow" style={{backgroundColor: '#3e53bb'}}>
-          剩 {remainingQuestions} 題
-        </div>
-      )}
+      {/* 進行中標記（已移除剩餘題數顯示） */}
 
       {/* 助教縮圖 */}
       <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex items-center justify-center overflow-hidden">
