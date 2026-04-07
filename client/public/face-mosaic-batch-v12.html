@@ -84,21 +84,23 @@ canvas{pointer-events:none}
     </div>
     <div style="margin-top:10px;border-top:1px solid #334155;padding-top:8px">
       <div class="section-title" style="font-size:.8rem;margin-bottom:4px">&#x1F534; 強迫打碼區（側臉防護）</div>
-      <div class="hint">臉進入左/右排除區時，在邊界內側強迫打圓形馬賽克，只跟隨X軸移動。</div>
+      <div class="hint">排除區感應到臉時，在指定位置強迫打矩形馬賽克（右排除→右強迫，左排除→左強迫）</div>
 
       <div style="margin-top:6px;font-size:.78rem;color:#f97316;font-weight:600">▶ 右側強迫區</div>
       <div class="toggle-row"><input type="checkbox" id="chkForceR"><label for="chkForceR">啟用右側強迫打碼區</label></div>
       <div class="toggle-row"><input type="checkbox" id="chkForceRBorder"><label for="chkForceRBorder">顯示外框線（調整用，錄影前關閉）</label></div>
-      <div class="row"><label>直徑</label><input type="range" id="sldForceRD" min="5" max="60" value="20"><input type="number" class="num-input" id="numForceRD" min="5" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
-      <div class="row"><label>Y 座標</label><input type="range" id="sldForceRY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceRY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
-      <div class="row"><label>X 座標</label><input type="range" id="sldForceRX" min="0" max="100" value="85"><input type="number" class="num-input" id="numForceRX" min="0" max="100" value="85"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>寬度</label><input type="range" id="sldForceRW" min="5" max="80" value="20"><input type="number" class="num-input" id="numForceRW" min="5" max="80" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>高度</label><input type="range" id="sldForceRH" min="5" max="80" value="25"><input type="number" class="num-input" id="numForceRH" min="5" max="80" value="25"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+      <div class="row"><label>Y 座標</label><input type="range" id="sldForceRY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceRY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H（中心）</span></div>
+      <div class="row"><label>X 座標</label><input type="range" id="sldForceRX" min="0" max="100" value="85"><input type="number" class="num-input" id="numForceRX" min="0" max="100" value="85"><span style="font-size:.72rem;color:#94a3b8">%W（中心）</span></div>
 
       <div style="margin-top:8px;font-size:.78rem;color:#38bdf8;font-weight:600">▶ 左側強迫區</div>
       <div class="toggle-row"><input type="checkbox" id="chkForceL"><label for="chkForceL">啟用左側強迫打碼區</label></div>
       <div class="toggle-row"><input type="checkbox" id="chkForceLBorder"><label for="chkForceLBorder">顯示外框線（調整用，錄影前關閉）</label></div>
-      <div class="row"><label>直徑</label><input type="range" id="sldForceLD" min="5" max="60" value="20"><input type="number" class="num-input" id="numForceLD" min="5" max="60" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
-      <div class="row"><label>Y 座標</label><input type="range" id="sldForceLY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceLY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
-      <div class="row"><label>X 座標</label><input type="range" id="sldForceLX" min="0" max="100" value="15"><input type="number" class="num-input" id="numForceLX" min="0" max="100" value="15"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>寬度</label><input type="range" id="sldForceLW" min="5" max="80" value="20"><input type="number" class="num-input" id="numForceLW" min="5" max="80" value="20"><span style="font-size:.72rem;color:#94a3b8">%W</span></div>
+      <div class="row"><label>高度</label><input type="range" id="sldForceLH" min="5" max="80" value="25"><input type="number" class="num-input" id="numForceLH" min="5" max="80" value="25"><span style="font-size:.72rem;color:#94a3b8">%H</span></div>
+      <div class="row"><label>Y 座標</label><input type="range" id="sldForceLY" min="0" max="100" value="40"><input type="number" class="num-input" id="numForceLY" min="0" max="100" value="40"><span style="font-size:.72rem;color:#94a3b8">%H（中心）</span></div>
+      <div class="row"><label>X 座標</label><input type="range" id="sldForceLX" min="0" max="100" value="15"><input type="number" class="num-input" id="numForceLX" min="0" max="100" value="15"><span style="font-size:.72rem;color:#94a3b8">%W（中心）</span></div>
     </div>
   </div>
 
@@ -119,6 +121,40 @@ canvas{pointer-events:none}
       <div style="font-size:.72rem;color:#94a3b8;margin-bottom:4px">偵測引擎開關（可單獨切換測試）</div>
       <div class="toggle-row"><input type="checkbox" id="chkEngFace" checked><label for="chkEngFace">&#x1F9E0; 引擎A：FaceDetection（正臉/半側臉）</label></div>
       <div class="toggle-row"><input type="checkbox" id="chkEngPose" checked><label for="chkEngPose">&#x1F9CD; 引擎B：Pose（側臉/背面）</label></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">&#x1F4DD; SRT 記錄設定</div>
+    <div class="hint">無臉必須持續超過「最短秒數」才記錄，避免引擎瞬間漿测造成大量假條目</div>
+    <div class="row">
+      <label>最短無臉</label>
+      <input type="number" id="numNoFaceMin" min="0.1" max="10" step="0.1" value="1" style="width:56px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.82rem;padding:3px 6px;text-align:center">
+      <span style="font-size:.72rem;color:#94a3b8">秒（持續超過此時間才記錄）</span>
+    </div>
+    <div class="hint" style="color:#f97316">&#x26A0; POSE 引擎建議設 1～2 秒，Face 引擎可設 0.5 秒</div>
+    <div class="row">
+      <label>無臉間隔</label>
+      <input type="number" id="numNoFaceInterval" min="0" max="60" value="0" style="width:56px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.82rem;padding:3px 6px;text-align:center">
+      <span style="font-size:.72rem;color:#94a3b8">秒（0=僅記錄開始/恢復）</span>
+    </div>
+    <div class="hint" style="color:#38bdf8">&#x2139; 間隔 0 = 只記錄「開始」和「恢復」；填 5 = 持續中每 5 秒額外記錄一次</div>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #334155;font-size:.78rem;color:#94a3b8">左右排除區</div>
+    <div class="row">
+      <label>最短左右區</label>
+      <input type="number" id="numEdgeMin" min="0.1" max="30" step="0.5" value="3" style="width:56px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.82rem;padding:3px 6px;text-align:center">
+      <span style="font-size:.72rem;color:#94a3b8">秒（持續超過才記錄）</span>
+    </div>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #334155;font-size:.78rem;color:#94a3b8">下方排除區</div>
+    <div class="row">
+      <label>最短下方區</label>
+      <input type="number" id="numBotZoneMin" min="0.1" max="30" step="0.5" value="5" style="width:56px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.82rem;padding:3px 6px;text-align:center">
+      <span style="font-size:.72rem;color:#94a3b8">秒（持續超過才記錄）</span>
+    </div>
+    <div class="row">
+      <label>下方區間隔</label>
+      <input type="number" id="numBotZoneInterval" min="0" max="60" value="0" style="width:56px;background:#1e293b;border:1px solid #475569;border-radius:4px;color:#e2e8f0;font-size:.82rem;padding:3px 6px;text-align:center">
+      <span style="font-size:.72rem;color:#94a3b8">秒（0=僅開始/恢復）</span>
     </div>
   </div>
 
@@ -197,11 +233,10 @@ var SMOOTH_ALPHA=0.35,LOCK_FRAMES=8,lockCounters=[],missFaceCount=0,MISS_THRESHO
 // LOCK_FRAMES increased to 8 so locked box lasts longer during engine switch
 // MISS_THRESHOLD lowered to 2 so faceBoxes cleared only after 2 consecutive misses (was 4)
 
-// Force mosaic zone
-var forceR=false,forceRD=20,forceRY=40,forceRX=85,forceRBorder=false;
-var forceL=false,forceLD=20,forceLY=40,forceLX=15,forceLBorder=false;
+// Force mosaic zone (矩形)
+var forceR=false,forceRW=20,forceRH=25,forceRY=40,forceRX=85,forceRBorder=false;
+var forceL=false,forceLW=20,forceLH=25,forceLY=40,forceLX=15,forceLBorder=false;
 var _forceRActive=false,_forceLActive=false; // 目前是否正在強迫打碼
-var _forceRCx=0,_forceLCx=0; // 強迫區圓心 X（跟隨臉部）
 
 // Exclusion zone state
 var _edgeLActive=false,_edgeRActive=false,_edgeTActive=false,_edgeBActive=false;
@@ -210,8 +245,23 @@ var _faceInEdgeZone=false;
 // Batch state
 var batchFiles=[],batchIndex=0,batchRunning=false,batchRecorder=null,batchChunks=[];
 var noFaceIntervals=[],lastNoFaceStart=null;
-var edgeZoneIntervals=[];
+var noFaceIntervalSec=0; // 無臉持續期間額外記錄間隔（0=僅開始/恢復）
+var _lastNoFaceLogTime=null; // 上次額外記錄的影片時間點
+var noFaceMinSec=0.5; // 無臉必須持續超過此秒數才記錄（防止引擎非同步造成假記錄）
+var _noFacePendingStart=null; // 無臉開始的候選時間點（尚未確認）
+var edgeZoneIntervals=[]; // 左右排除區 SRT 條目
 var lastEdgeLStart=null,lastEdgeRStart=null,lastEdgeTStart=null,lastEdgeBStart=null;
+// 左右排除區兩段式狀態機
+var edgeMinSec=3; // 最短持續秒數（預設 3 秒）
+var _edgeLPending=null,_edgeLConfirmed=null,_edgeLLastLog=null;
+var _edgeRPending=null,_edgeRConfirmed=null,_edgeRLastLog=null;
+// 下方排除區 SRT
+var botZoneIntervals=[]; // 下方排除區 SRT 條目
+var botZoneMinSec=5;     // 最短持續秒數（預設 5 秒）
+var botZoneIntervalSec=0; // 持續期間額外記錄間隔（0=僅開始/恢復）
+var _botZonePendingStart=null; // 候選時間點
+var _botZoneConfirmedStart=null; // 已確認開始時間
+var _lastBotZoneLogTime=null;   // 上次額外記錄時間
 
 // Jump detection state
 var jumpEvents=[]; // SRT records of abnormal jumps
@@ -262,10 +312,12 @@ document.getElementById('chkForceR').addEventListener('change',function(e){force
 document.getElementById('chkForceRBorder').addEventListener('change',function(e){forceRBorder=e.target.checked;saveSettings();});
 document.getElementById('chkForceL').addEventListener('change',function(e){forceL=e.target.checked;saveSettings();});
 document.getElementById('chkForceLBorder').addEventListener('change',function(e){forceLBorder=e.target.checked;saveSettings();});
-bindSlider('sldForceRD','numForceRD',function(v){forceRD=v;});
+bindSlider('sldForceRW','numForceRW',function(v){forceRW=v;});
+bindSlider('sldForceRH','numForceRH',function(v){forceRH=v;});
 bindSlider('sldForceRY','numForceRY',function(v){forceRY=v;});
 bindSlider('sldForceRX','numForceRX',function(v){forceRX=v;});
-bindSlider('sldForceLD','numForceLD',function(v){forceLD=v;});
+bindSlider('sldForceLW','numForceLW',function(v){forceLW=v;});
+bindSlider('sldForceLH','numForceLH',function(v){forceLH=v;});
 bindSlider('sldForceLY','numForceLY',function(v){forceLY=v;});
 bindSlider('sldForceLX','numForceLX',function(v){forceLX=v;});
 
@@ -294,8 +346,13 @@ function saveSettings(){
       showEdge:showEdge,lockFrames:LOCK_FRAMES,
       botLH:botLH,botMH:botMH,botRH:botRH,botLW:botLW,botRW:botRW,botLExclude:botLExclude,botMExclude:botMExclude,botRExclude:botRExclude,
       useEngFace:useEngFace,useEngPose:useEngPose,showOsd:showOsd,
-      forceR:forceR,forceRD:forceRD,forceRY:forceRY,forceRX:forceRX,forceRBorder:forceRBorder,
-      forceL:forceL,forceLD:forceLD,forceLY:forceLY,forceLX:forceLX,forceLBorder:forceLBorder
+      forceR:forceR,forceRW:forceRW,forceRH:forceRH,forceRY:forceRY,forceRX:forceRX,forceRBorder:forceRBorder,
+      forceL:forceL,forceLW:forceLW,forceLH:forceLH,forceLY:forceLY,forceLX:forceLX,forceLBorder:forceLBorder,
+      noFaceIntervalSec:noFaceIntervalSec,
+      noFaceMinSec:noFaceMinSec,
+      botZoneMinSec:botZoneMinSec,
+      botZoneIntervalSec:botZoneIntervalSec,
+      edgeMinSec:edgeMinSec
     }));
   }catch(e){}
 }
@@ -344,18 +401,94 @@ function loadSettings(){
     if(s.forceRBorder!==undefined){forceRBorder=s.forceRBorder;document.getElementById('chkForceRBorder').checked=forceRBorder;}
     if(s.forceL!==undefined){forceL=s.forceL;document.getElementById('chkForceL').checked=forceL;}
     if(s.forceLBorder!==undefined){forceLBorder=s.forceLBorder;document.getElementById('chkForceLBorder').checked=forceLBorder;}
-    applySlider('sldForceRD','numForceRD',s.forceRD,function(v){forceRD=v;});
+    if(s.forceRW!==undefined)applySlider('sldForceRW','numForceRW',s.forceRW,function(v){forceRW=v;});
+    if(s.forceRH!==undefined)applySlider('sldForceRH','numForceRH',s.forceRH,function(v){forceRH=v;});
     applySlider('sldForceRY','numForceRY',s.forceRY,function(v){forceRY=v;});
     if(s.forceRX!==undefined)applySlider('sldForceRX','numForceRX',s.forceRX,function(v){forceRX=v;});
-    applySlider('sldForceLD','numForceLD',s.forceLD,function(v){forceLD=v;});
+    if(s.forceLW!==undefined)applySlider('sldForceLW','numForceLW',s.forceLW,function(v){forceLW=v;});
+    if(s.forceLH!==undefined)applySlider('sldForceLH','numForceLH',s.forceLH,function(v){forceLH=v;});
     applySlider('sldForceLY','numForceLY',s.forceLY,function(v){forceLY=v;});
     if(s.forceLX!==undefined)applySlider('sldForceLX','numForceLX',s.forceLX,function(v){forceLX=v;});
   }catch(e){}
 }
 loadSettings();
 
+// SRT 無臉最短秒數設定
+document.getElementById('numNoFaceMin').addEventListener('change',function(e){
+  var v=parseFloat(e.target.value)||0.5;
+  if(v<0.1)v=0.1;
+  noFaceMinSec=v;
+  e.target.value=v;
+  saveSettings();
+});
+// SRT 無臉間隔設定
+document.getElementById('numNoFaceInterval').addEventListener('change',function(e){
+  var v=parseFloat(e.target.value)||0;
+  if(v<0)v=0;
+  noFaceIntervalSec=v;
+  e.target.value=v;
+  saveSettings();
+});
+// SRT 左右排除區最短秒數
+document.getElementById('numEdgeMin').addEventListener('change',function(e){
+  var v=parseFloat(e.target.value)||3;
+  if(v<0.1)v=0.1;
+  edgeMinSec=v;
+  e.target.value=v;
+  saveSettings();
+});
+// SRT 下方排除區最短秒數
+window.addEventListener('DOMContentLoaded',function(){
+  document.getElementById('numBotZoneMin').addEventListener('change',function(e){
+    var v=parseFloat(e.target.value)||5;
+    if(v<0.1)v=0.1;
+    botZoneMinSec=v;
+    e.target.value=v;
+    saveSettings();
+  });
+  document.getElementById('numBotZoneInterval').addEventListener('change',function(e){
+    var v=parseFloat(e.target.value)||0;
+    if(v<0)v=0;
+    botZoneIntervalSec=v;
+    e.target.value=v;
+    saveSettings();
+  });
+});
+// 讀取儲存的設定
+(function(){
+  try{
+    var s=JSON.parse(localStorage.getItem('fmV12')||'{}');
+    if(s.noFaceMinSec!==undefined){
+      noFaceMinSec=s.noFaceMinSec;
+      document.getElementById('numNoFaceMin').value=noFaceMinSec;
+    } else {
+      document.getElementById('numNoFaceMin').value=noFaceMinSec;
+    }
+    if(s.noFaceIntervalSec!==undefined){
+      noFaceIntervalSec=s.noFaceIntervalSec;
+      document.getElementById('numNoFaceInterval').value=noFaceIntervalSec;
+    }
+    if(s.botZoneMinSec!==undefined){
+      botZoneMinSec=s.botZoneMinSec;
+      document.getElementById('numBotZoneMin').value=botZoneMinSec;
+    } else {
+      document.getElementById('numBotZoneMin').value=botZoneMinSec;
+    }
+    if(s.botZoneIntervalSec!==undefined){
+      botZoneIntervalSec=s.botZoneIntervalSec;
+      document.getElementById('numBotZoneInterval').value=botZoneIntervalSec;
+    }
+    if(s.edgeMinSec!==undefined){
+      edgeMinSec=s.edgeMinSec;
+      document.getElementById('numEdgeMin').value=edgeMinSec;
+    } else {
+      document.getElementById('numEdgeMin').value=edgeMinSec;
+    }
+  }catch(e){}
+})();
+
 document.getElementById('btnSave').addEventListener('click',function(){
-  var s={edgeL:edgeL,edgeR:edgeR,edgeT:edgeT,edgeB:edgeB,pixelSize:pixelSize,padPct:padPct,mosaicShape:mosaicShape,fixedBox:fixedBox,fixedW:fixedW,fixedH:fixedH,showEdge:showEdge,lockFrames:LOCK_FRAMES,botLH:botLH,botMH:botMH,botRH:botRH,botLW:botLW,botRW:botRW,botLExclude:botLExclude,botMExclude:botMExclude,botRExclude:botRExclude,useEngFace:useEngFace,useEngPose:useEngPose,showOsd:showOsd,forceR:forceR,forceRD:forceRD,forceRY:forceRY,forceRX:forceRX,forceRBorder:forceRBorder,forceL:forceL,forceLD:forceLD,forceLY:forceLY,forceLX:forceLX,forceLBorder:forceLBorder};
+  var s={edgeL:edgeL,edgeR:edgeR,edgeT:edgeT,edgeB:edgeB,pixelSize:pixelSize,padPct:padPct,mosaicShape:mosaicShape,fixedBox:fixedBox,fixedW:fixedW,fixedH:fixedH,showEdge:showEdge,lockFrames:LOCK_FRAMES,botLH:botLH,botMH:botMH,botRH:botRH,botLW:botLW,botRW:botRW,botLExclude:botLExclude,botMExclude:botMExclude,botRExclude:botRExclude,useEngFace:useEngFace,useEngPose:useEngPose,showOsd:showOsd,forceR:forceR,forceRW:forceRW,forceRH:forceRH,forceRY:forceRY,forceRX:forceRX,forceRBorder:forceRBorder,forceL:forceL,forceLW:forceLW,forceLH:forceLH,forceLY:forceLY,forceLX:forceLX,forceLBorder:forceLBorder,noFaceIntervalSec:noFaceIntervalSec,noFaceMinSec:noFaceMinSec,botZoneMinSec:botZoneMinSec,botZoneIntervalSec:botZoneIntervalSec,edgeMinSec:edgeMinSec};
   var a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));
   a.download='face-mosaic-settings.json';a.click();
@@ -420,11 +553,14 @@ function processBatchItem(){
   var itemEl=document.getElementById('bi-'+batchIndex);
   if(itemEl){itemEl.style.color='#fbbf24';itemEl.textContent='>> '+file.name+' 處理中...';}
 
-  noFaceIntervals=[];lastNoFaceStart=null;
+  noFaceIntervals=[];lastNoFaceStart=null;_lastNoFaceLogTime=null;_noFacePendingStart=null;
   edgeZoneIntervals=[];lastEdgeLStart=null;lastEdgeRStart=null;lastEdgeTStart=null;lastEdgeBStart=null;
+  _edgeLPending=null;_edgeLConfirmed=null;_edgeLLastLog=null;
+  _edgeRPending=null;_edgeRConfirmed=null;_edgeRLastLog=null;
   jumpEvents=[];_prevBoxCenter=null;
   disappearEvents=[];_prevHadBox=false;_disappearAlertUntil=0;
   lastBotStart=null;_faceInBotZone=false;
+  botZoneIntervals=[];_botZonePendingStart=null;_botZoneConfirmedStart=null;_lastBotZoneLogTime=null;
 
   var url=URL.createObjectURL(file);
   vid.src=url;vid.currentTime=0;vid.playbackRate=1;
@@ -432,41 +568,53 @@ function processBatchItem(){
   vid.onloadedmetadata=function(){
     cvs.width=vid.videoWidth;cvs.height=vid.videoHeight;
     var stream=cvs.captureStream(30);
+    // 加入音訊軌道：將 video 元素的音訊輸出加入錄製流
+    try{
+      var audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      var src=audioCtx.createMediaElementSource(vid);
+      var dest=audioCtx.createMediaStreamDestination();
+      src.connect(dest);
+      src.connect(audioCtx.destination); // 同時保留話筒播放
+      dest.stream.getAudioTracks().forEach(function(t){stream.addTrack(t);});
+    }catch(e){console.warn('音訊軌道建立失敗，將僅錄影片:',e);}
     batchChunks=[];
-    batchRecorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9',videoBitsPerSecond:4000000});
+    var mimeType='video/webm;codecs=vp9,opus';
+    if(!MediaRecorder.isTypeSupported(mimeType))mimeType='video/webm';
+    batchRecorder=new MediaRecorder(stream,{mimeType:mimeType,videoBitsPerSecond:4000000});
     batchRecorder.ondataavailable=function(e){if(e.data.size>0)batchChunks.push(e.data);};
     batchRecorder.onstop=function(){
       var endTime=vid.duration||0;
-      if(lastNoFaceStart!==null){noFaceIntervals.push({start:lastNoFaceStart,end:endTime,label:'未偵測到人臉'});lastNoFaceStart=null;}
-      if(lastEdgeLStart!==null){edgeZoneIntervals.push({start:lastEdgeLStart,end:endTime,label:'左排除區'});lastEdgeLStart=null;}
-      if(lastEdgeRStart!==null){edgeZoneIntervals.push({start:lastEdgeRStart,end:endTime,label:'右排除區'});lastEdgeRStart=null;}
-      if(lastEdgeTStart!==null){edgeZoneIntervals.push({start:lastEdgeTStart,end:endTime,label:'上排除區'});lastEdgeTStart=null;}
-      if(lastEdgeBStart!==null){edgeZoneIntervals.push({start:lastEdgeBStart,end:endTime,label:'下排除區'});lastEdgeBStart=null;}
-      if(lastBotStart!==null){edgeZoneIntervals.push({start:lastBotStart,end:endTime,label:_botZoneLabel||'下方區排除'});lastBotStart=null;}
+      // 影片結束時，若無臉尚未恢復，記錄結束時間點
+      if(lastNoFaceStart!==null){noFaceIntervals.push({start:endTime,end:endTime+0.1,label:'[影片結束] 未偵測到人臉'});lastNoFaceStart=null;}
+      // 影片結束時，若下方排除區已確認尚未恢復，記錄結束時間點
+      if(_botZoneConfirmedStart!==null){botZoneIntervals.push({start:endTime,end:endTime+0.1,label:'[影片結束] 下方排除區'});_botZoneConfirmedStart=null;}
+      // 影片結束時，若左右排除區已確認尚未恢復
+      if(_edgeLConfirmed!==null){edgeZoneIntervals.push({start:endTime,end:endTime+0.1,label:'[影片結束] 左排除區'});_edgeLConfirmed=null;}
+      if(_edgeRConfirmed!==null){edgeZoneIntervals.push({start:endTime,end:endTime+0.1,label:'[影片結束] 右排除區'});_edgeRConfirmed=null;}
 
       // Download WebM
       var blob=new Blob(batchChunks,{type:'video/webm'});
       var a=document.createElement('a');a.href=URL.createObjectURL(blob);
       a.download='mosaic_'+baseName+'.webm';document.body.appendChild(a);a.click();document.body.removeChild(a);
 
-      // Download SRT - always generate, includes all event types
-      var allSrt=noFaceIntervals.concat(edgeZoneIntervals).concat(jumpEvents).concat(disappearEvents).sort(function(a,b){return a.start-b.start;});
-      // Always download SRT (even if empty, for reference)
+      // Download SRT - 無臉 + 左右排除區 + 下方排除區，依時間排序
+      var allSrt=noFaceIntervals.concat(edgeZoneIntervals).concat(botZoneIntervals).sort(function(a,b){return a.start-b.start;});
       var srtContent='';
       if(allSrt.length>0){
         allSrt.forEach(function(iv,i){srtContent+=(i+1)+'\n'+toSrt(iv.start)+' --> '+toSrt(iv.end)+'\n'+iv.label+'\n\n';});
       } else {
-        srtContent='1\n00:00:00,000 --> 00:00:00,100\n（無異常事件）\n\n';
+        srtContent='1\n00:00:00,000 --> 00:00:00,100\n（無異常）\n\n';
       }
       var sa=document.createElement('a');
       sa.href=URL.createObjectURL(new Blob([srtContent],{type:'text/plain;charset=utf-8'}));
       sa.download='events_'+baseName+'.srt';document.body.appendChild(sa);sa.click();document.body.removeChild(sa);
 
       if(itemEl){
-        var en=edgeZoneIntervals.length>0?' [排除:'+edgeZoneIntervals.length+']':'';
-        var fn=noFaceIntervals.length>0?' [無臉:'+noFaceIntervals.length+']':'';
-        var jn=jumpEvents.length>0?' [跳動:'+jumpEvents.length+']':'';
-        itemEl.style.color='#22c55e';itemEl.textContent='[完成] '+file.name+fn+en+jn;
+        var fn=noFaceIntervals.length>0?' [無臉:'+noFaceIntervals.length+'筆]':'';
+        var en=edgeZoneIntervals.length>0?' [排除區:'+edgeZoneIntervals.length+'筆]':'';
+        var bn=botZoneIntervals.length>0?' [下方區:'+botZoneIntervals.length+'筆]':'';
+        var status=(fn||en||bn)?fn+en+bn:' [無異常]';
+        itemEl.style.color='#22c55e';itemEl.textContent='[完成] '+file.name+status;
       }
       URL.revokeObjectURL(url);
       batchIndex++;
@@ -487,22 +635,75 @@ function checkEdge(box,vw,vh){
   var top=box.y;                // top edge of box
   var bottom=box.y+box.height;  // bottom edge of box
   return {
-    L: edgeL>0 && left   < vw*edgeL/100,
-    R: edgeR>0 && right  > vw*(1-edgeR/100),
+    L: edgeL>0 && right  > vw*(1-edgeL/100), // 左排除區：偵測臉部框的「右邊緣」進入左側區域
+    R: edgeR>0 && left   < vw*edgeR/100,     // 右排除區：偵測臉部框的「左邊緣」進入右側區域
     T: edgeT>0 && top    < vh*edgeT/100,
     B: edgeB>0 && bottom > vh*(1-edgeB/100)
   };
 }
 
-// Track edge zone intervals for SRT
+// Track edge zone state
 function trackEdge(active,getStart,setStart,label){
   if(active){
-    if(getStart()===null) setStart(vid.currentTime);
+    if(getStart()===null){setStart(vid.currentTime);}
   } else {
-    if(getStart()!==null){
-      edgeZoneIntervals.push({start:getStart(),end:vid.currentTime,label:label});
-      setStart(null);
+    if(getStart()!==null){setStart(null);}
+  }
+}
+
+// Track L/R edge zone with two-phase SRT recording
+function trackEdgeLR(active,label,getPending,setPending,getConfirmed,setConfirmed,getLastLog,setLastLog){
+  if(!batchRunning||!batchRecorder||batchRecorder.state!=='recording'){return;}
+  var t=vid.currentTime;
+  if(active){
+    if(getPending()===null){
+      setPending(t);
+    } else {
+      var dur=t-getPending();
+      if(getConfirmed()===null&&dur>=edgeMinSec){
+        setConfirmed(getPending());
+        setLastLog(getPending());
+        edgeZoneIntervals.push({start:getPending(),end:getPending()+0.1,label:'[開始] '+label});
+      }
     }
+  } else {
+    if(getConfirmed()!==null){
+      edgeZoneIntervals.push({start:t,end:t+0.1,label:'[恢復] '+label+'離開'});
+      setConfirmed(null);
+      setLastLog(null);
+    }
+    setPending(null);
+  }
+}
+
+// Track bot zone with two-phase SRT recording
+function trackBotZone(active){
+  if(!batchRunning||!batchRecorder||batchRecorder.state!=='recording'){return;}
+  var t=vid.currentTime;
+  if(active){
+    if(_botZonePendingStart===null){
+      _botZonePendingStart=t; // 開始候選計時
+    } else {
+      var dur=t-_botZonePendingStart;
+      if(_botZoneConfirmedStart===null&&dur>=botZoneMinSec){
+        // 確認：記錄「開始」
+        _botZoneConfirmedStart=_botZonePendingStart;
+        _lastBotZoneLogTime=_botZonePendingStart;
+        botZoneIntervals.push({start:_botZonePendingStart,end:_botZonePendingStart+0.1,label:'[開始] 下方排除區'});
+      } else if(_botZoneConfirmedStart!==null&&botZoneIntervalSec>0&&(t-_lastBotZoneLogTime)>=botZoneIntervalSec){
+        // 持續中：每隔 N 秒額外記錄
+        _lastBotZoneLogTime=t;
+        botZoneIntervals.push({start:t,end:t+0.1,label:'[持續] 下方排除區 (已持續 '+(t-_botZoneConfirmedStart).toFixed(1)+'s)'});
+      }
+    }
+  } else {
+    if(_botZoneConfirmedStart!==null){
+      // 已確認期間結束：記錄「恢復」
+      botZoneIntervals.push({start:t,end:t+0.1,label:'[恢復] 下方排除區離開'});
+      _botZoneConfirmedStart=null;
+      _lastBotZoneLogTime=null;
+    }
+    _botZonePendingStart=null;
   }
 }
 
@@ -628,13 +829,17 @@ function onFaceResults(results){
   if(_faceInEdgeZone){smoothedBoxes=[];lockedBoxes=[];}
 
   // Record SRT intervals
-  if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-    trackEdge(hasL,function(){return lastEdgeLStart;},function(v){lastEdgeLStart=v;},'左排除區');
-    trackEdge(hasR,function(){return lastEdgeRStart;},function(v){lastEdgeRStart=v;},'右排除區');
-    trackEdge(hasT,function(){return lastEdgeTStart;},function(v){lastEdgeTStart=v;},'上排除區');
-    trackEdge(hasB,function(){return lastEdgeBStart;},function(v){lastEdgeBStart=v;},'下排除區');
-    trackEdge(_faceInBotZone,function(){return lastBotStart;},function(v){lastBotStart=v;},_botZoneLabel||'下方區排除');
-  }
+  trackEdgeLR(hasL,'左排除區',
+    function(){return _edgeLPending;},function(v){_edgeLPending=v;},
+    function(){return _edgeLConfirmed;},function(v){_edgeLConfirmed=v;},
+    function(){return _edgeLLastLog;},function(v){_edgeLLastLog=v;});
+  trackEdgeLR(hasR,'右排除區',
+    function(){return _edgeRPending;},function(v){_edgeRPending=v;},
+    function(){return _edgeRConfirmed;},function(v){_edgeRConfirmed=v;},
+    function(){return _edgeRLastLog;},function(v){_edgeRLastLog=v;});
+  trackEdge(hasT,function(){return lastEdgeTStart;},function(v){lastEdgeTStart=v;},'上排除區');
+  trackEdge(hasB,function(){return lastEdgeBStart;},function(v){lastEdgeBStart=v;},'下排除區');
+  trackBotZone(_faceInBotZone); // 下方三區排除區 SRT 記錄
 
   // Filter out boxes that are in exclusion zones
   faceBoxes=allBoxes.filter(function(box){
@@ -717,9 +922,13 @@ function _nms(boxes,thresh){
 function mergeAndUpdate(){
   if(_faceInEdgeZone){smoothedBoxes=[];lockedBoxes=[];
     // When in exclusion zone, also close any open no-face interval
-    if(lastNoFaceStart!==null&&batchRunning){
-      noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'未偵測到人臉'});
-      lastNoFaceStart=null;
+    if(batchRunning){
+      if(lastNoFaceStart!==null){
+        noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'[恢復] 人臉偵測恢復'});
+        lastNoFaceStart=null;
+        _lastNoFaceLogTime=null;
+      }
+      _noFacePendingStart=null;
     }
     return;
   }
@@ -727,9 +936,24 @@ function mergeAndUpdate(){
   var all=faceBoxes.concat(poseBoxes);
   var merged=_nms(all,0.3);
   if(!merged.length){
-    // No face from either engine - record SRT
+    // No face from either engine
     if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-      if(lastNoFaceStart===null)lastNoFaceStart=vid.currentTime;
+      if(_noFacePendingStart===null){
+        // 開始計時（候選階段）
+        _noFacePendingStart=vid.currentTime;
+      } else {
+        var _pendingDur=vid.currentTime-_noFacePendingStart;
+        if(lastNoFaceStart===null&&_pendingDur>=noFaceMinSec){
+          // 持續超過門滝：確認發生，記錄「開始」（時間點用 pendingStart）
+          lastNoFaceStart=_noFacePendingStart;
+          _lastNoFaceLogTime=_noFacePendingStart;
+          noFaceIntervals.push({start:_noFacePendingStart,end:_noFacePendingStart+0.1,label:'[開始] 未偵測到人臉'});
+        } else if(lastNoFaceStart!==null&&noFaceIntervalSec>0&&(vid.currentTime-_lastNoFaceLogTime)>=noFaceIntervalSec){
+          // 持續中：每隔 N 秒額外記錄一次「持續中」
+          _lastNoFaceLogTime=vid.currentTime;
+          noFaceIntervals.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'[持續] 未偵測到人臉 (已持續 '+(vid.currentTime-lastNoFaceStart).toFixed(1)+'s)'});
+        }
+      }
     }
     lockedBoxes=lockedBoxes.map(function(b,i){return Object.assign({},b,{_lock:(lockCounters[i]||0)+1});});
     lockCounters=lockedBoxes.map(function(b){return b._lock;});
@@ -737,10 +961,16 @@ function mergeAndUpdate(){
     lockCounters=lockCounters.filter(function(c){return c<=LOCK_FRAMES;});
     smoothedBoxes=lockedBoxes;return;
   }
-  // Face found - close any open no-face interval
-  if(lastNoFaceStart!==null&&batchRunning){
-    noFaceIntervals.push({start:lastNoFaceStart,end:vid.currentTime,label:'未偵測到人臉'});
-    lastNoFaceStart=null;
+  // Face found - reset pending and record recovery if confirmed
+  if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
+    if(lastNoFaceStart!==null){
+      // 已確認無臉期間結束：記錄「恢復」
+      noFaceIntervals.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'[恢復] 人臉偵測恢復'});
+      lastNoFaceStart=null;
+      _lastNoFaceLogTime=null;
+    }
+    // 無論是候選還是已確認，有臉就重置 pending
+    _noFacePendingStart=null;
   }
   if(!smoothedBoxes.length||smoothedBoxes.length!==merged.length){
     // No previous box or count changed: snap directly
@@ -759,18 +989,14 @@ function mergeAndUpdate(){
   lockedBoxes=smoothedBoxes.map(function(b){return Object.assign({},b);});
   lockCounters=lockedBoxes.map(function(){return 0;});
 
-  // Jump detection: compare new box center to previous
+  // Jump detection: OSD 警示用（已移除 SRT 記錄）
   if(smoothedBoxes.length&&_prevBoxCenter&&vid.videoWidth){
     var nb=smoothedBoxes[0];
     var newCx=nb.x+nb.width/2,newCy=nb.y+nb.height/2;
     var dx=Math.abs(newCx-_prevBoxCenter.x),dy=Math.abs(newCy-_prevBoxCenter.y);
     var dist=Math.sqrt(dx*dx+dy*dy);
     if(dist>vid.videoWidth*JUMP_DETECT_THRESH){
-      // Abnormal jump detected
-      _jumpAlertUntil=Date.now()+2000; // show alert for 2 seconds
-      if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-        jumpEvents.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'⚠ 框位置異常跳動（需人工確認）'});
-      }
+      _jumpAlertUntil=Date.now()+2000;
     }
   }
   if(smoothedBoxes.length){
@@ -778,13 +1004,10 @@ function mergeAndUpdate(){
     _prevBoxCenter={x:b0.x+b0.width/2,y:b0.y+b0.height/2};
   }
 
-  // Mosaic disappear detection: had box last frame, no box this frame
+  // Mosaic disappear detection: OSD 警示用（已移除 SRT 記錄）
   var hasBoxNow=(smoothedBoxes.length>0);
   if(_prevHadBox&&!hasBoxNow&&!_faceInEdgeZone){
     _disappearAlertUntil=Date.now()+2500;
-    if(batchRunning&&batchRecorder&&batchRecorder.state==='recording'){
-      disappearEvents.push({start:vid.currentTime,end:vid.currentTime+0.1,label:'⚠ 馬賽克瞬間消失（需人工確認）'});
-    }
   }
   _prevHadBox=hasBoxNow;
 }
@@ -849,22 +1072,21 @@ function renderLoop(){
   // Draw mosaic
   smoothedBoxes.forEach(function(box){drawMosaic(box,vw,vh);});
 
-  // Draw force mosaic zones
-  function drawForceMosaic(cx,cy,dPct,pixSz,showBorder,borderColor){
+  // Draw force mosaic zones (矩形)
+  function drawForceMosaicRect(cx,cy,wPct,hPct,pixSz,showBorder,borderColor){
     var vw2=vid.videoWidth,vh2=vid.videoHeight;
-    var r=vw2*dPct/100/2;
-    if(r<4)return;
-    // Apply circle mosaic
-    applyMosaicCircle(cx,cy,r,r);
+    var bw=vw2*wPct/100,bh=vh2*hPct/100;
+    if(bw<4||bh<4)return;
+    var bx=cx-bw/2,by=cy-bh/2;
+    // Apply rect mosaic
+    applyMosaicRect(bx,by,bw,bh);
     // Draw border if enabled
     if(showBorder){
       ctx2.save();
       ctx2.strokeStyle=borderColor||'#facc15';
       ctx2.lineWidth=2;
       ctx2.setLineDash([6,4]);
-      ctx2.beginPath();
-      ctx2.arc(cx,cy,r,0,Math.PI*2);
-      ctx2.stroke();
+      ctx2.strokeRect(bx,by,bw,bh);
       ctx2.setLineDash([]);
       ctx2.restore();
     }
@@ -873,19 +1095,17 @@ function renderLoop(){
   if(forceR){
     var _rvh=vid.videoHeight,_rvw=vid.videoWidth;
     var _rcy=_rvh*forceRY/100;
-    var _rr=_rvw*forceRD/100/2;
     var _rManualX=_rvw*forceRX/100;
+    var _rbw=_rvw*forceRW/100,_rbh=_rvh*forceRH/100;
     if(_edgeRActive){
-      drawForceMosaic(_rManualX,_rcy,forceRD,pixelSize,forceRBorder,'#f97316');
-    } else if(forceRBorder&&_rr>=4){
+      drawForceMosaicRect(_rManualX,_rcy,forceRW,forceRH,pixelSize,forceRBorder,'#f97316');
+    } else if(forceRBorder&&_rbw>=4&&_rbh>=4){
       ctx2.save();
       ctx2.strokeStyle='#f97316';
       ctx2.lineWidth=2;
       ctx2.setLineDash([6,4]);
       ctx2.globalAlpha=0.6;
-      ctx2.beginPath();
-      ctx2.arc(_rManualX,_rcy,_rr,0,Math.PI*2);
-      ctx2.stroke();
+      ctx2.strokeRect(_rManualX-_rbw/2,_rcy-_rbh/2,_rbw,_rbh);
       ctx2.setLineDash([]);
       ctx2.restore();
     }
@@ -894,19 +1114,17 @@ function renderLoop(){
   if(forceL){
     var _lvh=vid.videoHeight,_lvw=vid.videoWidth;
     var _lcy=_lvh*forceLY/100;
-    var _lr=_lvw*forceLD/100/2;
     var _lManualX=_lvw*forceLX/100;
+    var _lbw=_lvw*forceLW/100,_lbh=_lvh*forceLH/100;
     if(_edgeLActive){
-      drawForceMosaic(_lManualX,_lcy,forceLD,pixelSize,forceLBorder,'#38bdf8');
-    } else if(forceLBorder&&_lr>=4){
+      drawForceMosaicRect(_lManualX,_lcy,forceLW,forceLH,pixelSize,forceLBorder,'#38bdf8');
+    } else if(forceLBorder&&_lbw>=4&&_lbh>=4){
       ctx2.save();
       ctx2.strokeStyle='#38bdf8';
       ctx2.lineWidth=2;
       ctx2.setLineDash([6,4]);
       ctx2.globalAlpha=0.6;
-      ctx2.beginPath();
-      ctx2.arc(_lManualX,_lcy,_lr,0,Math.PI*2);
-      ctx2.stroke();
+      ctx2.strokeRect(_lManualX-_lbw/2,_lcy-_lbh/2,_lbw,_lbh);
       ctx2.setLineDash([]);
       ctx2.restore();
     }
@@ -969,18 +1187,23 @@ function renderLoop(){
     ctx2.restore();
   }
 
-  // OSD warning
+  // OSD warning - 錄製時不顯示（避免錄進影片）
   var now=Date.now();
+  var isRecording=batchRunning&&batchRecorder&&batchRecorder.state==='recording';
   if(_faceInEdgeZone){
     var parts=[];
     if(_edgeLActive)parts.push('左');if(_edgeRActive)parts.push('右');
     if(_edgeTActive)parts.push('上');if(_edgeBActive)parts.push('下');
-    osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
-    if(showOsd)osdWarn.style.display='block';
-    if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
-    if(_osdFlash){
-      ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;
-      ctx2.strokeRect(6,6,vw-12,vh-12);ctx2.restore();
+    if(!isRecording){
+      osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
+      if(showOsd)osdWarn.style.display='block';
+      if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
+      if(_osdFlash){
+        ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;
+        ctx2.strokeRect(6,6,vw-12,vh-12);ctx2.restore();
+      }
+    } else {
+      osdWarn.style.display='none'; // 錄製中完全隱藏
     }
   } else {
     osdWarn.style.display='none';
@@ -1168,29 +1391,29 @@ function renderLoopWithPause(){
   cvs.width=vw;cvs.height=vh;
   ctx2.drawImage(vid,0,0,vw,vh);
   smoothedBoxes.forEach(function(box){drawMosaic(box,vw,vh);});
-  // Force mosaic zones (renderLoopWithPause) - driven by _edgeRActive/_edgeLActive
+  // Force mosaic zones (renderLoopWithPause) - 矩形， driven by _edgeRActive/_edgeLActive
   if(forceR){
     var _rvhP=vid.videoHeight,_rvwP=vid.videoWidth;
     var _rcyP=_rvhP*forceRY/100;
-    var _rrP=_rvwP*forceRD/100/2;
     var _rManualXP=_rvwP*forceRX/100;
+    var _rbwP=_rvwP*forceRW/100,_rbhP=_rvhP*forceRH/100;
     if(_edgeRActive){
-      applyMosaicCircle(_rManualXP,_rcyP,_rrP,_rrP);
-      if(forceRBorder&&_rrP>=4){ctx2.save();ctx2.strokeStyle='#f97316';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.beginPath();ctx2.arc(_rManualXP,_rcyP,_rrP,0,Math.PI*2);ctx2.stroke();ctx2.setLineDash([]);ctx2.restore();}
-    } else if(forceRBorder&&_rrP>=4){
-      ctx2.save();ctx2.strokeStyle='#f97316';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.globalAlpha=0.6;ctx2.beginPath();ctx2.arc(_rManualXP,_rcyP,_rrP,0,Math.PI*2);ctx2.stroke();ctx2.setLineDash([]);ctx2.restore();
+      applyMosaicRect(_rManualXP-_rbwP/2,_rcyP-_rbhP/2,_rbwP,_rbhP);
+      if(forceRBorder&&_rbwP>=4){ctx2.save();ctx2.strokeStyle='#f97316';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.strokeRect(_rManualXP-_rbwP/2,_rcyP-_rbhP/2,_rbwP,_rbhP);ctx2.setLineDash([]);ctx2.restore();}
+    } else if(forceRBorder&&_rbwP>=4){
+      ctx2.save();ctx2.strokeStyle='#f97316';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.globalAlpha=0.6;ctx2.strokeRect(_rManualXP-_rbwP/2,_rcyP-_rbhP/2,_rbwP,_rbhP);ctx2.setLineDash([]);ctx2.restore();
     }
   }
   if(forceL){
     var _lvhP=vid.videoHeight,_lvwP=vid.videoWidth;
     var _lcyP=_lvhP*forceLY/100;
-    var _lrP=_lvwP*forceLD/100/2;
     var _lManualXP=_lvwP*forceLX/100;
+    var _lbwP=_lvwP*forceLW/100,_lbhP=_lvhP*forceLH/100;
     if(_edgeLActive){
-      applyMosaicCircle(_lManualXP,_lcyP,_lrP,_lrP);
-      if(forceLBorder&&_lrP>=4){ctx2.save();ctx2.strokeStyle='#38bdf8';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.beginPath();ctx2.arc(_lManualXP,_lcyP,_lrP,0,Math.PI*2);ctx2.stroke();ctx2.setLineDash([]);ctx2.restore();}
-    } else if(forceLBorder&&_lrP>=4){
-      ctx2.save();ctx2.strokeStyle='#38bdf8';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.globalAlpha=0.6;ctx2.beginPath();ctx2.arc(_lManualXP,_lcyP,_lrP,0,Math.PI*2);ctx2.stroke();ctx2.setLineDash([]);ctx2.restore();
+      applyMosaicRect(_lManualXP-_lbwP/2,_lcyP-_lbhP/2,_lbwP,_lbhP);
+      if(forceLBorder&&_lbwP>=4){ctx2.save();ctx2.strokeStyle='#38bdf8';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.strokeRect(_lManualXP-_lbwP/2,_lcyP-_lbhP/2,_lbwP,_lbhP);ctx2.setLineDash([]);ctx2.restore();}
+    } else if(forceLBorder&&_lbwP>=4){
+      ctx2.save();ctx2.strokeStyle='#38bdf8';ctx2.lineWidth=2;ctx2.setLineDash([6,4]);ctx2.globalAlpha=0.6;ctx2.strokeRect(_lManualXP-_lbwP/2,_lcyP-_lbhP/2,_lbwP,_lbhP);ctx2.setLineDash([]);ctx2.restore();
     }
   }
   if(showEdge){
@@ -1245,14 +1468,17 @@ function renderLoopWithPause(){
     ctx2.restore();
   }
   var now=Date.now();
+  var isRecording2=batchRunning&&batchRecorder&&batchRecorder.state==='recording';
   if(_faceInEdgeZone){
     var parts=[];
     if(_edgeLActive)parts.push('左');if(_edgeRActive)parts.push('右');
     if(_edgeTActive)parts.push('上');if(_edgeBActive)parts.push('下');
-    osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
-    if(showOsd)osdWarn.style.display='block';
-    if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
-    if(_osdFlash){ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;ctx2.strokeRect(6,6,vw-12,vh-12);ctx2.restore();}
+    if(!isRecording2){
+      osdWarn.textContent='警告：臉部進入'+parts.join('/')+'排除區！馬賽克已停止。';
+      if(showOsd)osdWarn.style.display='block';
+      if(now-_osdTimer>500){_osdFlash=!_osdFlash;_osdTimer=now;}
+      if(_osdFlash){ctx2.save();ctx2.strokeStyle='#ef4444';ctx2.lineWidth=12;ctx2.strokeRect(6,6,vw-12,vh-12);ctx2.restore();}
+    }else{osdWarn.style.display='none';} // 錄製中完全隱藏
   }else{osdWarn.style.display='none';}
   if(_showPauseIcon){
     // Small pause indicator at bottom-right corner, not blocking the face
