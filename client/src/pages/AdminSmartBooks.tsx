@@ -1754,11 +1754,35 @@ function UploadBookDialog({
     setUploading(true);
 
     try {
-      // 讀取 PDF
-      const pdfBuffer = await pdfFile.arrayBuffer();
-      const pdfBase64 = btoa(
-        new Uint8Array(pdfBuffer).reduce((data, byte) => data + String.fromCharCode(byte), "")
-      );
+      const isWordFile = pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx');
+      let finalBase64: string;
+      let finalFileName: string;
+
+      if (isWordFile) {
+        // Word 檔案：呼叫後端 API 轉換
+        const formData = new FormData();
+        formData.append('file', pdfFile);
+        const convRes = await fetch('/api/convert/word-to-pdf', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+        if (!convRes.ok) {
+          const err = await convRes.json().catch(() => ({ error: '轉換失敗' }));
+          throw new Error(err.error || 'Word 轉 PDF 失敗');
+        }
+        const convData = await convRes.json();
+        // 下載轉換後的 PDF
+        const pdfRes = await fetch(convData.pdfUrl);
+        const pdfBuf = await pdfRes.arrayBuffer();
+        finalBase64 = btoa(new Uint8Array(pdfBuf).reduce((d, b) => d + String.fromCharCode(b), ''));
+        finalFileName = convData.pdfFileName;
+      } else {
+        // PDF 檔案：直接讀取
+        const pdfBuffer = await pdfFile.arrayBuffer();
+        finalBase64 = btoa(new Uint8Array(pdfBuffer).reduce((d, b) => d + String.fromCharCode(b), ''));
+        finalFileName = pdfFile.name;
+      }
 
       // 讀取封面（如果有）
       let coverBase64: string | undefined;
@@ -1775,8 +1799,8 @@ function UploadBookDialog({
         title,
         author,
         description,
-        pdfBase64,
-        fileName: pdfFile.name,
+        pdfBase64: finalBase64,
+        fileName: finalFileName,
         coverBase64,
         coverFileName,
       });
@@ -1805,7 +1829,7 @@ function UploadBookDialog({
             <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="書本簡介..." className="mt-1 text-sm" rows={3} />
           </div>
           <div>
-            <Label className="text-sm">PDF 檔案 *</Label>
+            <Label className="text-sm">PDF / Word 檔案 *</Label>
             <div className="mt-1 border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 transition-colors"
               onClick={() => document.getElementById("pdf-upload")?.click()}>
               {pdfFile ? (
@@ -1817,14 +1841,15 @@ function UploadBookDialog({
               ) : (
                 <div className="text-gray-400 text-sm">
                   <Upload className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>點擊選擇 PDF 檔案</p>
+                  <p>點擊選擇 PDF 或 Word 檔案</p>
+                  <p className="text-xs mt-1">.pdf / .doc / .docx，Word 會自動轉換為 PDF</p>
                 </div>
               )}
             </div>
             <input
               id="pdf-upload"
               type="file"
-              accept=".pdf"
+              accept=".pdf,.doc,.docx"
               className="hidden"
               onChange={e => setPdfFile(e.target.files?.[0] || null)}
             />

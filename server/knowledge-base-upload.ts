@@ -10,6 +10,38 @@ import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import * as db from "./db";
 import { extractExamInfo, composeTitle, composeCategory } from "./examInfoExtractor";
+import { execFile } from "child_process";
+import { writeFileSync, readFileSync, unlinkSync, existsSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+
+/** 將 Word Buffer 用 LibreOffice 轉換為 PDF Buffer */
+async function convertWordBufferToPdf(wordBuffer: Buffer, originalName: string): Promise<Buffer> {
+  const tmpDir = tmpdir();
+  const baseName = `kbword2pdf_${Date.now()}`;
+  const ext = originalName.split('.').pop()?.toLowerCase() || 'docx';
+  const inputPath = join(tmpDir, `${baseName}.${ext}`);
+  const outputPath = join(tmpDir, `${baseName}.pdf`);
+  try {
+    writeFileSync(inputPath, wordBuffer);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'libreoffice',
+        ['--headless', '--convert-to', 'pdf', '--outdir', tmpDir, inputPath],
+        { timeout: 120_000, maxBuffer: 50 * 1024 * 1024 },
+        (err, _stdout, stderr) => {
+          if (err) reject(new Error(`LibreOffice 轉換失敗: ${stderr || err.message}`));
+          else resolve();
+        }
+      );
+    });
+    if (!existsSync(outputPath)) throw new Error('LibreOffice 轉換後找不到 PDF 檔案');
+    return readFileSync(outputPath);
+  } finally {
+    try { unlinkSync(inputPath); } catch {}
+    try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
+  }
+}
 
 // 輸入參數的 Zod schema
 export const uploadPdfInputSchema = z.object({
@@ -76,13 +108,28 @@ export async function uploadPdfHandler(
     let extractedContent = "";
 
     if (input.fileBuffer && input.fileBuffer.length > 0) {
-      // 有 PDF 檔案
-      pdfBuffer = Buffer.from(input.fileBuffer, "base64");
-      console.log(`[uploadPdfHandler] Buffer decoded: ${pdfBuffer.length} bytes`);
+      // 有檔案 buffer
+      let rawBuffer = Buffer.from(input.fileBuffer, "base64");
+      console.log(`[uploadPdfHandler] Buffer decoded: ${rawBuffer.length} bytes`);
 
-      // 2. 上傳到 S3
+      // 偵測是否為 Word 檔案，若是則先轉 PDF
+      const isWord = input.fileName.toLowerCase().endsWith('.doc') || input.fileName.toLowerCase().endsWith('.docx');
+      if (isWord) {
+        console.log(`[uploadPdfHandler] Word 檔案偵測到，開始 LibreOffice 轉換...`);
+        try {
+          rawBuffer = await convertWordBufferToPdf(rawBuffer, input.fileName);
+          console.log(`[uploadPdfHandler] Word 轉 PDF 成功，PDF 大小: ${rawBuffer.length} bytes`);
+        } catch (wordErr: any) {
+          console.error(`[uploadPdfHandler] Word 轉 PDF 失敗:`, wordErr.message);
+          throw new Error(`Word 轉 PDF 失敗: ${wordErr.message}`);
+        }
+      }
+      pdfBuffer = rawBuffer;
+
+      // 2. 上傳到 S3（Word 已轉為 PDF，統一以 .pdf 存儲）
       console.log(`[uploadPdfHandler] Uploading to S3...`);
-      const { url } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
+      const pdfFileKey = isWord ? input.fileKey.replace(/\.(docx?|doc)$/i, '.pdf') : input.fileKey;
+      const { url } = await storagePut(pdfFileKey, pdfBuffer, "application/pdf");
       fileUrl = url;
       console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
 

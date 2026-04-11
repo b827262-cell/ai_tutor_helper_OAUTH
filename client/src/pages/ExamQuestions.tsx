@@ -804,8 +804,9 @@ export default function ExamQuestions() {
       
       await Promise.all(batch.map(async (file) => {
         try {
-          if (!file.name.toLowerCase().endsWith('.pdf')) {
-            throw new Error('只支援 PDF 格式');
+          const isWordFile = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+          if (!file.name.toLowerCase().endsWith('.pdf') && !isWordFile) {
+            throw new Error('只支援 PDF 或 Word 格式（.pdf / .doc / .docx）');
           }
 
           // 更新狀態為上傳中
@@ -814,7 +815,7 @@ export default function ExamQuestions() {
             [file.name]: { status: 'uploading', progress: 0 }
           }));
 
-          // 讀取 PDF 檔案為 Base64
+          // 讀取檔案為 Base64
           const arrayBuffer = await file.arrayBuffer();
           setUploadProgress(prev => ({
             ...prev,
@@ -829,11 +830,11 @@ export default function ExamQuestions() {
           const fileBuffer = btoa(binary);
           setUploadProgress(prev => ({
             ...prev,
-            [file.name]: { status: 'uploading', progress: 60 }
+            [file.name]: { status: 'uploading', progress: 60, message: isWordFile ? 'Word 轉 PDF 中...' : undefined }
           }));
 
-          // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
-          const fileNameWithoutExt = file.name.replace('.pdf', '');
+          // 解析檔名（移除副檔名）
+          const fileNameWithoutExt = file.name.replace(/\.(pdf|docx?|doc)$/i, '');
           const parts = fileNameWithoutExt.split('_');
           const examCode = parts[0] || '';
           const subjectCode = parts[1] || '';
@@ -1659,10 +1660,10 @@ export default function ExamQuestions() {
                 <>
                   {/* 文件選擇 */}
                   <div className="space-y-2">
-                    <Label>PDF 檔案 *</Label>
+                    <Label>PDF / Word 檔案 *</Label>
                     <Input
                       type="file"
-                      accept=".pdf"
+                      accept=".pdf,.doc,.docx"
                       multiple
                       onChange={(e) => {
                         const fileList = e.target.files;
@@ -1672,7 +1673,7 @@ export default function ExamQuestions() {
                       }}
                     />
                     <p className="text-xs text-muted-foreground">
-                      支援批次上傳多個 PDF 檔案（建議上限 50 個，單檔上限 16MB）
+                      支援 PDF 或 Word（.doc/.docx），Word 會自動轉換為 PDF。支援批次上傳多個檔案
                     </p>
                   </div>
 
@@ -1724,10 +1725,10 @@ export default function ExamQuestions() {
                 <>
                   {/* 試卷檔案選擇 */}
                   <div className="space-y-2">
-                    <Label>試卷 PDF *</Label>
+                    <Label>試卷 PDF / Word *</Label>
                     <Input
                       type="file"
-                      accept=".pdf"
+                      accept=".pdf,.doc,.docx"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) {
@@ -1741,16 +1742,16 @@ export default function ExamQuestions() {
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground">
-                      選擇包含題目的試卷 PDF（上限 16MB）
+                      選擇包含題目的試卷（PDF 或 Word，Word 會自動轉換）
                     </p>
                   </div>
 
                   {/* 答案檔案選擇 */}
                   <div className="space-y-2">
-                    <Label>答案 PDF *</Label>
+                    <Label>答案 PDF / Word *</Label>
                     <Input
                       type="file"
-                      accept=".pdf"
+                      accept=".pdf,.doc,.docx"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) {

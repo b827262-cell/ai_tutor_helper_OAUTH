@@ -89,7 +89,7 @@ export default function PdfExtractDialog({
                     上傳 PDF 檔案
                   </h3>
                   <p className="text-gray-500 mb-4">
-                    支援 PDF 格式，檔案大小限制 50MB
+                    支援 PDF 格式，檔案大小限制 300MB
                   </p>
                   <input
                     ref={fileInputRef}

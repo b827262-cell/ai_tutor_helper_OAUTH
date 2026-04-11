@@ -1596,8 +1596,13 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     // 進度步驟對應的百分比
                     const stepProgress: Record<string, number> = {
                       '下載文件中...': 10,
+                      '下載 Word 文件中...': 10,
+                      'Word 轉換 PDF 中（LibreOffice）...': 25,
                       '提取 PDF 文字中...': 35,
-                      'AI 辨識掃描型 PDF...': 55,
+                      '提取 PDF 文字中（Word 轉換版）...': 40,
+                      'AI 辨識揃揃型 PDF...': 55,
+                      'AI 辨識 Word 轉換 PDF...': 55,
+                      '備援：mammoth 提取 Word 文字...': 45,
                       '過濾廣告內容...': 70,
                       '識別章節結構...': 82,
                       '偵測題型組成...': 92,

@@ -183,7 +183,7 @@ async function startServer() {
   // 智能題庫素材上傳 API（PDF/Word 檔案）
   const questionSourceUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+    limits: { fileSize: 300 * 1024 * 1024 }, // 300MB
     fileFilter: (_req, file, cb) => {
       const allowed = [
         'application/pdf',
@@ -360,6 +360,83 @@ async function startServer() {
           results.push({ id: sourceId, fileName: fixedFilename, title: baseName });
         }
         res.json({ success: true, count: results.length, items: results });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
+  // ─── 共用 Word 轉 PDF API （供所有上傳區域使用） ───────────────────────────────
+  const wordToPdfUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 300 * 1024 * 1024 }, // 300MB
+    fileFilter: (_req, file, cb) => {
+      const allowed = [
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ];
+      if (allowed.includes(file.mimetype) ||
+          file.originalname.toLowerCase().endsWith('.doc') ||
+          file.originalname.toLowerCase().endsWith('.docx')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 Word 檔案（.doc / .docx）'));
+      }
+    }
+  });
+
+  app.post('/api/convert/word-to-pdf', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    wordToPdfUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const { execFile } = await import('child_process');
+        const { writeFileSync, readFileSync, unlinkSync, existsSync } = await import('fs');
+        const { tmpdir } = await import('os');
+        const { join } = await import('path');
+
+        const fixedName = fixMulterFilename(req.file.originalname);
+        const ext = fixedName.split('.').pop()?.toLowerCase() || 'docx';
+        const baseName = `word2pdf_${Date.now()}`;
+        const tmpDir = tmpdir();
+        const inputPath = join(tmpDir, `${baseName}.${ext}`);
+        const outputPath = join(tmpDir, `${baseName}.pdf`);
+
+        try {
+          writeFileSync(inputPath, req.file.buffer);
+          await new Promise<void>((resolve, reject) => {
+            execFile(
+              'libreoffice',
+              ['--headless', '--convert-to', 'pdf', '--outdir', tmpDir, inputPath],
+              { timeout: 120_000, maxBuffer: 50 * 1024 * 1024 },
+              (convErr, _stdout, stderr) => {
+                if (convErr) reject(new Error(`LibreOffice 轉換失敗: ${stderr || convErr.message}`));
+                else resolve();
+              }
+            );
+          });
+          if (!existsSync(outputPath)) throw new Error('LibreOffice 轉換後找不到 PDF 檔案');
+          const pdfBuffer = readFileSync(outputPath);
+          // 上傳到 S3
+          const pdfFileName = fixedName.replace(/\.(docx?|doc)$/i, '.pdf');
+          const s3Key = `word-converted/${ctx.user!.id}_${Date.now()}_${pdfFileName}`;
+          const { url: pdfUrl } = await storagePut(s3Key, pdfBuffer, 'application/pdf');
+          res.json({ success: true, pdfUrl, pdfFileName, fileSize: pdfBuffer.length });
+        } finally {
+          try { unlinkSync(inputPath); } catch {}
+          try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
+        }
       } catch (e: any) {
         res.status(500).json({ error: e.message });
       }

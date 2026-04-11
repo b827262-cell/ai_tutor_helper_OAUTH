@@ -273,14 +273,15 @@ export function KnowledgeBase() {
       }
 
       try {
-        // 檢查檔案大小（限制 50MB）
-        if (file.size > 50 * 1024 * 1024) {
-          throw new Error('檔案大小超過 50MB 限制');
+        // 檢查檔案大小（限制 300MB）
+        if (file.size > 300 * 1024 * 1024) {
+          throw new Error('檔案大小超過 300MB 限制');
         }
 
         // 檢查檔案類型
-        if (!file.name.toLowerCase().endsWith('.pdf')) {
-          throw new Error('只支援 PDF 格式');
+        const isWordFile = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+        if (!file.name.toLowerCase().endsWith('.pdf') && !isWordFile) {
+          throw new Error('只支援 PDF 或 Word 格式（.pdf / .doc / .docx）');
         }
 
         // 更新狀態為上傳中（階段 1：讀取檔案）
@@ -293,7 +294,7 @@ export function KnowledgeBase() {
         const arrayBuffer = await file.arrayBuffer();
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 30, message: '準備上傳...' }
+          [file.name]: { status: 'uploading', progress: 30, message: isWordFile ? 'Word 準備轉換...' : '準備上傳...' }
         }));
 
         const bytes = new Uint8Array(arrayBuffer);
@@ -304,17 +305,19 @@ export function KnowledgeBase() {
         const fileBuffer = btoa(binary);
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 50, message: '上傳到雲端...' }
+          [file.name]: { status: 'uploading', progress: 50, message: isWordFile ? '上傳到雲端（Word 轉 PDF 中）...' : '上傳到雲端...' }
         }));
 
         // 階段 3：後端處理（S3 上傳 + PDF 解析）
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 70, message: '後端解析中...' }
+          [file.name]: { status: 'uploading', progress: 70, message: isWordFile ? 'Word 轉 PDF 並解析中...' : '後端解析中...' }
         }));
         console.log('[Frontend] Calling uploadPdfMutation.mutateAsync...');
+        // Word 檔案的標題移除 .doc/.docx 副檔名
+        const fileTitle = file.name.replace(/\.(pdf|docx?|doc)$/i, '');
         const result = await uploadPdfMutation.mutateAsync({
-          title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
+          title: fileTitle,
           pdfType: uploadPdfType as "exam" | "book" | "handout", // PDF 類型
           hasQuestions: uploadHasQuestions, // 是否包含考題
           source: uploadSource as "manual_upload_exam" | "exam_gov_crawler" | "school_crawler" | "manual_upload_knowledge" | "mocat_knowledge" | "mocat_judgment" | "higher_edu" | "ebook" | "lecture_notes", // 來源
@@ -887,12 +890,12 @@ export function KnowledgeBase() {
                   </Label>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="file">PDF 檔案 *</Label>
+                  <Label htmlFor="file">PDF / Word 檔案 *</Label>
                   <Input 
                     id="file" 
                     name="file" 
                     type="file" 
-                    accept=".pdf" 
+                    accept=".pdf,.doc,.docx" 
                     multiple
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
