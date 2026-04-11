@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye, KeyRound } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye, KeyRound, Globe, Users, Lock, ChevronDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Category = string; // 支援自訂分類
 
@@ -322,6 +323,25 @@ export default function LearningMaterialsManage() {
     batchUpdatePointCostMutation.mutate({ ids: Array.from(selectedMaterials), pointCost: batchPointCost });
   };
 
+  // 批次設定公開狀態 mutation
+  const batchUpdateAccessModeMutation = trpc.learningMaterials.batchUpdateAccessMode.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.message);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`批次設定失敗：${error.message}`);
+    },
+  });
+
+  const handleBatchUpdateAccessMode = (accessMode: 'public' | 'class_only' | 'private') => {
+    if (selectedMaterials.size === 0) {
+      toast.error("請先選擇要設定的資料");
+      return;
+    }
+    batchUpdateAccessModeMutation.mutate({ ids: Array.from(selectedMaterials), accessMode });
+  };
+
   // 處理批次刪除
   const handleBatchDelete = () => {
     if (selectedMaterials.size === 0) {
@@ -417,6 +437,29 @@ export default function LearningMaterialsManage() {
           })()}
           {selectedMaterials.size > 0 && (
             <>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" disabled={batchUpdateAccessModeMutation.isPending}>
+                    <Globe className="w-4 h-4 mr-2" />
+                    {batchUpdateAccessModeMutation.isPending ? '設定中...' : `批次公開狀態 (${selectedMaterials.size})`}
+                    <ChevronDown className="w-3 h-3 ml-1" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => handleBatchUpdateAccessMode('public')}>
+                    <Globe className="w-4 h-4 mr-2 text-green-600" />
+                    🌍 公開
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleBatchUpdateAccessMode('class_only')}>
+                    <Users className="w-4 h-4 mr-2 text-blue-600" />
+                    🏫 限班內生
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleBatchUpdateAccessMode('private')}>
+                    <Lock className="w-4 h-4 mr-2 text-gray-600" />
+                    🔒 不公開
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button variant="outline" onClick={() => setIsBatchPointDialogOpen(true)}>
                 💰 批次設定點數 ({selectedMaterials.size})
               </Button>
