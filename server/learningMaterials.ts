@@ -21,6 +21,37 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFile } from 'child_process';
+import { writeFileSync, readFileSync, unlinkSync, existsSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+/** 將 Word Buffer 用 LibreOffice 轉換為 PDF Buffer */
+async function convertWordToPdfBuffer(wordBuffer: Buffer, originalName: string): Promise<Buffer> {
+  const tmpDir = tmpdir();
+  const baseName = `lm_word2pdf_${Date.now()}`;
+  const ext = originalName.split('.').pop()?.toLowerCase() || 'docx';
+  const inputPath = join(tmpDir, `${baseName}.${ext}`);
+  const outputPath = join(tmpDir, `${baseName}.pdf`);
+  try {
+    writeFileSync(inputPath, wordBuffer);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        'libreoffice',
+        ['--headless', '--convert-to', 'pdf', '--outdir', tmpDir, inputPath],
+        { timeout: 120_000, maxBuffer: 50 * 1024 * 1024 },
+        (err, _stdout, stderr) => {
+          if (err) reject(new Error(`LibreOffice 轉換失敗: ${stderr || err.message}`));
+          else resolve();
+        }
+      );
+    });
+    if (!existsSync(outputPath)) throw new Error('LibreOffice 轉換後找不到 PDF 檔案');
+    return readFileSync(outputPath);
+  } finally {
+    try { unlinkSync(inputPath); } catch {}
+    try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
+  }
+}
 // ==================== 學習資料管理 ====================
 
 export const learningMaterialsRouter = router({
@@ -33,7 +64,8 @@ export const learningMaterialsRouter = router({
             title: z.string(),
             category: z.string(),
             fileData: z.string(), // Base64 編碼的檔案
-            fileType: z.enum(['pdf', 'txt']).default('pdf'), // 檔案類型
+            fileType: z.enum(['pdf', 'txt', 'word']).default('pdf'), // 檔案類型
+            fileName: z.string().optional(), // 原始檔名（用於 Word 轉換判斷）
           })
         ),
         isPublic: z.boolean().default(true),
@@ -58,20 +90,37 @@ export const learningMaterialsRouter = router({
         for (const file of input.files) {
           // 解碼 Base64 檔案
           const fileBuffer = Buffer.from(file.fileData, "base64");
-          const fileSize = fileBuffer.length;
-
-          // 生成檔案 key
           const timestamp = Date.now();
           const randomSuffix = Math.random().toString(36).substring(7);
+
+          // 偵測是否為 Word 檔案
+          const originalName = file.fileName || file.title;
+          const isWord = originalName.toLowerCase().endsWith('.doc') || originalName.toLowerCase().endsWith('.docx');
+          let pdfBuffer = fileBuffer;
+
+          if (isWord) {
+            console.log(`[uploadBatch] Word 檔案偵測到，開始 LibreOffice 轉換: ${originalName}`);
+            try {
+              pdfBuffer = await convertWordToPdfBuffer(fileBuffer, originalName);
+              console.log(`[uploadBatch] Word 轉 PDF 成功，大小: ${pdfBuffer.length} bytes`);
+            } catch (wordErr: any) {
+              console.error(`[uploadBatch] Word 轉 PDF 失敗:`, wordErr.message);
+              throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `Word 轉 PDF 失敗: ${wordErr.message}` });
+            }
+          }
+
+          const fileSize = pdfBuffer.length;
+
+          // 生成檔案 key
           const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.pdf`;
 
           // 上傳到 S3
-          const { url: fileUrl } = await storagePut(fileKey, fileBuffer, "application/pdf");
+          const { url: fileUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
 
           // 解析 PDF 並提取標題
-          let extractedTitle = file.title;
+          let extractedTitle = file.title.replace(/\.(docx?|doc)$/i, ''); // 移除 Word 副檔名
           try {
-            const parseResult = await parsePdf(fileBuffer);
+            const parseResult = await parsePdf(pdfBuffer);
             if (parseResult.pages && parseResult.pages.length > 0) {
               const firstPageText = parseResult.pages[0].text;
               const titleResult = await extractTitleFromFirstPage(firstPageText);

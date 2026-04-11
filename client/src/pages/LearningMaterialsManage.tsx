@@ -177,19 +177,23 @@ export default function LearningMaterialsManage() {
     
     // 檢查檔案類型和大小
     for (const file of files) {
-      if (file.type !== "application/pdf") {
-        toast.error(`${file.name} 不是 PDF 檔案，已跳過`);
+      const isWord = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (!isPdf && !isWord) {
+        toast.error(`${file.name} 不是 PDF 或 Word 檔案，已跳過`);
         continue;
       }
-      if (file.size > 50 * 1024 * 1024) {
-        toast.error(`${file.name} 超過 50MB，已跳過`);
+      if (file.size > 300 * 1024 * 1024) {
+        toast.error(`${file.name} 超過 300MB，已跳過`);
         continue;
       }
     }
     
-    const validFiles = files.filter(
-      (file) => file.type === "application/pdf" && file.size <= 50 * 1024 * 1024
-    );
+    const validFiles = files.filter((file) => {
+      const isWord = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      return (isPdf || isWord) && file.size <= 300 * 1024 * 1024;
+    });
     
     setUploadForm({ ...uploadForm, files: validFiles });
   };
@@ -205,15 +209,18 @@ export default function LearningMaterialsManage() {
 
     // 讀取所有檔案為 Base64
     const filePromises = uploadForm.files.map((file) => {
-      return new Promise<{ title: string; category: string; fileData: string }>((resolve) => {
+      return new Promise<{ title: string; category: string; fileData: string; fileName: string }>((resolve) => {
         const reader = new FileReader();
         reader.onload = (e) => {
           const base64 = e.target?.result as string;
-          const fileData = base64.split(",")[1]; // 移除 data:application/pdf;base64, 前綴
+          const fileData = base64.split(",")[1]; // 移除 data:...; base64, 前綴
+          // 移除副檔名作為標題
+          const title = file.name.replace(/\.(pdf|docx?|doc)$/i, '');
           resolve({
-            title: file.name.replace(".pdf", ""),
+            title,
             category: finalCategory,
             fileData,
+            fileName: file.name, // 傳遞原始檔名供後端判斷是否為 Word
           });
         };
         reader.readAsDataURL(file);
@@ -565,14 +572,15 @@ export default function LearningMaterialsManage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">PDF 檔案 *（支援批次選擇）</label>
+              <label className="text-sm font-medium">PDF / Word 檔案 *（支援批次選擇）</label>
               <Input 
                 type="file" 
-                accept="application/pdf" 
+                accept=".pdf,.doc,.docx,application/pdf" 
                 multiple 
                 onChange={handleFileChange} 
                 className="mt-1" 
               />
+              <p className="text-xs text-muted-foreground mt-1">支援 .pdf / .doc / .docx，Word 檔案會自動轉換為 PDF</p>
               {uploadForm.files.length > 0 && (
                 <div className="text-sm text-muted-foreground mt-2 space-y-1">
                   <p>已選擇 {uploadForm.files.length} 個檔案：</p>
