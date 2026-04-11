@@ -1738,7 +1738,15 @@ function UploadBookDialog({
       onClose();
     },
     onError: (err) => {
-      toast.error("上傳失敗：" + err.message);
+      const msg = err.message || '';
+      if (msg.includes('Word') || msg.includes('LibreOffice')) {
+        toast.error(
+          'Word 轉換失敗！可能原因：檔案加密、損毀或格式不支援。建議先在 Word 中另存為 PDF 再上傳。',
+          { duration: 8000 }
+        );
+      } else {
+        toast.error('上傳失敗：' + msg);
+      }
     },
   });
 
@@ -1880,7 +1888,11 @@ function UploadBookDialog({
             disabled={!pdfFile || !title || uploading || uploadBook.isPending}
           >
             {(uploading || uploadBook.isPending) ? (
-              <><Loader2 className="w-4 h-4 animate-spin mr-1" />上傳中...</>
+              <><Loader2 className="w-4 h-4 animate-spin mr-1" />
+                {pdfFile && (pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx'))
+                  ? 'Word 轉換中，請稍候（10-30 秒）...'
+                  : '上傳中...'}
+              </>
             ) : (
               <><Upload className="w-4 h-4 mr-1" />上傳書本</>
             )}

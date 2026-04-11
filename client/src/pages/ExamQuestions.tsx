@@ -877,6 +877,11 @@ export default function ExamQuestions() {
           } else if (typeof error === 'object' && error !== null && 'message' in error) {
             errorMessage = String((error as any).message);
           }
+          // Word 轉換失敗的友善提示
+          const isWordFile = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+          if (isWordFile && (errorMessage.includes('Word') || errorMessage.includes('LibreOffice') || errorMessage.includes('convert'))) {
+            errorMessage = 'Word 轉換失敗！建議先在 Word 中另存為 PDF 再上傳';
+          }
           
           // 更新狀態為失敗
           setUploadProgress(prev => ({

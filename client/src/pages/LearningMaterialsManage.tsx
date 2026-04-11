@@ -82,7 +82,15 @@ export default function LearningMaterialsManage() {
       refetch();
     },
     onError: (error) => {
-      toast.error(`上傳失敗：${error.message}`);
+      const msg = error.message || '';
+      if (msg.includes('Word 轉 PDF 失敗') || msg.includes('LibreOffice')) {
+        toast.error(
+          'Word 轉換失敗！可能原因：檔案加密、損毀或格式不支援。建議先在 Word 中另存為 PDF 再上傳。',
+          { duration: 8000 }
+        );
+      } else {
+        toast.error(`上傳失敗：${msg}`);
+      }
     },
   });
 
@@ -632,7 +640,11 @@ export default function LearningMaterialsManage() {
               取消
             </Button>
             <Button onClick={handleUpload} disabled={uploadBatchMutation.isPending}>
-              {uploadBatchMutation.isPending ? "上傳中..." : "上傳"}
+              {uploadBatchMutation.isPending ? (
+                uploadForm.files.some(f => f.name.toLowerCase().endsWith('.doc') || f.name.toLowerCase().endsWith('.docx'))
+                  ? 'Word 轉換中，請稍候（10-30 秒）...'
+                  : '上傳中...'
+              ) : '上傳'}
             </Button>
           </DialogFooter>
         </DialogContent>
