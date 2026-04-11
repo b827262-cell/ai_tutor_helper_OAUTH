@@ -189,11 +189,15 @@ async function startServer() {
         'application/pdf',
         'application/msword',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/octet-stream', // Windows 有時會傳這個
+        'application/zip', // docx 實際上是 zip
       ];
-      if (allowed.includes(file.mimetype)) {
+      const name = file.originalname.toLowerCase();
+      const isValidExt = name.endsWith('.pdf') || name.endsWith('.doc') || name.endsWith('.docx');
+      if (allowed.includes(file.mimetype) || isValidExt) {
         cb(null, true);
       } else {
-        cb(new Error('只支援 PDF 和 Word 檔案'));
+        cb(new Error('只支援 PDF 和 Word 檔案（.pdf / .doc / .docx）'));
       }
     }
   });

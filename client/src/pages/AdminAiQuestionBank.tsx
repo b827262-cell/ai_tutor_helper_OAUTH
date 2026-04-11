@@ -346,7 +346,12 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       batchFiles.forEach(f => formData.append('files', f));
       setBatchProgress(p => ({ ...p, fileName: '上傳中...' }));
       const resp = await fetch('/api/ai-question-source/batch-upload', { method: 'POST', body: formData });
-      if (!resp.ok) { const err = await resp.json(); throw new Error(err.error || '上傳失敗'); }
+      if (!resp.ok) {
+        const errText = await resp.text();
+        let errMsg = '上傳失敗';
+        try { errMsg = JSON.parse(errText).error || errMsg; } catch { errMsg = errText.startsWith('<') ? `上傳失敗（HTTP ${resp.status}）` : errText || errMsg; }
+        throw new Error(errMsg);
+      }
       const data = await resp.json();
       setBatchResults(data.items || []);
       setBatchEditRows((data.items || []).map((item: any) => ({
