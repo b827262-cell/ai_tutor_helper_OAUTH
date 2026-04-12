@@ -66,6 +66,28 @@ export default function LearningMaterialView() {
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 處理檔案上傳圖片
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const remaining = 3 - pastedImages.length;
+    const toProcess = files.slice(0, remaining);
+    toProcess.forEach((file) => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const base64 = ev.target?.result as string;
+        if (base64) {
+          setPastedImages((prev) => prev.length < 3 ? [...prev, base64] : prev);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    // 清空 input 值，方便重複選取同一張圖片
+    e.target.value = '';
+  }
 
   // 獲取學習資料詳情
   const { data: materialData } = trpc.learningMaterials.getById.useQuery({ id: materialId });
@@ -738,6 +760,16 @@ export default function LearningMaterialView() {
 
             {/* 輸入框 */}
             <div className="border-t bg-card p-4">
+              {/* 隱藏的檔案選取器 */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={handleFileUpload}
+              />
+
               {pastedImages.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-2">
                   {pastedImages.map((img, idx) => (
@@ -759,9 +791,14 @@ export default function LearningMaterialView() {
                     </div>
                   ))}
                   {pastedImages.length < 3 && (
-                    <div className="flex items-center justify-center h-28 w-20 border-2 border-dashed border-muted-foreground/30 rounded text-xs text-muted-foreground text-center p-1">
-                      Ctrl+V 貼上第 {pastedImages.length + 1} 張
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex flex-col items-center justify-center h-28 w-20 border-2 border-dashed border-muted-foreground/30 rounded text-xs text-muted-foreground text-center p-1 hover:border-primary hover:text-primary transition-colors"
+                    >
+                      <ImageIcon className="w-5 h-5 mb-1" />
+                      加入第 {pastedImages.length + 1} 張
+                    </button>
                   )}
                 </div>
               )}
@@ -782,19 +819,31 @@ export default function LearningMaterialView() {
                   rows={3}
                   disabled={isStreaming}
                 />
-                <Button
-                  onClick={() => sendMessage()}
-                  disabled={isStreaming || (!input.trim() && pastedImages.length === 0)}
-                  size="icon"
-                  className="h-full"
-                >
-                  <Send className="w-4 h-4" />
-                </Button>
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-10"
+                    title="上傳圖片"
+                    disabled={isStreaming || pastedImages.length >= 3}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImageIcon className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    onClick={() => sendMessage()}
+                    disabled={isStreaming || (!input.trim() && pastedImages.length === 0)}
+                    size="icon"
+                    className="flex-1 w-10"
+                  >
+                    <Send className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
 
               <div className="flex justify-between items-center mt-2">
                 <p className="text-xs text-muted-foreground">
-                  💡 純文字題目：直接從 PDF 框選文字複製貼上 | 含圖形題目：Win + Shift + S 截圖後貼上（Ctrl+V）
+                  💡 純文字題目：直接從 PDF 框選文字複製貼上 | 含圖形題目：截圖後貼上（Ctrl+V）或點擊 📷 上傳
                 </p>
               </div>
             </div>

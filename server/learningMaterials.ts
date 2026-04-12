@@ -1449,6 +1449,39 @@ export const learningMaterialsRouter = router({
         categories: Array.from(g.categories),
       })).sort((a, b) => b.count - a.count);
     }),
+
+  // 儲存學習資料閱讀進度
+  saveReadingProgress: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      lastPage: z.number().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { success: false };
+      await db.execute(
+        sql`INSERT INTO material_reading_progress (user_id, material_id, last_page, updated_at)
+            VALUES (${ctx.user.id}, ${input.materialId}, ${input.lastPage}, NOW())
+            ON DUPLICATE KEY UPDATE last_page=${input.lastPage}, updated_at=NOW()`
+      );
+      return { success: true };
+    }),
+
+  // 取得學習資料閱讀進度
+  getReadingProgress: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { lastPage: 1 };
+      const rows = await db.execute(
+        sql`SELECT last_page FROM material_reading_progress
+            WHERE user_id=${ctx.user.id} AND material_id=${input.materialId} LIMIT 1`
+      );
+      const record = (rows[0] as any[])?.[0];
+      return { lastPage: record?.last_page ?? 1 };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
@@ -2829,39 +2862,6 @@ export const auditoryHallRouter = router({
       );
       const record = (rows[0] as any[])?.[0];
       return { lastPosition: record?.last_position ?? 0 };
-    }),
-
-  // 儲存學習資料閱讀進度
-  saveReadingProgress: protectedProcedure
-    .input(z.object({
-      materialId: z.number(),
-      lastPage: z.number().min(1),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { success: false };
-      await db.execute(
-        sql`INSERT INTO material_reading_progress (user_id, material_id, last_page, updated_at)
-            VALUES (${ctx.user.id}, ${input.materialId}, ${input.lastPage}, NOW())
-            ON DUPLICATE KEY UPDATE last_page=${input.lastPage}, updated_at=NOW()`
-      );
-      return { success: true };
-    }),
-
-  // 取得學習資料閱讀進度
-  getReadingProgress: protectedProcedure
-    .input(z.object({
-      materialId: z.number(),
-    }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { lastPage: 1 };
-      const rows = await db.execute(
-        sql`SELECT last_page FROM material_reading_progress
-            WHERE user_id=${ctx.user.id} AND material_id=${input.materialId} LIMIT 1`
-      );
-      const record = (rows[0] as any[])?.[0];
-      return { lastPage: record?.last_page ?? 1 };
     }),
 });
 
