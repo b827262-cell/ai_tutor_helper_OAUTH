@@ -100,6 +100,20 @@ export default function LearningMaterialView() {
     },
   });
 
+  // 閱讀進度
+  const { data: readingProgressData } = trpc.learningMaterials.getReadingProgress.useQuery(
+    { materialId },
+    { enabled: !!materialId }
+  );
+  const saveReadingProgressMutation = trpc.learningMaterials.saveReadingProgress.useMutation();
+
+  // 載入上次閱讀頁數
+  useEffect(() => {
+    if (readingProgressData?.lastPage && readingProgressData.lastPage > 1) {
+      setPageNumber(readingProgressData.lastPage);
+    }
+  }, [readingProgressData?.lastPage]);
+
   // AI 對話 mutation
   const chatMutation = trpc.learningMaterials.chat.useMutation();
 
@@ -129,13 +143,25 @@ export default function LearningMaterialView() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // 處理翻頁
+  // 處理翻頁（翻頁後自動儲存進度）
   function goToPrevPage() {
-    setPageNumber((prev) => Math.max(prev - 1, 1));
+    setPageNumber((prev) => {
+      const next = Math.max(prev - 1, 1);
+      if (next !== prev && materialId) {
+        saveReadingProgressMutation.mutate({ materialId, lastPage: next });
+      }
+      return next;
+    });
   }
 
   function goToNextPage() {
-    setPageNumber((prev) => Math.min(prev + 1, numPages));
+    setPageNumber((prev) => {
+      const next = Math.min(prev + 1, numPages);
+      if (next !== prev && materialId) {
+        saveReadingProgressMutation.mutate({ materialId, lastPage: next });
+      }
+      return next;
+    });
   }
 
   // 處理縮放

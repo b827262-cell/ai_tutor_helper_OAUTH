@@ -713,7 +713,13 @@ export const learningMaterialsRouter = router({
 3. 當學生貼上截圖時，先判斷題目類型（選擇題/計算題/申論題），再給出精簡答案
 4. **用自己的話重新解釋標準答案**：不要直接複製貼上原文，而是消化理解後，用更易懂、更口語化的方式重新說明
 5. **正確處理表格內容**：如果截圖中包含表格，請將表格轉換為 Markdown 格式，並在解釋時清楚說明表格的結構和內容
-6. **【重要】兩段式回答格式**：
+6. **【極重要】「X 項正確」題型的答案判斷規則**：
+   - 這類題目問的是「下列敘述有幾項正確？」，選項 (A)(B)(C)(D) 代表「正確敘述的數量」（如 (A)1項、(B)2項、(C)3項、(D)4項）
+   - **「正確敘述的數量」和「答案選項代號」是完全不同的兩件事！**
+   - 例如：若分析後「只有 1 項正確」，答案是「選項 (A)」（因為 (A) 代表 1 項），**絕對不能說「答案是 (A) 因為只有 1 項正確」然後把 1 項誤寫成選項 (A)**
+   - 正確寫法：「分析後共有 X 項敘述正確，因此答案選 (X)（代表 X 項）」
+   - 務必先列出每項敘述的對錯，再統計正確數量，最後對應到選項代號
+7. **【重要】兩段式回答格式**：
    - 第一段：先給出精簡答案（答案 + 1~2 句核心理由，不超過 100 字）
    - 第二段：在精簡答案結尾加上這行文字（固定格式，不得修改）：
      \n\n---\n📖 **[詳細解說]**
@@ -2823,6 +2829,39 @@ export const auditoryHallRouter = router({
       );
       const record = (rows[0] as any[])?.[0];
       return { lastPosition: record?.last_position ?? 0 };
+    }),
+
+  // 儲存學習資料閱讀進度
+  saveReadingProgress: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      lastPage: z.number().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { success: false };
+      await db.execute(
+        sql`INSERT INTO material_reading_progress (user_id, material_id, last_page, updated_at)
+            VALUES (${ctx.user.id}, ${input.materialId}, ${input.lastPage}, NOW())
+            ON DUPLICATE KEY UPDATE last_page=${input.lastPage}, updated_at=NOW()`
+      );
+      return { success: true };
+    }),
+
+  // 取得學習資料閱讀進度
+  getReadingProgress: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { lastPage: 1 };
+      const rows = await db.execute(
+        sql`SELECT last_page FROM material_reading_progress
+            WHERE user_id=${ctx.user.id} AND material_id=${input.materialId} LIMIT 1`
+      );
+      const record = (rows[0] as any[])?.[0];
+      return { lastPage: record?.last_page ?? 1 };
     }),
 });
 

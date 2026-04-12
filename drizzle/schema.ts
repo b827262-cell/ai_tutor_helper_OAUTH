@@ -2961,3 +2961,18 @@ export const videoUnitQuestions = mysqlTable("video_unit_questions", {
 ]);
 export type VideoUnitQuestion = typeof videoUnitQuestions.$inferSelect;
 export type InsertVideoUnitQuestion = typeof videoUnitQuestions.$inferInsert;
+
+export const materialReadingProgress = mysqlTable("material_reading_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  materialId: int("material_id").notNull(),
+  lastPage: int("last_page").default(1).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("mrp_userId_idx").on(table.userId),
+  index("mrp_materialId_idx").on(table.materialId),
+  index("mrp_unique_user_material").on(table.userId, table.materialId),
+]);
+export type MaterialReadingProgress = typeof materialReadingProgress.$inferSelect;
+export type InsertMaterialReadingProgress = typeof materialReadingProgress.$inferInsert;
