@@ -37,7 +37,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 interface Message {
   role: "user" | "assistant";
   content: string;
-  image?: string; // Base64 圖片
+  image?: string; // Base64 圖片（相容舊格式）
+  images?: string[]; // 多張 Base64 圖片
 }
 
 export default function LearningMaterialView() {
@@ -60,7 +61,7 @@ export default function LearningMaterialView() {
   
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [pastedImage, setPastedImage] = useState<string | null>(null);
+  const [pastedImages, setPastedImages] = useState<string[]>([]); // 支援多張圖片
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -182,8 +183,15 @@ export default function LearningMaterialView() {
           if (file) {
             const reader = new FileReader();
             reader.onload = (event) => {
-              setPastedImage(event.target?.result as string);
-              toast.success("圖片已貼上，可以開始提問");
+              const dataUrl = event.target?.result as string;
+              setPastedImages((prev) => {
+                if (prev.length >= 3) {
+                  toast.error("最多只能貼上 3 張圖片");
+                  return prev;
+                }
+                toast.success(`圖片已貼上（${prev.length + 1}/3），可以繼續貼上更多張或開始提問`);
+                return [...prev, dataUrl];
+              });
             };
             reader.readAsDataURL(file);
           }
@@ -200,24 +208,24 @@ export default function LearningMaterialView() {
     messageText: string,
     buttonType: "detailed" | "extended" | "knowledge"
   ) {
-    if (!messageText.trim() && !pastedImage) return;
+    if (!messageText.trim() && pastedImages.length === 0) return;
 
     const userMessage: Message = {
       role: "user",
       content: messageText.trim(),
-      image: pastedImage || undefined,
+      images: pastedImages.length > 0 ? [...pastedImages] : undefined,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
-    setPastedImage(null);
+    setPastedImages([]);
     setIsStreaming(true);
 
     try {
       const response = await chatWithPointsMutation.mutateAsync({
         materialId,
         message: userMessage.content,
-        image: userMessage.image,
+        images: userMessage.images,
         conversationHistory: messages,
         buttonType,
       });
@@ -260,7 +268,7 @@ export default function LearningMaterialView() {
   // 發送訊息
   async function sendMessage(overrideText?: string) {
     const text = overrideText ?? input.trim();
-    if (!text && !pastedImage) {
+    if (!text && pastedImages.length === 0) {
       toast.error("請輸入問題或貼上圖片");
       return;
     }
@@ -268,19 +276,19 @@ export default function LearningMaterialView() {
     const userMessage: Message = {
       role: "user",
       content: text,
-      image: pastedImage || undefined,
+      images: pastedImages.length > 0 ? [...pastedImages] : undefined,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
-    setPastedImage(null);
+    setPastedImages([]);
     setIsStreaming(true);
 
     try {
       const response = await chatMutation.mutateAsync({
         materialId,
         message: userMessage.content,
-        image: userMessage.image,
+        images: userMessage.images,
         conversationHistory: messages,
       });
 
@@ -608,12 +616,17 @@ export default function LearningMaterialView() {
                           : "bg-muted"
                       }`}
                     >
-                      {msg.image && (
-                        <img
-                          src={msg.image}
-                          alt="用戶上傳"
-                          className="max-w-full rounded mb-2"
-                        />
+                      {/* 相容舊格式單張圖片 */}
+                      {msg.image && !msg.images && (
+                        <img src={msg.image} alt="用戶上傳" className="max-w-full rounded mb-2" />
+                      )}
+                      {/* 新格式多張圖片 */}
+                      {msg.images && msg.images.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {msg.images.map((imgSrc, imgIdx) => (
+                            <img key={imgIdx} src={imgSrc} alt={`用戶上傳 ${imgIdx + 1}`} className="max-h-40 max-w-[180px] rounded border object-contain" />
+                          ))}
+                        </div>
                       )}
                       {msg.role === "assistant" ? (
                         <>
@@ -697,21 +710,31 @@ export default function LearningMaterialView() {
 
             {/* 輸入框 */}
             <div className="border-t bg-card p-4">
-              {pastedImage && (
-                <div className="mb-2 relative inline-block">
-                  <img
-                    src={pastedImage}
-                    alt="貼上的圖片"
-                    className="max-h-32 rounded border"
-                  />
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    className="absolute -top-2 -right-2 h-6 w-6"
-                    onClick={() => setPastedImage(null)}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
+              {pastedImages.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {pastedImages.map((img, idx) => (
+                    <div key={idx} className="relative inline-block">
+                      <img
+                        src={img}
+                        alt={`貼上的圖片 ${idx + 1}`}
+                        className="max-h-28 max-w-[140px] rounded border object-contain"
+                      />
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        className="absolute -top-2 -right-2 h-5 w-5"
+                        onClick={() => setPastedImages((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <span className="text-xs font-bold">×</span>
+                      </Button>
+                      <span className="absolute bottom-0 left-0 right-0 text-center text-xs bg-black/50 text-white rounded-b">{idx + 1}/{pastedImages.length}</span>
+                    </div>
+                  ))}
+                  {pastedImages.length < 3 && (
+                    <div className="flex items-center justify-center h-28 w-20 border-2 border-dashed border-muted-foreground/30 rounded text-xs text-muted-foreground text-center p-1">
+                      Ctrl+V 貼上第 {pastedImages.length + 1} 張
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -733,7 +756,7 @@ export default function LearningMaterialView() {
                 />
                 <Button
                   onClick={() => sendMessage()}
-                  disabled={isStreaming || (!input.trim() && !pastedImage)}
+                  disabled={isStreaming || (!input.trim() && pastedImages.length === 0)}
                   size="icon"
                   className="h-full"
                 >

@@ -582,7 +582,8 @@ export const learningMaterialsRouter = router({
       z.object({
         materialId: z.number(),
         message: z.string(),
-        image: z.string().optional(), // Base64 圖片
+        image: z.string().optional(), // 相容舊格式單張圖片
+        images: z.array(z.string()).optional(), // 新格式多張圖片
         conversationHistory: z.array(
           z.object({
             role: z.enum(["user", "assistant"]),
@@ -728,23 +729,20 @@ export const learningMaterialsRouter = router({
           messages.push(...input.conversationHistory);
         }
 
-        // 添加當前訊息
-        if (input.image) {
-          messages.push({
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: input.message || "請解釋這張圖片的內容",
-              },
-              {
-                type: "image_url",
-                image_url: {
-                  url: input.image,
-                },
-              },
-            ],
-          });
+        // 添加當前訊息——支援多張圖片
+        const allImages: string[] = input.images && input.images.length > 0
+          ? input.images
+          : input.image ? [input.image] : [];
+
+        if (allImages.length > 0) {
+          const contentParts: any[] = [
+            { type: "text", text: input.message || "請解釋這些圖片的內容" },
+            ...allImages.map((imgUrl) => ({
+              type: "image_url",
+              image_url: { url: imgUrl },
+            })),
+          ];
+          messages.push({ role: "user", content: contentParts });
         } else {
           messages.push({
             role: "user",
