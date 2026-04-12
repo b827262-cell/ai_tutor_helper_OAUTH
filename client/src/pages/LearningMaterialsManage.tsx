@@ -688,13 +688,15 @@ export default function LearningMaterialsManage() {
               />
               <p className="text-xs text-muted-foreground mt-1">支援 .pdf / .doc / .docx，Word 檔案會自動轉換為 PDF</p>
               {uploadForm.files.length > 0 && (
-                <div className="text-sm text-muted-foreground mt-2 space-y-1">
-                  <p>已選擇 {uploadForm.files.length} 個檔案：</p>
-                  {uploadForm.files.map((file, index) => (
-                    <p key={index} className="text-xs">
-                      • {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
-                    </p>
-                  ))}
+                <div className="text-sm text-muted-foreground mt-2">
+                  <p className="mb-1">已選擇 {uploadForm.files.length} 個檔案（共 {(uploadForm.files.reduce((sum, f) => sum + f.size, 0) / 1024 / 1024).toFixed(1)} MB）：</p>
+                  <div className="max-h-40 overflow-y-auto border rounded p-2 bg-gray-50 space-y-0.5">
+                    {uploadForm.files.map((file, index) => (
+                      <p key={index} className="text-xs truncate">
+                        • {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                      </p>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
