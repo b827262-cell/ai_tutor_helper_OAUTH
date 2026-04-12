@@ -152,25 +152,11 @@ export default function LearningMaterialsList() {
     }
   };
 
-  // 類科卡片顏色（循環）
-  const subjectColors = [
-    "from-blue-500 to-blue-600",
-    "from-emerald-500 to-emerald-600",
-    "from-violet-500 to-violet-600",
-    "from-amber-500 to-amber-600",
-    "from-rose-500 to-rose-600",
-    "from-cyan-500 to-cyan-600",
-    "from-indigo-500 to-indigo-600",
-    "from-teal-500 to-teal-600",
-    "from-orange-500 to-orange-600",
-    "from-pink-500 to-pink-600",
-  ];
-
   // 類科圖示
   const getSubjectIcon = (subject: string, idx: number) => {
     const icons = [BookMarked, BookOpen, FileText, GraduationCap, Layers, FolderOpen];
     const Icon = icons[idx % icons.length];
-    return <Icon className="w-8 h-8 text-white opacity-80" />;
+    return <Icon className="w-6 h-6 text-muted-foreground" />;
   };
 
   // ==================== 首頁：類科大卡片 ====================
@@ -195,50 +181,50 @@ export default function LearningMaterialsList() {
             {subjectGroups.map((group, idx) => (
               <div
                 key={group.subject}
-                className={`relative rounded-2xl bg-gradient-to-br ${subjectColors[idx % subjectColors.length]} p-5 cursor-pointer hover:scale-105 transition-transform shadow-md hover:shadow-xl`}
+                className="relative rounded-2xl bg-white border border-border p-5 cursor-pointer hover:shadow-md hover:border-primary/40 transition-all"
                 onClick={() => {
                   setSelectedSubject(group.subject);
                   setSearchKeyword("");
                   setSelectedCategory("all");
                 }}
               >
-                {/* 背景裝飾 */}
-                <div className="absolute top-3 right-3 opacity-20">
+                {/* 圖示 */}
+                <div className="mb-3">
                   {getSubjectIcon(group.subject, idx)}
                 </div>
 
                 {/* 類科名稱 */}
-                <div className="text-white font-bold text-lg leading-tight mb-3 pr-8">
+                <div className="font-bold text-base text-foreground leading-tight mb-1">
                   {group.subject}
                 </div>
 
                 {/* 資料數量 */}
-                <div className="text-white/90 text-sm font-medium mb-3">
+                <div className="text-sm text-muted-foreground mb-3">
                   共 {group.count} 份資料
                 </div>
 
                 {/* 標籤列 */}
                 <div className="flex flex-wrap gap-1">
                   {group.freeCount > 0 && (
-                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                    <span className="text-xs bg-green-50 text-green-700 rounded-full px-2 py-0.5 flex items-center gap-1">
                       <Gift className="w-3 h-3" /> 免費 {group.freeCount}
                     </span>
                   )}
                   {group.paidCount > 0 && (
-                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                    <span className="text-xs bg-amber-50 text-amber-700 rounded-full px-2 py-0.5 flex items-center gap-1">
                       <Star className="w-3 h-3" /> 付費 {group.paidCount}
                     </span>
                   )}
                   {group.classCount > 0 && (
-                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                    <span className="text-xs bg-blue-50 text-blue-700 rounded-full px-2 py-0.5 flex items-center gap-1">
                       <Users className="w-3 h-3" /> 班內 {group.classCount}
                     </span>
                   )}
                 </div>
 
                 {/* 進入箭頭 */}
-                <div className="absolute bottom-4 right-4 text-white/70">
-                  <ArrowRight className="w-5 h-5" />
+                <div className="absolute bottom-4 right-4 text-muted-foreground/50">
+                  <ArrowRight className="w-4 h-4" />
                 </div>
               </div>
             ))}
