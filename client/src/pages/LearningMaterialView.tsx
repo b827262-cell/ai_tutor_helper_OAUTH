@@ -411,7 +411,7 @@ export default function LearningMaterialView() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-background">
+    <div className="flex flex-col bg-background" style={{ height: '100dvh' }}>
       {/* 頂部導航列 */}
       <div className="border-b bg-card px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
