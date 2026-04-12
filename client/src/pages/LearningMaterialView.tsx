@@ -29,6 +29,7 @@ import {
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
+import ImageCropDialog from "@/components/ImageCropDialog";
 import * as pdfjs from "pdfjs-dist";
 
 // 設置 PDF.js worker
@@ -63,6 +64,8 @@ export default function LearningMaterialView() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImages, setPastedImages] = useState<string[]>([]); // 支援多張圖片
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -72,19 +75,26 @@ export default function LearningMaterialView() {
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const remaining = 3 - pastedImages.length;
-    const toProcess = files.slice(0, remaining);
-    toProcess.forEach((file) => {
-      if (!file.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const base64 = ev.target?.result as string;
-        if (base64) {
-          setPastedImages((prev) => prev.length < 3 ? [...prev, base64] : prev);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+    if (pastedImages.length >= 3) {
+      toast.error('最多只能加入 3 張圖片');
+      e.target.value = '';
+      return;
+    }
+    // 只處理第一張，讓使用者先裁切後再繼續加入
+    const file = files[0];
+    if (!file.type.startsWith('image/')) {
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        setPendingCropImage(base64);
+        setCropDialogOpen(true);
+      }
+    };
+    reader.readAsDataURL(file);
     // 清空 input 值，方便重複選取同一張圖片
     e.target.value = '';
   }
@@ -233,14 +243,13 @@ export default function LearningMaterialView() {
             const reader = new FileReader();
             reader.onload = (event) => {
               const dataUrl = event.target?.result as string;
-              setPastedImages((prev) => {
-                if (prev.length >= 3) {
-                  toast.error("最多只能貼上 3 張圖片");
-                  return prev;
-                }
-                toast.success(`圖片已貼上（${prev.length + 1}/3），可以繼續貼上更多張或開始提問`);
-                return [...prev, dataUrl];
-              });
+              if (pastedImages.length >= 3) {
+                toast.error("最多只能貼上 3 張圖片");
+                return;
+              }
+              // 貼上後先開啟裁切對話框
+              setPendingCropImage(dataUrl);
+              setCropDialogOpen(true);
             };
             reader.readAsDataURL(file);
           }
@@ -850,6 +859,35 @@ export default function LearningMaterialView() {
           </div>
         )}
       </div>
+
+      {/* 圖片裁切對話框 */}
+      {pendingCropImage && (
+        <ImageCropDialog
+          open={cropDialogOpen}
+          onOpenChange={(open) => {
+            setCropDialogOpen(open);
+            if (!open) setPendingCropImage(null);
+          }}
+          imageUrl={pendingCropImage}
+          onConfirm={(blob) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const base64 = ev.target?.result as string;
+              if (base64) {
+                setPastedImages((prev) => {
+                  if (prev.length >= 3) return prev;
+                  const next = [...prev, base64];
+                  toast.success(`圖片已加入（${next.length}/3）`);
+                  return next;
+                });
+              }
+            };
+            reader.readAsDataURL(blob);
+            setCropDialogOpen(false);
+            setPendingCropImage(null);
+          }}
+        />
+      )}
     </div>
   );
 }
