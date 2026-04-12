@@ -36,7 +36,7 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
   const [rotation, setRotation] = useState(0);
   const [displaySize, setDisplaySize] = useState({ w: 0, h: 0 });
   const [imgOffset, setImgOffset] = useState({ left: 0, top: 0 });
-  const [crop, setCrop] = useState<CropBox>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [crop, setCrop] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
 
   const dragRef = useRef<{
     mode: DragMode;
