@@ -52,6 +52,12 @@ export default function LearningMaterialsManage() {
   const [batchPointCost, setBatchPointCost] = useState(0);
   const [isBatchAccessModeDialogOpen, setIsBatchAccessModeDialogOpen] = useState(false);
   const [batchAccessMode, setBatchAccessMode] = useState<'public' | 'class_only' | 'private'>('public');
+  // 批次更改科目和類別 Dialog
+  const [batchSubjectDialog, setBatchSubjectDialog] = useState(false);
+  const [batchSubjectValue, setBatchSubjectValue] = useState('');
+  const [batchCategoryDialog, setBatchCategoryDialog] = useState(false);
+  const [batchCategoryValue, setBatchCategoryValue] = useState<'lecture' | 'exam' | 'course' | 'other'>('other');
+
   // 搜尋和篩選狀態
   const [searchText, setSearchText] = useState('');
   const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
@@ -342,6 +348,30 @@ export default function LearningMaterialsManage() {
     batchUpdateAccessModeMutation.mutate({ ids: Array.from(selectedMaterials), accessMode });
   };
 
+  // 批次更改科目和類別 mutation
+  const batchUpdateSubjectAndCategoryMutation = trpc.learningMaterials.batchUpdateSubjectAndCategory.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.message);
+      refetch();
+      setBatchSubjectDialog(false);
+      setBatchCategoryDialog(false);
+    },
+    onError: (error) => {
+      toast.error(`批次更改失敗：${error.message}`);
+    },
+  });
+
+  const handleBatchUpdateSubject = () => {
+    if (selectedMaterials.size === 0) { toast.error('請先選擇要更改的資料'); return; }
+    if (!batchSubjectValue.trim()) { toast.error('請輸入科目名稱'); return; }
+    batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), subjectName: batchSubjectValue });
+  };
+
+  const handleBatchUpdateCategory = () => {
+    if (selectedMaterials.size === 0) { toast.error('請先選擇要更改的資料'); return; }
+    batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: batchCategoryValue });
+  };
+
   // 處理批次刪除
   const handleBatchDelete = () => {
     if (selectedMaterials.size === 0) {
@@ -457,6 +487,31 @@ export default function LearningMaterialsManage() {
                   <DropdownMenuItem onClick={() => handleBatchUpdateAccessMode('private')}>
                     <Lock className="w-4 h-4 mr-2 text-gray-600" />
                     🔒 不公開
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button variant="outline" onClick={() => { setBatchSubjectValue(''); setBatchSubjectDialog(true); }}>
+                📚 批次更改科目 ({selectedMaterials.size})
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    📂 批次更改類別 ({selectedMaterials.size})
+                    <ChevronDown className="w-3 h-3 ml-1" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: 'lecture' })}>
+                    <BookOpen className="w-4 h-4 mr-2 text-blue-600" /> 講義
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: 'exam' })}>
+                    <FileText className="w-4 h-4 mr-2 text-green-600" /> 考題
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: 'course' })}>
+                    <GraduationCap className="w-4 h-4 mr-2 text-purple-600" /> 課程
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: 'other' })}>
+                    <FolderOpen className="w-4 h-4 mr-2 text-gray-600" /> 其他
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -842,6 +897,35 @@ export default function LearningMaterialsManage() {
               disabled={batchUpdatePointCostMutation.isPending}
             >
               {batchUpdatePointCostMutation.isPending ? "設定中..." : "確認設定"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次更改科目 Dialog */}
+      <Dialog open={batchSubjectDialog} onOpenChange={setBatchSubjectDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批次更改科目名稱</DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <p className="text-sm text-muted-foreground">
+              將選中的 <span className="font-semibold text-foreground">{selectedMaterials.size}</span> 份資料的科目名稱統一設為：
+            </p>
+            <Input
+              placeholder="輸入科目名稱（如：資訊類科、行政法、地方自治法…）"
+              value={batchSubjectValue}
+              onChange={(e) => setBatchSubjectValue(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleBatchUpdateSubject()}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchSubjectDialog(false)}>取消</Button>
+            <Button
+              onClick={handleBatchUpdateSubject}
+              disabled={batchUpdateSubjectAndCategoryMutation.isPending || !batchSubjectValue.trim()}
+            >
+              {batchUpdateSubjectAndCategoryMutation.isPending ? '更改中...' : '確認更改'}
             </Button>
           </DialogFooter>
         </DialogContent>

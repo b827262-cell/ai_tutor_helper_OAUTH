@@ -386,6 +386,34 @@ export const learningMaterialsRouter = router({
       }
     }),
 
+  // 批次更改科目名稱和類別
+  batchUpdateSubjectAndCategory: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number()),
+      subjectName: z.string().optional(),
+      category: z.enum(['lecture', 'exam', 'course', 'other']).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者和教師可以批次更改' });
+      }
+      if (!input.subjectName && !input.category) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '請至少提供科目名稱或類別其中一項' });
+      }
+      try {
+        const db = await getDb();
+        const updateData: Record<string, any> = {};
+        if (input.subjectName !== undefined) updateData.subjectName = input.subjectName.trim();
+        if (input.category !== undefined) updateData.category = input.category;
+        for (const id of input.ids) {
+          await db.update(learningMaterials).set(updateData).where(eq(learningMaterials.id, id));
+        }
+        return { success: true, message: `已更新 ${input.ids.length} 份資料` };
+      } catch (error) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '批次更新失敗' });
+      }
+    }),
+
   // 獲取學習資料列表（管理者看全部，學生只看公開的）
   list: protectedProcedure
     .input(
