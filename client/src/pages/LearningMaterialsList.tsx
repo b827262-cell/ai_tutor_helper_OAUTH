@@ -312,7 +312,7 @@ export default function LearningMaterialsList() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="flex flex-col divide-y divide-border border border-border rounded-lg overflow-hidden">
           {filteredMaterials.map((material) => {
             const cost = material.pointCost ?? 0;
             const accessMode = (material as any).accessMode || 'public';
@@ -321,82 +321,72 @@ export default function LearningMaterialsList() {
             const isPaid = cost > 0 && !isClassOnly;
 
             return (
-              <Card
+              <div
                 key={material.id}
-                className="hover:shadow-lg transition-shadow cursor-pointer relative"
+                className="flex items-center gap-4 px-4 py-3 bg-white hover:bg-muted/40 transition-colors cursor-pointer"
                 onClick={() => handleMaterialClick({ id: material.id, title: material.title, pointCost: cost, accessMode })}
               >
-                {/* 存取模式標籤（右上角） */}
-                <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-1">
+                {/* 左側圖示 */}
+                <div className={`shrink-0 p-2 rounded-lg ${getCategoryColor(material.category as Category)}`}>
+                  {(isPaid && !isUnlocked) || (isClassOnly && !isGloballyVerified)
+                    ? <Lock className="w-4 h-4" />
+                    : getCategoryIcon(material.category as Category)}
+                </div>
+
+                {/* 標題與標籤 */}
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium text-sm text-foreground truncate">{material.title}</div>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded ${getCategoryColor(material.category as Category)}`}>
+                      {getCategoryName(material.category as Category)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(material.createdAt!).toLocaleDateString()}
+                    </span>
+                    {!isPaid && !isClassOnly && material.pageCount ? (
+                      <span className="text-xs text-muted-foreground">{material.pageCount} 頁</span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* 右側狀態標籤 + 按鈕 */}
+                <div className="shrink-0 flex items-center gap-2">
                   {isClassOnly ? (
                     <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-medium">
-                      🏫 班內生專用
+                      🏫 班內生
                     </span>
                   ) : isPaid ? (
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-medium">
-                      <Coins className="w-3 h-3" />{cost} 點
-                    </span>
+                    isUnlocked ? (
+                      <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
+                        <Unlock className="w-3 h-3" />已解鎖
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-medium">
+                        <Coins className="w-3 h-3" />{cost} 點
+                      </span>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
                       🎁 免費
                     </span>
                   )}
-                  {isClassOnly && isGloballyVerified && (
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
-                      ✅ 已驗證
-                    </span>
+                  {isAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-muted-foreground h-7 px-2"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditPointDialog({ open: true, materialId: material.id, title: material.title, current: cost });
+                        setEditPointValue(String(cost));
+                      }}
+                    >
+                      <Coins className="w-3 h-3" />
+                    </Button>
                   )}
-                  {!isClassOnly && isUnlocked && isPaid && (
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
-                      <Unlock className="w-3 h-3" />已解鎖
-                    </span>
-                  )}
+                  <ArrowRight className="w-4 h-4 text-muted-foreground" />
                 </div>
-
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className={`p-3 rounded-lg ${getCategoryColor(material.category as Category)}`}>
-                      {(isPaid && !isUnlocked) || (isClassOnly && !isGloballyVerified) ? <Lock className="w-5 h-5" /> : getCategoryIcon(material.category as Category)}
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {isPaid || isClassOnly ? "" : `${material.pageCount || 0} 頁`}
-                    </span>
-                  </div>
-                  <CardTitle className="mt-4 text-base leading-snug pr-16">{material.title}</CardTitle>
-                  <CardDescription className="mt-1">
-                    <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded ${getCategoryColor(material.category as Category)}`}>
-                      {getCategoryName(material.category as Category)}
-                    </span>
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">
-                      {new Date(material.createdAt!).toLocaleDateString()}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {isAdmin && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-muted-foreground"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditPointDialog({ open: true, materialId: material.id, title: material.title, current: cost });
-                            setEditPointValue(String(cost));
-                          }}
-                        >
-                          <Coins className="w-3 h-3 mr-1" />{cost} 點
-                        </Button>
-                      )}
-                      <Button variant="ghost" size="sm">
-                        {isClassOnly ? (isGloballyVerified ? '開始學習' : '進入課程') : isPaid && !isUnlocked ? '解鎖' : '開始學習'}
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+              </div>
             );
           })}
         </div>
