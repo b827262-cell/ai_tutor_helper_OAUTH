@@ -1,7 +1,7 @@
 /**
  * 學生學習資料列表頁面
- * 頂部分三區：免費試閱、精選付費、班內生專用
- * 付費資料：第一次點進去扣點，之後免費（已解鎖）
+ * 首頁：依類科顯示大卡片
+ * 點進去：顯示該類科的資料清單（含搜尋）
  */
 
 import { useState, useMemo } from "react";
@@ -10,22 +10,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight, Search, X, Coins, Lock, Unlock, Pencil, Star, Users, Gift } from "lucide-react";
+import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight, Search, X, Coins, Lock, Unlock, Star, Users, Gift, ChevronLeft, BookMarked, Layers } from "lucide-react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 
 type Category = "lecture" | "exam" | "course" | "other";
-type AccessSection = "all" | "free" | "paid" | "class";
 
 export default function LearningMaterialsList() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
 
-  const [activeSection, setActiveSection] = useState<AccessSection>("all");
-  const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
+  // 目前選中的類科（null = 首頁大卡片）
+  const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
 
   // 解鎖確認對話框
   const [unlockDialog, setUnlockDialog] = useState<{ open: boolean; materialId: number; title: string; pointCost: number }>({
@@ -38,10 +38,11 @@ export default function LearningMaterialsList() {
   });
   const [editPointValue, setEditPointValue] = useState("0");
 
-  // 獲取學習資料列表
-  const { data, isLoading, refetch } = trpc.learningMaterials.list.useQuery({
-    category: selectedCategory === "all" ? undefined : selectedCategory,
-  });
+  // 取得類科分組統計（首頁大卡片用）
+  const { data: subjectGroups, isLoading: isLoadingGroups } = trpc.learningMaterials.getSubjectGroups.useQuery();
+
+  // 取得全部資料（進入類科後用）
+  const { data, isLoading: isLoadingList, refetch } = trpc.learningMaterials.list.useQuery({});
 
   // 獲取已解鎖的資料 ID 列表
   const { data: unlockedData, refetch: refetchUnlocked } = trpc.learningMaterials.getUnlockedMaterialIds.useQuery();
@@ -83,7 +84,6 @@ export default function LearningMaterialsList() {
   const handleMaterialClick = async (material: { id: number; title: string; pointCost: number; accessMode?: string }) => {
     const cost = material.pointCost ?? 0;
     const accessMode = material.accessMode || 'public';
-    // 班內生專用：若已全域驗證則直接進入，否則跳轉到驗證頁面
     if (accessMode === 'class_only' && !isAdmin) {
       if (isGloballyVerified) {
         setLocation(`/learning/${material.id}`);
@@ -102,19 +102,16 @@ export default function LearningMaterialsList() {
   // 所有資料
   const allMaterials = data?.materials ?? [];
 
-  // 依分區統計數量（以 accessMode 為主）
-  const classMaterials = allMaterials.filter(m => (m as any).accessMode === 'class_only');
-  const nonClassMaterials = allMaterials.filter(m => (m as any).accessMode !== 'class_only');
-  const freeMaterials = nonClassMaterials.filter(m => (m.pointCost ?? 0) === 0);
-  const paidMaterials = nonClassMaterials.filter(m => (m.pointCost ?? 0) > 0);
-
-  // 依分區 + 分類 + 關鍵字篩選
+  // 依選中類科 + 分類 + 關鍵字篩選（清單頁用）
   const filteredMaterials = useMemo(() => {
     let materials = allMaterials;
-    if (activeSection === "free") materials = freeMaterials;
-    else if (activeSection === "paid") materials = paidMaterials;
-    else if (activeSection === "class") materials = classMaterials;
-
+    if (selectedSubject !== null) {
+      if (selectedSubject === "其他") {
+        materials = materials.filter(m => !((m as any).subjectName?.trim()));
+      } else {
+        materials = materials.filter(m => (m as any).subjectName?.trim() === selectedSubject);
+      }
+    }
     if (selectedCategory !== "all") {
       materials = materials.filter(m => m.category === selectedCategory);
     }
@@ -122,29 +119,18 @@ export default function LearningMaterialsList() {
       const keyword = searchKeyword.trim().toLowerCase();
       materials = materials.filter(m =>
         m.title.toLowerCase().includes(keyword) ||
-        (m.subjectName && m.subjectName.toLowerCase().includes(keyword))
+        ((m as any).subjectName && (m as any).subjectName.toLowerCase().includes(keyword))
       );
     }
     return materials;
-  }, [allMaterials, activeSection, selectedCategory, searchKeyword]);
-
-  const extractSubjectName = (title: string): string | null => {
-    const angleMatch = title.match(/[《〈【\[「]([^》〉】\]」]{1,20})[》〉】\]」]/);
-    if (angleMatch) return angleMatch[1];
-    const dotParts = title.split(/[・·]/);
-    if (dotParts.length > 1) {
-      const last = dotParts[dotParts.length - 1].trim();
-      if (last.length > 0 && last.length <= 20) return last;
-    }
-    return null;
-  };
+  }, [allMaterials, selectedSubject, selectedCategory, searchKeyword]);
 
   const getCategoryIcon = (category: Category) => {
     switch (category) {
-      case "lecture": return <BookOpen className="w-6 h-6" />;
-      case "exam": return <FileText className="w-6 h-6" />;
-      case "course": return <GraduationCap className="w-6 h-6" />;
-      default: return <FolderOpen className="w-6 h-6" />;
+      case "lecture": return <BookOpen className="w-5 h-5" />;
+      case "exam": return <FileText className="w-5 h-5" />;
+      case "course": return <GraduationCap className="w-5 h-5" />;
+      default: return <FolderOpen className="w-5 h-5" />;
     }
   };
 
@@ -166,64 +152,123 @@ export default function LearningMaterialsList() {
     }
   };
 
-  const sections = [
-    {
-      key: "free" as AccessSection,
-      label: "免費試閱",
-      desc: "免費練習，無限次數",
-      icon: <Gift className="w-8 h-8 text-green-500" />,
-      count: freeMaterials.length,
-      countLabel: `${freeMaterials.length} 份資料`,
-      border: activeSection === "free" ? "border-green-500 bg-green-50" : "border-border hover:border-green-300",
-      countColor: "text-green-600",
-    },
-    {
-      key: "paid" as AccessSection,
-      label: "精選付費",
-      desc: "高品質資料庫，需要點數",
-      icon: <Star className="w-8 h-8 text-amber-500" />,
-      count: paidMaterials.length,
-      countLabel: `${paidMaterials.length} 份資料`,
-      border: activeSection === "paid" ? "border-amber-500 bg-amber-50" : "border-border hover:border-amber-300",
-      countColor: "text-amber-600",
-    },
-    {
-      key: "class" as AccessSection,
-      label: "班內生專用",
-      desc: "僅限班內學員使用",
-      icon: <Users className="w-8 h-8 text-blue-500" />,
-      count: classMaterials.length,
-      countLabel: `${classMaterials.length} 份資料`,
-      border: activeSection === "class" ? "border-blue-500 bg-blue-50" : "border-border hover:border-blue-300",
-      countColor: "text-blue-600",
-    },
+  // 類科卡片顏色（循環）
+  const subjectColors = [
+    "from-blue-500 to-blue-600",
+    "from-emerald-500 to-emerald-600",
+    "from-violet-500 to-violet-600",
+    "from-amber-500 to-amber-600",
+    "from-rose-500 to-rose-600",
+    "from-cyan-500 to-cyan-600",
+    "from-indigo-500 to-indigo-600",
+    "from-teal-500 to-teal-600",
+    "from-orange-500 to-orange-600",
+    "from-pink-500 to-pink-600",
   ];
 
+  // 類科圖示
+  const getSubjectIcon = (subject: string, idx: number) => {
+    const icons = [BookMarked, BookOpen, FileText, GraduationCap, Layers, FolderOpen];
+    const Icon = icons[idx % icons.length];
+    return <Icon className="w-8 h-8 text-white opacity-80" />;
+  };
+
+  // ==================== 首頁：類科大卡片 ====================
+  if (selectedSubject === null) {
+    return (
+      <div className="container mx-auto py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold mb-2">學習資料</h1>
+          <p className="text-muted-foreground">選擇類科，開始與 AI 學習助教互動學習</p>
+        </div>
+
+        {isLoadingGroups ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="h-40 rounded-2xl bg-muted animate-pulse" />
+            ))}
+          </div>
+        ) : !subjectGroups || subjectGroups.length === 0 ? (
+          <div className="text-center py-20 text-muted-foreground">目前尚無學習資料</div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {subjectGroups.map((group, idx) => (
+              <div
+                key={group.subject}
+                className={`relative rounded-2xl bg-gradient-to-br ${subjectColors[idx % subjectColors.length]} p-5 cursor-pointer hover:scale-105 transition-transform shadow-md hover:shadow-xl`}
+                onClick={() => {
+                  setSelectedSubject(group.subject);
+                  setSearchKeyword("");
+                  setSelectedCategory("all");
+                }}
+              >
+                {/* 背景裝飾 */}
+                <div className="absolute top-3 right-3 opacity-20">
+                  {getSubjectIcon(group.subject, idx)}
+                </div>
+
+                {/* 類科名稱 */}
+                <div className="text-white font-bold text-lg leading-tight mb-3 pr-8">
+                  {group.subject}
+                </div>
+
+                {/* 資料數量 */}
+                <div className="text-white/90 text-sm font-medium mb-3">
+                  共 {group.count} 份資料
+                </div>
+
+                {/* 標籤列 */}
+                <div className="flex flex-wrap gap-1">
+                  {group.freeCount > 0 && (
+                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                      <Gift className="w-3 h-3" /> 免費 {group.freeCount}
+                    </span>
+                  )}
+                  {group.paidCount > 0 && (
+                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                      <Star className="w-3 h-3" /> 付費 {group.paidCount}
+                    </span>
+                  )}
+                  {group.classCount > 0 && (
+                    <span className="text-xs bg-white/20 text-white rounded-full px-2 py-0.5 flex items-center gap-1">
+                      <Users className="w-3 h-3" /> 班內 {group.classCount}
+                    </span>
+                  )}
+                </div>
+
+                {/* 進入箭頭 */}
+                <div className="absolute bottom-4 right-4 text-white/70">
+                  <ArrowRight className="w-5 h-5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ==================== 類科清單頁 ====================
   return (
     <div className="container mx-auto py-8">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">學習資料</h1>
-        <p className="text-muted-foreground">選擇學習資料，開始與 AI 學習助教互動學習</p>
+      {/* 麵包屑 + 返回 */}
+      <div className="flex items-center gap-2 mb-6">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1 text-muted-foreground hover:text-foreground"
+          onClick={() => setSelectedSubject(null)}
+        >
+          <ChevronLeft className="w-4 h-4" />
+          學習資料
+        </Button>
+        <span className="text-muted-foreground">/</span>
+        <span className="font-semibold text-foreground">{selectedSubject}</span>
       </div>
 
-      {/* 分區卡片 */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
-        {sections.map((sec) => (
-          <div
-            key={sec.key}
-            className={`border-2 rounded-xl p-5 cursor-pointer transition-all ${sec.border}`}
-            onClick={() => setActiveSection(activeSection === sec.key ? "all" : sec.key)}
-          >
-            <div className="flex items-center gap-3 mb-2">
-              {sec.icon}
-              <div>
-                <div className="font-bold text-base">{sec.label}</div>
-                <div className="text-sm text-muted-foreground">{sec.desc}</div>
-              </div>
-            </div>
-            <div className={`text-sm font-medium ${sec.countColor}`}>{sec.countLabel}</div>
-          </div>
-        ))}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold mb-1">{selectedSubject}</h1>
+        <p className="text-muted-foreground text-sm">共 {filteredMaterials.length} 份資料</p>
       </div>
 
       {/* 搜尋框 */}
@@ -231,7 +276,7 @@ export default function LearningMaterialsList() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <Input
           className="pl-9 pr-9"
-          placeholder="輸入關鍵字搜尋學習資料..."
+          placeholder={`搜尋「${selectedSubject}」的學習資料...`}
           value={searchKeyword}
           onChange={(e) => setSearchKeyword(e.target.value)}
         />
@@ -259,20 +304,6 @@ export default function LearningMaterialsList() {
         ))}
       </div>
 
-      {/* 目前分區提示 */}
-      {activeSection !== "all" && (
-        <div className="flex items-center gap-2 mb-4">
-          <span className="text-sm text-muted-foreground">
-            目前顯示：<span className="font-medium text-foreground">
-              {sections.find(s => s.key === activeSection)?.label}
-            </span>
-          </span>
-          <Button variant="ghost" size="sm" className="text-xs h-6" onClick={() => setActiveSection("all")}>
-            顯示全部
-          </Button>
-        </div>
-      )}
-
       {/* 搜尋結果提示 */}
       {searchKeyword.trim() && (
         <p className="text-sm text-muted-foreground mb-4">
@@ -281,17 +312,17 @@ export default function LearningMaterialsList() {
       )}
 
       {/* 資料列表 */}
-      {isLoading ? (
+      {isLoadingList ? (
         <div className="text-center py-12">載入中...</div>
       ) : filteredMaterials.length === 0 ? (
         <div className="text-center py-12">
           <div className="text-muted-foreground mb-4">
-            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "此分區目前沒有可用的學習資料"}
+            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "此類科目前沒有可用的學習資料"}
           </div>
           {searchKeyword.trim() ? (
             <Button variant="outline" size="sm" onClick={() => setSearchKeyword("")}>清除搜尋</Button>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setActiveSection("all")}>查看全部資料</Button>
+            <Button variant="outline" size="sm" onClick={() => setSelectedSubject(null)}>返回類科列表</Button>
           )}
         </div>
       ) : (
@@ -324,13 +355,11 @@ export default function LearningMaterialsList() {
                       🎁 免費
                     </span>
                   )}
-                  {/* 班內生已驗證標籤 */}
                   {isClassOnly && isGloballyVerified && (
                     <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
                       ✅ 已驗證
                     </span>
                   )}
-                {/* 解鎖狀態 */}
                   {!isClassOnly && isUnlocked && isPaid && (
                     <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
                       <Unlock className="w-3 h-3" />已解鎖
@@ -341,20 +370,13 @@ export default function LearningMaterialsList() {
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <div className={`p-3 rounded-lg ${getCategoryColor(material.category as Category)}`}>
-                      {(isPaid && !isUnlocked) || (isClassOnly && !isGloballyVerified) ? <Lock className="w-6 h-6" /> : getCategoryIcon(material.category as Category)}
+                      {(isPaid && !isUnlocked) || (isClassOnly && !isGloballyVerified) ? <Lock className="w-5 h-5" /> : getCategoryIcon(material.category as Category)}
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {isPaid || isClassOnly ? "" : `${material.pageCount || 0} 頁`}
                     </span>
                   </div>
                   <CardTitle className="mt-4 text-base leading-snug pr-16">{material.title}</CardTitle>
-                  {(material.subjectName || extractSubjectName(material.title)) && (
-                    <div className="mt-1">
-                      <span className="text-lg font-bold text-primary">
-                        {material.subjectName || extractSubjectName(material.title)}
-                      </span>
-                    </div>
-                  )}
                   <CardDescription className="mt-1">
                     <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded ${getCategoryColor(material.category as Category)}`}>
                       {getCategoryName(material.category as Category)}
@@ -367,6 +389,20 @@ export default function LearningMaterialsList() {
                       {new Date(material.createdAt!).toLocaleDateString()}
                     </span>
                     <div className="flex items-center gap-1">
+                      {isAdmin && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs text-muted-foreground"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditPointDialog({ open: true, materialId: material.id, title: material.title, current: cost });
+                            setEditPointValue(String(cost));
+                          }}
+                        >
+                          <Coins className="w-3 h-3 mr-1" />{cost} 點
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm">
                         {isClassOnly ? (isGloballyVerified ? '開始學習' : '進入課程') : isPaid && !isUnlocked ? '解鎖' : '開始學習'}
                         <ArrowRight className="w-4 h-4 ml-2" />

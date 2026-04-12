@@ -1376,6 +1376,43 @@ export const learningMaterialsRouter = router({
       await db.update(learningMaterials).set({ pointCost: input.pointCost }).where(eq(learningMaterials.id, input.id));
       return { success: true };
     }),
+
+  // 取得類科分組統計（供首頁大卡片使用）
+  getSubjectGroups: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      let query = db.select().from(learningMaterials);
+      // 學生只能看公開的資料
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        query = query.where(eq(learningMaterials.isPublic, true)) as any;
+      }
+      const materials = await query.orderBy(desc(learningMaterials.createdAt));
+      // 依 subjectName 分組，無 subjectName 的歸入「其他」
+      const groupMap = new Map<string, { count: number; freeCount: number; paidCount: number; classCount: number; latestTitle: string; categories: Set<string> }>();
+      for (const m of materials) {
+        const subject = (m as any).subjectName?.trim() || '其他';
+        if (!groupMap.has(subject)) {
+          groupMap.set(subject, { count: 0, freeCount: 0, paidCount: 0, classCount: 0, latestTitle: m.title, categories: new Set() });
+        }
+        const g = groupMap.get(subject)!;
+        g.count++;
+        g.categories.add((m as any).category || 'other');
+        const accessMode = (m as any).accessMode || 'public';
+        if (accessMode === 'class_only') g.classCount++;
+        else if ((m.pointCost ?? 0) > 0) g.paidCount++;
+        else g.freeCount++;
+      }
+      return Array.from(groupMap.entries()).map(([subject, g]) => ({
+        subject,
+        count: g.count,
+        freeCount: g.freeCount,
+        paidCount: g.paidCount,
+        classCount: g.classCount,
+        latestTitle: g.latestTitle,
+        categories: Array.from(g.categories),
+      })).sort((a, b) => b.count - a.count);
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
