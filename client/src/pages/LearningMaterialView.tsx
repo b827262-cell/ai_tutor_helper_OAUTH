@@ -616,7 +616,31 @@ export default function LearningMaterialView() {
                         />
                       )}
                       {msg.role === "assistant" ? (
-                        <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                        <>
+                          {/* 如果內容包含「[詳細解說]」標記，將其轉為按鈕 */}
+                          {msg.content.includes('[詳細解說]') ? (
+                            <>
+                              <MarkdownRenderer>
+                                {cleanMarkdown(cleanMarkdown(
+                                  msg.content.split('\n\n---\n📖 **[詳細解說]**')[0]
+                                ))}
+                              </MarkdownRenderer>
+                              <button
+                                className="mt-3 px-3 py-1.5 text-sm rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5"
+                                onClick={() => {
+                                  if (!isStreaming) {
+                                    sendMessage('請提供詳細解說，包含原理、步驟、範例。');
+                                  }
+                                }}
+                                disabled={isStreaming}
+                              >
+                                📖 詳細解說
+                              </button>
+                            </>
+                          ) : (
+                            <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                          )}
+                        </>
                       ) : (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       )}
