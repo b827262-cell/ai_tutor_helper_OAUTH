@@ -62,11 +62,6 @@ export default function LearningMaterialsManage() {
   const [searchText, setSearchText] = useState('');
   const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
   const [filterCost, setFilterCost] = useState<'all' | 'free' | 'paid'>('all');
-
-  // 篩選後的資料（提升到頂層，讓全選和批次操作都能存取）
-  const filteredMaterials = (data?.materials || []).filter(m =>
-    !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
-  );
   // 班內生驗證碼 Dialog
   const [classCodeDialog, setClassCodeDialog] = useState<{ open: boolean; materialId: number; currentCode: string }>({ open: false, materialId: 0, currentCode: '' });
   const [classCodeInput, setClassCodeInput] = useState('');
@@ -84,6 +79,11 @@ export default function LearningMaterialsManage() {
   const { data, isLoading, refetch } = trpc.learningMaterials.list.useQuery({
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
+
+  // 篩選後的資料（必須在 data hook 後宣告，讓全選和批次操作都能存取）
+  const filteredMaterials = (data?.materials || []).filter(m =>
+    !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
+  );
 
   // 批次上傳 mutation
   const uploadBatchMutation = trpc.learningMaterials.uploadBatch.useMutation({
