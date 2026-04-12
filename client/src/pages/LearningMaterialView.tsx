@@ -732,7 +732,7 @@ export default function LearningMaterialView() {
                   disabled={isStreaming}
                 />
                 <Button
-                  onClick={sendMessage}
+                  onClick={() => sendMessage()}
                   disabled={isStreaming || (!input.trim() && !pastedImage)}
                   size="icon"
                   className="h-full"
