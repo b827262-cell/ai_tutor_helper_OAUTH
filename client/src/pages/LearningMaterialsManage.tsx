@@ -62,6 +62,11 @@ export default function LearningMaterialsManage() {
   const [searchText, setSearchText] = useState('');
   const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
   const [filterCost, setFilterCost] = useState<'all' | 'free' | 'paid'>('all');
+
+  // 篩選後的資料（提升到頂層，讓全選和批次操作都能存取）
+  const filteredMaterials = (data?.materials || []).filter(m =>
+    !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
+  );
   // 班內生驗證碼 Dialog
   const [classCodeDialog, setClassCodeDialog] = useState<{ open: boolean; materialId: number; currentCode: string }>({ open: false, materialId: 0, currentCode: '' });
   const [classCodeInput, setClassCodeInput] = useState('');
@@ -395,12 +400,20 @@ export default function LearningMaterialsManage() {
     setSelectedMaterials(newSelected);
   };
 
-  // 全選/取消全選
+  // 全選/取消全選（只針對篩選後的資料）
   const toggleSelectAll = () => {
-    if (selectedMaterials.size === data?.materials.length) {
-      setSelectedMaterials(new Set());
+    const filteredIds = filteredMaterials.map(m => m.id);
+    const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => selectedMaterials.has(id));
+    if (allFilteredSelected) {
+      // 取消全選：只取消篩選後的資料，保留其他已選的
+      const newSelected = new Set(selectedMaterials);
+      filteredIds.forEach(id => newSelected.delete(id));
+      setSelectedMaterials(newSelected);
     } else {
-      setSelectedMaterials(new Set(data?.materials.map((m) => m.id) || []));
+      // 全選：只選取篩選後的資料
+      const newSelected = new Set(selectedMaterials);
+      filteredIds.forEach(id => newSelected.add(id));
+      setSelectedMaterials(newSelected);
     }
   };
 
@@ -565,9 +578,6 @@ export default function LearningMaterialsManage() {
 
       {/* 資料列表 */}
       {(() => {
-        const filteredMaterials = (data?.materials || []).filter(m =>
-          !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
-        );
         return isLoading ? (
           <div className="text-center py-12">載入中...</div>
         ) : filteredMaterials.length === 0 ? (
@@ -578,7 +588,7 @@ export default function LearningMaterialsManage() {
           <div className="space-y-4">
             <div className="flex items-center gap-2 mb-2">
               <Checkbox
-                checked={selectedMaterials.size === filteredMaterials.length && filteredMaterials.length > 0}
+                checked={filteredMaterials.length > 0 && filteredMaterials.every(m => selectedMaterials.has(m.id))}
                 onCheckedChange={toggleSelectAll}
               />
               <span className="text-sm text-muted-foreground">全選（共 {filteredMaterials.length} 筆）</span>
