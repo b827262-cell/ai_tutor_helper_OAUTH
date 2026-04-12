@@ -29,7 +29,7 @@ import {
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
-import ImageCropDialog from "@/components/ImageCropDialog";
+import { ImageEditModal } from "@/components/ImageEditModal";
 import * as pdfjs from "pdfjs-dist";
 
 // 設置 PDF.js worker
@@ -65,7 +65,7 @@ export default function LearningMaterialView() {
   const [input, setInput] = useState("");
   const [pastedImages, setPastedImages] = useState<string[]>([]); // 支援多張圖片
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
-  const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -87,14 +87,8 @@ export default function LearningMaterialView() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = ev.target?.result as string;
-      if (base64) {
-        setPendingCropImage(base64);
-        setCropDialogOpen(true);
-      }
-    };
-    reader.readAsDataURL(file);
+    setPendingCropFile(file);
+    setCropDialogOpen(true);
     // 清空 input 值，方便重複選取同一張圖片
     e.target.value = '';
   }
@@ -248,8 +242,12 @@ export default function LearningMaterialView() {
                 return;
               }
               // 貼上後先開啟裁切對話框
-              setPendingCropImage(dataUrl);
-              setCropDialogOpen(true);
+              // 將 dataUrl 轉成 File 物件
+              fetch(dataUrl).then(r => r.blob()).then(blob => {
+                const f = new File([blob], 'paste.png', { type: blob.type || 'image/png' });
+                setPendingCropFile(f);
+                setCropDialogOpen(true);
+              });
             };
             reader.readAsDataURL(file);
           }
@@ -861,33 +859,31 @@ export default function LearningMaterialView() {
       </div>
 
       {/* 圖片裁切對話框 */}
-      {pendingCropImage && (
-        <ImageCropDialog
-          open={cropDialogOpen}
-          onOpenChange={(open) => {
-            setCropDialogOpen(open);
-            if (!open) setPendingCropImage(null);
-          }}
-          imageUrl={pendingCropImage}
-          onConfirm={(blob) => {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-              const base64 = ev.target?.result as string;
-              if (base64) {
-                setPastedImages((prev) => {
-                  if (prev.length >= 3) return prev;
-                  const next = [...prev, base64];
-                  toast.success(`圖片已加入（${next.length}/3）`);
-                  return next;
-                });
-              }
-            };
-            reader.readAsDataURL(blob);
-            setCropDialogOpen(false);
-            setPendingCropImage(null);
-          }}
-        />
-      )}
+      <ImageEditModal
+        file={pendingCropFile}
+        open={cropDialogOpen}
+        onClose={() => {
+          setCropDialogOpen(false);
+          setPendingCropFile(null);
+        }}
+        onConfirm={(editedFile) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) {
+              setPastedImages((prev) => {
+                if (prev.length >= 3) return prev;
+                const next = [...prev, base64];
+                toast.success(`圖片已加入（${next.length}/3）`);
+                return next;
+              });
+            }
+          };
+          reader.readAsDataURL(editedFile);
+          setCropDialogOpen(false);
+          setPendingCropFile(null);
+        }}
+      />
     </div>
   );
 }
