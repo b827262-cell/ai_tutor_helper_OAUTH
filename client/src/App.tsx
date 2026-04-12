@@ -290,6 +290,8 @@ function AppContent() {
   const isVideoCoursePage = location === '/video-course' || location.startsWith('/video-course/');
   // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
   const isSmartBooksPage = location === '/smart-books' || location.startsWith('/smart-books/');
+  // LearningMaterialView 自帶 h-screen 全屏佈局，不需要 Navbar 也不需要 overflow-y-auto
+  const isLearningPage = location.startsWith('/learning/');
   // 後台頁面統一加入 AdminNavbar（漢堡選單）
   const isAdminPage = location === '/admin' || location.startsWith('/admin/');
   return (
@@ -298,6 +300,9 @@ function AppContent() {
       {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
       <CoinAnimation />
       {isChatPage ? (
+        <Router />
+      ) : isLearningPage ? (
+        // LearningMaterialView 自帶 h-screen 全屏佈局，直接渲染不加任何包裹
         <Router />
       ) : isVideoCoursePage ? (
         <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>

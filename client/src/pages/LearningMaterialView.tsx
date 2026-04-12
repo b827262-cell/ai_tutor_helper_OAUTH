@@ -633,23 +633,23 @@ export default function LearningMaterialView() {
                       {msg.role === "assistant" ? (
                         <>
                           {/* 如果內容包含「[詳細解說]」標記，將其轉為按鈕（不包含詳解請求的回應） */}
-                          {msg.content.includes('[\u8a73\u7d30\u89e3\u8aaa]') && !messages[index - 1]?.isDetailRequest ? (
+                          {msg.content.includes('[詳細解說]') && !messages[index - 1]?.isDetailRequest ? (
                             <>
                               <MarkdownRenderer>
                                 {cleanMarkdown(cleanMarkdown(
-                                  msg.content.split('\n\n---\n\ud83d\udcd6 **[\u8a73\u7d30\u89e3\u8aaa]**')[0]
+                                  msg.content.split('\n\n---\n📖 **[詳細解說]**')[0]
                                 ))}
                               </MarkdownRenderer>
                               <button
                                 className="mt-3 px-3 py-1.5 text-sm rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5"
                                 onClick={() => {
                                   if (!isStreaming) {
-                                    sendMessage('\u8acb\u63d0\u4f9b\u8a73\u7d30\u89e3\u8aaa\uff0c\u5305\u542b\u539f\u7406\u3001\u6b65\u9a5f\u3001\u7bc4\u4f8b\u3002', true);
+                                    sendMessage('請提供詳細解說，包含原理、步驟、範例。', true);
                                   }
                                 }}
                                 disabled={isStreaming}
                               >
-                                \ud83d\udcd6 \u8a73\u7d30\u89e3\u8aaa
+                                📖 詳細解說
                               </button>
                             </>
                           ) : (
