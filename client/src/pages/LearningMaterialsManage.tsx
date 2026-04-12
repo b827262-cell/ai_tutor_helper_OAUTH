@@ -527,43 +527,64 @@ export default function LearningMaterialsManage() {
         </div>
       </div>
 
-      {/* 分類篩選 */}
-      <div className="flex gap-2 mb-6 flex-wrap">
-        <Button
-          variant={selectedCategory === "all" ? "default" : "outline"}
-          onClick={() => setSelectedCategory("all")}
-        >
-          全部
-        </Button>
-        {categoriesData?.categories.map((cat) => (
+      {/* 分類篩選 + 搜尋 */}
+      <div className="flex flex-col gap-3 mb-6">
+        <div className="flex gap-2 flex-wrap">
           <Button
-            key={cat}
-            variant={selectedCategory === cat ? "default" : "outline"}
-            onClick={() => setSelectedCategory(cat)}
+            variant={selectedCategory === "all" ? "default" : "outline"}
+            onClick={() => setSelectedCategory("all")}
           >
-            {cat}
+            全部
           </Button>
-        ))}
+          {categoriesData?.categories.map((cat) => (
+            <Button
+              key={cat}
+              variant={selectedCategory === cat ? "default" : "outline"}
+              onClick={() => setSelectedCategory(cat)}
+            >
+              {cat}
+            </Button>
+          ))}
+        </div>
+        <div className="relative">
+          <Input
+            placeholder="搜尋標題關鍵字..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            className="pl-9"
+          />
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          {searchText && (
+            <button
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => setSearchText('')}
+            >×</button>
+          )}
+        </div>
       </div>
 
       {/* 資料列表 */}
-      {isLoading ? (
-        <div className="text-center py-12">載入中...</div>
-      ) : data?.materials.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          尚無學習資料，請點擊「上傳資料」開始上傳
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Checkbox
-              checked={selectedMaterials.size === data?.materials.length}
-              onCheckedChange={toggleSelectAll}
-            />
-            <span className="text-sm text-muted-foreground">全選</span>
+      {(() => {
+        const filteredMaterials = (data?.materials || []).filter(m =>
+          !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
+        );
+        return isLoading ? (
+          <div className="text-center py-12">載入中...</div>
+        ) : filteredMaterials.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">
+            {searchText ? `找不到包含「${searchText}」的資料` : '尚無學習資料，請點擊「上傳資料」開始上傳'}
           </div>
-          {data?.materials.map((material) => (
-            <div
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Checkbox
+                checked={selectedMaterials.size === filteredMaterials.length && filteredMaterials.length > 0}
+                onCheckedChange={toggleSelectAll}
+              />
+              <span className="text-sm text-muted-foreground">全選（共 {filteredMaterials.length} 筆）</span>
+            </div>
+          {filteredMaterials.map((material) => {
+            return <div
               key={material.id}
               className="flex items-center gap-4 p-4 border rounded-lg hover:bg-accent/50 transition-colors"
             >
@@ -641,9 +662,10 @@ export default function LearningMaterialsManage() {
                 </Button>
               </div>
             </div>
-          ))}
+          })}
         </div>
-      )}
+        );
+      })()}
 
       {/* 上傳對話框 */}
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
