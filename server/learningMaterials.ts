@@ -418,7 +418,7 @@ export const learningMaterialsRouter = router({
   list: protectedProcedure
     .input(
       z.object({
-        category: z.enum(["lecture", "exam", "course", "other", "all"]).optional(),
+        category: z.string().optional(), // 支援自訂分類名稱，不限制 enum
       })
     )
     .query(async ({ ctx, input }) => {
