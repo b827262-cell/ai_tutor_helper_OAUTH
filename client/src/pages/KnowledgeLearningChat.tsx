@@ -168,13 +168,14 @@ export function KnowledgeLearningChat() {
   }, [messages]);
 
   // 發送訊息
-  const handleSend = () => {
-    if (!message.trim() || !sessionId) return;
+  const handleSend = (customMessage?: string) => {
+    const msgToSend = customMessage || message;
+    if (!msgToSend.trim() || !sessionId) return;
 
     // 添加用戶訊息到列表
     setMessages(prev => [...prev, {
       role: "user",
-      content: message,
+      content: msgToSend,
     }]);
 
     // 調用 AI 對話 API
@@ -182,10 +183,10 @@ export function KnowledgeLearningChat() {
       sessionId,
       category: categoryId,
       categoryId: Number(categoryId) || undefined,
-      message,
+      message: msgToSend,
     });
 
-    setMessage("");
+    if (!customMessage) setMessage("");
   };
 
   // 開啟新段對話
@@ -342,7 +343,31 @@ export function KnowledgeLearningChat() {
                           ) : (
                             <>
                               <div className="bg-muted rounded-lg p-4">
-                                <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                                {(() => {
+                                  const DETAIL_HINT = "📖 需要詳細解說嗎？";
+                                  const hasDetailHint = msg.content.includes(DETAIL_HINT);
+                                  const cleanedContent = hasDetailHint
+                                    ? msg.content.replace(DETAIL_HINT, "").trimEnd()
+                                    : msg.content;
+                                  return (
+                                    <>
+                                      <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(cleanedContent))}</MarkdownRenderer>
+                                      {hasDetailHint && (
+                                        <div className="mt-3 pt-3 border-t border-border">
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="text-primary border-primary hover:bg-primary hover:text-primary-foreground"
+                                            disabled={chatMutation.isPending}
+                                            onClick={() => handleSend("請對上一個問題給我詳細解說")}
+                                          >
+                                            📖 詳細解說
+                                          </Button>
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                               
                               {/* 來源標註 */}
