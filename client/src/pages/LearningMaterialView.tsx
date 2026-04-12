@@ -39,6 +39,7 @@ interface Message {
   content: string;
   image?: string; // Base64 圖片（相容舊格式）
   images?: string[]; // 多張 Base64 圖片
+  isDetailRequest?: boolean; // 標記此訊息是詳解請求，對應的回應不顯示詳解按鈕
 }
 
 export default function LearningMaterialView() {
@@ -266,7 +267,7 @@ export default function LearningMaterialView() {
   }
 
   // 發送訊息
-  async function sendMessage(overrideText?: string) {
+  async function sendMessage(overrideText?: string, isDetailRequest?: boolean) {
     const text = overrideText ?? input.trim();
     if (!text && pastedImages.length === 0) {
       toast.error("請輸入問題或貼上圖片");
@@ -277,6 +278,7 @@ export default function LearningMaterialView() {
       role: "user",
       content: text,
       images: pastedImages.length > 0 ? [...pastedImages] : undefined,
+      isDetailRequest: isDetailRequest || false,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -630,24 +632,24 @@ export default function LearningMaterialView() {
                       )}
                       {msg.role === "assistant" ? (
                         <>
-                          {/* 如果內容包含「[詳細解說]」標記，將其轉為按鈕 */}
-                          {msg.content.includes('[詳細解說]') ? (
+                          {/* 如果內容包含「[詳細解說]」標記，將其轉為按鈕（不包含詳解請求的回應） */}
+                          {msg.content.includes('[\u8a73\u7d30\u89e3\u8aaa]') && !messages[index - 1]?.isDetailRequest ? (
                             <>
                               <MarkdownRenderer>
                                 {cleanMarkdown(cleanMarkdown(
-                                  msg.content.split('\n\n---\n📖 **[詳細解說]**')[0]
+                                  msg.content.split('\n\n---\n\ud83d\udcd6 **[\u8a73\u7d30\u89e3\u8aaa]**')[0]
                                 ))}
                               </MarkdownRenderer>
                               <button
                                 className="mt-3 px-3 py-1.5 text-sm rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5"
                                 onClick={() => {
                                   if (!isStreaming) {
-                                    sendMessage('請提供詳細解說，包含原理、步驟、範例。');
+                                    sendMessage('\u8acb\u63d0\u4f9b\u8a73\u7d30\u89e3\u8aaa\uff0c\u5305\u542b\u539f\u7406\u3001\u6b65\u9a5f\u3001\u7bc4\u4f8b\u3002', true);
                                   }
                                 }}
                                 disabled={isStreaming}
                               >
-                                📖 詳細解說
+                                \ud83d\udcd6 \u8a73\u7d30\u89e3\u8aaa
                               </button>
                             </>
                           ) : (
