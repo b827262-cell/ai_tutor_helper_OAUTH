@@ -616,8 +616,16 @@ export const learningMaterialsRouter = router({
           });
         }
 
+        // 把 extractedQuestions 作為獨立欄位回傳，避免 tRPC Superjson 對 json() 欄位的序列化問題
+        const questions = Array.isArray(material.extractedQuestions) 
+          ? (material.extractedQuestions as any[])
+          : (typeof material.extractedQuestions === 'string' ? JSON.parse(material.extractedQuestions) : null);
         return {
-          material,
+          material: {
+            ...material,
+            extractedQuestions: questions,
+          },
+          extractedQuestions: questions,
         };
       } catch (error) {
         if (error instanceof TRPCError) throw error;

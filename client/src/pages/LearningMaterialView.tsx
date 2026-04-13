@@ -649,9 +649,9 @@ export default function LearningMaterialView() {
             </div>
 
             {/* 題目清單（如果有提取的題目） */}
-            {materialData?.material?.extractedQuestions && Array.isArray(materialData.material.extractedQuestions) && (materialData.material.extractedQuestions as ExtractedQuestion[]).length > 0 && (
+            {(materialData?.extractedQuestions || materialData?.material?.extractedQuestions) && Array.isArray(materialData.extractedQuestions || materialData?.material?.extractedQuestions) && ((materialData.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[]).length > 0 && (
               <QuestionPanel
-                questions={materialData.material.extractedQuestions as ExtractedQuestion[]}
+                questions={(materialData.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[]}
                 onAskAI={(prompt, imageBase64) => {
                   if (imageBase64) {
                     setPastedImages([imageBase64]);
