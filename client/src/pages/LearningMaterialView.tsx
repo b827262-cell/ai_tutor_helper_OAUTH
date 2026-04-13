@@ -69,6 +69,7 @@ export default function LearningMaterialView() {
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 處理檔案上傳圖片
@@ -164,9 +165,11 @@ export default function LearningMaterialView() {
     }
   }, [conversationData]);
 
-  // 自動滾動到最新訊息
+  // 自動滾動到最新訊息（改用容器滾動，避免觸發 window scroll 導致 dvh 重算跑版）
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
   }, [messages]);
 
   // 處理翻頁（翻頁後自動儲存進度）
@@ -418,7 +421,7 @@ export default function LearningMaterialView() {
   }
 
   return (
-    <div className="flex flex-col bg-background" style={{ height: '100%', overflow: 'hidden' }}>
+    <div className="flex flex-col bg-background" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
       {/* 頂部導航列 */}
       <div className="border-b bg-card px-4 py-3 flex items-center justify-between sticky top-0 z-10 shrink-0">
         <div className="flex items-center gap-4">
@@ -645,7 +648,7 @@ export default function LearningMaterialView() {
             </div>
 
             {/* 對話訊息區域 */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
               {messages.length === 0 ? (
                 <Card className="p-6 text-center">
                   <HelpCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />

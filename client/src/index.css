@@ -120,11 +120,12 @@
   * {
     @apply border-border outline-ring/50;
   }
-  html, body, #root {
+  html, body {
     height: 100%;
-    /* 使用 dvh 讓高度隨手機瀏覽器工具列動態調整 */
-    height: 100dvh;
-    overflow: hidden;
+  }
+  #root {
+    height: 100%;
+    /* 不在全局設 overflow:hidden，避免 dvh 動態變化導致跑版 */
   }
   body {
     @apply bg-background text-foreground;

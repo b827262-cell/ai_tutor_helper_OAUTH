@@ -302,10 +302,8 @@ function AppContent() {
       {isChatPage ? (
         <Router />
       ) : isLearningPage ? (
-        // LearningMaterialView 自帶全屏佈局，外層用 height:100% 繼承 #root 的高度
-        <div style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <Router />
-        </div>
+        // LearningMaterialView 自帶 position:fixed 全屏佈局，不需要外層包裹
+        <Router />
       ) : isVideoCoursePage ? (
         <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
           <Navbar />
