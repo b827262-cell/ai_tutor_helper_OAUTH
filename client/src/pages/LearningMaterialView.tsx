@@ -650,15 +650,25 @@ export default function LearningMaterialView() {
           <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
             {messages.length === 0 ? (
               <Card className="p-6 text-center">
-                <HelpCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                <h3 className="font-semibold mb-2">開始學習</h3>
-                <p className="text-sm text-muted-foreground mb-4">您可以：</p>
-                <ul className="text-sm text-muted-foreground space-y-1 text-left">
-                  <li>• 從左側題目清單選題，點擊按鈕送 AI 解題</li>
-                  <li>• 純文字題目：直接從 PDF 框選文字複製貼上</li>
-                  <li>• 含圖形題目：使用 Win + Shift + S 截圖後貼上（Ctrl+V）</li>
-                  <li>• 自行輸入問題</li>
-                </ul>
+                <div className="text-4xl mb-3">✏️</div>
+                <h3 className="font-semibold mb-2">請先試著作答！</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  點擊左側題目展開後，先自己思考並作答，送出後再查看解析。
+                </p>
+                <div className="text-left bg-muted/50 rounded-lg p-3 space-y-2">
+                  <p className="text-xs font-medium text-foreground">作答方式：</p>
+                  <ul className="text-xs text-muted-foreground space-y-1.5">
+                    <li>• <span className="text-blue-600 font-medium">選擇題</span>：點選 A/B/C/D 選項後送出</li>
+                    <li>• <span className="text-green-600 font-medium">簡答題</span>：輸入文字答案後送出</li>
+                    <li>• <span className="text-orange-600 font-medium">畫圖題</span>：拍照上傳後送出</li>
+                  </ul>
+                  <p className="text-xs text-muted-foreground mt-2 pt-2 border-t">
+                    送出後可使用「AI 解題」、「老師解答」、「差異比較」功能
+                  </p>
+                </div>
+                <p className="text-xs text-muted-foreground mt-3">
+                  也可直接在下方輸入問題，或貼上截圖（Ctrl+V）
+                </p>
               </Card>
             ) : (
               messages.map((msg, index) => (

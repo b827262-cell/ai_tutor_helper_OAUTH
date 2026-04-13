@@ -4,7 +4,7 @@
  * - 選擇題：點選選項作答
  * - 簡答題：文字輸入
  * - 畫圖題：拍照上傳
- * 送出後顯示 AI解題 / 老師解答 / 差異比較 按鈕
+ * 送出後才顯示 AI解題 / 老師解答 / 差異比較 按鈕
  */
 
 import { useState, useRef } from "react";
@@ -32,11 +32,11 @@ interface QuestionPanelProps {
 
 interface QuestionState {
   expanded: boolean;
-  selectedAnswer?: string;    // 選擇題：已選選項
-  shortAnswer?: string;       // 簡答題：文字答案
-  drawingImage?: string;      // 畫圖題：Base64 圖片
-  submitted: boolean;         // 是否已送出
-  isCorrect?: boolean;        // 選擇題：是否答對
+  selectedAnswer?: string;
+  shortAnswer?: string;
+  drawingImage?: string;
+  submitted: boolean;
+  isCorrect?: boolean;
   showTeacherSolution: boolean;
   showAISolution: boolean;
   showComparison: boolean;
@@ -73,7 +73,6 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
 
   function handleSelectOption(q: ExtractedQuestion, option: string) {
     if (states[q.index]?.submitted) return;
-    // 只取選項字母（A/B/C/D）
     const letter = option.match(/^\(([A-Z])\)/)?.[1] || option.charAt(0);
     updateState(q.index, { selectedAnswer: letter });
   }
@@ -115,7 +114,6 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
   }
 
   function handleComparison(q: ExtractedQuestion) {
-    const state = states[q.index];
     const teacherSol = q.teacherSolution || "（無老師解答）";
     const prompt = `請比較以下兩種解法的差異，並評析優缺點：\n\n【題目】\n${q.questionText}\n\n【老師解答】\n${teacherSol}\n\n請分析：1) 解題思路差異 2) 各自優缺點 3) 建議學習重點`;
     onAskAI(prompt);
@@ -150,7 +148,6 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
       return;
     }
     updateState(q.index, { submitted: true });
-    // 送出圖片給 AI 批改
     const prompt = `請批改第 ${q.index} 題的作答（見圖片）：\n\n${q.questionText}`;
     onAskAI(prompt, state.drawingImage);
   }
@@ -158,7 +155,7 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
   if (questions.length === 0) return null;
 
   return (
-    <div className="border-b bg-card">
+    <div className="flex flex-col h-full">
       {/* 隱藏的圖片上傳 input */}
       <input
         ref={fileInputRef}
@@ -170,15 +167,16 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
       />
 
       {/* 標題列 */}
-      <div className="px-4 py-2 flex items-center justify-between border-b bg-muted/30">
+      <div className="px-4 py-2.5 flex items-center justify-between border-b bg-muted/30 shrink-0">
         <span className="text-sm font-semibold flex items-center gap-1.5">
           📋 題目清單
           <span className="text-xs font-normal text-muted-foreground">（共 {questions.length} 題）</span>
         </span>
+        <span className="text-xs text-muted-foreground">請先試著作答，再查看解答</span>
       </div>
 
-      {/* 題目列表 */}
-      <div className="max-h-[45vh] overflow-y-auto">
+      {/* 題目列表（佔滿剩餘高度，可滾動） */}
+      <div className="flex-1 overflow-y-auto">
         {questions.map((q) => {
           const state = states[q.index] || {
             expanded: false, submitted: false,
@@ -189,7 +187,7 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
             <div key={q.index} className="border-b last:border-b-0">
               {/* 題目標題列（點擊展開/收合） */}
               <button
-                className="w-full px-4 py-2.5 flex items-start gap-2 text-left hover:bg-muted/40 transition-colors"
+                className="w-full px-4 py-3 flex items-start gap-2 text-left hover:bg-muted/40 transition-colors"
                 onClick={() => handleToggleExpand(q.index)}
               >
                 <span className="mt-0.5 flex-shrink-0">
@@ -221,19 +219,29 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
                       <span className="text-xs text-green-600">✓ 已作答</span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                    {q.questionText.substring(0, 60)}{q.questionText.length > 60 ? '...' : ''}
-                  </p>
+                  {/* 題目預覽（收合時顯示前 50 字） */}
+                  {!state.expanded && (
+                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
+                      {q.questionText.substring(0, 80)}{q.questionText.length > 80 ? '...' : ''}
+                    </p>
+                  )}
                 </div>
               </button>
 
               {/* 展開內容 */}
               {state.expanded && (
-                <div className="px-4 pb-3 bg-muted/10">
+                <div className="px-4 pb-4 bg-muted/10">
                   {/* 題目全文 */}
-                  <div className="text-sm whitespace-pre-wrap mb-3 pt-2 text-foreground leading-relaxed">
+                  <div className="text-sm whitespace-pre-wrap mb-3 pt-2 text-foreground leading-relaxed border-l-2 border-primary/30 pl-3">
                     {q.questionText}
                   </div>
+
+                  {/* 未作答提示（選擇題和簡答題） */}
+                  {!state.submitted && q.type !== 'drawing' && (
+                    <div className="mb-3 text-xs text-muted-foreground bg-blue-50 border border-blue-100 rounded px-3 py-2">
+                      💡 請先試著作答，送出後才能查看 AI 解題與老師解答
+                    </div>
+                  )}
 
                   {/* 選擇題選項 */}
                   {q.type === 'choice' && q.options && (
