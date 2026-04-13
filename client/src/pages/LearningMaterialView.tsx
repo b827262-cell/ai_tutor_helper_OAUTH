@@ -592,7 +592,7 @@ export default function LearningMaterialView() {
       <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
         {/* 左側：PDF 閱讀器 */}
         {viewMode !== 'chat-only' && (
-          <div className={`flex flex-col border-r bg-muted/10 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
+          <div className={`flex flex-col border-r bg-muted/10 min-h-0 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
             {/* PDF 工具列 */}
             <div className="border-b bg-card px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -632,7 +632,7 @@ export default function LearningMaterialView() {
 
         {/* 右側：AI 對話框 */}
         {viewMode !== 'pdf-only' && (
-          <div className={`flex flex-col bg-background ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
+          <div className={`flex flex-col bg-background min-h-0 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
             {/* 對話標題 */}
             <div className="border-b bg-card px-4 py-3">
               <h2 className="font-semibold flex items-center gap-2">
@@ -645,7 +645,7 @@ export default function LearningMaterialView() {
             </div>
 
             {/* 對話訊息區域 */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
               {messages.length === 0 ? (
                 <Card className="p-6 text-center">
                   <HelpCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
