@@ -418,7 +418,7 @@ export default function LearningMaterialView() {
   }
 
   return (
-    <div className="flex flex-col bg-background" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
+    <div className="flex flex-col bg-background" style={{ height: '100%', overflow: 'hidden' }}>
       {/* 頂部導航列 */}
       <div className="border-b bg-card px-4 py-3 flex items-center justify-between sticky top-0 z-10 shrink-0">
         <div className="flex items-center gap-4">
@@ -589,7 +589,7 @@ export default function LearningMaterialView() {
       )}
 
       {/* 主要內容區域 */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
         {/* 左側：PDF 閱讀器 */}
         {viewMode !== 'chat-only' && (
           <div className={`flex flex-col border-r bg-muted/10 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
