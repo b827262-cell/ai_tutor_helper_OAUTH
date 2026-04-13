@@ -886,6 +886,8 @@ export const learningMaterials = mysqlTable("learning_materials", {
 	previewFileKey: text("preview_file_key"), // 試閱版 PDF 的 S3 key
 	accessMode: varchar("access_mode", { length: 20 }).default('public').notNull(), // 存取模式：public/class_only/private
 	classCode: varchar("class_code", { length: 50 }), // 班內生驗證碼（class_only 模式下使用）
+	extractedQuestions: json("extracted_questions"), // AI 解析的題目清單 JSON
+	questionsExtractedAt: timestamp("questions_extracted_at", { mode: 'string' }), // 題目提取時間
 });
 
 export const learningOutlines = mysqlTable("learning_outlines", {

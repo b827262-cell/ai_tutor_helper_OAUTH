@@ -25,6 +25,83 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+/** 題型定義 */
+export interface ExtractedQuestion {
+  index: number;          // 題號（1, 2, 3...）
+  type: 'choice' | 'short_answer' | 'drawing'; // 題型
+  questionText: string;   // 題目內容（不含答案）
+  options?: string[];     // 選擇題選項 ['A. ...', 'B. ...', ...]
+  correctAnswer?: string; // 正確答案（如 'C'）
+  teacherSolution?: string; // 老師解答全文
+  hasImage: boolean;      // 是否含圖片
+}
+
+/** 用 AI 解析 Word 文字提取題目清單 */
+async function extractQuestionsFromText(fullText: string): Promise<ExtractedQuestion[]> {
+  try {
+    const prompt = `以下是一份考卷文字，請解析出每一道題目。
+
+規則：
+1. 識別題型：有 (A)(B)(C)(D) 選項的是「選擇題」，有「畫出」「繪製」等關鍵字的是「畫圖題」，其他為「簡答題」
+2. 題目內容只包含題目說明和選項，不包含答案
+3. 老師解答包含答案字母和完整計算過程
+4. 如果題目提到「如下圖」「見圖」等，設 hasImage: true
+5. 對於選擇題， correctAnswer 只寫答案字母（如 "C"）
+
+考卷文字：
+${fullText.substring(0, 8000)}
+
+請輸出 JSON 格式，包含一個 questions 陣列，每個元素包含：
+index(題號), type(choice/short_answer/drawing), questionText(題目內容), options(選項陣列或 null), correctAnswer(答案字母或 null), teacherSolution(老師解答全文或 null), hasImage(boolean)`;
+
+    const response = await invokeLLM({
+      messages: [
+        { role: 'system', content: '你是一個考卷解析專家，擅長從考卷文字中提取結構化題目資料。請回傳有效的 JSON。' },
+        { role: 'user', content: prompt }
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'questions_extraction',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    index: { type: 'integer' },
+                    type: { type: 'string', enum: ['choice', 'short_answer', 'drawing'] },
+                    questionText: { type: 'string' },
+                    options: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }] },
+                    correctAnswer: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+                    teacherSolution: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+                    hasImage: { type: 'boolean' }
+                  },
+                  required: ['index', 'type', 'questionText', 'options', 'correctAnswer', 'teacherSolution', 'hasImage'],
+                  additionalProperties: false
+                }
+              }
+            },
+            required: ['questions'],
+            additionalProperties: false
+          }
+        }
+      }
+    });
+
+    const content = response.choices?.[0]?.message?.content;
+    if (!content) return [];
+    const parsed = JSON.parse(content);
+    return parsed.questions || [];
+  } catch (err) {
+    console.error('[extractQuestionsFromText] 題目提取失敗:', err);
+    return [];
+  }
+}
+
 /** 將 Word Buffer 用 LibreOffice 轉換為 PDF Buffer */
 async function convertWordToPdfBuffer(wordBuffer: Buffer, originalName: string): Promise<Buffer> {
   const tmpDir = tmpdir();
@@ -98,6 +175,7 @@ export const learningMaterialsRouter = router({
           const isWord = originalName.toLowerCase().endsWith('.doc') || originalName.toLowerCase().endsWith('.docx');
           let pdfBuffer = fileBuffer;
 
+          let wordExtractedText: string | null = null;
           if (isWord) {
             console.log(`[uploadBatch] Word 檔案偵測到，開始 LibreOffice 轉換: ${originalName}`);
             try {
@@ -106,6 +184,15 @@ export const learningMaterialsRouter = router({
             } catch (wordErr: any) {
               console.error(`[uploadBatch] Word 轉 PDF 失敗:`, wordErr.message);
               throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `Word 轉 PDF 失敗: ${wordErr.message}` });
+            }
+            // 用 mammoth 提取 Word 純文字（用於 AI 解析題目）
+            try {
+              const mammoth = await import('mammoth');
+              const result = await mammoth.extractRawText({ buffer: fileBuffer });
+              wordExtractedText = result.value;
+              console.log(`[uploadBatch] mammoth 提取文字成功，字數: ${wordExtractedText.length}`);
+            } catch (mammothErr: any) {
+              console.error(`[uploadBatch] mammoth 提取失敗:`, mammothErr.message);
             }
           }
 
@@ -146,8 +233,32 @@ export const learningMaterialsRouter = router({
             accessMode: input.accessMode,
           });
 
+          const materialId = material.insertId;
+
+          // 如果是 Word 檔且成功提取文字，非同步觸發題目提取
+          if (wordExtractedText && wordExtractedText.length > 100) {
+            // 非同步執行，不阻塞上傳回應
+            extractQuestionsFromText(wordExtractedText).then(async (questions) => {
+              if (questions.length > 0) {
+                try {
+                  await db.update(learningMaterials)
+                    .set({
+                      extractedQuestions: questions as any,
+                      questionsExtractedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+                    })
+                    .where(eq(learningMaterials.id, materialId));
+                  console.log(`[uploadBatch] 題目提取完成，共 ${questions.length} 題，資料 ID: ${materialId}`);
+                } catch (updateErr) {
+                  console.error('[uploadBatch] 更新 extractedQuestions 失敗:', updateErr);
+                }
+              }
+            }).catch(err => {
+              console.error('[uploadBatch] 題目提取失敗:', err);
+            });
+          }
+
           uploadedMaterials.push({
-            id: material.insertId,
+            id: materialId,
             title: file.title,
           });
         }

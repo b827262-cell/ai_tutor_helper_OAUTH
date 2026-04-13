@@ -1,0 +1,394 @@
+/**
+ * 題目清單面板
+ * 顯示從 Word 自動提取的題目，支援：
+ * - 選擇題：點選選項作答
+ * - 簡答題：文字輸入
+ * - 畫圖題：拍照上傳
+ * 送出後顯示 AI解題 / 老師解答 / 差異比較 按鈕
+ */
+
+import { useState, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen, GitCompare, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+export interface ExtractedQuestion {
+  index: number;
+  type: "choice" | "short_answer" | "drawing";
+  questionText: string;
+  options?: string[] | null;
+  correctAnswer?: string | null;
+  teacherSolution?: string | null;
+  hasImage: boolean;
+}
+
+interface QuestionPanelProps {
+  questions: ExtractedQuestion[];
+  onAskAI: (prompt: string, imageBase64?: string) => void;
+  isAILoading?: boolean;
+}
+
+interface QuestionState {
+  expanded: boolean;
+  selectedAnswer?: string;    // 選擇題：已選選項
+  shortAnswer?: string;       // 簡答題：文字答案
+  drawingImage?: string;      // 畫圖題：Base64 圖片
+  submitted: boolean;         // 是否已送出
+  isCorrect?: boolean;        // 選擇題：是否答對
+  showTeacherSolution: boolean;
+  showAISolution: boolean;
+  showComparison: boolean;
+}
+
+export default function QuestionPanel({ questions, onAskAI, isAILoading }: QuestionPanelProps) {
+  const [states, setStates] = useState<Record<number, QuestionState>>(() => {
+    const init: Record<number, QuestionState> = {};
+    questions.forEach((q) => {
+      init[q.index] = {
+        expanded: false,
+        submitted: false,
+        showTeacherSolution: false,
+        showAISolution: false,
+        showComparison: false,
+      };
+    });
+    return init;
+  });
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingForQuestion, setUploadingForQuestion] = useState<number | null>(null);
+
+  function updateState(index: number, patch: Partial<QuestionState>) {
+    setStates((prev) => ({
+      ...prev,
+      [index]: { ...prev[index], ...patch },
+    }));
+  }
+
+  function handleToggleExpand(index: number) {
+    updateState(index, { expanded: !states[index]?.expanded });
+  }
+
+  function handleSelectOption(q: ExtractedQuestion, option: string) {
+    if (states[q.index]?.submitted) return;
+    // 只取選項字母（A/B/C/D）
+    const letter = option.match(/^\(([A-Z])\)/)?.[1] || option.charAt(0);
+    updateState(q.index, { selectedAnswer: letter });
+  }
+
+  function handleSubmit(q: ExtractedQuestion) {
+    const state = states[q.index];
+    if (!state) return;
+
+    if (q.type === "choice") {
+      if (!state.selectedAnswer) {
+        toast.error("請先選擇答案");
+        return;
+      }
+      const isCorrect = state.selectedAnswer === q.correctAnswer;
+      updateState(q.index, { submitted: true, isCorrect });
+    } else if (q.type === "short_answer") {
+      if (!state.shortAnswer?.trim()) {
+        toast.error("請先輸入答案");
+        return;
+      }
+      updateState(q.index, { submitted: true });
+    } else if (q.type === "drawing") {
+      if (!state.drawingImage) {
+        toast.error("請先上傳作答圖片");
+        return;
+      }
+      updateState(q.index, { submitted: true });
+    }
+  }
+
+  function handleAISolve(q: ExtractedQuestion) {
+    const prompt = `請解析第 ${q.index} 題：\n\n${q.questionText}${q.options ? '\n' + q.options.join('\n') : ''}`;
+    onAskAI(prompt);
+    updateState(q.index, { showAISolution: true });
+  }
+
+  function handleTeacherSolution(q: ExtractedQuestion) {
+    updateState(q.index, { showTeacherSolution: !states[q.index]?.showTeacherSolution });
+  }
+
+  function handleComparison(q: ExtractedQuestion) {
+    const state = states[q.index];
+    const teacherSol = q.teacherSolution || "（無老師解答）";
+    const prompt = `請比較以下兩種解法的差異，並評析優缺點：\n\n【題目】\n${q.questionText}\n\n【老師解答】\n${teacherSol}\n\n請分析：1) 解題思路差異 2) 各自優缺點 3) 建議學習重點`;
+    onAskAI(prompt);
+    updateState(q.index, { showComparison: true });
+  }
+
+  function handleDrawingUpload(questionIndex: number) {
+    setUploadingForQuestion(questionIndex);
+    fileInputRef.current?.click();
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || uploadingForQuestion === null) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        updateState(uploadingForQuestion, { drawingImage: base64 });
+        toast.success("圖片已上傳，可以送出作答");
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+    setUploadingForQuestion(null);
+  }
+
+  function handleDrawingSubmitAndAsk(q: ExtractedQuestion) {
+    const state = states[q.index];
+    if (!state?.drawingImage) {
+      toast.error("請先上傳作答圖片");
+      return;
+    }
+    updateState(q.index, { submitted: true });
+    // 送出圖片給 AI 批改
+    const prompt = `請批改第 ${q.index} 題的作答（見圖片）：\n\n${q.questionText}`;
+    onAskAI(prompt, state.drawingImage);
+  }
+
+  if (questions.length === 0) return null;
+
+  return (
+    <div className="border-b bg-card">
+      {/* 隱藏的圖片上傳 input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+
+      {/* 標題列 */}
+      <div className="px-4 py-2 flex items-center justify-between border-b bg-muted/30">
+        <span className="text-sm font-semibold flex items-center gap-1.5">
+          📋 題目清單
+          <span className="text-xs font-normal text-muted-foreground">（共 {questions.length} 題）</span>
+        </span>
+      </div>
+
+      {/* 題目列表 */}
+      <div className="max-h-[45vh] overflow-y-auto">
+        {questions.map((q) => {
+          const state = states[q.index] || {
+            expanded: false, submitted: false,
+            showTeacherSolution: false, showAISolution: false, showComparison: false
+          };
+
+          return (
+            <div key={q.index} className="border-b last:border-b-0">
+              {/* 題目標題列（點擊展開/收合） */}
+              <button
+                className="w-full px-4 py-2.5 flex items-start gap-2 text-left hover:bg-muted/40 transition-colors"
+                onClick={() => handleToggleExpand(q.index)}
+              >
+                <span className="mt-0.5 flex-shrink-0">
+                  {state.expanded ? (
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-primary">第 {q.index} 題</span>
+                    <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+                      q.type === 'choice' ? 'bg-blue-100 text-blue-700' :
+                      q.type === 'drawing' ? 'bg-orange-100 text-orange-700' :
+                      'bg-green-100 text-green-700'
+                    }`}>
+                      {q.type === 'choice' ? '選擇題' : q.type === 'drawing' ? '畫圖題' : '簡答題'}
+                    </span>
+                    {q.hasImage && (
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700">含圖</span>
+                    )}
+                    {state.submitted && q.type === 'choice' && (
+                      state.isCorrect
+                        ? <CheckCircle className="w-4 h-4 text-green-500" />
+                        : <XCircle className="w-4 h-4 text-red-500" />
+                    )}
+                    {state.submitted && q.type !== 'choice' && (
+                      <span className="text-xs text-green-600">✓ 已作答</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                    {q.questionText.substring(0, 60)}{q.questionText.length > 60 ? '...' : ''}
+                  </p>
+                </div>
+              </button>
+
+              {/* 展開內容 */}
+              {state.expanded && (
+                <div className="px-4 pb-3 bg-muted/10">
+                  {/* 題目全文 */}
+                  <div className="text-sm whitespace-pre-wrap mb-3 pt-2 text-foreground leading-relaxed">
+                    {q.questionText}
+                  </div>
+
+                  {/* 選擇題選項 */}
+                  {q.type === 'choice' && q.options && (
+                    <div className="space-y-1.5 mb-3">
+                      {q.options.map((opt, idx) => {
+                        const letter = opt.match(/^\(([A-Z])\)/)?.[1] || String.fromCharCode(65 + idx);
+                        const isSelected = state.selectedAnswer === letter;
+                        const isCorrect = state.submitted && letter === q.correctAnswer;
+                        const isWrong = state.submitted && isSelected && !isCorrect;
+
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => handleSelectOption(q, opt)}
+                            disabled={state.submitted}
+                            className={`w-full text-left text-sm px-3 py-2 rounded-md border transition-colors ${
+                              isCorrect ? 'bg-green-50 border-green-400 text-green-800 font-medium' :
+                              isWrong ? 'bg-red-50 border-red-400 text-red-800' :
+                              isSelected ? 'bg-primary/10 border-primary text-primary font-medium' :
+                              'bg-background border-border hover:bg-muted/50'
+                            }`}
+                          >
+                            {opt}
+                            {isCorrect && state.submitted && ' ✓'}
+                            {isWrong && ' ✗'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* 簡答題輸入框 */}
+                  {q.type === 'short_answer' && !state.submitted && (
+                    <Textarea
+                      placeholder="請輸入你的答案..."
+                      value={state.shortAnswer || ''}
+                      onChange={(e) => updateState(q.index, { shortAnswer: e.target.value })}
+                      className="mb-3 text-sm"
+                      rows={3}
+                    />
+                  )}
+                  {q.type === 'short_answer' && state.submitted && state.shortAnswer && (
+                    <div className="mb-3 p-2 bg-muted rounded text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">你的答案：</span>{state.shortAnswer}
+                    </div>
+                  )}
+
+                  {/* 畫圖題上傳 */}
+                  {q.type === 'drawing' && (
+                    <div className="mb-3">
+                      {state.drawingImage ? (
+                        <div className="relative inline-block">
+                          <img src={state.drawingImage} alt="作答圖片" className="max-h-40 rounded border object-contain" />
+                          {!state.submitted && (
+                            <button
+                              className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-white rounded-full text-xs flex items-center justify-center"
+                              onClick={() => updateState(q.index, { drawingImage: undefined })}
+                            >×</button>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleDrawingUpload(q.index)}
+                          className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-muted-foreground/30 rounded-md text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <Camera className="w-4 h-4" />
+                          拍照上傳作答
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 送出按鈕 */}
+                  {!state.submitted && (
+                    <Button
+                      size="sm"
+                      className="w-full mb-2"
+                      onClick={() => {
+                        if (q.type === 'drawing') {
+                          handleDrawingSubmitAndAsk(q);
+                        } else {
+                          handleSubmit(q);
+                        }
+                      }}
+                      disabled={isAILoading}
+                    >
+                      {q.type === 'drawing' ? '送出並請 AI 批改' : '送出答案'}
+                    </Button>
+                  )}
+
+                  {/* 送出後：結果 + 三個按鈕 */}
+                  {state.submitted && (
+                    <div className="space-y-2">
+                      {/* 選擇題結果 */}
+                      {q.type === 'choice' && (
+                        <div className={`text-sm font-medium flex items-center gap-1.5 ${state.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
+                          {state.isCorrect
+                            ? <><CheckCircle className="w-4 h-4" />答對了！</>
+                            : <><XCircle className="w-4 h-4" />答錯了，正確答案是 {q.correctAnswer}</>
+                          }
+                        </div>
+                      )}
+
+                      {/* 三個功能按鈕 */}
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs h-7"
+                          onClick={() => handleAISolve(q)}
+                          disabled={isAILoading}
+                        >
+                          {isAILoading ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Bot className="w-3 h-3 mr-1" />}
+                          AI 解題
+                        </Button>
+                        {q.teacherSolution && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-xs h-7"
+                            onClick={() => handleTeacherSolution(q)}
+                          >
+                            <BookOpen className="w-3 h-3 mr-1" />
+                            老師解答
+                          </Button>
+                        )}
+                        {q.teacherSolution && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-xs h-7"
+                            onClick={() => handleComparison(q)}
+                            disabled={isAILoading}
+                          >
+                            <GitCompare className="w-3 h-3 mr-1" />
+                            差異比較
+                          </Button>
+                        )}
+                      </div>
+
+                      {/* 老師解答展開 */}
+                      {state.showTeacherSolution && q.teacherSolution && (
+                        <Card className="p-3 bg-amber-50 border-amber-200">
+                          <p className="text-xs font-semibold text-amber-800 mb-1">👨‍🏫 老師解答</p>
+                          <p className="text-xs text-amber-900 whitespace-pre-wrap leading-relaxed">{q.teacherSolution}</p>
+                        </Card>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
 import { ImageEditModal } from "@/components/ImageEditModal";
+import QuestionPanel, { ExtractedQuestion } from "@/components/QuestionPanel";
 import * as pdfjs from "pdfjs-dist";
 
 // 設置 PDF.js worker
@@ -646,6 +647,22 @@ export default function LearningMaterialView() {
                 📌 對話記錄會自動保存，但將於 2 個月後自動清除，請及時備份重要內容。
               </p>
             </div>
+
+            {/* 題目清單（如果有提取的題目） */}
+            {materialData?.material?.extractedQuestions && Array.isArray(materialData.material.extractedQuestions) && (materialData.material.extractedQuestions as ExtractedQuestion[]).length > 0 && (
+              <QuestionPanel
+                questions={materialData.material.extractedQuestions as ExtractedQuestion[]}
+                onAskAI={(prompt, imageBase64) => {
+                  if (imageBase64) {
+                    setPastedImages([imageBase64]);
+                    setTimeout(() => sendMessage(prompt), 100);
+                  } else {
+                    sendMessage(prompt);
+                  }
+                }}
+                isAILoading={isStreaming}
+              />
+            )}
 
             {/* 對話訊息區域 */}
             <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
