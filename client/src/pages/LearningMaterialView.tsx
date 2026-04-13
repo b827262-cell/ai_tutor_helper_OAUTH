@@ -1,6 +1,6 @@
 /**
  * PDF 學習頁面（分割畫面）
- * 左側：PDF 閱讀器（支援翻頁）
+ * 左側：「📋 題目清單 / 📄 PDF原檔」切換 tab
  * 右側：AI 學習助教對話框（支援貼上圖片、快捷按鈕）
  */
 
@@ -13,18 +13,16 @@ import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import {
   ChevronLeft,
-  ChevronRight,
   Send,
   HelpCircle,
   BookOpen,
   Image as ImageIcon,
   Save,
-  PanelLeftClose,
-  PanelRightClose,
-  Columns2,
   Settings,
   Trash2,
   Loader2,
+  ClipboardList,
+  FileText,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -51,8 +49,10 @@ export default function LearningMaterialView() {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.3);
-  const [viewMode, setViewMode] = useState<'split' | 'pdf-only' | 'chat-only'>('split'); // 顯示模式
-  
+
+  // 左側 tab 切換：'questions' 或 'pdf'
+  const [leftTab, setLeftTab] = useState<'questions' | 'pdf'>('pdf');
+
   // AI 回應設定
   const [responseMode, setResponseMode] = useState<'streaming' | 'complete'>(() => {
     return (localStorage.getItem('aiResponseMode') as 'streaming' | 'complete') || 'streaming';
@@ -61,7 +61,7 @@ export default function LearningMaterialView() {
     return (localStorage.getItem('aiStreamingSpeed') as 'slow' | 'normal' | 'fast') || 'normal';
   });
   const [showSettings, setShowSettings] = useState(false);
-  
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImages, setPastedImages] = useState<string[]>([]); // 支援多張圖片
@@ -69,7 +69,6 @@ export default function LearningMaterialView() {
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -82,16 +81,13 @@ export default function LearningMaterialView() {
       e.target.value = '';
       return;
     }
-    // 只處理第一張，讓使用者先裁切後再繼續加入
     const file = files[0];
     if (!file.type.startsWith('image/')) {
       e.target.value = '';
       return;
     }
-    const reader = new FileReader();
     setPendingCropFile(file);
     setCropDialogOpen(true);
-    // 清空 input 值，方便重複選取同一張圖片
     e.target.value = '';
   }
 
@@ -118,7 +114,6 @@ export default function LearningMaterialView() {
   // 保存對話記錄 mutation
   const saveConversationMutation = trpc.learningMaterials.saveConversation.useMutation({
     onSuccess: (data, variables, context) => {
-      // 自動保存時不顯示提示，手動保存時顯示
       if ((context as any)?.showToast !== false) {
         toast.success("對話記錄已保存");
       }
@@ -145,7 +140,7 @@ export default function LearningMaterialView() {
   // AI 對話 mutation
   const chatMutation = trpc.learningMaterials.chat.useMutation();
 
-  // 扣點版 AI 對話 mutation（詳細說明 / 延伸學習 / 知識點建立）
+  // 扣點版 AI 對話 mutation
   const chatWithPointsMutation = trpc.learningMaterials.chatWithPoints.useMutation({
     onError: (error) => {
       if (error.message.includes("點數不足")) {
@@ -166,14 +161,22 @@ export default function LearningMaterialView() {
     }
   }, [conversationData]);
 
-  // 自動滾動到最新訊息（改用容器滾動，避免觸發 window scroll 導致 dvh 重算跑版）
+  // 自動滾動到最新訊息
   useEffect(() => {
     if (messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
     }
   }, [messages]);
 
-  // 處理翻頁（翻頁後自動儲存進度）
+  // 有題目時預設顯示題目清單
+  useEffect(() => {
+    const questions = materialData?.extractedQuestions || materialData?.material?.extractedQuestions;
+    if (questions && Array.isArray(questions) && (questions as ExtractedQuestion[]).length > 0) {
+      setLeftTab('questions');
+    }
+  }, [materialData]);
+
+  // 處理翻頁
   function goToPrevPage() {
     setPageNumber((prev) => {
       const next = Math.max(prev - 1, 1);
@@ -203,27 +206,21 @@ export default function LearningMaterialView() {
     setScale((prev) => Math.max(prev - 0.1, 0.5));
   }
 
-  // 處理鍵盤事件（左右鍵翻頁、+/- 鍵縮放）
+  // 處理鍵盤事件
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      // 左右箭頭鍵翻頁
       if (e.key === "ArrowLeft") {
         goToPrevPage();
       } else if (e.key === "ArrowRight") {
         goToNextPage();
-      }
-      // +/= 鍵放大
-      else if (e.key === "+" || e.key === "=") {
+      } else if (e.key === "+" || e.key === "=") {
         e.preventDefault();
         zoomIn();
-      }
-      // - 鍵縮小
-      else if (e.key === "-") {
+      } else if (e.key === "-") {
         e.preventDefault();
         zoomOut();
       }
     }
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [pageNumber, numPages, scale]);
@@ -233,7 +230,6 @@ export default function LearningMaterialView() {
     function handlePaste(e: ClipboardEvent) {
       const items = e.clipboardData?.items;
       if (!items) return;
-
       for (const item of Array.from(items)) {
         if (item.type.startsWith("image/")) {
           const file = item.getAsFile();
@@ -245,8 +241,6 @@ export default function LearningMaterialView() {
                 toast.error("最多只能貼上 3 張圖片");
                 return;
               }
-              // 貼上後先開啟裁切對話框
-              // 將 dataUrl 轉成 File 物件
               fetch(dataUrl).then(r => r.blob()).then(blob => {
                 const f = new File([blob], 'paste.png', { type: blob.type || 'image/png' });
                 setPendingCropFile(f);
@@ -258,12 +252,11 @@ export default function LearningMaterialView() {
         }
       }
     }
-
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
   }, []);
 
-  // 發送訊息（扣點版，用於快捷按鈕）
+  // 發送訊息（扣點版）
   async function sendMessageWithPoints(
     messageText: string,
     buttonType: "detailed" | "extended" | "knowledge"
@@ -354,38 +347,24 @@ export default function LearningMaterialView() {
       });
 
       if (responseMode === 'streaming') {
-        // 流式輸出
         let currentContent = "";
-        const assistantMessage: Message = {
-          role: "assistant",
-          content: "",
-        };
+        const assistantMessage: Message = { role: "assistant", content: "" };
         setMessages((prev) => [...prev, assistantMessage]);
-
         const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
-        
         for (const char of response.response) {
           currentContent += char;
           setMessages((prev) => {
             const newMessages = [...prev];
-            newMessages[newMessages.length - 1] = {
-              ...assistantMessage,
-              content: currentContent,
-            };
+            newMessages[newMessages.length - 1] = { ...assistantMessage, content: currentContent };
             return newMessages;
           });
           await new Promise((resolve) => setTimeout(resolve, speed));
         }
       } else {
-        // 完整輸出
-        const assistantMessage: Message = {
-          role: "assistant",
-          content: response.response,
-        };
+        const assistantMessage: Message = { role: "assistant", content: response.response };
         setMessages((prev) => [...prev, assistantMessage]);
       }
-      
-      // 自動保存對話記錄
+
       setTimeout(() => {
         saveConversationMutation.mutate({
           materialId,
@@ -397,10 +376,7 @@ export default function LearningMaterialView() {
       toast.error(error.message || "發送失敗，請再試一次");
     } finally {
       setIsStreaming(false);
-      // 自動聚焦輸入框
-      setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 100);
+      setTimeout(() => { textareaRef.current?.focus(); }, 100);
     }
   }
 
@@ -413,6 +389,10 @@ export default function LearningMaterialView() {
     });
   }
 
+  // 取得題目清單
+  const extractedQuestions = (materialData?.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[] | undefined;
+  const hasQuestions = extractedQuestions && Array.isArray(extractedQuestions) && extractedQuestions.length > 0;
+
   if (!materialData) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -422,7 +402,10 @@ export default function LearningMaterialView() {
   }
 
   return (
-    <div className="flex flex-col bg-background" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
+    <div
+      className="flex flex-col bg-background"
+      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}
+    >
       {/* 頂部導航列 */}
       <div className="border-b bg-card px-4 py-3 flex items-center justify-between sticky top-0 z-10 shrink-0">
         <div className="flex items-center gap-4">
@@ -434,39 +417,10 @@ export default function LearningMaterialView() {
             <ChevronLeft className="w-4 h-4 mr-1" />
             返回
           </Button>
-          <h1 className="text-lg font-semibold">{materialData.material.title}</h1>
+          <h1 className="text-lg font-semibold truncate max-w-[300px]">{materialData.material.title}</h1>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* 顯示模式切換 */}
-          <Button
-            variant={viewMode === 'split' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setViewMode('split')}
-            title="分割畫面"
-          >
-            <Columns2 className="w-4 h-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'pdf-only' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setViewMode('pdf-only')}
-            title="只顯示 PDF"
-          >
-            <PanelRightClose className="w-4 h-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'chat-only' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setViewMode('chat-only')}
-            title="只顯示對話"
-          >
-            <PanelLeftClose className="w-4 h-4" />
-          </Button>
-          
-          {/* 分隔線 */}
-          <div className="h-6 w-px bg-border" />
-          
           {/* 清除對話 */}
           <Button
             variant="outline"
@@ -482,23 +436,18 @@ export default function LearningMaterialView() {
           >
             <Trash2 className="w-4 h-4" />
           </Button>
-          
+
           {/* 保存對話 */}
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              saveConversationMutation.mutate({
-                materialId,
-                conversationData: messages,
-              });
-            }}
+            onClick={saveConversation}
             title="保存對話記錄"
             disabled={messages.length === 0 || saveConversationMutation.isPending}
           >
             <Save className="w-4 h-4" />
           </Button>
-          
+
           {/* 分隔線 */}
           <div className="h-6 w-px bg-border" />
 
@@ -511,23 +460,12 @@ export default function LearningMaterialView() {
             <Settings className="w-4 h-4 mr-1" />
             設定
           </Button>
-
-          {/* 保存對話 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={saveConversation}
-            disabled={messages.length === 0}
-          >
-            <Save className="w-4 h-4 mr-1" />
-            保存對話
-          </Button>
         </div>
       </div>
 
       {/* AI 回應設定面板 */}
       {showSettings && (
-        <div className="border-b bg-muted/30 px-4 py-3">
+        <div className="border-b bg-muted/30 px-4 py-3 shrink-0">
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">回應模式：</span>
@@ -592,290 +530,340 @@ export default function LearningMaterialView() {
         </div>
       )}
 
-      {/* 主要內容區域 */}
+      {/* 主要內容區域：左側 + 右側 */}
       <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
-        {/* 左側：PDF 閱讀器 */}
-        {viewMode !== 'chat-only' && (
-          <div className={`flex flex-col border-r bg-muted/10 min-h-0 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
-            {/* PDF 工具列 */}
-            <div className="border-b bg-card px-4 py-2 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">
-                  第 {pageNumber} 頁 / 共 {numPages} 頁
+
+        {/* ===== 左側面板 ===== */}
+        <div className="w-1/2 flex flex-col border-r min-h-0">
+
+          {/* 左側 Tab 切換按鈕 */}
+          <div className="border-b bg-card shrink-0 flex">
+            <button
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 ${
+                leftTab === 'questions'
+                  ? 'border-primary text-primary bg-primary/5'
+                  : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50'
+              }`}
+              onClick={() => setLeftTab('questions')}
+            >
+              <ClipboardList className="w-4 h-4" />
+              題目清單
+              {hasQuestions && (
+                <span className="ml-1 text-xs bg-primary text-primary-foreground rounded-full px-1.5 py-0.5">
+                  {extractedQuestions!.length}
                 </span>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <p className="text-xs text-muted-foreground">
-                  💡 純文字題目：直接框選文字複製貼上 | 含圖形題目：Win + Shift + S 截圖後貼上
-                </p>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-hidden">
-              {pdfDataUrl ? (
-                <PdfViewerWithCrop
-                  url={pdfDataUrl}
-                  height="100%"
-                  showToolbar={false}
-                  pageNumber={pageNumber}
-                  onPageChange={setPageNumber}
-                  onNumPagesChange={setNumPages}
-                  scale={scale}
-                  onScaleChange={setScale}
-                />
-              ) : (
-                <div className="flex items-center justify-center h-full">
-                  <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                  <span className="ml-2 text-gray-600">載入 PDF 中...</span>
-                </div>
               )}
-            </div>
+            </button>
+            <button
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 ${
+                leftTab === 'pdf'
+                  ? 'border-primary text-primary bg-primary/5'
+                  : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50'
+              }`}
+              onClick={() => setLeftTab('pdf')}
+            >
+              <FileText className="w-4 h-4" />
+              PDF 原檔
+            </button>
           </div>
-        )}
 
-        {/* 右側：AI 對話框 */}
-        {viewMode !== 'pdf-only' && (
-          <div className={`flex flex-col bg-background min-h-0 ${viewMode === 'split' ? 'w-1/2' : 'w-full'}`}>
-            {/* 對話標題 */}
-            <div className="border-b bg-card px-4 py-3">
-              <h2 className="font-semibold flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-primary" />
-                AI 學習助教
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                📌 對話記錄會自動保存，但將於 2 個月後自動清除，請及時備份重要內容。
-              </p>
-            </div>
+          {/* 左側內容 */}
+          <div className="flex-1 overflow-hidden min-h-0">
 
-            {/* 題目清單（如果有提取的題目） */}
-            {(materialData?.extractedQuestions || materialData?.material?.extractedQuestions) && Array.isArray(materialData.extractedQuestions || materialData?.material?.extractedQuestions) && ((materialData.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[]).length > 0 && (
-              <QuestionPanel
-                questions={(materialData.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[]}
-                onAskAI={(prompt, imageBase64) => {
-                  if (imageBase64) {
-                    setPastedImages([imageBase64]);
-                    setTimeout(() => sendMessage(prompt), 100);
-                  } else {
-                    sendMessage(prompt);
-                  }
-                }}
-                isAILoading={isStreaming}
-              />
+            {/* 題目清單 */}
+            {leftTab === 'questions' && (
+              <div className="h-full overflow-y-auto">
+                {hasQuestions ? (
+                  <QuestionPanel
+                    questions={extractedQuestions!}
+                    onAskAI={(prompt, imageBase64) => {
+                      if (imageBase64) {
+                        setPastedImages([imageBase64]);
+                        setTimeout(() => sendMessage(prompt), 100);
+                      } else {
+                        sendMessage(prompt);
+                      }
+                    }}
+                    isAILoading={isStreaming}
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-full text-center p-8">
+                    <ClipboardList className="w-16 h-16 text-muted-foreground/30 mb-4" />
+                    <h3 className="font-semibold text-muted-foreground mb-2">尚無題目清單</h3>
+                    <p className="text-sm text-muted-foreground">
+                      上傳 Word 檔（.docx）時系統會自動提取題目清單
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
 
-            {/* 對話訊息區域 */}
-            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-              {messages.length === 0 ? (
-                <Card className="p-6 text-center">
-                  <HelpCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                  <h3 className="font-semibold mb-2">開始學習</h3>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    您可以：
+            {/* PDF 原檔 */}
+            {leftTab === 'pdf' && (
+              <div className="h-full flex flex-col">
+                {/* PDF 工具提示列 */}
+                <div className="border-b bg-muted/20 px-3 py-1.5 shrink-0">
+                  <p className="text-xs text-muted-foreground">
+                    💡 純文字題目：直接框選文字複製貼上 | 含圖形題目：Win + Shift + S 截圖後貼上
                   </p>
-                  <ul className="text-sm text-muted-foreground space-y-1">
-                    <li>• 純文字題目：直接從 PDF 框選文字複製貼上</li>
-                    <li>• 含圖形題目：使用 Win + Shift + S 截圖後貼上（Ctrl+V）</li>
-                    <li>• 使用快捷按鈕快速提問</li>
-                    <li>• 自行輸入問題</li>
-                  </ul>
-                </Card>
-              ) : (
-                messages.map((msg, index) => (
-                  <div
-                    key={index}
-                    className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                  >
-                    <Card
-                      className={`max-w-[80%] p-4 ${
-                        msg.role === "user"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted"
-                      }`}
-                    >
-                      {/* 相容舊格式單張圖片 */}
-                      {msg.image && !msg.images && (
-                        <img src={msg.image} alt="用戶上傳" className="max-w-full rounded mb-2" />
-                      )}
-                      {/* 新格式多張圖片 */}
-                      {msg.images && msg.images.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-2">
-                          {msg.images.map((imgSrc, imgIdx) => (
-                            <img key={imgIdx} src={imgSrc} alt={`用戶上傳 ${imgIdx + 1}`} className="max-h-40 max-w-[180px] rounded border object-contain" />
-                          ))}
-                        </div>
-                      )}
-                      {msg.role === "assistant" ? (
-                        <>
-                          {/* 如果內容包含「[詳細解說]」標記，將其轉為按鈕（不包含詳解請求的回應） */}
-                          {msg.content.includes('[詳細解說]') && !messages[index - 1]?.isDetailRequest ? (
-                            <>
-                              <MarkdownRenderer>
-                                {cleanMarkdown(cleanMarkdown(
-                                  msg.content.split('\n\n---\n📖 **[詳細解說]**')[0]
-                                ))}
-                              </MarkdownRenderer>
-                              <button
-                                className="mt-3 px-3 py-1.5 text-sm rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5"
-                                onClick={() => {
-                                  if (!isStreaming) {
-                                    sendMessage('請提供詳細解說，包含原理、步驟、範例。', true);
-                                  }
-                                }}
-                                disabled={isStreaming}
-                              >
-                                📖 詳細解說
-                              </button>
-                            </>
-                          ) : (
-                            <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
-                          )}
-                        </>
-                      ) : (
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
-                      )}
-                    </Card>
-                  </div>
-                ))
-              )}
-              
-              {/* AI 思考中動畫 */}
-              {isStreaming && (
-                <div className="flex justify-start">
-                  <Card className="max-w-[80%] p-4 bg-muted">
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="text-sm">AI 思考中...</span>
-                    </div>
-                  </Card>
                 </div>
-              )}
-              
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* 快捷按鈕 */}
-            <div className="border-t bg-card px-4 py-2 flex flex-wrap gap-2 items-center">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => sendMessage("請提供詳細、深入的說明，包含原理、步驟、範例。")}
-                disabled={isStreaming}
-              >
-                <HelpCircle className="w-4 h-4 mr-1" />
-                詳細說明
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => sendMessage("請提供相關的延伸學習資料和參考資源。")}
-                disabled={isStreaming}
-              >
-                <BookOpen className="w-4 h-4 mr-1" />
-                延伸學習
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => sendMessage("請幫我建立這個知識點的學習筆記。")}
-                disabled={isStreaming}
-              >
-                <Save className="w-4 h-4 mr-1" />
-                知識點建立
-              </Button>
-            </div>
-
-            {/* 輸入框 */}
-            <div className="border-t bg-card p-4">
-              {/* 隱藏的檔案選取器 */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleFileUpload}
-              />
-
-              {pastedImages.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-2">
-                  {pastedImages.map((img, idx) => (
-                    <div key={idx} className="relative inline-block">
-                      <img
-                        src={img}
-                        alt={`貼上的圖片 ${idx + 1}`}
-                        className="max-h-28 max-w-[140px] rounded border object-contain"
-                      />
-                      <Button
-                        variant="destructive"
-                        size="icon"
-                        className="absolute -top-2 -right-2 h-5 w-5"
-                        onClick={() => setPastedImages((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <span className="text-xs font-bold">×</span>
-                      </Button>
-                      <span className="absolute bottom-0 left-0 right-0 text-center text-xs bg-black/50 text-white rounded-b">{idx + 1}/{pastedImages.length}</span>
+                <div className="flex-1 overflow-hidden">
+                  {pdfDataUrl ? (
+                    <PdfViewerWithCrop
+                      url={pdfDataUrl}
+                      height="100%"
+                      showToolbar={false}
+                      pageNumber={pageNumber}
+                      onPageChange={setPageNumber}
+                      onNumPagesChange={setNumPages}
+                      scale={scale}
+                      onScaleChange={setScale}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full">
+                      <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                      <span className="ml-2 text-gray-600">載入 PDF 中...</span>
                     </div>
-                  ))}
-                  {pastedImages.length < 3 && (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex flex-col items-center justify-center h-28 w-20 border-2 border-dashed border-muted-foreground/30 rounded text-xs text-muted-foreground text-center p-1 hover:border-primary hover:text-primary transition-colors"
-                    >
-                      <ImageIcon className="w-5 h-5 mb-1" />
-                      加入第 {pastedImages.length + 1} 張
-                    </button>
                   )}
                 </div>
-              )}
-
-              <div className="flex gap-2">
-                <Textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      sendMessage();
-                    }
-                  }}
-                  placeholder="輸入問題或貼上截圖（Ctrl+V）..."
-                  className="flex-1 resize-none"
-                  rows={3}
-                  disabled={isStreaming}
-                />
-                <div className="flex flex-col gap-1">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-8 w-10"
-                    title="上傳圖片"
-                    disabled={isStreaming || pastedImages.length >= 3}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    onClick={() => sendMessage()}
-                    disabled={isStreaming || (!input.trim() && pastedImages.length === 0)}
-                    size="icon"
-                    className="flex-1 w-10"
-                  >
-                    <Send className="w-4 h-4" />
-                  </Button>
-                </div>
               </div>
+            )}
 
-              <div className="flex justify-between items-center mt-2">
-                <p className="text-xs text-muted-foreground">
-                  💡 純文字題目：直接從 PDF 框選文字複製貼上 | 含圖形題目：截圖後貼上（Ctrl+V）或點擊 📷 上傳
-                </p>
+          </div>
+        </div>
+
+        {/* ===== 右側：AI 對話框（始終顯示） ===== */}
+        <div className="w-1/2 flex flex-col bg-background min-h-0">
+
+          {/* 對話標題 */}
+          <div className="border-b bg-card px-4 py-3 shrink-0">
+            <h2 className="font-semibold flex items-center gap-2">
+              <HelpCircle className="w-5 h-5 text-primary" />
+              AI 學習助教
+            </h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              📌 對話記錄會自動保存，但將於 2 個月後自動清除，請及時備份重要內容。
+            </p>
+          </div>
+
+          {/* 對話訊息區域 */}
+          <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+            {messages.length === 0 ? (
+              <Card className="p-6 text-center">
+                <HelpCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="font-semibold mb-2">開始學習</h3>
+                <p className="text-sm text-muted-foreground mb-4">您可以：</p>
+                <ul className="text-sm text-muted-foreground space-y-1 text-left">
+                  <li>• 從左側題目清單選題，點擊按鈕送 AI 解題</li>
+                  <li>• 純文字題目：直接從 PDF 框選文字複製貼上</li>
+                  <li>• 含圖形題目：使用 Win + Shift + S 截圖後貼上（Ctrl+V）</li>
+                  <li>• 自行輸入問題</li>
+                </ul>
+              </Card>
+            ) : (
+              messages.map((msg, index) => (
+                <div
+                  key={index}
+                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  <Card
+                    className={`max-w-[85%] p-4 ${
+                      msg.role === "user"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted"
+                    }`}
+                  >
+                    {/* 相容舊格式單張圖片 */}
+                    {msg.image && !msg.images && (
+                      <img src={msg.image} alt="用戶上傳" className="max-w-full rounded mb-2" />
+                    )}
+                    {/* 新格式多張圖片 */}
+                    {msg.images && msg.images.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-2">
+                        {msg.images.map((imgSrc, imgIdx) => (
+                          <img
+                            key={imgIdx}
+                            src={imgSrc}
+                            alt={`用戶上傳 ${imgIdx + 1}`}
+                            className="max-h-40 max-w-[180px] rounded border object-contain"
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {msg.role === "assistant" ? (
+                      <>
+                        {msg.content.includes('[詳細解說]') && !messages[index - 1]?.isDetailRequest ? (
+                          <>
+                            <MarkdownRenderer>
+                              {cleanMarkdown(cleanMarkdown(
+                                msg.content.split('\n\n---\n📖 **[詳細解說]**')[0]
+                              ))}
+                            </MarkdownRenderer>
+                            <button
+                              className="mt-3 px-3 py-1.5 text-sm rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5"
+                              onClick={() => {
+                                if (!isStreaming) {
+                                  sendMessage('請提供詳細解說，包含原理、步驟、範例。', true);
+                                }
+                              }}
+                              disabled={isStreaming}
+                            >
+                              📖 詳細解說
+                            </button>
+                          </>
+                        ) : (
+                          <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                        )}
+                      </>
+                    ) : (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    )}
+                  </Card>
+                </div>
+              ))
+            )}
+
+            {/* AI 思考中動畫 */}
+            {isStreaming && (
+              <div className="flex justify-start">
+                <Card className="max-w-[85%] p-4 bg-muted">
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span className="text-sm">AI 思考中...</span>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            <div />
+          </div>
+
+          {/* 快捷按鈕 */}
+          <div className="border-t bg-card px-4 py-2 flex flex-wrap gap-2 items-center shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => sendMessage("請提供詳細、深入的說明，包含原理、步驟、範例。")}
+              disabled={isStreaming}
+            >
+              <HelpCircle className="w-4 h-4 mr-1" />
+              詳細說明
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => sendMessage("請提供相關的延伸學習資料和參考資源。")}
+              disabled={isStreaming}
+            >
+              <BookOpen className="w-4 h-4 mr-1" />
+              延伸學習
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => sendMessage("請幫我建立這個知識點的學習筆記。")}
+              disabled={isStreaming}
+            >
+              <Save className="w-4 h-4 mr-1" />
+              知識點建立
+            </Button>
+          </div>
+
+          {/* 輸入框 */}
+          <div className="border-t bg-card p-4 shrink-0">
+            {/* 隱藏的檔案選取器 */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={handleFileUpload}
+            />
+
+            {pastedImages.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {pastedImages.map((img, idx) => (
+                  <div key={idx} className="relative inline-block">
+                    <img
+                      src={img}
+                      alt={`貼上的圖片 ${idx + 1}`}
+                      className="max-h-28 max-w-[140px] rounded border object-contain"
+                    />
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="absolute -top-2 -right-2 h-5 w-5"
+                      onClick={() => setPastedImages((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <span className="text-xs font-bold">×</span>
+                    </Button>
+                    <span className="absolute bottom-0 left-0 right-0 text-center text-xs bg-black/50 text-white rounded-b">
+                      {idx + 1}/{pastedImages.length}
+                    </span>
+                  </div>
+                ))}
+                {pastedImages.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center h-28 w-20 border-2 border-dashed border-muted-foreground/30 rounded text-xs text-muted-foreground text-center p-1 hover:border-primary hover:text-primary transition-colors"
+                  >
+                    <ImageIcon className="w-5 h-5 mb-1" />
+                    加入第 {pastedImages.length + 1} 張
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="輸入問題或貼上截圖（Ctrl+V）..."
+                className="flex-1 resize-none"
+                rows={3}
+                disabled={isStreaming}
+              />
+              <div className="flex flex-col gap-1">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-10"
+                  title="上傳圖片"
+                  disabled={isStreaming || pastedImages.length >= 3}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImageIcon className="w-4 h-4" />
+                </Button>
+                <Button
+                  onClick={() => sendMessage()}
+                  disabled={isStreaming || (!input.trim() && pastedImages.length === 0)}
+                  size="icon"
+                  className="flex-1 w-10"
+                >
+                  <Send className="w-4 h-4" />
+                </Button>
               </div>
             </div>
+
+            <div className="flex justify-between items-center mt-2">
+              <p className="text-xs text-muted-foreground">
+                💡 純文字題目：直接從 PDF 框選文字複製貼上 | 含圖形題目：截圖後貼上（Ctrl+V）或點擊 📷 上傳
+              </p>
+            </div>
           </div>
-        )}
+
+        </div>
+        {/* ===== 右側結束 ===== */}
+
       </div>
 
       {/* 圖片裁切對話框 */}
