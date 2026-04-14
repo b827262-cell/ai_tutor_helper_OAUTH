@@ -79,6 +79,8 @@ export default function LearningMaterialView() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // 防止 unmount 後繼續更新 state（返回頁面時串流仍在跑）
   const isMountedRef = useRef(true);
+  // 防止 conversationData refetch 後覆蓋已有的 messages
+  const messagesLoadedRef = useRef(false);
   useEffect(() => {
     isMountedRef.current = true;
     return () => { isMountedRef.current = false; setIsStreaming(false); };
@@ -119,9 +121,10 @@ export default function LearningMaterialView() {
   }, [pdfProxyData?.base64, pdfProxyData?.mimeType]);
 
   // 獲取對話記錄
-  const { data: conversationData } = trpc.learningMaterials.getConversation.useQuery({
-    materialId,
-  });
+  const { data: conversationData } = trpc.learningMaterials.getConversation.useQuery(
+    { materialId },
+    { staleTime: Infinity, refetchOnWindowFocus: false }
+  );
 
   // 保存對話記錄 mutation
   const saveConversationMutation = trpc.learningMaterials.saveConversation.useMutation({
@@ -163,11 +166,12 @@ export default function LearningMaterialView() {
     },
   });
 
-  // 載入對話記錄
+  // 載入對話記錄（只載入一次，防止 refetch 後覆蓋已有的 messages）
   useEffect(() => {
-    if (conversationData?.conversation) {
+    if (conversationData?.conversation && !messagesLoadedRef.current) {
       const savedMessages = conversationData.conversation.conversationData as Message[];
       if (savedMessages && Array.isArray(savedMessages)) {
+        messagesLoadedRef.current = true;
         setMessages(savedMessages);
       }
     }
@@ -391,7 +395,7 @@ export default function LearningMaterialView() {
             materialId,
             pageNumber,
             conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
-          });
+          }, { context: { showToast: false } });
         }, 500);
       }
     } catch (error: any) {
