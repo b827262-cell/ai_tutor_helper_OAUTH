@@ -77,6 +77,12 @@ export default function LearningMaterialView() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 防止 unmount 後繼續更新 state（返回頁面時串流仍在跑）
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; setIsStreaming(false); };
+  }, []);
 
   // 處理檔案上傳圖片
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -294,9 +300,10 @@ export default function LearningMaterialView() {
       if (responseMode === 'streaming') {
         let currentContent = "";
         const assistantMessage: Message = { role: "assistant", content: "" };
-        setMessages((prev) => [...prev, assistantMessage]);
+        if (isMountedRef.current) setMessages((prev) => [...prev, assistantMessage]);
         const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
         for (const char of response.response) {
+          if (!isMountedRef.current) break;
           currentContent += char;
           setMessages((prev) => {
             const newMessages = [...prev];
@@ -306,21 +313,25 @@ export default function LearningMaterialView() {
           await new Promise((resolve) => setTimeout(resolve, speed));
         }
       } else {
-        setMessages((prev) => [...prev, { role: "assistant", content: response.response }]);
+        if (isMountedRef.current) setMessages((prev) => [...prev, { role: "assistant", content: response.response }]);
       }
 
-      setTimeout(() => {
-        saveConversationMutation.mutate({
-          materialId,
-          pageNumber,
-          conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
-        }, { context: { showToast: false } });
-      }, 500);
+      if (isMountedRef.current) {
+        setTimeout(() => {
+          saveConversationMutation.mutate({
+            materialId,
+            pageNumber,
+            conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
+          }, { context: { showToast: false } });
+        }, 500);
+      }
     } catch (error: any) {
       // 錯誤已由 onError 處理
     } finally {
-      setIsStreaming(false);
-      setTimeout(() => { textareaRef.current?.focus(); }, 100);
+      if (isMountedRef.current) {
+        setIsStreaming(false);
+        setTimeout(() => { textareaRef.current?.focus(); }, 100);
+      }
     }
   }
 
@@ -355,9 +366,10 @@ export default function LearningMaterialView() {
       if (responseMode === 'streaming') {
         let currentContent = "";
         const assistantMessage: Message = { role: "assistant", content: "" };
-        setMessages((prev) => [...prev, assistantMessage]);
+        if (isMountedRef.current) setMessages((prev) => [...prev, assistantMessage]);
         const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
         for (const char of response.response) {
+          if (!isMountedRef.current) break;
           currentContent += char;
           setMessages((prev) => {
             const newMessages = [...prev];
@@ -367,22 +379,28 @@ export default function LearningMaterialView() {
           await new Promise((resolve) => setTimeout(resolve, speed));
         }
       } else {
-        const assistantMessage: Message = { role: "assistant", content: response.response };
-        setMessages((prev) => [...prev, assistantMessage]);
+        if (isMountedRef.current) {
+          const assistantMessage: Message = { role: "assistant", content: response.response };
+          setMessages((prev) => [...prev, assistantMessage]);
+        }
       }
 
-      setTimeout(() => {
-        saveConversationMutation.mutate({
-          materialId,
-          pageNumber,
-          conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
-        });
-      }, 500);
+      if (isMountedRef.current) {
+        setTimeout(() => {
+          saveConversationMutation.mutate({
+            materialId,
+            pageNumber,
+            conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
+          });
+        }, 500);
+      }
     } catch (error: any) {
-      toast.error(error.message || "發送失敗，請再試一次");
+      if (isMountedRef.current) toast.error(error.message || "發送失敗，請再試一次");
     } finally {
-      setIsStreaming(false);
-      setTimeout(() => { textareaRef.current?.focus(); }, 100);
+      if (isMountedRef.current) {
+        setIsStreaming(false);
+        setTimeout(() => { textareaRef.current?.focus(); }, 100);
+      }
     }
   }
 
