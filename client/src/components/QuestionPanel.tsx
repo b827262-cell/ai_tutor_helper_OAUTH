@@ -362,11 +362,11 @@ export default function QuestionPanel({
                             key={idx}
                             onClick={() => handleSelectOption(q, opt)}
                             disabled={state.submitted}
-                            className={`w-full text-left text-sm px-3 py-2 rounded-md border transition-colors ${
-                              isCorrect ? 'bg-green-50 border-green-400 text-green-800 font-medium' :
-                              isWrong ? 'bg-red-50 border-red-400 text-red-800' :
-                              isSelected ? 'bg-primary/10 border-primary text-primary font-medium' :
-                              'bg-background border-border hover:bg-muted/50'
+                            className={`w-full text-left text-sm px-3 py-2 rounded-md border transition-all ${
+                              isCorrect ? 'bg-green-100 border-green-500 text-green-800 font-semibold ring-1 ring-green-400' :
+                              isWrong ? 'bg-red-100 border-red-500 text-red-800 font-semibold ring-1 ring-red-400' :
+                              isSelected ? 'bg-blue-100 border-blue-500 text-blue-800 font-semibold ring-2 ring-blue-400 shadow-sm' :
+                              'bg-background border-border hover:bg-blue-50 hover:border-blue-300'
                             }`}
                           >
                             {opt}
