@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye, KeyRound, Globe, Users, Lock, ChevronDown } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye, KeyRound, Globe, Users, Lock, ChevronDown, RefreshCw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Category = string; // 支援自訂分類
@@ -57,6 +57,7 @@ export default function LearningMaterialsManage() {
   const [batchSubjectValue, setBatchSubjectValue] = useState('');
   const [batchCategoryDialog, setBatchCategoryDialog] = useState(false);
   const [batchCategoryValue, setBatchCategoryValue] = useState<'lecture' | 'exam' | 'course' | 'other'>('other');
+  const [reExtractingIds, setReExtractingIds] = useState<Set<number>>(new Set());
 
   // 搜尋和篩選狀態
   const [searchText, setSearchText] = useState('');
@@ -372,6 +373,24 @@ export default function LearningMaterialsManage() {
     batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), subjectName: batchSubjectValue });
   };
 
+  // 重新提取題目 mutation
+  const reExtractMutation = trpc.learningMaterials.reExtractQuestions.useMutation({
+    onSuccess: (result, variables) => {
+      toast.success(`題目提取完成！共解析出 ${result.questionCount} 題`);
+      setReExtractingIds(prev => { const s = new Set(prev); s.delete(variables.id); return s; });
+      refetch();
+    },
+    onError: (error, variables) => {
+      toast.error(`提取失敗：${error.message}`);
+      setReExtractingIds(prev => { const s = new Set(prev); s.delete(variables.id); return s; });
+    },
+  });
+
+  const handleReExtract = (id: number) => {
+    setReExtractingIds(prev => new Set(prev).add(id));
+    reExtractMutation.mutate({ id });
+  };
+
   const handleBatchUpdateCategory = () => {
     if (selectedMaterials.size === 0) { toast.error('請先選擇要更改的資料'); return; }
     batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: batchCategoryValue });
@@ -664,6 +683,29 @@ export default function LearningMaterialsManage() {
                     <KeyRound className="w-4 h-4 text-blue-500" />
                   </Button>
                 )}
+                {/* 補提取題目按鈕 */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleReExtract(material.id)}
+                  disabled={reExtractingIds.has(material.id)}
+                  title={(() => {
+                    const q = (material as any).extractedQuestions;
+                    const count = Array.isArray(q) ? q.length : (q ? JSON.parse(q).length : 0);
+                    return count > 0 ? `重新提取題目（目前已有 ${count} 題）` : '補提取題目（尚未提取）';
+                  })()}
+                  className={(() => {
+                    const q = (material as any).extractedQuestions;
+                    const count = Array.isArray(q) ? q.length : (q ? (() => { try { return JSON.parse(q).length; } catch { return 0; } })() : 0);
+                    return count > 0 ? '' : 'border-amber-400 text-amber-600 hover:bg-amber-50';
+                  })()}
+                >
+                  {reExtractingIds.has(material.id) ? (
+                    <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4" />
+                  )}
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => handleEdit(material)}>
                   <Edit className="w-4 h-4" />
                 </Button>

@@ -1601,6 +1601,122 @@ export const learningMaterialsRouter = router({
       const record = (rows[0] as any[])?.[0];
       return { lastPage: record?.last_page ?? 1 };
     }),
+
+  // 重新提取題目（管理者專用）
+  reExtractQuestions: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得資料
+      const rows = await db.execute(sql`SELECT id, file_url, full_text FROM learning_materials WHERE id = ${input.id} LIMIT 1`);
+      const material = (rows[0] as any[])?.[0];
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到學習資料' });
+
+      let fullText = material.full_text || '';
+
+      // 如果沒有 fullText，嘗試從 PDF 下載並解析
+      if (!fullText && material.file_url) {
+        try {
+          const pdfResponse = await fetch(material.file_url);
+          if (!pdfResponse.ok) throw new Error(`PDF 下載失敗，狀態碼: ${pdfResponse.status}`);
+          const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+          const { parsePdf } = await import('./_core/pdfParser');
+          const parseResult = await parsePdf(pdfBuffer);
+          fullText = parseResult.extractedContent || '';
+          if (fullText.length > 50) {
+            await db.execute(sql`UPDATE learning_materials SET full_text = ${fullText} WHERE id = ${input.id}`);
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '未知錯誤';
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `PDF 解析失敗：${msg}` });
+        }
+      }
+
+      if (!fullText || fullText.trim().length < 50) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '此文件沒有可提取的文字內容，無法解析題目' });
+      }
+
+      // 呼叫 AI 提取題目
+      const questions = await extractQuestionsFromText(fullText);
+      if (questions.length === 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'AI 未能從此文件解析出任何題目，請確認文件內容是否為考卷格式' });
+      }
+
+      // 更新資料庫
+      await db.execute(
+        sql`UPDATE learning_materials SET extracted_questions = ${JSON.stringify(questions)}, questions_extracted_at = NOW() WHERE id = ${input.id}`
+      );
+
+      return { success: true, questionCount: questions.length };
+    }),
+
+  // ===== 題目作答歷史 =====
+
+  // 儲存或更新某題的作答記錄
+  saveQuestionAttempt: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndex: z.number(),
+      questionType: z.enum(['choice', 'short_answer', 'drawing']),
+      selectedAnswer: z.string().optional(),
+      shortAnswer: z.string().optional(),
+      isCorrect: z.boolean().optional(),
+      submitted: z.boolean().default(true),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.execute(
+        sql`INSERT INTO material_question_attempts
+          (user_id, material_id, question_index, question_type, selected_answer, short_answer, is_correct, submitted)
+          VALUES (
+            ${ctx.user.id}, ${input.materialId}, ${input.questionIndex},
+            ${input.questionType},
+            ${input.selectedAnswer ?? null},
+            ${input.shortAnswer ?? null},
+            ${input.isCorrect !== undefined ? (input.isCorrect ? 1 : 0) : null},
+            ${input.submitted ? 1 : 0}
+          )
+          ON DUPLICATE KEY UPDATE
+            question_type = VALUES(question_type),
+            selected_answer = VALUES(selected_answer),
+            short_answer = VALUES(short_answer),
+            is_correct = VALUES(is_correct),
+            submitted = VALUES(submitted),
+            updated_at = NOW()`
+      );
+      return { success: true };
+    }),
+
+  // 取得某份學習資料的所有作答歷史
+  getQuestionAttempts: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { attempts: [] };
+      const rows = await db.execute(
+        sql`SELECT question_index, question_type, selected_answer, short_answer, is_correct, submitted
+            FROM material_question_attempts
+            WHERE user_id = ${ctx.user.id} AND material_id = ${input.materialId}
+            ORDER BY question_index ASC`
+      );
+      const records = (rows[0] as any[]) || [];
+      return {
+        attempts: records.map((r: any) => ({
+          questionIndex: r.question_index,
+          questionType: r.question_type,
+          selectedAnswer: r.selected_answer ?? undefined,
+          shortAnswer: r.short_answer ?? undefined,
+          isCorrect: r.is_correct !== null ? r.is_correct === 1 : undefined,
+          submitted: r.submitted === 1,
+        }))
+      };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
@@ -2981,72 +3097,6 @@ export const auditoryHallRouter = router({
       );
       const record = (rows[0] as any[])?.[0];
       return { lastPosition: record?.last_position ?? 0 };
-    }),
-
-  // ===== 題目作答歷史 =====
-
-  // 儲存或更新某題的作答記錄
-  saveQuestionAttempt: protectedProcedure
-    .input(z.object({
-      materialId: z.number(),
-      questionIndex: z.number(),
-      questionType: z.enum(['choice', 'short_answer', 'drawing']),
-      selectedAnswer: z.string().optional(),
-      shortAnswer: z.string().optional(),
-      isCorrect: z.boolean().optional(),
-      submitted: z.boolean().default(true),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      // UPSERT：同一用戶同一資料同一題只保留最新一筆
-      await db.execute(
-        sql`INSERT INTO material_question_attempts
-          (user_id, material_id, question_index, question_type, selected_answer, short_answer, is_correct, submitted)
-          VALUES (
-            ${ctx.user.id}, ${input.materialId}, ${input.questionIndex},
-            ${input.questionType},
-            ${input.selectedAnswer ?? null},
-            ${input.shortAnswer ?? null},
-            ${input.isCorrect !== undefined ? (input.isCorrect ? 1 : 0) : null},
-            ${input.submitted ? 1 : 0}
-          )
-          ON DUPLICATE KEY UPDATE
-            question_type = VALUES(question_type),
-            selected_answer = VALUES(selected_answer),
-            short_answer = VALUES(short_answer),
-            is_correct = VALUES(is_correct),
-            submitted = VALUES(submitted),
-            updated_at = NOW()`
-      );
-      return { success: true };
-    }),
-
-  // 取得某份學習資料的所有作答歷史
-  getQuestionAttempts: protectedProcedure
-    .input(z.object({
-      materialId: z.number(),
-    }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { attempts: [] };
-      const rows = await db.execute(
-        sql`SELECT question_index, question_type, selected_answer, short_answer, is_correct, submitted
-            FROM material_question_attempts
-            WHERE user_id = ${ctx.user.id} AND material_id = ${input.materialId}
-            ORDER BY question_index ASC`
-      );
-      const records = (rows[0] as any[]) || [];
-      return {
-        attempts: records.map((r: any) => ({
-          questionIndex: r.question_index,
-          questionType: r.question_type,
-          selectedAnswer: r.selected_answer ?? undefined,
-          shortAnswer: r.short_answer ?? undefined,
-          isCorrect: r.is_correct !== null ? r.is_correct === 1 : undefined,
-          submitted: r.submitted === 1,
-        }))
-      };
     }),
 });
 
