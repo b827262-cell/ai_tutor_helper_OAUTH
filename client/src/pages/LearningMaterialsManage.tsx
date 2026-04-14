@@ -58,6 +58,11 @@ export default function LearningMaterialsManage() {
   const [batchCategoryDialog, setBatchCategoryDialog] = useState(false);
   const [batchCategoryValue, setBatchCategoryValue] = useState<'lecture' | 'exam' | 'course' | 'other'>('other');
   const [reExtractingIds, setReExtractingIds] = useState<Set<number>>(new Set());
+  // 排隊解析狀態
+  const [batchExtractQueue, setBatchExtractQueue] = useState<number[]>([]);
+  const [batchExtractProgress, setBatchExtractProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  const [batchExtractCancelled, setBatchExtractCancelled] = useState(false);
+  const batchExtractCancelledRef = { current: false };
 
   // 搜尋和篩選狀態
   const [searchText, setSearchText] = useState('');
@@ -391,6 +396,54 @@ export default function LearningMaterialsManage() {
     reExtractMutation.mutate({ id });
   };
 
+  // 排隊批次解析（一個一個依序執行）
+  const handleBatchReExtract = async () => {
+    if (selectedMaterials.size === 0) { toast.error('請先選擇要解析的資料'); return; }
+    const ids = Array.from(selectedMaterials);
+    const titles = new Map(filteredMaterials.map(m => [m.id, m.title]));
+    const total = ids.length;
+    let cancelled = false;
+    setBatchExtractCancelled(false);
+
+    // 將取消標記注入閉包
+    const cancelRef = { cancelled: false };
+
+    setBatchExtractProgress({ current: 0, total, currentTitle: '' });
+    toast.info(`開始排隊解析 ${total} 個檔案...`);
+
+    for (let i = 0; i < ids.length; i++) {
+      if (cancelRef.cancelled) {
+        toast.warning(`已取消，共完成 ${i} / ${total} 個`);
+        setBatchExtractProgress(null);
+        setReExtractingIds(new Set());
+        return;
+      }
+      const id = ids[i];
+      const title = titles.get(id) || `ID:${id}`;
+      setBatchExtractProgress({ current: i + 1, total, currentTitle: title });
+      setReExtractingIds(prev => new Set(prev).add(id));
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          reExtractMutation.mutate({ id }, {
+            onSuccess: () => resolve(),
+            onError: (err) => reject(err),
+          });
+        });
+      } catch (err: any) {
+        toast.error(`「${title}」解析失敗：${err?.message || '未知錯誤'}，繼續下一個...`);
+      }
+      setReExtractingIds(prev => { const s = new Set(prev); s.delete(id); return s; });
+
+      // 對外暴露取消方法
+      (handleBatchReExtract as any)._cancelRef = cancelRef;
+    }
+
+    setBatchExtractProgress(null);
+    refetch();
+    toast.success(`批次解析完成！共處理 ${total} 個檔案`);
+  };
+
   const handleBatchUpdateCategory = () => {
     if (selectedMaterials.size === 0) { toast.error('請先選擇要更改的資料'); return; }
     batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: batchCategoryValue });
@@ -550,6 +603,24 @@ export default function LearningMaterialsManage() {
               <Button variant="outline" onClick={() => setIsBatchPointDialogOpen(true)}>
                 💰 批次設定點數 ({selectedMaterials.size})
               </Button>
+              <Button
+                variant="outline"
+                onClick={batchExtractProgress ? () => { (handleBatchReExtract as any)._cancelRef && ((handleBatchReExtract as any)._cancelRef.cancelled = true); } : handleBatchReExtract}
+                disabled={false}
+                className={batchExtractProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-purple-400 text-purple-700 hover:bg-purple-50'}
+              >
+                {batchExtractProgress ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    取消解析 ({batchExtractProgress.current}/{batchExtractProgress.total})
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    批次排隊解析題目 ({selectedMaterials.size})
+                  </>
+                )}
+              </Button>
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="w-4 h-4 mr-2" />
                 批次刪除 ({selectedMaterials.size})
@@ -558,6 +629,30 @@ export default function LearningMaterialsManage() {
           )}
         </div>
       </div>
+
+      {/* 批次解析進度條 */}
+      {batchExtractProgress && (
+        <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg flex items-center gap-3">
+          <RefreshCw className="w-4 h-4 text-purple-600 animate-spin flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-sm font-medium text-purple-700">
+                AI 解析題目中... {batchExtractProgress.current} / {batchExtractProgress.total}
+              </span>
+              <span className="text-xs text-purple-500">{Math.round(batchExtractProgress.current / batchExtractProgress.total * 100)}%</span>
+            </div>
+            <div className="w-full bg-purple-100 rounded-full h-1.5">
+              <div
+                className="bg-purple-500 h-1.5 rounded-full transition-all duration-300"
+                style={{ width: `${batchExtractProgress.current / batchExtractProgress.total * 100}%` }}
+              />
+            </div>
+            {batchExtractProgress.currentTitle && (
+              <p className="text-xs text-purple-500 mt-1 truncate">目前：{batchExtractProgress.currentTitle}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 分類篩選 + 搜尋 */}
       <div className="flex flex-col gap-3 mb-6">
