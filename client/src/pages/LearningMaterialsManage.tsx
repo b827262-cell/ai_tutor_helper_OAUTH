@@ -46,6 +46,18 @@ export default function LearningMaterialsManage() {
     pointCost: 0,
     accessMode: 'public' as 'public' | 'class_only' | 'private',
   });
+  // 題目編輯狀態
+  type EditableQuestion = {
+    index: number;
+    type: 'choice' | 'short_answer' | 'drawing';
+    questionText: string;
+    options: string[] | null;
+    correctAnswer: string | null;
+    teacherSolution: string | null;
+    hasImage: boolean;
+  };
+  const [editingQuestions, setEditingQuestions] = useState<EditableQuestion[]>([]);
+  const [isSavingQuestions, setIsSavingQuestions] = useState(false);
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
   // 批次設定點數
   const [isBatchPointDialogOpen, setIsBatchPointDialogOpen] = useState(false);
@@ -134,6 +146,35 @@ export default function LearningMaterialsManage() {
       toast.error(`更新失敗：${error.message}`);
     },
   });
+
+  // 更新題目 mutation
+  const updateExtractedQuestionsMutation = trpc.learningMaterials.updateExtractedQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`題目已儲存！共 ${data.questionCount} 題`);
+      setIsSavingQuestions(false);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`儲存失敗：${error.message}`);
+      setIsSavingQuestions(false);
+    },
+  });
+
+  const handleSaveQuestions = () => {
+    setIsSavingQuestions(true);
+    updateExtractedQuestionsMutation.mutate({
+      id: editForm.id,
+      questions: editingQuestions.map(q => ({
+        index: q.index,
+        type: q.type,
+        questionText: q.questionText,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        teacherSolution: q.teacherSolution,
+        hasImage: q.hasImage,
+      }))
+    });
+  };
 
   // 刪除 mutation
   const deleteMutation = trpc.learningMaterials.delete.useMutation({
@@ -275,6 +316,18 @@ export default function LearningMaterialsManage() {
       pointCost: material.pointCost ?? 0,
       accessMode: (material.accessMode || 'public') as 'public' | 'class_only' | 'private',
     });
+    // 載入已提取的題目
+    const qs = material.extractedQuestions;
+    const questions: EditableQuestion[] = Array.isArray(qs) ? qs.map((q: any) => ({
+      index: q.index,
+      type: q.type || 'choice',
+      questionText: q.questionText || '',
+      options: q.options || null,
+      correctAnswer: q.correctAnswer || null,
+      teacherSolution: q.teacherSolution || null,
+      hasImage: Boolean(q.hasImage),
+    })) : [];
+    setEditingQuestions(questions);
     setIsPdfPreviewOpen(false);
     setIsEditDialogOpen(true);
   };
@@ -921,119 +974,268 @@ export default function LearningMaterialsManage() {
 
       {/* 編輯對話框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>編輯學習資料</DialogTitle>
+        <DialogContent className="max-w-[95vw] w-full h-[90vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-3 border-b flex-shrink-0">
+            <DialogTitle className="text-lg">編輯學習資料</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            {/* PDF 預覽區塊 */}
-            {editForm.fileUrl && (
-              <div>
-                <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-1 overflow-hidden">
+            {/* 左側：基本資訊 */}
+            <div className="w-80 flex-shrink-0 border-r overflow-y-auto p-5 space-y-4">
+              {editForm.fileUrl && (
+                <div>
                   <label className="text-sm font-medium">PDF 預覽</label>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => window.open(editForm.fileUrl, '_blank')}
-                    className="h-7 text-xs gap-1"
+                    className="h-7 text-xs gap-1 mt-1 w-full"
                   >
                     <Eye className="h-3 w-3" />
                     開新分頁預覽
                   </Button>
                 </div>
+              )}
+              <div>
+                <label className="text-sm font-medium">標題 *</label>
+                <Input
+                  value={editForm.title}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  placeholder="請輸入資料標題"
+                  className="mt-1"
+                />
               </div>
-            )}
-            <div>
-              <label className="text-sm font-medium">標題 *</label>
-              <Input
-                value={editForm.title}
-                onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                placeholder="請輸入資料標題"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-sm font-medium">科目名稱</label>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => suggestTitleMutation.mutate({ materialId: editForm.id })}
-                  disabled={suggestTitleMutation.isPending}
-                  className="h-7 text-xs gap-1"
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-sm font-medium">科目名稱</label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => suggestTitleMutation.mutate({ materialId: editForm.id })}
+                    disabled={suggestTitleMutation.isPending}
+                    className="h-7 text-xs gap-1"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {suggestTitleMutation.isPending ? "AI 分析中..." : "AI 建議"}
+                  </Button>
+                </div>
+                <Input
+                  value={editForm.subjectName}
+                  onChange={(e) => setEditForm({ ...editForm, subjectName: e.target.value })}
+                  placeholder="例如：心理學、行政法"
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">分類 *</label>
+                <Select
+                  value={editForm.category}
+                  onValueChange={(value: Category) => setEditForm({ ...editForm, category: value })}
                 >
-                  <Sparkles className="h-3 w-3" />
-                  {suggestTitleMutation.isPending ? "AI 分析中..." : "AI 建議科目"}
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lecture">講義</SelectItem>
+                    <SelectItem value="exam">考題</SelectItem>
+                    <SelectItem value="course">課程</SelectItem>
+                    <SelectItem value="other">其他</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium">付費點數</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={9999}
+                    value={editForm.pointCost}
+                    onChange={(e) => setEditForm({ ...editForm, pointCost: parseInt(e.target.value) || 0 })}
+                    className="w-24"
+                  />
+                  <span className="text-xs text-muted-foreground">點（0=免費）</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium">開放狀態</label>
+                <div className="flex flex-col gap-1.5 mt-1">
+                  {[{ value: 'public', label: '🌍 公開' }, { value: 'class_only', label: '🏫 限班內生' }, { value: 'private', label: '🔒 不公開' }].map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, accessMode: opt.value as any })}
+                      className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                        editForm.accessMode === opt.value
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background border-border hover:bg-muted'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pt-2 border-t space-y-2">
+                <Button onClick={handleUpdate} disabled={updateMutation.isPending} className="w-full">
+                  {updateMutation.isPending ? "更新中..." : "儲存基本資訊"}
+                </Button>
+                <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="w-full">
+                  關閉
                 </Button>
               </div>
-              <Input
-                value={editForm.subjectName}
-                onChange={(e) => setEditForm({ ...editForm, subjectName: e.target.value })}
-                placeholder="例如：心理學、行政法、計算機概要"
-                className="mt-1"
-              />
-              <p className="text-xs text-muted-foreground mt-1">填寫後會顯示在學生端卡片上，方便辨別科目</p>
             </div>
-            <div>
-              <label className="text-sm font-medium">分類 *</label>
-              <Select
-                value={editForm.category}
-                onValueChange={(value: Category) => setEditForm({ ...editForm, category: value })}
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="lecture">講義</SelectItem>
-                  <SelectItem value="exam">考題</SelectItem>
-                  <SelectItem value="course">課程</SelectItem>
-                  <SelectItem value="other">其他</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <label className="text-sm font-medium">付費點數</label>
-              <div className="flex items-center gap-2 mt-1">
-                <Input
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={editForm.pointCost}
-                  onChange={(e) => setEditForm({ ...editForm, pointCost: parseInt(e.target.value) || 0 })}
-                  className="w-32"
-                />
-                <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">學生需消耗此點數才能解鎖查看此資料</p>
-            </div>
-            <div>
-              <label className="text-sm font-medium">開放狀態</label>
-              <div className="flex gap-2 mt-1">
-                {[{ value: 'public', label: '🌍 公開' }, { value: 'class_only', label: '🏫 限班內生' }, { value: 'private', label: '🔒 不公開' }].map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setEditForm({ ...editForm, accessMode: opt.value as any })}
-                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
-                      editForm.accessMode === opt.value
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-background border-border hover:bg-muted'
-                    }`}
+
+            {/* 右側：題目詳細列表 */}
+            <div className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between px-6 py-3 border-b bg-muted/30 flex-shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm">📝 已拆解題目</span>
+                  <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                    {editingQuestions.length > 0 ? `共 ${editingQuestions.length} 題` : '尚未提取'}
+                  </span>
+                </div>
+                {editingQuestions.length > 0 && (
+                  <Button
+                    size="sm"
+                    onClick={handleSaveQuestions}
+                    disabled={isSavingQuestions}
+                    className="h-8 text-xs"
                   >
-                    {opt.label}
-                  </button>
-                ))}
+                    {isSavingQuestions ? '儲存中...' : '💾 儲存題目修改'}
+                  </Button>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {editingQuestions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3">
+                    <div className="text-4xl">📚</div>
+                    <p className="text-sm">尚未提取題目，請先點擊列表中的「🔄 補提取題目」按鈕</p>
+                  </div>
+                ) : (
+                  editingQuestions.map((q, qi) => (
+                    <div key={qi} className="border rounded-lg p-4 bg-background space-y-3">
+                      {/* 題目標頭 */}
+                      <div className="flex items-center gap-2">
+                        <span className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold">{q.index}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                          q.type === 'choice' ? 'bg-green-100 text-green-700' :
+                          q.type === 'drawing' ? 'bg-purple-100 text-purple-700' :
+                          'bg-orange-100 text-orange-700'
+                        }`}>
+                          {q.type === 'choice' ? '選擇題' : q.type === 'drawing' ? '畫圖題' : '簡答題'}
+                        </span>
+                        {q.hasImage && <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">🖼️ 含圖片</span>}
+                      </div>
+
+                      {/* 題目內容 */}
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground">題目內容</label>
+                        <textarea
+                          value={q.questionText}
+                          onChange={(e) => {
+                            const updated = [...editingQuestions];
+                            updated[qi] = { ...updated[qi], questionText: e.target.value };
+                            setEditingQuestions(updated);
+                          }}
+                          className="w-full mt-1 text-sm border rounded-md p-2 min-h-[80px] resize-y bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                          placeholder="題目內容..."
+                        />
+                      </div>
+
+                      {/* 選項（選擇題） */}
+                      {q.type === 'choice' && q.options && (
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground">選項</label>
+                          <div className="mt-1 space-y-1.5">
+                            {q.options.map((opt, oi) => (
+                              <div key={oi} className="flex items-start gap-2">
+                                <span className={`flex-shrink-0 w-6 h-6 rounded flex items-center justify-center text-xs font-bold mt-0.5 ${
+                                  q.correctAnswer === String.fromCharCode(65 + oi)
+                                    ? 'bg-green-500 text-white'
+                                    : 'bg-muted text-muted-foreground'
+                                }`}>
+                                  {String.fromCharCode(65 + oi)}
+                                </span>
+                                <textarea
+                                  value={opt}
+                                  onChange={(e) => {
+                                    const updated = [...editingQuestions];
+                                    const newOptions = [...(updated[qi].options || [])];
+                                    newOptions[oi] = e.target.value;
+                                    updated[qi] = { ...updated[qi], options: newOptions };
+                                    setEditingQuestions(updated);
+                                  }}
+                                  className="flex-1 text-sm border rounded p-1.5 min-h-[36px] resize-y bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                  rows={1}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 正確答案 */}
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1">
+                          <label className="text-xs font-medium text-muted-foreground">正確答案</label>
+                          <div className="flex items-center gap-2 mt-1">
+                            {q.type === 'choice' ? (
+                              <div className="flex gap-1">
+                                {['A','B','C','D','E'].slice(0, q.options?.length || 4).map(letter => (
+                                  <button
+                                    key={letter}
+                                    type="button"
+                                    onClick={() => {
+                                      const updated = [...editingQuestions];
+                                      updated[qi] = { ...updated[qi], correctAnswer: letter };
+                                      setEditingQuestions(updated);
+                                    }}
+                                    className={`w-8 h-8 rounded font-bold text-sm border transition-colors ${
+                                      q.correctAnswer === letter
+                                        ? 'bg-green-500 text-white border-green-500'
+                                        : 'bg-background border-border hover:bg-green-50 hover:border-green-300'
+                                    }`}
+                                  >
+                                    {letter}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <Input
+                                value={q.correctAnswer || ''}
+                                onChange={(e) => {
+                                  const updated = [...editingQuestions];
+                                  updated[qi] = { ...updated[qi], correctAnswer: e.target.value };
+                                  setEditingQuestions(updated);
+                                }}
+                                placeholder="輸入答案..."
+                                className="text-sm h-8"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 老師解答 */}
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground">老師解答 / 解析</label>
+                        <textarea
+                          value={q.teacherSolution || ''}
+                          onChange={(e) => {
+                            const updated = [...editingQuestions];
+                            updated[qi] = { ...updated[qi], teacherSolution: e.target.value };
+                            setEditingQuestions(updated);
+                          }}
+                          className="w-full mt-1 text-sm border rounded-md p-2 min-h-[60px] resize-y bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                          placeholder="老師解答或詳細解析..."
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-              取消
-            </Button>
-            <Button onClick={handleUpdate} disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? "更新中..." : "更新"}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

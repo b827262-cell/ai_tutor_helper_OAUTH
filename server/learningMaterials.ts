@@ -1691,6 +1691,32 @@ export const learningMaterialsRouter = router({
       return { success: true };
     }),
 
+  // 更新已提取的題目（管理者可直接修改題目內容、選項、答案）
+  updateExtractedQuestions: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      questions: z.array(z.object({
+        index: z.number(),
+        type: z.enum(['choice', 'short_answer', 'drawing']),
+        questionText: z.string(),
+        options: z.array(z.string()).nullable().optional(),
+        correctAnswer: z.string().nullable().optional(),
+        teacherSolution: z.string().nullable().optional(),
+        hasImage: z.boolean(),
+      }))
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.execute(
+        sql`UPDATE learning_materials SET extracted_questions = ${JSON.stringify(input.questions)}, questions_extracted_at = NOW() WHERE id = ${input.id}`
+      );
+      return { success: true, questionCount: input.questions.length };
+    }),
+
   // 取得某份學習資料的所有作答歷史
   getQuestionAttempts: protectedProcedure
     .input(z.object({
