@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 type Category = string; // 支援自訂分類
 
 export default function LearningMaterialsManage() {
+  const [, navigate] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -304,32 +306,9 @@ export default function LearningMaterialsManage() {
     });
   };
 
-  // 處理編輯
+  // 處理編輯 → 跳轉到獨立編輯頁面
   const handleEdit = (material: any) => {
-    setEditForm({
-      id: material.id,
-      title: material.title,
-      category: material.category,
-      isPublic: Boolean(material.isPublic),
-      subjectName: material.subjectName || "",
-      fileUrl: material.fileUrl || "",
-      pointCost: material.pointCost ?? 0,
-      accessMode: (material.accessMode || 'public') as 'public' | 'class_only' | 'private',
-    });
-    // 載入已提取的題目
-    const qs = material.extractedQuestions;
-    const questions: EditableQuestion[] = Array.isArray(qs) ? qs.map((q: any) => ({
-      index: q.index,
-      type: q.type || 'choice',
-      questionText: q.questionText || '',
-      options: q.options || null,
-      correctAnswer: q.correctAnswer || null,
-      teacherSolution: q.teacherSolution || null,
-      hasImage: Boolean(q.hasImage),
-    })) : [];
-    setEditingQuestions(questions);
-    setIsPdfPreviewOpen(false);
-    setIsEditDialogOpen(true);
+    navigate(`/admin/learning-materials/${material.id}/edit`);
   };
 
   // AI 建議科目 mutation

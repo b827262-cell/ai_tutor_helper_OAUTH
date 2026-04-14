@@ -61,6 +61,7 @@ import { KnowledgeLearning } from "./pages/KnowledgeLearning";
 import { GuidedLearning } from "./pages/GuidedLearning";
 import { KnowledgeLearningChat } from "./pages/KnowledgeLearningChat";
 import LearningMaterialsManage from "./pages/LearningMaterialsManage";
+import LearningMaterialEdit from "./pages/LearningMaterialEdit";
 import LearningMaterialsList from "./pages/LearningMaterialsList";
 import LearningMaterialView from "./pages/LearningMaterialView";
 import TeacherMaterialLearning from "./pages/TeacherMaterialLearning";
@@ -193,6 +194,7 @@ function Router() {
       <Route path="/admin/behavior-alerts" component={BehaviorAlerts} />
       <Route path="/admin/credits-stats" component={AdminCreditsStats} />
       <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
+      <Route path="/admin/learning-materials/:id/edit" component={LearningMaterialEdit} />
       <Route path="/admin/qa-cache" component={QACacheManagement} />
       <Route path="/admin/essay-management" component={EssayManagement} />
       <Route path="/admin/token-stats" component={TokenStatsPage} />
