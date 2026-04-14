@@ -1611,11 +1611,11 @@ export const learningMaterialsRouter = router({
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
 
       // 取得資料
-      const rows = await db.execute(sql`SELECT id, file_url, full_text FROM learning_materials WHERE id = ${input.id} LIMIT 1`);
+      const rows = await db.execute(sql`SELECT id, file_url, fullText FROM learning_materials WHERE id = ${input.id} LIMIT 1`);
       const material = (rows[0] as any[])?.[0];
       if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到學習資料' });
 
-      let fullText = material.full_text || '';
+      let fullText = material.fullText || '';
 
       // 如果沒有 fullText，嘗試從 PDF 下載並解析
       if (!fullText && material.file_url) {
