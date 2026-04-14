@@ -23,6 +23,9 @@ import {
   Loader2,
   ClipboardList,
   FileText,
+  PanelLeft,
+  Columns2,
+  PanelRight,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -52,6 +55,9 @@ export default function LearningMaterialView() {
 
   // 左側 tab 切換：'questions' 或 'pdf'
   const [leftTab, setLeftTab] = useState<'questions' | 'pdf'>('pdf');
+
+  // 版面模式：'left'=左側全螢幕, 'split'=分割, 'right'=右側全螢幕
+  const [layoutMode, setLayoutMode] = useState<'left' | 'split' | 'right'>('split');
 
   // AI 回應設定
   const [responseMode, setResponseMode] = useState<'streaming' | 'complete'>(() => {
@@ -458,6 +464,37 @@ export default function LearningMaterialView() {
           {/* 分隔線 */}
           <div className="h-6 w-px bg-border" />
 
+          {/* 版面切換按鈕 */}
+          <div className="flex items-center border rounded-md overflow-hidden">
+            <button
+              onClick={() => setLayoutMode('left')}
+              className={`px-2 py-1.5 transition-colors ${
+                layoutMode === 'left' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'
+              }`}
+              title="左側全螢幕（題目）"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setLayoutMode('split')}
+              className={`px-2 py-1.5 transition-colors border-x ${
+                layoutMode === 'split' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'
+              }`}
+              title="分割畫面"
+            >
+              <Columns2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setLayoutMode('right')}
+              className={`px-2 py-1.5 transition-colors ${
+                layoutMode === 'right' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'
+              }`}
+              title="右側全螢幕（AI）"
+            >
+              <PanelRight className="w-4 h-4" />
+            </button>
+          </div>
+
           {/* AI 回應設定 */}
           <Button
             variant="outline"
@@ -541,7 +578,11 @@ export default function LearningMaterialView() {
       <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
 
         {/* ===== 左側面板 ===== */}
-        <div className="w-1/2 flex flex-col border-r min-h-0">
+        <div className={`flex flex-col border-r min-h-0 transition-all duration-300 ${
+          layoutMode === 'left' ? 'flex-1' :
+          layoutMode === 'right' ? 'hidden' :
+          'w-1/2'
+        }`}>
 
           {/* 左側 Tab 切換按鈕 */}
           <div className="border-b bg-card shrink-0 flex">
@@ -641,8 +682,12 @@ export default function LearningMaterialView() {
           </div>
         </div>
 
-        {/* ===== 右側：AI 對話框（始終顯示） ===== */}
-        <div className="w-1/2 flex flex-col bg-background min-h-0">
+        {/* ===== 右側：AI 對話框 ===== */}
+        <div className={`flex flex-col bg-background min-h-0 transition-all duration-300 ${
+          layoutMode === 'right' ? 'flex-1' :
+          layoutMode === 'left' ? 'hidden' :
+          'w-1/2'
+        }`}>
 
           {/* 對話標題 */}
           <div className="border-b bg-card px-4 py-3 shrink-0">
