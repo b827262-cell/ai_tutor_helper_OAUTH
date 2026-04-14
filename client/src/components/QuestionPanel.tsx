@@ -116,9 +116,10 @@ export default function QuestionPanel({
     updateState(index, { expanded: !states[index]?.expanded });
   }
 
-  function handleSelectOption(q: ExtractedQuestion, option: string) {
+  function handleSelectOption(q: ExtractedQuestion, option: string, optionIndex: number) {
     if (states[q.index]?.submitted) return;
-    const letter = option.match(/^\(([A-Z])\)/)?.[1] || option.charAt(0);
+    // 優先從選項文字解析 (A)/(B) 格式，否則用 index 計算 A/B/C/D
+    const letter = option.match(/^\(([A-Z])\)/)?.[1] || String.fromCharCode(65 + optionIndex);
     updateState(q.index, { selectedAnswer: letter });
   }
 
@@ -360,7 +361,7 @@ export default function QuestionPanel({
                         return (
                           <button
                             key={idx}
-                            onClick={() => handleSelectOption(q, opt)}
+                            onClick={() => handleSelectOption(q, opt, idx)}
                             className={`w-full text-left text-sm px-3 py-2 rounded-md border transition-all ${
                               state.submitted ? 'cursor-default pointer-events-none' : 'cursor-pointer'
                             } ${
