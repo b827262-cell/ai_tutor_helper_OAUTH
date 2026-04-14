@@ -361,8 +361,9 @@ export default function QuestionPanel({
                           <button
                             key={idx}
                             onClick={() => handleSelectOption(q, opt)}
-                            disabled={state.submitted}
                             className={`w-full text-left text-sm px-3 py-2 rounded-md border transition-all ${
+                              state.submitted ? 'cursor-default pointer-events-none' : 'cursor-pointer'
+                            } ${
                               isCorrect ? 'bg-green-100 border-green-500 text-green-800 font-semibold ring-1 ring-green-400' :
                               isWrong ? 'bg-red-100 border-red-500 text-red-800 font-semibold ring-1 ring-red-400' :
                               isSelected ? 'bg-blue-100 border-blue-500 text-blue-800 font-semibold ring-2 ring-blue-400 shadow-sm' :
