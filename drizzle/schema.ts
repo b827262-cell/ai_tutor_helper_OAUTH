@@ -2978,3 +2978,25 @@ export const materialReadingProgress = mysqlTable("material_reading_progress", {
 ]);
 export type MaterialReadingProgress = typeof materialReadingProgress.$inferSelect;
 export type InsertMaterialReadingProgress = typeof materialReadingProgress.$inferInsert;
+
+// 學習資料題目作答歷史（記錄學生在 LearningMaterialView 中的作答狀態）
+export const materialQuestionAttempts = mysqlTable("material_question_attempts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  materialId: int("material_id").notNull(),       // 關聯 learning_materials.id
+  questionIndex: int("question_index").notNull(), // 題目序號（1-based）
+  questionType: varchar("question_type", { length: 20 }).notNull(), // choice / short_answer / drawing
+  selectedAnswer: varchar("selected_answer", { length: 10 }), // 選擇題：A/B/C/D
+  shortAnswer: text("short_answer"),              // 簡答題：文字答案
+  isCorrect: tinyint("is_correct"),               // 選擇題：0=錯 1=對 null=未判斷
+  submitted: tinyint("submitted").default(1).notNull(), // 是否已送出
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("mqa_userId_idx").on(table.userId),
+  index("mqa_materialId_idx").on(table.materialId),
+  index("mqa_unique_user_material_question").on(table.userId, table.materialId, table.questionIndex),
+]);
+export type MaterialQuestionAttempt = typeof materialQuestionAttempts.$inferSelect;
+export type InsertMaterialQuestionAttempt = typeof materialQuestionAttempts.$inferInsert;

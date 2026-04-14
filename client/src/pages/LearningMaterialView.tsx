@@ -393,6 +393,13 @@ export default function LearningMaterialView() {
   const extractedQuestions = (materialData?.extractedQuestions || materialData?.material?.extractedQuestions) as ExtractedQuestion[] | undefined;
   const hasQuestions = extractedQuestions && Array.isArray(extractedQuestions) && extractedQuestions.length > 0;
 
+  // 作答歷史：載入資料庫中儲存的作答記錄
+  const { data: attemptsData } = trpc.learningMaterials.getQuestionAttempts.useQuery(
+    { materialId },
+    { enabled: !!materialId }
+  );
+  const saveAttemptMutation = trpc.learningMaterials.saveQuestionAttempt.useMutation();
+
   if (!materialData) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -585,6 +592,8 @@ export default function LearningMaterialView() {
                       }
                     }}
                     isAILoading={isStreaming}
+                    savedAttempts={attemptsData?.attempts}
+                    onSaveAttempt={(attempt) => saveAttemptMutation.mutate({ materialId, ...attempt })}
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-center p-8">

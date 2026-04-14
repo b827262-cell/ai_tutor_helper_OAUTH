@@ -5,9 +5,10 @@
  * - 簡答題：文字輸入
  * - 畫圖題：拍照上傳
  * 送出後才顯示 AI解題 / 老師解答 / 差異比較 按鈕
+ * 作答狀態會儲存到資料庫，重整後仍保留
  */
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
@@ -24,10 +25,28 @@ export interface ExtractedQuestion {
   hasImage: boolean;
 }
 
+export interface SavedAttempt {
+  questionIndex: number;
+  questionType: string;
+  selectedAnswer?: string;
+  shortAnswer?: string;
+  isCorrect?: boolean;
+  submitted: boolean;
+}
+
 interface QuestionPanelProps {
   questions: ExtractedQuestion[];
   onAskAI: (prompt: string, imageBase64?: string) => void;
   isAILoading?: boolean;
+  savedAttempts?: SavedAttempt[];
+  onSaveAttempt?: (attempt: {
+    questionIndex: number;
+    questionType: "choice" | "short_answer" | "drawing";
+    selectedAnswer?: string;
+    shortAnswer?: string;
+    isCorrect?: boolean;
+    submitted: boolean;
+  }) => void;
 }
 
 interface QuestionState {
@@ -42,20 +61,46 @@ interface QuestionState {
   showComparison: boolean;
 }
 
-export default function QuestionPanel({ questions, onAskAI, isAILoading }: QuestionPanelProps) {
-  const [states, setStates] = useState<Record<number, QuestionState>>(() => {
-    const init: Record<number, QuestionState> = {};
-    questions.forEach((q) => {
-      init[q.index] = {
-        expanded: false,
-        submitted: false,
-        showTeacherSolution: false,
-        showAISolution: false,
-        showComparison: false,
-      };
-    });
-    return init;
+function buildInitialStates(
+  questions: ExtractedQuestion[],
+  savedAttempts?: SavedAttempt[]
+): Record<number, QuestionState> {
+  const init: Record<number, QuestionState> = {};
+  questions.forEach((q) => {
+    const saved = savedAttempts?.find((a) => a.questionIndex === q.index);
+    init[q.index] = {
+      expanded: false,
+      submitted: saved?.submitted ?? false,
+      selectedAnswer: saved?.selectedAnswer,
+      shortAnswer: saved?.shortAnswer,
+      isCorrect: saved?.isCorrect,
+      showTeacherSolution: false,
+      showAISolution: false,
+      showComparison: false,
+    };
   });
+  return init;
+}
+
+export default function QuestionPanel({
+  questions,
+  onAskAI,
+  isAILoading,
+  savedAttempts,
+  onSaveAttempt,
+}: QuestionPanelProps) {
+  const [states, setStates] = useState<Record<number, QuestionState>>(() =>
+    buildInitialStates(questions, savedAttempts)
+  );
+  const [attemptsLoaded, setAttemptsLoaded] = useState(false);
+
+  // 當 savedAttempts 從後端載入後，更新 states（只執行一次）
+  useEffect(() => {
+    if (savedAttempts && !attemptsLoaded) {
+      setAttemptsLoaded(true);
+      setStates(buildInitialStates(questions, savedAttempts));
+    }
+  }, [savedAttempts, attemptsLoaded, questions]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingForQuestion, setUploadingForQuestion] = useState<number | null>(null);
@@ -88,18 +133,37 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
       }
       const isCorrect = state.selectedAnswer === q.correctAnswer;
       updateState(q.index, { submitted: true, isCorrect });
+      // 儲存到資料庫
+      onSaveAttempt?.({
+        questionIndex: q.index,
+        questionType: q.type,
+        selectedAnswer: state.selectedAnswer,
+        isCorrect,
+        submitted: true,
+      });
     } else if (q.type === "short_answer") {
       if (!state.shortAnswer?.trim()) {
         toast.error("請先輸入答案");
         return;
       }
       updateState(q.index, { submitted: true });
+      onSaveAttempt?.({
+        questionIndex: q.index,
+        questionType: q.type,
+        shortAnswer: state.shortAnswer,
+        submitted: true,
+      });
     } else if (q.type === "drawing") {
       if (!state.drawingImage) {
         toast.error("請先上傳作答圖片");
         return;
       }
       updateState(q.index, { submitted: true });
+      onSaveAttempt?.({
+        questionIndex: q.index,
+        questionType: q.type,
+        submitted: true,
+      });
     }
   }
 
@@ -148,11 +212,21 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
       return;
     }
     updateState(q.index, { submitted: true });
+    onSaveAttempt?.({
+      questionIndex: q.index,
+      questionType: q.type,
+      submitted: true,
+    });
     const prompt = `請批改第 ${q.index} 題的作答（見圖片）：\n\n${q.questionText}`;
     onAskAI(prompt, state.drawingImage);
   }
 
   if (questions.length === 0) return null;
+
+  // 計算作答統計
+  const submittedCount = Object.values(states).filter((s) => s.submitted).length;
+  const correctCount = Object.values(states).filter((s) => s.submitted && s.isCorrect === true).length;
+  const choiceCount = questions.filter((q) => q.type === 'choice').length;
 
   return (
     <div className="flex flex-col h-full">
@@ -174,6 +248,26 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
         </span>
         <span className="text-xs text-muted-foreground">請先試著作答，再查看解答</span>
       </div>
+
+      {/* 作答進度條（有作答記錄才顯示） */}
+      {submittedCount > 0 && (
+        <div className="px-4 py-2 border-b bg-muted/10 shrink-0">
+          <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+            <span>已作答 {submittedCount} / {questions.length} 題</span>
+            {choiceCount > 0 && (
+              <span className="text-green-600 font-medium">
+                選擇題答對 {correctCount} / {choiceCount} 題
+              </span>
+            )}
+          </div>
+          <div className="w-full bg-muted rounded-full h-1.5">
+            <div
+              className="bg-primary h-1.5 rounded-full transition-all"
+              style={{ width: `${(submittedCount / questions.length) * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* 題目列表（佔滿剩餘高度，可滾動） */}
       <div className="flex-1 overflow-y-auto">
@@ -216,13 +310,24 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
                         : <XCircle className="w-4 h-4 text-red-500" />
                     )}
                     {state.submitted && q.type !== 'choice' && (
-                      <span className="text-xs text-green-600">✓ 已作答</span>
+                      <span className="text-xs text-green-600 font-medium">✓ 已作答</span>
                     )}
                   </div>
-                  {/* 題目預覽（收合時顯示前 50 字） */}
+                  {/* 題目預覽（收合時顯示） */}
                   {!state.expanded && (
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
                       {q.questionText.substring(0, 80)}{q.questionText.length > 80 ? '...' : ''}
+                    </p>
+                  )}
+                  {/* 已作答時顯示選擇的答案（收合狀態） */}
+                  {!state.expanded && state.submitted && state.selectedAnswer && (
+                    <p className="text-xs mt-0.5 font-medium text-primary">
+                      你的答案：({state.selectedAnswer})
+                      {state.isCorrect !== undefined && (
+                        <span className={state.isCorrect ? ' text-green-600' : ' text-red-600'}>
+                          {state.isCorrect ? ' ✓ 答對' : ` ✗ 正確答案：(${q.correctAnswer})`}
+                        </span>
+                      )}
                     </p>
                   )}
                 </div>
@@ -236,7 +341,7 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
                     {q.questionText}
                   </div>
 
-                  {/* 未作答提示（選擇題和簡答題） */}
+                  {/* 未作答提示 */}
                   {!state.submitted && q.type !== 'drawing' && (
                     <div className="mb-3 text-xs text-muted-foreground bg-blue-50 border border-blue-100 rounded px-3 py-2">
                       💡 請先試著作答，送出後才能查看 AI 解題與老師解答
@@ -340,7 +445,7 @@ export default function QuestionPanel({ questions, onAskAI, isAILoading }: Quest
                         <div className={`text-sm font-medium flex items-center gap-1.5 ${state.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
                           {state.isCorrect
                             ? <><CheckCircle className="w-4 h-4" />答對了！</>
-                            : <><XCircle className="w-4 h-4" />答錯了，正確答案是 {q.correctAnswer}</>
+                            : <><XCircle className="w-4 h-4" />答錯了，正確答案是 ({q.correctAnswer})</>
                           }
                         </div>
                       )}
