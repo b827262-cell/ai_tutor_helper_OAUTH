@@ -51,7 +51,7 @@ export default function LearningMaterialView() {
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [scale, setScale] = useState<number>(1.3);
+  const [scale, setScale] = useState<number>(1.0);
 
   // 左側 tab 切換：'questions' 或 'pdf'
   const [leftTab, setLeftTab] = useState<'questions' | 'pdf'>('pdf');
