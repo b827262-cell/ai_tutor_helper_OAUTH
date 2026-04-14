@@ -1623,11 +1623,11 @@ export const learningMaterialsRouter = router({
           const pdfResponse = await fetch(material.fileUrl);
           if (!pdfResponse.ok) throw new Error(`PDF 下載失敗，狀態碼: ${pdfResponse.status}`);
           const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
-          const { parsePdf } = await import('./_core/pdfParser');
+          const { parsePdf } = await import('./pdfParser');
           const parseResult = await parsePdf(pdfBuffer);
           fullText = parseResult.extractedContent || '';
           if (fullText.length > 50) {
-            await db.execute(sql`UPDATE learning_materials SET full_text = ${fullText} WHERE id = ${input.id}`);
+            await db.execute(sql`UPDATE learning_materials SET \`fullText\` = ${fullText} WHERE id = ${input.id}`);
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : '未知錯誤';
