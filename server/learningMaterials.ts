@@ -1717,6 +1717,44 @@ export const learningMaterialsRouter = router({
       return { success: true, questionCount: input.questions.length };
     }),
 
+  // 上傳圖片到 S3（供題目編輯器使用）
+  uploadImage: protectedProcedure
+    .input(z.object({
+      base64: z.string(), // data:image/xxx;base64,... 或純 base64
+      mimeType: z.string().default('image/png'),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      // 移除 data URL 前綴
+      const base64Data = input.base64.includes(',') ? input.base64.split(',')[1] : input.base64;
+      const buffer = Buffer.from(base64Data, 'base64');
+      const ext = input.mimeType.split('/')[1] || 'png';
+      const fileKey = `question-images/${ctx.user.id}-${Date.now()}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      return { url };
+    }),
+
+  // 以圖生圖（Nano Banana Pro 重新繪製解析圖）
+  redrawImage: protectedProcedure
+    .input(z.object({
+      imageUrl: z.string(), // 原始圖片 URL（已上傳到 S3）
+      prompt: z.string().optional(), // 額外提示詞
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      const { generateImage } = await import('./_core/imageGeneration');
+      const result = await generateImage({
+        prompt: input.prompt || '請完全比照原圖重新繪製成清晰、無浮水印的版本，保留所有文字、數字、圖表內容，使用清晰的黑白線條風格，適合教學使用',
+        originalImages: [{ url: input.imageUrl, mimeType: 'image/png' }],
+        model: 'nano_banana_pro',
+      });
+      return { url: result.url };
+    }),
+
   // 取得某份學習資料的所有作答歷史
   getQuestionAttempts: protectedProcedure
     .input(z.object({
