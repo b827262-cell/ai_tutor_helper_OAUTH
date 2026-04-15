@@ -39,7 +39,7 @@ export interface SavedAttempt {
 
 interface QuestionPanelProps {
   questions: ExtractedQuestion[];
-  onAskAI: (prompt: string, imageBase64?: string) => void;
+  onAskAI: (prompt: string, imageBase64?: string, solutionImages?: string[]) => void;
   isAILoading?: boolean;
   savedAttempts?: SavedAttempt[];
   onSaveAttempt?: (attempt: {
@@ -193,7 +193,11 @@ export default function QuestionPanel({
     } else {
       prompt = `請解析第 ${q.index} 題：\n\n${plainText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
     }
-    onAskAI(prompt);
+    // 將老師解析圖傳給父元件，讓 AI 回覆後自動附加
+    const imgs = q.solutionImages && q.solutionImages.length > 0
+      ? q.solutionImages
+      : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
+    onAskAI(prompt, undefined, imgs);
     updateState(q.index, { showAISolution: true });
   }
 

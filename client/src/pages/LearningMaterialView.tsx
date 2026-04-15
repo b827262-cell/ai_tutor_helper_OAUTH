@@ -43,6 +43,7 @@ interface Message {
   image?: string; // Base64 圖片（相容舊格式）
   images?: string[]; // 多張 Base64 圖片
   isDetailRequest?: boolean; // 標記此訊息是詳解請求，對應的回應不顯示詳解按鈕
+  solutionImages?: string[]; // 老師解析圖（AI 解題後附加）
 }
 
 export default function LearningMaterialView() {
@@ -340,7 +341,7 @@ export default function LearningMaterialView() {
   }
 
   // 發送訊息
-  async function sendMessage(overrideText?: string, isDetailRequest?: boolean) {
+  async function sendMessage(overrideText?: string, isDetailRequest?: boolean, pendingSolutionImages?: string[]) {
     const text = overrideText ?? input.trim();
     if (!text && pastedImages.length === 0) {
       toast.error("請輸入問題或貼上圖片");
@@ -367,9 +368,9 @@ export default function LearningMaterialView() {
         conversationHistory: messages,
       });
 
-      if (responseMode === 'streaming') {
+       if (responseMode === 'streaming') {
         let currentContent = "";
-        const assistantMessage: Message = { role: "assistant", content: "" };
+        const assistantMessage: Message = { role: "assistant", content: "", solutionImages: pendingSolutionImages };
         if (isMountedRef.current) setMessages((prev) => [...prev, assistantMessage]);
         const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
         for (const char of response.response) {
@@ -384,11 +385,10 @@ export default function LearningMaterialView() {
         }
       } else {
         if (isMountedRef.current) {
-          const assistantMessage: Message = { role: "assistant", content: response.response };
+          const assistantMessage: Message = { role: "assistant", content: response.response, solutionImages: pendingSolutionImages };
           setMessages((prev) => [...prev, assistantMessage]);
         }
       }
-
       if (isMountedRef.current) {
         setTimeout(() => {
           saveConversationMutation.mutate({
@@ -646,12 +646,12 @@ export default function LearningMaterialView() {
                 {hasQuestions ? (
                   <QuestionPanel
                     questions={extractedQuestions!}
-                    onAskAI={(prompt, imageBase64) => {
+                    onAskAI={(prompt, imageBase64, solutionImages) => {
                       if (imageBase64) {
                         setPastedImages([imageBase64]);
-                        setTimeout(() => sendMessage(prompt), 100);
+                        setTimeout(() => sendMessage(prompt, false, solutionImages), 100);
                       } else {
-                        sendMessage(prompt);
+                        sendMessage(prompt, false, solutionImages);
                       }
                     }}
                     isAILoading={isStreaming}
@@ -799,6 +799,19 @@ export default function LearningMaterialView() {
                           </>
                         ) : (
                           <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                        )}
+                        {/* 老師解析圖（AI 解題後附加） */}
+                        {msg.solutionImages && msg.solutionImages.length > 0 && (
+                          <div className="mt-3 pt-3 border-t border-amber-200">
+                            <p className="text-xs font-semibold text-amber-700 mb-2">👨‍🏫 老師解析圖</p>
+                            <div className="flex flex-wrap gap-2">
+                              {msg.solutionImages.map((url, i) => (
+                                <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                                  <img src={url} alt={`老師解析圖${i + 1}`} className="max-h-56 rounded border object-contain cursor-zoom-in hover:opacity-90 transition-opacity" />
+                                </a>
+                              ))}
+                            </div>
+                          </div>
                         )}
                       </>
                     ) : (
