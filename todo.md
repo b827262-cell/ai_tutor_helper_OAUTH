@@ -790,3 +790,8 @@
 - [x] 題目儲存後再進來，圖片和題目內容消失 → 修復 updateExtractedQuestions 儲存邏輯
 - [x] Nano Banana 生成的圖片無法預覽 → 修復（圖片 hover 顯示重繪按鈕，S3 URL 直接預覽）
 - [x] 支援題目/解答多張圖片（MultiImageUploader 元件，支援多張上傳/重繪）
+
+## 🆕 三大功能（2026-04-15）
+- [ ] AI 解析帶入標準答案（correctAnswer + teacherSolution + 解析圖片）
+- [ ] 題目/選項欄支援多圖（questionImages / optionImages）
+- [ ] 學習資料列表頁加入批次以圖生圖按鈕

@@ -22,6 +22,9 @@ export interface ExtractedQuestion {
   options?: string[] | null;
   correctAnswer?: string | null;
   teacherSolution?: string | null;
+  teacherSolutionImage?: string | null; // 向下相容（單張）
+  solutionImages?: string[] | null;     // 多張解析圖
+  questionImages?: string[] | null;     // 題目圖片
   hasImage: boolean;
 }
 
@@ -169,7 +172,14 @@ export default function QuestionPanel({
   }
 
   function handleAISolve(q: ExtractedQuestion) {
-    const prompt = `請解析第 ${q.index} 題：\n\n${q.questionText}${q.options ? '\n' + q.options.join('\n') : ''}`;
+    // 帶入標準答案，讓 AI 以老師答案為準
+    const answerHint = q.correctAnswer
+      ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})`
+      : '';
+    const teacherHint = q.teacherSolution
+      ? `\n\n【老師解析】${q.teacherSolution}`
+      : '';
+    const prompt = `請解析第 ${q.index} 題：\n\n${q.questionText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
     onAskAI(prompt);
     updateState(q.index, { showAISolution: true });
   }
@@ -341,6 +351,16 @@ export default function QuestionPanel({
                   <div className="text-sm whitespace-pre-wrap mb-3 pt-2 text-foreground leading-relaxed border-l-2 border-primary/30 pl-3">
                     {q.questionText}
                   </div>
+                  {/* 題目圖片 */}
+                  {q.questionImages && q.questionImages.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {q.questionImages.map((url, i) => (
+                        <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                          <img src={url} alt={`題目圖${i + 1}`} className="max-h-48 rounded border object-contain cursor-zoom-in hover:opacity-90 transition-opacity" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
 
                   {/* 未作答提示 */}
                   {!state.submitted && q.type !== 'drawing' && (
@@ -464,7 +484,7 @@ export default function QuestionPanel({
                           {isAILoading ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Bot className="w-3 h-3 mr-1" />}
                           AI 解題
                         </Button>
-                        {q.teacherSolution && (
+                        {(q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -490,10 +510,27 @@ export default function QuestionPanel({
                       </div>
 
                       {/* 老師解答展開 */}
-                      {state.showTeacherSolution && q.teacherSolution && (
+                      {state.showTeacherSolution && (q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
                         <Card className="p-3 bg-amber-50 border-amber-200">
                           <p className="text-xs font-semibold text-amber-800 mb-1">👨‍🏫 老師解答</p>
-                          <p className="text-xs text-amber-900 whitespace-pre-wrap leading-relaxed">{q.teacherSolution}</p>
+                          {q.teacherSolution && (
+                            <p className="text-xs text-amber-900 whitespace-pre-wrap leading-relaxed mb-2">{q.teacherSolution}</p>
+                          )}
+                          {/* 解析圖片（多張） */}
+                          {(() => {
+                            const imgs = q.solutionImages && q.solutionImages.length > 0
+                              ? q.solutionImages
+                              : (q.teacherSolutionImage ? [q.teacherSolutionImage] : []);
+                            return imgs.length > 0 ? (
+                              <div className="flex flex-wrap gap-2 mt-1">
+                                {imgs.map((url, i) => (
+                                  <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                                    <img src={url} alt={`解析圖${i + 1}`} className="max-h-56 rounded border object-contain cursor-zoom-in hover:opacity-90 transition-opacity" />
+                                  </a>
+                                ))}
+                              </div>
+                            ) : null;
+                          })()}
                         </Card>
                       )}
                     </div>

@@ -1025,10 +1025,22 @@ export const learningMaterialsRouter = router({
             ? "\n\n請整理這個知識點的學習筆記：核心概念、重點摘要、記憶技巧和常見考點。"
             : "";
 
+        // 如果訊息中包含標準答案（由 QuestionPanel.handleAISolve 帶入），加入強調提示
+        const hasStandardAnswer = input.message.includes('【標準答案】') || input.message.includes('【老師解析】');
+        const systemPrompt = hasStandardAnswer
+          ? `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。
+
+重要規則：
+1. 學生的問題中已包含【標準答案】和【老師解析】，你必須以老師的標準答案為準。
+2. 不可給出與標準答案不同的結論。
+3. 請詳細解釋為什麼標準答案是正確的，幫助學生理解解題思路。
+4. 如果老師解析已夠詳細，可以补充相關知識點，但不要與老師解析矛盾。`
+          : `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。請提供詳細、深入的說明，幫助學生充分理解。`;
+
         const messages: any[] = [
           {
             role: "system",
-            content: `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。請提供詳細、深入的說明，幫助學生充分理解。`,
+            content: systemPrompt,
           },
           ...(input.conversationHistory || []),
           input.image
@@ -1703,6 +1715,7 @@ export const learningMaterialsRouter = router({
         correctAnswer: z.string().nullable().optional(),
         teacherSolution: z.string().nullable().optional(),
         teacherSolutionImage: z.string().nullable().optional(), // 單張解析圖 URL（向下相容）
+        questionImages: z.array(z.string()).nullable().optional(), // 題目圖片 URL 陣列
         solutionImages: z.array(z.string()).nullable().optional(), // 多張解析圖 URL 陣列
         hasImage: z.boolean().optional().default(false),
       }))

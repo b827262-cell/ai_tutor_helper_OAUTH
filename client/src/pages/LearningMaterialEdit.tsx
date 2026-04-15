@@ -21,6 +21,7 @@ type EditableQuestion = {
   options: string[] | null;
   correctAnswer: string | null;
   teacherSolution: string | null;
+  questionImages: string[]; // 題目圖片 URL
   solutionImages: string[]; // 多張解析圖 URL
   hasImage: boolean;
 };
@@ -263,6 +264,8 @@ export default function LearningMaterialEdit() {
             options: q.options || null,
             correctAnswer: q.correctAnswer || null,
             teacherSolution: q.teacherSolution || null,
+            // 題目圖片
+            questionImages: Array.isArray(q.questionImages) ? q.questionImages : [],
             // 支援多圖：優先用 solutionImages，否則把 teacherSolutionImage 包成陣列
             solutionImages: Array.isArray(q.solutionImages) && q.solutionImages.length > 0
               ? q.solutionImages
@@ -329,9 +332,10 @@ export default function LearningMaterialEdit() {
         options: q.options,
         correctAnswer: q.correctAnswer,
         teacherSolution: q.teacherSolution,
+        questionImages: q.questionImages,
         teacherSolutionImage: q.solutionImages[0] || null,
         solutionImages: q.solutionImages,
-        hasImage: q.hasImage,
+        hasImage: q.questionImages.length > 0 || q.solutionImages.length > 0 || q.hasImage,
       })),
     });
   };
@@ -490,6 +494,23 @@ export default function LearningMaterialEdit() {
                         placeholder="題目內容，可貼圖（Ctrl+V）..."
                         className="min-h-[90px]"
                       />
+                      {/* 題目圖片（多張） */}
+                      {(q.questionImages.length > 0 || true) && (
+                        <div className="mt-2">
+                          <div className="flex items-center gap-1.5 mb-1.5">
+                            <ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="text-xs font-medium text-muted-foreground">
+                              題目圖片（可貼 PDF 截圖，支援多張）
+                            </span>
+                          </div>
+                          <MultiImageUploader
+                            images={q.questionImages}
+                            onImagesChange={(urls) => updateQuestion(qi, { questionImages: urls })}
+                            uploadMutation={uploadMutation}
+                            redrawMutation={redrawMutation}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* 選項（選擇題，富文本） */}
