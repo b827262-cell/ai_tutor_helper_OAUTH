@@ -336,8 +336,9 @@ export default function LearningMaterialView() {
     } catch (error: any) {
       // 錯誤已由 onError 處理
     } finally {
+      // 不受 isMountedRef 限制，確保 isStreaming 一定被重置
+      setIsStreaming(false);
       if (isMountedRef.current) {
-        setIsStreaming(false);
         setTimeout(() => { textareaRef.current?.focus(); }, 100);
       }
     }
@@ -404,8 +405,9 @@ export default function LearningMaterialView() {
     } catch (error: any) {
       if (isMountedRef.current) toast.error(error.message || "發送失敗，請再試一次");
     } finally {
+      // 不受 isMountedRef 限制，確保 isStreaming 一定被重置
+      setIsStreaming(false);
       if (isMountedRef.current) {
-        setIsStreaming(false);
         setTimeout(() => { textareaRef.current?.focus(); }, 100);
       }
     }
@@ -825,8 +827,8 @@ export default function LearningMaterialView() {
               ))
             )}
 
-            {/* AI 思考中動畫 */}
-            {isStreaming && (
+            {/* AI 思考中動畫：只在 streaming 且最後一條訊息是空的（尚未開始輸出）時顯示 */}
+            {isStreaming && (messages.length === 0 || messages[messages.length - 1]?.content === '' || messages[messages.length - 1]?.role !== 'assistant') && (
               <div className="flex justify-start">
                 <Card className="max-w-[85%] p-4 bg-muted">
                   <div className="flex items-center gap-2 text-muted-foreground">

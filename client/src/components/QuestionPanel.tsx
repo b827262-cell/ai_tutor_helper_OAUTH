@@ -8,12 +8,13 @@
  * 作答狀態會儲存到資料庫，重整後仍保留
  */
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen, GitCompare, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen, GitCompare, Loader2, ImagePlus } from "lucide-react";
 import { toast } from "sonner";
+import ImageCropDialog from "@/components/ImageCropDialog";
 
 export interface ExtractedQuestion {
   index: number;
@@ -57,6 +58,7 @@ interface QuestionState {
   selectedAnswer?: string;
   shortAnswer?: string;
   drawingImage?: string;
+  answerImages?: string[];  // 簡答題的作答圖片
   submitted: boolean;
   isCorrect?: boolean;
   showTeacherSolution: boolean;
@@ -106,7 +108,88 @@ export default function QuestionPanel({
   }, [savedAttempts, attemptsLoaded, questions]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const answerFileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingForQuestion, setUploadingForQuestion] = useState<number | null>(null);
+  const [answerUploadingForQuestion, setAnswerUploadingForQuestion] = useState<number | null>(null);
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [cropImageUrl, setCropImageUrl] = useState<string>('');
+  const [cropTargetQuestion, setCropTargetQuestion] = useState<number | null>(null);
+
+  // 處理簡答題圖片上傳
+  function handleAnswerImageUpload(questionIndex: number) {
+    setAnswerUploadingForQuestion(questionIndex);
+    answerFileInputRef.current?.click();
+  }
+
+  function handleAnswerFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || answerUploadingForQuestion === null) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        setCropImageUrl(base64);
+        setCropTargetQuestion(answerUploadingForQuestion);
+        setCropDialogOpen(true);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+    setAnswerUploadingForQuestion(null);
+  }
+
+  // 處理裁切後的圖片
+  function handleCropConfirm(blob: Blob) {
+    if (cropTargetQuestion === null) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        const existing = states[cropTargetQuestion]?.answerImages || [];
+        updateState(cropTargetQuestion, { answerImages: [...existing, base64] });
+        toast.success('圖片已加入作答');
+      }
+    };
+    reader.readAsDataURL(blob);
+    setCropDialogOpen(false);
+    setCropImageUrl('');
+    setCropTargetQuestion(null);
+  }
+
+  // 監聽 Ctrl+V 貼上圖片（簡答題展開時）
+  const handlePaste = useCallback((e: ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        // 找到目前展開的簡答題
+        const expandedShortAnswer = Object.entries(states).find(
+          ([, s]) => s.expanded && !s.submitted
+        );
+        if (!expandedShortAnswer) return;
+        const qIndex = parseInt(expandedShortAnswer[0]);
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const base64 = ev.target?.result as string;
+          if (base64) {
+            setCropImageUrl(base64);
+            setCropTargetQuestion(qIndex);
+            setCropDialogOpen(true);
+          }
+        };
+        reader.readAsDataURL(file);
+        e.preventDefault();
+        break;
+      }
+    }
+  }, [states]);
+
+  useEffect(() => {
+    document.addEventListener('paste', handlePaste);
+    return () => document.removeEventListener('paste', handlePaste);
+  }, [handlePaste]);
 
   function updateState(index: number, patch: Partial<QuestionState>) {
     setStates((prev) => ({
@@ -146,8 +229,8 @@ export default function QuestionPanel({
         submitted: true,
       });
     } else if (q.type === "short_answer") {
-      if (!state.shortAnswer?.trim()) {
-        toast.error("請先輸入答案");
+      if (!state.shortAnswer?.trim() && (!state.answerImages || state.answerImages.length === 0)) {
+        toast.error("請先輸入答案或上傳作答圖片");
         return;
       }
       updateState(q.index, { submitted: true });
@@ -207,7 +290,9 @@ export default function QuestionPanel({
     const imgs = q.solutionImages && q.solutionImages.length > 0
       ? q.solutionImages
       : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
-    onAskAI(prompt, undefined, imgs);
+    // 簡答題若有作答圖片，將第一張圖傳給 AI 一起分析
+    const answerImg = states[q.index]?.answerImages?.[0];
+    onAskAI(prompt, answerImg, imgs);
     updateState(q.index, { showAISolution: true });
   }
 
@@ -285,6 +370,25 @@ export default function QuestionPanel({
         capture="environment"
         className="hidden"
         onChange={handleFileChange}
+      />
+
+      {/* 簡答題圖片上傳的隱藏 input */}
+      <input
+        ref={answerFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAnswerFileChange}
+      />
+
+      {/* 圖片裁切對話框 */}
+      <ImageCropDialog
+        open={cropDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) { setCropDialogOpen(false); setCropImageUrl(''); setCropTargetQuestion(null); }
+        }}
+        imageUrl={cropImageUrl}
+        onConfirm={handleCropConfirm}
       />
 
       {/* 標題列 */}
@@ -442,17 +546,89 @@ export default function QuestionPanel({
 
                   {/* 簡答題輸入框 */}
                   {q.type === 'short_answer' && !state.submitted && (
-                    <Textarea
-                      placeholder="請輸入你的答案..."
-                      value={state.shortAnswer || ''}
-                      onChange={(e) => updateState(q.index, { shortAnswer: e.target.value })}
-                      className="mb-3 text-sm"
-                      rows={3}
-                    />
+                    <div className="mb-3">
+                      <Textarea
+                        placeholder="請輸入你的答案（可不填）..."
+                        value={state.shortAnswer || ''}
+                        onChange={(e) => updateState(q.index, { shortAnswer: e.target.value })}
+                        className="mb-2 text-sm"
+                        rows={3}
+                      />
+                      {/* 圖片上傳區域 */}
+                      {state.answerImages && state.answerImages.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          {state.answerImages.map((imgUrl, imgIdx) => (
+                            <div key={imgIdx} className="relative group">
+                              <img src={imgUrl} alt={`作答圖${imgIdx + 1}`} className="max-h-36 rounded border object-contain" />
+                              <button
+                                className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-white rounded-full text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                onClick={() => {
+                                  const imgs = state.answerImages!.filter((_, i) => i !== imgIdx);
+                                  updateState(q.index, { answerImages: imgs.length > 0 ? imgs : undefined });
+                                }}
+                              >×</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {/* 圖片上傳按鈕列 */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => handleAnswerImageUpload(q.index)}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 border border-dashed border-muted-foreground/40 rounded text-xs text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          上傳圖片
+                        </button>
+                        <button
+                          onClick={() => {
+                            setAnswerUploadingForQuestion(q.index);
+                            // 指定 capture="environment" 觸發拍照
+                            const input = document.createElement('input');
+                            input.type = 'file';
+                            input.accept = 'image/*';
+                            input.setAttribute('capture', 'environment');
+                            input.onchange = (e) => {
+                              const file = (e.target as HTMLInputElement).files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = (ev) => {
+                                const base64 = ev.target?.result as string;
+                                if (base64) {
+                                  setCropImageUrl(base64);
+                                  setCropTargetQuestion(q.index);
+                                  setCropDialogOpen(true);
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            };
+                            input.click();
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 border border-dashed border-muted-foreground/40 rounded text-xs text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          拍照
+                        </button>
+                        <span className="text-xs text-muted-foreground/60">Ctrl+V 可貼上截圖</span>
+                      </div>
+                    </div>
                   )}
-                  {q.type === 'short_answer' && state.submitted && state.shortAnswer && (
-                    <div className="mb-3 p-2 bg-muted rounded text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">你的答案：</span>{state.shortAnswer}
+                  {q.type === 'short_answer' && state.submitted && (
+                    <div className="mb-3">
+                      {state.shortAnswer && (
+                        <div className="p-2 bg-muted rounded text-sm text-muted-foreground mb-2">
+                          <span className="font-medium text-foreground">你的答案：</span>{state.shortAnswer}
+                        </div>
+                      )}
+                      {state.answerImages && state.answerImages.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {state.answerImages.map((imgUrl, imgIdx) => (
+                            <a key={imgIdx} href={imgUrl} target="_blank" rel="noopener noreferrer">
+                              <img src={imgUrl} alt={`作答圖${imgIdx + 1}`} className="max-h-36 rounded border object-contain cursor-zoom-in hover:opacity-90 transition-opacity" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 
