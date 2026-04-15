@@ -42,8 +42,36 @@ function MultiImageUploader({
 }) {
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [redrawingIdx, setRedrawingIdx] = useState<number | null>(null);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleDragStart = (idx: number) => {
+    setDraggingIdx(idx);
+  };
+  const handleDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    setDragOverIdx(idx);
+  };
+  const handleDrop = (e: React.DragEvent, dropIdx: number) => {
+    e.preventDefault();
+    if (draggingIdx === null || draggingIdx === dropIdx) {
+      setDraggingIdx(null);
+      setDragOverIdx(null);
+      return;
+    }
+    const updated = [...images];
+    const [moved] = updated.splice(draggingIdx, 1);
+    updated.splice(dropIdx, 0, moved);
+    onImagesChange(updated);
+    setDraggingIdx(null);
+    setDragOverIdx(null);
+  };
+  const handleDragEnd = () => {
+    setDraggingIdx(null);
+    setDragOverIdx(null);
+  };
 
   const uploadFile = useCallback(async (file: File): Promise<string | null> => {
     return new Promise((resolve) => {
@@ -160,7 +188,17 @@ function MultiImageUploader({
       {images.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
           {images.map((url, idx) => (
-            <div key={idx} className="relative group border rounded-lg overflow-hidden bg-muted/20">
+            <div
+              key={idx}
+              draggable
+              onDragStart={() => handleDragStart(idx)}
+              onDragOver={(e) => handleDragOver(e, idx)}
+              onDrop={(e) => handleDrop(e, idx)}
+              onDragEnd={handleDragEnd}
+              className={`relative group border rounded-lg overflow-hidden bg-muted/20 cursor-grab active:cursor-grabbing transition-all ${
+                dragOverIdx === idx && draggingIdx !== idx ? 'ring-2 ring-primary scale-105' : ''
+              } ${draggingIdx === idx ? 'opacity-50' : ''}`}
+            >
               {url ? (
                 <img
                   src={url}

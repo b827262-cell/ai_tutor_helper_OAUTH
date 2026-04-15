@@ -172,14 +172,27 @@ export default function QuestionPanel({
   }
 
   function handleAISolve(q: ExtractedQuestion) {
-    // 帶入標準答案，讓 AI 以老師答案為準
+    // 偵測題目是否包含多個子題（以(一)(二)(1)(2)等分隔）
+    const subQuestionPattern = /[（(][一二三四五六七八九十\d]+[)）]/g;
+    const subMatches = q.questionText.match(subQuestionPattern);
+    const hasSubQuestions = subMatches && subMatches.length >= 2;
+
     const answerHint = q.correctAnswer
       ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})`
       : '';
     const teacherHint = q.teacherSolution
       ? `\n\n【老師解析】${q.teacherSolution}`
       : '';
-    const prompt = `請解析第 ${q.index} 題：\n\n${q.questionText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
+
+    // 去除 HTML 標籤，取得純文字
+    const plainText = q.questionText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+    let prompt: string;
+    if (hasSubQuestions) {
+      prompt = `請分別解析以下題目中的每個子題：\n\n${plainText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照子題編號（如(一)(二)或(1)(2)）逐一解析，每個子題都要說明解題思路與答案，並依照上述標準答案與老師解析為準。`;
+    } else {
+      prompt = `請解析第 ${q.index} 題：\n\n${plainText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
+    }
     onAskAI(prompt);
     updateState(q.index, { showAISolution: true });
   }
@@ -207,7 +220,10 @@ export default function QuestionPanel({
     reader.onload = (ev) => {
       const base64 = ev.target?.result as string;
       if (base64) {
-        updateState(uploadingForQuestion, { drawingImage: base64 });
+        // 支援多張：用 || 分隔多個 base64/URL
+        const existing = states[uploadingForQuestion]?.drawingImage;
+        const combined = existing ? `${existing}||${base64}` : base64;
+        updateState(uploadingForQuestion, { drawingImage: combined });
         toast.success("圖片已上傳，可以送出作答");
       }
     };
@@ -347,10 +363,11 @@ export default function QuestionPanel({
               {/* 展開內容 */}
               {state.expanded && (
                 <div className="px-4 pb-4 bg-muted/10">
-                  {/* 題目全文 */}
-                  <div className="text-sm whitespace-pre-wrap mb-3 pt-2 text-foreground leading-relaxed border-l-2 border-primary/30 pl-3">
-                    {q.questionText}
-                  </div>
+                  {/* 題目全文（HTML 渲染，去除 <p> 標籤外露） */}
+                  <div
+                    className="text-sm mb-3 pt-2 text-foreground leading-relaxed border-l-2 border-primary/30 pl-3 prose prose-sm max-w-none"
+                    dangerouslySetInnerHTML={{ __html: q.questionText }}
+                  />
                   {/* 題目圖片 */}
                   {q.questionImages && q.questionImages.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-3">
@@ -416,26 +433,36 @@ export default function QuestionPanel({
                     </div>
                   )}
 
-                  {/* 畫圖題上傳 */}
+                  {/* 畫圖題上傳（支援多張圖片作答） */}
                   {q.type === 'drawing' && (
                     <div className="mb-3">
-                      {state.drawingImage ? (
-                        <div className="relative inline-block">
-                          <img src={state.drawingImage} alt="作答圖片" className="max-h-40 rounded border object-contain" />
-                          {!state.submitted && (
-                            <button
-                              className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-white rounded-full text-xs flex items-center justify-center"
-                              onClick={() => updateState(q.index, { drawingImage: undefined })}
-                            >×</button>
-                          )}
+                      <p className="text-xs text-muted-foreground mb-2">📸 請拍照或上傳你的作答圖片（可多張）</p>
+                      {/* 已上傳的圖片 */}
+                      {state.drawingImage && (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          {state.drawingImage.split('||').map((imgUrl, imgIdx) => (
+                            <div key={imgIdx} className="relative group">
+                              <img src={imgUrl} alt={`作答圖${imgIdx + 1}`} className="max-h-40 rounded border object-contain" />
+                              {!state.submitted && (
+                                <button
+                                  className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-white rounded-full text-xs flex items-center justify-center"
+                                  onClick={() => {
+                                    const imgs = state.drawingImage!.split('||').filter((_, i) => i !== imgIdx);
+                                    updateState(q.index, { drawingImage: imgs.length > 0 ? imgs.join('||') : undefined });
+                                  }}
+                                >×</button>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      ) : (
+                      )}
+                      {!state.submitted && (
                         <button
                           onClick={() => handleDrawingUpload(q.index)}
                           className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-muted-foreground/30 rounded-md text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors"
                         >
                           <Camera className="w-4 h-4" />
-                          拍照上傳作答
+                          {state.drawingImage ? '再上傳一張' : '拍照上傳作答'}
                         </button>
                       )}
                     </div>
@@ -513,9 +540,12 @@ export default function QuestionPanel({
                       {state.showTeacherSolution && (q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
                         <Card className="p-3 bg-amber-50 border-amber-200">
                           <p className="text-xs font-semibold text-amber-800 mb-1">👨‍🏫 老師解答</p>
-                          {q.teacherSolution && (
-                            <p className="text-xs text-amber-900 whitespace-pre-wrap leading-relaxed mb-2">{q.teacherSolution}</p>
-                          )}
+          {q.teacherSolution && (
+            <div
+              className="text-xs text-amber-900 leading-relaxed mb-2 prose prose-sm max-w-none"
+              dangerouslySetInnerHTML={{ __html: q.teacherSolution }}
+            />
+          )}
                           {/* 解析圖片（多張） */}
                           {(() => {
                             const imgs = q.solutionImages && q.solutionImages.length > 0
