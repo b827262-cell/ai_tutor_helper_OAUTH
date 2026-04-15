@@ -106,8 +106,11 @@ export default function LearningMaterialView() {
     e.target.value = '';
   }
 
-  // 獲取學習資料詳情
-  const { data: materialData } = trpc.learningMaterials.getById.useQuery({ id: materialId });
+  // 獲取學習資料詳情（staleTime: 0 確保每次進入頁面都重新取得最新資料）
+  const { data: materialData } = trpc.learningMaterials.getById.useQuery(
+    { id: materialId },
+    { staleTime: 0, refetchOnWindowFocus: true }
+  );
 
   // 獲取 PDF 代理數據（解決 CORS 問題）
   const { data: pdfProxyData } = trpc.learningMaterials.getPdfProxy.useQuery(

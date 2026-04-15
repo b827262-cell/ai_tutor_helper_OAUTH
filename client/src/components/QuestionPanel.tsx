@@ -180,8 +180,18 @@ export default function QuestionPanel({
     const answerHint = q.correctAnswer
       ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})`
       : '';
-    const teacherHint = q.teacherSolution
-      ? `\n\n【老師解析】${q.teacherSolution}`
+    // 去除 teacherSolution 中的 HTML 標籤和 base64 圖片（避免將原始 HTML 送給 AI）
+    const cleanTeacherSolution = q.teacherSolution
+      ? q.teacherSolution
+          .replace(/<img[^>]*>/gi, '（見老師解析圖）')
+          .replace(/<[^>]*>/g, '')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .trim()
+      : '';
+    const teacherHint = cleanTeacherSolution
+      ? `\n\n【老師解析】${cleanTeacherSolution}`
       : '';
 
     // 去除 HTML 標籤，取得純文字
@@ -206,9 +216,15 @@ export default function QuestionPanel({
   }
 
   function handleComparison(q: ExtractedQuestion) {
-    const teacherSol = q.teacherSolution || "（無老師解答）";
-    const prompt = `請比較以下兩種解法的差異，並評析優缺點：\n\n【題目】\n${q.questionText}\n\n【老師解答】\n${teacherSol}\n\n請分析：1) 解題思路差異 2) 各自優缺點 3) 建議學習重點`;
-    onAskAI(prompt);
+    const cleanSol = q.teacherSolution
+      ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+      : '（無老師解答）';
+    const cleanQ = q.questionText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+    const prompt = `請比較以下兩種解法的差異，並評析優缺點：\n\n【題目】\n${cleanQ}\n\n【老師解答】\n${cleanSol}\n\n請分析：1) 解題思路差異 2) 各自優缺點 3) 建議學習重點`;
+    const imgs = q.solutionImages && q.solutionImages.length > 0
+      ? q.solutionImages
+      : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
+    onAskAI(prompt, undefined, imgs);
     updateState(q.index, { showComparison: true });
   }
 
@@ -344,10 +360,13 @@ export default function QuestionPanel({
                       <span className="text-xs text-green-600 font-medium">✓ 已作答</span>
                     )}
                   </div>
-                  {/* 題目預覽（收合時顯示） */}
+                  {/* 題目預覽（收合時顯示，去除 HTML 標籤） */}
                   {!state.expanded && (
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
-                      {q.questionText.substring(0, 80)}{q.questionText.length > 80 ? '...' : ''}
+                      {(() => {
+                        const plain = q.questionText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+                        return plain.substring(0, 80) + (plain.length > 80 ? '...' : '');
+                      })()}
                     </p>
                   )}
                   {/* 已作答時顯示選擇的答案（收合狀態） */}
