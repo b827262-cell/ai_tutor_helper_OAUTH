@@ -102,7 +102,12 @@ export default function LearningMaterialsManage() {
 
   // 篩選後的資料（必須在 data hook 後宣告，讓全選和批次操作都能存取）
   const filteredMaterials = (data?.materials || []).filter(m =>
-    !searchText.trim() || m.title.toLowerCase().includes(searchText.trim().toLowerCase())
+    !searchText.trim() || (
+      (m.title || '').toLowerCase().includes(searchText.trim().toLowerCase()) ||
+      (m.subjectName || '').toLowerCase().includes(searchText.trim().toLowerCase()) ||
+      (m.category || '').toLowerCase().includes(searchText.trim().toLowerCase()) ||
+      ((m as any).extractedContent || '').toLowerCase().includes(searchText.trim().toLowerCase())
+    )
   );
 
   // 批次上傳 mutation

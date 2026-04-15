@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload } from "lucide-react";
+import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
 
 type Category = string;
@@ -17,98 +17,121 @@ type Category = string;
 type EditableQuestion = {
   index: number;
   type: "choice" | "short_answer" | "drawing";
-  questionText: string;       // HTML (may contain <img>)
-  options: string[] | null;   // HTML per option
+  questionText: string;
+  options: string[] | null;
   correctAnswer: string | null;
-  teacherSolution: string | null; // HTML (may contain <img>)
+  teacherSolution: string | null;
+  solutionImages: string[]; // 多張解析圖 URL
   hasImage: boolean;
 };
 
-// 解析圖片上傳區塊（支援 Ctrl+V 貼圖 + 點擊上傳 + 以圖生圖）
-function SolutionImageUploader({
-  questionIndex,
-  currentImageUrl,
-  onImageReady,
+// ─────────────────────────────────────────────
+// 多圖上傳元件（支援 Ctrl+V 貼圖、點擊上傳、以圖生圖）
+// ─────────────────────────────────────────────
+function MultiImageUploader({
+  images,
+  onImagesChange,
+  uploadMutation,
+  redrawMutation,
 }: {
-  questionIndex: number;
-  currentImageUrl?: string | null;
-  onImageReady: (url: string) => void;
+  images: string[];
+  onImagesChange: (urls: string[]) => void;
+  uploadMutation: ReturnType<typeof trpc.learningMaterials.uploadImage.useMutation>;
+  redrawMutation: ReturnType<typeof trpc.learningMaterials.redrawImage.useMutation>;
 }) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(currentImageUrl || null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isRedrawing, setIsRedrawing] = useState(false);
+  const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
+  const [redrawingIdx, setRedrawingIdx] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const uploadMutation = trpc.learningMaterials.uploadImage.useMutation({
-    onError: (e) => {
-      toast.error(`上傳失敗：${e.message}`);
-      setIsUploading(false);
-    },
-  });
-
-  const redrawMutation = trpc.learningMaterials.redrawImage.useMutation({
-    onSuccess: (data) => {
-      if (data.url) {
-        setPreviewUrl(data.url);
-        onImageReady(data.url);
-        toast.success("以圖生圖完成！清晰版本已儲存");
-      }
-      setIsRedrawing(false);
-    },
-    onError: (e) => {
-      toast.error(`以圖生圖失敗：${e.message}`);
-      setIsRedrawing(false);
-    },
-  });
-
-  const handleFile = useCallback(async (file: File) => {
-    setIsUploading(true);
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const base64 = e.target?.result as string;
-      if (!base64) return;
-      try {
-        const result = await uploadMutation.mutateAsync({ base64, mimeType: file.type });
-        if (result.url) {
-          setPreviewUrl(result.url);
-          onImageReady(result.url);
-          toast.success("截圖已上傳");
+  const uploadFile = useCallback(async (file: File): Promise<string | null> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const base64 = e.target?.result as string;
+        if (!base64) { resolve(null); return; }
+        try {
+          const result = await uploadMutation.mutateAsync({ base64, mimeType: file.type });
+          resolve(result.url || null);
+        } catch {
+          resolve(null);
         }
-      } finally {
-        setIsUploading(false);
-      }
-    };
-    reader.readAsDataURL(file);
-  }, [uploadMutation, onImageReady]);
+      };
+      reader.readAsDataURL(file);
+    });
+  }, [uploadMutation]);
 
-  // 支援 Ctrl+V 貼圖
-  const handlePaste = useCallback((e: React.ClipboardEvent) => {
+  // Ctrl+V 貼圖（聚焦在容器時）
+  const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of Array.from(items)) {
       if (item.type.startsWith("image/")) {
         const file = item.getAsFile();
-        if (file) handleFile(file);
+        if (!file) continue;
+        const newIdx = images.length;
+        setUploadingIdx(newIdx);
+        const url = await uploadFile(file);
+        setUploadingIdx(null);
+        if (url) {
+          onImagesChange([...images, url]);
+          toast.success("截圖已上傳");
+        } else {
+          toast.error("上傳失敗");
+        }
         break;
       }
     }
-  }, [handleFile]);
+  }, [images, uploadFile, onImagesChange]);
 
-  const handleRedraw = () => {
-    if (!previewUrl) {
-      toast.error("請先上傳截圖，再點以圖生圖");
-      return;
+  const handleFileSelect = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const newUrls: string[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const newIdx = images.length + i;
+      setUploadingIdx(newIdx);
+      const url = await uploadFile(files[i]);
+      if (url) newUrls.push(url);
     }
-    setIsRedrawing(true);
-    redrawMutation.mutate({ imageUrl: previewUrl });
+    setUploadingIdx(null);
+    if (newUrls.length > 0) {
+      onImagesChange([...images, ...newUrls]);
+      toast.success(`已上傳 ${newUrls.length} 張圖片`);
+    }
+  };
+
+  const handleRedraw = async (idx: number) => {
+    const url = images[idx];
+    if (!url) return;
+    setRedrawingIdx(idx);
+    try {
+      const result = await redrawMutation.mutateAsync({ imageUrl: url });
+      if (result.url) {
+        const updated = [...images];
+        updated[idx] = result.url;
+        onImagesChange(updated);
+        toast.success("以圖生圖完成！");
+      }
+    } catch (e: any) {
+      toast.error(`以圖生圖失敗：${e.message}`);
+    } finally {
+      setRedrawingIdx(null);
+    }
+  };
+
+  const handleRemove = (idx: number) => {
+    const updated = images.filter((_, i) => i !== idx);
+    onImagesChange(updated);
   };
 
   return (
     <div
-      className="border-2 border-dashed rounded-lg p-3 space-y-2 focus-within:border-primary transition-colors"
+      ref={containerRef}
+      className="space-y-2 border-2 border-dashed rounded-lg p-3 focus-within:border-primary transition-colors"
       onPaste={handlePaste}
       tabIndex={0}
     >
+      {/* 工具列 */}
       <div className="flex items-center gap-2 flex-wrap">
         <Button
           type="button"
@@ -116,60 +139,87 @@ function SolutionImageUploader({
           size="sm"
           className="h-7 text-xs gap-1"
           onClick={() => fileInputRef.current?.click()}
-          disabled={isUploading}
+          disabled={uploadingIdx !== null}
         >
-          {isUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-          {isUploading ? "上傳中..." : "📎 貼截圖 / 上傳"}
+          {uploadingIdx !== null ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+          {uploadingIdx !== null ? "上傳中..." : "📎 貼截圖 / 上傳"}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 text-xs gap-1 border-purple-300 text-purple-700 hover:bg-purple-50"
-          onClick={handleRedraw}
-          disabled={isRedrawing || !previewUrl}
-        >
-          {isRedrawing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-          {isRedrawing ? "生成中..." : "🎨 以圖生圖"}
-        </Button>
-        <span className="text-xs text-muted-foreground">或 Ctrl+V 貼圖</span>
+        <span className="text-xs text-muted-foreground">或 Ctrl+V 貼圖（可多張）</span>
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          multiple
           className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) handleFile(file);
-            e.target.value = "";
-          }}
+          onChange={(e) => { handleFileSelect(e.target.files); e.target.value = ""; }}
         />
       </div>
 
-      {previewUrl ? (
-        <div className="relative group">
-          <img
-            src={previewUrl}
-            alt="解析圖"
-            className="max-w-full max-h-64 rounded-md object-contain border"
-          />
+      {/* 圖片預覽列表 */}
+      {images.length > 0 ? (
+        <div className="grid grid-cols-2 gap-2">
+          {images.map((url, idx) => (
+            <div key={idx} className="relative group border rounded-lg overflow-hidden bg-muted/20">
+              {url ? (
+                <img
+                  src={url}
+                  alt={`解析圖 ${idx + 1}`}
+                  className="w-full max-h-48 object-contain"
+                  onError={(e) => {
+                    // 圖片載入失敗時顯示佔位符
+                    (e.target as HTMLImageElement).style.display = 'none';
+                    (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden');
+                  }}
+                />
+              ) : null}
+              <div className="hidden text-xs text-center py-4 text-muted-foreground">圖片無法顯示</div>
+              {/* 操作按鈕 */}
+              <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  type="button"
+                  onClick={() => handleRedraw(idx)}
+                  disabled={redrawingIdx === idx}
+                  title="以圖生圖（重新繪製清晰版）"
+                  className="bg-purple-500 text-white rounded px-1.5 py-0.5 text-xs flex items-center gap-0.5 hover:bg-purple-600"
+                >
+                  {redrawingIdx === idx ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Wand2 className="h-2.5 w-2.5" />}
+                  {redrawingIdx === idx ? "生成中" : "重繪"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemove(idx)}
+                  className="bg-red-500 text-white rounded px-1.5 py-0.5 text-xs hover:bg-red-600"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+              <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1 rounded">
+                圖 {idx + 1}
+              </div>
+            </div>
+          ))}
+          {/* 新增圖片按鈕 */}
           <button
             type="button"
-            onClick={() => { setPreviewUrl(null); onImageReady(""); }}
-            className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+            onClick={() => fileInputRef.current?.click()}
+            className="border-2 border-dashed rounded-lg flex flex-col items-center justify-center gap-1 min-h-[80px] text-muted-foreground hover:bg-muted/20 transition-colors"
           >
-            ×
+            <Plus className="h-5 w-5" />
+            <span className="text-xs">新增圖片</span>
           </button>
         </div>
       ) : (
-        <div className="text-xs text-muted-foreground text-center py-3 bg-muted/20 rounded">
-          尚無解析圖 — 貼上 PDF 截圖，或點「以圖生圖」重新繪製
+        <div className="text-xs text-muted-foreground text-center py-4 bg-muted/20 rounded">
+          尚無解析圖 — 貼上 PDF 截圖，或點「📎 貼截圖 / 上傳」
         </div>
       )}
     </div>
   );
 }
 
+// ─────────────────────────────────────────────
+// 主頁面
+// ─────────────────────────────────────────────
 export default function LearningMaterialEdit() {
   const params = useParams<{ id: string }>();
   const materialId = parseInt(params.id || "0");
@@ -185,8 +235,6 @@ export default function LearningMaterialEdit() {
   });
 
   const [editingQuestions, setEditingQuestions] = useState<EditableQuestion[]>([]);
-  // 解析圖片 URL map: questionIndex -> imageUrl
-  const [solutionImages, setSolutionImages] = useState<Record<number, string>>({});
   const [isSavingQuestions, setIsSavingQuestions] = useState(false);
 
   const { data, isLoading } = trpc.learningMaterials.getById.useQuery(
@@ -215,18 +263,24 @@ export default function LearningMaterialEdit() {
             options: q.options || null,
             correctAnswer: q.correctAnswer || null,
             teacherSolution: q.teacherSolution || null,
+            // 支援多圖：優先用 solutionImages，否則把 teacherSolutionImage 包成陣列
+            solutionImages: Array.isArray(q.solutionImages) && q.solutionImages.length > 0
+              ? q.solutionImages
+              : (q.teacherSolutionImage ? [q.teacherSolutionImage] : []),
             hasImage: Boolean(q.hasImage),
           }))
         );
-        // 載入已有的解析圖
-        const imgMap: Record<number, string> = {};
-        qs.forEach((q: any) => {
-          if (q.teacherSolutionImage) imgMap[q.index] = q.teacherSolutionImage;
-        });
-        setSolutionImages(imgMap);
       }
     }
   }, [data]);
+
+  // 共用 mutation（避免每個 MultiImageUploader 各自建立）
+  const uploadMutation = trpc.learningMaterials.uploadImage.useMutation({
+    onError: (e) => toast.error(`上傳失敗：${e.message}`),
+  });
+  const redrawMutation = trpc.learningMaterials.redrawImage.useMutation({
+    onError: (e) => toast.error(`以圖生圖失敗：${e.message}`),
+  });
 
   const updateMutation = trpc.learningMaterials.update.useMutation({
     onSuccess: () => toast.success("基本資訊已儲存"),
@@ -266,14 +320,19 @@ export default function LearningMaterialEdit() {
 
   const handleSaveQuestions = () => {
     setIsSavingQuestions(true);
-    // 把 solutionImages 合併進 questions
-    const questionsWithImages = editingQuestions.map((q) => ({
-      ...q,
-      teacherSolutionImage: solutionImages[q.index] || null,
-    }));
     updateQuestionsMutation.mutate({
       id: materialId,
-      questions: questionsWithImages as any,
+      questions: editingQuestions.map((q) => ({
+        index: q.index,
+        type: q.type,
+        questionText: q.questionText,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        teacherSolution: q.teacherSolution,
+        teacherSolutionImage: q.solutionImages[0] || null,
+        solutionImages: q.solutionImages,
+        hasImage: q.hasImage,
+      })),
     });
   };
 
@@ -346,7 +405,7 @@ export default function LearningMaterialEdit() {
               </Button>
             </div>
             <Input value={form.subjectName} onChange={(e) => setForm({ ...form, subjectName: e.target.value })} placeholder="例如：中級會計學" className="mt-1" />
-            <p className="text-xs text-muted-foreground mt-1">顯示在學生端卡片上</p>
+            <p className="text-xs text-muted-foreground mt-1">顯示在學生端卡片上，也可用於搜尋</p>
           </div>
 
           <div>
@@ -482,27 +541,29 @@ export default function LearningMaterialEdit() {
                       )}
                     </div>
 
-                    {/* 老師解答（富文本 + 解析圖） */}
+                    {/* 老師解答（富文本） */}
                     <div>
                       <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">老師解答 / 解析</label>
                       <RichTextEditor
                         content={q.teacherSolution || ""}
                         onChange={(html) => updateQuestion(qi, { teacherSolution: html })}
                         placeholder="老師解答或詳細解析，可貼圖（Ctrl+V）..."
-                        className="min-h-[70px] mb-2"
+                        className="min-h-[70px] mb-3"
                       />
-                      {/* 解析圖片區（截圖 + 以圖生圖） */}
+
+                      {/* 多張解析圖片區 */}
                       <div>
                         <div className="flex items-center gap-1.5 mb-1.5">
                           <ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-xs font-medium text-muted-foreground">解析圖片（可貼 PDF 截圖，或以圖生圖重繪）</span>
+                          <span className="text-xs font-medium text-muted-foreground">
+                            解析圖片（可貼 PDF 截圖，支援多張；Hover 圖片可「重繪」或「刪除」）
+                          </span>
                         </div>
-                        <SolutionImageUploader
-                          questionIndex={q.index}
-                          currentImageUrl={solutionImages[q.index]}
-                          onImageReady={(url) => {
-                            setSolutionImages((prev) => ({ ...prev, [q.index]: url }));
-                          }}
+                        <MultiImageUploader
+                          images={q.solutionImages}
+                          onImagesChange={(urls) => updateQuestion(qi, { solutionImages: urls })}
+                          uploadMutation={uploadMutation}
+                          redrawMutation={redrawMutation}
                         />
                       </div>
                     </div>

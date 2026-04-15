@@ -1702,7 +1702,9 @@ export const learningMaterialsRouter = router({
         options: z.array(z.string()).nullable().optional(),
         correctAnswer: z.string().nullable().optional(),
         teacherSolution: z.string().nullable().optional(),
-        hasImage: z.boolean(),
+        teacherSolutionImage: z.string().nullable().optional(), // 單張解析圖 URL（向下相容）
+        solutionImages: z.array(z.string()).nullable().optional(), // 多張解析圖 URL 陣列
+        hasImage: z.boolean().optional().default(false),
       }))
     }))
     .mutation(async ({ ctx, input }) => {
