@@ -28,6 +28,7 @@ import {
 import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
+import { renderPdfPageRange } from "../pdfToImage";
 import { exec } from "child_process";
 import { promisify } from "util";
 import * as fs from "fs";
@@ -1164,6 +1165,65 @@ export const smartBookAdminRouter = router({
             endPage: Math.min(chapter.endPage, endPage),
             summary: '',
           });
+        }
+      }
+    }
+
+    // === 路徑2：從 page_index 目錄頁（前3頁）解析節結構 ===
+    if (subTopics.length < 2 && book.pageIndex && book.extractedText) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
+      // 取前3頁文字作為目錄
+      const tocPages = pageIndex.filter(p => p.page <= 3);
+      const tocText = tocPages.map(p => {
+        const t = (p as any).text || book.extractedText!.slice(p.startChar, p.endChar);
+        return t;
+      }).join('\n');
+
+      if (tocText && tocText.length > 100) {
+        const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為子主題。
+重要規則：
+1. 必須完全依照書本目錄頁的節（一、二、三、四...）來拆分，不要自創節名
+2. 目錄頁中有明確的節標題和頁碼（例如「一、定義與介紹 ......2」），請直接使用
+3. 頁碼直接從目錄頁讀取，不要估算
+4. 標題保留原始節名（如「一、定義與介紹」），不要縮短
+5. 「題目練習」等練習節也要包含進去
+請以 JSON 陣列格式回傳，不要有任何其他文字。`;
+        const userPrompt = `書名：《${book.title}》
+章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁，共 ${totalPages} 頁）
+
+書本目錄頁文字（請從中找出此章節的節標題和頁碼）：
+${tocText.slice(0, 4000)}
+
+請從目錄頁中找出「${chapter.title}」這個章節下的所有節（一、二、三...），以 JSON 陣列格式回傳：
+[
+  { "title": "一、定義與介紹", "startPage": 2, "endPage": 5, "summary": "一句話說明此節的核心內容" },
+  ...
+]
+注意：
+- startPage 和 endPage 直接從目錄頁的頁碼讀取
+- startPage 必須 >= ${chapter.startPage}，endPage 必須 <= ${chapter.endPage}
+- 所有子主題的頁碼範圍必須連續且不重疊
+- 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}
+- 標題請使用書本目錄的原始節名`;
+        try {
+          const response = await invokeLLM({
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+          });
+          const content = response?.choices?.[0]?.message?.content || "";
+          let parsed: any = null;
+          try { parsed = JSON.parse(content); } catch {
+            const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+            if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
+          }
+          if (Array.isArray(parsed) && parsed.length >= 2) {
+            subTopics = parsed;
+            console.log(`[autoSplitChapter] 從目錄頁解析: ${subTopics.length} 個節`);
+          }
+        } catch (err) {
+          console.error('[autoSplitChapter] 目錄頁解析失敗:', err);
         }
       }
     }
@@ -3339,6 +3399,27 @@ export const smartBookStudentRouter = router({
       }
     }
 
+    // 【Vision AI】自動渲染章節頁面圖片，讓 AI 能看到圖表
+    // 只在自由問答（isReviewMode）或一般問答時渲染，引導式學習時不渲染（省時間）
+    let chapterPageImageUrls: string[] = [];
+    if (chapter && book.pdfUrl && (input.isReviewMode || !input.isGuidedMode)) {
+      try {
+        const renderStart = chapter.startPage;
+        const renderEnd = Math.min(chapter.endPage, chapter.startPage + 1);
+        // 設定超時：如果 3 秒內有快取就用，否則不等待（背景渲染）
+        const renderPromise = renderPdfPageRange(book.pdfUrl, book.id, renderStart, renderEnd);
+        const timeoutPromise = new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 3000));
+        chapterPageImageUrls = await Promise.race([renderPromise, timeoutPromise]);
+        // 如果超時，背景繼續渲染（下次就會有快取）
+        if (chapterPageImageUrls.length === 0) {
+          renderPromise.catch(() => {}); // 防止 unhandled rejection
+        }
+        console.log(`[sendMessage] Page images: ${chapterPageImageUrls.length} (chapter ${chapter.id})`);
+      } catch (err) {
+        console.error('[sendMessage] Failed to render page images:', err);
+      }
+    }
+
     // 取得對話歷史
     const conditions = [
       eq(smartBookConversations.bookId, input.bookId),
@@ -3599,14 +3680,25 @@ ${lessonPointPrompt || modePrompt}
 
     if (!input.isInitial) {
       if (input.imageUrl) {
-        // 含圖片：以多模態格式將文字 + 圖片一起傳入
-        (messages as any[]).push({
-          role: "user",
-          content: [
-            { type: "text", text: input.message || "請幫我解說這張圖表的意義、讀法與考試重點。" },
-            { type: "image_url", image_url: { url: input.imageUrl, detail: "high" } },
-          ],
-        });
+        // 含學生上傳圖片：文字 + 學生圖片 + 章節頁面圖片
+        const contentParts: any[] = [
+          { type: "text", text: input.message || "請幫我解說這張圖表的意義、讀法與考試重點。" },
+          { type: "image_url", image_url: { url: input.imageUrl, detail: "high" } },
+        ];
+        // 加入章節頁面圖片（讓 AI 看到書本原始圖表）
+        for (const imgUrl of chapterPageImageUrls) {
+          contentParts.push({ type: "image_url", image_url: { url: imgUrl, detail: "high" } });
+        }
+        (messages as any[]).push({ role: "user", content: contentParts });
+      } else if (chapterPageImageUrls.length > 0) {
+        // 沒有學生圖片，但有章節頁面圖片：將圖片加入 user 訊息
+        const contentParts: any[] = [
+          { type: "text", text: input.message },
+        ];
+        for (const imgUrl of chapterPageImageUrls) {
+          contentParts.push({ type: "image_url", image_url: { url: imgUrl, detail: "auto" } });
+        }
+        (messages as any[]).push({ role: "user", content: contentParts });
       } else {
         messages.push({ role: "user", content: input.message });
       }

@@ -259,3 +259,120 @@ export async function convertPdfToImages(pdfUrl: string, pdfId: number): Promise
     }
   }
 }
+
+/**
+ * 渲染 PDF 特定頁面範圍為圖片，上傳到 S3 並回傳 URL 陣列
+ * 用於 AI Vision：讓 AI 能「看到」PDF 頁面上的圖表
+ * 
+ * @param pdfUrl PDF 的 CloudFront URL
+ * @param bookId 書本 ID（用於 S3 快取 key）
+ * @param startPage 起始頁（1-based）
+ * @param endPage 結束頁（1-based，最多渲染 3 頁）
+ * @returns 圖片 URL 陣列（已上傳到 S3）
+ */
+export async function renderPdfPageRange(
+  pdfUrl: string,
+  bookId: number,
+  startPage: number,
+  endPage: number
+): Promise<string[]> {
+  // 最多渲染 3 頁，避免太慢
+  const maxPages = 3;
+  const actualEndPage = Math.min(endPage, startPage + maxPages - 1);
+
+  // 先檢查 S3 快取：若全部頁面已渲染，直接回傳快取 URL
+  const { storageGet } = await import("./storage");
+  const cachedUrls: string[] = [];
+  let allCached = true;
+  for (let p = startPage; p <= actualEndPage; p++) {
+    const s3Key = `smart-book-pages/${bookId}/page_${p}.png`;
+    try {
+      const { url } = await storageGet(s3Key);
+      // 用 HEAD 請求檢查是否已存在
+      const headResp = await fetch(url, { method: 'HEAD' });
+      if (headResp.ok) {
+        cachedUrls.push(url);
+        console.log(`[renderPdfPageRange] Cache hit: page ${p}`);
+      } else {
+        allCached = false;
+        break;
+      }
+    } catch {
+      allCached = false;
+      break;
+    }
+  }
+  if (allCached && cachedUrls.length > 0) {
+    console.log(`[renderPdfPageRange] All pages cached, skipping render`);
+    return cachedUrls;
+  }
+  
+  let tempDir: string | null = null;
+  let pdfPath: string | null = null;
+  
+  try {
+    tempDir = await mkdtemp(join(tmpdir(), `pdf-range-${bookId}-`));
+    
+    // 下載 PDF
+    const encodedUrl = pdfUrl.replace(/#/g, '%23');
+    const response = await fetch(encodedUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to download PDF: ${response.statusText}`);
+    }
+    const pdfBuffer = Buffer.from(await response.arrayBuffer());
+    pdfPath = join(tempDir, "input.pdf");
+    await writeFile(pdfPath, pdfBuffer);
+    
+    // 使用 pdftoppm 渲染特定頁面範圍
+    const outputPrefix = join(tempDir, "page");
+    const command = `pdftoppm -png -r 150 -f ${startPage} -l ${actualEndPage} "${pdfPath}" "${outputPrefix}"`;
+    console.log(`[renderPdfPageRange] Command: ${command}`);
+    
+    const { stderr } = await execAsync(command, { timeout: 30000 });
+    if (stderr) console.log(`[renderPdfPageRange] stderr: ${stderr}`);
+    
+    // 讀取生成的圖片
+    const files = await readdir(tempDir);
+    const imageFiles = files
+      .filter(file => file.startsWith("page-") && file.endsWith(".png"))
+      .sort();
+    
+    console.log(`[renderPdfPageRange] Generated ${imageFiles.length} images`);
+    
+    if (imageFiles.length === 0) {
+      throw new Error("No images generated");
+    }
+    
+    // 上傳到 S3（使用快取 key，避免重複渲染）
+    const imageUrls: string[] = [];
+    for (let i = 0; i < imageFiles.length; i++) {
+      const imageFile = imageFiles[i];
+      const pageNum = startPage + i;
+      const s3Key = `smart-book-pages/${bookId}/page_${pageNum}.png`;
+      
+      const imagePath = join(tempDir, imageFile);
+      const imageBuffer = await readFile(imagePath);
+      const { url } = await storagePut(s3Key, imageBuffer, "image/png");
+      imageUrls.push(url);
+      console.log(`[renderPdfPageRange] Page ${pageNum} → ${url}`);
+      
+      await unlink(imagePath);
+    }
+    
+    return imageUrls;
+    
+  } catch (error) {
+    console.error(`[renderPdfPageRange] Failed:`, error);
+    return []; // 失敗時回傳空陣列，不影響 AI 對話
+  } finally {
+    if (pdfPath) {
+      try { await unlink(pdfPath); } catch {}
+    }
+    if (tempDir) {
+      try {
+        const { rmdir } = await import("fs/promises");
+        await rmdir(tempDir, { recursive: true } as any);
+      } catch {}
+    }
+  }
+}
