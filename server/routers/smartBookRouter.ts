@@ -2734,7 +2734,7 @@ export const smartBookStudentRouter = router({
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
-      .orderBy(desc(smartBooks.createdAt));
+      .orderBy(asc(smartBooks.createdAt));
 
     // 取得每本書的驗證狀態
     const bookIds = books.map(b => b.id);
@@ -4602,6 +4602,27 @@ ${lessonPointPrompt || modePrompt}
     }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
     const todayEarned = userInfoForEarned[0]?.dailyEarnedDate === todayStr2 ? (userInfoForEarned[0]?.dailyEarnedCredits ?? 0) : 0;
     return { totalByChapter, totalQuestions, wrongCount: wrongCount.length, attemptsByChapter, mockAttempts, todayEarned };
+  }),
+
+  /** 取得有書本的類科列表（學生用） */
+  listCategories: protectedProcedure.query(async ({ ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const isAdmin = ctx.user.role === "admin";
+    // 取得所有公開書本（管理員可看全部）的 categoryId
+    const books = await db2
+      .select({ categoryId: smartBooks.categoryId })
+      .from(smartBooks)
+      .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1));
+    const usedCategoryIds = [...new Set(books.map(b => b.categoryId).filter(Boolean))] as number[];
+    if (usedCategoryIds.length === 0) return [];
+    // 取得這些類科的詳細資料
+    const categories = await db2
+      .select()
+      .from(smartBookCategories)
+      .where(inArray(smartBookCategories.id, usedCategoryIds))
+      .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+    return categories;
   }),
 
 });
