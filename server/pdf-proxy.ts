@@ -27,8 +27,19 @@ router.get("/pdf-proxy", async (req, res) => {
       return res.status(403).json({ error: "Only CloudFront URLs are allowed" });
     }
 
+    // 對 URL 路徑進行 URL 編碼，支援中文檔名
+    const encodedUrl = targetUrl.origin + targetUrl.pathname.split('/').map(segment => {
+      // 如果已經編碼則不重複編碼
+      try {
+        const decoded = decodeURIComponent(segment);
+        return encodeURIComponent(decoded);
+      } catch {
+        return encodeURIComponent(segment);
+      }
+    }).join('/') + targetUrl.search;
+    
     // 從 CloudFront 獲取 PDF
-    const response = await fetch(url);
+    const response = await fetch(encodedUrl);
 
     if (!response.ok) {
       return res.status(response.status).json({

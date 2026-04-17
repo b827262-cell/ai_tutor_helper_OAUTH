@@ -63,10 +63,8 @@ import {
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-// 設定 PDF.js worker （使用本地檔案，避免 CDN 版本不存在的問題）
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+// 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 // ===== PDF 預覽元件 =====
 function PdfViewer({
@@ -122,7 +120,11 @@ function PdfViewer({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    pdfjsLib.getDocument(pdfUrl).promise.then((doc: any) => {
+    // 透過後端代理載入 PDF，繞過 CORS 限制
+    const proxiedUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy')
+      ? pdfUrl
+      : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
+    pdfjsLib.getDocument(proxiedUrl).promise.then((doc: any) => {
       if (!cancelled) {
         setPdfDoc(doc);
         setLoading(false);

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+// 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,7 +66,11 @@ function PdfViewerCanvas({
     setLoading(true);
     setRenderError(null);
     pdfDocRef.current = null;
-    pdfjsLib.getDocument({ url: pdfUrl, withCredentials: false }).promise
+    // 透過後端代理載入 PDF，繞過 CORS 限制
+    const proxiedUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy')
+      ? pdfUrl
+      : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
+    pdfjsLib.getDocument({ url: proxiedUrl, withCredentials: false }).promise
       .then((doc: any) => {
         pdfDocRef.current = doc;
         setTotalPages(doc.numPages);
