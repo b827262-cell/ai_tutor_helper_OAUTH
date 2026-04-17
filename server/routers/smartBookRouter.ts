@@ -34,8 +34,22 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import { createHash } from "crypto";
+import { createRequire } from "module";
 
 const execAsync = promisify(exec);
+
+// pdf-parse (純 Node.js，不依賴系統工具)
+let _pdfParse: any = null;
+async function getPdfParse() {
+  if (_pdfParse) return _pdfParse;
+  try {
+    const require = createRequire(import.meta.url);
+    _pdfParse = require('pdf-parse');
+    return _pdfParse;
+  } catch {
+    return null;
+  }
+}
 
 // ===== 一鍵處理取消標記 =====
 // key: bookId, value: jobId（若設定則代表要取消該 job）
@@ -43,25 +57,77 @@ const cancelledJobs = new Map<number, string>();
 
 // ===== 工具函數 =====
 
-/** 從 PDF 提取文字（含頁碼標記），支援分段 */
+/** 從 PDF 提取文字（含頁碼標記），優先用 pdf-parse（純 Node.js），fallback 到 pdftotext */
 async function extractPdfTextWithPages(pdfPath: string, totalPages: number, pageOffset: number = 0): Promise<{
   fullText: string;
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>;
 }> {
-  const PAGES_PER_BATCH = 50;
-  const batches = Math.ceil(totalPages / PAGES_PER_BATCH);
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
-  // PDF 頁碼直接等於書本頁碼，不需要 pageOffset 換算
+  // 第一優先：pdf-parse（純 Node.js，任何環境都能用）
+  try {
+    const pdfParse = await getPdfParse();
+    if (pdfParse) {
+      const buf = fs.readFileSync(pdfPath);
+      // 逐頁提取
+      let pageTexts: string[] = [];
+      const data = await pdfParse(buf, {
+        pagerender: (pageData: any) => {
+          return pageData.getTextContent().then((textContent: any) => {
+            let lastY: number | null = null;
+            let text = '';
+            for (const item of textContent.items) {
+              if (lastY !== null && Math.abs((item as any).transform[5] - lastY) > 5) {
+                text += '\n';
+              }
+              text += (item as any).str;
+              lastY = (item as any).transform[5];
+            }
+            pageTexts.push(text);
+            return text;
+          });
+        }
+      });
+      // 若逐頁提取失敗，用整體文字按頁數平均分配
+      if (pageTexts.length === 0) {
+        const totalText = data.text || '';
+        const charsPerPage = Math.ceil(totalText.length / totalPages);
+        for (let p = 0; p < totalPages; p++) {
+          pageTexts.push(totalText.slice(p * charsPerPage, (p + 1) * charsPerPage));
+        }
+      }
+      for (let p = 0; p < pageTexts.length; p++) {
+        const bookPage = p + 1;
+        const pageText = pageTexts[p].trim();
+        const startChar = fullText.length;
+        fullText += pageText + '\n';
+        const endChar = fullText.length;
+        pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
+      }
+      if (fullText.trim().length > 0) {
+        console.log(`[extractPdfTextWithPages] pdf-parse 成功，${pageTexts.length} 頁，${fullText.length} 字`);
+        return { fullText, pageIndex };
+      }
+    }
+  } catch (e) {
+    console.warn('[extractPdfTextWithPages] pdf-parse failed, trying pdftotext:', e);
+  }
+
+  // Fallback：pdftotext（需要系統工具）
+  console.log('[extractPdfTextWithPages] 使用 pdftotext fallback');
+  const PAGES_PER_BATCH = 50;
+  const batches = Math.ceil(totalPages / PAGES_PER_BATCH);
+  fullText = '';
+  pageIndex.length = 0;
+
   for (let batch = 0; batch < batches; batch++) {
     const batchPdfStart = batch * PAGES_PER_BATCH + 1;
     const batchPdfEnd = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
     if (batchPdfStart > batchPdfEnd) continue;
 
-    // 逐頁提取，PDF 頁碼直接當書本頁碼
     for (let pdfPage = batchPdfStart; pdfPage <= batchPdfEnd; pdfPage++) {
-      const bookPage = pdfPage; // PDF 頁碼 = 書本頁碼
+      const bookPage = pdfPage;
       try {
         const { stdout } = await execAsync(
           `pdftotext -f ${pdfPage} -l ${pdfPage} "${pdfPath}" -`,
@@ -69,11 +135,11 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
         );
         const pageText = stdout.trim();
         const startChar = fullText.length;
-        fullText += pageText + "\n";
+        fullText += pageText + '\n';
         const endChar = fullText.length;
         pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
       } catch {
-        pageIndex.push({ page: bookPage, startChar: fullText.length, endChar: fullText.length, text: "" });
+        pageIndex.push({ page: bookPage, startChar: fullText.length, endChar: fullText.length, text: '' });
       }
     }
   }
@@ -81,9 +147,20 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
   return { fullText, pageIndex };
 }
 
-/** 取得 PDF 頁數（優先用 PyMuPDF，避免中文路徑問題） */
+/** 取得 PDF 頁數（優先用 pdf-parse，再 PyMuPDF，再 pdfinfo） */
 async function getPdfPageCount(pdfPath: string): Promise<number> {
-  // 優先用 PyMuPDF（支援中文路徑）
+  // 第一優先：pdf-parse（純 Node.js，任何環境都能用）
+  try {
+    const pdfParse = await getPdfParse();
+    if (pdfParse) {
+      const buf = fs.readFileSync(pdfPath);
+      const data = await pdfParse(buf, { max: 0 }); // max:0 = 只取 metadata，不解析文字
+      if (data.numpages > 0) return data.numpages;
+    }
+  } catch (e) {
+    console.warn('[getPdfPageCount] pdf-parse failed, trying PyMuPDF:', e);
+  }
+  // 第二優先：PyMuPDF（支援中文路徑）
   try {
     const script = `import fitz, sys; doc = fitz.open(sys.argv[1]); print(doc.page_count)`;
     const tmpScript = path.join(os.tmpdir(), `pagecount_${Date.now()}.py`);
@@ -95,7 +172,7 @@ async function getPdfPageCount(pdfPath: string): Promise<number> {
   } catch (e) {
     console.warn('[getPdfPageCount] PyMuPDF failed, trying pdfinfo:', e);
   }
-  // Fallback: pdfinfo
+  // 第三優先：pdfinfo
   try {
     const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep "Pages:" | awk '{print $2}'`, { timeout: 15000 });
     return parseInt(stdout.trim()) || 0;
