@@ -176,7 +176,9 @@ function ProgressDashboard({
 // ===== 書本列表頁 =====
 function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
+  const { data: categories } = trpc.smartBookStudent.listCategories.useQuery();
   const [, navigate] = useLocation();
+  const [filterCategoryId, setFilterCategoryId] = useState<number | 'all'>('all');
 
   if (isLoading) {
     return (
@@ -201,6 +203,35 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
     );
   }
 
+  // 分類筛選
+  const filteredBooks = filterCategoryId === 'all'
+    ? books
+    : books?.filter(b => (b as any).categoryId === filterCategoryId);
+
+  const renderBookGrid = (bookList: typeof books) => (
+    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3">
+      {bookList?.map(book => (
+        <div
+          key={book.id}
+          className="bg-white border rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group"
+          onClick={() => onSelectBook(book)}
+        >
+          <div className="aspect-[3/4] bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative overflow-hidden">
+            {book.coverImageUrl ? (
+              <img src={book.coverImageUrl} alt={book.title} loading="lazy" className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200" />
+            ) : (
+              <BookOpen className="w-10 h-10 text-blue-200 group-hover:text-blue-300 transition-colors" />
+            )}
+          </div>
+          <div className="p-2">
+            <h3 className="font-medium text-xs line-clamp-2 leading-tight mb-0.5 group-hover:text-blue-600 transition-colors">{book.title}</h3>
+            {book.author && <p className="text-[10px] text-gray-400 truncate">{book.author}</p>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="p-4 max-w-6xl mx-auto">
       <div className="mb-4">
@@ -211,9 +242,32 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
         <p className="text-gray-500 text-xs mt-1">選擇書本，開始 AI 引導式學習</p>
       </div>
 
-      {/* 智能工具區 - 已移至智能專區，此處隱藏 */}
-
-      <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">智能書本 {books?.length ? `（${books.length} 本）` : ''}</h2>
+      {/* 分類 Tab 筛選 */}
+      {categories && categories.length > 0 && (
+        <div className="flex gap-2 mb-4 flex-wrap">
+          <button
+            onClick={() => setFilterCategoryId('all')}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+              filterCategoryId === 'all' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+          >
+            全部（{books?.length || 0}）
+          </button>
+          {categories.map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => setFilterCategoryId(cat.id)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors flex items-center gap-1 ${
+                filterCategoryId === cat.id ? 'text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+              style={filterCategoryId === cat.id ? { backgroundColor: cat.color } : {}}
+            >
+              <span>{cat.icon}</span>
+              <span>{cat.name}（{books?.filter(b => (b as any).categoryId === cat.id).length || 0}）</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {books?.length === 0 ? (
         <div className="text-center py-20 text-gray-400">
@@ -221,40 +275,43 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
           <p className="text-lg">目前沒有可用的書本</p>
           <p className="text-sm mt-1">請稍後再來查看</p>
         </div>
-      ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3">
-          {books?.map(book => (
-            <div
-              key={book.id}
-              className="bg-white border rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group"
-              onClick={() => onSelectBook(book)}
-            >
-              {/* 封面 */}
-              <div className="aspect-[3/4] bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative overflow-hidden">
-                {book.coverImageUrl ? (
-                  <img
-                    src={book.coverImageUrl}
-                    alt={book.title}
-                    loading="lazy"
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
-                  />
-                ) : (
-                  <BookOpen className="w-10 h-10 text-blue-200 group-hover:text-blue-300 transition-colors" />
-                )}
+      ) : filterCategoryId === 'all' && categories && categories.length > 0 ? (
+        // 全部模式：依分類分組顯示
+        <div className="space-y-6">
+          {categories.map(cat => {
+            const catBooks = books?.filter(b => (b as any).categoryId === cat.id);
+            if (!catBooks || catBooks.length === 0) return null;
+            return (
+              <div key={cat.id}>
+                <h2 className="text-sm font-semibold mb-3 flex items-center gap-2" style={{ color: cat.color }}>
+                  <span>{cat.icon}</span>
+                  <span>{cat.name}</span>
+                  <span className="text-gray-400 font-normal">({catBooks.length} 本)</span>
+                </h2>
+                {renderBookGrid(catBooks)}
               </div>
-
-              {/* 書本資訊 */}
-              <div className="p-2">
-                <h3 className="font-medium text-xs line-clamp-2 leading-tight mb-0.5 group-hover:text-blue-600 transition-colors">
-                  {book.title}
-                </h3>
-                {book.author && (
-                  <p className="text-[10px] text-gray-400 truncate">{book.author}</p>
-                )}
+            );
+          })}
+          {/* 未分類的書本 */}
+          {(() => {
+            const uncatBooks = books?.filter(b => !(b as any).categoryId);
+            if (!uncatBooks || uncatBooks.length === 0) return null;
+            return (
+              <div>
+                <h2 className="text-sm font-semibold mb-3 text-gray-400">📂 其他書本 ({uncatBooks.length} 本)</h2>
+                {renderBookGrid(uncatBooks)}
               </div>
-            </div>
-          ))}
+            );
+          })()}
         </div>
+      ) : (
+        // 分類筛選模式
+        filteredBooks?.length === 0 ? (
+          <div className="text-center py-20 text-gray-400">
+            <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
+            <p className="text-lg">此分類尚無書本</p>
+          </div>
+        ) : renderBookGrid(filteredBooks)
       )}
     </div>
   );

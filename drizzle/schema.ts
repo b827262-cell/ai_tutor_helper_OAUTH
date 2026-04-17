@@ -2330,6 +2330,20 @@ export type InsertGoldensunSyncJob = typeof goldensunSyncJobs.$inferInsert;
 // ===== 智能書本（Smart Book）=====
 
 // 書本主表
+// 書本大分類表
+export const smartBookCategories = mysqlTable("smart_book_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  color: varchar("color", { length: 20 }).default('#6366f1').notNull(), // hex color
+  icon: varchar("icon", { length: 50 }).default('📚').notNull(), // emoji or icon name
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+});
+export type SmartBookCategory = typeof smartBookCategories.$inferSelect;
+export type InsertSmartBookCategory = typeof smartBookCategories.$inferInsert;
+
 export const smartBooks = mysqlTable("smart_books", {
   id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 300 }).notNull(),
@@ -2353,6 +2367,7 @@ export const smartBooks = mysqlTable("smart_books", {
   hasPageNumbers: tinyint("has_page_numbers").default(1).notNull(), // 書本是否有印刷頁碼（1=有，0=無）
   batchQaProgress: json("batch_qa_progress"), // 批次生成 Q&A 進度 {current, total, status}
   bypassPassword: varchar("bypass_password", { length: 100 }), // 快速通關密碼，null 表示未開啟
+  categoryId: int("category_id"), // 書本分類 ID
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

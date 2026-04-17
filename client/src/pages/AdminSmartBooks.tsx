@@ -57,6 +57,9 @@ import {
   MessageSquare,
   BookOpenCheck,
   Pencil,
+  FolderOpen,
+  Tag,
+  Palette,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -2695,6 +2698,85 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 }
 
 // ===== 主頁面 =====
+// ===== 分類管理對話框 =====
+function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const { data: categories, isLoading } = trpc.smartBookAdmin.listCategories.useQuery();
+  const createCategory = trpc.smartBookAdmin.createCategory.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已建立'); setNewName(''); setNewColor('#6366f1'); setNewIcon('📚'); },
+    onError: (e) => toast.error('建立失敗：' + e.message),
+  });
+  const updateCategory = trpc.smartBookAdmin.updateCategory.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已更新'); setEditingId(null); },
+    onError: (e) => toast.error('更新失敗：' + e.message),
+  });
+  const deleteCategory = trpc.smartBookAdmin.deleteCategory.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已刪除'); },
+    onError: (e) => toast.error('刪除失敗：' + e.message),
+  });
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState('#6366f1');
+  const [newIcon, setNewIcon] = useState('📚');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [editIcon, setEditIcon] = useState('');
+  const PRESET_COLORS = ['#6366f1','#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#6b7280'];
+  const PRESET_ICONS = ['📚','📖','📝','🎓','💡','🔬','📐','🌍','💻','🎨','📊','🏛️','⚗️','🧮','📜'];
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><FolderOpen className="w-5 h-5 text-indigo-500" />書本分類管理</DialogTitle></DialogHeader>
+        <div className="space-y-4 max-h-96 overflow-y-auto">
+          {isLoading ? <div className="text-center py-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div> : (
+            <>
+              {categories?.map(cat => (
+                <div key={cat.id} className="flex items-center gap-2 p-2 rounded-lg border">
+                  {editingId === cat.id ? (
+                    <>
+                      <input value={editIcon} onChange={e => setEditIcon(e.target.value)} className="w-10 text-center border rounded p-1" />
+                      <Input value={editName} onChange={e => setEditName(e.target.value)} className="flex-1 h-8 text-sm" />
+                      <input type="color" value={editColor} onChange={e => setEditColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer" />
+                      <Button size="sm" className="h-7 text-xs" onClick={() => updateCategory.mutate({ id: cat.id, name: editName, color: editColor, icon: editIcon })} disabled={updateCategory.isPending}>儲存</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-lg w-8 text-center">{cat.icon}</span>
+                      <span className="flex-1 font-medium text-sm">{cat.name}</span>
+                      <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(cat.id); setEditName(cat.name); setEditColor(cat.color); setEditIcon(cat.icon); }}><Pencil className="w-3 h-3" /></Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: cat.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
+                    </>
+                  )}
+                </div>
+              ))}
+              {(!categories || categories.length === 0) && <p className="text-sm text-gray-400 text-center py-2">尚無分類，請新增</p>}
+            </>
+          )}
+        </div>
+        <div className="border-t pt-4 space-y-3">
+          <p className="text-sm font-medium">新增分類</p>
+          <div className="flex gap-2">
+            <input value={newIcon} onChange={e => setNewIcon(e.target.value)} placeholder="圖示" className="w-12 text-center border rounded p-1 text-lg" />
+            <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="分類名稱（如：資料庫）" className="flex-1" />
+            <input type="color" value={newColor} onChange={e => setNewColor(e.target.value)} className="w-10 h-10 rounded cursor-pointer border" title="選擇顏色" />
+          </div>
+          <div className="flex gap-1 flex-wrap">
+            {PRESET_ICONS.map(ic => <button key={ic} onClick={() => setNewIcon(ic)} className={`text-lg p-1 rounded hover:bg-gray-100 ${newIcon === ic ? 'bg-indigo-100 ring-1 ring-indigo-400' : ''}`}>{ic}</button>)}
+          </div>
+          <div className="flex gap-1 flex-wrap">
+            {PRESET_COLORS.map(c => <button key={c} onClick={() => setNewColor(c)} className={`w-6 h-6 rounded-full border-2 ${newColor === c ? 'border-gray-800 scale-110' : 'border-transparent'}`} style={{ backgroundColor: c }} />)}
+          </div>
+          <Button className="w-full" onClick={() => createCategory.mutate({ name: newName, color: newColor, icon: newIcon })} disabled={!newName.trim() || createCategory.isPending}>
+            <Plus className="w-4 h-4 mr-1" />建立分類
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdminSmartBooks() {
   const utils = trpc.useUtils();
   // 支援從備課頁返回時自動開啟 BookEditor
@@ -2736,6 +2818,14 @@ export default function AdminSmartBooks() {
   const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [filterCategoryId, setFilterCategoryId] = useState<number | 'all' | 'uncategorized'>('all');
+  const [setCategoryBookId, setSetCategoryBookId] = useState<number | null>(null);
+  const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
+  const setBookCategory = trpc.smartBookAdmin.setBookCategory.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('分類已設定'); setSetCategoryBookId(null); },
+    onError: (e) => toast.error('設定分類失敗：' + e.message),
+  });
 
   // 如果在編輯模式，顯示分割畫面
   if (editingBookId) {
@@ -2760,6 +2850,13 @@ export default function AdminSmartBooks() {
     }
   };
 
+  // 分類筛選邏輯
+  const filteredBooks = books?.filter(book => {
+    if (filterCategoryId === 'all') return true;
+    if (filterCategoryId === 'uncategorized') return !(book as any).categoryId;
+    return (book as any).categoryId === filterCategoryId;
+  });
+
   return (
     <div className="p-6 max-w-6xl mx-auto">
       {/* 頁面標題 */}
@@ -2772,6 +2869,10 @@ export default function AdminSmartBooks() {
           <p className="text-gray-500 text-sm mt-1">上傳書本 PDF，AI 自動解析章節，提供學生引導式學習</p>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setShowCategoryManager(true)}>
+            <FolderOpen className="w-4 h-4 mr-1" />
+            分類管理
+          </Button>
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
             上傳書本
@@ -2779,20 +2880,53 @@ export default function AdminSmartBooks() {
         </div>
       </div>
 
+      {/* 分類筛選 Tab */}
+      <div className="flex gap-2 mb-4 flex-wrap">
+        <button
+          onClick={() => setFilterCategoryId('all')}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+            filterCategoryId === 'all' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+        >
+          全部（{books?.length || 0}）
+        </button>
+        {categories?.map(cat => (
+          <button
+            key={cat.id}
+            onClick={() => setFilterCategoryId(cat.id)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1 ${
+              filterCategoryId === cat.id ? 'text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+            style={filterCategoryId === cat.id ? { backgroundColor: cat.color } : {}}
+          >
+            <span>{cat.icon}</span>
+            <span>{cat.name}（{books?.filter(b => (b as any).categoryId === cat.id).length || 0}）</span>
+          </button>
+        ))}
+        <button
+          onClick={() => setFilterCategoryId('uncategorized')}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+            filterCategoryId === 'uncategorized' ? 'bg-gray-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+        >
+          未分類（{books?.filter(b => !(b as any).categoryId).length || 0}）
+        </button>
+      </div>
+
       {/* 書本列表 */}
       {isLoading ? (
         <div className="flex items-center justify-center h-40">
           <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
         </div>
-      ) : books?.length === 0 ? (
+      ) : filteredBooks?.length === 0 ? (
         <div className="text-center py-20 text-gray-400">
           <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
-          <p className="text-lg">尚未上傳任何書本</p>
+          <p className="text-lg">{filterCategoryId === 'all' ? '尚未上傳任何書本' : '此分類尚無書本'}</p>
           <p className="text-sm mt-1">點擊右上角「上傳書本」開始</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {books?.map(book => (
+          {filteredBooks?.map(book => (
             <div key={book.id} className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
               {/* 封面 */}
               <div className="bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative" style={{ minHeight: '160px' }}>
@@ -2815,8 +2949,20 @@ export default function AdminSmartBooks() {
                 </div>
               </div>
 
-              {/* 書本資訊 */}
+                {/* 書本資訊 */}
               <div className="p-4">
+                {/* 分類標籤 */}
+                {(() => {
+                  const cat = categories?.find(c => c.id === (book as any).categoryId);
+                  return cat ? (
+                    <div className="flex items-center gap-1 mb-2">
+                      <span className="text-xs px-2 py-0.5 rounded-full text-white flex items-center gap-1" style={{ backgroundColor: cat.color }}>
+                        <span>{cat.icon}</span>
+                        <span>{cat.name}</span>
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
                 <h3 className="font-semibold text-sm line-clamp-2 mb-1">{book.title}</h3>
                 {book.author && <p className="text-xs text-gray-500 mb-2">{book.author}</p>}
                 <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
@@ -2838,7 +2984,16 @@ export default function AdminSmartBooks() {
                 )}
 
                 {/* 操作按鈕 */}
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                    title="設定分類"
+                    onClick={() => setSetCategoryBookId(book.id)}
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                  </Button>
                   {book.processingStatus === 'failed' && (
                     <Button
                       variant="outline"
@@ -2886,6 +3041,42 @@ export default function AdminSmartBooks() {
 
       {/* 上傳對話框 */}
       <UploadBookDialog open={showUpload} onClose={() => setShowUpload(false)} />
+
+      {/* 分類管理對話框 */}
+      <CategoryManagerDialog open={showCategoryManager} onClose={() => setShowCategoryManager(false)} />
+
+      {/* 設定書本分類對話框 */}
+      <Dialog open={!!setCategoryBookId} onOpenChange={() => setSetCategoryBookId(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><Tag className="w-5 h-5 text-indigo-500" />設定書本分類</DialogTitle></DialogHeader>
+          <div className="space-y-2">
+            <button
+              onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: null })}
+              className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 ${
+                !books?.find(b => b.id === setCategoryBookId)?.categoryId ? 'border-indigo-400 bg-indigo-50' : ''
+              }`}
+            >
+              📂 未分類
+            </button>
+            {categories?.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: cat.id })}
+                className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 flex items-center gap-2 ${
+                  books?.find(b => b.id === setCategoryBookId)?.categoryId === cat.id ? 'border-indigo-400 bg-indigo-50' : ''
+                }`}
+              >
+                <span>{cat.icon}</span>
+                <span>{cat.name}</span>
+                <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: cat.color }} />
+              </button>
+            ))}
+            {(!categories || categories.length === 0) && (
+              <p className="text-sm text-gray-400 text-center py-4">尚無分類，請先建立分類</p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 設定對話框 */}
       {settingsBook && (

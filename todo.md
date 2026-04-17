@@ -795,3 +795,12 @@
 - [ ] AI 解析帶入標準答案（correctAnswer + teacherSolution + 解析圖片）
 - [ ] 題目/選項欄支援多圖（questionImages / optionImages）
 - [ ] 學習資料列表頁加入批次以圖生圖按鈕
+
+## 書本大分類功能（2026-04-17）
+- [ ] 後端：新增 smartBookCategories 資料表（id, name, color, icon, sortOrder）
+- [ ] 後端：smartBooks 加入 categoryId 欄位
+- [ ] 後端：分類 CRUD API（建立、讀取、更新、刪除）
+- [ ] 後端：書本列表 API 回傳分類資訊
+- [ ] 前端：管理端分類管理介面（新增/編輯/刪除分類）
+- [ ] 前端：書本編輯頁加入分類選擇下拉選單
+- [ ] 前端：學生端書本列表依分類分組顯示（含「全部」tab）

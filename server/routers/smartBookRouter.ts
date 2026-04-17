@@ -23,6 +23,7 @@ import {
   smartBookQuizSessions,
   type SmartBook,
   type SmartBookChapter,
+  smartBookCategories,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
 import { storagePut } from "../storage";
@@ -2566,7 +2567,69 @@ ${chapterText}`
     };
   }),
 
-});
+  // ===== 書本分類 CRUD =====
+  /** 取得所有分類 */
+  listCategories: adminProcedure.query(async () => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    return db2.select().from(smartBookCategories).orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+  }),
+
+  /** 建立分類 */
+  createCategory: adminProcedure.input(z.object({
+    name: z.string().min(1).max(100),
+    color: z.string().default('#6366f1'),
+    icon: z.string().default('📚'),
+    sortOrder: z.number().default(0),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [result] = await db2.insert(smartBookCategories).values({
+      name: input.name,
+      color: input.color,
+      icon: input.icon,
+      sortOrder: input.sortOrder,
+      createdBy: ctx.user.id,
+    });
+    return { id: (result as any).insertId, ...input };
+  }),
+
+  /** 更新分類 */
+  updateCategory: adminProcedure.input(z.object({
+    id: z.number(),
+    name: z.string().min(1).max(100).optional(),
+    color: z.string().optional(),
+    icon: z.string().optional(),
+    sortOrder: z.number().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const { id, ...data } = input;
+    await db2.update(smartBookCategories).set(data).where(eq(smartBookCategories.id, id));
+    return { success: true };
+  }),
+
+  /** 刪除分類（同時將該分類的書本 categoryId 設為 null） */
+  deleteCategory: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    // 將該分類的書本設為未分類
+    await db2.update(smartBooks).set({ categoryId: null }).where(eq(smartBooks.categoryId, input.id));
+    await db2.delete(smartBookCategories).where(eq(smartBookCategories.id, input.id));
+    return { success: true };
+  }),
+
+  /** 設定書本的分類 */
+  setBookCategory: adminProcedure.input(z.object({
+    bookId: z.number(),
+    categoryId: z.number().nullable(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(smartBooks).set({ categoryId: input.categoryId }).where(eq(smartBooks.id, input.bookId));
+    return { success: true };
+  }),
+});;
 
 // ===== 學生路由 =====
 export const smartBookStudentRouter = router({
@@ -2590,6 +2653,7 @@ export const smartBookStudentRouter = router({
         purchaseUrl: smartBooks.purchaseUrl,
         processingStatus: smartBooks.processingStatus,
         bypassPassword: smartBooks.bypassPassword,
+        categoryId: smartBooks.categoryId,
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
