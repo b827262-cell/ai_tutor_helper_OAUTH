@@ -181,8 +181,8 @@ function normalizeBookmarkLevels(
 
   // 全部同層級：依標題文字判斷
   const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
-  const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+|SECTION\s*\d+)/i;
-
+  // 節標題：「第X節」、「Section X」、「一、」「二、」「三、」「(一)」「1.」等格式
+  const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+|SECTION\s*\d+|[一二三四五六七八九十]+[、．.。]|（[一二三四五六七八九十]+）|\([一二三四五六七八九十]+\)|\d+[、．.。]\s*[\u4e00-\u9fff])/;
   return toc.map(item => {
     if (chapterPattern.test(item.title.trim())) {
       return { ...item, level: 1 };
@@ -192,7 +192,7 @@ function normalizeBookmarkLevels(
       // 前言、附錄、總序、索引等視為頂層
       return { ...item, level: 1 };
     }
-  });
+  });;
 }
 
 /** AI 自動偵測章節結構（優先使用 PDF 書籤，fallback 到 AI 文字分析） */
@@ -1060,55 +1060,87 @@ export const smartBookAdminRouter = router({
     }
     const totalPages = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
     const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPages / 6)));
-    // 呼叫 AI 分析章節並拆分子主題
-    const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。
-每個子主題應該：
-1. 主題明確、範圍清晰
-2. 頁數適中（5-8 頁為佳）
-3. 標題簡潔（10 字以內）
-4. 按照書本原始順序排列
+    let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
+
+    // === 優先路徑：使用 PDF 書籤的 Level 2 節 ===
+    const pdfToc = book.pdfToc as Array<{ level: number; title: string; page: number }> | null;
+    if (pdfToc && pdfToc.length > 0) {
+      // 找到此章節在 pdfToc 中的位置（Level 1）
+      const chapterTocIdx = pdfToc.findIndex(t =>
+        t.level === 1 && t.page >= chapter.startPage && t.page <= chapter.endPage
+      );
+      // 取此章節範圍內的所有 Level 2 節
+      const chapterSections = pdfToc.filter(t =>
+        t.level === 2 && t.page >= chapter.startPage && t.page <= chapter.endPage
+      );
+      if (chapterSections.length >= 2) {
+        console.log(`[autoSplitChapter] 使用 PDF 書籤節: ${chapterSections.length} 個節`);
+        for (let i = 0; i < chapterSections.length; i++) {
+          const sec = chapterSections[i];
+          const nextSec = chapterSections[i + 1];
+          const startPage = Math.max(chapter.startPage, sec.page);
+          const endPage = nextSec ? Math.max(startPage, nextSec.page - 1) : chapter.endPage;
+          subTopics.push({
+            title: sec.title,
+            startPage,
+            endPage: Math.min(chapter.endPage, endPage),
+            summary: '',
+          });
+        }
+      }
+    }
+
+    // === Fallback：AI 從章節文字識別「一、二、三...」節 ===
+    if (subTopics.length < 2) {
+      const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為子主題。
+重要規則：
+1. 必須依照書本原始目錄的節（一、二、三、四...）來拆分，不要自創節名
+2. 從章節內容中找出「一、」「二、」「三、」等節標題，以此作為子主題名稱
+3. 若找不到明確的節標題，才可以自行命名
+4. 頁碼要根據節標題在文字中出現的位置來估算
+5. 標題保留原始節名（如「一、定義與介紹」），不要縮短
 請以 JSON 陣列格式回傳，不要有任何其他文字。`;
-    const userPrompt = `書名：《${book.title}》
+      const userPrompt = `書名：《${book.title}》
 章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁，共 ${totalPages} 頁）
 建議拆分為 ${suggestedCount} 個子主題。
 
-章節內容節錄：
+章節內容節錄（請從中找出「一、」「二、」「三、」等節標題）：
 ${chapterText || "（無法取得文字內容，請根據章節標題和頁數範圍合理推測）"}
 
-請將此章節拆分為子主題，以 JSON 陣列格式回傳：
+請將此章節依照書本目錄的節拆分，以 JSON 陣列格式回傳：
 [
-  { "title": "子主題標題", "startPage": 起始頁, "endPage": 結束頁, "summary": "一句話說明此子主題的核心內容" },
+  { "title": "一、定義與介紹", "startPage": 起始頁, "endPage": 結束頁, "summary": "一句話說明此節的核心內容" },
   ...
 ]
 注意：
 - startPage 必須 >= ${chapter.startPage}，endPage 必須 <= ${chapter.endPage}
 - 所有子主題的頁碼範圍必須連續且不重疊
-- 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}`;
-    let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
-    try {
-      const response = await invokeLLM({
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      });
-      const content = response?.choices?.[0]?.message?.content || "";
-      // 嘗試解析 JSON（可能是陣列或包含陣列的物件）
-      let parsed: any = null;
-      try { parsed = JSON.parse(content); } catch {
-        const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
-        if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
+- 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}
+- 標題請使用書本原始節名（如「一、定義與介紹」「二、資料庫與檔案系統」等）`;
+      try {
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        });
+        const content = response?.choices?.[0]?.message?.content || "";
+        let parsed: any = null;
+        try { parsed = JSON.parse(content); } catch {
+          const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+          if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
+        }
+        if (Array.isArray(parsed)) {
+          subTopics = parsed;
+        } else if (parsed && Array.isArray(parsed.subtopics)) {
+          subTopics = parsed.subtopics;
+        } else if (parsed && Array.isArray(parsed.topics)) {
+          subTopics = parsed.topics;
+        }
+      } catch (err) {
+        await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 分析失敗，請稍後再試" });
       }
-      if (Array.isArray(parsed)) {
-        subTopics = parsed;
-      } else if (parsed && Array.isArray(parsed.subtopics)) {
-        subTopics = parsed.subtopics;
-      } else if (parsed && Array.isArray(parsed.topics)) {
-        subTopics = parsed.topics;
-      }
-    } catch (err) {
-      await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
-      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 分析失敗，請稍後再試" });
     }
     if (!subTopics || subTopics.length < 2) {
       await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
