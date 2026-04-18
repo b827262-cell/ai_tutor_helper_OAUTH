@@ -643,8 +643,7 @@ export default function Chat() {
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [editingConversationId, setEditingConversationId] = useState<number | null>(null);
   // 開新對話前的前一對話額度警示彈窗
-  const [showUnfinishedConvWarning, setShowUnfinishedConvWarning] = useState(false);
-  const [unfinishedConvInfo, setUnfinishedConvInfo] = useState<{ conversationId: number; userMsgCount: number; title: string } | null>(null);
+  // 5 題限制已移除，相關 state 已清除
   const [editingTitle, setEditingTitle] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
@@ -785,7 +784,7 @@ export default function Chat() {
   const createConversationMutation = trpc.conversation.create.useMutation({
     onSuccess: () => {
       // 顯示扣點 Toast 通知
-      toast.success('已扣 1 點，開啟新對話（可問 5 個問題）', { duration: 3000 });
+      toast.success('已開啟新對話', { duration: 3000 });
       // 觸發金幣飛走動畫 + 即時更新點數
       emitDeductCredits(1);
     },
@@ -1057,8 +1056,7 @@ export default function Chat() {
   };
 
   const handleNewConversation = async () => {
-    // 如果目前對話已有訊息，檢查前一對話是否已問滿 5 個問題
-    // 如果目前對話沒有訊息（未開始），不需要檢查
+    // 直接建立新對話，不再限制問題數
     if (!conversationId) {
       // 未開始對話，直接建立
       await doCreateNewConversation();
@@ -1073,17 +1071,6 @@ export default function Chat() {
     if (currentUserMsgCount === 0) {
       // 當前對話是空的，不允許再開新對話
       toast.error('目前對話還沒問任何問題，請先在這裡發問！', { duration: 3000 });
-      return;
-    }
-
-    if (currentUserMsgCount < 5) {
-      // 當前對話還沒問滿 5 個問題，顯示警告
-      setUnfinishedConvInfo({
-        conversationId: Number(conversationId),
-        userMsgCount: currentUserMsgCount,
-        title: '當前對話',
-      });
-      setShowUnfinishedConvWarning(true);
       return;
     }
 
@@ -3024,43 +3011,7 @@ export default function Chat() {
       </AlertDialog>
 
       {/* 開新對話前的前一對話未問完警告彈窗 */}
-      <AlertDialog open={showUnfinishedConvWarning} onOpenChange={setShowUnfinishedConvWarning}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>前一個對話還沒問完！</AlertDialogTitle>
-            <AlertDialogDescription>
-              {unfinishedConvInfo && (
-                <>
-                  「{unfinishedConvInfo.title}」還剩 <strong>{5 - unfinishedConvInfo.userMsgCount} 個問題額度</strong>未用完。
-                  <br /><br />
-                  建議回到前一個對話繼續發問，或確認放棄剩餘額度並開新對話（將扣 1 點）。
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                if (unfinishedConvInfo) {
-                  setLocation(`/chat/${unfinishedConvInfo.conversationId}`);
-                }
-                setShowUnfinishedConvWarning(false);
-              }}
-            >
-              回到前一個對話
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={async () => {
-                setShowUnfinishedConvWarning(false);
-                await doCreateNewConversation();
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              確認開新對話（扣 1 點）
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* 5 題限制已移除 */}
 
       {/* 圖片預覽 Dialog */}
       <Dialog open={previewImage !== null} onOpenChange={() => setPreviewImage(null)}>

@@ -25,6 +25,7 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
+import { getSystemSetting } from "../db";
 
 // ===========================
 // 點數輔助函數
@@ -292,6 +293,14 @@ export const smartBookLearningRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 若目前使用 Ollama 本地模型（gemma4），不扣點直接回傳成功
+      const aiModel = await getSystemSetting('ai_model');
+      const isLocalModel = !aiModel || aiModel === 'gemma4';
+      if (isLocalModel) {
+        return { success: true, newBalance: 0, newDailyBalance: 0, newBookBalance: 0, cost: 0, isFree: true };
+      }
+
       const settings = await getBookSettings(db, input.bookId);
       const cost = settings.questionCost;
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
