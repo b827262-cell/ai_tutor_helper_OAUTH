@@ -222,15 +222,15 @@ function PdfViewer({
 
       {/* PDF 畫布 - overflow-auto 確保縮放後可滾動 */}
       <div className="flex-1 overflow-auto">
-        <div className="flex justify-center p-4 min-h-full">
-          {loading ? (
+        <div className="flex justify-center p-4 min-h-full relative">
+          {loading && (
             <div className="flex items-center gap-2 text-gray-500 mt-20">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>載入 PDF 中...</span>
             </div>
-          ) : (
-            <canvas ref={canvasRef} className="shadow-lg" style={{ display: 'block' }} />
           )}
+          {/* canvas 始終存在於 DOM，避免條件渲染導致 ref 在 useEffect 後才 mount */}
+          <canvas ref={canvasRef} className="shadow-lg" style={{ display: loading ? 'none' : 'block' }} />
         </div>
       </div>
     </div>
