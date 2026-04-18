@@ -681,7 +681,7 @@ function ChapterEditor({
                               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                             </Button>
                           )}
-                          {chPages >= 8 && ch.splitStatus !== 'done' && (
+                          {chPages >= 3 && ch.splitStatus !== 'done' && (
                             <Button
                               variant="ghost"
                               size="icon"
