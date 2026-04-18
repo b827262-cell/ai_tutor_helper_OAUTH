@@ -3074,6 +3074,7 @@ function ChapterLearning({
 
     if (historyData && historyData.length > 0) {
       // 有歷史記錄：直接載入，已完成章節在最前加入提示
+      setIsInitialDone(true); // 有歷史記錄表示開場白已完成
       const msgs = historyData.map((m: any) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
@@ -4811,7 +4812,7 @@ function ChapterLearning({
                     </button>
                   </div>
                 )}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !hasLessonPoints && (
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !hasLessonPoints && isInitialDone && !msg.content.match(/```options\n[\s\S]*?\n```/) && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
