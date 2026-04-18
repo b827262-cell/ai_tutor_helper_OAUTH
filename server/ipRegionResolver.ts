@@ -1,6 +1,10 @@
 /**
  * IP 對應 Ollama 區域端點解析器
  * 根據使用者 IP 自動選擇對應的本地 Ollama 伺服器，或 fallback 到 Manus AI
+ * 
+ * 資料庫欄位（實際）：
+ * - ollama_regions: id, name, ollama_endpoint, ollama_model, is_enabled, priority
+ * - ollama_region_ip_rules: id, region_id, ip_cidr, is_enabled
  */
 import { getDb } from "./db";
 import { sql } from "drizzle-orm";
@@ -41,24 +45,24 @@ export async function resolveOllamaRegionByIp(clientIp: string): Promise<OllamaR
     const db = await getDb();
     if (!db) return null;
 
-    // 查詢所有啟用的區域及其 IP 規則（按排序順序）
-    const regions = await db.execute(sql`
-      SELECT r.id, r.region_name, r.ollama_endpoint, r.ollama_model, r.sort_order,
-             ip.cidr, ip.description as ip_desc
+    // 查詢所有啟用的區域及其 IP 規則（按優先順序排序）
+    // 使用實際資料庫欄位名稱：name, is_enabled, priority, ip_cidr
+    const result = await db.execute(sql`
+      SELECT r.id, r.name AS region_name, r.ollama_endpoint, r.ollama_model, r.priority,
+             ip.ip_cidr
       FROM ollama_regions r
       JOIN ollama_region_ip_rules ip ON ip.region_id = r.id
-      WHERE r.is_active = 1 AND ip.is_active = 1
-      ORDER BY r.sort_order ASC, r.id ASC
+      WHERE r.is_enabled = 1 AND ip.is_enabled = 1
+      ORDER BY r.priority ASC, r.id ASC
     `);
 
-    const rows = regions[0] as Array<{
+    const rows = result[0] as Array<{
       id: number;
       region_name: string;
       ollama_endpoint: string;
       ollama_model: string;
-      sort_order: number;
-      cidr: string;
-      ip_desc: string;
+      priority: number;
+      ip_cidr: string;
     }>;
 
     // 移除 IPv6 前綴（如 ::ffff:192.168.1.1 → 192.168.1.1）
@@ -66,7 +70,7 @@ export async function resolveOllamaRegionByIp(clientIp: string): Promise<OllamaR
 
     for (const row of rows) {
       try {
-        const cidr = new IPCIDR(row.cidr);
+        const cidr = new IPCIDR(row.ip_cidr);
         if (cidr.isValid() && cidr.contains(normalizedIp)) {
           return {
             regionId: row.id,
@@ -78,7 +82,7 @@ export async function resolveOllamaRegionByIp(clientIp: string): Promise<OllamaR
         }
       } catch {
         // 無效的 CIDR 格式，跳過
-        console.warn(`[ipRegionResolver] 無效的 CIDR 格式: ${row.cidr}`);
+        console.warn(`[ipRegionResolver] 無效的 CIDR 格式: ${row.ip_cidr}`);
       }
     }
 

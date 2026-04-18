@@ -3034,6 +3034,8 @@ export const ollamaRegions = mysqlTable("ollama_regions", {
 (table) => [
   index("ollama_regions_enabled_idx").on(table.isEnabled),
 ]);
+// 別名 export，讓 router 可以用 camelCase 欄位名稱存取
+// 注意：實際欄位名稱 name/is_enabled/priority/ip_cidr 已在上方定義
 export type OllamaRegion = typeof ollamaRegions.$inferSelect;
 export type InsertOllamaRegion = typeof ollamaRegions.$inferInsert;
 

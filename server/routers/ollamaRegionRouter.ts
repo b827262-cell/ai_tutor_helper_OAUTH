@@ -1,9 +1,13 @@
 /**
  * Ollama 區域 IP 對應管理 Router
  * 管理者可設定 IP 範圍 → Ollama 端點的對應規則
+ * 
+ * 資料庫欄位對應：
+ * - ollama_regions: id, name, description, ollama_endpoint, ollama_model, is_enabled, priority
+ * - ollama_region_ip_rules: id, region_id, ip_cidr, description, is_enabled
  */
 import { z } from "zod";
-import { router, adminProcedure, publicProcedure } from "../_core/trpc";
+import { router, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { ollamaRegions, ollamaRegionIpRules } from "../../drizzle/schema";
@@ -15,11 +19,29 @@ export const ollamaRegionRouter = router({
   listRegions: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    const regions = await db.select().from(ollamaRegions).orderBy(asc(ollamaRegions.sortOrder));
+    const regions = await db.select().from(ollamaRegions).orderBy(asc(ollamaRegions.priority));
     const rules = await db.select().from(ollamaRegionIpRules).orderBy(asc(ollamaRegionIpRules.id));
+    // 統一欄位名稱供前端使用（camelCase 別名）
     return regions.map(r => ({
-      ...r,
-      ipRules: rules.filter(rule => rule.regionId === r.id),
+      id: r.id,
+      regionName: r.name,
+      description: r.description,
+      ollamaEndpoint: r.ollamaEndpoint,
+      ollamaModel: r.ollamaModel,
+      isActive: r.isEnabled,
+      sortOrder: r.priority,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      ipRules: rules
+        .filter(rule => rule.regionId === r.id)
+        .map(rule => ({
+          id: rule.id,
+          regionId: rule.regionId,
+          cidr: rule.ipCidr,
+          description: rule.description,
+          isActive: rule.isEnabled,
+          createdAt: rule.createdAt,
+        })),
     }));
   }),
 
@@ -30,17 +52,17 @@ export const ollamaRegionRouter = router({
     ollamaModel: z.string().default("gemma4:e4b"),
     description: z.string().optional(),
     isActive: z.boolean().default(true),
-    sortOrder: z.number().default(0),
+    sortOrder: z.number().default(100),
   })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     await db.insert(ollamaRegions).values({
-      regionName: input.regionName,
+      name: input.regionName,
       ollamaEndpoint: input.ollamaEndpoint,
       ollamaModel: input.ollamaModel,
       description: input.description ?? null,
-      isActive: input.isActive ? 1 : 0,
-      sortOrder: input.sortOrder,
+      isEnabled: input.isActive ? 1 : 0,
+      priority: input.sortOrder,
     });
     return { success: true };
   }),
@@ -58,12 +80,12 @@ export const ollamaRegionRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     const updateData: any = {};
-    if (input.regionName !== undefined) updateData.regionName = input.regionName;
+    if (input.regionName !== undefined) updateData.name = input.regionName;
     if (input.ollamaEndpoint !== undefined) updateData.ollamaEndpoint = input.ollamaEndpoint;
     if (input.ollamaModel !== undefined) updateData.ollamaModel = input.ollamaModel;
     if (input.description !== undefined) updateData.description = input.description;
-    if (input.isActive !== undefined) updateData.isActive = input.isActive ? 1 : 0;
-    if (input.sortOrder !== undefined) updateData.sortOrder = input.sortOrder;
+    if (input.isActive !== undefined) updateData.isEnabled = input.isActive ? 1 : 0;
+    if (input.sortOrder !== undefined) updateData.priority = input.sortOrder;
     await db.update(ollamaRegions).set(updateData).where(eq(ollamaRegions.id, input.id));
     return { success: true };
   }),
@@ -88,9 +110,9 @@ export const ollamaRegionRouter = router({
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     await db.insert(ollamaRegionIpRules).values({
       regionId: input.regionId,
-      cidr: input.cidr,
+      ipCidr: input.cidr,
       description: input.description ?? null,
-      isActive: input.isActive ? 1 : 0,
+      isEnabled: input.isActive ? 1 : 0,
     });
     return { success: true };
   }),
@@ -113,9 +135,9 @@ export const ollamaRegionRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     const updateData: any = {};
-    if (input.cidr !== undefined) updateData.cidr = input.cidr;
+    if (input.cidr !== undefined) updateData.ipCidr = input.cidr;
     if (input.description !== undefined) updateData.description = input.description;
-    if (input.isActive !== undefined) updateData.isActive = input.isActive ? 1 : 0;
+    if (input.isActive !== undefined) updateData.isEnabled = input.isActive ? 1 : 0;
     await db.update(ollamaRegionIpRules).set(updateData).where(eq(ollamaRegionIpRules.id, input.id));
     return { success: true };
   }),
