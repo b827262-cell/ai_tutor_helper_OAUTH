@@ -2099,10 +2099,12 @@ function BookDetail({
   book,
   onBack,
   onSelectChapter,
+  isAdmin = false,
 }: {
   book: any;
   onBack: () => void;
   onSelectChapter: (chapter: any) => void;
+  isAdmin?: boolean;
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
@@ -2229,7 +2231,7 @@ function BookDetail({
                 <p>此書本尚未設定章節</p>
               </div>
             ) : (
-              <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} />
+              <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} isAdmin={isAdmin} />
             )}
           </>
         ) : activeTab === 'credits' ? (
@@ -2357,7 +2359,7 @@ function BookDetail({
 }
 
 // ===== 章節列表元件（支援子主題展開） =====
-function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: any[]; onSelectChapter: (ch: any) => void; pageOffset?: number }) {
+function ChapterList({ chapters, onSelectChapter, pageOffset = 0, isAdmin = false }: { chapters: any[]; onSelectChapter: (ch: any) => void; pageOffset?: number; isAdmin?: boolean }) {
   const toBookPage = (page: number) => page; // startPage/endPage 已是書本印刷頁碼，不需再減 pageOffset
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // 只顯示主章節（無 parentChapterId）
@@ -2370,16 +2372,22 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
         const subTopics = getSubTopics(chapter.id);
         const hasSubs = subTopics.length > 0;
         const isExpanded = expandedId === chapter.id;
+        // 沒有知識點的章節：學生無法進入，管理者可進入但顯示警告
+        const chapterHasLessonPoints = hasSubs
+          ? subTopics.some((st: any) => st.hasLessonPoints)
+          : (chapter.hasLessonPoints ?? false);
+        const isLocked = !hasSubs && !chapterHasLessonPoints && !isAdmin;
+        const showNoLessonWarning = !hasSubs && !chapterHasLessonPoints && isAdmin;
         return (
           <div key={chapter.id}>
             <div
               className={`w-full bg-white border rounded-xl p-4 text-left transition-all group ${
-                hasSubs ? "cursor-default" : "hover:border-blue-400 hover:shadow-sm cursor-pointer"
-              } ${isExpanded ? "border-blue-300 shadow-sm" : ""}`}
+                hasSubs ? "cursor-default" : isLocked ? "opacity-60 cursor-not-allowed" : "hover:border-blue-400 hover:shadow-sm cursor-pointer"
+              } ${isExpanded ? "border-blue-300 shadow-sm" : ""} ${showNoLessonWarning ? "border-orange-300 bg-orange-50" : ""}`}
               onClick={() => {
                 if (hasSubs) {
                   setExpandedId(isExpanded ? null : chapter.id);
-                } else {
+                } else if (!isLocked) {
                   onSelectChapter(chapter);
                 }
               }}
@@ -2396,6 +2404,16 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
                   }`}>{chapter.title}</p>
                   {hasSubs && (
                     <p className="text-xs text-purple-500 mt-0.5">{subTopics.length} 個子主題，點擊選擇學習內容</p>
+                  )}
+                  {isLocked && (
+                    <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
+                      <Lock className="w-3 h-3" />尚未開放
+                    </p>
+                  )}
+                  {showNoLessonWarning && (
+                    <p className="text-xs text-orange-600 mt-0.5 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" />尚未設定知識點，無法發布
+                    </p>
                   )}
                   {!hasSubs && ((chapter as any).lessonTotal > 0 ? (chapter as any).lessonCompleted > 0 : (chapter.progress ?? 0) > 0) && (
                     <div className="mt-1.5 flex items-center gap-2">
@@ -2426,17 +2444,30 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
             {/* 子主題列表 */}
             {hasSubs && isExpanded && (
               <div className="ml-6 mt-1 space-y-1">
-                {subTopics.map((st: any) => (
+                {subTopics.map((st: any) => {
+                  const stLocked = !(st.hasLessonPoints ?? false) && !isAdmin;
+                  const stWarn = !(st.hasLessonPoints ?? false) && isAdmin;
+                  return (
                   <button
                     key={st.id}
-                    className="w-full bg-purple-50 border border-purple-200 rounded-xl p-3 text-left hover:border-purple-400 hover:bg-purple-100 hover:shadow-sm transition-all group"
-                    onClick={() => onSelectChapter(st)}
+                    className={`w-full border rounded-xl p-3 text-left transition-all group ${
+                      stLocked
+                        ? "bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed"
+                        : stWarn
+                        ? "bg-orange-50 border-orange-200 hover:border-orange-400 hover:shadow-sm"
+                        : "bg-purple-50 border-purple-200 hover:border-purple-400 hover:bg-purple-100 hover:shadow-sm"
+                    }`}
+                    onClick={() => { if (!stLocked) onSelectChapter(st); }}
+                    disabled={stLocked}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-2 h-2 rounded-full bg-purple-400 shrink-0 mt-0.5" />
+                      <div className={`w-2 h-2 rounded-full shrink-0 mt-0.5 ${stLocked ? "bg-gray-300" : stWarn ? "bg-orange-400" : "bg-purple-400"}`} />
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm text-purple-800 group-hover:text-purple-900">{st.title}</p>
-                        {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
+                        <p className={`font-medium text-sm ${
+                          stLocked ? "text-gray-400" : stWarn ? "text-orange-800" : "text-purple-800 group-hover:text-purple-900"
+                        }`}>{st.title}</p>
+                        {stLocked && <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1"><Lock className="w-3 h-3" />尚未開放</p>}
+                        {stWarn && <p className="text-xs text-orange-600 mt-0.5 flex items-center gap-1"><AlertCircle className="w-3 h-3" />尚未設定知識點，無法發布</p>}
                         {(st.progress ?? 0) > 0 && (
                           <div className="mt-1 flex items-center gap-2">
                             <Progress value={st.progress ?? 0} className="h-1 flex-1" />
@@ -2446,11 +2477,12 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {(st.progress ?? 0) >= 80 && <CheckCircle className="w-3.5 h-3.5 text-green-500" />}
-                        <ChevronRight className="w-3.5 h-3.5 text-purple-300 group-hover:text-purple-500" />
+                        {!stLocked && <ChevronRight className={`w-3.5 h-3.5 ${stWarn ? "text-orange-300 group-hover:text-orange-500" : "text-purple-300 group-hover:text-purple-500"}`} />}
                       </div>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -2468,10 +2500,12 @@ function ChapterLearning({
   book,
   chapter: initialChapter,
   onBack,
+  isAdmin = false,
 }: {
   book: any;
   chapter: any;
   onBack: () => void;
+  isAdmin?: boolean;
 }) {
   const [chapter, setChapter] = useState<any>(initialChapter);
   const utils = trpc.useUtils();
@@ -4397,6 +4431,20 @@ function ChapterLearning({
       {showWelcome && messages.length === 0 && (
         <div className="flex-1 overflow-y-auto flex items-center justify-center p-6">
           <div className="max-w-md w-full">
+            {/* 內部測試提示（管理者可見） */}
+            {isAdmin && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 mb-3 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-semibold text-amber-800">內部測試中</p>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    {hasLessonPoints
+                      ? `此章節已設定 ${lessonPointsList.length} 個知識點，可發布。目前為管理者測試畫面。`
+                      : '此章節尚未設定知識點，無法發布給學生。請先到知識點管理頁面新增知識點。'}
+                  </p>
+                </div>
+              </div>
+            )}
             {/* 書本封面 + 章節資訊 */}
             <div className="bg-white rounded-2xl shadow-sm border p-6 mb-4">
               <div className="flex items-center gap-3 mb-4">
@@ -4812,64 +4860,7 @@ function ChapterLearning({
                     </button>
                   </div>
                 )}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !hasLessonPoints && isInitialDone && !msg.content.match(/```options\n[\s\S]*?\n```/) && (
-                  <div className="flex flex-wrap gap-2 pl-1 mt-1">
-                    {[
-                      { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
-                      { label: '\u2753 \u6211\u4e0d\u592a\u61c2', value: '\u2753 \u6211\u4e0d\u592a\u61c2', type: 'not_found', isContinue: false },
-                      { label: '\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50', value: '\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50', type: 'default', isContinue: false },
-                      { label: '\ud83d\udd04 \u518d\u8aaa\u4e00\u9061', value: '\ud83d\udd04 \u518d\u8aaa\u4e00\u9061', type: 'default', isContinue: false },
-                    ].map((r, rIdx) => (
-                      <button
-                        key={rIdx}
-                        onClick={() => {
-                          const isInGuidedMode = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
-                          console.log('[DEBUG onClick]', { isInGuidedMode, hasLessonPoints, lessonAllCompleted, isReviewMode, currentLessonIndex, lessonPointsListLen: lessonPointsList.length });
-                          if (isInGuidedMode) {
-                            if (r.isContinue) {
-                              // \u300c\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c\u300d\uff1a\u8a18\u9304\u7576\u524d\u77e5\u8b58\u9ede\u5b8c\u6210\uff0c\u50b3\u4e0b\u4e00\u500b\u77e5\u8b58\u9ede
-                              const currentPoint = lessonPointsList[currentLessonIndex];
-                              if (currentPoint) {
-                                recordLessonAnswerMutation.mutate({
-                                  bookId: book.id,
-                                  chapterId: chapter.id,
-                                  lessonPointId: currentPoint.id,
-                                  correct: true,
-                                });
-                              }
-                              const nextIdx = currentLessonIndex + 1;
-                              if (nextIdx < lessonPointsList.length) {
-                                setCurrentLessonIndex(nextIdx);
-                                handleSendBypassLock(r.value, true, nextIdx); // 傳下一個知識點
-                              } else {
-                                // 所有知識點完成：傳 null 表示不傳知識點，讓 AI 發出 complete 訊號
-                                handleSendBypassLock(r.value, true, null);
-                              }
-                            } else {
-                              // \u5176\u4ed6\u6309\u9215\uff1a\u50b3\u7576\u524d\u77e5\u8b58\u9ede\uff08\u91cd\u65b0\u89e3\u91cb\uff09
-                              handleSendBypassLock(r.value, true, currentLessonIndex);
-                            }
-                          } else {
-                            handleSend(r.value);
-                          }
-                        }}
-                        className={`text-xs rounded-full px-3 py-1.5 border font-medium transition-all whitespace-nowrap ${
-                          r.type === 'found'
-                            ? 'bg-green-50 border-green-300 text-green-700 hover:bg-green-100'
-                            : r.type === 'not_found'
-                            ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100'
-                            : r.type === 'confused'
-                            ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100'
-                            : r.type === 'example'
-                            ? 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
-                            : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+
               </div>
             </div>
           ))}
@@ -5150,6 +5141,7 @@ export default function SmartBooks() {
         book={selectedBook}
         chapter={selectedChapter}
         onBack={() => setView("detail")}
+        isAdmin={(user as any)?.role === "admin"}
       />
     );
   }
@@ -5166,6 +5158,7 @@ export default function SmartBooks() {
           setSelectedChapter(chapter);
           setView("chapter");
         }}
+        isAdmin={(user as any)?.role === "admin"}
       />
     );
   }

@@ -2966,6 +2966,7 @@ export const smartBookStudentRouter = router({
           progress: progressPercent,
           lessonTotal: lp?.total ?? 0,
           lessonCompleted: lp?.completed ?? 0,
+          hasLessonPoints: (lp?.total ?? 0) > 0,
           lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage,
         };
       }),
@@ -3735,8 +3736,30 @@ ${lessonPointPrompt || modePrompt}
       aiContent = (rawContent as string) || "抱歉，我無法回答這個問題。";
     }
 
-    // 引導式學習模式後處理
-    if (input.isGuidedMode && !input.isReviewMode) {
+    // 開場白後處理（無論 isGuidedMode 為何，isInitial=true 時一律附上「✅ 開始！」按鈕）
+    if (input.isInitial && !input.isReviewMode) {
+      aiContent = aiContent
+        .replace(/```options\n[\s\S]*?\n```/g, '')
+        .replace(/```answer\n[\s\S]*?\n```/g, '')
+        .replace(/```complete[\s\S]*?```/g, '')
+        .trimEnd();
+      const hasClosing = /(開始|出發|學習吧|繼續吧|加油|一起|出發吧)/.test(aiContent.slice(-50));
+      if (!hasClosing) {
+        const closings = [
+          '那麼就開始我們今天的學習吧！',
+          '準備好了嗎？我們出發！',
+          '沒問題的話，就一起開始吧！',
+          '那我們就開始吧！',
+          '準備好了就點下面的按鈕出發！',
+        ];
+        aiContent += `\n\n${closings[Math.floor(Math.random() * closings.length)]}`;
+      }
+      aiContent += `\n\n\`\`\`options\n["\u2705 \u958b\u59cb\uff01"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+      console.log('[sendMessage isInitial] appended start button, tail:', JSON.stringify(aiContent.slice(-100)));
+    }
+
+    // 引導式學習模式後處理（isGuidedMode=true 或 isStartButton=true 時都要執行）
+    if ((input.isGuidedMode || (input as any).isStartButton) && !input.isReviewMode && !input.isInitial) {
       // 有知識點列表時：移除 AI 自行發出的 complete 訊號（complete 只由前端知識點進度系統控制）
       if (input.lessonPoint) {
         aiContent = aiContent.replace(/```complete[\s\S]*?```/g, '').trimEnd();
@@ -3744,32 +3767,7 @@ ${lessonPointPrompt || modePrompt}
       // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
-        const debugInfo = { ts: new Date().toISOString(), hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options?.substring?.(0, 200), optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex, question: input.lessonPoint?.question?.substring?.(0, 100), hint: input.lessonPoint?.hint?.substring?.(0, 50) };
-        console.log('[DEBUG lessonPoint]', JSON.stringify(debugInfo));
-        try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify(debugInfo) + '\n'); } catch {}
-        if (input.isInitial) {
-          // 開場白（有知識點或無知識點）：一律只顯示「✅ 開始！」按鈕，不直接出題
-          // 移除 AI 自己生成的選項和翻書引導
-          aiContent = aiContent
-            .replace(/```options\n[\s\S]*?\n```/g, '')
-            .replace(/```answer\n[\s\S]*?\n```/g, '')
-            .trimEnd();
-          // 檢查 AI 是否已有結語（包含「開始」、「出發」、「學習」等關鍵字）
-          const hasClosing = /(開始|出發|學習吧|繼續吧|加油|一起|出發吧)/.test(aiContent.slice(-50));
-          if (!hasClosing) {
-            // 隨機選擇一句結語
-            const closings = [
-              '那麼就開始我們今天的學習吧！',
-              '準備好了嗎？我們出發！',
-              '沒問題的話，就一起開始吧！',
-              '那我們就開始吧！',
-              '準備好了就點下面的按鈕出發！',
-            ];
-            const closing = closings[Math.floor(Math.random() * closings.length)];
-            aiContent += `\n\n${closing}`;
-          }
-          aiContent += `\n\n\`\`\`options\n["\u2705 \u958b\u59cb\uff01"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-        } else if (input.lessonPoint && input.lessonPoint.options) {
+        if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
           try {
@@ -3782,7 +3780,7 @@ ${lessonPointPrompt || modePrompt}
               if (typeof opts === 'string') opts = JSON.parse(opts);
             }
             // 如果已經是陣列（前端直接傳陣列的情況），直接使用
-            console.log('[DEBUG opts after parse]', JSON.stringify({ optsType: typeof opts, isArray: Array.isArray(opts), opts: JSON.stringify(opts)?.substring(0, 100) }));
+
             if (!Array.isArray(opts)) throw new Error('options is not an array: ' + typeof opts);
             const correctIdx = lp.correctIndex ?? 0;
             const withHint = [...opts];
@@ -3790,42 +3788,37 @@ ${lessonPointPrompt || modePrompt}
               withHint.push('🤔 我還不太懂，再解釋一次');
             }
             const optionsJsonStr = JSON.stringify(withHint);
-            console.log('[DEBUG force override] correctIdx:', correctIdx, 'optionsJsonStr:', optionsJsonStr.substring(0, 100));
+
             // 移除 AI 自己生成的 options 和 answer 區塊，替換為正確的
             aiContent = aiContent
               .replace(/```options\n[\s\S]*?\n```/g, '')
               .replace(/```answer\n[\s\S]*?\n```/g, '')
               .trimEnd();
             aiContent += `\n\n\`\`\`options\n${optionsJsonStr}\n\`\`\`\n\`\`\`answer\n${correctIdx}\n\`\`\``;
-            console.log('[DEBUG force override done] aiContent tail:', aiContent.slice(-200));
-            try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify({ ts: new Date().toISOString(), event: 'override_done', correctIdx, optionsJsonStr: optionsJsonStr.substring(0, 100) }) + '\n'); } catch {};
+
+
           } catch (e: any) { 
-            console.error('[DEBUG force override ERROR]', e?.message, e?.stack?.slice(0, 300));
-            try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify({ ts: new Date().toISOString(), event: 'override_error', error: e?.message }) + '\n'); } catch {};
+            console.error('[force override ERROR]', e?.message);
           }
         } else {
-          // 開放式模式（無知識點選項）：強制覆蓋為預設選項（避免 AI 自己生成奇怪的選項）
-          // 不論 AI 是否有附選項，一律替換為標準預設選項
-          // 【重要】引導式學習模式（isGuidedMode=true）下，不加快捷鍵選項，避免出現「清楚了繼續」等無關選項
-          if (!input.isGuidedMode) {
-            aiContent = aiContent
-              .replace(/```options\n[\s\S]*?\n```/g, '')
-              .replace(/```answer\n[\s\S]*?\n```/g, '')
-              .trimEnd();
-            // 一般開放式問答：顯示三個選項（isInitial 已在上層處理，此處不會再進入）
-            aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          // 開放式模式（無知識點選項）：強制覆蓋為預設選項
+          aiContent = aiContent
+            .replace(/```options\n[\s\S]*?\n```/g, '')
+            .replace(/```answer\n[\s\S]*?\n```/g, '')
+            .trimEnd();
+          if (input.isGuidedMode) {
+            // 引導式學習模式（知識點沒有選項）：提供「清楚了繼續」和「再解釋一次」按鈕
+            aiContent += `\n\n\`\`\`options\n["\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c", "\ud83e\udd14 \u6211\u9084\u4e0d\u592a\u61c2\uff0c\u518d\u89e3\u91cb\u4e00\u6b21"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+            console.log('[sendMessage guided no-options] appended default buttons');
           } else {
-            // 引導式學習模式：移除 AI 自己生成的任何選項，不加快捷鍵
-            aiContent = aiContent
-              .replace(/```options\n[\s\S]*?\n```/g, '')
-              .replace(/```answer\n[\s\S]*?\n```/g, '')
-              .trimEnd();
+            // 一般開放式問答：顯示三個選項
+            aiContent += `\n\n\`\`\`options\n["\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c", "\ud83d\udd04 \u8acb\u63db\u500b\u65b9\u5f0f\u8aaa\u660e", "\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50\u8aaa\u660e"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
           }
         }
       }
     }
 
-    // 儲存 AI 回覆
+
     let latestProgress = 0; // 更新後的進度（回傳給前端偵測 100%）
     const [insertResult] = await db2.insert(smartBookConversations).values({
       bookId: input.bookId,
