@@ -131,6 +131,10 @@ export default function Home() {
 
   const utils = trpc.useUtils();
 
+  // 讀取目前 AI 模型設定（決定是否免費）
+  const { data: aiModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' });
+  const isLocalModel = !aiModelSetting || aiModelSetting === 'gemma4';
+
   // 一次查詢所有助教的進行中對話（首頁載入時查詢）
   const { data: allActiveConvs, refetch: refetchAllActive } = trpc.conversation.getAllActiveByStyle.useQuery(undefined, {
     staleTime: 0, // 每次進入首頁都重新查詢
@@ -188,7 +192,7 @@ export default function Home() {
       // 建立新對話後清除快取，下次點擊才能正確找到這個新對話
       await utils.conversation.getActiveByStyle.invalidate({ style });
       await utils.conversation.getAllActiveByStyle.invalidate();
-      toast.success(`已開啟新對話，目前免費無限提問！`, { duration: 3000 });
+      toast.success(isLocalModel ? '已開啟新對話，目前免費無限提問！' : '已開啟新對話（扣 1 點）', { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
     } catch (error) {
@@ -357,7 +361,11 @@ export default function Home() {
               </div>
               {/* 確認文字 */}
               <p className="text-sm text-foreground mb-1">
-                🎉 目前免費使用，<span className="font-bold text-green-600">不扣點數</span>，問題數量無限制。
+                {isLocalModel ? (
+                  <>🎉 目前免費使用，<span className="font-bold text-green-600">不扣點數</span>，問題數量無限制。</>
+                ) : (
+                  <>💳 開啟新對話將扣除 <span className="font-bold text-orange-600">1 點</span>，問題數量無限制。</>
+                )}
               </p>
               <p className="text-xs text-muted-foreground mb-5">💡 已有未完成的對話會自動繼續。</p>
               {/* 按鈕區 */}
