@@ -1141,41 +1141,15 @@ export const smartBookAdminRouter = router({
     const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPages / 6)));
     let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
 
-    // === 優先路徑：使用 PDF 書籤的 Level 2 節 ===
-    const pdfToc = book.pdfToc as Array<{ level: number; title: string; page: number }> | null;
-    if (pdfToc && pdfToc.length > 0) {
-      // 找到此章節在 pdfToc 中的位置（Level 1）
-      const chapterTocIdx = pdfToc.findIndex(t =>
-        t.level === 1 && t.page >= chapter.startPage && t.page <= chapter.endPage
-      );
-      // 取此章節範圍內的所有 Level 2 節
-      const chapterSections = pdfToc.filter(t =>
-        t.level === 2 && t.page >= chapter.startPage && t.page <= chapter.endPage
-      );
-      if (chapterSections.length >= 2) {
-        console.log(`[autoSplitChapter] 使用 PDF 書籤節: ${chapterSections.length} 個節`);
-        for (let i = 0; i < chapterSections.length; i++) {
-          const sec = chapterSections[i];
-          const nextSec = chapterSections[i + 1];
-          const startPage = Math.max(chapter.startPage, sec.page);
-          const endPage = nextSec ? Math.max(startPage, nextSec.page - 1) : chapter.endPage;
-          subTopics.push({
-            title: sec.title,
-            startPage,
-            endPage: Math.min(chapter.endPage, endPage),
-            summary: '',
-          });
-        }
-      }
-    }
-
-    // === 路徑2：從 page_index 目錄頁（前3頁）解析節結構 ===
-    if (subTopics.length < 2 && book.pageIndex && book.extractedText) {
+    // === 優先路徑：從 PDF 目錄頁（前3頁文字）解析節結構 ===
+    // 這是最準確的方式，直接讀取書本目錄頁的節標題和頁碼
+    if (book.pageIndex && book.extractedText) {
       const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
       // 取前3頁文字作為目錄
       const tocPages = pageIndex.filter(p => p.page <= 3);
       const tocText = tocPages.map(p => {
-        const t = (p as any).text || book.extractedText!.slice(p.startChar, p.endChar);
+        // 優先用 extractedText.slice（完整文字），p.text 可能是截斷版本
+        const t = book.extractedText!.slice(p.startChar, p.endChar) || (p as any).text || '';
         return t;
       }).join('\n');
 
@@ -1187,14 +1161,16 @@ export const smartBookAdminRouter = router({
 3. 頁碼直接從目錄頁讀取，不要估算
 4. 標題保留原始節名（如「一、定義與介紹」），不要縮短
 5. 「題目練習」等練習節也要包含進去
+6. 必須找出目錄頁中此章節下的【所有】節，一個都不能遺漏（包括最後幾節）
+7. 每個節的 endPage 是下一節的 startPage - 1（最後一節的 endPage = 章節末頁）
 請以 JSON 陣列格式回傳，不要有任何其他文字。`;
         const userPrompt = `書名：《${book.title}》
 章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁，共 ${totalPages} 頁）
 
 書本目錄頁文字（請從中找出此章節的節標題和頁碼）：
-${tocText.slice(0, 4000)}
+${tocText.slice(0, 8000)}
 
-請從目錄頁中找出「${chapter.title}」這個章節下的所有節（一、二、三...），以 JSON 陣列格式回傳：
+請從目錄頁中找出「${chapter.title}」這個章節下的【所有節】（一、二、三...直到最後一節），以 JSON 陣列格式回傳：
 [
   { "title": "一、定義與介紹", "startPage": 2, "endPage": 5, "summary": "一句話說明此節的核心內容" },
   ...
@@ -1204,7 +1180,8 @@ ${tocText.slice(0, 4000)}
 - startPage 必須 >= ${chapter.startPage}，endPage 必須 <= ${chapter.endPage}
 - 所有子主題的頁碼範圍必須連續且不重疊
 - 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}
-- 標題請使用書本目錄的原始節名`;
+- 標題請使用書本目錄的原始節名
+- 【重要】目錄中有幾個節就回傳幾個，不能少，請仔細數清楚目錄中「${chapter.title}」章節下的所有節標題`;
         try {
           const response = await invokeLLM({
             messages: [
@@ -1224,6 +1201,31 @@ ${tocText.slice(0, 4000)}
           }
         } catch (err) {
           console.error('[autoSplitChapter] 目錄頁解析失敗:', err);
+        }
+      }
+    }
+
+    // === 備用路徑2：使用 PDF 內嵌書籤（TOC）===
+    if (subTopics.length < 2) {
+      const pdfToc = book.pdfToc as Array<{ level: number; title: string; page: number }> | null;
+      if (pdfToc && pdfToc.length > 0) {
+        const chapterSections = pdfToc.filter(t =>
+          t.level === 2 && t.page >= chapter.startPage && t.page <= chapter.endPage
+        );
+        if (chapterSections.length >= 2) {
+          console.log(`[autoSplitChapter] 備用: 使用 PDF 書籤節: ${chapterSections.length} 個節`);
+          for (let i = 0; i < chapterSections.length; i++) {
+            const sec = chapterSections[i];
+            const nextSec = chapterSections[i + 1];
+            const startPage = Math.max(chapter.startPage, sec.page);
+            const endPage = nextSec ? Math.max(startPage, nextSec.page - 1) : chapter.endPage;
+            subTopics.push({
+              title: sec.title,
+              startPage,
+              endPage: Math.min(chapter.endPage, endPage),
+              summary: '',
+            });
+          }
         }
       }
     }
