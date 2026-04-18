@@ -434,6 +434,7 @@ function ChapterEditor({
   const [newChapterNum, setNewChapterNum] = useState(1);
   const [splittingId, setSplittingId] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [clearConfirmId, setClearConfirmId] = useState<number | null>(null);
 
   const chapters = data?.chapters || [];
   // 只顯示主章節（無 parentChapterId）
@@ -701,7 +702,7 @@ function ChapterEditor({
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7 text-orange-400 hover:text-orange-600"
-                              onClick={() => clearSubTopics.mutate({ chapterId: ch.id })}
+                              onClick={() => setClearConfirmId(ch.id)}
                               title="清除子主題，重新拆分"
                             >
                               <Scissors className="w-3.5 h-3.5" />
@@ -1448,6 +1449,30 @@ function ChapterEditor({
           </DialogContent>
         </Dialog>
       )}
+
+      {/* 清除子主題確認 */}
+      <AlertDialog open={!!clearConfirmId} onOpenChange={() => setClearConfirmId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認清除子主題？</AlertDialogTitle>
+            <AlertDialogDescription>
+              清除後，此章節的所有子主題將被刪除（包含對應的知識點與學習進度），且無法復原。確定要清除並重新拆分嗎？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-orange-500 hover:bg-orange-600"
+              onClick={() => {
+                if (clearConfirmId) clearSubTopics.mutate({ chapterId: clearConfirmId });
+                setClearConfirmId(null);
+              }}
+            >
+              確認清除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -3088,6 +3113,30 @@ export default function AdminSmartBooks() {
           onClose={() => setSettingsBook(null)}
         />
       )}
+
+      {/* 清除子主題確認 */}
+      <AlertDialog open={!!clearConfirmId} onOpenChange={() => setClearConfirmId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認清除子主題？</AlertDialogTitle>
+            <AlertDialogDescription>
+              清除後，此章節的所有子主題將被刪除（包含對應的知識點與學習進度），且無法復原。確定要清除並重新拆分嗎？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-orange-500 hover:bg-orange-600"
+              onClick={() => {
+                if (clearConfirmId) clearSubTopics.mutate({ chapterId: clearConfirmId });
+                setClearConfirmId(null);
+              }}
+            >
+              確認清除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 刪除確認 */}
       <AlertDialog open={!!deleteConfirmId} onOpenChange={() => setDeleteConfirmId(null)}>
