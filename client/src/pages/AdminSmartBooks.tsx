@@ -3114,30 +3114,6 @@ export default function AdminSmartBooks() {
         />
       )}
 
-      {/* 清除子主題確認 */}
-      <AlertDialog open={!!clearConfirmId} onOpenChange={() => setClearConfirmId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>確認清除子主題？</AlertDialogTitle>
-            <AlertDialogDescription>
-              清除後，此章節的所有子主題將被刪除（包含對應的知識點與學習進度），且無法復原。確定要清除並重新拆分嗎？
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-orange-500 hover:bg-orange-600"
-              onClick={() => {
-                if (clearConfirmId) clearSubTopics.mutate({ chapterId: clearConfirmId });
-                setClearConfirmId(null);
-              }}
-            >
-              確認清除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       {/* 刪除確認 */}
       <AlertDialog open={!!deleteConfirmId} onOpenChange={() => setDeleteConfirmId(null)}>
         <AlertDialogContent>
