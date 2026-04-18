@@ -28,6 +28,7 @@ import {
 import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
+import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
 import { renderPdfPageRange } from "../pdfToImage";
 import { exec } from "child_process";
 import { promisify } from "util";
@@ -3711,9 +3712,21 @@ ${lessonPointPrompt || modePrompt}
       messages.push({ role: "user", content: "請開始今天的課程。" });
     }
 
+    // === IP 區域路由：根據使用者 IP 選擇對應的 Ollama 端點 ===
+    const clientIp = getClientIp(ctx.req as any);
+    const ipRegion = await resolveOllamaRegionByIp(clientIp);
+    const llmParams: any = { messages };
+    if (ipRegion) {
+      // 匹配到本地區域 Ollama
+      llmParams.ollamaBaseUrl = ipRegion.ollamaEndpoint;
+      llmParams.ollamaModel = ipRegion.ollamaModel;
+      console.log(`[sendMessage] IP ${clientIp} → 區域 ${ipRegion.regionName} (${ipRegion.ollamaEndpoint})`);
+    } else {
+      console.log(`[sendMessage] IP ${clientIp} → 無匹配區域，使用系統預設模型`);
+    }
     let response;
     try {
-      response = await invokeLLM({ messages });
+      response = await invokeLLM(llmParams);
       console.log("[sendMessage] invokeLLM response keys:", response ? Object.keys(response) : "null");
       console.log("[sendMessage] choices:", response?.choices?.length, "first choice:", JSON.stringify(response?.choices?.[0])?.slice(0, 300));
     } catch (llmErr: any) {

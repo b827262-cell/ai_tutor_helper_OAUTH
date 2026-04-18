@@ -3015,3 +3015,40 @@ export const materialQuestionAttempts = mysqlTable("material_question_attempts",
 ]);
 export type MaterialQuestionAttempt = typeof materialQuestionAttempts.$inferSelect;
 export type InsertMaterialQuestionAttempt = typeof materialQuestionAttempts.$inferInsert;
+
+// ===========================
+// IP 對應 Ollama 區域端點表
+// 根據使用者 IP 自動選擇對應的本地 Ollama 伺服器
+// ===========================
+export const ollamaRegions = mysqlTable("ollama_regions", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),           // 區域名稱，如「台北」「台中」「高雄」
+  description: varchar("description", { length: 255 }),       // 備註說明
+  ollamaEndpoint: varchar("ollama_endpoint", { length: 500 }).notNull(), // Ollama 端點 URL，如 http://192.168.1.100:11434
+  ollamaModel: varchar("ollama_model", { length: 100 }).default("gemma4:e4b"), // 使用的模型名稱
+  isEnabled: tinyint("is_enabled").default(1).notNull(),      // 是否啟用
+  priority: int("priority").default(100).notNull(),           // 優先順序（數字越小越優先）
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("ollama_regions_enabled_idx").on(table.isEnabled),
+]);
+export type OllamaRegion = typeof ollamaRegions.$inferSelect;
+export type InsertOllamaRegion = typeof ollamaRegions.$inferInsert;
+
+// IP 範圍規則表（每個區域可有多個 IP 範圍）
+export const ollamaRegionIpRules = mysqlTable("ollama_region_ip_rules", {
+  id: int("id").autoincrement().primaryKey(),
+  regionId: int("region_id").notNull(),                       // 關聯 ollama_regions.id
+  ipCidr: varchar("ip_cidr", { length: 50 }).notNull(),       // CIDR 格式，如 192.168.1.0/24 或單一 IP 140.112.0.0/16
+  description: varchar("description", { length: 255 }),       // 備註，如「台大校園網路」
+  isEnabled: tinyint("is_enabled").default(1).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("ollama_ip_rules_regionId_idx").on(table.regionId),
+  index("ollama_ip_rules_enabled_idx").on(table.isEnabled),
+]);
+export type OllamaRegionIpRule = typeof ollamaRegionIpRules.$inferSelect;
+export type InsertOllamaRegionIpRule = typeof ollamaRegionIpRules.$inferInsert;

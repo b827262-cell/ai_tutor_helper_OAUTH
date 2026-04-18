@@ -10,7 +10,7 @@ import {
   GraduationCap, FileEdit, Library, FileQuestion, FileText,
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
-  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video,
+  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -70,6 +70,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/behavior-alerts", label: "異常警告", icon: AlertTriangle, permission: "view_dashboard" },
   { path: "/admin/feature-toggles", label: "功能開關設定", icon: ToggleLeft, permission: "view_dashboard" },
   { path: "/admin/ai-settings", label: "AI 模型設定", icon: Settings, permission: "view_dashboard" },
+  { path: "/admin/ollama-regions", label: "Ollama 區域 IP 管理", icon: Network, permission: "view_dashboard" },
   { path: "/admin/avatar-preview", label: "AI助教圖片", icon: Smile, permission: "view_dashboard" },
   { path: "/admin/api-keys", label: "API Key 管理", icon: KeyRound, permission: "view_dashboard" },
   { path: "/admin/web-search-stats", label: "搜尋用量統計", icon: Globe, permission: "view_dashboard" },

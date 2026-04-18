@@ -65,6 +65,7 @@ import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers
 import { accountingRouter } from "./routers/accountingRouter";
 import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
 import { videoCourseAdminRouter, videoCourseStudentRouter, videoCourseQuestionRouter } from "./routers/videoCourseRouter";
+import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -209,6 +210,9 @@ export const appRouter = router({
 
   // ==================== 會計實務助手 ====================
   accounting: accountingRouter,
+
+  // ==================== Ollama 區域 IP 對應管理 ====================
+  ollamaRegion: ollamaRegionRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

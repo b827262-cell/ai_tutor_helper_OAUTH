@@ -26,6 +26,7 @@ import {
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import { getSystemSetting } from "../db";
+import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
 
 // ===========================
 // 點數輔助函數
@@ -298,6 +299,13 @@ export const smartBookLearningRouter = router({
       const aiModel = await getSystemSetting('ai_model');
       const isLocalModel = !aiModel || aiModel === 'gemma4';
       if (isLocalModel) {
+        return { success: true, newBalance: 0, newDailyBalance: 0, newBookBalance: 0, cost: 0, isFree: true };
+      }
+      // 若 IP 匹配到本地 Ollama 區域，也不扣點
+      const clientIp = getClientIp(ctx.req as any);
+      const ipRegion = await resolveOllamaRegionByIp(clientIp);
+      if (ipRegion) {
+        console.log(`[spendCreditForQuestion] IP ${clientIp} → 區域 ${ipRegion.regionName}，免費`);
         return { success: true, newBalance: 0, newDailyBalance: 0, newBookBalance: 0, cost: 0, isFree: true };
       }
 

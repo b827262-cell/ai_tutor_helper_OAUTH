@@ -149,9 +149,9 @@ function convertMessagesToGeminiFormat(messages: Message[]): any {
 // Ollama Provider
 // ============================================================================
 
-async function invokeOllama(params: InvokeParams): Promise<InvokeResult> {
-  const baseUrl = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
-  const model = process.env.OLLAMA_MODEL || "llama3.2-vision";
+async function invokeOllama(params: InvokeParams & { ollamaBaseUrl?: string; ollamaModel?: string }): Promise<InvokeResult> {
+  const baseUrl = params.ollamaBaseUrl || process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+  const model = params.ollamaModel || process.env.OLLAMA_MODEL || "llama3.2-vision";
 
   // 轉換訊息格式
   const messages = convertMessagesToOllamaFormat(params.messages);
@@ -198,9 +198,9 @@ async function invokeOllama(params: InvokeParams): Promise<InvokeResult> {
   }
 }
 
-async function* invokeOllamaStream(params: InvokeParams): AsyncGenerator<string, void, unknown> {
-  const baseUrl = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
-  const model = process.env.OLLAMA_MODEL || "llama3.2-vision";
+async function* invokeOllamaStream(params: InvokeParams & { ollamaBaseUrl?: string; ollamaModel?: string }): AsyncGenerator<string, void, unknown> {
+  const baseUrl = params.ollamaBaseUrl || process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+  const model = params.ollamaModel || process.env.OLLAMA_MODEL || "llama3.2-vision";
 
   const messages = convertMessagesToOllamaFormat(params.messages);
   
@@ -361,7 +361,17 @@ async function* invokeHybridStream(params: InvokeParams): AsyncGenerator<string,
  * 統一的 LLM 調用介面
  * 根據環境變數 LLM_PROVIDER 自動選擇 API
  */
-export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
+export async function invokeLLM(params: InvokeParams & { ollamaBaseUrl?: string; ollamaModel?: string; forceOllama?: boolean; forceManus?: boolean }): Promise<InvokeResult> {
+  // IP 區域路由：若指定了 ollamaBaseUrl 或 forceOllama，強制使用該 Ollama 端點
+  if (params.forceOllama || params.ollamaBaseUrl) {
+    console.log(`[LLM Provider] IP routing → Ollama: ${params.ollamaBaseUrl || 'default'}`);
+    return await invokeOllama(params);
+  }
+  // forceManus：強制使用 Manus AI（雲端）
+  if (params.forceManus) {
+    console.log(`[LLM Provider] Forced Manus AI`);
+    return await invokeManusLLM(params);
+  }
   const provider = getCurrentProvider();
   
   console.log(`[LLM Provider] Using: ${provider}`);
@@ -382,7 +392,19 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 /**
  * 統一的 LLM 流式調用介面
  */
-export async function* invokeLLMStream(params: InvokeParams): AsyncGenerator<string, void, unknown> {
+export async function* invokeLLMStream(params: InvokeParams & { ollamaBaseUrl?: string; ollamaModel?: string; forceOllama?: boolean; forceManus?: boolean }): AsyncGenerator<string, void, unknown> {
+  // IP 區域路由：若指定了 ollamaBaseUrl 或 forceOllama，強制使用該 Ollama 端點
+  if (params.forceOllama || params.ollamaBaseUrl) {
+    console.log(`[LLM Provider Stream] IP routing → Ollama: ${params.ollamaBaseUrl || 'default'}`);
+    yield* invokeOllamaStream(params);
+    return;
+  }
+  // forceManus：強制使用 Manus AI（雲端）
+  if (params.forceManus) {
+    console.log(`[LLM Provider Stream] Forced Manus AI`);
+    yield* invokeManusLLMStream(params);
+    return;
+  }
   const provider = getCurrentProvider();
   
   console.log(`[LLM Provider Stream] Using: ${provider}`);

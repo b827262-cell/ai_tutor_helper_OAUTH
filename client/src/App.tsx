@@ -119,6 +119,7 @@ import SmartBooks from "./pages/SmartBooks";
 import AccountingAssistant from "./pages/AccountingAssistant";
 import VideoCourse from "./pages/VideoCourse";
 import AdminVideoCourse from "./pages/AdminVideoCourse";
+import AdminOllamaRegions from "./pages/AdminOllamaRegions";
 
 
 function Router() {
@@ -237,6 +238,7 @@ function Router() {
       <Route path="/admin/video-course" component={AdminVideoCourse} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
+      <Route path="/admin/ollama-regions" component={AdminOllamaRegions} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
