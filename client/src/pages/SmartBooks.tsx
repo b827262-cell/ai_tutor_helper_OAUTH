@@ -252,8 +252,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vol.{idx + 1}</span>
-                    {book.isVerified && <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1"><CheckCircle className="w-3 h-3" />已驗證</span>}
-                    {book.requireVerification && !book.isVerified && <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full flex items-center gap-1"><Lock className="w-3 h-3" />需驗證</span>}
+
                   </div>
                   <h3 className="font-semibold text-sm group-hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
                   {book.author && <p className="text-xs text-gray-400 mt-1">{book.author}</p>}

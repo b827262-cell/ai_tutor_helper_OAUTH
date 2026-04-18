@@ -2866,43 +2866,7 @@ export const smartBookStudentRouter = router({
 
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    // 檢查驗證狀態（管理員跳過驗證）
-    if (book.requireVerification && !isAdmin) {
-      const [verification] = await db2
-        .select()
-        .from(smartBookVerifications)
-        .where(
-          and(
-            eq(smartBookVerifications.bookId, input.bookId),
-            eq(smartBookVerifications.userId, ctx.user.id),
-            eq(smartBookVerifications.status, "passed")
-          )
-        )
-        .orderBy(desc(smartBookVerifications.passedAt))
-        .limit(1);
-
-      if (!verification) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "請先完成購書驗證" });
-      }
-
-      // -1 = 每次都要驗證：有通過紀錄就放行（前端 handleSelectBook 負責確保每次都驗證）
-      // 不在此拋出錯誤，避免元件自動 query 時出現錯誤
-      if (book.verificationValidDays === -1) {
-        // 標記為過期，下次進入時前端會強制重新驗證
-        if (!verification.expiredAt || new Date(verification.expiredAt) >= new Date()) {
-          await db2.update(smartBookVerifications)
-            .set({ expiredAt: new Date().toISOString().slice(0, 19).replace("T", " ") })
-            .where(eq(smartBookVerifications.id, verification.id));
-        }
-        // 放行，不拋出錯誤
-      }
-
-      if (book.verificationValidDays > 0 && verification.expiredAt) {
-        if (new Date(verification.expiredAt) < new Date()) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "驗證已過期，請重新驗證" });
-        }
-      }
-    }
+    // 驗證功能已停用，所有公開書本學生皆可直接存取
 
     const chapters = await db2
       .select()
@@ -3998,18 +3962,7 @@ ${lessonPointPrompt || modePrompt}
 
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    if (book.requireVerification && !isAdmin) {
-      const [verification] = await db2
-        .select()
-        .from(smartBookVerifications)
-        .where(and(
-          eq(smartBookVerifications.bookId, input.bookId),
-          eq(smartBookVerifications.userId, ctx.user.id),
-          eq(smartBookVerifications.status, "passed")
-        ))
-        .limit(1);
-      if (!verification) throw new TRPCError({ code: "FORBIDDEN", message: "請先完成購書驗證" });
-    }
+    // 驗證功能已停用，所有公開書本學生皆可直接存取
 
     if (!book.pageIndex || !book.extractedText) return { text: "", page: input.page };
 
