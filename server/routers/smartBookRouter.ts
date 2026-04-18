@@ -26,7 +26,7 @@ import {
   smartBookCategories,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
-import { storagePut } from "../storage";
+import { storagePut, storageGet } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
 import { renderPdfPageRange } from "../pdfToImage";
@@ -734,7 +734,18 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBookChapters.bookId, input.id))
       .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
 
-    return { book, chapters };
+    // 如果書本有 pdfKey，用 storageGet 取得 Signed URL，避免 CloudFront 直接存取時的 403 問題
+    let resolvedPdfUrl = book.pdfUrl;
+    if (book.pdfKey) {
+      try {
+        const { url } = await storageGet(book.pdfKey);
+        resolvedPdfUrl = url;
+      } catch (e) {
+        console.warn('[getById] storageGet failed, using original pdfUrl:', e);
+      }
+    }
+
+    return { book: { ...book, pdfUrl: resolvedPdfUrl }, chapters };
   }),
 
   /** 上傳書本 PDF */
@@ -752,9 +763,8 @@ export const smartBookAdminRouter = router({
 
     // 上傳 PDF 到 S3
     const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
-    // 將檔名中的非 ASCII 字元（中文等）做 URL encode，確保 S3 key 安全
-    const safeFileName = encodeURIComponent(input.fileName);
-    const pdfKey = `smart-books/${Date.now()}-${safeFileName}`;
+    // 直接使用原始檔名（不做 encodeURIComponent），確保 S3 key 與 CloudFront URL 一致
+    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
     const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
 
     // 上傳封面（如果有）

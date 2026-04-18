@@ -166,7 +166,7 @@ function PdfViewer({
 
     renderPage();
     return () => { cancelled = true; };
-  }, [pdfDoc, currentPage, scale]);
+  }, [pdfDoc, currentPage, scale, loading]);
 
   // 驗證頁碼轉換：展示頁碼 = PDF 頁碼 - pageOffset
   const displayPage = currentPage - pageOffset;
