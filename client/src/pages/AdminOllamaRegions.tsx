@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Trash2, Edit2, MapPin, Network, TestTube, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2, Edit2, MapPin, Network, TestTube, ChevronDown, ChevronRight, RefreshCw, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 
 export default function AdminOllamaRegions() {
   const utils = trpc.useUtils();
@@ -22,6 +23,11 @@ export default function AdminOllamaRegions() {
   // 新增/編輯區域 Dialog
   const [regionDialog, setRegionDialog] = useState<{ open: boolean; mode: "create" | "edit"; data?: any }>({ open: false, mode: "create" });
   const [regionForm, setRegionForm] = useState({ regionName: "", ollamaEndpoint: "", ollamaModel: "gemma4:e4b", description: "", isActive: true, sortOrder: 0 });
+
+  // 模型偵測相關狀態
+  const [detectedModels, setDetectedModels] = useState<Array<{ name: string; size?: number }>>([]);
+  const [detectStatus, setDetectStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [detectError, setDetectError] = useState<string>("");
 
   // 新增 IP 規則 Dialog
   const [ipRuleDialog, setIpRuleDialog] = useState<{ open: boolean; regionId?: number; regionName?: string }>({ open: false });
@@ -55,6 +61,41 @@ export default function AdminOllamaRegions() {
     onSuccess: () => { utils.ollamaRegion.listRegions.invalidate(); },
     onError: (e) => toast.error(`更新失敗：${e.message}`),
   });
+  const detectModelsMutation = trpc.ollamaRegion.detectModels.useMutation({
+    onSuccess: (data) => {
+      setDetectedModels(data.models);
+      setDetectStatus("success");
+      if (data.models.length > 0 && !data.models.find(m => m.name === regionForm.ollamaModel)) {
+        // 自動選第一個模型
+        setRegionForm(f => ({ ...f, ollamaModel: data.models[0].name }));
+      }
+      toast.success(`偵測到 ${data.models.length} 個模型`);
+    },
+    onError: (e) => {
+      setDetectStatus("error");
+      setDetectError(e.message);
+      toast.error(`偵測失敗：${e.message}`);
+    },
+  });
+
+  // Dialog 開啟時重置偵測狀態
+  useEffect(() => {
+    if (!regionDialog.open) {
+      setDetectedModels([]);
+      setDetectStatus("idle");
+      setDetectError("");
+    }
+  }, [regionDialog.open]);
+
+  const handleDetectModels = () => {
+    if (!regionForm.ollamaEndpoint) {
+      toast.error("請先填寫 Ollama 端點 URL");
+      return;
+    }
+    setDetectStatus("loading");
+    setDetectedModels([]);
+    detectModelsMutation.mutate({ ollamaEndpoint: regionForm.ollamaEndpoint });
+  };
 
   const toggleExpand = (id: number) => {
     setExpandedRegions(prev => {
@@ -86,6 +127,13 @@ export default function AdminOllamaRegions() {
   const handleSaveIpRule = () => {
     if (!ipRuleForm.cidr || !ipRuleDialog.regionId) { toast.error("請填寫 IP 範圍（CIDR）"); return; }
     createIpRule.mutate({ regionId: ipRuleDialog.regionId, ...ipRuleForm });
+  };
+
+  // 格式化模型大小
+  const formatSize = (bytes?: number) => {
+    if (!bytes) return "";
+    const gb = bytes / 1024 / 1024 / 1024;
+    return gb >= 1 ? ` (${gb.toFixed(1)}GB)` : ` (${(bytes / 1024 / 1024).toFixed(0)}MB)`;
   };
 
   return (
@@ -221,13 +269,83 @@ export default function AdminOllamaRegions() {
             </div>
             <div>
               <Label>Ollama 端點 URL *</Label>
-              <Input placeholder="例：http://192.168.1.100:11434" value={regionForm.ollamaEndpoint} onChange={e => setRegionForm(f => ({ ...f, ollamaEndpoint: e.target.value }))} />
+              <Input
+                placeholder="例：http://192.168.1.100:11434"
+                value={regionForm.ollamaEndpoint}
+                onChange={e => {
+                  setRegionForm(f => ({ ...f, ollamaEndpoint: e.target.value }));
+                  // 端點變更時重置偵測狀態
+                  setDetectStatus("idle");
+                  setDetectedModels([]);
+                }}
+              />
               <p className="text-xs text-muted-foreground mt-1">Ollama 伺服器的完整 URL（含 port）</p>
             </div>
+
+            {/* 模型選擇區塊 */}
             <div>
-              <Label>Ollama 模型</Label>
-              <Input placeholder="例：gemma4:e4b" value={regionForm.ollamaModel} onChange={e => setRegionForm(f => ({ ...f, ollamaModel: e.target.value }))} />
+              <div className="flex items-center justify-between mb-1">
+                <Label>Ollama 模型</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1"
+                  onClick={handleDetectModels}
+                  disabled={detectStatus === "loading" || !regionForm.ollamaEndpoint}
+                >
+                  {detectStatus === "loading" ? (
+                    <><Loader2 className="w-3 h-3 animate-spin" /> 偵測中...</>
+                  ) : (
+                    <><RefreshCw className="w-3 h-3" /> 從端點偵測模型</>
+                  )}
+                </Button>
+              </div>
+
+              {/* 偵測成功：顯示下拉選單 */}
+              {detectStatus === "success" && detectedModels.length > 0 ? (
+                <div className="space-y-1">
+                  <Select value={regionForm.ollamaModel} onValueChange={v => setRegionForm(f => ({ ...f, ollamaModel: v }))}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="選擇模型" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {detectedModels.map(m => (
+                        <SelectItem key={m.name} value={m.name}>
+                          {m.name}{formatSize(m.size)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-green-600 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    偵測到 {detectedModels.length} 個模型，已自動選擇第一個
+                  </p>
+                </div>
+              ) : detectStatus === "success" && detectedModels.length === 0 ? (
+                <div className="space-y-1">
+                  <Input placeholder="例：gemma4:e4b" value={regionForm.ollamaModel} onChange={e => setRegionForm(f => ({ ...f, ollamaModel: e.target.value }))} />
+                  <p className="text-xs text-orange-600 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" />
+                    端點已連線但尚未下載任何模型，請手動輸入模型名稱
+                  </p>
+                </div>
+              ) : detectStatus === "error" ? (
+                <div className="space-y-1">
+                  <Input placeholder="例：gemma4:e4b" value={regionForm.ollamaModel} onChange={e => setRegionForm(f => ({ ...f, ollamaModel: e.target.value }))} />
+                  <p className="text-xs text-red-500 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" />
+                    {detectError}，請手動輸入模型名稱
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Input placeholder="例：gemma4:e4b" value={regionForm.ollamaModel} onChange={e => setRegionForm(f => ({ ...f, ollamaModel: e.target.value }))} />
+                  <p className="text-xs text-muted-foreground">點擊「從端點偵測模型」自動取得可用模型清單</p>
+                </div>
+              )}
             </div>
+
             <div>
               <Label>說明（選填）</Label>
               <Input placeholder="例：台北校區機房" value={regionForm.description} onChange={e => setRegionForm(f => ({ ...f, description: e.target.value }))} />

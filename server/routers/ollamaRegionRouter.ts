@@ -142,6 +142,37 @@ export const ollamaRegionRouter = router({
     return { success: true };
   }),
 
+  // 偵測指定 Ollama 端點的可用模型清單
+  detectModels: adminProcedure.input(z.object({
+    ollamaEndpoint: z.string().url(),
+  })).mutation(async ({ input }) => {
+    try {
+      const tagsUrl = input.ollamaEndpoint.replace(/\/$/, "") + "/api/tags";
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000); // 8 秒 timeout
+      const response = await fetch(tagsUrl, {
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+      }).finally(() => clearTimeout(timeout));
+      if (!response.ok) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Ollama 端點回應錯誤: ${response.status} ${response.statusText}` });
+      }
+      const data = await response.json() as { models?: Array<{ name: string; size?: number; modified_at?: string }> };
+      const models = (data.models || []).map(m => ({
+        name: m.name,
+        size: m.size,
+        modifiedAt: m.modified_at,
+      }));
+      return { success: true, models, endpoint: input.ollamaEndpoint };
+    } catch (error: any) {
+      if (error?.name === "AbortError" || error?.code === "ABORT_ERR") {
+        throw new TRPCError({ code: "TIMEOUT", message: "連線逾時，請確認 Ollama 端點是否可存取" });
+      }
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "BAD_REQUEST", message: `無法連線到 Ollama 端點: ${error?.message || "未知錯誤"}` });
+    }
+  }),
+
   // 測試目前連線 IP 對應哪個區域（管理者用）
   testMyIp: adminProcedure.query(async ({ ctx }) => {
     const clientIp = getClientIp(ctx.req as any);
