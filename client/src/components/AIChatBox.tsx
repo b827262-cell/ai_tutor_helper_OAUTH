@@ -130,10 +130,29 @@ export function AIChatBox({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // TTS hook
-  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
+  const { speak, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
 
   // Filter out system messages
   const displayMessages = messages.filter((msg) => msg.role !== "system");
+
+  // 自動朗讀：isLoading 從 true 變 false 時，若開啟自動朗讀則朗讀最後一則 AI 回覆
+  const prevIsLoadingRef = useRef(false);
+  useEffect(() => {
+    if (prevIsLoadingRef.current && !isLoading && autoSpeak) {
+      const lastAssistant = [...displayMessages].reverse().find(m => m.role === 'assistant');
+      if (lastAssistant) {
+        const idx = displayMessages.lastIndexOf(lastAssistant);
+        const assistantIdx = displayMessages.slice(0, idx + 1).filter(m => m.role === 'assistant').length - 1;
+        const plain = lastAssistant.content
+          .replace(/#{1,6}\s+/g, '')
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/\n/g, ' ')
+          .trim();
+        speak(plain, assistantIdx);
+      }
+    }
+    prevIsLoadingRef.current = isLoading;
+  }, [isLoading]);
 
   // Calculate min-height for last assistant message to push user message to top
   const [minHeightForLastMessage, setMinHeightForLastMessage] = useState(0);

@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator, Video, Lock } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator, Video, Lock, Volume2 } from "lucide-react";
+import { TTSSettingsPanel } from "@/components/TTSSettingsPanel";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -427,6 +428,21 @@ export default function StudentPortal() {
         {/* <div className="mt-12">
           <AnnouncementList />
         </div> */}
+
+        {/* 語音朗讀設定 */}
+        <div className="mt-10 max-w-md">
+          <Card className="border-blue-100">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Volume2 className="w-5 h-5 text-blue-500" />
+                語音朗讀設定
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <TTSSettingsPanel />
+            </CardContent>
+          </Card>
+        </div>
 
       </div>
 

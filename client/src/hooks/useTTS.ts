@@ -1,27 +1,102 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// 每個助教角色的語音設定
-const TUTOR_VOICE_SETTINGS: Record<string, { voiceKeywords: string[]; rate: number; pitch: number }> = {
-  // 親切學姐/學長 → Yating（最自然女聲），語速 1.05x
-  "親切學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], rate: 1.05, pitch: 1.1 },
-  "親切學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], rate: 1.05, pitch: 0.95 },
-  // 嚴格學姐/學長 → Yating，語速 1.2x
-  "嚴格學姐": { voiceKeywords: ["Yating", "zh-TW"], rate: 1.2, pitch: 1.05 },
-  "嚴格學長": { voiceKeywords: ["Zhiwei", "zh-TW"], rate: 1.2, pitch: 0.9 },
-  // 幽默學姐/學長 → Yating，語速 1.1x
-  "幽默學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], rate: 1.1, pitch: 1.15 },
-  "幽默學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], rate: 1.1, pitch: 1.0 },
+// ===== localStorage 設定 key =====
+export const TTS_SETTINGS_KEY = "tts_user_settings";
+
+export interface TTSUserSettings {
+  rate: number;       // 0.5 ~ 2.0，預設 1.05
+  pitch: number;      // 0.5 ~ 2.0，預設 1.0
+  autoSpeak: boolean; // 自動朗讀 AI 回覆，預設 false
+}
+
+export const TTS_DEFAULT_SETTINGS: TTSUserSettings = {
+  rate: 1.3,
+  pitch: 1.0,
+  autoSpeak: false,
 };
 
-// 預設（無角色時）→ 優先 Yating 女聲，語速 1.05x（最自然）
-const DEFAULT_SETTINGS = { voiceKeywords: ["Yating", "Google 國語", "zh-TW", "zh"], rate: 1.05, pitch: 1.0 };
+export function getTTSSettings(): TTSUserSettings {
+  try {
+    const raw = localStorage.getItem(TTS_SETTINGS_KEY);
+    if (!raw) return { ...TTS_DEFAULT_SETTINGS };
+    return { ...TTS_DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...TTS_DEFAULT_SETTINGS };
+  }
+}
+
+export function saveTTSSettings(settings: Partial<TTSUserSettings>) {
+  const current = getTTSSettings();
+  const next = { ...current, ...settings };
+  localStorage.setItem(TTS_SETTINGS_KEY, JSON.stringify(next));
+  // 通知其他 hook 實例更新
+  window.dispatchEvent(new CustomEvent("tts-settings-changed", { detail: next }));
+}
+
+// ===== 法條數字中文化 =====
+const ONES = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const TENS = ["", "十", "二十", "三十", "四十", "五十", "六十", "七十", "八十", "九十"];
+const HUNDREDS = ["", "一百", "二百", "三百", "四百", "五百", "六百", "七百", "八百", "九百"];
+
+function intToChinese(n: number): string {
+  if (n === 0) return "零";
+  if (n < 10) return ONES[n];
+  if (n < 100) {
+    const t = Math.floor(n / 10);
+    const o = n % 10;
+    return (t === 1 ? "十" : TENS[t]) + (o > 0 ? ONES[o] : "");
+  }
+  if (n < 1000) {
+    const h = Math.floor(n / 100);
+    const rest = n % 100;
+    const tenPart = rest === 0 ? "" : (rest < 10 ? "零" + ONES[rest] : intToChinese(rest));
+    return HUNDREDS[h] + tenPart;
+  }
+  // 1000+：千位
+  const q = Math.floor(n / 1000);
+  const rest = n % 1000;
+  const restStr = rest === 0 ? "" : (rest < 100 ? "零" + intToChinese(rest) : intToChinese(rest));
+  return ONES[q] + "千" + restStr;
+}
+
+/**
+ * 將法條文字中的阿拉伯數字轉為中文
+ * 例：「第123條第2項」→「第一百二十三條第二項」
+ */
+export function convertLawNumbersToChinese(text: string): string {
+  return text
+    // 第 N 條
+    .replace(/第\s*(\d+)\s*條/g, (_, n) => `第${intToChinese(parseInt(n, 10))}條`)
+    // 第 N 項
+    .replace(/第\s*(\d+)\s*項/g, (_, n) => `第${intToChinese(parseInt(n, 10))}項`)
+    // 第 N 款
+    .replace(/第\s*(\d+)\s*款/g, (_, n) => `第${intToChinese(parseInt(n, 10))}款`)
+    // 第 N 目
+    .replace(/第\s*(\d+)\s*目/g, (_, n) => `第${intToChinese(parseInt(n, 10))}目`)
+    // 第 N 章
+    .replace(/第\s*(\d+)\s*章/g, (_, n) => `第${intToChinese(parseInt(n, 10))}章`)
+    // 第 N 節
+    .replace(/第\s*(\d+)\s*節/g, (_, n) => `第${intToChinese(parseInt(n, 10))}節`);
+}
+
+// ===== 助教角色語音設定（固定音調，語速由用戶設定覆蓋） =====
+const TUTOR_VOICE_SETTINGS: Record<string, { voiceKeywords: string[]; pitch: number }> = {
+  "親切學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], pitch: 1.0 },
+  "親切學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], pitch: 0.95 },
+  "嚴格學姐": { voiceKeywords: ["Yating", "zh-TW"], pitch: 1.0 },
+  "嚴格學長": { voiceKeywords: ["Zhiwei", "zh-TW"], pitch: 0.9 },
+  "幽默學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], pitch: 1.0 },
+  "幽默學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], pitch: 1.0 },
+};
+
+// 預設（無角色時）→ 優先 Yating 女聲
+const DEFAULT_VOICE_KEYWORDS = ["Yating", "Google 國語", "zh-TW", "zh"];
 
 function findBestVoice(voices: SpeechSynthesisVoice[], keywords: string[]): SpeechSynthesisVoice | null {
   for (const keyword of keywords) {
     const found = voices.find(v => v.name.includes(keyword) || v.lang === keyword);
     if (found) return found;
   }
-  // fallback: 任何中文語音
   return voices.find(v => v.lang.startsWith("zh")) || voices[0] || null;
 }
 
@@ -29,6 +104,7 @@ export function useTTS(tutorName?: string) {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [userSettings, setUserSettings] = useState<TTSUserSettings>(getTTSSettings);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   useEffect(() => {
@@ -38,21 +114,32 @@ export function useTTS(tutorName?: string) {
     };
     load();
     window.speechSynthesis.onvoiceschanged = load;
-    return () => { window.speechSynthesis.cancel(); };
+
+    // 監聽設定變更事件（其他元件呼叫 saveTTSSettings 時同步更新）
+    const onSettingsChanged = (e: Event) => {
+      setUserSettings((e as CustomEvent<TTSUserSettings>).detail);
+    };
+    window.addEventListener("tts-settings-changed", onSettingsChanged);
+
+    return () => {
+      window.speechSynthesis.cancel();
+      window.removeEventListener("tts-settings-changed", onSettingsChanged);
+    };
   }, []);
 
   const speak = useCallback((text: string, index?: number) => {
     if (!("speechSynthesis" in window) || !text.trim()) return;
     window.speechSynthesis.cancel();
 
-    const settings = tutorName
-      ? (TUTOR_VOICE_SETTINGS[tutorName] ?? DEFAULT_SETTINGS)
-      : DEFAULT_SETTINGS;
+    const settings = getTTSSettings(); // 每次朗讀都取最新設定
+    const tutorConfig = tutorName ? TUTOR_VOICE_SETTINGS[tutorName] : null;
+    const voiceKeywords = tutorConfig ? tutorConfig.voiceKeywords : DEFAULT_VOICE_KEYWORDS;
+    const pitch = tutorConfig ? tutorConfig.pitch : settings.pitch;
 
-    const voice = findBestVoice(voices, settings.voiceKeywords);
+    const voice = findBestVoice(voices, voiceKeywords);
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = settings.rate;
-    utterance.pitch = settings.pitch;
+    utterance.pitch = pitch;
     if (voice) utterance.voice = voice;
 
     utterance.onstart = () => { setIsSpeaking(true); setSpeakingIndex(index ?? null); };
@@ -69,5 +156,13 @@ export function useTTS(tutorName?: string) {
     setSpeakingIndex(null);
   }, []);
 
-  return { speak, stop, isSpeaking, speakingIndex, voicesLoaded: voices.length > 0 };
+  return {
+    speak,
+    stop,
+    isSpeaking,
+    speakingIndex,
+    voicesLoaded: voices.length > 0,
+    autoSpeak: userSettings.autoSpeak,
+    userSettings,
+  };
 }

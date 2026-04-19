@@ -13,7 +13,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { HighlightText } from "@/components/HighlightText";
 import { toast } from "sonner";
-import { useTTS } from "@/hooks/useTTS";
+import { useTTS, convertLawNumbersToChinese } from "@/hooks/useTTS";
 
 type Message = {
   role: "user" | "assistant";
@@ -301,7 +301,7 @@ export default function LawLearning() {
                                     if (isSpeaking && speakingIndex === ttsKey) {
                                       stop();
                                     } else {
-                                      speak(`${article.lawName}${article.articleNo}。${article.content}`, ttsKey);
+                                      speak(convertLawNumbersToChinese(`${article.lawName}${article.articleNo}。${article.content}`), ttsKey);
                                     }
                                   }} className={isSpeaking && speakingIndex === article.id * 100 ? 'bg-blue-500 text-white' : ''}>
                                     {isSpeaking && speakingIndex === article.id * 100 ? '⏹ 停止' : '🔊 朗讀'}
@@ -374,7 +374,7 @@ export default function LawLearning() {
                                   if (isSpeaking && speakingIndex === ttsKey) {
                                     stop();
                                   } else {
-                                    speak(`${article.lawName}${article.articleNo}。${article.content}`, ttsKey);
+                                    speak(convertLawNumbersToChinese(`${article.lawName}${article.articleNo}。${article.content}`), ttsKey);
                                   }
                                 }}
                                 className={isSpeaking && speakingIndex === article.id * 100 + 1 ? 'bg-blue-500 text-white' : ''}
