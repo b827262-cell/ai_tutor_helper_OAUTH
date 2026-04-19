@@ -2511,7 +2511,7 @@ function ChapterLearning({
   const utils = trpc.useUtils();
 
   // TTS 語音朗讀
-  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
+  const { speak, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
   const [messages, setMessages] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -3080,7 +3080,21 @@ function ChapterLearning({
           return; // 倒數期間不肁焦輸入框
         }
       }
-      // AI 回覆完成後自動聲焦輸入框
+      // AI 回覆完成後自動朗讀（若開啟）
+      if (autoSpeak) {
+        setTimeout(() => {
+          const plainText = data.content
+            .replace(/```[\s\S]*?```/g, '') // 移除 code block
+            .replace(/#{1,6}\s+/g, '')
+            .replace(/\*\*(.+?)\*\*/g, '$1')
+            .replace(/\*(.+?)\*/g, '$1')
+            .replace(/\n/g, ' ')
+            .trim()
+            .slice(0, 300); // 只朗讀前 300 字
+          if (plainText) speak(plainText);
+        }, 300);
+      }
+      // AI 回覆完成後自動聰焦輸入框
       setTimeout(() => inputRef.current?.focus(), 100);
     },
     onError: (err) => {
