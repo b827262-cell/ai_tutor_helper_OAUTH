@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useTTS } from "@/hooks/useTTS";
 import { NicknameDialog } from "@/components/NicknameDialog";
 import { ExternalSearchButtons } from "@/components/ExternalSearchButtons";
 import { TextBannerCarousel } from "@/components/TextBannerCarousel";
@@ -539,6 +540,8 @@ export default function Chat() {
   }, [location]);
 
   const [message, setMessage] = useState("");
+  // TTS 語音朗讀
+  const { speak, stop, autoSpeak } = useTTS();
   // AI 模型由後台控制，前端只讀取顯示用（公開讀取，不需要管理員權限）
   const { data: activeModelSetting } = trpc.settings.getActiveModel.useQuery(undefined, { staleTime: 30000 });
   const activeModel = activeModelSetting || 'gemma4';
@@ -1413,6 +1416,20 @@ export default function Chat() {
               setIsStreaming(false);
               // 清空知識庫來源
               setKnowledgeSources([]);
+              // AI 回覆完成後自動朗讀（若開啟）
+              if (autoSpeak && accumulatedMessage) {
+                setTimeout(() => {
+                  const plainText = accumulatedMessage
+                    .replace(/```[\s\S]*?```/g, '')
+                    .replace(/#{1,6}\s+/g, '')
+                    .replace(/\*\*(.+?)\*\*/g, '$1')
+                    .replace(/\*(.+?)\*/g, '$1')
+                    .replace(/\n/g, ' ')
+                    .trim()
+                    .slice(0, 300);
+                  if (plainText) speak(plainText);
+                }, 300);
+              }
               // 背景執行 refetch，完成後再清空 streamingMessage
               messagesQuery.refetch().then(() => {
                 setStreamingMessage("");
@@ -1508,6 +1525,11 @@ export default function Chat() {
     // 防重複：串流進行中不允許再次發送
     if (isStreaming) {
       return;
+    }
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      stop();
     }
     // 如果有自訂訊息，直接使用；否則使用輸入框的內容
     const messageToSend = customMessage !== undefined ? customMessage : message;
