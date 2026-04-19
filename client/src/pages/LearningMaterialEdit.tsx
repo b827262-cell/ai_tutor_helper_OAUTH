@@ -473,29 +473,9 @@ export default function LearningMaterialEdit() {
 
       {/* 主體 */}
       <div className="flex flex-1 overflow-hidden">
-        {/* PDF 分割視圖（左側） */}
-        {showPdfPanel && form.fileUrl && (
-          <div className="w-1/2 flex-shrink-0 border-r flex flex-col overflow-hidden bg-muted/10">
-            <div className="flex items-center justify-between px-3 py-2 border-b bg-background flex-shrink-0">
-              <span className="text-xs font-medium text-muted-foreground">📄 PDF 預覽</span>
-              <div className="flex gap-1">
-                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => window.open(form.fileUrl, '_blank')}>
-                  <Eye className="h-3 w-3 mr-1" />開新分頁
-                </Button>
-                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setShowPdfPanel(false)}>
-                  <X className="h-3 w-3" />
-                </Button>
-              </div>
-            </div>
-            <iframe
-              src={`${form.fileUrl}#toolbar=1&navpanes=0`}
-              className="flex-1 w-full"
-              title="PDF 預覽"
-            />
-          </div>
-        )}
-        {/* 左側：基本資訊（PDF 開啟時縮小） */}
-        <div className={`${showPdfPanel ? 'w-56' : 'w-72'} flex-shrink-0 border-r overflow-y-auto p-5 space-y-4 bg-muted/20 transition-all duration-200`}>
+        {/* 左側：基本資訊（PDF 關閉時顯示，PDF 開啟時隱藏） */}
+        {!showPdfPanel && (
+        <div className="w-72 flex-shrink-0 border-r overflow-y-auto p-5 space-y-4 bg-muted/20 transition-all duration-200">
           <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">基本資訊</h2>
 
           {form.fileUrl && (
@@ -561,8 +541,84 @@ export default function LearningMaterialEdit() {
             </div>
           </div>
         </div>
+        )}
 
-        {/* 右側：題目列表 */}
+        {/* 右側： PDF 開啟時顯示 PDF + 基本資訊，關閉時顯示題目列表 */}
+        {showPdfPanel && form.fileUrl ? (
+          <div className="flex flex-1 overflow-hidden">
+            {/* PDF 左大 */}
+            <div className="flex-1 flex flex-col overflow-hidden bg-muted/10">
+              <div className="flex items-center justify-between px-3 py-2 border-b bg-background flex-shrink-0">
+                <span className="text-xs font-medium text-muted-foreground">📄 PDF 預覽</span>
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => window.open(form.fileUrl, '_blank')}>
+                    <Eye className="h-3 w-3 mr-1" />開新分頁
+                  </Button>
+                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setShowPdfPanel(false)}>
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              </div>
+              <iframe
+                src={`${form.fileUrl}#toolbar=1&navpanes=0`}
+                className="flex-1 w-full"
+                title="PDF 預覽"
+              />
+            </div>
+            {/* 基本資訊右小 */}
+            <div className="w-64 flex-shrink-0 border-l overflow-y-auto p-4 space-y-4 bg-muted/20">
+              <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">基本資訊</h2>
+              <div>
+                <label className="text-sm font-medium">標題 *</label>
+                <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="請輸入資料標題" className="mt-1" />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-sm font-medium">科目名稱</label>
+                  <Button variant="ghost" size="sm" onClick={() => suggestMutation.mutate({ materialId })} disabled={suggestMutation.isPending} className="h-6 text-xs gap-1 px-2">
+                    <Sparkles className="h-3 w-3" />
+                    {suggestMutation.isPending ? "分析中..." : "AI 建議"}
+                  </Button>
+                </div>
+                <Input value={form.subjectName} onChange={(e) => setForm({ ...form, subjectName: e.target.value })} placeholder="例如：中級會計學" className="mt-1" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">分類 *</label>
+                <Select value={form.category} onValueChange={(v: Category) => setForm({ ...form, category: v })}>
+                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lecture">講義</SelectItem>
+                    <SelectItem value="exam">考題</SelectItem>
+                    <SelectItem value="course">課程</SelectItem>
+                    <SelectItem value="other">其他</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium">付費點數</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Input type="number" min={0} max={9999} value={form.pointCost} onChange={(e) => setForm({ ...form, pointCost: parseInt(e.target.value) || 0 })} className="w-20" />
+                  <span className="text-xs text-muted-foreground">點（0=免費）</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium">開放狀態</label>
+                <div className="flex flex-col gap-1.5 mt-1">
+                  {[
+                    { value: "public", label: "🌍 公開" },
+                    { value: "class_only", label: "🏫 限班內生" },
+                    { value: "private", label: "🔒 不公開" },
+                  ].map((opt) => (
+                    <button key={opt.value} type="button" onClick={() => setForm({ ...form, accessMode: opt.value as any })}
+                      className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${form.accessMode === opt.value ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border hover:bg-muted"}`}>
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex items-center justify-between px-6 py-3 border-b bg-muted/10 flex-shrink-0">
             <div className="flex items-center gap-2">
@@ -706,7 +762,9 @@ export default function LearningMaterialEdit() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
 }
+
