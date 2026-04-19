@@ -1885,6 +1885,112 @@ export const learningMaterialsRouter = router({
       return { success: true, generated, skipped, total: targetQuestions.length };
     }),
 
+  // 預先生成差異比較快取（管理員用）
+  preGenerateDiff: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndexes: z.array(z.number()).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '學習資料不存在' });
+
+      const questions = Array.isArray(material.extractedQuestions)
+        ? (material.extractedQuestions as any[])
+        : (typeof material.extractedQuestions === 'string' ? JSON.parse(material.extractedQuestions) : []);
+
+      if (!questions || questions.length === 0) {
+        return { success: false, message: '此學習資料尚無題目', generated: 0, skipped: 0 };
+      }
+
+      // 只處理有老師解答的題目
+      const targetQuestions = (input.questionIndexes && input.questionIndexes.length > 0
+        ? questions.filter((q: any) => input.questionIndexes!.includes(q.index))
+        : questions
+      ).filter((q: any) => q.teacherSolution);
+
+      const { saveToCache, searchSimilarQuestion } = await import('./qaCacheService');
+      let generated = 0;
+      let skipped = 0;
+
+      for (const q of targetQuestions) {
+        try {
+          const plainText = (q.questionText || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+          if (!plainText) { skipped++; continue; }
+
+          const cleanSol = q.teacherSolution
+            ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+            : '';
+          const optionsText = q.options && q.options.length > 0
+            ? '\n' + q.options.map((opt: string, i: number) => `(${String.fromCharCode(65 + i)}) ${opt.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()}`).join('\n')
+            : '';
+
+          const cacheKey = `diff_${input.materialId}_${q.index}`;
+
+          // 先查快取，已有則跳過
+          const existing = await searchSimilarQuestion('', 'learning_material', false, 'question_id', cacheKey);
+          if (existing) { skipped++; continue; }
+
+          const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
+          const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呈現：\n\n【題目】\n${plainText}${optionsText}${answerHint}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位專業的教師，請客觀比較 AI 解法與老師解法的差異，重點放在答案是否一致，以及解題思路的異同。' },
+              { role: 'user', content: prompt },
+            ],
+          });
+          const aiAnswer = response?.choices?.[0]?.message?.content || '';
+          if (!aiAnswer) { skipped++; continue; }
+
+          await saveToCache(
+            prompt,
+            aiAnswer,
+            'learning_material',
+            'question_id',
+            cacheKey,
+            5,
+            ctx.user.id,
+            undefined, undefined, undefined, undefined, undefined, undefined,
+            `pre_generated_diff_${input.materialId}`,
+            q.index
+          );
+          generated++;
+        } catch (e) {
+          console.error(`[preGenerateDiff] 第 ${q.index} 題生成失敗:`, e);
+          skipped++;
+        }
+      }
+
+      return { success: true, generated, skipped, total: targetQuestions.length };
+    }),
+
+  // 取得題目的預生成差異比較快取
+  getPreGeneratedDiff: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndex: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const cacheKey = `diff_${input.materialId}_${input.questionIndex}`;
+      const db = await getDb();
+      if (!db) return { cached: false, answer: null };
+      const rows = await db.execute(
+        sql`SELECT answer FROM qa_cache WHERE context_type='question_id' AND context_id=${cacheKey} AND category='learning_material' ORDER BY quality_score DESC LIMIT 1`
+      );
+      const record = (rows[0] as any[])?.[0];
+      if (record?.answer) {
+        return { cached: true, answer: record.answer };
+      }
+      return { cached: false, answer: null };
+    }),
+
   // 取得題目的預生成 AI 解題快取
   getPreGeneratedSolution: publicProcedure
     .input(z.object({

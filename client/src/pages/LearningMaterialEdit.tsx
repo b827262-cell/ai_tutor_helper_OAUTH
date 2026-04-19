@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X, Bot, PanelLeftOpen, PanelLeftClose } from "lucide-react";
+import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X, Bot, PanelLeftOpen, PanelLeftClose, GitCompare } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
 
 type Category = string;
@@ -342,6 +342,19 @@ export default function LearningMaterialEdit() {
     },
   });
 
+  const preGenerateDiffMutation = trpc.learningMaterials.preGenerateDiff.useMutation({
+    onSuccess: (d) => {
+      if (d.success) {
+        toast.success(`差異比較預生成完成！新增 ${d.generated} 題，跳過 ${d.skipped} 題（已有快取）`);
+      } else {
+        toast.error(d.message || '預生成失敗');
+      }
+    },
+    onError: (e) => {
+      toast.error(`差異比較預生成失敗：${e.message}`);
+    },
+  });
+
   const preGenerateMutation = trpc.learningMaterials.preGenerateSolutions.useMutation({
     onSuccess: (d) => {
       setIsPreGenerating(false);
@@ -455,6 +468,18 @@ export default function LearningMaterialEdit() {
             >
               {isPreGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
               {isPreGenerating ? `AI 解題生成中...（${editingQuestions.length} 題）` : '🤖 預先生成 AI 解題'}
+            </Button>
+          )}
+          {editingQuestions.filter(q => q.teacherSolution).length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => preGenerateDiffMutation.mutate({ materialId })}
+              disabled={preGenerateDiffMutation.isPending}
+              className="gap-1 border-blue-400 text-blue-600 hover:bg-blue-50"
+            >
+              {preGenerateDiffMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitCompare className="h-3.5 w-3.5" />}
+              {preGenerateDiffMutation.isPending ? '差異比較生成中...' : '🔍 預先生成差異比較'}
             </Button>
           )}
           {form.fileUrl && (

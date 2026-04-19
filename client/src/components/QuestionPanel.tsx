@@ -258,6 +258,9 @@ export default function QuestionPanel({
   }
 
   const [checkingCache, setCheckingCache] = useState<number | null>(null);
+  const [checkingDiffCache, setCheckingDiffCache] = useState<number | null>(null);
+  // 快取的差異比較結果（題目 index -> 內容）
+  const [cachedDiffs, setCachedDiffs] = useState<Record<number, string>>({});
   const utils = trpc.useUtils();
 
   async function handleAISolve(q: ExtractedQuestion) {
@@ -326,12 +329,33 @@ export default function QuestionPanel({
     updateState(q.index, { showTeacherSolution: !states[q.index]?.showTeacherSolution });
   }
 
-  function handleComparison(q: ExtractedQuestion) {
+  async function handleComparison(q: ExtractedQuestion) {
+    // 優先查詢預生成差異比較快取
+    if (materialId) {
+      setCheckingDiffCache(q.index);
+      try {
+        const cached = await utils.learningMaterials.getPreGeneratedDiff.fetch({
+          materialId,
+          questionIndex: q.index,
+        });
+        if (cached?.cached && cached.answer) {
+          setCheckingDiffCache(null);
+          setCachedDiffs(prev => ({ ...prev, [q.index]: cached.answer! }));
+          updateState(q.index, { showComparison: true });
+          return;
+        }
+      } catch (_e) {
+        // 快取查詢失敗，繼續正常流程
+      }
+      setCheckingDiffCache(null);
+    }
+    // 無快取，即時呼叫 AI
     const cleanSol = q.teacherSolution
       ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
       : '（無老師解答）';
     const cleanQ = q.questionText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
-    const prompt = `請比較以下兩種解法的差異，並評析優缺點：\n\n【題目】\n${cleanQ}\n\n【老師解答】\n${cleanSol}\n\n請分析：1) 解題思路差異 2) 各自優缺點 3) 建議學習重點`;
+    const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
+    const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呈現：\n\n【題目】\n${cleanQ}${answerHint}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
     const imgs = q.solutionImages && q.solutionImages.length > 0
       ? q.solutionImages
       : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
@@ -711,35 +735,48 @@ export default function QuestionPanel({
                     </Button>
                   )}
 
-                  {/* 送出後：結果 + 三個按鈕 */}
+                  {/* 送出後：結果 + 功能區 */}
                   {state.submitted && (
                     <div className="space-y-2">
-                      {/* 選擇題結果 */}
-                      {q.type === 'choice' && (
-                        <div className={`text-sm font-medium flex items-center gap-1.5 ${state.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
-                          {state.isCorrect
-                            ? <><CheckCircle className="w-4 h-4" />答對了！</>
-                            : <><XCircle className="w-4 h-4" />答錯了，正確答案是 ({q.correctAnswer})</>
-                          }
+
+                      {/* 選擇題：答案對比（最重要） */}
+                      {q.type === 'choice' && q.correctAnswer && (
+                        <div className="rounded-lg border-2 border-red-200 bg-red-50 px-3 py-2">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="text-center">
+                              <p className="text-xs text-muted-foreground mb-0.5">你的答案</p>
+                              <p className={`text-2xl font-black ${state.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
+                                ({state.selectedAnswer || '?'})
+                              </p>
+                            </div>
+                            <div className="text-xl">{state.isCorrect ? '✅' : '❌'}</div>
+                            <div className="text-center">
+                              <p className="text-xs text-muted-foreground mb-0.5">正確答案</p>
+                              <p className="text-2xl font-black text-red-600">({q.correctAnswer})</p>
+                            </div>
+                          </div>
+                          {state.isCorrect && (
+                            <p className="text-xs text-green-600 font-medium text-center mt-1">答對了！答案一致 ✔</p>
+                          )}
                         </div>
                       )}
 
-                      {/* 三個功能按鈕 */}
+                      {/* 功能按鈕列 */}
                       <div className="flex flex-wrap gap-1.5">
                         <Button
                           size="sm"
                           variant="outline"
                           className="text-xs h-7"
                           onClick={() => handleAISolve(q)}
-                          disabled={isAILoading}
+                          disabled={isAILoading || checkingCache === q.index}
                         >
-                          {isAILoading ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Bot className="w-3 h-3 mr-1" />}
+                          {(isAILoading || checkingCache === q.index) ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Bot className="w-3 h-3 mr-1" />}
                           AI 解題
                         </Button>
                         {(q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant={state.showTeacherSolution ? 'default' : 'outline'}
                             className="text-xs h-7"
                             onClick={() => handleTeacherSolution(q)}
                           >
@@ -750,43 +787,79 @@ export default function QuestionPanel({
                         {q.teacherSolution && (
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant={state.showComparison ? 'default' : 'outline'}
                             className="text-xs h-7"
                             onClick={() => handleComparison(q)}
-                            disabled={isAILoading}
+                            disabled={isAILoading || checkingDiffCache === q.index}
                           >
-                            <GitCompare className="w-3 h-3 mr-1" />
+                            {checkingDiffCache === q.index ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <GitCompare className="w-3 h-3 mr-1" />}
                             差異比較
                           </Button>
                         )}
                       </div>
 
-                      {/* 老師解答展開 */}
+                      {/* 老師解答展開（可折疊） */}
                       {state.showTeacherSolution && (q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
-                        <Card className="p-3 bg-amber-50 border-amber-200">
-                          <p className="text-xs font-semibold text-amber-800 mb-1">👨‍🏫 老師解答</p>
-          {q.teacherSolution && (
-            <div
-              className="text-xs text-amber-900 leading-relaxed mb-2 prose prose-sm max-w-none"
-              dangerouslySetInnerHTML={{ __html: q.teacherSolution }}
-            />
-          )}
-                          {/* 解析圖片（多張） */}
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 overflow-hidden">
+                          <button
+                            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                            onClick={() => handleTeacherSolution(q)}
+                          >
+                            <span>👨‍🏫 老師解答</span>
+                            {/* 老師答案紅字顯示 */}
+                            {q.correctAnswer && (
+                              <span className="text-red-600 font-black text-base ml-2">({q.correctAnswer})</span>
+                            )}
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
+                          <div className="px-3 pb-3">
+                            {q.teacherSolution && (
+                              <div
+                                className="text-xs text-amber-900 leading-relaxed mb-2 prose prose-sm max-w-none"
+                                dangerouslySetInnerHTML={{ __html: q.teacherSolution }}
+                              />
+                            )}
+                            {(() => {
+                              const imgs = q.solutionImages && q.solutionImages.length > 0
+                                ? q.solutionImages
+                                : (q.teacherSolutionImage ? [q.teacherSolutionImage] : []);
+                              return imgs.length > 0 ? (
+                                <div className="flex flex-wrap gap-2 mt-1">
+                                  {imgs.map((url, i) => (
+                                    <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                                      <img src={url} alt={`解析圖${i + 1}`} className="max-h-48 rounded border object-contain cursor-zoom-in hover:opacity-90" />
+                                    </a>
+                                  ))}
+                                </div>
+                              ) : null;
+                            })()}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 差異比較快取展開（有快取時直接在這裡顯示，無快取則發送到 AI 對話框） */}
+                      {state.showComparison && cachedDiffs[q.index] && (
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 overflow-hidden">
+                          <button
+                            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+                            onClick={() => updateState(q.index, { showComparison: false })}
+                          >
+                            <span>🔍 差異比較（預生成快取）</span>
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
+                          {/* 答案一致性紅字摘要（從快取內容提取第一行） */}
                           {(() => {
-                            const imgs = q.solutionImages && q.solutionImages.length > 0
-                              ? q.solutionImages
-                              : (q.teacherSolutionImage ? [q.teacherSolutionImage] : []);
-                            return imgs.length > 0 ? (
-                              <div className="flex flex-wrap gap-2 mt-1">
-                                {imgs.map((url, i) => (
-                                  <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                                    <img src={url} alt={`解析圖${i + 1}`} className="max-h-56 rounded border object-contain cursor-zoom-in hover:opacity-90 transition-opacity" />
-                                  </a>
-                                ))}
+                            const firstLine = cachedDiffs[q.index].split('\n').find(l => l.trim() && !l.startsWith('#'));
+                            return firstLine ? (
+                              <div className="px-3 pt-1 pb-0">
+                                <p className="text-sm font-bold text-red-600 border-b border-red-200 pb-1 mb-2">❗ {firstLine.replace(/^[\s\-\*]+/, '')}</p>
                               </div>
                             ) : null;
                           })()}
-                        </Card>
+                          <div className="px-3 pb-3 text-xs text-blue-900 leading-relaxed whitespace-pre-wrap">
+                            {cachedDiffs[q.index]}
+                          </div>
+                        </div>
                       )}
                     </div>
                   )}
