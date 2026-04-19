@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2, VolumeX, Settings2, X } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useTTS } from "@/hooks/useTTS";
+import { useTTS, getTTSSettings } from "@/hooks/useTTS";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -126,7 +126,15 @@ export default function ChapterLearning() {
         },
       ]);
       setIsLoading(false);
-      // AI 回答完成後自動聚焦輸入框
+      // AI 回答完成後自動朗讀（若開啟）
+      const ttsSettings = getTTSSettings();
+      if (ttsSettings.autoSpeak) {
+        setTimeout(() => {
+          const plainText = data.message.replace(/[#*`>\[\]]/g, "").trim();
+          if (plainText) speakCustom(plainText);
+        }, 300);
+      }
+      // AI 回答完成後自動聰焦輸入框
       setTimeout(() => {
         textareaRef.current?.focus();
       }, 100);
