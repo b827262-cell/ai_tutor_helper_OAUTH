@@ -16,6 +16,7 @@ import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen,
 import { toast } from "sonner";
 import ImageCropDialog from "@/components/ImageCropDialog";
 import { trpc } from "@/lib/trpc";
+import { Streamdown } from "streamdown";
 
 export interface ExtractedQuestion {
   index: number;
@@ -838,29 +839,36 @@ export default function QuestionPanel({
                       )}
 
                       {/* 差異比較快取展開（有快取時直接在這裡顯示，無快取則發送到 AI 對話框） */}
-                      {state.showComparison && cachedDiffs[q.index] && (
-                        <div className="rounded-lg border border-blue-200 bg-blue-50 overflow-hidden">
-                          <button
-                            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100"
-                            onClick={() => updateState(q.index, { showComparison: false })}
-                          >
-                            <span>🔍 差異比較（預生成快取）</span>
-                            <ChevronDown className="w-3 h-3" />
-                          </button>
-                          {/* 答案一致性紅字摘要（從快取內容提取第一行） */}
-                          {(() => {
-                            const firstLine = cachedDiffs[q.index].split('\n').find(l => l.trim() && !l.startsWith('#'));
-                            return firstLine ? (
-                              <div className="px-3 pt-1 pb-0">
-                                <p className="text-sm font-bold text-red-600 border-b border-red-200 pb-1 mb-2">❗ {firstLine.replace(/^[\s\-\*]+/, '')}</p>
+                      {state.showComparison && cachedDiffs[q.index] && (() => {
+                        const diffText = cachedDiffs[q.index];
+                        // 從內容判斷答案一致性
+                        const consistencySection = diffText.match(/##\s*答案一致性[\s\S]*?(?=##|$)/)?.[0] || '';
+                        const isConsistent = /一致|相同|正確|符合|相符/.test(consistencySection) && !/不一致|不相同|差異|不同|错誤/.test(consistencySection);
+                        const badge = isConsistent
+                          ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-bold text-sm">✅ 答案一致</span>
+                          : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-sm">⚠️ 答案不同</span>;
+                        return (
+                          <div className="rounded-lg border border-blue-200 bg-blue-50 overflow-hidden">
+                            {/* 標題列：差異比較 + 一致性徳章 + 收合按鈕 */}
+                            <div className="flex items-center justify-between px-3 py-2 bg-blue-100/60">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-blue-800">🔍 差異比較</span>
+                                {badge}
                               </div>
-                            ) : null;
-                          })()}
-                          <div className="px-3 pb-3 text-xs text-blue-900 leading-relaxed whitespace-pre-wrap">
-                            {cachedDiffs[q.index]}
+                              <button
+                                className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-0.5"
+                                onClick={() => updateState(q.index, { showComparison: false })}
+                              >
+                                收合 <ChevronDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {/* Markdown 渲染 */}
+                            <div className="px-3 pb-3 pt-2 text-xs text-blue-900 leading-relaxed prose prose-sm max-w-none prose-headings:text-blue-800 prose-headings:font-bold prose-headings:text-sm prose-li:my-0.5">
+                              <Streamdown>{diffText}</Streamdown>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
