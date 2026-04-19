@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2, VolumeX, Settings2, X } from "lucide-react";
+import { Slider } from "@/components/ui/slider";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTTS } from "@/hooks/useTTS";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
@@ -35,8 +37,53 @@ export default function ChapterLearning() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // TTS 語音（預設使用親切學姐語音）
+  // TTS 語音設定（從 localStorage 讀取）
+  const [ttsVoiceName, setTtsVoiceName] = useState<string>(() => localStorage.getItem('tts_voice') || 'auto');
+  const [ttsRate, setTtsRate] = useState<number>(() => parseFloat(localStorage.getItem('tts_rate') || '1.1'));
+  const [showTtsSettings, setShowTtsSettings] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  // 載入可用語音列表
+  useEffect(() => {
+    const loadVoices = () => {
+      const v = window.speechSynthesis?.getVoices() || [];
+      const zhVoices = v.filter(voice => voice.lang.startsWith('zh'));
+      setAvailableVoices(zhVoices);
+    };
+    loadVoices();
+    if (window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  }, []);
+
+  // 儲存語音設定到 localStorage
+  const saveTtsSettings = (voiceName: string, rate: number) => {
+    localStorage.setItem('tts_voice', voiceName);
+    localStorage.setItem('tts_rate', rate.toString());
+    setTtsVoiceName(voiceName);
+    setTtsRate(rate);
+  };
+
   const { speak, stop, isSpeaking, speakingIndex } = useTTS("親切學姐");
+
+  // 自訂語音播放函式（覆蓋 useTTS 預設設定）
+  const speakCustom = useCallback((text: string, index?: number) => {
+    if (!('speechSynthesis' in window) || !text.trim()) return;
+    window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices();
+    let selectedVoice: SpeechSynthesisVoice | null = null;
+    if (ttsVoiceName !== 'auto') {
+      selectedVoice = voices.find(v => v.name === ttsVoiceName) || null;
+    }
+    if (!selectedVoice) {
+      selectedVoice = voices.find(v => v.name.includes('Google 國語') || v.lang === 'zh-TW') || voices.find(v => v.lang.startsWith('zh')) || null;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = ttsRate;
+    utterance.pitch = 1.0;
+    if (selectedVoice) utterance.voice = selectedVoice;
+    window.speechSynthesis.speak(utterance);
+  }, [ttsVoiceName, ttsRate]);
   
   // 查詢學習進度
   const { data: learningProgressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
@@ -224,9 +271,73 @@ export default function ChapterLearning() {
         
         {/* 對話區域 */}
         <Card className="p-6 space-y-4">
-          <div className="flex items-center gap-2 mb-4">
-            <BookOpen className="h-5 w-5 text-blue-600" />
-            <h2 className="text-lg font-semibold">AI 引導學習</h2>
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-blue-600" />
+              <h2 className="text-lg font-semibold">AI 引導學習</h2>
+            </div>
+            {/* 語音設定按鈕 */}
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowTtsSettings(v => !v)}
+                className="flex items-center gap-1.5 text-gray-600 border-gray-300"
+              >
+                <Volume2 className="h-4 w-4" />
+                <span className="text-xs">語音設定</span>
+                <Settings2 className="h-3.5 w-3.5" />
+              </Button>
+              {/* 語音設定面板 */}
+              {showTtsSettings && (
+                <div className="absolute right-0 top-10 z-50 w-80 bg-white border border-gray-200 rounded-xl shadow-xl p-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-sm">🔊 語音設定</h3>
+                    <button onClick={() => setShowTtsSettings(false)} className="text-gray-400 hover:text-gray-600">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {/* 語音選擇 */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-600">語音</label>
+                    <Select value={ttsVoiceName} onValueChange={(v) => saveTtsSettings(v, ttsRate)}>
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="自動選擇" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">自動選擇（中文語音）</SelectItem>
+                        {availableVoices.map(v => (
+                          <SelectItem key={v.name} value={v.name}>{v.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* 語速調整 */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <label className="text-xs font-medium text-gray-600">語速</label>
+                      <span className="text-xs font-bold text-blue-600">{ttsRate.toFixed(1)}x</span>
+                    </div>
+                    <Slider
+                      min={0.5} max={2.0} step={0.1}
+                      value={[ttsRate]}
+                      onValueChange={([v]) => saveTtsSettings(ttsVoiceName, v)}
+                      className="w-full"
+                    />
+                    <div className="flex justify-between text-xs text-gray-400">
+                      <span>慢 0.5x</span><span>正常 1.0x</span><span>快 2.0x</span>
+                    </div>
+                  </div>
+                  {/* 試聽按鈕 */}
+                  <Button
+                    size="sm" variant="outline" className="w-full text-xs"
+                    onClick={() => speakCustom('你好！我是 AI 學習助教，很高興能幫助你學習！')}
+                  >
+                    🔊 試聽效果
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
           
           {/* 對話歷史 */}
@@ -271,20 +382,20 @@ export default function ChapterLearning() {
                           if (isSpeaking && speakingIndex === index) {
                             stop();
                           } else {
-                            const plainText = msg.content.replace(/[#*`>\[\]]/g, "").slice(0, 300);
-                            speak(plainText, index);
+                            const plainText = msg.content.replace(/[#*`>\[\]]/g, "").slice(0, 400);
+                            speakCustom(plainText, index);
                           }
                         }}
-                        className={`ml-2 p-1.5 rounded-full transition-colors ${
+                        className={`ml-2 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                           isSpeaking && speakingIndex === index
-                            ? "bg-blue-200 text-blue-700"
-                            : "hover:bg-gray-200 text-gray-400 hover:text-gray-600"
+                            ? "bg-blue-500 text-white shadow-md"
+                            : "bg-gray-200 text-gray-600 hover:bg-blue-100 hover:text-blue-700"
                         }`}
                         title={isSpeaking && speakingIndex === index ? "停止朗讀" : "朗讀此段"}
                       >
                         {isSpeaking && speakingIndex === index
-                          ? <VolumeX className="h-3.5 w-3.5" />
-                          : <Volume2 className="h-3.5 w-3.5" />}
+                          ? <><VolumeX className="h-3.5 w-3.5" />停止</>
+                          : <><Volume2 className="h-3.5 w-3.5" />朗讀</>}
                       </button>
                     )}
                   </div>
