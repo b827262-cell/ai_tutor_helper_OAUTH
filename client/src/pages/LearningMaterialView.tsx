@@ -651,7 +651,14 @@ export default function LearningMaterialView() {
                 {hasQuestions ? (
                   <QuestionPanel
                     questions={extractedQuestions!}
-                    onAskAI={(prompt, imageBase64, solutionImages) => {
+                    materialId={materialId}
+                    onAskAI={(prompt, imageBase64, solutionImages, cachedAnswer) => {
+                      if (cachedAnswer) {
+                        // 後台已預生成的快取答案，直接顯示，不消耗 token
+                        const assistantMsg = { role: 'assistant' as const, content: cachedAnswer, solutionImages };
+                        setMessages((prev) => [...prev, assistantMsg]);
+                        return;
+                      }
                       if (imageBase64) {
                         setPastedImages([imageBase64]);
                         setTimeout(() => sendMessage(prompt, false, solutionImages), 100);

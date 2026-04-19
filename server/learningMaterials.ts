@@ -3177,6 +3177,116 @@ export const auditoryHallRouter = router({
       const record = (rows[0] as any[])?.[0];
       return { lastPosition: record?.last_position ?? 0 };
     }),
+
+  // 預先生成 AI 解題快取（後台管理員使用，節省前台 token）
+  preGenerateSolutions: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndexes: z.array(z.number()).optional(), // 指定題號，不傳則全部
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得學習資料和題目
+      const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '學習資料不存在' });
+
+      const questions = Array.isArray(material.extractedQuestions)
+        ? (material.extractedQuestions as any[])
+        : (typeof material.extractedQuestions === 'string' ? JSON.parse(material.extractedQuestions) : []);
+
+      if (!questions || questions.length === 0) {
+        return { success: false, message: '此學習資料尚無題目，請先拆解題目', generated: 0, skipped: 0 };
+      }
+
+      // 篩選要處理的題目
+      const targetQuestions = input.questionIndexes && input.questionIndexes.length > 0
+        ? questions.filter((q: any) => input.questionIndexes!.includes(q.index))
+        : questions;
+
+      const { saveToCache, searchSimilarQuestion } = await import('./qaCacheService');
+      let generated = 0;
+      let skipped = 0;
+
+      for (const q of targetQuestions) {
+        try {
+          const plainText = (q.questionText || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+          if (!plainText) { skipped++; continue; }
+
+          const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
+          const cleanTeacherSolution = q.teacherSolution
+            ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim()
+            : '';
+          const teacherHint = cleanTeacherSolution ? `\n\n【老師解析】${cleanTeacherSolution}` : '';
+          const optionsText = q.options && q.options.length > 0
+            ? '\n' + q.options.map((opt: string, i: number) => `(${String.fromCharCode(65 + i)}) ${opt.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()}`).join('\n')
+            : '';
+
+          const cacheKey = `${input.materialId}_${q.index}`;
+          const prompt = `請解析第 ${q.index} 題：\n\n${plainText}${optionsText}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
+
+          // 先查快取，已有則跳過
+          const existing = await searchSimilarQuestion(prompt, 'learning_material', false, 'question_id', cacheKey);
+          if (existing) { skipped++; continue; }
+
+          // 呼叫 LLM 生成解題
+          const response = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。' },
+              { role: 'user', content: prompt },
+            ],
+          });
+          const aiAnswer = response?.choices?.[0]?.message?.content || '';
+          if (!aiAnswer) { skipped++; continue; }
+
+          // 存入快取
+          await saveToCache(
+            prompt,
+            aiAnswer,
+            'learning_material',
+            'question_id',
+            cacheKey,
+            5, // 管理員預生成，品質評分最高
+            ctx.user.id,
+            undefined, undefined, undefined, undefined, undefined, undefined,
+            `pre_generated_${input.materialId}`,
+            q.index
+          );
+          generated++;
+        } catch (e) {
+          console.error(`[preGenerateSolutions] 第 ${q.index} 題生成失敗:`, e);
+          skipped++;
+        }
+      }
+
+      return { success: true, generated, skipped, total: targetQuestions.length };
+    }),
+
+  // 取得題目的預生成 AI 解題快取
+  getPreGeneratedSolution: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndex: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const { searchSimilarQuestion } = await import('./qaCacheService');
+      const cacheKey = `${input.materialId}_${input.questionIndex}`;
+      // 用 contextType + contextId 精確查詢
+      const db = await getDb();
+      if (!db) return { cached: false, answer: null };
+      const rows = await db.execute(
+        sql`SELECT answer FROM qa_cache WHERE context_type='question_id' AND context_id=${cacheKey} AND category='learning_material' ORDER BY quality_score DESC LIMIT 1`
+      );
+      const record = (rows[0] as any[])?.[0];
+      if (record?.answer) {
+        return { cached: true, answer: record.answer };
+      }
+      return { cached: false, answer: null };
+    }),
 });
 
 // 輔助函數：審核通過後贈送送審學生 1 點積分（並寫入 log）

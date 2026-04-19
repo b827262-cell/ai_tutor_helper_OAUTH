@@ -12,9 +12,10 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen, GitCompare, Loader2, ImagePlus } from "lucide-react";
+import { ChevronDown, ChevronRight, CheckCircle, XCircle, Camera, Bot, BookOpen, GitCompare, Loader2, ImagePlus, Zap } from "lucide-react";
 import { toast } from "sonner";
 import ImageCropDialog from "@/components/ImageCropDialog";
+import { trpc } from "@/lib/trpc";
 
 export interface ExtractedQuestion {
   index: number;
@@ -40,9 +41,10 @@ export interface SavedAttempt {
 
 interface QuestionPanelProps {
   questions: ExtractedQuestion[];
-  onAskAI: (prompt: string, imageBase64?: string, solutionImages?: string[]) => void;
+  onAskAI: (prompt: string, imageBase64?: string, solutionImages?: string[], cachedAnswer?: string) => void;
   isAILoading?: boolean;
   savedAttempts?: SavedAttempt[];
+  materialId?: number; // 用於查詢預生成 AI 解題快取
   onSaveAttempt?: (attempt: {
     questionIndex: number;
     questionType: "choice" | "short_answer" | "drawing";
@@ -92,6 +94,7 @@ export default function QuestionPanel({
   onAskAI,
   isAILoading,
   savedAttempts,
+  materialId,
   onSaveAttempt,
 }: QuestionPanelProps) {
   const [states, setStates] = useState<Record<number, QuestionState>>(() =>
@@ -254,7 +257,36 @@ export default function QuestionPanel({
     }
   }
 
-  function handleAISolve(q: ExtractedQuestion) {
+  const [checkingCache, setCheckingCache] = useState<number | null>(null);
+  const utils = trpc.useUtils();
+
+  async function handleAISolve(q: ExtractedQuestion) {
+    // 優先查詢後台預生成的 AI 解題快取
+    if (materialId) {
+      setCheckingCache(q.index);
+      try {
+        const cached = await utils.learningMaterials.getPreGeneratedSolution.fetch({
+          materialId,
+          questionIndex: q.index,
+        });
+        if (cached?.cached && cached.answer) {
+          setCheckingCache(null);
+          const imgs = q.solutionImages && q.solutionImages.length > 0
+            ? q.solutionImages
+            : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
+          onAskAI('', undefined, imgs, cached.answer); // 傳入快取答案
+          updateState(q.index, { showAISolution: true });
+          return;
+        }
+      } catch (_e) {
+        // 快取查詢失敗，繼續正常流程
+      }
+      setCheckingCache(null);
+    }
+    _handleAISolveNormal(q);
+  }
+
+  function _handleAISolveNormal(q: ExtractedQuestion) {
     // 偵測題目是否包含多個子題（以(一)(二)(1)(2)等分隔）
     const subQuestionPattern = /[（(][一二三四五六七八九十\d]+[)）]/g;
     const subMatches = q.questionText.match(subQuestionPattern);
@@ -263,7 +295,6 @@ export default function QuestionPanel({
     const answerHint = q.correctAnswer
       ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})`
       : '';
-    // 去除 teacherSolution 中的 HTML 標籤和 base64 圖片（避免將原始 HTML 送給 AI）
     const cleanTeacherSolution = q.teacherSolution
       ? q.teacherSolution
           .replace(/<img[^>]*>/gi, '（見老師解析圖）')
@@ -276,21 +307,16 @@ export default function QuestionPanel({
     const teacherHint = cleanTeacherSolution
       ? `\n\n【老師解析】${cleanTeacherSolution}`
       : '';
-
-    // 去除 HTML 標籤，取得純文字
     const plainText = q.questionText.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-
     let prompt: string;
     if (hasSubQuestions) {
       prompt = `請分別解析以下題目中的每個子題：\n\n${plainText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照子題編號（如(一)(二)或(1)(2)）逐一解析，每個子題都要說明解題思路與答案，並依照上述標準答案與老師解析為準。`;
     } else {
       prompt = `請解析第 ${q.index} 題：\n\n${plainText}${q.options ? '\n' + q.options.join('\n') : ''}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
     }
-    // 將老師解析圖傳給父元件，讓 AI 回覆後自動附加
     const imgs = q.solutionImages && q.solutionImages.length > 0
       ? q.solutionImages
       : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
-    // 簡答題若有作答圖片，將第一張圖傳給 AI 一起分析
     const answerImg = states[q.index]?.answerImages?.[0];
     onAskAI(prompt, answerImg, imgs);
     updateState(q.index, { showAISolution: true });

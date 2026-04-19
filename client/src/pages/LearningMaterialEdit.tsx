@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X } from "lucide-react";
+import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X, Bot, PanelLeftOpen, PanelLeftClose } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
 
 type Category = string;
@@ -275,6 +275,9 @@ export default function LearningMaterialEdit() {
 
   const [editingQuestions, setEditingQuestions] = useState<EditableQuestion[]>([]);
   const [isSavingQuestions, setIsSavingQuestions] = useState(false);
+  const [showPdfPanel, setShowPdfPanel] = useState(false);
+  const [isPreGenerating, setIsPreGenerating] = useState(false);
+  const [preGenProgress, setPreGenProgress] = useState<{ done: number; total: number } | null>(null);
 
   const { data, isLoading } = trpc.learningMaterials.getById.useQuery(
     { id: materialId },
@@ -338,6 +341,33 @@ export default function LearningMaterialEdit() {
       setIsSavingQuestions(false);
     },
   });
+
+  const preGenerateMutation = trpc.learningMaterials.preGenerateSolutions.useMutation({
+    onSuccess: (d) => {
+      setIsPreGenerating(false);
+      setPreGenProgress(null);
+      if (d.success) {
+        toast.success(`AI 解題預生成完成！新增 ${d.generated} 題，跳過 ${d.skipped} 題（已有快取）`);
+      } else {
+        toast.error(d.message || '預生成失敗');
+      }
+    },
+    onError: (e) => {
+      setIsPreGenerating(false);
+      setPreGenProgress(null);
+      toast.error(`預生成失敗：${e.message}`);
+    },
+  });
+
+  const handlePreGenerate = () => {
+    if (editingQuestions.length === 0) {
+      toast.error('此資料尚無題目，請先拆解題目');
+      return;
+    }
+    setIsPreGenerating(true);
+    setPreGenProgress({ done: 0, total: editingQuestions.length });
+    preGenerateMutation.mutate({ materialId });
+  };
 
   const suggestMutation = trpc.learningMaterials.suggestTitle.useMutation({
     onSuccess: (d) => {
@@ -415,13 +445,57 @@ export default function LearningMaterialEdit() {
               {isSavingQuestions ? "儲存中..." : `儲存題目（${editingQuestions.length} 題）`}
             </Button>
           )}
+          {editingQuestions.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handlePreGenerate}
+              disabled={isPreGenerating}
+              className="gap-1 border-amber-400 text-amber-600 hover:bg-amber-50"
+            >
+              {isPreGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
+              {isPreGenerating ? `AI 解題生成中...（${editingQuestions.length} 題）` : '🤖 預先生成 AI 解題'}
+            </Button>
+          )}
+          {form.fileUrl && (
+            <Button
+              size="sm"
+              variant={showPdfPanel ? "default" : "outline"}
+              onClick={() => setShowPdfPanel(!showPdfPanel)}
+              className="gap-1"
+            >
+              {showPdfPanel ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+              {showPdfPanel ? '關閉 PDF' : '📄 開啟 PDF'}
+            </Button>
+          )}
         </div>
       </div>
 
       {/* 主體 */}
       <div className="flex flex-1 overflow-hidden">
-        {/* 左側：基本資訊 */}
-        <div className="w-72 flex-shrink-0 border-r overflow-y-auto p-5 space-y-4 bg-muted/20">
+        {/* PDF 分割視圖（左側） */}
+        {showPdfPanel && form.fileUrl && (
+          <div className="w-1/2 flex-shrink-0 border-r flex flex-col overflow-hidden bg-muted/10">
+            <div className="flex items-center justify-between px-3 py-2 border-b bg-background flex-shrink-0">
+              <span className="text-xs font-medium text-muted-foreground">📄 PDF 預覽</span>
+              <div className="flex gap-1">
+                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => window.open(form.fileUrl, '_blank')}>
+                  <Eye className="h-3 w-3 mr-1" />開新分頁
+                </Button>
+                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setShowPdfPanel(false)}>
+                  <X className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+            <iframe
+              src={`${form.fileUrl}#toolbar=1&navpanes=0`}
+              className="flex-1 w-full"
+              title="PDF 預覽"
+            />
+          </div>
+        )}
+        {/* 左側：基本資訊（PDF 開啟時縮小） */}
+        <div className={`${showPdfPanel ? 'w-56' : 'w-72'} flex-shrink-0 border-r overflow-y-auto p-5 space-y-4 bg-muted/20 transition-all duration-200`}>
           <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">基本資訊</h2>
 
           {form.fileUrl && (
