@@ -498,9 +498,12 @@ export default function QuestionPanel({
           return (
             <div key={q.index} className="border-b last:border-b-0">
               {/* 題目標題列（點擊展開/收合） */}
-              <button
-                className="w-full px-4 py-3 flex items-start gap-2 text-left hover:bg-muted/40 transition-colors"
+              <div
+                role="button"
+                tabIndex={0}
+                className="w-full px-4 py-3 flex items-start gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
                 onClick={() => handleToggleExpand(q.index)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleToggleExpand(q.index); }}
               >
                 <span className="mt-0.5 flex-shrink-0">
                   {state.expanded ? (
@@ -574,7 +577,7 @@ export default function QuestionPanel({
                     </p>
                   )}
                 </div>
-              </button>
+              </div>
 
               {/* 展開內容 */}
               {state.expanded && (
