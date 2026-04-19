@@ -51,6 +51,10 @@ export function KnowledgeLearning() {
   const { data: creditsData } = trpc.credits.getBalance.useQuery();
   const userCredits = creditsData?.balance ?? 0;
 
+  // 查詢目前 AI 模型設定（gemma4 = 免費，不扣點）
+  const { data: aiModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' });
+  const isFreeModel = !aiModelSetting || aiModelSetting === 'gemma4';
+
   // 學習進度查詢（僅在對話框開啟且有選中分類時）
   const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
     { categoryId: selectedCategory?.id ?? 0 },
@@ -107,10 +111,17 @@ export function KnowledgeLearning() {
     });
   };
 
-  // 確認進入學習（開啟點數確認對話框）
+  // 確認進入學習（免費模型直接進入，付費模型才顯示扣點確認）
   const handleConfirmStart = () => {
     setOutlineDialogOpen(false);
-    setCreditsDialogOpen(true);
+    if (isFreeModel) {
+      // 免費模型（gemma4）直接進入，不扣點
+      if (selectedCategory) {
+        navigate(`/student/guided-learning/${encodeURIComponent(selectedCategory.name)}`);
+      }
+    } else {
+      setCreditsDialogOpen(true);
+    }
   };
 
   // 確認點數後進入學習
