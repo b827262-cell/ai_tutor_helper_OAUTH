@@ -854,7 +854,7 @@ export function KnowledgeBase() {
                       {categories && categories.length > 0 ? (
                         categories.filter((cat: any) => cat && cat.id && cat.name).map((cat: any) => (
                           <SelectItem key={cat.id} value={cat.name}>
-                            {cat.displayName}
+                            {cat.displayName || cat.name}
                           </SelectItem>
                         ))
                       ) : (

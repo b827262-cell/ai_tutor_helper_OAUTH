@@ -110,7 +110,12 @@ export default function AdminPdfCategories() {
   };
 
   const handleCreate = () => {
-    createCategoryMutation.mutate(formData);
+    const dataToCreate = {
+      ...formData,
+      // 若顯示名稱為空，自動使用英文名稱
+      displayName: formData.displayName.trim() || formData.name,
+    };
+    createCategoryMutation.mutate(dataToCreate);
   };
 
   const handleEdit = (category: any) => {
@@ -131,6 +136,8 @@ export default function AdminPdfCategories() {
     updateCategoryMutation.mutate({
       id: selectedCategory.id,
       ...formData,
+      // 若顯示名稱為空，自動使用英文名稱
+      displayName: formData.displayName.trim() || formData.name,
     });
   };
 
