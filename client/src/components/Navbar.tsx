@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BarChart3, LogOut, GraduationCap, FileEdit, Coins, ShoppingCart, BookOpen, Menu } from "lucide-react";
+import { Brain, Home, MessageSquare, BarChart3, LogOut, GraduationCap, FileEdit, Coins, ShoppingCart, BookOpen, Menu, Volume2, VolumeX } from "lucide-react";
+import { getTTSSettings, saveTTSSettings } from "@/hooks/useTTS";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -21,6 +22,23 @@ export default function Navbar() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(() => getTTSSettings().autoSpeak);
+
+  // 監聽設定變更（其他頁面修改時同步）
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setAutoSpeak((e as CustomEvent).detail?.autoSpeak ?? false);
+    };
+    window.addEventListener('tts-settings-changed', handler);
+    return () => window.removeEventListener('tts-settings-changed', handler);
+  }, []);
+
+  const toggleAutoSpeak = () => {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    saveTTSSettings({ autoSpeak: next });
+    toast(next ? '🔊 AI 回覆自動朗讀已開啟' : '🔇 AI 回覆自動朗讀已關閉');
+  };
   const utils = trpc.useUtils();
 
   // 數字縮放動畫狀態
@@ -299,6 +317,14 @@ export default function Navbar() {
                   <DropdownMenuSeparator />
                 </>
               )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={toggleAutoSpeak}>
+                {autoSpeak
+                  ? <><Volume2 className="w-4 h-4 mr-2 text-blue-500" /><span className="text-blue-600 font-medium">自動朗讀：開啟中</span></>
+                  : <><VolumeX className="w-4 h-4 mr-2 text-muted-foreground" /><span>自動朗讀：關閉</span></>
+                }
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => logoutMutation.mutate()}
                 className="text-destructive"
