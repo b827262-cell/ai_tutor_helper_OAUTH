@@ -2,7 +2,7 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { systemSettings, classVerifications } from "../../drizzle/schema";
+import { systemSettings, classVerifications, pdfCategories } from "../../drizzle/schema";
 import { eq, sql, gt } from "drizzle-orm";
 
 // 全站學生存取開關 key
@@ -323,9 +323,14 @@ export const featureTogglesRouter = router({
     try {
       const database = await getDb();
       if (!database) return { subjects: [] };
-      // 直接從 knowledge_chunks 取得所有不重複的 category
-      const rows = await database.execute(sql`SELECT DISTINCT category FROM knowledge_chunks WHERE category IS NOT NULL ORDER BY category ASC`);
-      const subjects = ((rows[0] as any[]) || []).map((r: any) => r.category as string).filter(Boolean);
+      // 從 pdfCategories 取得所有科目（與 listCategories 使用相同資料來源，確保名稱一致）
+      const cats = await database.select().from(pdfCategories).orderBy(pdfCategories.displayOrder, pdfCategories.id);
+      // 返回 name 和 displayName 的配對，前端顯示 displayName，儲存時使用 name 和 displayName 兩個都存
+      const subjects = cats.map((c: any) => ({
+        name: c.name,
+        displayName: c.displayName || c.name,
+        isActive: c.isActive,
+      }));
       return { subjects };
     } catch {
       return { subjects: [] };

@@ -35,6 +35,7 @@ interface CategoryFormData {
   color: string;
   displayOrder: number;
   isActive: "true" | "false";
+  isPublic: "true" | "false";
 }
 
 export default function AdminPdfCategories() {
@@ -53,6 +54,7 @@ export default function AdminPdfCategories() {
     color: "#6b7280",
     displayOrder: 999,
     isActive: "true",
+    isPublic: "false",
   });
 
   // 查詢所有類科
@@ -106,6 +108,7 @@ export default function AdminPdfCategories() {
       color: "#6b7280",
       displayOrder: 999,
       isActive: "true",
+      isPublic: "false",
     });
   };
 
@@ -127,6 +130,7 @@ export default function AdminPdfCategories() {
       color: category.color || "#6b7280",
       displayOrder: category.displayOrder,
       isActive: category.isActive,
+      isPublic: category.isPublic || "false",
     });
     setIsEditDialogOpen(true);
   };
@@ -212,6 +216,7 @@ export default function AdminPdfCategories() {
                     <TableHead>描述</TableHead>
                     <TableHead>顏色</TableHead>
                     <TableHead>狀態</TableHead>
+                    <TableHead>學員可見</TableHead>
                     <TableHead>操作</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -240,6 +245,17 @@ export default function AdminPdfCategories() {
                           }`}
                         >
                           {category.isActive === "true" ? "啟用" : "停用"}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={`px-2 py-1 rounded text-xs ${
+                            category.isPublic === "true"
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
+                          {category.isPublic === "true" ? "公開" : "隱藏"}
                         </span>
                       </TableCell>
                       <TableCell>
@@ -350,6 +366,16 @@ export default function AdminPdfCategories() {
               />
               <Label htmlFor="isActive">啟用</Label>
             </div>
+            <div className="flex items-center gap-2">
+              <Switch
+                id="isPublic"
+                checked={formData.isPublic === "true"}
+                onCheckedChange={(checked) =>
+                  setFormData({ ...formData, isPublic: checked ? "true" : "false" })
+                }
+              />
+              <Label htmlFor="isPublic">公開（學員可見）</Label>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
@@ -437,6 +463,16 @@ export default function AdminPdfCategories() {
                 }
               />
               <Label htmlFor="edit-isActive">啟用</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch
+                id="edit-isPublic"
+                checked={formData.isPublic === "true"}
+                onCheckedChange={(checked) =>
+                  setFormData({ ...formData, isPublic: checked ? "true" : "false" })
+                }
+              />
+              <Label htmlFor="edit-isPublic">公開（學員可見）</Label>
             </div>
           </div>
           <DialogFooter>

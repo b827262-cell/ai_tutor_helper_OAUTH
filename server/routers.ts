@@ -3375,6 +3375,7 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
           color: z.string().optional(),
           displayOrder: z.number().optional(),
           isActive: z.enum(["true", "false"]).optional(),
+          isPublic: z.enum(["true", "false"]).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {

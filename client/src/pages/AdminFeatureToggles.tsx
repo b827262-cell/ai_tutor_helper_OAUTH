@@ -546,21 +546,31 @@ export default function AdminFeatureToggles() {
               <p className="text-xs text-muted-foreground">目前沒有科目資料，請先上傳并向量化教材</p>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                {(allSubjectsData?.subjects || []).map((subject) => (
-                  <div key={subject} className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-muted/50">
-                    <Checkbox
-                      id={`subject-${subject}`}
-                      checked={hiddenSubjects.includes(subject)}
-                      onCheckedChange={(checked) => handleSubjectToggle(subject, checked === true)}
-                    />
-                    <label htmlFor={`subject-${subject}`} className="text-sm cursor-pointer flex-1">
-                      {subject}
-                    </label>
-                    {hiddenSubjects.includes(subject) && (
-                      <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">隱藏</Badge>
-                    )}
-                  </div>
-                ))}
+                {(allSubjectsData?.subjects || []).map((subject: any) => {
+                  // 支援舊格式（string）和新格式（{name, displayName, isActive}）
+                  const subjectName = typeof subject === 'string' ? subject : subject.name;
+                  const subjectDisplay = typeof subject === 'string' ? subject : (subject.displayName || subject.name);
+                  // 隱藏比對：同時檢查 name 和 displayName
+                  const isHidden = hiddenSubjects.includes(subjectName) || hiddenSubjects.includes(subjectDisplay);
+                  return (
+                    <div key={subjectName} className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-muted/50">
+                      <Checkbox
+                        id={`subject-${subjectName}`}
+                        checked={isHidden}
+                        onCheckedChange={(checked) => handleSubjectToggle(subjectName, checked === true)}
+                      />
+                      <label htmlFor={`subject-${subjectName}`} className="text-sm cursor-pointer flex-1">
+                        {subjectDisplay}
+                        {typeof subject !== 'string' && subjectName !== subjectDisplay && (
+                          <span className="text-xs text-muted-foreground ml-1">({subjectName})</span>
+                        )}
+                      </label>
+                      {isHidden && (
+                        <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">隱藏</Badge>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
