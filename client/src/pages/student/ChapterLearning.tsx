@@ -4,7 +4,8 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion } from "lucide-react";
+import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2, VolumeX } from "lucide-react";
+import { useTTS } from "@/hooks/useTTS";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -33,6 +34,9 @@ export default function ChapterLearning() {
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // TTS 語音（預設使用親切學姐語音）
+  const { speak, stop, isSpeaking, speakingIndex } = useTTS("親切學姐");
   
   // 查詢學習進度
   const { data: learningProgressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
@@ -50,6 +54,11 @@ export default function ChapterLearning() {
         timestamp: Date.now(),
       }]);
       setIsInitializing(false);
+      // 自動朗讀開場白（取前 100 字）
+      setTimeout(() => {
+        const shortText = data.openingMessage.replace(/[#*`>\[\]]/g, "").slice(0, 100);
+        speak(shortText, 0);
+      }, 600);
     },
     onError: (error) => {
       alert(`錯誤：${error.message}`);
@@ -254,9 +263,31 @@ export default function ChapterLearning() {
                     </div>
                   )}
                   
-                  <p className="text-xs mt-2 opacity-70">
-                    {new Date(msg.timestamp).toLocaleTimeString()}
-                  </p>
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-xs opacity-70">{new Date(msg.timestamp).toLocaleTimeString()}</p>
+                    {msg.role === "assistant" && (
+                      <button
+                        onClick={() => {
+                          if (isSpeaking && speakingIndex === index) {
+                            stop();
+                          } else {
+                            const plainText = msg.content.replace(/[#*`>\[\]]/g, "").slice(0, 300);
+                            speak(plainText, index);
+                          }
+                        }}
+                        className={`ml-2 p-1.5 rounded-full transition-colors ${
+                          isSpeaking && speakingIndex === index
+                            ? "bg-blue-200 text-blue-700"
+                            : "hover:bg-gray-200 text-gray-400 hover:text-gray-600"
+                        }`}
+                        title={isSpeaking && speakingIndex === index ? "停止朗讀" : "朗讀此段"}
+                      >
+                        {isSpeaking && speakingIndex === index
+                          ? <VolumeX className="h-3.5 w-3.5" />
+                          : <Volume2 className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
