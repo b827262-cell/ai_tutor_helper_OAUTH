@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1935,6 +1936,7 @@ function UploadBookDialog({
 
 // ===== 書本編輯器（分割畫面） =====
 function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) {
+  const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading, refetch } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
   const reprocess = trpc.smartBookAdmin.reprocess.useMutation({
@@ -2148,7 +2150,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           variant="outline"
           size="sm"
           className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
-          onClick={() => { setShowBookQAManager(true); setTimeout(() => refetchAllBookQA(), 100); }}
+          onClick={() => navigate(`/admin/smart-books/${bookId}/qa`)}
           title="查看和管理全書 Q&A 問答集"
         >
           <BookOpen className="w-4 h-4 mr-1" />
