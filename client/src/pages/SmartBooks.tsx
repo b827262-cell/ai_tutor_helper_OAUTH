@@ -3184,6 +3184,8 @@ function ChapterLearning({
     console.log('[DEBUG] handleSendBypassLock called', { msg, noCredit, pointIndexOverride, loading, hasLessonPoints, lessonAllCompleted, isReviewMode, currentLessonIndex });
     if (!msg.trim()) { console.log('[DEBUG] return: empty msg'); return; }
     if (loading) { console.log('[DEBUG] return: loading'); return; }
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
     if (!noCredit) {
       try {
         await spendCreditMutation.mutateAsync({ bookId: book.id });
@@ -3238,6 +3240,8 @@ function ChapterLearning({
     if (!text && !pendingImageUrl) return;
     if (loading) return;
     if (isInputLocked) return; // 閱讀倒數期間鎖住
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
     // 扣點（引導式學習選項不扣點）
     if (!noCredit) {
       try {

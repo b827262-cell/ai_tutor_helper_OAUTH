@@ -352,6 +352,11 @@ export default function LearningMaterialView() {
       return;
     }
 
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+    }
+
     const userMessage: Message = {
       role: "user",
       content: text,

@@ -205,6 +205,11 @@ export default function ChapterLearning() {
   const handleSendMessage = async () => {
     if (!message.trim() || !progressId || isLoading) return;
     
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+    }
+    
     // 添加用戶訊息到對話歷史
     setConversationHistory(prev => [
       ...prev,

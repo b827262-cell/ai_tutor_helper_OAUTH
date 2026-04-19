@@ -150,6 +150,9 @@ export default function LawLearning() {
   const handleSendMessage = () => {
     if (!userMessage.trim()) return;
 
+    // 學生送出訊息時立即中斷朗讀
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+
     chatMutation.mutate({
       lawName: chatLaw, // 使用 AI 對話區的法律選擇
       userMessage,
