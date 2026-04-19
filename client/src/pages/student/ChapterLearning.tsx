@@ -261,11 +261,30 @@ export default function ChapterLearning() {
               </div>
             ))}
             
-            {/* 載入中 */}
+            {/* 初始化中：AI 正在準備開場訊息 */}
+            {isInitializing && (
+              <div className="flex justify-start">
+                <div className="bg-blue-50 border border-blue-100 rounded-2xl px-5 py-4 flex items-center gap-3 max-w-[80%]">
+                  <div className="flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-2.5 h-2.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-2.5 h-2.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </div>
+                  <span className="text-sm text-blue-600 font-medium">AI 正在準備學習引導，請稍候...</span>
+                </div>
+              </div>
+            )}
+
+            {/* 對話中思考動畫 */}
             {isLoading && (
               <div className="flex justify-start">
-                <div className="bg-gray-100 rounded-lg p-4">
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                <div className="bg-gray-100 border border-gray-200 rounded-2xl px-5 py-4 flex items-center gap-3">
+                  <div className="flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-2.5 h-2.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-2.5 h-2.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </div>
+                  <span className="text-sm text-gray-500">AI 思考中...</span>
                 </div>
               </div>
             )}
