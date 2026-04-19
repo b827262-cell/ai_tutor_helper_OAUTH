@@ -248,15 +248,26 @@ export default function AdminPdfCategories() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <span
-                          className={`px-2 py-1 rounded text-xs ${
-                            category.isPublic === "true"
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-gray-100 text-gray-500"
-                          }`}
-                        >
-                          {category.isPublic === "true" ? "公開" : "隱藏"}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={category.isPublic === "true"}
+                            onCheckedChange={(checked) => {
+                              updateCategoryMutation.mutate({
+                                id: category.id,
+                                name: category.name,
+                                displayName: category.displayName || category.name,
+                                description: category.description || "",
+                                color: category.color || "#6b7280",
+                                displayOrder: category.displayOrder,
+                                isActive: category.isActive,
+                                isPublic: checked ? "true" : "false",
+                              });
+                            }}
+                          />
+                          <span className={`text-xs ${category.isPublic === "true" ? "text-blue-600 font-medium" : "text-gray-400"}`}>
+                            {category.isPublic === "true" ? "公開" : "隱藏"}
+                          </span>
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -366,15 +377,18 @@ export default function AdminPdfCategories() {
               />
               <Label htmlFor="isActive">啟用</Label>
             </div>
-            <div className="flex items-center gap-2">
-              <Switch
-                id="isPublic"
-                checked={formData.isPublic === "true"}
-                onCheckedChange={(checked) =>
-                  setFormData({ ...formData, isPublic: checked ? "true" : "false" })
-                }
-              />
-              <Label htmlFor="isPublic">公開（學員可見）</Label>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="isPublic"
+                  checked={formData.isPublic === "true"}
+                  onCheckedChange={(checked) =>
+                    setFormData({ ...formData, isPublic: checked ? "true" : "false" })
+                  }
+                />
+                <Label htmlFor="isPublic">公開（學員可見）</Label>
+              </div>
+              <p className="text-xs text-muted-foreground ml-10">啟用後學員才能在智能課堂看到此科目，預設為隱藏</p>
             </div>
           </div>
           <DialogFooter>
@@ -464,15 +478,18 @@ export default function AdminPdfCategories() {
               />
               <Label htmlFor="edit-isActive">啟用</Label>
             </div>
-            <div className="flex items-center gap-2">
-              <Switch
-                id="edit-isPublic"
-                checked={formData.isPublic === "true"}
-                onCheckedChange={(checked) =>
-                  setFormData({ ...formData, isPublic: checked ? "true" : "false" })
-                }
-              />
-              <Label htmlFor="edit-isPublic">公開（學員可見）</Label>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="edit-isPublic"
+                  checked={formData.isPublic === "true"}
+                  onCheckedChange={(checked) =>
+                    setFormData({ ...formData, isPublic: checked ? "true" : "false" })
+                  }
+                />
+                <Label htmlFor="edit-isPublic">公開（學員可見）</Label>
+              </div>
+              <p className="text-xs text-muted-foreground ml-10">啟用後學員才能在智能課堂看到此科目</p>
             </div>
           </div>
           <DialogFooter>

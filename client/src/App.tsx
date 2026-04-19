@@ -327,10 +327,10 @@ function AppContent() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col h-screen overflow-hidden">
+        <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
           <Navbar />
           {isAdminPage && <AdminNavbar />}
-          <div className="flex-1 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
+          <div className="flex-1 min-h-0" style={{ overflowY: 'auto', WebkitOverflowScrolling: 'touch', position: 'relative' }}>
             <Router />
           </div>
         </div>

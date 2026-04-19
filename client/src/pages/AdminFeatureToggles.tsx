@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -527,52 +528,17 @@ export default function AdminFeatureToggles() {
             <Switch checked={excludeEnabled} onCheckedChange={handleExcludeToggle} disabled={excludeLoading || excludePending} className="ml-4" />
           </div>
 
-          {/* 勾選隱藏特定科目 */}
-          <div className="p-4 rounded-lg border border-gray-200">
-            <div className="flex items-center justify-between mb-3">
+          {/* 科目公開/隱藏管理 → 導向類科管理頁面 */}
+          <div className="p-4 rounded-lg border border-blue-200 bg-blue-50/50">
+            <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium">勾選要隱藏的科目</p>
-                <p className="text-xs text-muted-foreground">勾選的科目對學生不顯示，管理員仍可看到</p>
+                <p className="text-sm font-medium text-blue-800">科目公開 / 隱藏管理</p>
+                <p className="text-xs text-blue-600 mt-1">請至「類科管理」頁面，使用「學員可見」開關直接控制每個科目的顯示狀態，更直覺且統一。</p>
               </div>
-              {hiddenSubjectsDirty && (
-                <Button size="sm" onClick={handleSaveHiddenSubjects} disabled={setHiddenSubjectsMutation.isPending}>
-                  {setHiddenSubjectsMutation.isPending ? '儲存中...' : '儲存設定'}
-                </Button>
-              )}
+              <Button size="sm" variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-100 shrink-0 ml-4" onClick={() => { const [, navigate] = [null, (url: string) => { window.location.href = url; }]; window.location.href = '/admin/pdf-categories'; }}>
+                前往類科管理
+              </Button>
             </div>
-            {subjectsLoading || hiddenSubjectsLoading ? (
-              <p className="text-xs text-muted-foreground">載入科目清單...</p>
-            ) : (allSubjectsData?.subjects || []).length === 0 ? (
-              <p className="text-xs text-muted-foreground">目前沒有科目資料，請先上傳并向量化教材</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {(allSubjectsData?.subjects || []).map((subject: any) => {
-                  // 支援舊格式（string）和新格式（{name, displayName, isActive}）
-                  const subjectName = typeof subject === 'string' ? subject : subject.name;
-                  const subjectDisplay = typeof subject === 'string' ? subject : (subject.displayName || subject.name);
-                  // 隱藏比對：同時檢查 name 和 displayName
-                  const isHidden = hiddenSubjects.includes(subjectName) || hiddenSubjects.includes(subjectDisplay);
-                  return (
-                    <div key={subjectName} className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-muted/50">
-                      <Checkbox
-                        id={`subject-${subjectName}`}
-                        checked={isHidden}
-                        onCheckedChange={(checked) => handleSubjectToggle(subjectName, checked === true)}
-                      />
-                      <label htmlFor={`subject-${subjectName}`} className="text-sm cursor-pointer flex-1">
-                        {subjectDisplay}
-                        {typeof subject !== 'string' && subjectName !== subjectDisplay && (
-                          <span className="text-xs text-muted-foreground ml-1">({subjectName})</span>
-                        )}
-                      </label>
-                      {isHidden && (
-                        <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">隱藏</Badge>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
         </CardContent>
       </Card>
