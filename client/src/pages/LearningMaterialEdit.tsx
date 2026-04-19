@@ -278,6 +278,14 @@ export default function LearningMaterialEdit() {
   const [showPdfPanel, setShowPdfPanel] = useState(false);
   const [isPreGenerating, setIsPreGenerating] = useState(false);
   const [preGenProgress, setPreGenProgress] = useState<{ done: number; total: number } | null>(null);
+  const [isPreGeneratingAll, setIsPreGeneratingAll] = useState(false);
+
+  // 快取狀態查詢
+  const cacheStatusQuery = trpc.learningMaterials.getCacheStatus.useQuery(
+    { materialId, questionIndexes: editingQuestions.map(q => q.index) },
+    { enabled: materialId > 0 && editingQuestions.length > 0 }
+  );
+  const cacheStatus = cacheStatusQuery.data?.status || {};
 
   const { data, isLoading } = trpc.learningMaterials.getById.useQuery(
     { id: materialId },
@@ -372,6 +380,38 @@ export default function LearningMaterialEdit() {
     },
   });
 
+  // 一鍵全部生成：AI 解題 → 差異比較
+  const handlePreGenerateAll = async () => {
+    if (editingQuestions.length === 0) {
+      toast.error('此資料尚無題目，請先拆解題目');
+      return;
+    }
+    setIsPreGeneratingAll(true);
+    toast.info('步驟 1/2：正在預先生成 AI 解題...');
+    try {
+      const solResult = await preGenerateMutation.mutateAsync({ materialId });
+      toast.success(`AI 解題完成！新增 ${solResult.generated} 題`);
+    } catch (e: any) {
+      toast.error(`AI 解題失敗：${e.message}`);
+      setIsPreGeneratingAll(false);
+      return;
+    }
+    const teacherCount = editingQuestions.filter(q => q.teacherSolution).length;
+    if (teacherCount > 0) {
+      toast.info(`步驟 2/2：正在預先生成差異比較（${teacherCount} 題有老師解答）...`);
+      try {
+        const diffResult = await preGenerateDiffMutation.mutateAsync({ materialId });
+        toast.success(`差異比較完成！新增 ${diffResult.generated} 題`);
+      } catch (e: any) {
+        toast.error(`差異比較失敗：${e.message}`);
+      }
+    } else {
+      toast.info('此資料無老師解答，跳過差異比較步驟');
+    }
+    setIsPreGeneratingAll(false);
+    cacheStatusQuery.refetch();
+  };
+
   const handlePreGenerate = () => {
     if (editingQuestions.length === 0) {
       toast.error('此資料尚無題目，請先拆解題目');
@@ -380,8 +420,7 @@ export default function LearningMaterialEdit() {
     setIsPreGenerating(true);
     setPreGenProgress({ done: 0, total: editingQuestions.length });
     preGenerateMutation.mutate({ materialId });
-  };
-
+   };
   const suggestMutation = trpc.learningMaterials.suggestTitle.useMutation({
     onSuccess: (d) => {
       if (d.suggested) {
@@ -474,12 +513,23 @@ export default function LearningMaterialEdit() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => preGenerateDiffMutation.mutate({ materialId })}
-              disabled={preGenerateDiffMutation.isPending}
+              onClick={() => { preGenerateDiffMutation.mutate({ materialId }); }}
+              disabled={preGenerateDiffMutation.isPending || isPreGeneratingAll}
               className="gap-1 border-blue-400 text-blue-600 hover:bg-blue-50"
             >
               {preGenerateDiffMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitCompare className="h-3.5 w-3.5" />}
-              {preGenerateDiffMutation.isPending ? '差異比較生成中...' : '🔍 預先生成差異比較'}
+              {preGenerateDiffMutation.isPending ? '差異比較生成中...' : `🔍 預先生成差異比較（${editingQuestions.filter(q => q.teacherSolution).length} 題有老師解答）`}
+            </Button>
+          )}
+          {editingQuestions.length > 0 && (
+            <Button
+              size="sm"
+              onClick={handlePreGenerateAll}
+              disabled={isPreGeneratingAll || isPreGenerating || preGenerateDiffMutation.isPending}
+              className="gap-1 bg-gradient-to-r from-amber-500 to-blue-500 hover:from-amber-600 hover:to-blue-600 text-white border-0"
+            >
+              {isPreGeneratingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {isPreGeneratingAll ? '一鍵生成中...' : '✨ 一鍵全部生成'}
             </Button>
           )}
           {form.fileUrl && (
@@ -616,11 +666,21 @@ export default function LearningMaterialEdit() {
                 {editingQuestions.map((q, qi) => (
                   <div key={qi} className="border rounded-xl p-5 bg-background shadow-sm space-y-5">
                     {/* 題目標頭 */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="flex-shrink-0 w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold">{q.index}</span>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${q.type === "choice" ? "bg-green-100 text-green-700" : q.type === "drawing" ? "bg-purple-100 text-purple-700" : "bg-orange-100 text-orange-700"}`}>
                         {q.type === "choice" ? "選擇題" : q.type === "drawing" ? "畫圖題" : "簡答題"}
                       </span>
+                      {/* 快取狀態標記 */}
+                      {cacheStatus[q.index]?.hasSolution && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">🤖 AI解題✓</span>
+                      )}
+                      {cacheStatus[q.index]?.hasDiff && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">🔍 差異比較✓</span>
+                      )}
+                      {q.teacherSolution && !cacheStatus[q.index]?.hasDiff && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">有老師解答</span>
+                      )}
                     </div>
 
                     {/* 題目內容（富文本） */}

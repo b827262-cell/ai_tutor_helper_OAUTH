@@ -2042,6 +2042,40 @@ export const learningMaterialsRouter = router({
       }
       return { cached: false, answer: null };
     }),
+
+  // 批次查詢多道題的快取狀態（AI解題 + 差異比較）
+  getCacheStatus: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionIndexes: z.array(z.number()),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      const db = await getDb();
+      if (!db) return { status: {} };
+
+      const solKeys = input.questionIndexes.map(i => `${input.materialId}_${i}`);
+      const diffKeys = input.questionIndexes.map(i => `diff_${input.materialId}_${i}`);
+      const allKeys = [...solKeys, ...diffKeys];
+
+      if (allKeys.length === 0) return { status: {} };
+
+      const rows = await db.execute(
+        sql`SELECT context_id FROM qa_cache WHERE context_type='question_id' AND category='learning_material' AND context_id IN (${sql.raw(allKeys.map(k => `'${k}'`).join(','))})`
+      );
+      const found = new Set((rows[0] as any[]).map((r: any) => r.context_id));
+
+      const status: Record<number, { hasSolution: boolean; hasDiff: boolean }> = {};
+      for (const idx of input.questionIndexes) {
+        status[idx] = {
+          hasSolution: found.has(`${input.materialId}_${idx}`),
+          hasDiff: found.has(`diff_${input.materialId}_${idx}`),
+        };
+      }
+      return { status };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
