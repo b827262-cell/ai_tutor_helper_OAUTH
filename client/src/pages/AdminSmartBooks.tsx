@@ -538,7 +538,7 @@ function ChapterEditor({
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs text-blue-700 border-blue-300 hover:bg-blue-50"
-                  onClick={() => { setShowQuizManager(true); setTimeout(() => refetchAllQuestions(), 100); }}
+                  onClick={() => navigate(`/admin/smart-books/${bookId}/quiz`)}
                   title="查看和管理全書選擇題"
                 >
                   <Pencil className="w-3 h-3 mr-1" />題目管理
@@ -1442,7 +1442,7 @@ function ChapterEditor({
                   </span>
                 )}
               </div>
-              <Button variant="outline" size="sm" onClick={() => { setShowQuizManager(true); setChapterQuizPreview(null); setTimeout(() => refetchAllQuestions(), 100); }}>
+              <Button variant="outline" size="sm" onClick={() => { setChapterQuizPreview(null); navigate(`/admin/smart-books/${bookId}/quiz`); }}>
                 全書管理
               </Button>
               <Button variant="outline" onClick={() => setChapterQuizPreview(null)}>關閉</Button>
