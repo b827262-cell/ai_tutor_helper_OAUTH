@@ -122,6 +122,7 @@ import AccountingAssistant from "./pages/AccountingAssistant";
 import VideoCourse from "./pages/VideoCourse";
 import AdminVideoCourse from "./pages/AdminVideoCourse";
 import AdminOllamaRegions from "./pages/AdminOllamaRegions";
+import TTSDemo from "./pages/TTSDemo";
 
 
 function Router() {
@@ -243,6 +244,7 @@ function Router() {
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path="/admin/ollama-regions" component={AdminOllamaRegions} />
+      <Route path="/tts-demo" component={TTSDemo} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
