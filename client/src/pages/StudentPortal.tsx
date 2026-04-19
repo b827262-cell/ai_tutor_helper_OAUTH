@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 
-type FeatureKey = 'smart_books' | 'video_course';
+type FeatureKey = 'smart_books' | 'video_course' | 'smart_classroom' | 'practice_system' | 'learning_materials' | 'essay_grading' | 'law_book' | 'material_qa' | 'auditory_hall' | 'ai_question_bank' | 'accounting';
 
 export default function StudentPortal() {
   const { user, loading } = useAuth();
@@ -27,16 +27,40 @@ export default function StudentPortal() {
   const [pwdLoading, setPwdLoading] = useState(false);
 
   const verifyPasswordMutation = trpc.featureToggles.verifyFeaturePassword.useMutation();
-  const smartBooksPasswordRequired = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'smart_books' });
-  const videoCoursePasswordRequired = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'video_course' });
+  // 所有功能的密碼查詢
+  const pwdRequired_practice = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'practice_system' });
+  const pwdRequired_learning = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'learning_materials' });
+  const pwdRequired_essay = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'essay_grading' });
+  const pwdRequired_classroom = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'smart_classroom' });
+  const pwdRequired_law = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'law_book' });
+  const pwdRequired_materialqa = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'material_qa' });
+  const pwdRequired_auditory = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'auditory_hall' });
+  const pwdRequired_qbank = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'ai_question_bank' });
+  const pwdRequired_books = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'smart_books' });
+  const pwdRequired_accounting = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'accounting' });
+  const pwdRequired_video = trpc.featureToggles.checkFeaturePasswordRequired.useQuery({ feature: 'video_course' });
+  const pwdRequiredMap: Record<string, { isFetched: boolean; data?: { required: boolean } }> = {
+    practice_system: pwdRequired_practice, learning_materials: pwdRequired_learning,
+    essay_grading: pwdRequired_essay, smart_classroom: pwdRequired_classroom,
+    law_book: pwdRequired_law, material_qa: pwdRequired_materialqa,
+    auditory_hall: pwdRequired_auditory, ai_question_bank: pwdRequired_qbank,
+    smart_books: pwdRequired_books, accounting: pwdRequired_accounting, video_course: pwdRequired_video,
+  };
+  const FEATURE_LABELS_MAP: Record<string, string> = {
+    practice_system: '練題系統', learning_materials: '學習資料',
+    essay_grading: '申論批改', smart_classroom: '智能課堂',
+    law_book: '六法全書', material_qa: '教材Q&A',
+    auditory_hall: '知識達試聽館', ai_question_bank: '智能題庫練習',
+    smart_books: '智能書本', accounting: '會計實務助手', video_course: '智能函授',
+  };
 
   // 需要密碼時彈出對話框，否則直接跳轉
   const enterFeature = (feature: FeatureKey, path: string) => {
     if (isAdmin) { setLocation(path); return; }
     if (sessionStorage.getItem(`feature_unlocked_${feature}`) === '1') { setLocation(path); return; }
-    const query = feature === 'smart_books' ? smartBooksPasswordRequired : videoCoursePasswordRequired;
+    const query = pwdRequiredMap[feature];
     // 查詢尚未完成時，預設顯示密碼彈窗（保守策略，不直接放行）
-    const required = query.isFetched ? query.data?.required : true;
+    const required = query?.isFetched ? query.data?.required : true;
     if (!required) { setLocation(path); return; }
     setPwdInput('');
     setPwdError('');
@@ -153,7 +177,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/student/exam")}>開始練習</Button>
+                <Button className="w-full" onClick={() => enterFeature('practice_system', '/student/exam')}>開始練習</Button>
                 <Button 
                   variant="outline" 
                   className="w-full" 
@@ -187,7 +211,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
+                <Button className="w-full" onClick={() => enterFeature('learning_materials', '/student/learning-materials')}>瀏覽資料</Button>
                 <Button 
                   variant="outline" 
                   className="w-full" 
@@ -213,7 +237,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
+                <Button className="w-full" onClick={() => enterFeature('essay_grading', '/essay-practice')}>開始練習</Button>
                 <Button 
                   variant="outline" 
                   className="w-full" 
@@ -239,7 +263,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
+                <Button className="w-full" onClick={() => enterFeature('smart_classroom', '/student/knowledge-learning')}>開始學習</Button>
                 <Button 
                   variant="outline" 
                   className="w-full" 
@@ -279,7 +303,7 @@ export default function StudentPortal() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/auditory-hall")}>進入試聽館</Button>
+              <Button className="w-full" onClick={() => enterFeature('auditory_hall', '/auditory-hall')}>進入試聽館</Button>
             </CardContent>
           </Card>
           )}
@@ -297,7 +321,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/teacher-material-learning")}>開始學習</Button>
+                <Button className="w-full" onClick={() => enterFeature('material_qa', '/teacher-material-learning')}>開始學習</Button>
               </CardContent>
             </Card>
           )}
@@ -315,7 +339,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
+                <Button className="w-full" onClick={() => enterFeature('law_book', '/student/law-learning')}>開始學習</Button>
                 <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
                   📖 錯題本
                 </Button>
@@ -335,7 +359,7 @@ export default function StudentPortal() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/ai-question-practice")}>開始練習</Button>
+              <Button className="w-full" onClick={() => enterFeature('ai_question_bank', '/ai-question-practice')}>開始練習</Button>
             </CardContent>
           </Card>
           )}
@@ -373,7 +397,7 @@ export default function StudentPortal() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/accounting-assistant")}>開始練習</Button>
+              <Button className="w-full" onClick={() => enterFeature('accounting', '/accounting-assistant')}>開始練習</Button>
             </CardContent>
           </Card>)}
 
@@ -412,7 +436,7 @@ export default function StudentPortal() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Lock className="w-5 h-5" />
-              {pwdDialog.feature === 'smart_books' ? '智能書本' : '智能函授'} 存取驗證
+              {FEATURE_LABELS_MAP[pwdDialog.feature] || pwdDialog.feature} 存取驗證
             </DialogTitle>
             <DialogDescription>
               此功能目前為內部測試階段，請輸入存取密碼。

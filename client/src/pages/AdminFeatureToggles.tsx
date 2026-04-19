@@ -228,20 +228,63 @@ export default function AdminFeatureToggles() {
 
   const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course"];
 
-  // 密碼管理
-  const { data: smartBooksPwdData, refetch: refetchSmartBooksPwd } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'smart_books' });
-  const { data: videoCoursePwdData, refetch: refetchVideoCoursePwd } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'video_course' });
-  const [smartBooksPwd, setSmartBooksPwd] = useState('');
-  const [videoCoursePwd, setVideoCoursePwd] = useState('');
-  const [showSmartBooksPwd, setShowSmartBooksPwd] = useState(false);
-  const [showVideoCoursePwd, setShowVideoCoursePwd] = useState(false);
-  useEffect(() => { if (smartBooksPwdData?.password !== undefined) setSmartBooksPwd(smartBooksPwdData.password); }, [smartBooksPwdData]);
-  useEffect(() => { if (videoCoursePwdData?.password !== undefined) setVideoCoursePwd(videoCoursePwdData.password); }, [videoCoursePwdData]);
+  // 密碼管理 - 所有智能專區
+  const ALL_FEATURE_PASSWORDS = [
+    { key: 'practice_system' as const, label: '① 練題系統', color: 'indigo', icon: BookOpen },
+    { key: 'learning_materials' as const, label: '② 學習資料', color: 'green', icon: Library },
+    { key: 'essay_grading' as const, label: '③ 申論批改', color: 'orange', icon: FileEdit },
+    { key: 'smart_classroom' as const, label: '④ 智能課堂', color: 'purple', icon: GraduationCap },
+    { key: 'law_book' as const, label: '⑤ 六法全書', color: 'red', icon: Scale },
+    { key: 'material_qa' as const, label: '⑥ 教材Q&A', color: 'teal', icon: MessageCircle },
+    { key: 'auditory_hall' as const, label: '⑧ 知識達試聽館', color: 'pink', icon: GraduationCap },
+    { key: 'ai_question_bank' as const, label: '⑩ 智能題庫練習', color: 'violet', icon: GraduationCap },
+    { key: 'smart_books' as const, label: '②② 智能書本', color: 'blue', icon: BookOpen },
+    { key: 'accounting' as const, label: '②③ 會計實務助手', color: 'emerald', icon: Calculator },
+    { key: 'video_course' as const, label: '②④ 智能函授', color: 'purple', icon: Video },
+  ];
+  const { data: pwdData_practice, refetch: refetchPwd_practice } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'practice_system' });
+  const { data: pwdData_learning, refetch: refetchPwd_learning } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'learning_materials' });
+  const { data: pwdData_essay, refetch: refetchPwd_essay } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'essay_grading' });
+  const { data: pwdData_classroom, refetch: refetchPwd_classroom } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'smart_classroom' });
+  const { data: pwdData_law, refetch: refetchPwd_law } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'law_book' });
+  const { data: pwdData_materialqa, refetch: refetchPwd_materialqa } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'material_qa' });
+  const { data: pwdData_auditory, refetch: refetchPwd_auditory } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'auditory_hall' });
+  const { data: pwdData_qbank, refetch: refetchPwd_qbank } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'ai_question_bank' });
+  const { data: pwdData_books, refetch: refetchPwd_books } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'smart_books' });
+  const { data: pwdData_accounting, refetch: refetchPwd_accounting } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'accounting' });
+  const { data: pwdData_video, refetch: refetchPwd_video } = trpc.featureToggles.getFeaturePassword.useQuery({ feature: 'video_course' });
+  const pwdDataMap: Record<string, string | undefined> = {
+    practice_system: pwdData_practice?.password,
+    learning_materials: pwdData_learning?.password,
+    essay_grading: pwdData_essay?.password,
+    smart_classroom: pwdData_classroom?.password,
+    law_book: pwdData_law?.password,
+    material_qa: pwdData_materialqa?.password,
+    auditory_hall: pwdData_auditory?.password,
+    ai_question_bank: pwdData_qbank?.password,
+    smart_books: pwdData_books?.password,
+    accounting: pwdData_accounting?.password,
+    video_course: pwdData_video?.password,
+  };
+  const refetchMap: Record<string, () => void> = {
+    practice_system: refetchPwd_practice, learning_materials: refetchPwd_learning,
+    essay_grading: refetchPwd_essay, smart_classroom: refetchPwd_classroom,
+    law_book: refetchPwd_law, material_qa: refetchPwd_materialqa,
+    auditory_hall: refetchPwd_auditory, ai_question_bank: refetchPwd_qbank,
+    smart_books: refetchPwd_books, accounting: refetchPwd_accounting, video_course: refetchPwd_video,
+  };
+  const [pwdValues, setPwdValues] = useState<Record<string, string>>({});
+  const [showPwd, setShowPwd] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const updated: Record<string, string> = {};
+    for (const [k, v] of Object.entries(pwdDataMap)) { if (v !== undefined) updated[k] = v; }
+    if (Object.keys(updated).length > 0) setPwdValues(prev => ({ ...prev, ...updated }));
+  }, [pwdData_practice, pwdData_learning, pwdData_essay, pwdData_classroom, pwdData_law, pwdData_materialqa, pwdData_auditory, pwdData_qbank, pwdData_books, pwdData_accounting, pwdData_video]);
   const setFeaturePasswordMutation = trpc.featureToggles.setFeaturePassword.useMutation({
     onSuccess: (_, variables) => {
-      toast.success(`已更新${variables.feature === 'smart_books' ? '智能書本' : '智能函授'}密碼`);
-      if (variables.feature === 'smart_books') refetchSmartBooksPwd();
-      else refetchVideoCoursePwd();
+      const label = ALL_FEATURE_PASSWORDS.find(f => f.key === variables.feature)?.label || variables.feature;
+      toast.success(`已更新「${label}」密碼`);
+      refetchMap[variables.feature]?.();
     },
     onError: (error) => toast.error(`更新失敗：${error.message}`),
   });
@@ -589,82 +632,52 @@ export default function AdminFeatureToggles() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-0 space-y-4">
-          {/* 智能書本密碼 */}
-          <div className="p-4 rounded-lg border border-blue-200 bg-blue-50/30">
-            <div className="flex items-center gap-2 mb-3">
-              <BookOpen className="w-4 h-4 text-blue-500" />
-              <span className="text-sm font-medium">智能書本 存取密碼</span>
-              {smartBooksPwdData?.password ? (
-                <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已設密碼</Badge>
-              ) : (
-                <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">無需密碼</Badge>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  type={showSmartBooksPwd ? 'text' : 'password'}
-                  placeholder="空白 = 不需要密碼"
-                  value={smartBooksPwd}
-                  onChange={(e) => setSmartBooksPwd(e.target.value)}
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowSmartBooksPwd(v => !v)}
-                >
-                  {showSmartBooksPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+        <CardContent className="pt-0 space-y-3">
+          {ALL_FEATURE_PASSWORDS.map((feat) => {
+            const IconComp = feat.icon;
+            const hasPwd = !!(pwdDataMap[feat.key]);
+            const val = pwdValues[feat.key] ?? '';
+            const visible = showPwd[feat.key] ?? false;
+            return (
+              <div key={feat.key} className="p-3 rounded-lg border border-gray-200 bg-gray-50/30">
+                <div className="flex items-center gap-2 mb-2">
+                  <IconComp className="w-4 h-4 text-gray-500" />
+                  <span className="text-sm font-medium">{feat.label} 存取密碼</span>
+                  {hasPwd ? (
+                    <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已設密碼</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">無需密碼</Badge>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      type={visible ? 'text' : 'password'}
+                      placeholder="空白 = 不需要密碼"
+                      value={val}
+                      onChange={(e) => setPwdValues(prev => ({ ...prev, [feat.key]: e.target.value }))}
+                      className="pr-10 h-8 text-sm"
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowPwd(prev => ({ ...prev, [feat.key]: !visible }))}
+                    >
+                      {visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs px-3"
+                    onClick={() => setFeaturePasswordMutation.mutate({ feature: feat.key, password: val })}
+                    disabled={setFeaturePasswordMutation.isPending}
+                  >
+                    儲存
+                  </Button>
+                </div>
               </div>
-              <Button
-                size="sm"
-                onClick={() => setFeaturePasswordMutation.mutate({ feature: 'smart_books', password: smartBooksPwd })}
-                disabled={setFeaturePasswordMutation.isPending}
-              >
-                儲存
-              </Button>
-            </div>
-          </div>
-
-          {/* 智能函授密碼 */}
-          <div className="p-4 rounded-lg border border-purple-200 bg-purple-50/30">
-            <div className="flex items-center gap-2 mb-3">
-              <Video className="w-4 h-4 text-purple-500" />
-              <span className="text-sm font-medium">智能函授 存取密碼</span>
-              {videoCoursePwdData?.password ? (
-                <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已設密碼</Badge>
-              ) : (
-                <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">無需密碼</Badge>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  type={showVideoCoursePwd ? 'text' : 'password'}
-                  placeholder="空白 = 不需要密碼"
-                  value={videoCoursePwd}
-                  onChange={(e) => setVideoCoursePwd(e.target.value)}
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowVideoCoursePwd(v => !v)}
-                >
-                  {showVideoCoursePwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => setFeaturePasswordMutation.mutate({ feature: 'video_course', password: videoCoursePwd })}
-                disabled={setFeaturePasswordMutation.isPending}
-              >
-                儲存
-              </Button>
-            </div>
-          </div>
+            );
+          })}
         </CardContent>
       </Card>
 

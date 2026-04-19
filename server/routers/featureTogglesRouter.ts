@@ -430,7 +430,7 @@ export const featureTogglesRouter = router({
   // ===== 功能密碼保護（外部訪客需輸入密碼才能使用） =====
   // 取得指定功能的密碼（管理員用）
   getFeaturePassword: adminProcedure
-    .input(z.object({ feature: z.enum(['smart_books', 'video_course']) }))
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course', 'smart_classroom', 'practice_system', 'learning_materials', 'essay_grading', 'law_book', 'material_qa', 'auditory_hall', 'ai_question_bank', 'accounting']) }))
     .query(async ({ input }) => {
       try {
         const database = await getDb();
@@ -444,7 +444,7 @@ export const featureTogglesRouter = router({
     }),
   // 設定指定功能的密碼（管理員用）
   setFeaturePassword: adminProcedure
-    .input(z.object({ feature: z.enum(['smart_books', 'video_course']), password: z.string() }))
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course', 'smart_classroom', 'practice_system', 'learning_materials', 'essay_grading', 'law_book', 'material_qa', 'auditory_hall', 'ai_question_bank', 'accounting']), password: z.string() }))
     .mutation(async ({ input }) => {
       try {
         const database = await getDb();
@@ -463,7 +463,7 @@ export const featureTogglesRouter = router({
     }),
   // 驗證功能密碼（公開 procedure，外部使用者用）
   verifyFeaturePassword: publicProcedure
-    .input(z.object({ feature: z.enum(['smart_books', 'video_course']), password: z.string() }))
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course', 'smart_classroom', 'practice_system', 'learning_materials', 'essay_grading', 'law_book', 'material_qa', 'auditory_hall', 'ai_question_bank', 'accounting']), password: z.string() }))
     .mutation(async ({ input }) => {
       try {
         const database = await getDb();
@@ -479,7 +479,7 @@ export const featureTogglesRouter = router({
     }),
   // 檢查功能是否需要密碼（公開 procedure）
   checkFeaturePasswordRequired: publicProcedure
-    .input(z.object({ feature: z.enum(['smart_books', 'video_course']) }))
+    .input(z.object({ feature: z.enum(['smart_books', 'video_course', 'smart_classroom', 'practice_system', 'learning_materials', 'essay_grading', 'law_book', 'material_qa', 'auditory_hall', 'ai_question_bank', 'accounting']) }))
     .query(async ({ input }) => {
       try {
         const database = await getDb();
