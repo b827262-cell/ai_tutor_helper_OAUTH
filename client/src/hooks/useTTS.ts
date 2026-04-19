@@ -2,18 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 // 每個助教角色的語音設定
 const TUTOR_VOICE_SETTINGS: Record<string, { voiceKeywords: string[]; rate: number; pitch: number }> = {
-  // 親切學姐/學長 → Google 國語（臺灣），語速 1.1x
-  "親切學姐": { voiceKeywords: ["Google 國語", "Google 普通話", "zh-TW"], rate: 1.1, pitch: 1.1 },
-  "親切學長": { voiceKeywords: ["Google 國語", "Google 普通話", "zh-TW"], rate: 1.1, pitch: 0.95 },
-  // 嚴格學姐/學長 → Microsoft Yating，語速 1.3x
-  "嚴格學姐": { voiceKeywords: ["Yating", "zh-TW"], rate: 1.3, pitch: 1.05 },
-  "嚴格學長": { voiceKeywords: ["Zhiwei", "zh-TW"], rate: 1.3, pitch: 0.9 },
-  // 幽默學姐/學長 → Microsoft Zhiwei/Yating，語速 1.15x
-  "幽默學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], rate: 1.15, pitch: 1.15 },
-  "幽默學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], rate: 1.15, pitch: 1.0 },
+  // 親切學姐/學長 → Yating（最自然女聲），語速 1.05x
+  "親切學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], rate: 1.05, pitch: 1.1 },
+  "親切學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], rate: 1.05, pitch: 0.95 },
+  // 嚴格學姐/學長 → Yating，語速 1.2x
+  "嚴格學姐": { voiceKeywords: ["Yating", "zh-TW"], rate: 1.2, pitch: 1.05 },
+  "嚴格學長": { voiceKeywords: ["Zhiwei", "zh-TW"], rate: 1.2, pitch: 0.9 },
+  // 幽默學姐/學長 → Yating，語速 1.1x
+  "幽默學姐": { voiceKeywords: ["Yating", "Google 國語", "zh-TW"], rate: 1.1, pitch: 1.15 },
+  "幽默學長": { voiceKeywords: ["Zhiwei", "Google 國語", "zh-TW"], rate: 1.1, pitch: 1.0 },
 };
 
-const DEFAULT_SETTINGS = { voiceKeywords: ["zh-TW", "zh"], rate: 1.1, pitch: 1.0 };
+// 預設（無角色時）→ 優先 Yating 女聲，語速 1.05x（最自然）
+const DEFAULT_SETTINGS = { voiceKeywords: ["Yating", "Google 國語", "zh-TW", "zh"], rate: 1.05, pitch: 1.0 };
 
 function findBestVoice(voices: SpeechSynthesisVoice[], keywords: string[]): SpeechSynthesisVoice | null {
   for (const keyword of keywords) {

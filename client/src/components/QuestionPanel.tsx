@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import ImageCropDialog from "@/components/ImageCropDialog";
 import { trpc } from "@/lib/trpc";
 import { Streamdown } from "streamdown";
+import { useTTS } from "@/hooks/useTTS";
 
 export interface ExtractedQuestion {
   index: number;
@@ -101,6 +102,21 @@ export default function QuestionPanel({
   const [states, setStates] = useState<Record<number, QuestionState>>(() =>
     buildInitialStates(questions, savedAttempts)
   );
+
+  // TTS 語音朗讀
+  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
+
+  // 取得純文字（去除 HTML 標籤）供 TTS 朗讀
+  const getPlainTextFromHtml = (html: string) => {
+    return html
+      .replace(/<img[^>]*>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
   const [attemptsLoaded, setAttemptsLoaded] = useState(false);
 
   // 當 savedAttempts 從後端載入後，更新 states（只執行一次）
@@ -496,6 +512,28 @@ export default function QuestionPanel({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold text-primary">第 {q.index} 題</span>
+                    {/* 題目朗讀按鈕 */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const ttsKey = q.index * 1000; // 題目用 index*1000 作為 speakingIndex
+                        if (isSpeaking && speakingIndex === ttsKey) {
+                          stop();
+                        } else {
+                          const plain = getPlainTextFromHtml(q.questionText);
+                          const optText = q.options ? q.options.map((o, i) => `選項${String.fromCharCode(65+i)}：${o}`).join('。') : '';
+                          speak(`第${q.index}題。${plain}${optText ? '。' + optText : ''}`, ttsKey);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full transition-colors ${
+                        isSpeaking && speakingIndex === q.index * 1000
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                      }`}
+                      title="朗讀題目"
+                    >
+                      {isSpeaking && speakingIndex === q.index * 1000 ? '⏹ 停止' : '🔊 朗讀'}
+                    </button>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full ${
                       q.type === 'choice' ? 'bg-blue-100 text-blue-700' :
                       q.type === 'drawing' ? 'bg-orange-100 text-orange-700' :
@@ -847,20 +885,40 @@ export default function QuestionPanel({
                         const badge = isConsistent
                           ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-bold text-sm">✅ 答案一致</span>
                           : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-sm">⚠️ 答案不同</span>;
+                        const diffTtsKey = q.index * 1000 + 2;
                         return (
                           <div className="rounded-lg border border-blue-200 bg-blue-50 overflow-hidden">
-                            {/* 標題列：差異比較 + 一致性徳章 + 收合按鈕 */}
+                            {/* 標題列：差異比較 + 一致性徳章 + 朗讀 + 收合按鈕 */}
                             <div className="flex items-center justify-between px-3 py-2 bg-blue-100/60">
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-semibold text-blue-800">🔍 差異比較</span>
                                 {badge}
                               </div>
-                              <button
-                                className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-0.5"
-                                onClick={() => updateState(q.index, { showComparison: false })}
-                              >
-                                收合 <ChevronDown className="w-3 h-3" />
-                              </button>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  onClick={() => {
+                                    if (isSpeaking && speakingIndex === diffTtsKey) {
+                                      stop();
+                                    } else {
+                                      const plain = diffText.replace(/#{1,6}\s+/g, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\n/g, ' ').trim();
+                                      speak(plain, diffTtsKey);
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full transition-colors ${
+                                    isSpeaking && speakingIndex === diffTtsKey
+                                      ? 'bg-blue-500 text-white'
+                                      : 'bg-blue-200 text-blue-700 hover:bg-blue-300'
+                                  }`}
+                                >
+                                  {isSpeaking && speakingIndex === diffTtsKey ? '⏹ 停止' : '🔊 朗讀'}
+                                </button>
+                                <button
+                                  className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-0.5"
+                                  onClick={() => updateState(q.index, { showComparison: false })}
+                                >
+                                  收合 <ChevronDown className="w-3 h-3" />
+                                </button>
+                              </div>
                             </div>
                             {/* Markdown 渲染 */}
                             <div className="px-3 pb-3 pt-2 text-xs text-blue-900 leading-relaxed prose prose-sm max-w-none prose-headings:text-blue-800 prose-headings:font-bold prose-headings:text-sm prose-li:my-0.5">

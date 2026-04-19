@@ -6,6 +6,7 @@ import { Loader2, Send, User, Sparkles } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
+import { useTTS } from "@/hooks/useTTS";
 
 /**
  * Message type matching server-side LLM Message interface
@@ -69,6 +70,7 @@ export type AIChatBoxProps = {
  * - Auto-scrolls to latest message
  * - Loading states
  * - Uses global theme colors from index.css
+ * - TTS voice reading for assistant messages
  *
  * @example
  * ```tsx
@@ -126,6 +128,9 @@ export function AIChatBox({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // TTS hook
+  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
 
   // Filter out system messages
   const displayMessages = messages.filter((msg) => msg.role !== "system");
@@ -188,6 +193,21 @@ export function AIChatBox({
     }
   };
 
+  // 取得純文字（去除 Markdown 標記）供 TTS 朗讀
+  const getPlainText = (markdown: string) => {
+    return markdown
+      .replace(/#{1,6}\s+/g, '')
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .replace(/`{1,3}[^`]*`{1,3}/g, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/^\s*[-*+]\s+/gm, '')
+      .replace(/^\s*\d+\.\s+/gm, '')
+      .replace(/\n{2,}/g, '。')
+      .replace(/\n/g, ' ')
+      .trim();
+  };
+
   return (
     <div
       ref={containerRef}
@@ -232,6 +252,11 @@ export function AIChatBox({
                 const shouldApplyMinHeight =
                   isLastMessage && !isLoading && minHeightForLastMessage > 0;
 
+                // 計算 assistant 訊息的序號（用於 TTS speakingIndex 對應）
+                const assistantIndex = displayMessages
+                  .slice(0, index + 1)
+                  .filter(m => m.role === 'assistant').length - 1;
+
                 return (
                   <div
                     key={index}
@@ -262,8 +287,30 @@ export function AIChatBox({
                       )}
                     >
                       {message.role === "assistant" ? (
-                        <div className="prose dark:prose-invert max-w-none prose-p:leading-relaxed prose-p:my-3 prose-headings:mt-6 prose-headings:mb-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-foreground prose-strong:font-semibold">
-                          <MarkdownRenderer>{cleanMarkdown(message.content)}</MarkdownRenderer>
+                        <div>
+                          <div className="prose dark:prose-invert max-w-none prose-p:leading-relaxed prose-p:my-3 prose-headings:mt-6 prose-headings:mb-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-foreground prose-strong:font-semibold">
+                            <MarkdownRenderer>{cleanMarkdown(message.content)}</MarkdownRenderer>
+                          </div>
+                          {/* TTS 朗讀按鈕 */}
+                          <div className="mt-2 flex justify-end">
+                            <button
+                              onClick={() => {
+                                if (isSpeaking && speakingIndex === assistantIndex) {
+                                  stop();
+                                } else {
+                                  speak(getPlainText(message.content), assistantIndex);
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full transition-colors ${
+                                isSpeaking && speakingIndex === assistantIndex
+                                  ? 'bg-blue-500 text-white'
+                                  : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                              }`}
+                              title="朗讀此訊息"
+                            >
+                              {isSpeaking && speakingIndex === assistantIndex ? '⏹ 停止' : '🔊 朗讀'}
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <p className="whitespace-pre-wrap text-sm">

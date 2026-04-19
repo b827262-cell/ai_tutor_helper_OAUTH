@@ -50,6 +50,7 @@ import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
+import { useTTS } from "@/hooks/useTTS";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -2508,6 +2509,9 @@ function ChapterLearning({
 }) {
   const [chapter, setChapter] = useState<any>(initialChapter);
   const utils = trpc.useUtils();
+
+  // TTS 語音朗讀
+  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
   const [messages, setMessages] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -4815,7 +4819,34 @@ function ChapterLearning({
                 </div>
                 {/* 收藏按鈕：只在 AI 回覆且不是流式狀態時顯示 */}
                 {msg.role === "assistant" && !msg.isStreaming && msg.content && (
-                  <div className="flex items-center gap-1 pl-1">
+                  <div className="flex items-center gap-2 pl-1">
+                    {/* TTS 朗讀按鈕 */}
+                    <button
+                      onClick={() => {
+                        const ttsKey = 800000 + idx;
+                        if (isSpeaking && speakingIndex === ttsKey) {
+                          stop();
+                        } else {
+                          const cleanContent = msg.content
+                            .replace(/```options\n[\s\S]*?\n```/g, '')
+                            .replace(/```answer\n[\s\S]*?\n```/g, '')
+                            .replace(/```complete[\s\S]*?```/g, '')
+                            .replace(/#{1,6}\s+/g, '')
+                            .replace(/\*\*(.+?)\*\*/g, '$1')
+                            .replace(/\n/g, ' ')
+                            .trim();
+                          speak(cleanContent, ttsKey);
+                        }
+                      }}
+                      className={`flex items-center gap-1 text-xs rounded-full px-2.5 py-1 transition-colors ${
+                        isSpeaking && speakingIndex === 800000 + idx
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-blue-50 text-blue-500 border border-blue-200 hover:bg-blue-100'
+                      }`}
+                      title="朗讀此回覆"
+                    >
+                      {isSpeaking && speakingIndex === 800000 + idx ? '⏹ 停止' : '🔊 朗讀'}
+                    </button>
                     <button
                       onClick={() => {
                         if (savedMsgIds.has(idx)) return;

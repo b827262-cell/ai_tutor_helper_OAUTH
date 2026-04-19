@@ -13,6 +13,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { HighlightText } from "@/components/HighlightText";
 import { toast } from "sonner";
+import { useTTS } from "@/hooks/useTTS";
 
 type Message = {
   role: "user" | "assistant";
@@ -26,6 +27,8 @@ type QuotedArticle = {
 };
 
 export default function LawLearning() {
+  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
+
   const [selectedLaw, setSelectedLaw] = useState("全部法規"); // 搜尋區的法律選擇
   const [chatLaw, setChatLaw] = useState("全部法規"); // AI 對話區的法律選擇
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -294,6 +297,16 @@ export default function LawLearning() {
                                 </div>
                                 <div className="flex flex-col gap-1 shrink-0">
                                   <Button size="sm" variant="outline" onClick={() => {
+                                    const ttsKey = article.id * 100;
+                                    if (isSpeaking && speakingIndex === ttsKey) {
+                                      stop();
+                                    } else {
+                                      speak(`${article.lawName}${article.articleNo}。${article.content}`, ttsKey);
+                                    }
+                                  }} className={isSpeaking && speakingIndex === article.id * 100 ? 'bg-blue-500 text-white' : ''}>
+                                    {isSpeaking && speakingIndex === article.id * 100 ? '⏹ 停止' : '🔊 朗讀'}
+                                  </Button>
+                                  <Button size="sm" variant="outline" onClick={() => {
                                     const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}`;
                                     setUserMessage(fullMessage);
                                   }}>說明</Button>
@@ -352,6 +365,22 @@ export default function LawLearning() {
                               </div>
                             </div>
                             <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const ttsKey = article.id * 100 + 1;
+                                  if (isSpeaking && speakingIndex === ttsKey) {
+                                    stop();
+                                  } else {
+                                    speak(`${article.lawName}${article.articleNo}。${article.content}`, ttsKey);
+                                  }
+                                }}
+                                className={isSpeaking && speakingIndex === article.id * 100 + 1 ? 'bg-blue-500 text-white' : ''}
+                              >
+                                {isSpeaking && speakingIndex === article.id * 100 + 1 ? '⏹ 停止' : '🔊 朗讀'}
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -461,7 +490,12 @@ export default function LawLearning() {
                     </p>
                   </div>
                 )}
-                {conversationHistory.map((msg, index) => (
+                {conversationHistory.map((msg, index) => {
+                  const assistantMsgIndex = conversationHistory
+                    .slice(0, index + 1)
+                    .filter(m => m.role === 'assistant').length - 1;
+                  const chatTtsKey = 900000 + assistantMsgIndex;
+                  return (
                   <div
                     key={index}
                     className={`mb-4 ${
@@ -476,13 +510,39 @@ export default function LawLearning() {
                       }`}
                     >
                       {msg.role === "assistant" ? (
-                        <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                        <div>
+                          <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
+                          <div className="mt-1 flex justify-end">
+                            <button
+                              onClick={() => {
+                                if (isSpeaking && speakingIndex === chatTtsKey) {
+                                  stop();
+                                } else {
+                                  const plain = msg.content
+                                    .replace(/#{1,6}\s+/g, '')
+                                    .replace(/\*\*(.+?)\*\*/g, '$1')
+                                    .replace(/\n/g, ' ')
+                                    .trim();
+                                  speak(plain, chatTtsKey);
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full transition-colors ${
+                                isSpeaking && speakingIndex === chatTtsKey
+                                  ? 'bg-blue-500 text-white'
+                                  : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                              }`}
+                            >
+                              {isSpeaking && speakingIndex === chatTtsKey ? '⏹ 停止' : '🔊 朗讀'}
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
                 {chatMutation.isPending && (
                   <div className="text-left mb-4">
                     <div className="inline-block max-w-[80%] p-3 rounded-lg bg-muted">
