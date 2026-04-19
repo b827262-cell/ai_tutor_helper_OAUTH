@@ -254,6 +254,7 @@ function ChapterEditor({
   onJumpToPage: (page: number) => void;
   onRefresh: () => void;
 }) {
+  const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
   const updateChapter = trpc.smartBookAdmin.updateChapter.useMutation({
