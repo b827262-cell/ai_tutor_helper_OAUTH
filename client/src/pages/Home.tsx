@@ -1,6 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Brain, MessageSquare, HelpCircle, X, MessageCircle } from "lucide-react";
+import { Brain, MessageSquare, HelpCircle, X, MessageCircle, Volume2, VolumeX } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { emitDeductCredits } from "@/components/CoinAnimation";
@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
+import { getTTSSettings, saveTTSSettings, unlockSpeech } from "@/hooks/useTTS";
 
 const guideContent = `
 # 👋 歡迎使用 iBrain 智匯
@@ -128,6 +129,17 @@ export default function Home() {
   // 確認框狀態
   const [pendingStyle, setPendingStyle] = useState<ChatStyle | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 朗讀開關狀態
+  const [autoSpeak, setAutoSpeak] = useState(() => getTTSSettings().autoSpeak);
+
+  const handleToggleAutoSpeak = () => {
+    // 解鎖語音（需要用戶互動）
+    unlockSpeech();
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    saveTTSSettings({ autoSpeak: next });
+    toast.success(next ? '🔊 自動朗讀已開啟，AI 回覆後自動播放' : '🔇 自動朗讀已關閉', { duration: 2000 });
+  };
 
   const utils = trpc.useUtils();
 
@@ -241,6 +253,21 @@ export default function Home() {
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">
             您的24小時隨身助教，快速解決您80%的課業問題
           </p>
+
+          {/* 朗讀開關 */}
+          <div className="flex justify-center mt-3">
+            <button
+              onClick={handleToggleAutoSpeak}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium border transition-all ${
+                autoSpeak
+                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                  : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
+              }`}
+            >
+              {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {autoSpeak ? 'AI 自動朗讀：開啟中' : 'AI 自動朗讀：關閉'}
+            </button>
+          </div>
         </div>
 
         {/* 助教選擇區 */}
