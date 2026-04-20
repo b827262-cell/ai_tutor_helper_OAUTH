@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2, VolumeX, Settings2, X } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useTTS, getTTSSettings } from "@/hooks/useTTS";
+import { useTTS, getTTSSettings, splitByLanguage } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
@@ -67,23 +67,52 @@ export default function ChapterLearning() {
 
   const { speak, stop, isSpeaking, speakingIndex } = useTTS("親切學姐");
 
-  // 自訂語音播放函式（覆蓋 useTTS 預設設定）
-  const speakCustom = useCallback((text: string, index?: number) => {
+  // 自訂語音播放函式（支援中英混讀）
+  const isCancelledRef = useRef(false);
+  const speakCustom = useCallback((text: string, _index?: number) => {
     if (!('speechSynthesis' in window) || !text.trim()) return;
     window.speechSynthesis.cancel();
+    isCancelledRef.current = false;
+
     const voices = window.speechSynthesis.getVoices();
-    let selectedVoice: SpeechSynthesisVoice | null = null;
-    if (ttsVoiceName !== 'auto') {
-      selectedVoice = voices.find(v => v.name === ttsVoiceName) || null;
-    }
-    if (!selectedVoice) {
-      selectedVoice = voices.find(v => v.name.includes('Google 國語') || v.lang === 'zh-TW') || voices.find(v => v.lang.startsWith('zh')) || null;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = ttsRate;
-    utterance.pitch = 1.0;
-    if (selectedVoice) utterance.voice = selectedVoice;
-    window.speechSynthesis.speak(utterance);
+    // 中文語音：依用戶設定或預設 Yating
+    const getZhVoice = () => {
+      if (ttsVoiceName !== 'auto') {
+        const v = voices.find(v => v.name === ttsVoiceName);
+        if (v) return v;
+      }
+      return voices.find(v => v.name.includes('Yating') || v.name.includes('Google 國語') || v.lang === 'zh-TW')
+        || voices.find(v => v.lang.startsWith('zh')) || null;
+    };
+    // 英文語音：Google US English 優先
+    const getEnVoice = () =>
+      voices.find(v => v.name.includes('Google US English'))
+      || voices.find(v => v.name.includes('Google UK English'))
+      || voices.find(v => v.lang === 'en-US')
+      || voices.find(v => v.lang.startsWith('en')) || null;
+
+    const segments = splitByLanguage(text);
+    let idx = 0;
+    const playNext = () => {
+      if (isCancelledRef.current || idx >= segments.length) return;
+      const seg = segments[idx++];
+      const utterance = new SpeechSynthesisUtterance(seg.text);
+      utterance.rate = ttsRate;
+      utterance.pitch = 1.0;
+      if (seg.lang === 'en') {
+        utterance.lang = 'en-US';
+        const v = getEnVoice();
+        if (v) utterance.voice = v;
+      } else {
+        utterance.lang = 'zh-TW';
+        const v = getZhVoice();
+        if (v) utterance.voice = v;
+      }
+      utterance.onend = playNext;
+      utterance.onerror = (e) => { if (e.error !== 'interrupted') playNext(); };
+      window.speechSynthesis.speak(utterance);
+    };
+    playNext();
   }, [ttsVoiceName, ttsRate]);
   
   // 查詢學習進度

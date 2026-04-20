@@ -54,20 +54,94 @@ export function unlockSpeech() {
   }
 }
 
-// ===== 語言偵測 =====
+// ===== 語言偵測（整段） =====
 /**
  * 偵測文字是否以英文為主（英文字元佔比超過 60%）
- * 用於自動切換英文聲音
+ * 用於整段語言判斷
  */
 export function detectLanguage(text: string): "en" | "zh" {
   if (!text || text.trim().length === 0) return "zh";
-  // 移除空白、數字、標點符號後計算
   const cleaned = text.replace(/[\s\d\p{P}]/gu, "");
   if (cleaned.length === 0) return "zh";
-  // 計算英文字母數量
   const englishChars = (cleaned.match(/[a-zA-Z]/g) || []).length;
   const ratio = englishChars / cleaned.length;
   return ratio >= 0.6 ? "en" : "zh";
+}
+
+// ===== 中英混讀：將文字切成語言段落 =====
+export interface LangSegment {
+  text: string;
+  lang: "en" | "zh";
+}
+
+/**
+ * 將文字依語言切段，供中英混讀使用。
+ *
+ * 規則：
+ * - 連續的英文單字（含數字、空格、標點）歸為一段 "en"
+ * - 其餘中文、符號等歸為一段 "zh"
+ * - 相鄰同語言段落會合併
+ * - 英文段落長度 < 2 個字元（如單一字母 "a"）時，合併回前後中文段，避免頻繁切換
+ *
+ * 範例：
+ *   "CV 通常用於學術，cover letter 也很重要"
+ *   → [{ text: "CV", lang: "en" }, { text: " 通常用於學術，", lang: "zh" },
+ *      { text: "cover letter", lang: "en" }, { text: " 也很重要", lang: "zh" }]
+ */
+export function splitByLanguage(text: string): LangSegment[] {
+  if (!text) return [];
+
+  // 用正則將文字切成「英文詞組」和「非英文詞組」交替的 token
+  // 英文詞組：連續的英文字母、數字、空格、連字號、撇號（例如 "cover letter", "don't", "GPT-4"）
+  const tokens = text.split(/([a-zA-Z][a-zA-Z0-9\s\-'.]*[a-zA-Z0-9]|[a-zA-Z])/g);
+
+  const raw: LangSegment[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!t) continue;
+    // 奇數 index 是英文捕獲群組
+    const isEn = i % 2 === 1;
+    raw.push({ text: t, lang: isEn ? "en" : "zh" });
+  }
+
+  // 合併相鄰同語言段落
+  const merged: LangSegment[] = [];
+  for (const seg of raw) {
+    if (!seg.text.trim() && merged.length > 0) {
+      // 純空白：附加到前一段
+      merged[merged.length - 1].text += seg.text;
+      continue;
+    }
+    if (merged.length > 0 && merged[merged.length - 1].lang === seg.lang) {
+      merged[merged.length - 1].text += seg.text;
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+
+  // 過濾空段落
+  const filtered = merged.filter(s => s.text.trim().length > 0);
+
+  // 短英文段（< 3 個字母）合併回相鄰中文段，避免頻繁語音切換
+  const result: LangSegment[] = [];
+  for (let i = 0; i < filtered.length; i++) {
+    const seg = filtered[i];
+    const englishLetters = (seg.text.match(/[a-zA-Z]/g) || []).length;
+    if (seg.lang === "en" && englishLetters < 3) {
+      // 合併到前一段（若存在），否則合併到後一段
+      if (result.length > 0) {
+        result[result.length - 1].text += seg.text;
+      } else if (i + 1 < filtered.length) {
+        filtered[i + 1].text = seg.text + filtered[i + 1].text;
+      } else {
+        result.push(seg);
+      }
+    } else {
+      result.push({ ...seg });
+    }
+  }
+
+  return result.filter(s => s.text.trim().length > 0);
 }
 
 // ===== 法條數字中文化 =====
@@ -140,6 +214,10 @@ export function useTTS(tutorName?: string) {
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
   const [userSettings, setUserSettings] = useState<TTSUserSettings>(getTTSSettings);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  // 用於中英混讀：追蹤目前正在播放的段落佇列
+  const segmentQueueRef = useRef<LangSegment[]>([]);
+  const currentSegmentRef = useRef<number>(0);
+  const isCancelledRef = useRef<boolean>(false);
 
   useEffect(() => {
     const load = () => {
@@ -158,7 +236,6 @@ export function useTTS(tutorName?: string) {
     // 監聽用戶第一次互動，自動解鎖語音
     const onFirstInteraction = () => {
       unlockSpeech();
-      // 解鎖後移除監聽（只需一次）
       document.removeEventListener("click", onFirstInteraction);
       document.removeEventListener("keydown", onFirstInteraction);
       document.removeEventListener("touchstart", onFirstInteraction);
@@ -176,51 +253,94 @@ export function useTTS(tutorName?: string) {
     };
   }, []);
 
-  const speak = useCallback((text: string, index?: number) => {
-    if (!("speechSynthesis" in window) || !text.trim()) return;
-    window.speechSynthesis.cancel();
+  /**
+   * 播放單一段落（內部使用）
+   * 播放完畢後自動播放下一段（中英混讀核心）
+   */
+  const _playSegment = useCallback((
+    seg: LangSegment,
+    settings: TTSUserSettings,
+    onDone: () => void,
+  ) => {
+    const utterance = new SpeechSynthesisUtterance(seg.text);
+    utterance.rate = settings.rate;
 
-    const settings = getTTSSettings(); // 每次朗讀都取最新設定
-
-    // ===== 語言偵測：英文為主時切換英文聲音 =====
-    const lang = detectLanguage(text);
-    let voice: SpeechSynthesisVoice | null;
-    let pitch: number;
-
-    if (lang === "en") {
-      // 英文模式：使用 Google US English，語速稍慢（英文 1.3x 偏快）
-      voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
-      pitch = settings.pitch;
+    if (seg.lang === "en") {
+      const voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
+      if (voice) utterance.voice = voice;
+      utterance.lang = "en-US";
+      utterance.pitch = settings.pitch;
     } else {
-      // 中文模式：使用助教角色聲音或預設 Yating
       const tutorConfig = tutorName ? TUTOR_VOICE_SETTINGS[tutorName] : null;
       const voiceKeywords = tutorConfig ? tutorConfig.voiceKeywords : DEFAULT_VOICE_KEYWORDS;
-      pitch = tutorConfig ? tutorConfig.pitch : settings.pitch;
-      voice = findBestVoice(voices, voiceKeywords);
+      const voice = findBestVoice(voices, voiceKeywords);
+      if (voice) utterance.voice = voice;
+      utterance.lang = "zh-TW";
+      utterance.pitch = tutorConfig ? tutorConfig.pitch : settings.pitch;
     }
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = settings.rate;
-    utterance.pitch = pitch;
-    if (voice) utterance.voice = voice;
-    // 設定語言（幫助瀏覽器正確選擇發音）
-    utterance.lang = lang === "en" ? "en-US" : "zh-TW";
-
-    utterance.onstart = () => { setIsSpeaking(true); setSpeakingIndex(index ?? null); };
-    utterance.onend = () => { setIsSpeaking(false); setSpeakingIndex(null); };
+    utterance.onend = () => { onDone(); };
     utterance.onerror = (e) => {
-      // 忽略 interrupted 錯誤（用戶主動停止時觸發）
-      if (e.error !== "interrupted") {
-        setIsSpeaking(false);
-        setSpeakingIndex(null);
-      }
+      if (e.error !== "interrupted") onDone();
     };
 
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
   }, [voices, tutorName]);
 
+  /**
+   * 主要朗讀函式：支援中英混讀
+   * - 將文字切成語言段落
+   * - 依序播放每個段落，自動切換語音
+   */
+  const speak = useCallback((text: string, index?: number) => {
+    if (!("speechSynthesis" in window) || !text.trim()) return;
+    window.speechSynthesis.cancel();
+
+    const settings = getTTSSettings();
+    isCancelledRef.current = false;
+
+    // 切段
+    const segments = splitByLanguage(text);
+    if (segments.length === 0) return;
+
+    segmentQueueRef.current = segments;
+    currentSegmentRef.current = 0;
+
+    setIsSpeaking(true);
+    setSpeakingIndex(index ?? null);
+
+    // 遞迴播放下一段
+    const playNext = () => {
+      if (isCancelledRef.current) {
+        setIsSpeaking(false);
+        setSpeakingIndex(null);
+        return;
+      }
+      const idx = currentSegmentRef.current;
+      if (idx >= segmentQueueRef.current.length) {
+        // 全部播完
+        setIsSpeaking(false);
+        setSpeakingIndex(null);
+        return;
+      }
+      currentSegmentRef.current = idx + 1;
+      _playSegment(segmentQueueRef.current[idx], settings, playNext);
+    };
+
+    playNext();
+  }, [voices, tutorName, _playSegment]);
+
+  /**
+   * speakCustom：與 speak 相同，但允許傳入自訂文字（不做截斷）
+   * 保留此別名供現有呼叫端使用
+   */
+  const speakCustom = useCallback((text: string) => {
+    speak(text);
+  }, [speak]);
+
   const stop = useCallback(() => {
+    isCancelledRef.current = true;
     window.speechSynthesis.cancel();
     setIsSpeaking(false);
     setSpeakingIndex(null);
@@ -228,6 +348,7 @@ export function useTTS(tutorName?: string) {
 
   return {
     speak,
+    speakCustom,
     stop,
     isSpeaking,
     speakingIndex,
