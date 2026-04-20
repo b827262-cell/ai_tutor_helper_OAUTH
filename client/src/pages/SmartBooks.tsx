@@ -51,6 +51,7 @@ import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
+import { SpeakingWave } from "@/components/SpeakingWave";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -866,6 +867,8 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
     setMode('doing');
   };
   const handleAnswer = (optIdx: number) => {
+    // 點選選項時中斷朗讀
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
 
     // 如果是第一次選這題（原本為 null），才扣點；已選過換選不重複扣點
     const isFirstSelection = userAnswers[currentIdx] === null;
@@ -3311,6 +3314,8 @@ function ChapterLearning({
 
   // ===== 引導式學習：處理選項點擊 =====
   const handleLessonOptionClick = (optionIndex: number) => {
+    // 點選選項時中斷朗讀
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
     // 答對後阻擋再點；答錯後允許繼續選擇
     if ((lessonAnswerState.answered && lessonAnswerState.correct) || pendingOptionIndex !== null) return;
     // 答錯後再次點選：先重置狀態再作答
@@ -4863,7 +4868,10 @@ function ChapterLearning({
                       }`}
                       title="朗讀此回覆"
                     >
-                      {isSpeaking && speakingIndex === 800000 + idx ? '⏹ 停止' : '🔊 朗讀'}
+                      {isSpeaking && speakingIndex === 800000 + idx
+                        ? <><SpeakingWave className="mr-1" /> 停止</>
+                        : '🔊 朗讀'
+                      }
                     </button>
                     <button
                       onClick={() => {

@@ -260,6 +260,21 @@ export default function Navbar() {
           </DropdownMenu>
         )}
 
+        {/* 朗讀快捷按鈕 */}
+        {user && (
+          <button
+            onClick={toggleAutoSpeak}
+            title={autoSpeak ? '自動朗讀：開啟中（點擊關閉）' : '自動朗讀：關閉（點擊開啟）'}
+            className={`p-2 rounded-full transition-all ${
+              autoSpeak
+                ? 'text-blue-500 bg-blue-50 hover:bg-blue-100'
+                : 'text-muted-foreground hover:text-primary hover:bg-accent'
+            }`}
+          >
+            {autoSpeak ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+          </button>
+        )}
+
         {/* User Menu */}
         {user && (
           <DropdownMenu>

@@ -8,6 +8,7 @@ import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Volume2,
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTTS, getTTSSettings } from "@/hooks/useTTS";
+import { SpeakingWave } from "@/components/SpeakingWave";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -407,7 +408,7 @@ export default function ChapterLearning() {
                         title={isSpeaking && speakingIndex === index ? "停止朗讀" : "朗讀此段"}
                       >
                         {isSpeaking && speakingIndex === index
-                          ? <><VolumeX className="h-3.5 w-3.5" />停止</>
+                          ? <><SpeakingWave className="mr-0.5" />停止</>
                           : <><Volume2 className="h-3.5 w-3.5" />朗讀</>}
                       </button>
                     )}

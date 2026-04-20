@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { useTTS } from "@/hooks/useTTS";
+import { SpeakingWave } from "@/components/SpeakingWave";
 
 /**
  * Message type matching server-side LLM Message interface
@@ -333,7 +334,10 @@ export function AIChatBox({
                               }`}
                               title="朗讀此訊息"
                             >
-                              {isSpeaking && speakingIndex === assistantIndex ? '⏹ 停止' : '🔊 朗讀'}
+                              {isSpeaking && speakingIndex === assistantIndex
+                ? <><SpeakingWave className="mr-1" /> 停止</>
+                : '🔊 朗讀'
+              }
                             </button>
                           </div>
                         </div>

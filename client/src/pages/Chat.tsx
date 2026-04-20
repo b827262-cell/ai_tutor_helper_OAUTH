@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTTS } from "@/hooks/useTTS";
+import { SpeakingWave } from "@/components/SpeakingWave";
 import { NicknameDialog } from "@/components/NicknameDialog";
 import { ExternalSearchButtons } from "@/components/ExternalSearchButtons";
 import { TextBannerCarousel } from "@/components/TextBannerCarousel";
@@ -541,7 +542,7 @@ export default function Chat() {
 
   const [message, setMessage] = useState("");
   // TTS 語音朗讀
-  const { speak, stop, autoSpeak } = useTTS();
+  const { speak, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
   // AI 模型由後台控制，前端只讀取顯示用（公開讀取，不需要管理員權限）
   const { data: activeModelSetting } = trpc.settings.getActiveModel.useQuery(undefined, { staleTime: 30000 });
   const activeModel = activeModelSetting || 'gemma4';
@@ -2218,6 +2219,9 @@ export default function Chat() {
                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                   <Cloud className="w-3 h-3" />
                                   <span>{chatStyle.startsWith('brother') ? '學長' : '學姊'}</span>
+                                  {isSpeaking && speakingIndex === messagesQuery.data?.findIndex(m => m.id === msg.id) && (
+                                    <SpeakingWave className="ml-1" />
+                                  )}
                                 </div>
                               )}
                             </div>
