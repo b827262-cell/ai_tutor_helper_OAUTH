@@ -13,7 +13,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { HighlightText } from "@/components/HighlightText";
 import { toast } from "sonner";
-import { useTTS, convertLawNumbersToChinese } from "@/hooks/useTTS";
+import { useTTS, convertLawNumbersToChinese, getTTSSettings } from "@/hooks/useTTS";
 
 type Message = {
   role: "user" | "assistant";
@@ -27,7 +27,7 @@ type QuotedArticle = {
 };
 
 export default function LawLearning() {
-  const { speak, stop, isSpeaking, speakingIndex } = useTTS();
+  const { speak, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
 
   const [selectedLaw, setSelectedLaw] = useState("全部法規"); // 搜尋區的法律選擇
   const [chatLaw, setChatLaw] = useState("全部法規"); // AI 對話區的法律選擇
@@ -124,6 +124,19 @@ export default function LawLearning() {
           }
         }
       }, 100);
+
+      // 自動朗讀 AI 回覆
+      if (getTTSSettings().autoSpeak && data.message) {
+        setTimeout(() => {
+          const plain = data.message
+            .replace(/```[\s\S]*?```/g, '')
+            .replace(/[#*`>~_]/g, '')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .trim()
+            .slice(0, 300);
+          if (plain) speak(plain);
+        }, 300);
+      }
     },
   });
 

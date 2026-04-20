@@ -54,6 +54,22 @@ export function unlockSpeech() {
   }
 }
 
+// ===== 語言偵測 =====
+/**
+ * 偵測文字是否以英文為主（英文字元佔比超過 60%）
+ * 用於自動切換英文聲音
+ */
+export function detectLanguage(text: string): "en" | "zh" {
+  if (!text || text.trim().length === 0) return "zh";
+  // 移除空白、數字、標點符號後計算
+  const cleaned = text.replace(/[\s\d\p{P}]/gu, "");
+  if (cleaned.length === 0) return "zh";
+  // 計算英文字母數量
+  const englishChars = (cleaned.match(/[a-zA-Z]/g) || []).length;
+  const ratio = englishChars / cleaned.length;
+  return ratio >= 0.6 ? "en" : "zh";
+}
+
 // ===== 法條數字中文化 =====
 const ONES = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 const TENS = ["", "十", "二十", "三十", "四十", "五十", "六十", "七十", "八十", "九十"];
@@ -107,12 +123,15 @@ const TUTOR_VOICE_SETTINGS: Record<string, { voiceKeywords: string[]; pitch: num
 // 預設（無角色時）→ 優先 Yating 女聲
 const DEFAULT_VOICE_KEYWORDS = ["Yating", "Google 國語", "zh-TW", "zh"];
 
+// 英文聲音優先順序：Google US English > Google UK English > en-US > en
+const ENGLISH_VOICE_KEYWORDS = ["Google US English", "Google UK English Female", "en-US", "en-GB", "en"];
+
 function findBestVoice(voices: SpeechSynthesisVoice[], keywords: string[]): SpeechSynthesisVoice | null {
   for (const keyword of keywords) {
-    const found = voices.find(v => v.name.includes(keyword) || v.lang === keyword);
+    const found = voices.find(v => v.name.includes(keyword) || v.lang === keyword || v.lang.startsWith(keyword));
     if (found) return found;
   }
-  return voices.find(v => v.lang.startsWith("zh")) || voices[0] || null;
+  return voices[0] || null;
 }
 
 export function useTTS(tutorName?: string) {
@@ -162,15 +181,30 @@ export function useTTS(tutorName?: string) {
     window.speechSynthesis.cancel();
 
     const settings = getTTSSettings(); // 每次朗讀都取最新設定
-    const tutorConfig = tutorName ? TUTOR_VOICE_SETTINGS[tutorName] : null;
-    const voiceKeywords = tutorConfig ? tutorConfig.voiceKeywords : DEFAULT_VOICE_KEYWORDS;
-    const pitch = tutorConfig ? tutorConfig.pitch : settings.pitch;
 
-    const voice = findBestVoice(voices, voiceKeywords);
+    // ===== 語言偵測：英文為主時切換英文聲音 =====
+    const lang = detectLanguage(text);
+    let voice: SpeechSynthesisVoice | null;
+    let pitch: number;
+
+    if (lang === "en") {
+      // 英文模式：使用 Google US English，語速稍慢（英文 1.3x 偏快）
+      voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
+      pitch = settings.pitch;
+    } else {
+      // 中文模式：使用助教角色聲音或預設 Yating
+      const tutorConfig = tutorName ? TUTOR_VOICE_SETTINGS[tutorName] : null;
+      const voiceKeywords = tutorConfig ? tutorConfig.voiceKeywords : DEFAULT_VOICE_KEYWORDS;
+      pitch = tutorConfig ? tutorConfig.pitch : settings.pitch;
+      voice = findBestVoice(voices, voiceKeywords);
+    }
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = settings.rate;
     utterance.pitch = pitch;
     if (voice) utterance.voice = voice;
+    // 設定語言（幫助瀏覽器正確選擇發音）
+    utterance.lang = lang === "en" ? "en-US" : "zh-TW";
 
     utterance.onstart = () => { setIsSpeaking(true); setSpeakingIndex(index ?? null); };
     utterance.onend = () => { setIsSpeaking(false); setSpeakingIndex(null); };
