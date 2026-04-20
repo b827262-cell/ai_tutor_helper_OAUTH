@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
   ArrowLeft, Search, Plus, Trash2, Save, X, ChevronDown, ChevronRight,
-  Loader2, RefreshCw, BookOpen, MessageSquare
+  Loader2, RefreshCw, BookOpen, MessageSquare, CheckSquare, Square, EyeOff, Eye
 } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -14,25 +14,29 @@ import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyle } from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 // ── Markdown 符號清理 ────────────────────────────────────────────────────────
 function cleanMarkdown(text: string): string {
   if (!text) return "";
   return text
-    // 移除粗體 **text** 或 __text__（保留文字）
     .replace(/\*\*\*(.+?)\*\*\*/g, "$1")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/__(.+?)__/g, "$1")
-    // 移除斜體 *text* 或 _text_
     .replace(/\*(.+?)\*/g, "$1")
     .replace(/_(.+?)_/g, "$1")
-    // 移除行首的 * 或 - 列表符號
     .replace(/^[\*\-]\s+/gm, "")
-    // 移除 # 標題符號
     .replace(/^#{1,6}\s+/gm, "")
-    // 移除行內 code `text`
     .replace(/`(.+?)`/g, "$1")
-    // 移除多餘空行（超過 2 個換行）
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -120,35 +124,18 @@ function RichEditor({
       Highlight.configure({ multicolor: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
     ],
-    content: textToHtml(value),
+    content: value || "<p></p>",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
-    editorProps: {
-      attributes: {
-        class: "prose prose-sm max-w-none focus:outline-none px-3 py-2",
-        style: `min-height: ${minHeight}px`,
-      },
-    },
   });
 
-  // 當外部 value 改變時（切換 QA）重設內容
-  useEffect(() => {
-    if (!editor) return;
-    const current = editor.getHTML();
-    const newHtml = textToHtml(value);
-    if (current !== newHtml) {
-      editor.commands.setContent(newHtml, false);
-    }
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div className="border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-purple-300">
+    <div className="border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-purple-500">
       <EditorToolbar editor={editor} />
-      <EditorContent editor={editor} />
-      {!editor?.getText() && placeholder && (
-        <div className="absolute top-14 left-3 text-gray-400 text-sm pointer-events-none select-none">
-          {placeholder}
-        </div>
-      )}
+      <EditorContent
+        editor={editor}
+        className="prose prose-sm max-w-none px-3 py-2 focus:outline-none"
+        style={{ minHeight }}
+      />
     </div>
   );
 }
@@ -167,6 +154,12 @@ export default function AdminQAManager() {
   const [addingChapterId, setAddingChapterId] = useState<number | null>(null);
   const [newQ, setNewQ] = useState("");
   const [newA, setNewA] = useState("");
+
+  // ── 批次刪除相關 state ──
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
+  // ── 隱藏前言 state ──
+  const [hidePrologue, setHidePrologue] = useState(true);
 
   // 取得書本資訊
   const { data: bookData } = trpc.smartBookAdmin.getById.useQuery(
@@ -188,6 +181,18 @@ export default function AdminQAManager() {
   });
   const addQA = trpc.smartBookAdmin.addQA.useMutation({
     onSuccess: () => { refetchQA(); toast.success("已新增"); setAddingChapterId(null); setNewQ(""); setNewA(""); }
+  });
+  const batchDeleteQA = trpc.smartBookAdmin.batchDeleteQA.useMutation({
+    onSuccess: (result) => {
+      refetchQA();
+      setSelectedIds(new Set());
+      setBatchConfirmOpen(false);
+      toast.success(`已刪除 ${result.deletedCount} 題`);
+    },
+    onError: (err) => {
+      setBatchConfirmOpen(false);
+      toast.error("批次刪除失敗：" + err.message);
+    },
   });
 
   const book = bookData?.book;
@@ -248,6 +253,33 @@ export default function AdminQAManager() {
     });
   };
 
+  // ── checkbox 勾選邏輯 ──
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (ids: number[]) => {
+    const allSelected = ids.length > 0 && ids.every(id => selectedIds.has(id));
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) {
+        ids.forEach(id => next.delete(id));
+      } else {
+        ids.forEach(id => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  // 是否為「前言」章節
+  const isPrologue = (title: string) =>
+    /前言|序言|導言|introduction/i.test(title);
+
   // 頂層章節（parentChapterId 為 null）
   const topChapters = chapters.filter(c => !c.parentChapterId);
   const totalQA = qaList?.length ?? 0;
@@ -275,6 +307,17 @@ export default function AdminQAManager() {
               <p className="text-xs text-gray-500">QA 管理 · 共 {totalQA} 題</p>
             </div>
           </div>
+          {/* 隱藏前言開關 */}
+          <Button
+            variant={hidePrologue ? "default" : "outline"}
+            size="sm"
+            onClick={() => setHidePrologue(v => !v)}
+            className="gap-1 flex-shrink-0"
+            title={hidePrologue ? "目前已隱藏前言章節" : "目前顯示前言章節"}
+          >
+            {hidePrologue ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {hidePrologue ? "前言已隱藏" : "顯示前言"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -311,27 +354,48 @@ export default function AdminQAManager() {
         ) : (
           <div className="space-y-4">
             {topChapters.map(chapter => {
+              // 隱藏前言章節
+              if (hidePrologue && isPrologue(chapter.title)) return null;
+
               const isExpanded = expandedChapters.has(chapter.id);
-              const qas = filteredQA(chapter.id);
               const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
+              const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
+              const chapterQAs = allChapterIds.flatMap(id => filteredQA(id));
+              const chapterQAIds = chapterQAs.map(qa => qa.id);
+              const allChapterSelected = chapterQAIds.length > 0 && chapterQAIds.every(id => selectedIds.has(id));
+
+              const qas = filteredQA(chapter.id);
 
               return (
                 <div key={chapter.id} className="bg-white rounded-xl border shadow-sm overflow-hidden">
                   {/* 章節標題列 */}
-                  <button
-                    type="button"
-                    onClick={() => toggleChapter(chapter.id)}
-                    className="w-full flex items-center gap-3 px-5 py-4 hover:bg-gray-50 transition-colors text-left"
-                  >
-                    {isExpanded
-                      ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                      : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                    }
-                    <span className="font-semibold text-gray-800 flex-1">{chapter.title}</span>
-                    <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                      {qas.length} 題
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-2 px-4 hover:bg-gray-50 transition-colors">
+                    {/* 全選此章節 checkbox */}
+                    <button
+                      onClick={() => toggleSelectAll(chapterQAIds)}
+                      className="py-4 text-gray-400 hover:text-purple-600 flex-shrink-0"
+                      title={allChapterSelected ? "取消全選此章節" : "全選此章節"}
+                    >
+                      {allChapterSelected
+                        ? <CheckSquare className="w-4 h-4 text-purple-600" />
+                        : <Square className="w-4 h-4" />
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleChapter(chapter.id)}
+                      className="flex items-center gap-3 flex-1 py-4 text-left"
+                    >
+                      {isExpanded
+                        ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                        : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      }
+                      <span className="font-semibold text-gray-800 flex-1">{chapter.title}</span>
+                      <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full mr-2">
+                        {chapterQAs.length} 題
+                      </span>
+                    </button>
+                  </div>
 
                   {/* 展開內容 */}
                   {isExpanded && (
@@ -340,20 +404,33 @@ export default function AdminQAManager() {
                       {subChapters.map(sub => {
                         const subQAs = filteredQA(sub.id);
                         const subExpanded = expandedChapters.has(sub.id);
+                        const subQAIds = subQAs.map(qa => qa.id);
+                        const allSubSelected = subQAIds.length > 0 && subQAIds.every(id => selectedIds.has(id));
                         return (
                           <div key={sub.id} className="border-b last:border-b-0">
-                            <button
-                              type="button"
-                              onClick={() => toggleChapter(sub.id)}
-                              className="w-full flex items-center gap-3 px-8 py-3 hover:bg-gray-50 transition-colors text-left bg-gray-50/50"
-                            >
-                              {subExpanded
-                                ? <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                                : <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                              }
-                              <span className="text-sm font-medium text-gray-700 flex-1">{sub.title}</span>
-                              <span className="text-xs text-gray-400">{subQAs.length} 題</span>
-                            </button>
+                            <div className="flex items-center gap-2 px-6 bg-gray-50/50">
+                              <button
+                                onClick={() => toggleSelectAll(subQAIds)}
+                                className="py-3 text-gray-400 hover:text-purple-600 flex-shrink-0"
+                              >
+                                {allSubSelected
+                                  ? <CheckSquare className="w-3.5 h-3.5 text-purple-600" />
+                                  : <Square className="w-3.5 h-3.5" />
+                                }
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleChapter(sub.id)}
+                                className="flex items-center gap-3 flex-1 py-3 text-left"
+                              >
+                                {subExpanded
+                                  ? <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                                  : <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                                }
+                                <span className="text-sm font-medium text-gray-700 flex-1">{sub.title}</span>
+                                <span className="text-xs text-gray-400 mr-2">{subQAs.length} 題</span>
+                              </button>
+                            </div>
                             {subExpanded && (
                               <QAList
                                 qas={subQAs}
@@ -379,6 +456,8 @@ export default function AdminQAManager() {
                                 isSaving={updateQA.isPending}
                                 isDeleting={deleteQA.isPending}
                                 isAdding={addQA.isPending}
+                                selectedIds={selectedIds}
+                                onToggleSelect={toggleSelect}
                                 indent
                               />
                             )}
@@ -411,6 +490,8 @@ export default function AdminQAManager() {
                         isSaving={updateQA.isPending}
                         isDeleting={deleteQA.isPending}
                         isAdding={addQA.isPending}
+                        selectedIds={selectedIds}
+                        onToggleSelect={toggleSelect}
                       />
                     </div>
                   )}
@@ -420,6 +501,56 @@ export default function AdminQAManager() {
           </div>
         )}
       </div>
+
+      {/* 批次操作浮動工具列 */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-white border shadow-xl rounded-full px-5 py-3">
+          <span className="text-sm font-medium text-purple-700">已勾選 {selectedIds.size} 題</span>
+          <Button
+            size="sm"
+            variant="destructive"
+            className="rounded-full gap-1"
+            onClick={() => setBatchConfirmOpen(true)}
+          >
+            <Trash2 className="w-4 h-4" />
+            批次刪除
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-gray-500"
+            onClick={() => setSelectedIds(new Set())}
+          >
+            取消選取
+          </Button>
+        </div>
+      )}
+
+      {/* 批次刪除確認對話框 */}
+      <AlertDialog open={batchConfirmOpen} onOpenChange={setBatchConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-red-600">
+              <Trash2 className="w-5 h-5" />
+              確認批次刪除
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              即將刪除已勾選的 <strong>{selectedIds.size} 題</strong> Q&A，此操作不可逆。
+              <br />確定要繼續嗎？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-500 hover:bg-red-600"
+              onClick={() => batchDeleteQA.mutate({ qaIds: Array.from(selectedIds) })}
+              disabled={batchDeleteQA.isPending}
+            >
+              {batchDeleteQA.isPending ? "刪除中..." : "確認刪除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -432,6 +563,7 @@ function QAList({
   addingChapterId, newQ, newA, setNewQ, setNewA,
   onStartAdd, onAdd, onCancelAdd,
   isSaving, isDeleting, isAdding,
+  selectedIds, onToggleSelect,
   indent = false,
 }: {
   qas: Array<{ id: number; question: string; answer: string }>;
@@ -457,71 +589,86 @@ function QAList({
   isSaving: boolean;
   isDeleting: boolean;
   isAdding: boolean;
+  selectedIds: Set<number>;
+  onToggleSelect: (id: number) => void;
   indent?: boolean;
 }) {
   const px = indent ? "px-10" : "px-6";
 
   return (
     <div>
-      {qas.map((qa, idx) => (
-        <div key={qa.id} className={`${px} py-4 border-b last:border-b-0 ${idx % 2 === 0 ? "bg-white" : "bg-gray-50/30"}`}>
-          {editingQAId === qa.id ? (
-            /* 編輯模式 */
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-medium text-gray-500 mb-1 block">問題</label>
-                <RichEditor value={editQ} onChange={setEditQ} placeholder="輸入問題..." minHeight={80} />
+      {qas.map((qa, idx) => {
+        const isSelected = selectedIds.has(qa.id);
+        return (
+          <div key={qa.id} className={`${px} py-4 border-b last:border-b-0 ${isSelected ? "bg-purple-50/40" : idx % 2 === 0 ? "bg-white" : "bg-gray-50/30"}`}>
+            {editingQAId === qa.id ? (
+              /* 編輯模式 */
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">問題</label>
+                  <RichEditor value={editQ} onChange={setEditQ} placeholder="輸入問題..." minHeight={80} />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">答案</label>
+                  <RichEditor value={editA} onChange={setEditA} placeholder="輸入答案..." minHeight={140} />
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white gap-1" onClick={onSave} disabled={isSaving}>
+                    {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                    儲存
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={onCancelEdit} className="gap-1">
+                    <X className="w-3 h-3" /> 取消
+                  </Button>
+                </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-gray-500 mb-1 block">答案</label>
-                <RichEditor value={editA} onChange={setEditA} placeholder="輸入答案..." minHeight={140} />
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white gap-1" onClick={onSave} disabled={isSaving}>
-                  {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                  儲存
-                </Button>
-                <Button size="sm" variant="outline" onClick={onCancelEdit} className="gap-1">
-                  <X className="w-3 h-3" /> 取消
-                </Button>
-              </div>
-            </div>
-          ) : (
-            /* 顯示模式 */
-            <div className="flex gap-3 group">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-800 mb-1.5 leading-relaxed">
-                  <span className="text-purple-600 font-bold mr-1">Q:</span>
-                  {cleanMarkdown(qa.question)}
-                </p>
-                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">
-                  <span className="text-blue-600 font-bold mr-1">A:</span>
-                  {cleanMarkdown(qa.answer)}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+            ) : (
+              /* 顯示模式 */
+              <div className="flex gap-3 group">
+                {/* 勾選 checkbox */}
                 <button
-                  onClick={() => onStartEdit(qa)}
-                  className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded transition-colors"
-                  title="編輯"
+                  onClick={() => onToggleSelect(qa.id)}
+                  className="mt-1 flex-shrink-0 text-gray-400 hover:text-purple-600"
                 >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
+                  {isSelected
+                    ? <CheckSquare className="w-4 h-4 text-purple-600" />
+                    : <Square className="w-4 h-4" />
+                  }
                 </button>
-                <button
-                  onClick={() => onDelete(qa.id)}
-                  className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
-                  title="刪除"
-                  disabled={isDeleting}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-800 mb-1.5 leading-relaxed">
+                    <span className="text-purple-600 font-bold mr-1">Q:</span>
+                    {cleanMarkdown(qa.question)}
+                  </p>
+                  <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">
+                    <span className="text-blue-600 font-bold mr-1">A:</span>
+                    {cleanMarkdown(qa.answer)}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                  <button
+                    onClick={() => onStartEdit(qa)}
+                    className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded transition-colors"
+                    title="編輯"
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={() => onDelete(qa.id)}
+                    className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                    title="刪除"
+                    disabled={isDeleting}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        );
+      })}
 
       {/* 新增 QA 區塊 */}
       {addingChapterId === chapterId ? (

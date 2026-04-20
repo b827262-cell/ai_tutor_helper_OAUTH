@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
   ArrowLeft, Search, Trash2, Save, X, ChevronDown, ChevronRight,
-  Loader2, RefreshCw, BookOpen, BookOpenCheck, Pencil
+  Loader2, RefreshCw, BookOpen, BookOpenCheck, Pencil, CheckSquare, Square, EyeOff, Eye
 } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -15,6 +15,16 @@ import TextAlign from "@tiptap/extension-text-align";
 import { TextStyle } from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 // ── Markdown 符號清理 ────────────────────────────────────────────────────────
 function cleanMarkdown(text: string): string {
@@ -109,35 +119,24 @@ function RichEditor({
     extensions: [
       StarterKit,
       Underline,
-      TextStyle,
-      Highlight.configure({ multicolor: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
+      TextStyle,
+      Highlight,
     ],
-    content: textToHtml(value),
+    content: value || "<p></p>",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
-    editorProps: {
-      attributes: {
-        class: "prose prose-sm max-w-none focus:outline-none px-3 py-2",
-        style: `min-height: ${minHeight}px`,
-      },
-    },
   });
 
-  useEffect(() => {
-    if (!editor) return;
-    const current = editor.getHTML();
-    const newHtml = textToHtml(value);
-    if (current !== newHtml) {
-      editor.commands.setContent(newHtml, false);
-    }
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div className="border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-purple-300">
+    <div className="border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500">
       <EditorToolbar editor={editor} />
-      <EditorContent editor={editor} />
+      <EditorContent
+        editor={editor}
+        className="prose prose-sm max-w-none px-3 py-2 focus:outline-none"
+        style={{ minHeight }}
+      />
       {!editor?.getText() && placeholder && (
-        <div className="px-3 py-2 text-gray-400 text-sm pointer-events-none select-none -mt-10">
+        <div className="absolute top-12 left-3 text-gray-400 text-sm pointer-events-none select-none">
           {placeholder}
         </div>
       )}
@@ -145,23 +144,7 @@ function RichEditor({
   );
 }
 
-// ── 難度標籤 ──────────────────────────────────────────────────────────────────
-function DifficultyBadge({ difficulty }: { difficulty?: string | null }) {
-  if (!difficulty) return null;
-  const map: Record<string, { label: string; cls: string }> = {
-    easy: { label: "簡單", cls: "bg-green-100 text-green-700" },
-    medium: { label: "中度", cls: "bg-yellow-100 text-yellow-700" },
-    hard: { label: "困難", cls: "bg-red-100 text-red-700" },
-  };
-  const d = map[difficulty] ?? { label: difficulty, cls: "bg-gray-100 text-gray-600" };
-  return (
-    <span className={`text-xs px-1.5 py-0.5 rounded font-medium shrink-0 ${d.cls}`}>
-      {d.label}
-    </span>
-  );
-}
-
-// ── 選項行編輯 ────────────────────────────────────────────────────────────────
+// ── 選項行 ────────────────────────────────────────────────────────────────────
 function OptionRow({
   index,
   value,
@@ -175,33 +158,45 @@ function OptionRow({
   onValueChange: (v: string) => void;
   onSetCorrect: () => void;
 }) {
-  const label = String.fromCharCode(65 + index);
+  const labels = ["A", "B", "C", "D"];
   return (
     <div className="flex items-start gap-2">
       <button
         type="button"
         onClick={onSetCorrect}
-        className={`mt-2 w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${
+        className={`mt-2 w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center text-xs font-bold transition-colors ${
           isCorrect
-            ? "border-green-500 bg-green-500"
-            : "border-gray-300 hover:border-green-400"
+            ? "border-green-500 bg-green-500 text-white"
+            : "border-gray-300 text-gray-400 hover:border-green-400"
         }`}
-        title={isCorrect ? "正確答案" : "設為正確答案"}
-      />
+        title="設為正確答案"
+      >
+        {labels[index]}
+      </button>
       <div className="flex-1">
-        <div className="flex items-center gap-1 mb-1">
-          <span className={`text-xs font-bold w-5 ${isCorrect ? "text-green-600" : "text-gray-500"}`}>
-            {label}.
-          </span>
-        </div>
         <RichEditor
           value={value}
           onChange={onValueChange}
-          placeholder={`選項 ${label}`}
+          placeholder={`選項 ${labels[index]}`}
           minHeight={60}
         />
       </div>
     </div>
+  );
+}
+
+// ── 難度標籤 ──────────────────────────────────────────────────────────────────
+function DifficultyBadge({ difficulty }: { difficulty?: string | null }) {
+  const map: Record<string, { label: string; cls: string }> = {
+    easy: { label: "簡單", cls: "bg-green-100 text-green-700" },
+    medium: { label: "中度", cls: "bg-yellow-100 text-yellow-700" },
+    hard: { label: "困難", cls: "bg-red-100 text-red-700" },
+  };
+  const d = map[difficulty ?? "medium"] ?? map["medium"];
+  return (
+    <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${d.cls}`}>
+      {d.label}
+    </span>
   );
 }
 
@@ -221,6 +216,12 @@ export default function AdminQuizManager() {
     hint: string;
     difficulty: string;
   } | null>(null);
+
+  // ── 批次刪除相關 state ──
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
+  // ── 隱藏前言 state ──
+  const [hidePrologue, setHidePrologue] = useState(true);
 
   // 取得書本資訊
   const { data: bookData } = trpc.smartBookAdmin.getById.useQuery(
@@ -246,6 +247,18 @@ export default function AdminQuizManager() {
   const deleteQuestion = trpc.smartBookAdmin.deleteQuestion.useMutation({
     onSuccess: () => { refetchQuestions(); toast.success("已刪除"); },
     onError: (err) => toast.error("刪除失敗：" + err.message),
+  });
+  const batchDeleteQuestions = trpc.smartBookAdmin.batchDeleteQuestions.useMutation({
+    onSuccess: (result) => {
+      refetchQuestions();
+      setSelectedIds(new Set());
+      setBatchConfirmOpen(false);
+      toast.success(`已刪除 ${result.deletedCount} 題`);
+    },
+    onError: (err) => {
+      setBatchConfirmOpen(false);
+      toast.error("批次刪除失敗：" + err.message);
+    },
   });
 
   const book = bookData?.book;
@@ -316,9 +329,36 @@ export default function AdminQuizManager() {
     });
   };
 
+  // ── checkbox 勾選邏輯 ──
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (ids: number[]) => {
+    const allSelected = ids.every(id => selectedIds.has(id));
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) {
+        ids.forEach(id => next.delete(id));
+      } else {
+        ids.forEach(id => next.add(id));
+      }
+      return next;
+    });
+  };
+
   // 頂層章節
   const topChapters = chapters.filter(c => !c.parentChapterId);
   const totalQuestions = allQuestions?.length ?? 0;
+
+  // 是否為「前言」章節（標題包含「前言」）
+  const isPrologue = (title: string) =>
+    /前言|序言|導言|introduction/i.test(title);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -343,6 +383,17 @@ export default function AdminQuizManager() {
               <p className="text-xs text-gray-500">選擇題管理 · 共 {totalQuestions} 題</p>
             </div>
           </div>
+          {/* 隱藏前言開關 */}
+          <Button
+            variant={hidePrologue ? "default" : "outline"}
+            size="sm"
+            onClick={() => setHidePrologue(v => !v)}
+            className="gap-1 flex-shrink-0"
+            title={hidePrologue ? "目前已隱藏前言章節" : "目前顯示前言章節"}
+          >
+            {hidePrologue ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {hidePrologue ? "前言已隱藏" : "顯示前言"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -394,6 +445,9 @@ export default function AdminQuizManager() {
             )}
 
             {topChapters.map(chapter => {
+              // 隱藏前言章節
+              if (hidePrologue && isPrologue(chapter.title)) return null;
+
               // 收集此頂層章節及其子章節的所有題目
               const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
               const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
@@ -401,23 +455,38 @@ export default function AdminQuizManager() {
               if (chapterQuestions.length === 0 && search) return null;
 
               const isExpanded = expandedChapters.has(chapter.id);
+              const chapterQIds = chapterQuestions.map(q => q.id);
+              const allChapterSelected = chapterQIds.length > 0 && chapterQIds.every(id => selectedIds.has(id));
 
               return (
                 <div key={chapter.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
                   {/* 章節標題列 */}
-                  <button
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
-                    onClick={() => toggleChapter(chapter.id)}
-                  >
-                    {isExpanded
-                      ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                      : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                    }
-                    <span className="font-medium text-gray-800 flex-1 truncate">{chapter.title}</span>
-                    <span className="text-xs text-gray-400 flex-shrink-0 bg-gray-100 px-2 py-0.5 rounded-full">
-                      {chapterQuestions.length} 題
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 transition-colors">
+                    {/* 全選此章節 checkbox */}
+                    <button
+                      onClick={() => toggleSelectAll(chapterQIds)}
+                      className="text-gray-400 hover:text-blue-600 flex-shrink-0"
+                      title={allChapterSelected ? "取消全選此章節" : "全選此章節"}
+                    >
+                      {allChapterSelected
+                        ? <CheckSquare className="w-4 h-4 text-blue-600" />
+                        : <Square className="w-4 h-4" />
+                      }
+                    </button>
+                    <button
+                      className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                      onClick={() => toggleChapter(chapter.id)}
+                    >
+                      {isExpanded
+                        ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                        : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      }
+                      <span className="font-medium text-gray-800 flex-1 truncate">{chapter.title}</span>
+                      <span className="text-xs text-gray-400 flex-shrink-0 bg-gray-100 px-2 py-0.5 rounded-full mr-2">
+                        {chapterQuestions.length} 題
+                      </span>
+                    </button>
+                  </div>
 
                   {/* 展開的題目列表 */}
                   {isExpanded && (
@@ -427,8 +496,9 @@ export default function AdminQuizManager() {
                       ) : (
                         chapterQuestions.map((q, idx) => {
                           const isEditing = editingId === q.id;
+                          const isSelected = selectedIds.has(q.id);
                           return (
-                            <div key={q.id} className={`px-4 py-4 ${isEditing ? "bg-blue-50" : "hover:bg-gray-50"}`}>
+                            <div key={q.id} className={`px-4 py-4 ${isEditing ? "bg-blue-50" : isSelected ? "bg-blue-50/40" : "hover:bg-gray-50"}`}>
                               {isEditing && editData ? (
                                 /* ── 編輯模式 ── */
                                 <div className="space-y-4">
@@ -520,6 +590,16 @@ export default function AdminQuizManager() {
                               ) : (
                                 /* ── 顯示模式 ── */
                                 <div className="flex gap-3">
+                                  {/* 勾選 checkbox */}
+                                  <button
+                                    onClick={() => toggleSelect(q.id)}
+                                    className="mt-1 flex-shrink-0 text-gray-400 hover:text-blue-600"
+                                  >
+                                    {isSelected
+                                      ? <CheckSquare className="w-4 h-4 text-blue-600" />
+                                      : <Square className="w-4 h-4" />
+                                    }
+                                  </button>
                                   <div className="flex-1 min-w-0">
                                     {/* 題目 */}
                                     <div className="flex items-start gap-2 mb-2">
@@ -585,6 +665,56 @@ export default function AdminQuizManager() {
           </div>
         )}
       </div>
+
+      {/* 批次操作浮動工具列 */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-white border shadow-xl rounded-full px-5 py-3">
+          <span className="text-sm font-medium text-blue-700">已勾選 {selectedIds.size} 題</span>
+          <Button
+            size="sm"
+            variant="destructive"
+            className="rounded-full gap-1"
+            onClick={() => setBatchConfirmOpen(true)}
+          >
+            <Trash2 className="w-4 h-4" />
+            批次刪除
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-gray-500"
+            onClick={() => setSelectedIds(new Set())}
+          >
+            取消選取
+          </Button>
+        </div>
+      )}
+
+      {/* 批次刪除確認對話框 */}
+      <AlertDialog open={batchConfirmOpen} onOpenChange={setBatchConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-red-600">
+              <Trash2 className="w-5 h-5" />
+              確認批次刪除
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              即將刪除已勾選的 <strong>{selectedIds.size} 題</strong>，此操作不可逆。
+              <br />確定要繼續嗎？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-500 hover:bg-red-600"
+              onClick={() => batchDeleteQuestions.mutate({ questionIds: Array.from(selectedIds) })}
+              disabled={batchDeleteQuestions.isPending}
+            >
+              {batchDeleteQuestions.isPending ? "刪除中..." : "確認刪除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

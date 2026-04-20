@@ -1846,6 +1846,18 @@ ${chapterText}
     return { success: true };
   }),
 
+  /** 批次刪除 QA */
+  batchDeleteQA: adminProcedure.input(z.object({
+    qaIds: z.array(z.number()).min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookChapterQA).where(
+      inArray(smartBookChapterQA.id, input.qaIds)
+    );
+    return { success: true, deletedCount: input.qaIds.length };
+  }),
+
   /** 手動新增 QA */
   addQA: adminProcedure.input(z.object({
     bookId: z.number(),
@@ -2103,6 +2115,18 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     await db2.delete(smartBookReviewQuestions).where(eq(smartBookReviewQuestions.id, input.questionId));
     return { success: true };
+  }),
+
+  /** 批次刪除選擇題 */
+  batchDeleteQuestions: adminProcedure.input(z.object({
+    questionIds: z.array(z.number()).min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookReviewQuestions).where(
+      inArray(smartBookReviewQuestions.id, input.questionIds)
+    );
+    return { success: true, deletedCount: input.questionIds.length };
   }),
 
   /** 取得驗證記錄列表（管理後台用） */
