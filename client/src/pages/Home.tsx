@@ -132,6 +132,15 @@ export default function Home() {
   // 朗讀開關狀態
   const [autoSpeak, setAutoSpeak] = useState(() => getTTSSettings().autoSpeak);
 
+  // 監聽其他元件（如 Navbar）修改設定時同步更新
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setAutoSpeak((e as CustomEvent).detail?.autoSpeak ?? false);
+    };
+    window.addEventListener('tts-settings-changed', handler);
+    return () => window.removeEventListener('tts-settings-changed', handler);
+  }, []);
+
   const handleToggleAutoSpeak = () => {
     // 解鎖語音（需要用戶互動）
     unlockSpeech();
