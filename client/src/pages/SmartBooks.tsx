@@ -4698,6 +4698,13 @@ function ChapterLearning({
                       const filteredCorrectIdx = filteredOptions.findIndex(({ origIdx }) => origIdx === correctIdx);
                       return (
                         <div>
+                          {/* 🌐 已上網查詢標記 */}
+                          {cleanContent.includes('🌐 已上網查詢最新資訊') && (
+                            <div className="flex items-center gap-1.5 mb-2 px-2 py-1 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-600">
+                              <span>🌐</span>
+                              <span className="font-medium">已自動上網查詢最新資訊</span>
+                            </div>
+                          )}
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
                             <Streamdown>{cleanContent}</Streamdown>
                           </div>

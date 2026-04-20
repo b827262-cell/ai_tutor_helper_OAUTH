@@ -40,6 +40,51 @@ import { createRequire } from "module";
 
 const execAsync = promisify(exec);
 
+// ===== Tavily 網路搜尋 helper =====
+async function searchWeb(query: string): Promise<{ answer: string; sources: Array<{ title: string; url: string; content: string }> } | null> {
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  if (!tavilyKey) return null;
+  try {
+    const response = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "authorization": `Bearer ${tavilyKey}`,
+      },
+      body: JSON.stringify({
+        query,
+        max_results: 4,
+        include_answer: true,
+        search_depth: "basic",
+      }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as any;
+    return {
+      answer: data.answer || "",
+      sources: (data.results || []).slice(0, 3).map((r: any) => ({
+        title: r.title || "",
+        url: r.url || "",
+        content: (r.content || "").substring(0, 300),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ===== 判斷是否需要上網搜尋 =====
+function needsWebSearch(message: string): boolean {
+  // 包含時事、最新、近期、新聞等關鍵字，且不是書本內容問題
+  const webSearchKeywords = [
+    '最新', '近期', '最近', '今年', '去年', '2024', '2025', '2026',
+    '新聞', '時事', '判例', '判決', '修法', '修正', '公告', '發布',
+    '現在', '目前', '當前', '實際', '實務上', '實務',
+    '查一下', '幫我查', '上網查', '搜尋', '查詢',
+  ];
+  return webSearchKeywords.some(kw => message.includes(kw));
+}
+
 // pdf-parse (純 Node.js，不依賴系統工具)
 let _pdfParse: any = null;
 async function getPdfParse() {
@@ -3754,6 +3799,35 @@ ${lessonPointPrompt || modePrompt}
       // isInitial=true 時，加入一個觸發訊息讓 AI 開始開場白
       // （API 要求至少有一個 user 訊息）
       messages.push({ role: "user", content: "請開始今天的課程。" });
+    }
+
+    // === 自動網路搜尋：非引導模式且非初始訊息時，判斷是否需要上網查詢 ===
+    let webSearchContext = "";
+    let didWebSearch = false;
+    if (!input.isInitial && !input.isGuidedMode && input.message && needsWebSearch(input.message)) {
+      const searchResult = await searchWeb(input.message);
+      if (searchResult) {
+        didWebSearch = true;
+        webSearchContext = `\n\n【網路搜尋結果】（已自動上網查詢，以下為最新資訊）\n`;
+        if (searchResult.answer) {
+          webSearchContext += `摘要：${searchResult.answer}\n`;
+        }
+        if (searchResult.sources.length > 0) {
+          webSearchContext += `\n來源資料：\n`;
+          searchResult.sources.forEach((s, i) => {
+            webSearchContext += `${i + 1}. ${s.title}\n   ${s.content}\n   來源：${s.url}\n`;
+          });
+        }
+        webSearchContext += `\n請根據以上網路搜尋結果，結合書本教材內容，回答學生的問題。回答時請在開頭加上「🌐 已上網查詢最新資訊」。`;
+        // 將搜尋結果加入 system prompt
+        const lastMsg = messages[messages.length - 1];
+        if (lastMsg && lastMsg.role === "user" && typeof lastMsg.content === "string") {
+          messages[messages.length - 1] = {
+            ...lastMsg,
+            content: lastMsg.content + webSearchContext,
+          };
+        }
+      }
     }
 
     // === IP 區域路由：根據使用者 IP 選擇對應的 Ollama 端點 ===
