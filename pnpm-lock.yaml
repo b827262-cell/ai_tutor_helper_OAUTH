@@ -295,6 +295,9 @@ importers:
       openai:
         specifier: ^6.16.0
         version: 6.16.0(ws@8.19.0)(zod@4.1.12)
+      opencc-js:
+        specifier: ^1.0.5
+        version: 1.0.5
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
@@ -4884,6 +4887,9 @@ packages:
         optional: true
       zod:
         optional: true
+
+  opencc-js@1.0.5:
+    resolution: {integrity: sha512-LD+1SoNnZdlRwtYTjnQdFrSVCAaYpuDqL5CkmOaHOkKoKh7mFxUicLTRVNLU5C+Jmi1vXQ3QL4jWdgSaa4sKjg==}
 
   option@0.2.4:
     resolution: {integrity: sha512-pkEqbDyl8ou5cpq+VsnQbe/WlEy5qS7xPzMS1U55OCG9KPvwFD46zDbxQIj3egJSFc3D+XhYOPUzz49zQAVy7A==}
@@ -11082,6 +11088,8 @@ snapshots:
     optionalDependencies:
       ws: 8.19.0
       zod: 4.1.12
+
+  opencc-js@1.0.5: {}
 
   option@0.2.4: {}
 

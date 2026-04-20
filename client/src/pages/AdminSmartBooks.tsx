@@ -61,6 +61,7 @@ import {
   FolderOpen,
   Tag,
   Palette,
+  Languages,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -2851,6 +2852,18 @@ export default function AdminSmartBooks() {
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filterCategoryId, setFilterCategoryId] = useState<number | 'all' | 'uncategorized'>('all');
   const [setCategoryBookId, setSetCategoryBookId] = useState<number | null>(null);
+  const [convertConfirmId, setConvertConfirmId] = useState<number | null>(null);
+  const convertToTraditional = trpc.convertChinese.convertBookToTraditional.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success(`簡轉繁完成！共轉換 ${result.chaptersConverted} 個章節`);
+      setConvertConfirmId(null);
+    },
+    onError: (err) => {
+      toast.error('簡轉繁失敗：' + err.message);
+      setConvertConfirmId(null);
+    },
+  });
   const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
   const setBookCategory = trpc.smartBookAdmin.setBookCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('分類已設定'); setSetCategoryBookId(null); },
@@ -3057,6 +3070,15 @@ export default function AdminSmartBooks() {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="text-xs text-orange-500 hover:text-orange-600 border-orange-200 hover:bg-orange-50"
+                    title="簡體轉繁體"
+                    onClick={() => setConvertConfirmId(book.id)}
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     className="text-xs text-red-500 hover:text-red-600"
                     onClick={() => setDeleteConfirmId(book.id)}
                   >
@@ -3116,6 +3138,39 @@ export default function AdminSmartBooks() {
           onClose={() => setSettingsBook(null)}
         />
       )}
+
+      {/* 簡繁轉換確認 */}
+      <AlertDialog open={!!convertConfirmId} onOpenChange={() => setConvertConfirmId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Languages className="w-5 h-5 text-orange-500" />
+              確認簡體轉繁體
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              將書本標題、描述、全文及所有章節內容從簡體中文轉換為繁體中文（台灣用語）。
+              <br />
+              <strong className="text-orange-600">此操作不可逆，轉換後無法還原為簡體。</strong>
+              <br />
+              內容較多時可能需要數秒，請耐心等待。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-orange-500 hover:bg-orange-600"
+              onClick={() => {
+                if (convertConfirmId) convertToTraditional.mutate({ bookId: convertConfirmId });
+              }}
+              disabled={convertToTraditional.isPending}
+            >
+              {convertToTraditional.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-1 animate-spin" />轉換中...</>
+              ) : '確認轉換'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 刪除確認 */}
       <AlertDialog open={!!deleteConfirmId} onOpenChange={() => setDeleteConfirmId(null)}>

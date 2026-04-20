@@ -66,6 +66,7 @@ import { accountingRouter } from "./routers/accountingRouter";
 import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
 import { videoCourseAdminRouter, videoCourseStudentRouter, videoCourseQuestionRouter } from "./routers/videoCourseRouter";
 import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
+import { convertChineseRouter } from "./routers/convertChineseRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -213,6 +214,9 @@ export const appRouter = router({
 
   // ==================== Ollama 區域 IP 對應管理 ====================
   ollamaRegion: ollamaRegionRouter,
+
+  // ==================== 簡繁轉換 ====================
+  convertChinese: convertChineseRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

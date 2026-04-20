@@ -10,7 +10,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles, Video } from "lucide-react";
+import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles, Video, Languages } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useLocation } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -463,6 +473,18 @@ function MaterialsTab() {
   const generateFAQsMutation = trpc.teacherMaterials.generateFAQs.useMutation();
   const [editingSortId, setEditingSortId] = useState<number | null>(null);
   const [editingSortValue, setEditingSortValue] = useState<string>("");
+  const [convertConfirmId, setConvertConfirmId] = useState<number | null>(null);
+  const convertToTraditional = trpc.convertChinese.convertMaterialToTraditional.useMutation({
+    onSuccess: (result) => {
+      toast.success(`簡轉繁完成！共轉換 ${result.chunksConverted} 個段落`);
+      setConvertConfirmId(null);
+      refetch();
+    },
+    onError: (err) => {
+      toast.error('簡轉繁失敗：' + err.message);
+      setConvertConfirmId(null);
+    },
+  });
   // 影片管理相關 state
   const [isVideoDialogOpen, setIsVideoDialogOpen] = useState(false);
   const [videoMaterialId, setVideoMaterialId] = useState<number | null>(null);
@@ -937,6 +959,15 @@ function MaterialsTab() {
                       className={material.videoUrl ? 'text-blue-500' : ''}
                     >
                       <Video className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setConvertConfirmId(material.id)}
+                      title="簡體轉繁體"
+                      className="text-orange-500 hover:text-orange-600"
+                    >
+                      <Languages className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(material.id)}>
                       <Trash2 className="h-4 w-4" />
@@ -1512,6 +1543,36 @@ function MaterialsTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 簡繁轉換確認 */}
+      <AlertDialog open={!!convertConfirmId} onOpenChange={() => setConvertConfirmId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Languages className="w-5 h-5 text-orange-500" />
+              確認簡體轉繁體
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              將講義標題、描述及所有內容段落從簡體中文轉換為繁體中文（台灣用語）。
+              <br />
+              <strong className="text-orange-600">此操作不可逆，轉換後無法還原為簡體。</strong>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-orange-500 hover:bg-orange-600"
+              onClick={() => {
+                if (convertConfirmId) convertToTraditional.mutate({ materialId: convertConfirmId });
+              }}
+              disabled={convertToTraditional.isPending}
+            >
+              {convertToTraditional.isPending ? '轉換中...' : '確認轉換'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       </CardContent>
     </Card>
   );
