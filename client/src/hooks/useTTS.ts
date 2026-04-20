@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const TTS_SETTINGS_KEY = "tts_user_settings";
 
 export interface TTSUserSettings {
-  rate: number;       // 0.5 ~ 2.0，預設 1.05
+  rate: number;       // 0.5 ~ 2.0，預設 1.3
   pitch: number;      // 0.5 ~ 2.0，預設 1.0
   autoSpeak: boolean; // 自動朗讀 AI 回覆，預設 false
 }
@@ -31,6 +31,27 @@ export function saveTTSSettings(settings: Partial<TTSUserSettings>) {
   localStorage.setItem(TTS_SETTINGS_KEY, JSON.stringify(next));
   // 通知其他 hook 實例更新
   window.dispatchEvent(new CustomEvent("tts-settings-changed", { detail: next }));
+}
+
+// ===== 語音解鎖狀態（全域，只需解鎖一次） =====
+let _speechUnlocked = false;
+
+/**
+ * 解鎖 speechSynthesis：在用戶互動事件中呼叫，播放一個靜音語音
+ * 讓後續的自動朗讀不被瀏覽器安全政策封鎖
+ */
+export function unlockSpeech() {
+  if (_speechUnlocked || !("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    u.rate = 10;
+    u.onend = () => { _speechUnlocked = true; };
+    u.onerror = () => { _speechUnlocked = true; }; // 即使失敗也標記已嘗試
+    window.speechSynthesis.speak(u);
+  } catch {
+    _speechUnlocked = true;
+  }
 }
 
 // ===== 法條數字中文化 =====
@@ -65,17 +86,11 @@ function intToChinese(n: number): string {
  */
 export function convertLawNumbersToChinese(text: string): string {
   return text
-    // 第 N 條
     .replace(/第\s*(\d+)\s*條/g, (_, n) => `第${intToChinese(parseInt(n, 10))}條`)
-    // 第 N 項
     .replace(/第\s*(\d+)\s*項/g, (_, n) => `第${intToChinese(parseInt(n, 10))}項`)
-    // 第 N 款
     .replace(/第\s*(\d+)\s*款/g, (_, n) => `第${intToChinese(parseInt(n, 10))}款`)
-    // 第 N 目
     .replace(/第\s*(\d+)\s*目/g, (_, n) => `第${intToChinese(parseInt(n, 10))}目`)
-    // 第 N 章
     .replace(/第\s*(\d+)\s*章/g, (_, n) => `第${intToChinese(parseInt(n, 10))}章`)
-    // 第 N 節
     .replace(/第\s*(\d+)\s*節/g, (_, n) => `第${intToChinese(parseInt(n, 10))}節`);
 }
 
@@ -121,9 +136,24 @@ export function useTTS(tutorName?: string) {
     };
     window.addEventListener("tts-settings-changed", onSettingsChanged);
 
+    // 監聽用戶第一次互動，自動解鎖語音
+    const onFirstInteraction = () => {
+      unlockSpeech();
+      // 解鎖後移除監聽（只需一次）
+      document.removeEventListener("click", onFirstInteraction);
+      document.removeEventListener("keydown", onFirstInteraction);
+      document.removeEventListener("touchstart", onFirstInteraction);
+    };
+    document.addEventListener("click", onFirstInteraction);
+    document.addEventListener("keydown", onFirstInteraction);
+    document.addEventListener("touchstart", onFirstInteraction);
+
     return () => {
       window.speechSynthesis.cancel();
       window.removeEventListener("tts-settings-changed", onSettingsChanged);
+      document.removeEventListener("click", onFirstInteraction);
+      document.removeEventListener("keydown", onFirstInteraction);
+      document.removeEventListener("touchstart", onFirstInteraction);
     };
   }, []);
 
@@ -144,7 +174,13 @@ export function useTTS(tutorName?: string) {
 
     utterance.onstart = () => { setIsSpeaking(true); setSpeakingIndex(index ?? null); };
     utterance.onend = () => { setIsSpeaking(false); setSpeakingIndex(null); };
-    utterance.onerror = () => { setIsSpeaking(false); setSpeakingIndex(null); };
+    utterance.onerror = (e) => {
+      // 忽略 interrupted 錯誤（用戶主動停止時觸發）
+      if (e.error !== "interrupted") {
+        setIsSpeaking(false);
+        setSpeakingIndex(null);
+      }
+    };
 
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
