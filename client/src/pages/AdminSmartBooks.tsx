@@ -1510,6 +1510,7 @@ function BookSettingsDialog({
   const [uploadingCover, setUploadingCover] = useState(false);
   const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沖用全域預設
   const [unlockValidDays, setUnlockValidDays] = useState<string>(""); // 空字串 = 永久有效
+  const [bookLanguage, setBookLanguage] = useState<"zh" | "en">((book as any)?.language || "zh");
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -1528,6 +1529,7 @@ function BookSettingsDialog({
       setHasPageNumbers(book.hasPageNumbers !== 0);
       setCoverPreview(book.coverImageUrl || null);
       setCoverFile(null);
+      setBookLanguage((book as any).language || "zh");
     }
   }, [book]);
 
@@ -1578,6 +1580,7 @@ function BookSettingsDialog({
         hasPageNumbers,
         coverBase64,
         coverFileName,
+        language: bookLanguage,
       });
     } finally {
       setUploadingCover(false);
@@ -1694,6 +1697,38 @@ function BookSettingsDialog({
               <span className="text-xs text-gray-500">頁（封面/目錄不計頁碼時設為 1 或 2）</span>
             </div>
             <p className="text-xs text-gray-400 mt-1">例：封面佔 1 頁，書本第 1 頁實際是 PDF 第 2 頁，設為 1</p>
+          </div>
+
+          {/* 書本語言 */}
+          <div>
+            <Label className="text-sm font-medium">書本語言</Label>
+            <div className="flex gap-2 mt-1">
+              <button
+                type="button"
+                onClick={() => setBookLanguage("zh")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                  bookLanguage === "zh"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                🇨🇳 中文書本
+              </button>
+              <button
+                type="button"
+                onClick={() => setBookLanguage("en")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                  bookLanguage === "en"
+                    ? "bg-green-600 text-white border-green-600"
+                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                🇺🇸 英文書本
+              </button>
+            </div>
+            {bookLanguage === "en" && (
+              <p className="text-xs text-green-600 mt-1">✅ AI 將用中文講解英文單字，並以英文語音朜讀例句</p>
+            )}
           </div>
 
           {/* 購書連結 */}

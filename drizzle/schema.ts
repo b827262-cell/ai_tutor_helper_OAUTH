@@ -2368,6 +2368,7 @@ export const smartBooks = mysqlTable("smart_books", {
   batchQaProgress: json("batch_qa_progress"), // 批次生成 Q&A 進度 {current, total, status}
   bypassPassword: varchar("bypass_password", { length: 100 }), // 快速通關密碼，null 表示未開啟
   categoryId: int("category_id"), // 書本分類 ID
+  language: mysqlEnum("language", ['zh', 'en']).default('zh').notNull(), // 書本語言（zh=中文, en=英文）
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -2733,6 +2734,7 @@ export const lessonPoints = mysqlTable("lesson_points", {
   questionType: varchar("question_type", { length: 10 }).default("zh"),  // 題型：'zh'=英文單字選中文，'en'=中文句選英文
   exampleSentence: text("example_sentence"),               // 英文例句（答完後顯示）
   exampleTranslation: text("example_translation"),         // 例句中文翻譯（選填）
+  wordPartOfSpeech: varchar("word_part_of_speech", { length: 20 }), // 詞性：n./v./adj. 等（英文書本用）
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
   publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
   sourcePage: int("source_page"),                                // 知識點來源 PDF 頁碼（選填）

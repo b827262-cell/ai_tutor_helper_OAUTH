@@ -815,6 +815,7 @@ export const smartBookAdminRouter = router({
     pageOffset: z.number().optional(),
     hasPageNumbers: z.boolean().optional(),
     bypassPassword: z.string().nullable().optional(), // null 表示清除密碼
+    language: z.enum(["zh", "en"]).optional(), // 書本語言
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
   })).mutation(async ({ input }) => {
@@ -834,6 +835,7 @@ export const smartBookAdminRouter = router({
     if (updates.pageOffset !== undefined) updateData.pageOffset = updates.pageOffset;
     if (updates.hasPageNumbers !== undefined) updateData.hasPageNumbers = updates.hasPageNumbers ? 1 : 0;
     if (updates.bypassPassword !== undefined) updateData.bypassPassword = updates.bypassPassword || null; // 空字串視為 null
+    if (updates.language !== undefined) updateData.language = updates.language;
 
     // 如果有新封面圖片，上傳到 S3
     if (coverBase64 && coverFileName) {
@@ -2529,6 +2531,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
 - questionType："zh"
 - exampleSentence：從書中提取的英文例句原文（答完後顯示）
 - exampleTranslation：例句的繁體中文翻譯
+- wordPartOfSpeech：詞性（如：n.、v.、adj.、adv.、prep.等），從書中提取
 
 【題型 B：中文句→選正確英文】
 - explanation：先用繁體中文說明這個知識點（2～3句）
@@ -2550,9 +2553,10 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
 7. questionType："zh" 或 "en"
 8. exampleSentence：英文例句（答完後顯示，無則留空字串）
 9. exampleTranslation：例句中文翻譯（無則留空字串）
+10. wordPartOfSpeech：詞性（英文書本題型 A 必填，如 n.、v.、adj.，其他題型留空字串）
 
 重要規則：絕對不要在講解或提問中提及任何頁碼資訊。
-請以 JSON 格式回覆：{"points": [{"explanation": "...", "question": "...", "options": ["...", "...", "..."], "correctIndex": 0, "hint": "...", "needsImage": false, "questionType": "zh", "exampleSentence": "...", "exampleTranslation": "..."}]}`
+請以 JSON 格式回覆：{"points": [{"explanation": "...", "question": "...", "options": ["...", "...", "..."], "correctIndex": 0, "hint": "...", "needsImage": false, "questionType": "zh", "exampleSentence": "...", "exampleTranslation": "...", "wordPartOfSpeech": "n."}]}`
                   },
                   {
                     role: 'user',
@@ -2616,6 +2620,7 @@ ${chapterText}`
                     questionType: lp.questionType || 'zh',
                     exampleSentence: lp.exampleSentence || null,
                     exampleTranslation: lp.exampleTranslation || null,
+                    wordPartOfSpeech: lp.wordPartOfSpeech || null,
                     isPublished: 1,
                     publishedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
                   });
@@ -3644,8 +3649,19 @@ ${isLastLessonPoint ? `
 ` : ''}`;
 
     }
-    const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
+    const bookLang = (book as any).language || 'zh';
+    const isEnglishBook = bookLang === 'en';
 
+    const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
+${isEnglishBook ? `
+【語言模式：英文書本】
+這本書是英文學習材料。請用繁體中文講解概念，但英文單字、詞組和例句必須保留英文原文。
+教學重點：
+1. 每個知識點必須提取書中的英文例句，讓學生對照例句學習
+2. 引導學生時請說「請聽以下例句：」再念出英文例句
+3. 對於英文單字，請先用中文說明意思，再展示英文例句
+4. 鼓勵學生說出英文單字的中文意思，練習雙向翻譯
+` : ''}
 ${chapter ? `目前學習章節：${chapter.title}` : ""}
 
 【重要：學習主題由系統決定，不受學生對話影響】

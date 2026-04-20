@@ -4438,10 +4438,13 @@ function ChapterLearning({
                                   {engWord && (
                                     <>
                                       <span className="text-xl font-bold text-indigo-700">{engWord}</span>
+                                      {(point as any).wordPartOfSpeech && (
+                                        <span className="text-sm italic text-indigo-400 font-medium">{(point as any).wordPartOfSpeech}</span>
+                                      )}
                                       <button
                                         onClick={() => speakEnglish(engWord)}
                                         className="w-7 h-7 rounded-full bg-indigo-100 hover:bg-indigo-200 flex items-center justify-center text-indigo-500 transition-colors text-sm"
-                                        title="朗讀單字"
+                                        title="朜讀單字"
                                       >🔊</button>
                                       <span className="text-lg text-gray-400">=</span>
                                     </>
