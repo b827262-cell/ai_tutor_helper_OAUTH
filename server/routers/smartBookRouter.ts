@@ -2517,15 +2517,42 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   {
                     role: 'system',
                     content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-請生成 3~6 個知識點，每個包含：
-1. 家教口吻的講解（2～3句，口語化、有溫度，點出「為什麼重要」）
-2. 引導式提問（「你覺得...?」、「那你想想看...」語氣，不要考試口吻）
-3. 3個選項（其中1個正確，干擾選項要合理但明顯錯誤）
-4. 正確答案索引（0-based）
-5. 提示文字（答錯或點「不太懂」時顯示，不直接給答案）
-6. 是否需要圖片（如果概念需要圖表才能理解，設為 true）
+
+【最高優先原則：英文例句是最重要的學習材料】
+
+如果章節內容中有英文單字和例句，必須交替生成两種題型：
+
+【題型 A：英文單字→選中文意思】
+- explanation：先用繁體中文說明這個單字的意思和重要性（2～3句）
+- question：直接顯示英文單字（如：「resume」這個字的中文意思是？）
+- options：3個中文選項（如：["履歷", "推薦信", "面試"]）
+- questionType："zh"
+- exampleSentence：從書中提取的英文例句原文（答完後顯示）
+- exampleTranslation：例句的繁體中文翻譯
+
+【題型 B：中文句→選正確英文】
+- explanation：先用繁體中文說明這個知識點（2～3句）
+- question：顯示中文句子（如：「『她在截止日期前線上提交了她的求職申請』用英文怏說是？」）
+- options：3個英文句選項（其中1個正確，其餘是詞彙或語法微調的干擾選）
+- questionType："en"
+- exampleSentence：正確答案的英文句子（即 options[correctIndex]）
+- exampleTranslation：中文句子（即 question 的中文內容）
+
+請生成 3~6 個知識點，若章節有英文單字和例句，則題型 A 和 B 交替出現；若章節為純中文內容，則使用一般中文知識點（questionType設為"zh"，不需要 exampleSentence）。
+
+每個知識點包含：
+1. explanation：家教口吻的中文講解（2～3句）
+2. question：題目文字（A型為英文單字，B型為中文句）
+3. options：3個選項（A型為中文，B型為英文句）
+4. correctIndex：正確答案索引（0-based）
+5. hint：提示文字（不直接給答案）
+6. needsImage：是否需要圖片
+7. questionType："zh" 或 "en"
+8. exampleSentence：英文例句（答完後顯示，無則留空字串）
+9. exampleTranslation：例句中文翻譯（無則留空字串）
+
 重要規則：絕對不要在講解或提問中提及任何頁碼資訊。
-請以 JSON 格式回覆：{"points": [{"explanation": "...", "question": "...", "options": ["...", "...", "..."], "correctIndex": 0, "hint": "...", "needsImage": false}]}`
+請以 JSON 格式回覆：{"points": [{"explanation": "...", "question": "...", "options": ["...", "...", "..."], "correctIndex": 0, "hint": "...", "needsImage": false, "questionType": "zh", "exampleSentence": "...", "exampleTranslation": "..."}]}`
                   },
                   {
                     role: 'user',
@@ -2586,6 +2613,9 @@ ${chapterText}`
                     correctIndex: lp.correctIndex,
                     hint: lp.hint || null,
                     needsImage: lp.needsImage ? 1 : 0,
+                    questionType: lp.questionType || 'zh',
+                    exampleSentence: lp.exampleSentence || null,
+                    exampleTranslation: lp.exampleTranslation || null,
                     isPublished: 1,
                     publishedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
                   });

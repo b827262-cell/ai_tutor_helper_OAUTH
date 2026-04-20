@@ -2514,7 +2514,7 @@ function ChapterLearning({
   const utils = trpc.useUtils();
 
   // TTS 語音朗讀
-  const { speak, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
+  const { speak, speakEnglish, stop, isSpeaking, speakingIndex, autoSpeak } = useTTS();
   const [messages, setMessages] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -2724,6 +2724,35 @@ function ChapterLearning({
   useEffect(() => {
     lessonPointsListRef.current = lessonPointsList;
   }, [lessonPointsList]);
+
+  // 答對後自動朗讀例句（英文語音）
+  useEffect(() => {
+    if (!lessonAnswerState.answered || !lessonAnswerState.correct) return;
+    const point = lessonPointsList[currentLessonIndex];
+    if (!point || !(point as any).exampleSentence) return;
+    // 延遲 600ms 等「答對了！」動畫完成後再朗讀
+    const timer = setTimeout(() => {
+      speakEnglish((point as any).exampleSentence);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [lessonAnswerState.answered, lessonAnswerState.correct]);
+
+  // 題型 B（中文句→選英文）：顯示新知識點時，自動依序朗讀英文選項
+  useEffect(() => {
+    const point = lessonPointsList[currentLessonIndex];
+    if (!point) return;
+    if (point.questionType !== 'en') return;
+    if (lessonAnswerState.answered) return; // 已作答，不重複朗讀
+    const options: string[] = (() => { try { return JSON.parse(point.options || '[]'); } catch { return []; } })();
+    if (options.length === 0) return;
+    // 延遲 800ms 等卡片渲染完成後再朗讀
+    const timer = setTimeout(() => {
+      const labels = ['A', 'B', 'C', 'D'];
+      const fullText = options.map((opt, i) => `${labels[i]}. ${opt}`).join('... ');
+      speakEnglish(fullText);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [currentLessonIndex, lessonPointsList.length]);
   // 知識點 AI 講解觸發記錄（防止重複觸發）
   const lessonPointTriggeredRef = useRef<Set<string>>(new Set());
   // 標記開場白是否已完成（有知識點時，需等開場白完成後才觸發第一個知識點）
@@ -4387,8 +4416,33 @@ function ChapterLearning({
 
                   {/* 答題回饋 */}
                   {lessonAnswerState.answered && lessonAnswerState.correct && (
-                    <div className="rounded-xl px-4 py-3 text-sm font-medium bg-green-50 border border-green-200 text-green-700">
-                      ✅ 答對了！繼續下一個知識點...
+                    <div className="space-y-3">
+                      <div className="rounded-xl px-4 py-3 text-sm font-medium bg-green-50 border border-green-200 text-green-700">
+                        ✅ 答對了！繼續下一個知識點...
+                      </div>
+                      {/* 例句區塊：答對後顯示 */}
+                      {(point as any).exampleSentence && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
+                          <p className="text-xs font-semibold text-blue-500 mb-2 uppercase tracking-wide">📖 請聽以下例句</p>
+                          <div className="flex items-start gap-2">
+                            <p className="flex-1 text-blue-900 font-medium leading-relaxed" style={{ fontSize: `${fontSize}px` }}>
+                              {(point as any).exampleSentence}
+                            </p>
+                            <button
+                              onClick={() => speakEnglish((point as any).exampleSentence)}
+                              className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 hover:bg-blue-200 flex items-center justify-center text-blue-600 transition-colors"
+                              title="朗讀例句"
+                            >
+                              🔊
+                            </button>
+                          </div>
+                          {(point as any).exampleTranslation && (
+                            <p className="text-sm text-blue-600 mt-2 leading-relaxed" style={{ fontSize: `${Math.max(fontSize - 2, 12)}px` }}>
+                              {(point as any).exampleTranslation}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                   {/* 答錯提示：顯示 hint，保持可點選項 */}

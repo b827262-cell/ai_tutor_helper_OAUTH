@@ -2730,6 +2730,9 @@ export const lessonPoints = mysqlTable("lesson_points", {
   imageUrl: varchar("image_url", { length: 1000 }),    // 圖片 URL（選填）
   imageHint: varchar("image_hint", { length: 500 }),   // 圖片說明提示（選填）
   needsImage: tinyint("needs_image").default(0),       // AI 偵測到需要圖片（1=是）
+  questionType: varchar("question_type", { length: 10 }).default("zh"),  // 題型：'zh'=英文單字選中文，'en'=中文句選英文
+  exampleSentence: text("example_sentence"),               // 英文例句（答完後顯示）
+  exampleTranslation: text("example_translation"),         // 例句中文翻譯（選填）
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
   publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
   sourcePage: int("source_page"),                                // 知識點來源 PDF 頁碼（選填）

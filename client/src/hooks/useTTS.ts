@@ -339,6 +339,28 @@ export function useTTS(tutorName?: string) {
     speak(text);
   }, [speak]);
 
+  /**
+   * speakEnglish：強制用英文語音朜讀（用於英文選項、例句）
+   */
+  const speakEnglish = useCallback((text: string, index?: number) => {
+    if (!("speechSynthesis" in window) || !text.trim()) return;
+    window.speechSynthesis.cancel();
+    const settings = getTTSSettings();
+    isCancelledRef.current = false;
+    setIsSpeaking(true);
+    setSpeakingIndex(index ?? null);
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = settings.rate;
+    const voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
+    if (voice) utterance.voice = voice;
+    utterance.lang = "en-US";
+    utterance.pitch = settings.pitch;
+    utterance.onend = () => { setIsSpeaking(false); setSpeakingIndex(null); };
+    utterance.onerror = () => { setIsSpeaking(false); setSpeakingIndex(null); };
+    utteranceRef.current = utterance;
+    window.speechSynthesis.speak(utterance);
+  }, [voices]);
+
   const stop = useCallback(() => {
     isCancelledRef.current = true;
     window.speechSynthesis.cancel();
@@ -349,6 +371,7 @@ export function useTTS(tutorName?: string) {
   return {
     speak,
     speakCustom,
+    speakEnglish,
     stop,
     isSpeaking,
     speakingIndex,
