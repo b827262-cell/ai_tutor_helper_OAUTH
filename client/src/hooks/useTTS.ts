@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const TTS_SETTINGS_KEY = "tts_user_settings";
 
 export interface TTSUserSettings {
-  rate: number;       // 0.5 ~ 2.0，預設 1.3
-  pitch: number;      // 0.5 ~ 2.0，預設 1.0
-  autoSpeak: boolean; // 自動朗讀 AI 回覆，預設 false
+  rate: number;         // 中文語速 0.5 ~ 2.0，預設 1.3
+  englishRate: number;  // 英文語速 0.5 ~ 2.0，預設 0.85（慢速，方便初學者聆聽）
+  pitch: number;        // 0.5 ~ 2.0，預設 1.0
+  autoSpeak: boolean;   // 自動朗讀 AI 回覆，預設 false
 }
 
 export const TTS_DEFAULT_SETTINGS: TTSUserSettings = {
   rate: 1.3,
+  englishRate: 0.85,
   pitch: 1.0,
   autoSpeak: false,
 };
@@ -350,7 +352,7 @@ export function useTTS(tutorName?: string) {
     setIsSpeaking(true);
     setSpeakingIndex(index ?? null);
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = settings.rate;
+    utterance.rate = settings.englishRate ?? 0.85;
     const voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
     if (voice) utterance.voice = voice;
     utterance.lang = "en-US";

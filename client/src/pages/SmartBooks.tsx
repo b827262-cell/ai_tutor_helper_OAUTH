@@ -4420,6 +4420,39 @@ function ChapterLearning({
                       <div className="rounded-xl px-4 py-3 text-sm font-medium bg-green-50 border border-green-200 text-green-700">
                         ✅ 答對了！繼續下一個知識點...
                       </div>
+                      {/* 題型 A：單字卡（英文 = 中文） */}
+                      {point.questionType === 'zh' && point.question && (() => {
+                        // 從 question 提取英文單字（格式如「請問『resume』的中文意思是？」）
+                        const wordMatch = point.question.match(/[『』「」“”‘’"'《》]([a-zA-Z][a-zA-Z\s\-'.]*)[『』「」“”‘’"'《》]/i);
+                        const engWord = wordMatch ? wordMatch[1].trim() : null;
+                        // 從 options 中找到正確答案的中文意思
+                        const opts: string[] = (() => { try { return JSON.parse(point.options || '[]'); } catch { return []; } })();
+                        const correctOpt = opts[point.correctIndex ?? 0] || '';
+                        if (!engWord && !correctOpt) return null;
+                        return (
+                          <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-2xl px-5 py-4">
+                            <p className="text-xs font-semibold text-indigo-400 mb-3 uppercase tracking-wide">🃏 單字記憶</p>
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-2">
+                                  {engWord && (
+                                    <>
+                                      <span className="text-xl font-bold text-indigo-700">{engWord}</span>
+                                      <button
+                                        onClick={() => speakEnglish(engWord)}
+                                        className="w-7 h-7 rounded-full bg-indigo-100 hover:bg-indigo-200 flex items-center justify-center text-indigo-500 transition-colors text-sm"
+                                        title="朗讀單字"
+                                      >🔊</button>
+                                      <span className="text-lg text-gray-400">=</span>
+                                    </>
+                                  )}
+                                  <span className="text-xl font-bold text-purple-700">{correctOpt}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {/* 例句區塊：答對後顯示 */}
                       {(point as any).exampleSentence && (
                         <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">

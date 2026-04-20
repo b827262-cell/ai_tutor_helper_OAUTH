@@ -15,6 +15,7 @@ import {
 export function TTSSettingsPanel() {
   const [settings, setSettings] = useState<TTSUserSettings>(getTTSSettings);
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewEnPlaying, setPreviewEnPlaying] = useState(false);
 
   // 監聽其他地方的設定變更
   useEffect(() => {
@@ -53,6 +54,30 @@ export function TTSSettingsPanel() {
     window.speechSynthesis.speak(u);
   };
 
+  const handlePreviewEn = () => {
+    if (!("speechSynthesis" in window)) {
+      toast.error("您的瀏覽器不支援語音合成");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices();
+    const enVoice = voices.find(v => v.name.includes("Google US English"))
+      || voices.find(v => v.name.includes("Samantha"))
+      || voices.find(v => v.lang === "en-US")
+      || voices.find(v => v.lang.startsWith("en"));
+    const u = new SpeechSynthesisUtterance(
+      "She updated her resume before applying for the job."
+    );
+    u.rate = settings.englishRate ?? 0.85;
+    u.pitch = settings.pitch;
+    if (enVoice) u.voice = enVoice;
+    u.lang = "en-US";
+    u.onstart = () => setPreviewEnPlaying(true);
+    u.onend = () => setPreviewEnPlaying(false);
+    u.onerror = () => setPreviewEnPlaying(false);
+    window.speechSynthesis.speak(u);
+  };
+
   const handleReset = () => {
     setSettings({ ...TTS_DEFAULT_SETTINGS });
     saveTTSSettings({ ...TTS_DEFAULT_SETTINGS });
@@ -84,10 +109,10 @@ export function TTSSettingsPanel() {
         />
       </div>
 
-      {/* 語速調整 */}
+      {/* 中文語速調整 */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-sm font-medium">語速</Label>
+          <Label className="text-sm font-medium">🇨🇳 中文語速</Label>
           <span className="text-xs text-muted-foreground">
             {settings.rate.toFixed(2)}x &nbsp;·&nbsp; {rateLabel(settings.rate)}
           </span>
@@ -105,6 +130,30 @@ export function TTSSettingsPanel() {
           <span>1.0x 正常</span>
           <span>2.0x 很快</span>
         </div>
+      </div>
+
+      {/* 英文語速調整 */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Label className="text-sm font-medium">🇺🇸 英文語速</Label>
+          <span className="text-xs text-muted-foreground">
+            {(settings.englishRate ?? 0.85).toFixed(2)}x &nbsp;·&nbsp; {rateLabel(settings.englishRate ?? 0.85)}
+          </span>
+        </div>
+        <Slider
+          min={0.5}
+          max={2.0}
+          step={0.05}
+          value={[settings.englishRate ?? 0.85]}
+          onValueChange={([v]) => update({ englishRate: v })}
+          className="w-full"
+        />
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>0.5x 很慢</span>
+          <span>1.0x 正常</span>
+          <span>2.0x 很快</span>
+        </div>
+        <p className="text-xs text-muted-foreground">建議初學者設 0.7–0.9x，方便聆聽英文例句</p>
       </div>
 
       {/* 音調調整 */}
@@ -132,7 +181,7 @@ export function TTSSettingsPanel() {
       </div>
 
       {/* 操作按鈕 */}
-      <div className="flex gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1">
         <Button
           variant="outline"
           size="sm"
@@ -141,7 +190,17 @@ export function TTSSettingsPanel() {
           className="flex items-center gap-1.5"
         >
           <Volume2 className="w-4 h-4" />
-          {previewPlaying ? "播放中..." : "試聽效果"}
+          {previewPlaying ? "播放中..." : "🇨🇳 中文試聽"}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handlePreviewEn}
+          disabled={previewEnPlaying}
+          className="flex items-center gap-1.5"
+        >
+          <Volume2 className="w-4 h-4" />
+          {previewEnPlaying ? "播放中..." : "🇺🇸 英文試聽"}
         </Button>
         <Button
           variant="ghost"
