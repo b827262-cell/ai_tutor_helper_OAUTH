@@ -868,7 +868,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   };
   const handleAnswer = (optIdx: number) => {
     // 點選選項時中斷朗讀
-    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+    window.speechSynthesis.cancel();
 
     // 如果是第一次選這題（原本為 null），才扣點；已選過換選不重複扣點
     const isFirstSelection = userAnswers[currentIdx] === null;
@@ -3230,8 +3230,8 @@ function ChapterLearning({
     console.log('[DEBUG] handleSendBypassLock called', { msg, noCredit, pointIndexOverride, loading, hasLessonPoints, lessonAllCompleted, isReviewMode, currentLessonIndex });
     if (!msg.trim()) { console.log('[DEBUG] return: empty msg'); return; }
     if (loading) { console.log('[DEBUG] return: loading'); return; }
-    // 學生送出訊息時立即中斷朗讀
-    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+    // 學生送出訊息時立即停止 TTS 語音（含中英混讀遞迴）
+    stop();
     if (!noCredit) {
       try {
         await spendCreditMutation.mutateAsync({ bookId: book.id });
@@ -3286,8 +3286,8 @@ function ChapterLearning({
     if (!text && !pendingImageUrl) return;
     if (loading) return;
     if (isInputLocked) return; // 閱讀倒數期間鎖住
-    // 學生送出訊息時立即中斷朗讀
-    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+    // 學生送出訊息時立即停止 TTS 語音（含中英混讀遞迴）
+    stop();
     // 扣點（引導式學習選項不扣點）
     if (!noCredit) {
       try {
@@ -3343,8 +3343,8 @@ function ChapterLearning({
 
   // ===== 引導式學習：處理選項點擊 =====
   const handleLessonOptionClick = (optionIndex: number) => {
-    // 點選選項時中斷朗讀
-    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+    // 點選選項時立即停止 TTS 語音（含中英混讀遞迴）
+    stop();
     // 答對後阻擋再點；答錯後允許繼續選擇
     if ((lessonAnswerState.answered && lessonAnswerState.correct) || pendingOptionIndex !== null) return;
     // 答錯後再次點選：先重置狀態再作答
@@ -3439,6 +3439,8 @@ function ChapterLearning({
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
+    // 切換章節時立即停止 TTS 語音
+    stop();
     // 切換章節：重置所有狀態，讓 useEffect 自動載入歷史或觸發開場白
     setChapter(ch);
     setMessages([]);
