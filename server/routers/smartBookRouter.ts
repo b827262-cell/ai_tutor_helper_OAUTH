@@ -81,7 +81,13 @@ function needsWebSearch(message: string): boolean {
     '新聞', '時事', '判例', '判決', '修法', '修正', '公告', '發布',
     '現在', '目前', '當前', '實際', '實務上', '實務',
     '查一下', '幫我查', '上網查', '搜尋', '查詢',
+    // 主動搜尋請求
+    '幫我找', '查奇摩', '查google', '查Yahoo', '查一查', '找一下',
+    '熱門', '流行', '排行', '趨勢', '近況', '動態',
+    'latest', 'recent', 'news', 'search', 'find',
   ];
+  // 主動搜尋動詞：「查」+任何內容，或「找」+任何內容
+  if (/^查[^書本章節]|幫[我你]查|^找[一下]/.test(message)) return true;
   return webSearchKeywords.some(kw => message.includes(kw));
 }
 
@@ -3724,6 +3730,13 @@ ${chapter ? `目前學習章節：${chapter.title}` : ""}
 
 ${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以下對話是最近的互動記錄（更早的歷史已存檔）。請根據目前的對話脈絡繼續教學，不要重複已教過的內容。` : ""}
 
+【網路搜尋優先規則】
+如果學生的訊息末尾包含「【網路搜尋結果】」區塊，代表系統已自動上網查詢，你必須：
+1. **優先使用搜尋結果**回答學生的問題，不得以「超出範圍」為由拒絕
+2. 在回覆開頭加上「🌐 已上網查詢最新資訊」
+3. 整合搜尋結果與書本知識，給出完整且實用的回答
+4. 如果搜尋結果與書本內容有出入，說明兩者差異
+
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 
 ${(input.isGuidedMode && input.isInitial) || input.isReviewMode ? '' : `【你的教學風格】
@@ -3804,7 +3817,7 @@ ${lessonPointPrompt || modePrompt}
     // === 自動網路搜尋：非引導模式且非初始訊息時，判斷是否需要上網查詢 ===
     let webSearchContext = "";
     let didWebSearch = false;
-    if (!input.isInitial && !input.isGuidedMode && input.message && needsWebSearch(input.message)) {
+    if (!input.isInitial && input.message && needsWebSearch(input.message)) {
       const searchResult = await searchWeb(input.message);
       if (searchResult) {
         didWebSearch = true;
