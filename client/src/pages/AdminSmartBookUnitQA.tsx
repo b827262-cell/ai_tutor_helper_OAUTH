@@ -245,18 +245,22 @@ export default function AdminSmartBookUnitQA() {
 
   const { data: settings, refetch: refetchSettings } = trpc.smartBookLearningAdmin.getSettings.useQuery(
     { bookId },
-    { enabled: bookId > 0, onSuccess: (data: any) => {
-      setSettingsForm({
-        initialCredits: data.initialCredits,
-        verifyBonusCredits: data.verifyBonusCredits,
-        questionCost: data.questionCost,
-        challengeEnabled: data.challengeEnabled === 1,
-        challengeQuestionCount: data.challengeQuestionCount,
-        challengeRewardCredits: data.challengeRewardCredits,
-        chapterVerifyEnabled: data.chapterVerifyEnabled === 1,
-      });
-    }}
+    { enabled: bookId > 0 }
   );
+  // 設定資料載入後同步到 form（tRPC v11 useQuery 不支援 onSuccess）
+  useEffect(() => {
+    if (!settings) return;
+    const s = settings as any;
+    setSettingsForm({
+      initialCredits: s.initialCredits,
+      verifyBonusCredits: s.verifyBonusCredits,
+      questionCost: s.questionCost,
+      challengeEnabled: s.challengeEnabled === 1,
+      challengeQuestionCount: s.challengeQuestionCount,
+      challengeRewardCredits: s.challengeRewardCredits,
+      chapterVerifyEnabled: s.chapterVerifyEnabled === 1,
+    });
+  }, [settings]);
 
   const createMutation = trpc.smartBookLearningAdmin.createUnitQA.useMutation({
     onSuccess: () => { toast.success("已新增"); setShowEditor(false); refetch(); },

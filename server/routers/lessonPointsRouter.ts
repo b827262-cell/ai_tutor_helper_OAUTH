@@ -500,12 +500,12 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           if (startEntry && endEntry) {
             chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000)
               // 移除頁碼標記，避免 AI 在對話中引用頁碼
-              .replace(/（第d+頁）/g, '')
-              .replace(/（第d+頁）/g, '')
-              .replace(/第d+頁/g, '')
-              .replace(/(第d+頁)/g, '')
-              .replace(/p\.\ s*\d+/gi, '')
-              .replace(/\[第d+頁\]/g, '');
+              .replace(/（第\d+頁）/g, '')
+              .replace(/（第\d+頁）/g, '')
+              .replace(/第\d+頁/g, '')
+              .replace(/\(第\d+頁\)/g, '')
+              .replace(/p\.\s*\d+/gi, '')
+              .replace(/\[第\d+頁\]/g, '');
           }
         }
         // 組合 AI 提示

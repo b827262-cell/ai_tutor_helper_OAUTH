@@ -548,4 +548,13 @@ async function startServer() {
   });
 }
 
+// 全域未捕獲 Promise rejection 處理（防止伺服器崩潰）
+process.on('unhandledRejection', (reason: any) => {
+  console.error('[UnhandledRejection] Unhandled promise rejection:', reason?.message || reason);
+  // 不讓伺服器崩潰，只記錄錯誤
+});
+process.on('uncaughtException', (err: any) => {
+  console.error('[UncaughtException] Uncaught exception:', err?.message || err);
+  // 不讓伺服器崩潰，只記錄錯誤
+});
 startServer().catch(console.error);
