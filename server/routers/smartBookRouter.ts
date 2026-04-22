@@ -2415,6 +2415,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     }).where(eq(smartBooks.id, input.bookId));
     // 背景執行，不等待
     setImmediate(async () => {
+      try {
       let successQA = 0, successQuiz = 0, successLesson = 0, successSplit = 0, failed = 0, skipped = 0;
       // 建立頁碼 Map
       const pageIndexArr = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
@@ -2794,6 +2795,9 @@ ${chapterText}`
         }).where(eq(smartBooks.id, input.bookId));
       } catch { /* ignore */ }
       console.log(`[OneClick] 完成 bookId=${input.bookId}: Split=${successSplit}, Lesson=${successLesson}, QA=${successQA}, Quiz=${successQuiz}, failed=${failed}`);
+    } catch (e: any) {
+      console.error(`[OneClick] 背景任務崩潰 bookId=${input.bookId}:`, e?.message);
+    }
     });
     return { success: true, jobId, chaptersCount: total, message: `一鍵處理已啟動，共 ${total} 個章節，請稍後查看進度。` };
   }),
