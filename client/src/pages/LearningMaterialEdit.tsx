@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X, Bot, PanelLeftOpen, PanelLeftClose, GitCompare } from "lucide-react";
+import { ArrowLeft, Eye, Sparkles, Save, ImageIcon, Wand2, Loader2, Upload, Plus, X, Bot, PanelLeftOpen, PanelLeftClose, GitCompare, RefreshCw } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
+import { Streamdown } from "streamdown";
 
 type Category = string;
 
@@ -430,7 +431,48 @@ export default function LearningMaterialEdit() {
     setIsPreGenerating(true);
     setPreGenProgress({ done: 0, total: editingQuestions.length });
     preGenerateMutation.mutate({ materialId });
-   };
+  };
+
+  // 單題重新生成的載入狀態
+  const [regeneratingSolution, setRegeneratingSolution] = useState<Set<number>>(new Set());
+  const [regeneratingDiff, setRegeneratingDiff] = useState<Set<number>>(new Set());
+
+  const handleRegenerateSolution = async (questionIndex: number) => {
+    setRegeneratingSolution(prev => new Set(prev).add(questionIndex));
+    try {
+      await preGenerateMutation.mutateAsync({
+        materialId,
+        questionIndexes: [questionIndex],
+        forceRegenerate: true,
+      });
+      toast.success(`第 ${questionIndex} 題 AI 解題重新生成完成`);
+      await questionCachesQuery.refetch();
+      await cacheStatusQuery.refetch();
+    } catch (e: any) {
+      toast.error(`重新生成失敗：${e.message}`);
+    } finally {
+      setRegeneratingSolution(prev => { const s = new Set(prev); s.delete(questionIndex); return s; });
+    }
+  };
+
+  const handleRegenerateDiff = async (questionIndex: number) => {
+    setRegeneratingDiff(prev => new Set(prev).add(questionIndex));
+    try {
+      await preGenerateDiffMutation.mutateAsync({
+        materialId,
+        questionIndexes: [questionIndex],
+        forceRegenerate: true,
+      });
+      toast.success(`第 ${questionIndex} 題差異比較重新生成完成`);
+      await questionCachesQuery.refetch();
+      await cacheStatusQuery.refetch();
+    } catch (e: any) {
+      toast.error(`重新生成失敗：${e.message}`);
+    } finally {
+      setRegeneratingDiff(prev => { const s = new Set(prev); s.delete(questionIndex); return s; });
+    }
+  };
+
   const suggestMutation = trpc.learningMaterials.suggestTitle.useMutation({
     onSuccess: (d) => {
       if (d.suggested) {
@@ -800,22 +842,36 @@ export default function LearningMaterialEdit() {
                     {/* AI 解題快取預覽 */}
                     {cacheStatus[q.index]?.hasSolution && (
                       <div className="border border-amber-200 rounded-lg overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedSolution(prev => {
-                            const next = new Set(prev);
-                            next.has(q.index) ? next.delete(q.index) : next.add(q.index);
-                            return next;
-                          })}
-                          className="w-full flex items-center justify-between px-3 py-2 bg-amber-50 hover:bg-amber-100 text-left"
-                        >
-                          <span className="text-xs font-semibold text-amber-700">🤖 AI 解題快取內容</span>
-                          <span className="text-xs text-amber-500">{expandedSolution.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
-                        </button>
+                        <div className="flex items-center justify-between px-3 py-2 bg-amber-50">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedSolution(prev => {
+                              const next = new Set(prev);
+                              next.has(q.index) ? next.delete(q.index) : next.add(q.index);
+                              return next;
+                            })}
+                            className="flex-1 flex items-center gap-2 text-left"
+                          >
+                            <span className="text-xs font-semibold text-amber-700">🤖 AI 解題快取內容</span>
+                            <span className="text-xs text-amber-500">{expandedSolution.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRegenerateSolution(q.index)}
+                            disabled={regeneratingSolution.has(q.index)}
+                            className="flex items-center gap-1 text-xs text-amber-600 hover:text-amber-800 px-2 py-0.5 rounded hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            {regeneratingSolution.has(q.index)
+                              ? <Loader2 className="h-3 w-3 animate-spin" />
+                              : <RefreshCw className="h-3 w-3" />
+                            }
+                            重新生成
+                          </button>
+                        </div>
                         {expandedSolution.has(q.index) && (
-                          <div className="px-3 py-3 bg-amber-50/50 text-xs text-gray-700 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                          <div className="px-3 py-3 bg-amber-50/50 text-xs text-gray-700 leading-relaxed max-h-60 overflow-y-auto prose prose-xs max-w-none">
                             {questionCaches[q.index]?.solution
-                              ? questionCaches[q.index].solution
+                              ? <Streamdown>{questionCaches[q.index].solution!.replace(/\*\*/g, '')}</Streamdown>
                               : <span className="text-gray-400">載入中...</span>
                             }
                           </div>
@@ -826,22 +882,36 @@ export default function LearningMaterialEdit() {
                     {/* 差異比較快取預覽 */}
                     {cacheStatus[q.index]?.hasDiff && (
                       <div className="border border-blue-200 rounded-lg overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedDiff(prev => {
-                            const next = new Set(prev);
-                            next.has(q.index) ? next.delete(q.index) : next.add(q.index);
-                            return next;
-                          })}
-                          className="w-full flex items-center justify-between px-3 py-2 bg-blue-50 hover:bg-blue-100 text-left"
-                        >
-                          <span className="text-xs font-semibold text-blue-700">🔍 差異比較快取內容</span>
-                          <span className="text-xs text-blue-400">{expandedDiff.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
-                        </button>
+                        <div className="flex items-center justify-between px-3 py-2 bg-blue-50">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDiff(prev => {
+                              const next = new Set(prev);
+                              next.has(q.index) ? next.delete(q.index) : next.add(q.index);
+                              return next;
+                            })}
+                            className="flex-1 flex items-center gap-2 text-left"
+                          >
+                            <span className="text-xs font-semibold text-blue-700">🔍 差異比較快取內容</span>
+                            <span className="text-xs text-blue-400">{expandedDiff.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRegenerateDiff(q.index)}
+                            disabled={regeneratingDiff.has(q.index)}
+                            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 px-2 py-0.5 rounded hover:bg-blue-100 disabled:opacity-50"
+                          >
+                            {regeneratingDiff.has(q.index)
+                              ? <Loader2 className="h-3 w-3 animate-spin" />
+                              : <RefreshCw className="h-3 w-3" />
+                            }
+                            重新生成
+                          </button>
+                        </div>
                         {expandedDiff.has(q.index) && (
-                          <div className="px-3 py-3 bg-blue-50/50 text-xs text-gray-700 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                          <div className="px-3 py-3 bg-blue-50/50 text-xs text-gray-700 leading-relaxed max-h-60 overflow-y-auto prose prose-xs max-w-none">
                             {questionCaches[q.index]?.diff
-                              ? questionCaches[q.index].diff
+                              ? <Streamdown>{questionCaches[q.index].diff!.replace(/\*\*/g, '')}</Streamdown>
                               : <span className="text-gray-400">載入中...</span>
                             }
                           </div>
