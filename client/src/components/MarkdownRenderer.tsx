@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import rehypeRaw from 'rehype-raw';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -25,7 +26,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
     <div className={`markdown-content ${className}`} style={{ lineHeight: '1.85', fontSize: '15px' }}>
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
-        rehypePlugins={[rehypeKatex]}
+        rehypePlugins={[rehypeKatex, rehypeRaw]}
         components={{
           // 自定義程式碼區塊樣式
           code({ node, inline, className, children, ...props }: any) {
@@ -130,6 +131,21 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           // strong
           strong({ children }: any) {
             return <strong style={{ fontWeight: 600 }}>{children}</strong>;
+          },
+          // details/summary 折疊區塊
+          details({ children }: any) {
+            return (
+              <details style={{ margin: '0.75rem 0', padding: '0.5rem 0.75rem', border: '1px solid var(--border)', borderRadius: '6px', backgroundColor: 'var(--muted)' }}>
+                {children}
+              </details>
+            );
+          },
+          summary({ children }: any) {
+            return (
+              <summary style={{ cursor: 'pointer', fontWeight: 500, fontSize: '0.875rem', color: 'var(--muted-foreground)', userSelect: 'none', padding: '0.25rem 0' }}>
+                {children}
+              </summary>
+            );
           },
         }}
       >

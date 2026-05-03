@@ -10830,6 +10830,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           const catInfo = await db.getPdfCategoryById(Number(category));
           if (catInfo) ragCategory = catInfo.displayName || catInfo.name || category;
         }
+        // escape 底線，避免科目名稱中的 _ 被 Markdown 解析為斜體
+        const ragCategoryDisplay = ragCategory.replace(/_/g, '\_');
         const sources = await db.searchKnowledgeByCategory(ctx.user.id, ragCategory, message, 5);
         
         // 構建上下文（引用知識庫內容）
@@ -10940,7 +10942,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 - JSON 區塊必須放在回答的最後，不要加任何其他說明${learnedTopicsHint}`;
 
         const systemPrompt = sources.length > 0 
-          ? `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
+          ? `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategoryDisplay}」相關知識。
 
 請根據以下知識庫內容回答學生的問題。
 
@@ -10959,26 +10961,26 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 5. **來源標註：** 引用知識庫內容時使用 [來源 N]，不要引用不存在的來源。
 6. **例外：** 學生明確要求「詳細說明」「完整解析」，可以給完整回答。
 ${categoryGuidelines}${context}${nextStepsInstruction}`
-          : `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
+          : `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategoryDisplay}」相關知識。
 
 **目前狀況：**
 目前我的知識庫中沒有找到與你這個問題直接相關的內容。
 
 **但我可以幫助你：**
 
-1. **提供基本概念解釋**：我可以基於我的一般知識，幫你理解「${ragCategory}」的基本概念。
+1. **提供基本概念解釋**：我可以基於我的一般知識，幫你理解「${ragCategoryDisplay}」的基本概念。
 
 2. **引導你更具體地提問**：
-   - 你對「${ragCategory}」的哪個方面感興趣？
+   - 你對「${ragCategoryDisplay}」的哪個方面感興趣？
    - 你有特定的章節或主題想要學習嗎？
    - 你是想了解某個具體的概念、理論、或應用嗎？
 
 3. **建議上傳學習資料**：
-   - 如果你有「${ragCategory}」的講義、教科書、或考題 PDF，歡迎上傳到「學習資料」功能
+   - 如果你有「${ragCategoryDisplay}」的講義、教科書、或考題 PDF，歡迎上傳到「學習資料」功能
    - 這樣我就可以基於你的實際課程內容提供更精準的引導
 
 **現在請告訴我：**
-你希望了解「${ragCategory}」的哪個部分？或者你有什麼具體的問題嗎？
+你希望了解「${ragCategoryDisplay}」的哪個部分？或者你有什麼具體的問題嗎？
 
 例如，你可以問：
 - 「關於 [某個主題] 的資訊有哪些？」
