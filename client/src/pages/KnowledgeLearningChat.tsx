@@ -329,12 +329,13 @@ export function KnowledgeLearningChat() {
         </div>
       )}
 
-      {/* 對話區域 + 輸入框（固定佈局） */}
-      <div className="flex-1 container py-4 flex flex-col" style={{ minHeight: 0 }}>
-        <Card className="flex-1 flex flex-col" style={{ minHeight: 0 }}>
-          <CardContent className="flex-1 flex flex-col p-0" style={{ minHeight: 0 }}>
-            {/* 訊息列表（可捲動） */}
-            <ScrollArea className="flex-1 p-6" ref={scrollRef}>
+      {/* 對話區域（可捲動） */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="container py-4">
+          <Card>
+            <CardContent className="p-0">
+              {/* 訊息列表 */}
+              <div className="p-6" ref={scrollRef}>
               {/* 開場白（全新對話時顯示） */}
               {isEmptyChat && (
                 <div className="flex justify-start mb-6">
@@ -536,57 +537,61 @@ export function KnowledgeLearningChat() {
                   </div>
                 </div>
               )}
-            </ScrollArea>
-
-            {/* 輸入區域（固定在底部） */}
-            <div className="border-t p-4 bg-card shrink-0">
-              {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
-                <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
-                  <span>本段對話：{currentSegmentRounds} / {MAX_ROUNDS_PER_SEGMENT} 輪</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 text-xs"
-                    onClick={handleNewSegment}
-                    disabled={newSegmentMutation.isPending}
-                  >
-                    <RefreshCw className="w-3 h-3 mr-1" />
-                    提前開啟新段
-                  </Button>
-                </div>
-              )}
-              <div className="flex gap-2">
-                <Input
-                  placeholder={isOverLimit ? "今日點數已用完，仍可繼續當前對話..." : "輸入您的問題，或點選上方建議..."}
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSend();
-                    }
-                  }}
-                  disabled={chatMutation.isPending || showSegmentPrompt}
-                />
-                <Button
-                  onClick={() => handleSend()}
-                  disabled={!message.trim() || chatMutation.isPending || showSegmentPrompt}
-                >
-                  {chatMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </Button>
-              </div>
-              {showSegmentPrompt && (
-                <p className="text-xs text-muted-foreground mt-1 text-center">
-                  請先開啟新段對話後再繼續提問
-                </p>
-              )}
             </div>
-          </CardContent>
-        </Card>
+
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* 輸入區域（固定在畫面底部） */}
+      <div className="border-t bg-card shrink-0">
+        <div className="container py-3">
+          {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
+            <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
+              <span>本段對話：{currentSegmentRounds} / {MAX_ROUNDS_PER_SEGMENT} 輪</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 text-xs"
+                onClick={handleNewSegment}
+                disabled={newSegmentMutation.isPending}
+              >
+                <RefreshCw className="w-3 h-3 mr-1" />
+                提前開啟新段
+              </Button>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Input
+              placeholder={isOverLimit ? "今日點數已用完，仍可繼續當前對話..." : "輸入您的問題，或點選上方建議..."}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              disabled={chatMutation.isPending || showSegmentPrompt}
+            />
+            <Button
+              onClick={() => handleSend()}
+              disabled={!message.trim() || chatMutation.isPending || showSegmentPrompt}
+            >
+              {chatMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+            </Button>
+          </div>
+          {showSegmentPrompt && (
+            <p className="text-xs text-muted-foreground mt-1 text-center">
+              請先開啟新段對話後再繼續提問
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
