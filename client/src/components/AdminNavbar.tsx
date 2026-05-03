@@ -67,6 +67,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/qa-cache-settings", label: "快取設定", icon: Settings, permission: "view_dashboard" },
   { path: "/admin/qa-records", label: "問答記錄管理", icon: ClipboardCheck, permission: "view_dashboard" },
   { path: "/admin/student-records", label: "學員學習記錄", icon: UserCheck, permission: "view_dashboard" },
+  { path: "/admin/student-learning-history", label: "智能課堂學習歷程", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/behavior-alerts", label: "異常警告", icon: AlertTriangle, permission: "view_dashboard" },
   { path: "/admin/feature-toggles", label: "功能開關設定", icon: ToggleLeft, permission: "view_dashboard" },
   { path: "/admin/ai-settings", label: "AI 模型設定", icon: Settings, permission: "view_dashboard" },

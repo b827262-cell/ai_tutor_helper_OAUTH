@@ -185,6 +185,19 @@ export function KnowledgeLearning() {
               </div>
             </div>
 
+            {/* 學生：我的學習歷程按鈕 */}
+            {!isAdmin && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/student/learning-history')}
+                className="gap-1.5"
+              >
+                <BookOpen className="w-4 h-4" />
+                我的學習歷程
+              </Button>
+            )}
+
             {/* 管理員：預覽學員視角切換按鈕 */}
             {isAdmin && (
               <div className="flex flex-col items-end gap-1">

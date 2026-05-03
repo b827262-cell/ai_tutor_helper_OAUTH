@@ -182,7 +182,7 @@ export function KnowledgeLearningChat() {
   }, [messages, latestSuggestions]);
 
   // 發送訊息
-  const handleSend = (customMessage?: string) => {
+  const handleSend = (customMessage?: string, isInteraction?: boolean) => {
     const msgToSend = customMessage || message;
     if (!msgToSend.trim() || !sessionId) return;
 
@@ -200,6 +200,7 @@ export function KnowledgeLearningChat() {
       categoryId: Number(categoryId) || undefined,
       message: msgToSend,
       learnedTopics: learnedTopics.length > 0 ? learnedTopics : undefined,
+      isInteraction: isInteraction || false,
     });
 
     if (!customMessage) setMessage("");
@@ -518,7 +519,9 @@ export function KnowledgeLearningChat() {
                                 topic: suggestion,
                               });
                             }
-                            handleSend(suggestion);
+                            // 互動按鈕（我懂了/再解釋/出題）不走快取
+                            const isInteractionBtn = isConfirmBtn || isRetryBtn || isQuizBtn;
+                            handleSend(suggestion, isInteractionBtn);
                           }}
                           disabled={chatMutation.isPending || showSegmentPrompt}
                           className={`flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border transition-colors text-sm font-medium group disabled:opacity-50 disabled:cursor-not-allowed ${btnStyle}`}

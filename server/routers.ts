@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs, aiQuestionSources, knowledgeLearningSessions, knowledgeLearningTopics } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs, aiQuestionSources, knowledgeLearningSessions, knowledgeLearningTopics, knowledgeLearningMessages, pdfCategories } from "../drizzle/schema";
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { saveToCache } from "./qaCacheService";
@@ -10710,17 +10710,22 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         categoryId: z.number().optional(),
         message: z.string(),
         learnedTopics: z.array(z.string()).optional(), // 已學主題列表，用於個人化建議
+        isInteraction: z.boolean().optional(), // 互動按鈕（我懂了/再解釋/出題），跳過快取
       }))
       .mutation(async ({ ctx, input }) => {
         const { sessionId, category, message } = input;
         
-        // 步驟 1：先搜尋快取
+        // 步驟 1：先搜尋快取（互動按鈕直接跳過）
         let cacheHit: any = null;
         let usedCache = false;
         
         try {
           const { searchSimilarQuestion } = await import('./qaCacheService');
           
+          // 互動按鈕（我懂了/再解釋/出題）不走快取，直接進 AI 流程
+          if (input.isInteraction) {
+            cacheHit = null;
+          } else {
           // 搜尋快取（類別：learning_material）
           cacheHit = await searchSimilarQuestion(
             message,
@@ -10729,6 +10734,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
             undefined, // 不使用 contextId，允許跨分類搜尋
             false // 不搜尋所有類別
           );
+          
+          } // end isInteraction check
           
           if (cacheHit) {
             console.log(`[Knowledge Learning] Cache hit! Question: "${message}"`);
@@ -10761,12 +10768,12 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
               // 同一用戶重複提問
               const daysSince = calcDaysSince(cacheHit.createdAt);
               const timeText = formatDaysSince(daysSince);
-              hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，以下是解題思路摘要：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
+              hitCountMessage = `✨ **你之前探索過這個問題！以下是當時的精華解析：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
             } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
               // 情境 1：cached userId 為 null（舊快取記錄）
               // 情境 2：hitCount >= 1（多人提問）
               const totalAskers = cacheHit.hitCount + 2;
-              hitCountMessage = `💡 **這題已有 ${totalAskers} 人問過，以下是解題思路摘要：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
+              hitCountMessage = `✨ **這是熱門問題！已有 ${totalAskers} 位同學探索過，以下是精華解析：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
             }
             
             const finalAnswer = hitCountMessage;
@@ -12358,6 +12365,191 @@ ${contentSummary}`;
         const counts: Record<number, number> = {};
         rows.forEach(r => { counts[r.categoryId] = Number(r.count); });
         return { counts };
+      }),
+
+    // 老師端：查詢所有學生的學習記錄（admin only）
+    adminGetStudentLearningHistory: adminProcedure
+      .input(z.object({
+        page: z.number().optional().default(1),
+        pageSize: z.number().optional().default(20),
+        userId: z.number().optional(), // 篩選特定學生
+        categoryId: z.number().optional(), // 篩選特定類科
+      }))
+      .query(async ({ input }) => {
+        const dbConn = await getDb();
+        const offset = (input.page - 1) * input.pageSize;
+
+        // 查詢學習 sessions，JOIN users 和 pdfCategories
+        const conditions = [];
+        if (input.userId) conditions.push(eq(knowledgeLearningSessions.userId, input.userId));
+        if (input.categoryId) conditions.push(eq(knowledgeLearningSessions.categoryId, input.categoryId));
+
+        const sessions = await dbConn
+          .select({
+            sessionId: knowledgeLearningSessions.id,
+            userId: knowledgeLearningSessions.userId,
+            categoryId: knowledgeLearningSessions.categoryId,
+            messageCount: knowledgeLearningSessions.messageCount,
+            lastMessage: knowledgeLearningSessions.lastMessage,
+            updatedAt: knowledgeLearningSessions.updatedAt,
+            createdAt: knowledgeLearningSessions.createdAt,
+            userName: users.name,
+            userEmail: users.email,
+            categoryName: pdfCategories.displayName,
+          })
+          .from(knowledgeLearningSessions)
+          .leftJoin(users, eq(knowledgeLearningSessions.userId, users.id))
+          .leftJoin(pdfCategories, eq(knowledgeLearningSessions.categoryId, pdfCategories.id))
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
+          .orderBy(desc(knowledgeLearningSessions.updatedAt))
+          .limit(input.pageSize)
+          .offset(offset);
+
+        // 查詢每個 session 的已學主題數量
+        const sessionIds = sessions.map(s => s.sessionId);
+        const topicCounts: Record<number, number> = {};
+        if (sessionIds.length > 0) {
+          const topicRows = await dbConn
+            .select({
+              userId: knowledgeLearningTopics.userId,
+              categoryId: knowledgeLearningTopics.categoryId,
+              count: sql<number>`COUNT(*)`
+            })
+            .from(knowledgeLearningTopics)
+            .where(inArray(knowledgeLearningTopics.userId, sessions.map(s => s.userId)))
+            .groupBy(knowledgeLearningTopics.userId, knowledgeLearningTopics.categoryId);
+          topicRows.forEach(r => {
+            const key = `${r.userId}_${r.categoryId}`;
+            topicCounts[r.userId * 100000 + r.categoryId] = Number(r.count);
+          });
+        }
+
+        // 查詢總數
+        const totalResult = await dbConn
+          .select({ count: sql<number>`COUNT(*)` })
+          .from(knowledgeLearningSessions)
+          .where(conditions.length > 0 ? and(...conditions) : undefined);
+        const total = Number(totalResult[0]?.count || 0);
+
+        return {
+          sessions: sessions.map(s => ({
+            ...s,
+            learnedTopicsCount: topicCounts[s.userId * 100000 + s.categoryId] || 0,
+          })),
+          total,
+          page: input.page,
+          pageSize: input.pageSize,
+          totalPages: Math.ceil(total / input.pageSize),
+        };
+      }),
+
+    // 老師端：查詢某學生在某類科的對話訊息（admin only）
+    adminGetStudentMessages: adminProcedure
+      .input(z.object({
+        sessionId: z.number(),
+        limit: z.number().optional().default(50),
+      }))
+      .query(async ({ input }) => {
+        const dbConn = await getDb();
+        const messages = await dbConn
+          .select()
+          .from(knowledgeLearningMessages)
+          .where(eq(knowledgeLearningMessages.sessionId, input.sessionId))
+          .orderBy(asc(knowledgeLearningMessages.createdAt))
+          .limit(input.limit);
+        return { messages };
+      }),
+
+    // 老師端：查詢某學生的已學主題（admin only）
+    adminGetStudentTopics: adminProcedure
+      .input(z.object({
+        userId: z.number(),
+        categoryId: z.number().optional(),
+      }))
+      .query(async ({ input }) => {
+        const dbConn = await getDb();
+        const conditions = [eq(knowledgeLearningTopics.userId, input.userId)];
+        if (input.categoryId) conditions.push(eq(knowledgeLearningTopics.categoryId, input.categoryId));
+        const topics = await dbConn
+          .select()
+          .from(knowledgeLearningTopics)
+          .where(and(...conditions))
+          .orderBy(desc(knowledgeLearningTopics.learnedAt));
+        return { topics };
+      }),
+
+    // 學生端：查詢自己的學習歷程（所有類科）
+    getMyLearningHistory: protectedProcedure
+      .query(async ({ ctx }) => {
+        const dbConn = await getDb();
+        // 查詢所有 sessions
+        const sessions = await dbConn
+          .select({
+            sessionId: knowledgeLearningSessions.id,
+            categoryId: knowledgeLearningSessions.categoryId,
+            messageCount: knowledgeLearningSessions.messageCount,
+            lastMessage: knowledgeLearningSessions.lastMessage,
+            updatedAt: knowledgeLearningSessions.updatedAt,
+            createdAt: knowledgeLearningSessions.createdAt,
+            categoryName: pdfCategories.displayName,
+          })
+          .from(knowledgeLearningSessions)
+          .leftJoin(pdfCategories, eq(knowledgeLearningSessions.categoryId, pdfCategories.id))
+          .where(eq(knowledgeLearningSessions.userId, ctx.user.id))
+          .orderBy(desc(knowledgeLearningSessions.updatedAt));
+
+        // 查詢每個類科的已學主題
+        const categoryIds = sessions.map(s => s.categoryId);
+        const topicsMap: Record<number, string[]> = {};
+        if (categoryIds.length > 0) {
+          const topicRows = await dbConn
+            .select()
+            .from(knowledgeLearningTopics)
+            .where(and(
+              eq(knowledgeLearningTopics.userId, ctx.user.id),
+              inArray(knowledgeLearningTopics.categoryId, categoryIds),
+            ))
+            .orderBy(desc(knowledgeLearningTopics.learnedAt));
+          topicRows.forEach(r => {
+            if (!topicsMap[r.categoryId]) topicsMap[r.categoryId] = [];
+            topicsMap[r.categoryId].push(r.topic);
+          });
+        }
+
+        return {
+          sessions: sessions.map(s => ({
+            ...s,
+            learnedTopics: topicsMap[s.categoryId] || [],
+          })),
+        };
+      }),
+
+    // 學生端：查詢自己在某類科的對話訊息
+    getMyMessages: protectedProcedure
+      .input(z.object({
+        sessionId: z.number(),
+        limit: z.number().optional().default(50),
+      }))
+      .query(async ({ ctx, input }) => {
+        const dbConn = await getDb();
+        // 先驗證 session 屬於該用戶
+        const session = await dbConn
+          .select()
+          .from(knowledgeLearningSessions)
+          .where(and(
+            eq(knowledgeLearningSessions.id, input.sessionId),
+            eq(knowledgeLearningSessions.userId, ctx.user.id),
+          ))
+          .limit(1);
+        if (!session.length) throw new TRPCError({ code: 'FORBIDDEN', message: '無權限查看此對話' });
+
+        const messages = await dbConn
+          .select()
+          .from(knowledgeLearningMessages)
+          .where(eq(knowledgeLearningMessages.sessionId, input.sessionId))
+          .orderBy(asc(knowledgeLearningMessages.createdAt))
+          .limit(input.limit);
+        return { messages };
       }),
     
   }),
