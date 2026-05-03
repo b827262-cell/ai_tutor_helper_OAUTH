@@ -176,9 +176,7 @@ export function KnowledgeLearningChat() {
 
   // 自動滾動到底部
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
   }, [messages, latestSuggestions]);
 
   // 發送訊息
@@ -252,9 +250,9 @@ export function KnowledgeLearningChat() {
   }
 
   return (
-    <div className="h-screen bg-background flex flex-col">
-      {/* 頁面標題 */}
-      <div className="border-b bg-card">
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* 頁面標題（固定在頂部） */}
+      <div className="sticky top-0 z-10 border-b bg-card">
         <div className="container py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -329,9 +327,9 @@ export function KnowledgeLearningChat() {
         </div>
       )}
 
-      {/* 對話區域（可捲動） */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-4 py-4">
+      {/* 對話區域（整頁捲動） */}
+      <div className="flex-1">
+        <div className="max-w-4xl mx-auto px-4 py-4 pb-2">
           <Card>
             <CardContent className="p-0">
               {/* 訊息列表 */}
@@ -544,8 +542,8 @@ export function KnowledgeLearningChat() {
         </div>
       </div>
 
-      {/* 輸入區域（固定在畫面底部） */}
-      <div className="border-t bg-card shrink-0">
+      {/* 輸入區域（sticky 固定在底部） */}
+      <div className="sticky bottom-0 z-10 border-t bg-card">
         <div className="max-w-4xl mx-auto px-4 py-3">
           {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
             <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
