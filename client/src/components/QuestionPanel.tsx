@@ -849,20 +849,23 @@ export default function QuestionPanel({
                       {state.showTeacherSolution && (q.teacherSolution || (q.solutionImages && q.solutionImages.length > 0) || q.teacherSolutionImage) && (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 overflow-hidden">
                           <button
-                            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                            className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-amber-800 hover:bg-amber-100 border-b border-amber-200"
                             onClick={() => handleTeacherSolution(q)}
                           >
-                            <span>👨‍🏫 老師解答</span>
-                            {/* 老師答案紅字顯示 */}
-                            {q.correctAnswer && (
-                              <span className="text-red-600 font-black text-base ml-2">({q.correctAnswer})</span>
-                            )}
-                            <ChevronDown className="w-3 h-3" />
+                            <span className="flex items-center gap-2">
+                              <span className="text-base">👨‍🏫</span>
+                              <span>老師解答</span>
+                              {/* 老師答案紅字顯示 */}
+                              {q.correctAnswer && (
+                                <span className="text-red-600 font-black text-lg ml-1">({q.correctAnswer})</span>
+                              )}
+                            </span>
+                            <ChevronDown className="w-4 h-4" />
                           </button>
-                          <div className="px-3 pb-3">
+                          <div className="px-4 py-4">
                             {q.teacherSolution && (
                               <div
-                                className="text-xs text-amber-900 leading-relaxed mb-2 prose prose-sm max-w-none"
+                                className="text-sm text-amber-900 leading-loose mb-3 prose prose-sm max-w-none"
                                 dangerouslySetInnerHTML={{ __html: q.teacherSolution }}
                               />
                             )}
