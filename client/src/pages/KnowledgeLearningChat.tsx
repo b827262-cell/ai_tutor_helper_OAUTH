@@ -430,7 +430,7 @@ export function KnowledgeLearningChat() {
                                       <div key={sourceIndex} className="flex items-center gap-1 text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1">
                                         <FileText className="w-3 h-3 shrink-0" />
                                         <span className="font-medium text-foreground/70">[來源 {sourceIndex + 1}]</span>
-                                        <span className="truncate max-w-[200px]">{source.documentTitle}</span>
+                                        <span>{source.documentTitle}</span>
                                       </div>
                                     ))}
                                   </div>
