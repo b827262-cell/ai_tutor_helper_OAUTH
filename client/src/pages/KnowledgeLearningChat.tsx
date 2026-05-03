@@ -485,7 +485,7 @@ export function KnowledgeLearningChat() {
                   disabled={chatMutation.isPending || showSegmentPrompt}
                 />
                 <Button
-                  onClick={handleSend}
+                  onClick={() => handleSend()}
                   disabled={!message.trim() || chatMutation.isPending || showSegmentPrompt}
                 >
                   <Send className="w-4 h-4" />
