@@ -3102,16 +3102,72 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
       }),
 
     // 上傳 PDF（使用獨立模組）
-    uploadPdf: protectedProcedure
+     uploadPdf: protectedProcedure
       .input(uploadPdfInputSchema)
       .mutation(async ({ ctx, input }) => {
         // 檢查權限
         if (ctx.user.role !== "admin") {
           throw new Error("Only admin can upload PDF");
         }
-
         // 調用獨立模組處理上傳和解析
-        return uploadPdfHandler(input, ctx.user.id);
+        const uploadResult = await uploadPdfHandler(input, ctx.user.id);
+        
+        // 若為知識庫類型（knowledge/handout/book），上傳完成後自動在背景觸發向量化
+        const isKnowledgeType = input.pdfType === 'knowledge' || input.pdfType === 'handout' || input.pdfType === 'book' || input.type === 'knowledge';
+        if (isKnowledgeType && uploadResult.success && uploadResult.id) {
+          const pdfId = uploadResult.id;
+          // 背景執行，不阻塞回傳（fire-and-forget）
+          (async () => {
+            try {
+              console.log(`[uploadPdf] Auto-vectorizing PDF ${pdfId} in background...`);
+              const { generateEmbedding } = await import('./embeddingHelper');
+              const pdf = await db.getKnowledgeBasePdfById(pdfId);
+              if (!pdf) return;
+              const pages = await db.getKnowledgeBasePagesByPdfId(pdfId);
+              let fullText: string;
+              if (pages && pages.length > 0) {
+                fullText = pages.map((p: any) => p.pageContent || '').join('\n\n');
+              } else if (pdf.extractedContent && pdf.extractedContent.length > 0) {
+                fullText = pdf.extractedContent;
+              } else {
+                console.log(`[uploadPdf] Auto-vectorize skipped: no text content for PDF ${pdfId}`);
+                return;
+              }
+              const uploadBatchId = `pdf_${pdfId}_${Date.now()}`;
+              const chunkSize = 1500;
+              const overlap = 200;
+              const chunks: string[] = [];
+              let start = 0;
+              while (start < fullText.length) {
+                const end = Math.min(start + chunkSize, fullText.length);
+                chunks.push(fullText.slice(start, end));
+                start += chunkSize - overlap;
+              }
+              const getDb = (await import('./_core/db')).getDb;
+              const { knowledgeChunks } = await import('../drizzle/schema');
+              const { eq } = await import('drizzle-orm');
+              const dbConn = await getDb();
+              await dbConn.delete(knowledgeChunks).where(eq(knowledgeChunks.pdfId, pdfId));
+              for (let i = 0; i < chunks.length; i++) {
+                const embedding = await generateEmbedding(chunks[i]);
+                await dbConn.insert(knowledgeChunks).values({
+                  pdfId,
+                  documentTitle: pdf.title,
+                  category: pdf.category || '',
+                  chunkIndex: i,
+                  chunkText: chunks[i],
+                  embedding: JSON.stringify(embedding),
+                  uploadBatchId,
+                });
+              }
+              console.log(`[uploadPdf] Auto-vectorize SUCCESS: PDF ${pdfId} → ${chunks.length} chunks`);
+            } catch (err) {
+              console.error(`[uploadPdf] Auto-vectorize ERROR for PDF ${pdfId}:`, err);
+            }
+          })();
+        }
+        
+        return { ...uploadResult, autoVectorizing: isKnowledgeType && uploadResult.success };
       }),
 
     // 獲取 PDF 列表
@@ -10653,6 +10709,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         category: z.string(),
         categoryId: z.number().optional(),
         message: z.string(),
+        learnedTopics: z.array(z.string()).optional(), // 已學主題列表，用於個人化建議
       }))
       .mutation(async ({ ctx, input }) => {
         const { sessionId, category, message } = input;
@@ -10850,20 +10907,21 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         const categoryGuidelines = getCategorySpecificGuidelines(ragCategory);
         
         // 調用 LLM 生成回答
+         const learnedTopics = input.learnedTopics || [];
+        const learnedTopicsHint = learnedTopics.length > 0
+          ? `\n- 學生已學過的主題（建議避免重複推薦，將引導到新的相關主題）：${learnedTopics.slice(0, 10).join('、')}`
+          : '';
         const nextStepsInstruction = `
-
 **【引導下一步 - 必須執行】**
 在每次回答的最後，必須附上以下 JSON 區塊（格式固定，不可省略）：
-
 \`\`\`next_steps
 {"suggestions":["建議問題1","建議問題2","建議問題3"]}
 \`\`\`
-
 規則：
 - suggestions 陣列必須包含 2-3 個具體的學習建議問題
 - 每個建議問題要自然、具體，像是學生會問的問題
-- 建議問題要與剛才的回答內容相關，引導學生深入學習
-- 例如學完某概念後，建議「這個概念有哪些常見考題？」「可以舉個實際例子嗎？」「這和[相關概念]有什麼關係？」
+- 建議問題要與剛才的回答內容相關，引導學生深入學習${learnedTopicsHint}
+- 例如學完某概念後，建議「這個概念有哪些常見考題？」「可以裉個實際例子嗎？」「這和[相關概念]有什麼關係？」
 - JSON 區塊必須放在回答的最後，不要加任何其他說明`;
 
         const systemPrompt = sources.length > 0 
@@ -12197,6 +12255,54 @@ ${contentSummary}`;
       .mutation(async ({ ctx, input }) => {
         await db.clearLearningProgressByCategory(ctx.user.id, input.categoryId);
         return { success: true };
+      }),
+
+    // ==================== 主題學習進度標記 ====================
+
+    // 標記某主題為已學
+    markTopicLearned: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        topic: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { getDb } = await import('./_core/db');
+        const { knowledgeLearningTopics } = await import('../drizzle/schema');
+        const { and, eq } = await import('drizzle-orm');
+        const dbConn = await getDb();
+        // 檢查是否已存在
+        const existing = await dbConn.select().from(knowledgeLearningTopics)
+          .where(and(
+            eq(knowledgeLearningTopics.userId, ctx.user.id),
+            eq(knowledgeLearningTopics.categoryId, input.categoryId),
+            eq(knowledgeLearningTopics.topic, input.topic),
+          )).limit(1);
+        if (existing.length === 0) {
+          await dbConn.insert(knowledgeLearningTopics).values({
+            userId: ctx.user.id,
+            categoryId: input.categoryId,
+            topic: input.topic,
+          });
+        }
+        return { success: true };
+      }),
+
+    // 取得已學主題列表
+    getLearnedTopics: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const { getDb } = await import('./_core/db');
+        const { knowledgeLearningTopics } = await import('../drizzle/schema');
+        const { and, eq } = await import('drizzle-orm');
+        const dbConn = await getDb();
+        const rows = await dbConn.select().from(knowledgeLearningTopics)
+          .where(and(
+            eq(knowledgeLearningTopics.userId, ctx.user.id),
+            eq(knowledgeLearningTopics.categoryId, input.categoryId),
+          ));
+        return { topics: rows.map(r => r.topic) };
       }),
     
   }),

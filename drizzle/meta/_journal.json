@@ -715,6 +715,13 @@
       "when": 1776653755430,
       "tag": "0101_ordinary_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "5",
+      "when": 1777801450849,
+      "tag": "0102_fat_tigra",
+      "breakpoints": true
     }
   ]
 }

@@ -834,3 +834,10 @@
 - [x] chat procedure：AI 回答時自動附帶 2-3 個「建議下一步」選項（JSON 格式附在回答末尾）
 - [x] getOrCreateSession：首次進入時 AI 自動生成開場白 + 推薦學習起點按鈕
 - [x] KnowledgeLearningChat.tsx：顯示建議按鈕 UI，點擊後直接送出為下一個問題
+
+## 🆕 知識庫學習三大增強功能（2026-05-03）
+- [ ] 功能一：上傳 PDF 後自動觸發向量化（上傳完成後自動呼叫 buildIndex）
+- [ ] 功能二：學習進度標記 DB schema（knowledge_learning_topics 表）
+- [ ] 功能二：學習進度標記 API（markTopicLearned / getLearnedTopics）
+- [ ] 功能二：KnowledgeLearningChat.tsx 建議按鈕顯示已學/未學狀態（打勾）
+- [ ] 功能三：AI 建議個人化 - chat procedure 傳入已學主題，AI 優先推薦未學主題

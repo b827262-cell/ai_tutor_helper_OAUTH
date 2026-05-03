@@ -199,6 +199,7 @@ export function KnowledgeLearningChat() {
       category: categoryId,
       categoryId: Number(categoryId) || undefined,
       message: msgToSend,
+      learnedTopics: learnedTopics.length > 0 ? learnedTopics : undefined,
     });
 
     if (!customMessage) setMessage("");
@@ -218,6 +219,18 @@ export function KnowledgeLearningChat() {
   // 獲取分類資訊
   const { data: categoriesData } = trpc.knowledgeLearning.listCategories.useQuery();
   const categoryData = categoriesData?.categories.find((c: any) => String(c.id) === categoryId);
+
+  // 獲取已學主題列表
+  const { data: learnedTopicsData, refetch: refetchLearnedTopics } = trpc.knowledgeLearning.getLearnedTopics.useQuery(
+    { categoryId: Number(categoryId) },
+    { enabled: !!categoryId && !!Number(categoryId) }
+  );
+  const learnedTopics = learnedTopicsData?.topics || [];
+
+  // 標記主題已學 mutation
+  const markTopicLearnedMutation = trpc.knowledgeLearning.markTopicLearned.useMutation({
+    onSuccess: () => { refetchLearnedTopics(); },
+  });
 
   // 是否為全新對話（沒有任何訊息）
   const isEmptyChat = messages.length === 0;
@@ -492,17 +505,40 @@ export function KnowledgeLearningChat() {
                     </span>
                   </div>
                   <div className="flex flex-col gap-2">
-                    {displaySuggestions.map((suggestion, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => handleSend(suggestion)}
-                        disabled={chatMutation.isPending || showSegmentPrompt}
-                        className="flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border border-border bg-card hover:bg-primary/5 hover:border-primary/40 transition-colors text-sm text-foreground group disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                        <span>{suggestion}</span>
-                      </button>
-                    ))}
+                    {displaySuggestions.map((suggestion, idx) => {
+                      const isLearned = learnedTopics.includes(suggestion);
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => {
+                            // 標記為已學
+                            if (!isLearned && Number(categoryId)) {
+                              markTopicLearnedMutation.mutate({
+                                categoryId: Number(categoryId),
+                                topic: suggestion,
+                              });
+                            }
+                            handleSend(suggestion);
+                          }}
+                          disabled={chatMutation.isPending || showSegmentPrompt}
+                          className={`flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border transition-colors text-sm group disabled:opacity-50 disabled:cursor-not-allowed ${
+                            isLearned
+                              ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100"
+                              : "border-border bg-card text-foreground hover:bg-primary/5 hover:border-primary/40"
+                          }`}
+                        >
+                          {isLearned ? (
+                            <span className="text-green-500 text-xs shrink-0">✓</span>
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                          )}
+                          <span className="flex-1">{suggestion}</span>
+                          {isLearned && (
+                            <span className="text-xs text-green-500 shrink-0">已學</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

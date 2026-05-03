@@ -3059,3 +3059,18 @@ export const ollamaRegionIpRules = mysqlTable("ollama_region_ip_rules", {
 ]);
 export type OllamaRegionIpRule = typeof ollamaRegionIpRules.$inferSelect;
 export type InsertOllamaRegionIpRule = typeof ollamaRegionIpRules.$inferInsert;
+
+// 知識庫學習主題進度表（記錄學生已學過的主題）
+export const knowledgeLearningTopics = mysqlTable("knowledge_learning_topics", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  categoryId: int("category_id").notNull(),
+  topic: varchar("topic", { length: 500 }).notNull(),
+  learnedAt: timestamp("learned_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("klt_userId_categoryId_idx").on(table.userId, table.categoryId),
+  index("klt_userId_topic_idx").on(table.userId, table.topic),
+]);
+export type KnowledgeLearningTopic = typeof knowledgeLearningTopics.$inferSelect;
+export type InsertKnowledgeLearningTopic = typeof knowledgeLearningTopics.$inferInsert;
