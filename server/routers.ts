@@ -10758,7 +10758,16 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         await db.addKnowledgeLearningMessage(sessionId, "user", message);
         
         // RAG 檢索：搜尋相關的知識庫內容
-        const sources = await db.searchKnowledgeByCategory(ctx.user.id, category, message, 5);
+        // 若 category 是數字 id 字串，先查詢 displayName（knowledge_chunks.category 存的是名稱）
+        let ragCategory = category;
+        if (input.categoryId) {
+          const catInfo = await db.getPdfCategoryById(input.categoryId);
+          if (catInfo) ragCategory = catInfo.displayName || catInfo.name || category;
+        } else if (/^-?\d+$/.test(category)) {
+          const catInfo = await db.getPdfCategoryById(Number(category));
+          if (catInfo) ragCategory = catInfo.displayName || catInfo.name || category;
+        }
+        const sources = await db.searchKnowledgeByCategory(ctx.user.id, ragCategory, message, 5);
         
         // 構建上下文（引用知識庫內容）
         let context = "";
@@ -10832,11 +10841,11 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 7. 鼓勵學生繼續探索相關知識與實務應用`;
         };
         
-        const categoryGuidelines = getCategorySpecificGuidelines(category);
+        const categoryGuidelines = getCategorySpecificGuidelines(ragCategory);
         
         // 調用 LLM 生成回答
         const systemPrompt = sources.length > 0 
-          ? `你是一個專業 AI 學習助教，專門幫助學生學習「${category}」相關知識。
+          ? `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
 
 請根據以下知識庫內容回答學生的問題，並標註來源。
 
@@ -10847,26 +10856,26 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 4. **【回答長度原則 - 最高優先級】預設給精簡有力的回答（3-5 行以內）**：直接給出核心答案和關鍵重點，不要長篇大論。回答結尾加上「📖 需要詳細解說嗎？」這一行（不要加其他說明），讓學生自己決定是否要展開詳解。
 5. **例外**：若學生明確要求「詳細說明」「展開說明」「完整解析」「詳解」，則可以給完整詳細的回答，不需要加「需要詳細解說嗎？」
 ${categoryGuidelines}${context}`
-          : `你是一個專業 AI 學習助教，專門幫助學生學習「${category}」相關知識。
+          : `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
 
 **目前狀況：**
 目前我的知識庫中沒有找到與你這個問題直接相關的內容。
 
 **但我可以幫助你：**
 
-1. **提供基本概念解釋**：我可以基於我的一般知識，幫你理解「${category}」的基本概念。
+1. **提供基本概念解釋**：我可以基於我的一般知識，幫你理解「${ragCategory}」的基本概念。
 
 2. **引導你更具體地提問**：
-   - 你對「${category}」的哪個方面感興趣？
+   - 你對「${ragCategory}」的哪個方面感興趣？
    - 你有特定的章節或主題想要學習嗎？
    - 你是想了解某個具體的概念、理論、或應用嗎？
 
 3. **建議上傳學習資料**：
-   - 如果你有「${category}」的講義、教科書、或考題 PDF，歡迎上傳到「學習資料」功能
+   - 如果你有「${ragCategory}」的講義、教科書、或考題 PDF，歡迎上傳到「學習資料」功能
    - 這樣我就可以基於你的實際課程內容提供更精準的引導
 
 **現在請告訴我：**
-你希望了解「${category}」的哪個部分？或者你有什麼具體的問題嗎？
+你希望了解「${ragCategory}」的哪個部分？或者你有什麼具體的問題嗎？
 
 例如，你可以問：
 - 「關於 [某個主題] 的資訊有哪些？」

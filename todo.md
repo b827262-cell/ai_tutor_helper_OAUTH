@@ -805,6 +805,7 @@
 - [ ] 前端：書本編輯頁加入分類選擇下拉選單
 - [ ] 前端：學生端書本列表依分類分組顯示（含「全部」tab）
 
+<<<<<<< Updated upstream
 ## 🆕 智能課堂 PDF 大綱三大新功能（2026-05-03）
 
 ### 功能一：上傳 PDF 後先預覽大綱再確認建立
@@ -822,3 +823,9 @@
 
 ### 入口整合
 - [ ] 前端: 在 AdminSmartBooks 主頁加入「合併多個 PDF」和「從章節組合新書」兩個入口按鈕
+=======
+## 🆕 知識庫引導學習流程改造（2026-05-03）
+- [x] 移除 KnowledgeLearning.tsx 卡片上的「已有大綱」/「待生成大綱」標籤
+- [x] KnowledgeLearning.tsx「開始引導學習」直接跳到 KnowledgeLearningChat（/student/knowledge-learning/:categoryId），跳過 GuidedLearning
+- [ ] 儲存 checkpoint
+>>>>>>> Stashed changes

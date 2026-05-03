@@ -84,18 +84,15 @@ export function KnowledgeLearning() {
     },
   });
 
-  // 點擊「開始引導學習」
+  // 點擊「開始引導學習」— 直接進入 KnowledgeLearningChat，跳過章節列表
   const handleStartLearning = (category: any) => {
     setSelectedCategory(category);
-    setOutlineData(null);
-    setExpandedChapters(new Set());
-    setChapterProgressMap({});
-    setLoadingOutline(true);
-    setOutlineDialogOpen(true);
-
-    // 取得分類 id（數字）
-    const catId = category.id;
-    generateOutlineMutation.mutate({ categoryId: catId, categoryName: category.name });
+    if (isFreeModel) {
+      // 免費模型直接進入，不扣點
+      navigate(`/student/knowledge-learning/${category.id}`);
+    } else {
+      setCreditsDialogOpen(true);
+    }
   };
 
   // 切換章節展開/收合
@@ -117,7 +114,7 @@ export function KnowledgeLearning() {
     if (isFreeModel) {
       // 免費模型（gemma4）直接進入，不扣點
       if (selectedCategory) {
-        navigate(`/student/guided-learning/${encodeURIComponent(selectedCategory.name)}`);
+        navigate(`/student/knowledge-learning/${selectedCategory.id}`);
       }
     } else {
       setCreditsDialogOpen(true);
@@ -128,7 +125,7 @@ export function KnowledgeLearning() {
   const handleEnterLearning = () => {
     setCreditsDialogOpen(false);
     if (selectedCategory) {
-      navigate(`/student/guided-learning/${encodeURIComponent(selectedCategory.name)}`);
+      navigate(`/student/knowledge-learning/${selectedCategory.id}`);
     }
   };
 
@@ -333,18 +330,7 @@ export function KnowledgeLearning() {
                           未公開
                         </span>
                       )}
-                      {/* 大綱狀態標籤 */}
-                      {(category as any).hasOutline ? (
-                        <span className="text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full border border-green-200 flex items-center gap-1">
-                          <CheckCircle className="w-3 h-3" />
-                          已有大綱
-                        </span>
-                      ) : (
-                        <span className="text-xs bg-gray-50 text-gray-400 px-2 py-0.5 rounded-full border flex items-center gap-1">
-                          <BookMarked className="w-3 h-3" />
-                          待生成大綱
-                        </span>
-                      )}
+
                     </div>
                   </div>
                   {category.description && (
