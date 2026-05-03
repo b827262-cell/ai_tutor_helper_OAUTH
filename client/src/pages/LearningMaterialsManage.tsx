@@ -78,6 +78,11 @@ export default function LearningMaterialsManage() {
   const [batchExtractCancelled, setBatchExtractCancelled] = useState(false);
   const batchExtractCancelledRef = { current: false };
 
+  // 批次預生成 AI 解題狀態
+  const [batchPreSolveProgress, setBatchPreSolveProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  // 批次預生成差異比較狀態
+  const [batchPreDiffProgress, setBatchPreDiffProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+
   // 搜尋和篩選狀態
   const [searchText, setSearchText] = useState('');
   const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
@@ -244,6 +249,12 @@ export default function LearningMaterialsManage() {
       toast.error(`批次刪除失敗：${error.message}`);
     },
   });
+
+  // 預生成 AI 解題 mutation
+  const preGenerateSolutionsMutation = trpc.learningMaterials.preGenerateSolutions.useMutation();
+
+  // 預生成差異比較 mutation
+  const preGenerateDiffMutation = trpc.learningMaterials.preGenerateDiff.useMutation();
 
   // 處理批次檔案選擇
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -486,6 +497,82 @@ export default function LearningMaterialsManage() {
     batchUpdateSubjectAndCategoryMutation.mutate({ ids: Array.from(selectedMaterials), category: batchCategoryValue });
   };
 
+  // 批次預生成 AI 解題
+  const handleBatchPreSolve = async () => {
+    if (selectedMaterials.size === 0) { toast.error('請先選擇要預生成的資料'); return; }
+    const ids = Array.from(selectedMaterials);
+    const titles = new Map(filteredMaterials.map(m => [m.id, m.title]));
+    const total = ids.length;
+    const cancelRef = { cancelled: false };
+    (handleBatchPreSolve as any)._cancelRef = cancelRef;
+    setBatchPreSolveProgress({ current: 0, total, currentTitle: '' });
+    toast.info(`開始批次預生成 AI 解題，共 ${total} 份...`);
+    let successCount = 0;
+    let skipCount = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (cancelRef.cancelled) {
+        toast.warning(`已取消，共完成 ${i} / ${total} 份`);
+        setBatchPreSolveProgress(null);
+        return;
+      }
+      const id = ids[i];
+      const title = titles.get(id) || `ID:${id}`;
+      setBatchPreSolveProgress({ current: i + 1, total, currentTitle: title });
+      try {
+        const result = await new Promise<{ generated: number; skipped: number }>((resolve, reject) => {
+          preGenerateSolutionsMutation.mutate({ materialId: id }, {
+            onSuccess: (r) => resolve({ generated: r.generated, skipped: r.skipped }),
+            onError: (err) => reject(err),
+          });
+        });
+        successCount += result.generated;
+        skipCount += result.skipped;
+      } catch (err: any) {
+        toast.error(`「${title}」失敗：${err?.message || '未知錯誤'}，繼續下一個...`);
+      }
+    }
+    setBatchPreSolveProgress(null);
+    toast.success(`批次預生成 AI 解題完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
+  };
+
+  // 批次預生成差異比較
+  const handleBatchPreDiff = async () => {
+    if (selectedMaterials.size === 0) { toast.error('請先選擇要預生成的資料'); return; }
+    const ids = Array.from(selectedMaterials);
+    const titles = new Map(filteredMaterials.map(m => [m.id, m.title]));
+    const total = ids.length;
+    const cancelRef = { cancelled: false };
+    (handleBatchPreDiff as any)._cancelRef = cancelRef;
+    setBatchPreDiffProgress({ current: 0, total, currentTitle: '' });
+    toast.info(`開始批次預生成差異比較，共 ${total} 份...`);
+    let successCount = 0;
+    let skipCount = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (cancelRef.cancelled) {
+        toast.warning(`已取消，共完成 ${i} / ${total} 份`);
+        setBatchPreDiffProgress(null);
+        return;
+      }
+      const id = ids[i];
+      const title = titles.get(id) || `ID:${id}`;
+      setBatchPreDiffProgress({ current: i + 1, total, currentTitle: title });
+      try {
+        const result = await new Promise<{ generated: number; skipped: number }>((resolve, reject) => {
+          preGenerateDiffMutation.mutate({ materialId: id }, {
+            onSuccess: (r) => resolve({ generated: r.generated, skipped: r.skipped }),
+            onError: (err) => reject(err),
+          });
+        });
+        successCount += result.generated;
+        skipCount += result.skipped;
+      } catch (err: any) {
+        toast.error(`「${title}」失敗：${err?.message || '未知錯誤'}，繼續下一個...`);
+      }
+    }
+    setBatchPreDiffProgress(null);
+    toast.success(`批次預生成差異比較完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
+  };
+
   // 處理批次刪除
   const handleBatchDelete = () => {
     if (selectedMaterials.size === 0) {
@@ -658,6 +745,48 @@ export default function LearningMaterialsManage() {
                   </>
                 )}
               </Button>
+              <Button
+                variant="outline"
+                onClick={batchPreSolveProgress
+                  ? () => { (handleBatchPreSolve as any)._cancelRef && ((handleBatchPreSolve as any)._cancelRef.cancelled = true); }
+                  : handleBatchPreSolve
+                }
+                disabled={false}
+                className={batchPreSolveProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-orange-400 text-orange-700 hover:bg-orange-50'}
+              >
+                {batchPreSolveProgress ? (
+                  <>
+                    <Sparkles className="w-4 h-4 mr-2 animate-spin" />
+                    取消 AI 解題 ({batchPreSolveProgress.current}/{batchPreSolveProgress.total})
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    批次預生成 AI 解題 ({selectedMaterials.size})
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={batchPreDiffProgress
+                  ? () => { (handleBatchPreDiff as any)._cancelRef && ((handleBatchPreDiff as any)._cancelRef.cancelled = true); }
+                  : handleBatchPreDiff
+                }
+                disabled={false}
+                className={batchPreDiffProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-teal-400 text-teal-700 hover:bg-teal-50'}
+              >
+                {batchPreDiffProgress ? (
+                  <>
+                    <Zap className="w-4 h-4 mr-2 animate-spin" />
+                    取消差異比較 ({batchPreDiffProgress.current}/{batchPreDiffProgress.total})
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 mr-2" />
+                    批次預生成差異比較 ({selectedMaterials.size})
+                  </>
+                )}
+              </Button>
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="w-4 h-4 mr-2" />
                 批次刪除 ({selectedMaterials.size})
@@ -686,6 +815,54 @@ export default function LearningMaterialsManage() {
             </div>
             {batchExtractProgress.currentTitle && (
               <p className="text-xs text-purple-500 mt-1 truncate">目前：{batchExtractProgress.currentTitle}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 批次預生成 AI 解題進度條 */}
+      {batchPreSolveProgress && (
+        <div className="mb-4 p-3 bg-orange-50 border border-orange-200 rounded-lg flex items-center gap-3">
+          <Sparkles className="w-4 h-4 text-orange-600 animate-spin flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-sm font-medium text-orange-700">
+                預生成 AI 解題中... {batchPreSolveProgress.current} / {batchPreSolveProgress.total}
+              </span>
+              <span className="text-xs text-orange-500">{Math.round(batchPreSolveProgress.current / batchPreSolveProgress.total * 100)}%</span>
+            </div>
+            <div className="w-full bg-orange-100 rounded-full h-1.5">
+              <div
+                className="bg-orange-500 h-1.5 rounded-full transition-all duration-300"
+                style={{ width: `${batchPreSolveProgress.current / batchPreSolveProgress.total * 100}%` }}
+              />
+            </div>
+            {batchPreSolveProgress.currentTitle && (
+              <p className="text-xs text-orange-500 mt-1 truncate">目前：{batchPreSolveProgress.currentTitle}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 批次預生成差異比較進度條 */}
+      {batchPreDiffProgress && (
+        <div className="mb-4 p-3 bg-teal-50 border border-teal-200 rounded-lg flex items-center gap-3">
+          <Zap className="w-4 h-4 text-teal-600 animate-spin flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-sm font-medium text-teal-700">
+                預生成差異比較中... {batchPreDiffProgress.current} / {batchPreDiffProgress.total}
+              </span>
+              <span className="text-xs text-teal-500">{Math.round(batchPreDiffProgress.current / batchPreDiffProgress.total * 100)}%</span>
+            </div>
+            <div className="w-full bg-teal-100 rounded-full h-1.5">
+              <div
+                className="bg-teal-500 h-1.5 rounded-full transition-all duration-300"
+                style={{ width: `${batchPreDiffProgress.current / batchPreDiffProgress.total * 100}%` }}
+              />
+            </div>
+            {batchPreDiffProgress.currentTitle && (
+              <p className="text-xs text-teal-500 mt-1 truncate">目前：{batchPreDiffProgress.currentTitle}</p>
             )}
           </div>
         </div>

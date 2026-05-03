@@ -359,6 +359,11 @@ export default function QuestionPanel({
           setCheckingDiffCache(null);
           setCachedDiffs(prev => ({ ...prev, [q.index]: cached.answer! }));
           updateState(q.index, { showComparison: true });
+          // 快取命中時同步推到對話框
+          const imgs = q.solutionImages && q.solutionImages.length > 0
+            ? q.solutionImages
+            : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
+          onAskAI('', undefined, imgs, cached.answer, '🔍 差異比較');
           return;
         }
       } catch (_e) {
