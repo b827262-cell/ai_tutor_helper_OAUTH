@@ -80,8 +80,10 @@ export default function LearningMaterialsManage() {
 
   // 批次預生成 AI 解題狀態
   const [batchPreSolveProgress, setBatchPreSolveProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  const [skipExistingSolve, setSkipExistingSolve] = useState(true);
   // 批次預生成差異比較狀態
   const [batchPreDiffProgress, setBatchPreDiffProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  const [skipExistingDiff, setSkipExistingDiff] = useState(true);
 
   // 搜尋和篩選狀態
   const [searchText, setSearchText] = useState('');
@@ -520,7 +522,7 @@ export default function LearningMaterialsManage() {
       setBatchPreSolveProgress({ current: i + 1, total, currentTitle: title });
       try {
         const result = await new Promise<{ generated: number; skipped: number }>((resolve, reject) => {
-          preGenerateSolutionsMutation.mutate({ materialId: id }, {
+          preGenerateSolutionsMutation.mutate({ materialId: id, forceRegenerate: !skipExistingSolve }, {
             onSuccess: (r) => resolve({ generated: r.generated, skipped: r.skipped }),
             onError: (err) => reject(err),
           });
@@ -532,6 +534,7 @@ export default function LearningMaterialsManage() {
       }
     }
     setBatchPreSolveProgress(null);
+    refetch();
     toast.success(`批次預生成 AI 解題完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
   };
 
@@ -558,7 +561,7 @@ export default function LearningMaterialsManage() {
       setBatchPreDiffProgress({ current: i + 1, total, currentTitle: title });
       try {
         const result = await new Promise<{ generated: number; skipped: number }>((resolve, reject) => {
-          preGenerateDiffMutation.mutate({ materialId: id }, {
+          preGenerateDiffMutation.mutate({ materialId: id, forceRegenerate: !skipExistingDiff }, {
             onSuccess: (r) => resolve({ generated: r.generated, skipped: r.skipped }),
             onError: (err) => reject(err),
           });
@@ -570,6 +573,7 @@ export default function LearningMaterialsManage() {
       }
     }
     setBatchPreDiffProgress(null);
+    refetch();
     toast.success(`批次預生成差異比較完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
   };
 
@@ -675,7 +679,9 @@ export default function LearningMaterialsManage() {
             );
           })()}
           {selectedMaterials.size > 0 && (
-            <>
+            <div className="flex flex-col gap-2 items-end">
+              {/* 第一行：一般批次操作 */}
+              <div className="flex gap-2 flex-wrap justify-end">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" disabled={batchUpdateAccessModeMutation.isPending}>
@@ -745,53 +751,77 @@ export default function LearningMaterialsManage() {
                   </>
                 )}
               </Button>
-              <Button
-                variant="outline"
-                onClick={batchPreSolveProgress
-                  ? () => { (handleBatchPreSolve as any)._cancelRef && ((handleBatchPreSolve as any)._cancelRef.cancelled = true); }
-                  : handleBatchPreSolve
-                }
-                disabled={false}
-                className={batchPreSolveProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-orange-400 text-orange-700 hover:bg-orange-50'}
-              >
-                {batchPreSolveProgress ? (
-                  <>
-                    <Sparkles className="w-4 h-4 mr-2 animate-spin" />
-                    取消 AI 解題 ({batchPreSolveProgress.current}/{batchPreSolveProgress.total})
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 mr-2" />
-                    批次預生成 AI 解題 ({selectedMaterials.size})
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={batchPreDiffProgress
-                  ? () => { (handleBatchPreDiff as any)._cancelRef && ((handleBatchPreDiff as any)._cancelRef.cancelled = true); }
-                  : handleBatchPreDiff
-                }
-                disabled={false}
-                className={batchPreDiffProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-teal-400 text-teal-700 hover:bg-teal-50'}
-              >
-                {batchPreDiffProgress ? (
-                  <>
-                    <Zap className="w-4 h-4 mr-2 animate-spin" />
-                    取消差異比較 ({batchPreDiffProgress.current}/{batchPreDiffProgress.total})
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 mr-2" />
-                    批次預生成差異比較 ({selectedMaterials.size})
-                  </>
-                )}
-              </Button>
-              <Button variant="destructive" onClick={handleBatchDelete}>
-                <Trash2 className="w-4 h-4 mr-2" />
-                批次刪除 ({selectedMaterials.size})
-              </Button>
-            </>
+              </div>
+              {/* 第二行： AI 預生成操作（含 checkbox） */}
+              <div className="flex gap-2 flex-wrap justify-end items-center">
+                {/* AI 解題按鈕 + checkbox */}
+                <label className="flex items-center gap-1 text-xs text-orange-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={skipExistingSolve}
+                    onChange={(e) => setSkipExistingSolve(e.target.checked)}
+                    className="w-3 h-3 accent-orange-500"
+                  />
+                  僅未生成
+                </label>
+                <Button
+                  variant="outline"
+                  onClick={batchPreSolveProgress
+                    ? () => { (handleBatchPreSolve as any)._cancelRef && ((handleBatchPreSolve as any)._cancelRef.cancelled = true); }
+                    : handleBatchPreSolve
+                  }
+                  disabled={false}
+                  className={batchPreSolveProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-orange-400 text-orange-700 hover:bg-orange-50'}
+                >
+                  {batchPreSolveProgress ? (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2 animate-spin" />
+                      取消 AI 解題 ({batchPreSolveProgress.current}/{batchPreSolveProgress.total})
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      批次預生成 AI 解題 ({selectedMaterials.size})
+                    </>
+                  )}
+                </Button>
+                {/* 差異比較按鈕 + checkbox */}
+                <label className="flex items-center gap-1 text-xs text-teal-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={skipExistingDiff}
+                    onChange={(e) => setSkipExistingDiff(e.target.checked)}
+                    className="w-3 h-3 accent-teal-500"
+                  />
+                  僅未生成
+                </label>
+                <Button
+                  variant="outline"
+                  onClick={batchPreDiffProgress
+                    ? () => { (handleBatchPreDiff as any)._cancelRef && ((handleBatchPreDiff as any)._cancelRef.cancelled = true); }
+                    : handleBatchPreDiff
+                  }
+                  disabled={false}
+                  className={batchPreDiffProgress ? 'border-red-400 text-red-600 hover:bg-red-50' : 'border-teal-400 text-teal-700 hover:bg-teal-50'}
+                >
+                  {batchPreDiffProgress ? (
+                    <>
+                      <Zap className="w-4 h-4 mr-2 animate-spin" />
+                      取消差異比較 ({batchPreDiffProgress.current}/{batchPreDiffProgress.total})
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4 mr-2" />
+                      批次預生成差異比較 ({selectedMaterials.size})
+                    </>
+                  )}
+                </Button>
+                <Button variant="destructive" onClick={handleBatchDelete}>
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  批次刪除 ({selectedMaterials.size})
+                </Button>
+              </div>
+            </div>
           )}
         </div>
       </div>

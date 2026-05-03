@@ -1802,6 +1802,7 @@ export const learningMaterialsRouter = router({
     .input(z.object({
       materialId: z.number(),
       questionIndexes: z.array(z.number()).optional(), // 指定題號，不傳則全部
+      forceRegenerate: z.boolean().optional(), // 強制重新生成（即使已有快取）
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
@@ -1848,9 +1849,11 @@ export const learningMaterialsRouter = router({
           const cacheKey = `${input.materialId}_${q.index}`;
           const prompt = `請解析第 ${q.index} 題：\n\n${plainText}${optionsText}${answerHint}${teacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念，不要給出與標準答案不同的結論。`;
 
-          // 先查快取，已有則跳過
-          const existing = await searchSimilarQuestion(prompt, 'learning_material', false, 'question_id', cacheKey);
-          if (existing) { skipped++; continue; }
+          // 先查快取，已有則跳過（除非 forceRegenerate）
+          if (!input.forceRegenerate) {
+            const existing = await searchSimilarQuestion(prompt, 'learning_material', false, 'question_id', cacheKey);
+            if (existing) { skipped++; continue; }
+          }
 
           // 呼叫 LLM 生成解題
           const response = await invokeLLM({
@@ -1890,6 +1893,7 @@ export const learningMaterialsRouter = router({
     .input(z.object({
       materialId: z.number(),
       questionIndexes: z.array(z.number()).optional(),
+      forceRegenerate: z.boolean().optional(), // 強制重新生成（即使已有快取）
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
@@ -1934,9 +1938,11 @@ export const learningMaterialsRouter = router({
           const diffCacheKey = `diff_${input.materialId}_${q.index}`;
           const solutionCacheKey = `${input.materialId}_${q.index}`;
 
-          // 先查差異比較快取，已有則跳過
-          const existingDiff = await searchSimilarQuestion('', 'learning_material', false, 'question_id', diffCacheKey);
-          if (existingDiff) { skipped++; continue; }
+          // 先查差異比較快取，已有則跳過（除非 forceRegenerate）
+          if (!input.forceRegenerate) {
+            const existingDiff = await searchSimilarQuestion('', 'learning_material', false, 'question_id', diffCacheKey);
+            if (existingDiff) { skipped++; continue; }
+          }
 
           // 從快取讀取 AI 解題結果
           let aiSolutionText = '';
