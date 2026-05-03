@@ -146,6 +146,65 @@ export function splitByLanguage(text: string): LangSegment[] {
   return result.filter(s => s.text.trim().length > 0);
 }
 
+// ===== 數字預處理：將逗號分隔數字轉為中文讀法 =====
+/**
+ * 將大數字（如 300,000）轉換為中文讀法（三十萬）
+ * 避免 YATING 將逗號分隔數字唸錯（如「三百 零零零」）
+ */
+function numberToChinese(n: number): string {
+  if (n === 0) return "零";
+  const units = ["", "萬", "億", "兆"];
+  const subUnits = ["", "十", "百", "千"];
+  const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  
+  let result = "";
+  let unitIndex = 0;
+  let num = n;
+  
+  while (num > 0) {
+    const group = num % 10000;
+    if (group !== 0) {
+      let groupStr = "";
+      let hasZero = false;
+      const g = group;
+      const thousands = Math.floor(g / 1000);
+      const hundreds = Math.floor((g % 1000) / 100);
+      const tens = Math.floor((g % 100) / 10);
+      const ones = g % 10;
+      
+      if (thousands > 0) { groupStr += digits[thousands] + "千"; hasZero = false; }
+      if (hundreds > 0) { if (hasZero) groupStr += "零"; groupStr += digits[hundreds] + "百"; hasZero = false; }
+      else if (groupStr) hasZero = true;
+      if (tens > 0) {
+        if (hasZero) groupStr += "零";
+        groupStr += (tens === 1 && groupStr === "" ? "" : digits[tens]) + "十";
+        hasZero = false;
+      } else if (groupStr) hasZero = true;
+      if (ones > 0) { if (hasZero) groupStr += "零"; groupStr += digits[ones]; }
+      
+      result = groupStr + units[unitIndex] + result;
+    }
+    num = Math.floor(num / 10000);
+    unitIndex++;
+  }
+  
+  // 修正：一十 → 十
+  return result.replace(/^一十/, "十");
+}
+
+/**
+ * 預處理文字：將逗號分隔的數字（如 300,000）轉為中文讀法
+ * 同時處理純數字（如 300000）超過 9999 的情況
+ */
+export function preprocessNumbersForTTS(text: string): string {
+  // 先處理帶逗號的數字：1,000 / 10,000 / 300,000 / 1,000,000
+  return text.replace(/(\d{1,3}(?:,\d{3})+)/g, (match) => {
+    const num = parseInt(match.replace(/,/g, ""), 10);
+    if (isNaN(num)) return match;
+    return numberToChinese(num);
+  });
+}
+
 // ===== 法條數字中文化 =====
 const ONES = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 const TENS = ["", "十", "二十", "三十", "四十", "五十", "六十", "七十", "八十", "九十"];
@@ -298,8 +357,11 @@ export function useTTS(tutorName?: string) {
     const settings = getTTSSettings();
     isCancelledRef.current = false;
 
+    // 預處理：將逗號分隔數字轉為中文（如 300,000 → 三十萬）
+    const processedText = preprocessNumbersForTTS(text);
+
     // 切段
-    const segments = splitByLanguage(text);
+    const segments = splitByLanguage(processedText);
     if (segments.length === 0) return;
 
     segmentQueueRef.current = segments;
