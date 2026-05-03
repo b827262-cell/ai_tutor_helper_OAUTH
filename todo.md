@@ -841,3 +841,8 @@
 - [ ] 功能二：學習進度標記 API（markTopicLearned / getLearnedTopics）
 - [ ] 功能二：KnowledgeLearningChat.tsx 建議按鈕顯示已學/未學狀態（打勾）
 - [ ] 功能三：AI 建議個人化 - chat procedure 傳入已學主題，AI 優先推薦未學主題
+
+## 🆕 小節式互動教學改造（2026-05-03）
+- [ ] 修改 chat System Prompt：每次只教一個小概念（3-5句），教完立刻問確認問題
+- [ ] 建議按鈕配合互動：「我懂了，繼續下一節」、「我還不太懂，再解釋一次」、「考考我」
+- [ ] 限制每次回答長度，避免一次輸出太多內容

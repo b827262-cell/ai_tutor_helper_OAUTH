@@ -515,12 +515,25 @@ export function KnowledgeLearningChat() {
                   <div className="flex flex-col gap-2">
                     {displaySuggestions.map((suggestion, idx) => {
                       const isLearned = learnedTopics.includes(suggestion);
+                      // 小節式互動按鈕樣式：根據內容判斷按鈕類型
+                      const isConfirmBtn = suggestion.includes('我懂了') || suggestion.includes('繼續下一個');
+                      const isRetryBtn = suggestion.includes('不太懂') || suggestion.includes('再解釋');
+                      const isQuizBtn = suggestion.includes('出題') || suggestion.includes('考考我');
+                      const btnStyle = isConfirmBtn
+                        ? 'border-green-400 bg-green-50 text-green-800 hover:bg-green-100'
+                        : isRetryBtn
+                        ? 'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        : isQuizBtn
+                        ? 'border-blue-400 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                        : isLearned
+                        ? 'border-green-300 bg-green-50 text-green-700 hover:bg-green-100'
+                        : 'border-border bg-card text-foreground hover:bg-primary/5 hover:border-primary/40';
                       return (
                         <button
                           key={idx}
                           onClick={() => {
-                            // 標記為已學
-                            if (!isLearned && Number(categoryId)) {
+                            // 標記為已學（只標記非固定互動按鈕的主題）
+                            if (!isLearned && !isConfirmBtn && !isRetryBtn && !isQuizBtn && Number(categoryId)) {
                               markTopicLearnedMutation.mutate({
                                 categoryId: Number(categoryId),
                                 topic: suggestion,
@@ -529,19 +542,10 @@ export function KnowledgeLearningChat() {
                             handleSend(suggestion);
                           }}
                           disabled={chatMutation.isPending || showSegmentPrompt}
-                          className={`flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border transition-colors text-sm group disabled:opacity-50 disabled:cursor-not-allowed ${
-                            isLearned
-                              ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100"
-                              : "border-border bg-card text-foreground hover:bg-primary/5 hover:border-primary/40"
-                          }`}
+                          className={`flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border transition-colors text-sm font-medium group disabled:opacity-50 disabled:cursor-not-allowed ${btnStyle}`}
                         >
-                          {isLearned ? (
-                            <span className="text-green-500 text-xs shrink-0">✓</span>
-                          ) : (
-                            <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                          )}
                           <span className="flex-1">{suggestion}</span>
-                          {isLearned && (
+                          {isLearned && !isConfirmBtn && !isRetryBtn && !isQuizBtn && (
                             <span className="text-xs text-green-500 shrink-0">已學</span>
                           )}
                         </button>
