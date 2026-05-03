@@ -43,7 +43,7 @@ export interface SavedAttempt {
 
 interface QuestionPanelProps {
   questions: ExtractedQuestion[];
-  onAskAI: (prompt: string, imageBase64?: string, solutionImages?: string[], cachedAnswer?: string) => void;
+  onAskAI: (prompt: string, imageBase64?: string, solutionImages?: string[], cachedAnswer?: string, displayContent?: string) => void;
   isAILoading?: boolean;
   savedAttempts?: SavedAttempt[];
   materialId?: number; // 用於查詢預生成 AI 解題快取
@@ -294,7 +294,7 @@ export default function QuestionPanel({
           const imgs = q.solutionImages && q.solutionImages.length > 0
             ? q.solutionImages
             : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
-          onAskAI('', undefined, imgs, cached.answer); // 傳入快取答案
+          onAskAI('', undefined, imgs, cached.answer, '🤖 AI 解題'); // 傳入快取答案
           updateState(q.index, { showAISolution: true });
           return;
         }
@@ -338,7 +338,7 @@ export default function QuestionPanel({
       ? q.solutionImages
       : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
     const answerImg = states[q.index]?.answerImages?.[0];
-    onAskAI(prompt, answerImg, imgs);
+    onAskAI(prompt, answerImg, imgs, undefined, '🤖 AI 解題');
     updateState(q.index, { showAISolution: true });
   }
 
@@ -376,7 +376,7 @@ export default function QuestionPanel({
     const imgs = q.solutionImages && q.solutionImages.length > 0
       ? q.solutionImages
       : (q.teacherSolutionImage ? [q.teacherSolutionImage] : undefined);
-    onAskAI(prompt, undefined, imgs);
+    onAskAI(prompt, undefined, imgs, undefined, '🔍 差異比較');
     updateState(q.index, { showComparison: true });
   }
 
@@ -417,7 +417,7 @@ export default function QuestionPanel({
       submitted: true,
     });
     const prompt = `請批改第 ${q.index} 題的作答（見圖片）：\n\n${q.questionText}`;
-    onAskAI(prompt, state.drawingImage);
+    onAskAI(prompt, state.drawingImage, undefined, undefined, '📝 AI 批改');
   }
 
   if (questions.length === 0) return null;

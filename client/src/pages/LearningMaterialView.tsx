@@ -659,19 +659,19 @@ export default function LearningMaterialView() {
                   <QuestionPanel
                     questions={extractedQuestions!}
                     materialId={materialId}
-                    onAskAI={(prompt, imageBase64, solutionImages, cachedAnswer) => {
+                    onAskAI={(prompt, imageBase64, solutionImages, cachedAnswer, displayContent) => {
                       if (cachedAnswer) {
                         // 後台已預生成的快取答案，直接顯示，不消耗 token
-                        const userMsg = { role: 'user' as const, content: prompt, displayContent: '\ud83e\udd16 AI 解題' };
+                        const userMsg = { role: 'user' as const, content: prompt, displayContent: displayContent ?? '🤖 AI 解題' };
                         const assistantMsg = { role: 'assistant' as const, content: cachedAnswer, solutionImages };
                         setMessages((prev) => [...prev, userMsg, assistantMsg]);
                         return;
                       }
                       if (imageBase64) {
                         setPastedImages([imageBase64]);
-                        setTimeout(() => sendMessage(prompt, false, solutionImages, '\ud83e\udd16 AI 解題'), 100);
+                        setTimeout(() => sendMessage(prompt, false, solutionImages, displayContent ?? '🤖 AI 解題'), 100);
                       } else {
-                        sendMessage(prompt, false, solutionImages, '\ud83e\udd16 AI 解題');
+                        sendMessage(prompt, false, solutionImages, displayContent ?? '🤖 AI 解題');
                       }
                     }}
                     isAILoading={isStreaming}
