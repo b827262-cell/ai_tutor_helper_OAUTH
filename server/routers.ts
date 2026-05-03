@@ -11023,13 +11023,27 @@ ${categoryGuidelines}${context}${nextStepsInstruction}`
         const nextStepsMatch = rawAiMessage.match(/```next_steps\s*([\s\S]*?)```/);
         if (nextStepsMatch) {
           try {
-            const parsed = JSON.parse(nextStepsMatch[1].trim());
+            // 容錯：將中文引號替換為英文引號後再解析
+            const jsonStr = nextStepsMatch[1].trim()
+              .replace(/[\u201c\u201d\u300c\u300d\u2018\u2019]/g, '"')
+              .replace(/，/g, ',');
+            const parsed = JSON.parse(jsonStr);
             if (Array.isArray(parsed.suggestions)) {
-              nextSuggestions = parsed.suggestions.slice(0, 3);
+              nextSuggestions = parsed.suggestions.filter((s: any) => typeof s === 'string' && s.trim());
             }
-          } catch {}
+          } catch {
+            // fallback：嘗試直接從文字中提取引號內的選項
+            const fallbackMatches = nextStepsMatch[1].match(/["「『](.*?)["」』]/g);
+            if (fallbackMatches) {
+              nextSuggestions = fallbackMatches.map(s => s.replace(/^["「『]|["」』]$/g, '').trim()).filter(Boolean);
+            }
+          }
           // 移除 next_steps 區塊，保留純文字回答
           aiMessage = rawAiMessage.replace(/\n*```next_steps[\s\S]*?```\s*$/, '').trimEnd();
+        }
+        // fallback：若 AI 沒有提供任何按鈕，自動補上預設互動按鈕
+        if (nextSuggestions.length === 0) {
+          nextSuggestions = ['✅ 我懂了，繼續下一個', '😕 我還不太懂，再解釋一次', '📝 出題考考我！'];
         }
         
         // 保存 AI 回答（儲存純文字，不含 next_steps 區塊）
