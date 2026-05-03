@@ -212,7 +212,7 @@ export default function StudentPortal() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => enterFeature('learning_materials', '/student/learning-materials')}>瀏覽資料</Button>
+                <Button className="w-full" onClick={() => enterFeature('learning_materials', '/student/learning-materials')}>開始解題</Button>
                 <Button 
                   variant="outline" 
                   className="w-full" 
