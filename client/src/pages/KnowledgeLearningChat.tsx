@@ -331,7 +331,7 @@ export function KnowledgeLearningChat() {
 
       {/* 對話區域（可捲動） */}
       <div className="flex-1 overflow-y-auto">
-        <div className="container py-4">
+        <div className="max-w-4xl mx-auto px-4 py-4">
           <Card>
             <CardContent className="p-0">
               {/* 訊息列表 */}
@@ -546,7 +546,7 @@ export function KnowledgeLearningChat() {
 
       {/* 輸入區域（固定在畫面底部） */}
       <div className="border-t bg-card shrink-0">
-        <div className="container py-3">
+        <div className="max-w-4xl mx-auto px-4 py-3">
           {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
             <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
               <span>本段對話：{currentSegmentRounds} / {MAX_ROUNDS_PER_SEGMENT} 輪</span>
