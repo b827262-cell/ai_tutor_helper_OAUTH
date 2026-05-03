@@ -287,6 +287,16 @@ export default function LearningMaterialEdit() {
   );
   const cacheStatus = cacheStatusQuery.data?.status || {};
 
+  // 快取內容查詢（預覽 AI 解題 + 差異比較）
+  const questionCachesQuery = trpc.learningMaterials.getQuestionCaches.useQuery(
+    { materialId, questionIndexes: editingQuestions.map(q => q.index) },
+    { enabled: materialId > 0 && editingQuestions.length > 0 }
+  );
+  const questionCaches = questionCachesQuery.data?.caches || {};
+  // 展開狀態：記錄哪些題目展開了 AI 解題 / 差異比較預覽
+  const [expandedSolution, setExpandedSolution] = useState<Set<number>>(new Set());
+  const [expandedDiff, setExpandedDiff] = useState<Set<number>>(new Set());
+
   const { data, isLoading } = trpc.learningMaterials.getById.useQuery(
     { id: materialId },
     { enabled: materialId > 0 }
@@ -786,6 +796,58 @@ export default function LearningMaterialEdit() {
                         />
                       </div>
                     </div>
+
+                    {/* AI 解題快取預覽 */}
+                    {cacheStatus[q.index]?.hasSolution && (
+                      <div className="border border-amber-200 rounded-lg overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedSolution(prev => {
+                            const next = new Set(prev);
+                            next.has(q.index) ? next.delete(q.index) : next.add(q.index);
+                            return next;
+                          })}
+                          className="w-full flex items-center justify-between px-3 py-2 bg-amber-50 hover:bg-amber-100 text-left"
+                        >
+                          <span className="text-xs font-semibold text-amber-700">🤖 AI 解題快取內容</span>
+                          <span className="text-xs text-amber-500">{expandedSolution.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
+                        </button>
+                        {expandedSolution.has(q.index) && (
+                          <div className="px-3 py-3 bg-amber-50/50 text-xs text-gray-700 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                            {questionCaches[q.index]?.solution
+                              ? questionCaches[q.index].solution
+                              : <span className="text-gray-400">載入中...</span>
+                            }
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 差異比較快取預覽 */}
+                    {cacheStatus[q.index]?.hasDiff && (
+                      <div className="border border-blue-200 rounded-lg overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedDiff(prev => {
+                            const next = new Set(prev);
+                            next.has(q.index) ? next.delete(q.index) : next.add(q.index);
+                            return next;
+                          })}
+                          className="w-full flex items-center justify-between px-3 py-2 bg-blue-50 hover:bg-blue-100 text-left"
+                        >
+                          <span className="text-xs font-semibold text-blue-700">🔍 差異比較快取內容</span>
+                          <span className="text-xs text-blue-400">{expandedDiff.has(q.index) ? '收起 ▲' : '展開預覽 ▼'}</span>
+                        </button>
+                        {expandedDiff.has(q.index) && (
+                          <div className="px-3 py-3 bg-blue-50/50 text-xs text-gray-700 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                            {questionCaches[q.index]?.diff
+                              ? questionCaches[q.index].diff
+                              : <span className="text-gray-400">載入中...</span>
+                            }
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
