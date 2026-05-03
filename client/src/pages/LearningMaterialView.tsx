@@ -40,6 +40,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 interface Message {
   role: "user" | "assistant";
   content: string;
+  displayContent?: string; // 顯示給學生看的文字（隱藏 prompt 指令）
   image?: string; // Base64 圖片（相容舊格式）
   images?: string[]; // 多張 Base64 圖片
   isDetailRequest?: boolean; // 標記此訊息是詳解請求，對應的回應不顯示詳解按鈕
@@ -345,7 +346,7 @@ export default function LearningMaterialView() {
   }
 
   // 發送訊息
-  async function sendMessage(overrideText?: string, isDetailRequest?: boolean, pendingSolutionImages?: string[]) {
+  async function sendMessage(overrideText?: string, isDetailRequest?: boolean, pendingSolutionImages?: string[], displayContent?: string) {
     const text = overrideText ?? input.trim();
     if (!text && pastedImages.length === 0) {
       toast.error("請輸入問題或貼上圖片");
@@ -360,6 +361,7 @@ export default function LearningMaterialView() {
     const userMessage: Message = {
       role: "user",
       content: text,
+      displayContent: displayContent, // 顯示給學生看的文字（隱藏 prompt 指令）
       images: pastedImages.length > 0 ? [...pastedImages] : undefined,
       isDetailRequest: isDetailRequest || false,
     };
@@ -660,15 +662,16 @@ export default function LearningMaterialView() {
                     onAskAI={(prompt, imageBase64, solutionImages, cachedAnswer) => {
                       if (cachedAnswer) {
                         // 後台已預生成的快取答案，直接顯示，不消耗 token
+                        const userMsg = { role: 'user' as const, content: prompt, displayContent: '\ud83e\udd16 AI 解題' };
                         const assistantMsg = { role: 'assistant' as const, content: cachedAnswer, solutionImages };
-                        setMessages((prev) => [...prev, assistantMsg]);
+                        setMessages((prev) => [...prev, userMsg, assistantMsg]);
                         return;
                       }
                       if (imageBase64) {
                         setPastedImages([imageBase64]);
-                        setTimeout(() => sendMessage(prompt, false, solutionImages), 100);
+                        setTimeout(() => sendMessage(prompt, false, solutionImages, '\ud83e\udd16 AI 解題'), 100);
                       } else {
-                        sendMessage(prompt, false, solutionImages);
+                        sendMessage(prompt, false, solutionImages, '\ud83e\udd16 AI 解題');
                       }
                     }}
                     isAILoading={isStreaming}
@@ -832,7 +835,7 @@ export default function LearningMaterialView() {
                         )}
                       </>
                     ) : (
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <p className="whitespace-pre-wrap">{msg.displayContent ?? msg.content}</p>
                     )}
                   </Card>
                 </div>

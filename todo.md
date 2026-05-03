@@ -854,7 +854,12 @@
 - [ ] 建立老師端學習歷程頁面 /admin/student-learning-history
 - [ ] 建立學生端學習歷程頁面 /student/learning-history
 
-## 🆕 智能書本三層對話結束機制（2026-05-03）
+## 🐛 學習資料 AI 解答修復（2026-05-03）
+
+- [x] 隱藏 AI 解題 prompt 最後一句（「請依照上述標準答案...」）不顯示給學生：加入 displayContent 欄位，顯示「🤖 AI 解題」
+- [x] 確認「詳細解說」按鈕是 AI 兩段式回答設計（第一次精簡答案，點按後才展開詳解），不需要預存
+
+## 🆆 智能書本三層對話結束機制（2026-05-03）
 
 - [x] 後端 smartBookRouter：System Prompt 加入 [LESSON_COMPLETE] 標記指令
 - [x] 後端 smartBookRouter：10 輪靜默清空上下文（不影響學生體驗）
