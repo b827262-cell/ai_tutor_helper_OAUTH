@@ -267,12 +267,8 @@ export function useTTS(tutorName?: string) {
     const utterance = new SpeechSynthesisUtterance(seg.text);
     utterance.rate = settings.rate;
 
-    if (seg.lang === "en") {
-      const voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
-      if (voice) utterance.voice = voice;
-      utterance.lang = "en-US";
-      utterance.pitch = settings.pitch;
-    } else {
+    // 不論中英文，一律使用中文語音（YATING），避免中英交替切換語音
+    {
       const tutorConfig = tutorName ? TUTOR_VOICE_SETTINGS[tutorName] : null;
       const voiceKeywords = tutorConfig ? tutorConfig.voiceKeywords : DEFAULT_VOICE_KEYWORDS;
       const voice = findBestVoice(voices, voiceKeywords);
@@ -342,26 +338,13 @@ export function useTTS(tutorName?: string) {
   }, [speak]);
 
   /**
-   * speakEnglish：強制用英文語音朜讀（用於英文選項、例句）
+   * speakEnglish：原本強制用英文語音，現改為使用中文語音（YATING）統一發音
+   * 避免中英交替切換語音造成不自然的聆聽體驗
    */
   const speakEnglish = useCallback((text: string, index?: number) => {
-    if (!("speechSynthesis" in window) || !text.trim()) return;
-    window.speechSynthesis.cancel();
-    const settings = getTTSSettings();
-    isCancelledRef.current = false;
-    setIsSpeaking(true);
-    setSpeakingIndex(index ?? null);
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = settings.englishRate ?? 0.85;
-    const voice = findBestVoice(voices, ENGLISH_VOICE_KEYWORDS);
-    if (voice) utterance.voice = voice;
-    utterance.lang = "en-US";
-    utterance.pitch = settings.pitch;
-    utterance.onend = () => { setIsSpeaking(false); setSpeakingIndex(null); };
-    utterance.onerror = () => { setIsSpeaking(false); setSpeakingIndex(null); };
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  }, [voices]);
+    // 直接呼叫 speak，使用統一的中文語音
+    speak(text, index);
+  }, [speak]);
 
   const stop = useCallback(() => {
     isCancelledRef.current = true;
