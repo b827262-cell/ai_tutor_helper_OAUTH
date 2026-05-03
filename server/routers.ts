@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs, aiQuestionSources, knowledgeLearningSessions } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs, aiQuestionSources, knowledgeLearningSessions, knowledgeLearningTopics } from "../drizzle/schema";
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { saveToCache } from "./qaCacheService";
@@ -12266,9 +12266,6 @@ ${contentSummary}`;
         topic: z.string(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { getDb } = await import('./_core/db');
-        const { knowledgeLearningTopics } = await import('../drizzle/schema');
-        const { and, eq } = await import('drizzle-orm');
         const dbConn = await getDb();
         // 檢查是否已存在
         const existing = await dbConn.select().from(knowledgeLearningTopics)
@@ -12293,9 +12290,6 @@ ${contentSummary}`;
         categoryId: z.number(),
       }))
       .query(async ({ ctx, input }) => {
-        const { getDb } = await import('./_core/db');
-        const { knowledgeLearningTopics } = await import('../drizzle/schema');
-        const { and, eq } = await import('drizzle-orm');
         const dbConn = await getDb();
         const rows = await dbConn.select().from(knowledgeLearningTopics)
           .where(and(
