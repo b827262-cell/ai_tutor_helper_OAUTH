@@ -100,9 +100,9 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
               </ol>
             );
           },
-          li({ children }: any) {
+          li({ children, ...props }: any) {
             return (
-              <li style={{ marginBottom: '0.5rem', lineHeight: '1.85', paddingLeft: '0.25rem' }}>
+              <li style={{ marginBottom: '0.35rem', lineHeight: '1.85', paddingLeft: '0.25rem' }}>
                 {children}
               </li>
             );
@@ -118,7 +118,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           // 自定義段落樣式（修復 <p> 內不能包含 <pre> 的問題）
           p({ children }: any) {
             return (
-              <div style={{ marginBottom: '1rem', lineHeight: '1.85', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+              <div className="md-p" style={{ marginBottom: '0.75rem', lineHeight: '1.85', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                 {children}
               </div>
             );

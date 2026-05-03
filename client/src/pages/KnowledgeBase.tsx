@@ -93,7 +93,12 @@ export function KnowledgeBase() {
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
     onSuccess: (data) => {
-      toast.success("上傳成功！正在自動提取分頁...");
+      const isKnowledge = uploadPdfType === 'book' || uploadPdfType === 'handout';
+      if (isKnowledge) {
+        toast.success("上傳成功！正在自動建立知識庫索引，請稍候...", { duration: 4000 });
+      } else {
+        toast.success("上傳成功！正在自動提取分頁...");
+      }
       refetch();
       
       // 上傳成功後自動觸發提取分頁
@@ -159,7 +164,7 @@ export function KnowledgeBase() {
         toast.warning(`向量索引建立完成！成功: ${data.successCount}，失敗: ${data.errorCount}`);
         data.errors.forEach(e => console.warn('[buildKnowledgeIndex]', e));
       } else {
-        toast.success(data.message);
+        toast.success(`✅ 索引建立完成！共 ${data.successCount} 筆資料已建立向量索引，可以開始學習了！`, { duration: 5000 });
       }
       refetch();
     },

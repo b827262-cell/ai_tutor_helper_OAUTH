@@ -55,6 +55,14 @@ export function KnowledgeLearning() {
   const { data: aiModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' });
   const isFreeModel = !aiModelSetting || aiModelSetting === 'gemma4';
 
+  // 已學主題統計（批量查詢所有類科）
+  const categoryIds = categories.map((c: any) => c.id).filter(Boolean);
+  const { data: learnedCountData } = trpc.knowledgeLearning.getLearnedTopicsCount.useQuery(
+    { categoryIds },
+    { enabled: categoryIds.length > 0 }
+  );
+  const learnedCounts: Record<number, number> = (learnedCountData?.counts as Record<number, number>) ?? {};
+
   // 學習進度查詢（僅在對話框開啟且有選中分類時）
   const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
     { categoryId: selectedCategory?.id ?? 0 },
@@ -341,6 +349,13 @@ export function KnowledgeLearning() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
+                    {/* 已學主題統計 */}
+                    {(learnedCounts[category.id] ?? 0) > 0 && (
+                      <div className="flex items-center gap-2 text-xs text-green-700 bg-green-50 border border-green-200 px-3 py-2 rounded-lg">
+                        <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0" />
+                        <span>已學 <strong>{learnedCounts[category.id]}</strong> 個主題</span>
+                      </div>
+                    )}
                     {/* 點數資訊 */}
                     <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 px-3 py-2 rounded-lg">
                       <Coins className="w-3.5 h-3.5 text-amber-500" />

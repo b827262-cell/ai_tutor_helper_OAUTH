@@ -343,11 +343,19 @@ export function KnowledgeLearningChat() {
                         <Sparkles className="w-4 h-4 text-primary" />
                         <span className="text-sm font-medium text-primary">iBrain 智匯</span>
                       </div>
-                      <p className="text-sm leading-relaxed">
-                        你好！我是 iBrain 智匯，專門協助你學習「<strong>{categoryData?.displayName || categoryData?.name || "這個類科"}</strong>」的知識。
-                        <br /><br />
-                        你可以直接輸入問題，或點選下方的建議主題開始學習 👇
-                      </p>
+                      {learnedTopics.length > 0 ? (
+                        <p className="text-sm leading-relaxed">
+                          🎉 歡迎回來！你上次學到了「<strong>{learnedTopics[learnedTopics.length - 1]}</strong>」。
+                          <br /><br />
+                          今天要繼續深入，還是探索「<strong>{categoryData?.displayName || categoryData?.name || "這個類科"}</strong>」的其他主題？下方有建議，或直接輸入你想學的內容 👇
+                        </p>
+                      ) : (
+                        <p className="text-sm leading-relaxed">
+                          你好！我是 iBrain 智匯，專門協助你學習「<strong>{categoryData?.displayName || categoryData?.name || "這個類科"}</strong>」的知識。
+                          <br /><br />
+                          你可以直接輸入問題，或點選下方的建議主題開始學習 👇
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

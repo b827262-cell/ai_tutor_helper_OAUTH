@@ -228,3 +228,12 @@
   animation: coinNumberDecrease 0.5s ease-out forwards;
   display: inline-block;
 }
+
+/* Markdown 列表項目內的段落不加底部間距，避免鬆散列表空白過多 */
+.markdown-content li > .md-p:last-child,
+.markdown-content li > .md-p:only-child {
+  margin-bottom: 0 !important;
+}
+.markdown-content li > .md-p {
+  margin-bottom: 0.2rem !important;
+}

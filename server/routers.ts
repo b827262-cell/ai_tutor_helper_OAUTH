@@ -12298,6 +12298,28 @@ ${contentSummary}`;
           ));
         return { topics: rows.map(r => r.topic) };
       }),
+
+    // 批量查詢多個類科的已學主題數量
+    getLearnedTopicsCount: protectedProcedure
+      .input(z.object({
+        categoryIds: z.array(z.number()),
+      }))
+      .query(async ({ ctx, input }) => {
+        if (input.categoryIds.length === 0) return { counts: {} };
+        const dbConn = await getDb();
+        const rows = await dbConn.select({
+          categoryId: knowledgeLearningTopics.categoryId,
+          count: sql<number>`COUNT(*)`
+        }).from(knowledgeLearningTopics)
+          .where(and(
+            eq(knowledgeLearningTopics.userId, ctx.user.id),
+            inArray(knowledgeLearningTopics.categoryId, input.categoryIds),
+          ))
+          .groupBy(knowledgeLearningTopics.categoryId);
+        const counts: Record<number, number> = {};
+        rows.forEach(r => { counts[r.categoryId] = Number(r.count); });
+        return { counts };
+      }),
     
   }),
   
