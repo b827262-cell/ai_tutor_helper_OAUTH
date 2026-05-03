@@ -3579,16 +3579,22 @@ ${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是�
     } else if (input.isGuidedMode && !input.lessonPoint) {
       // isGuidedMode=true 但沒有 lessonPoint，表示所有知識點已完成，AI 只需給予完成鼓勵
       modePrompt = `
-【引導式學習完成】
-學生已完成本章節所有知識點的學習！
+【❗❗❗ 引導式學習完成 ❗❗❗】
+學生已完成本章節所有知識點的學習！這是最後一個知識點學習完成後的收尾回覆。
+
+❗❗❗ 【絕對禁止】：
+- 不要再問任何新問題！
+- 不要引導翻書！
+- 不要出題！
+- 不要說「接下來我們來看...」、「接下來我會出複習題」等語句！
+- 不要說「請翻到...」、「找到...的段落」！
+- 不要引用上一個 AI 訊息中的問題繼續回答！
 
 請做以下事情：
 1. 給予學生真誠的鼓勵（2-3句話，口語化，有溫度）
 2. 告訴學生「本章節所有重點都學完了！」
 3. 告訴學生「若有問題，等下開放自由問答可以問」（一句話）
-4. 【絕對禁止】不要再問任何新問題！不要引導翻書！不要出題！
-5. 【絕對禁止】不要說「接下來我會出複習題」、「接下來要測驗」等語句
-6. 回覆最後必須加上完成訊號：
+4. 回覆最後必須加上完成訊號：
 
 ${codeBlock}complete
 true
@@ -3799,7 +3805,12 @@ ${lessonPointPrompt || modePrompt}
     ];
 
     if (!input.isInitial) {
-      if (input.imageUrl) {
+      // 最後一個知識點答對後（isGuidedMode=true 且沒有 lessonPoint）：
+      // 傳固定的完成觸發訊息，避免 AI 受對話歷史影響繼續出題
+      const isGuidedComplete = input.isGuidedMode && !input.lessonPoint;
+      if (isGuidedComplete) {
+        messages.push({ role: "user", content: "學生已答對最後一題，請給予完成鼓勵。" });
+      } else if (input.imageUrl) {
         // 含學生上傳圖片：文字 + 學生圖片 + 章節頁面圖片
         const contentParts: any[] = [
           { type: "text", text: input.message || "請幫我解說這張圖表的意義、讀法與考試重點。" },
