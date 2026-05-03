@@ -208,7 +208,7 @@ export default function StudentPortal() {
                 </div>
                 <CardTitle>智能解題</CardTitle>
                 <CardDescription>
-                  瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習。支援截圖提問和對話記錄。
+                  智能補充老師簡答，逐步詳解解題思路，讓每道考題都能徹底搞懂。
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
