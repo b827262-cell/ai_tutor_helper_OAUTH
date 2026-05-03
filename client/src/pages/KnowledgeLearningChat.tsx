@@ -423,38 +423,17 @@ export function KnowledgeLearningChat() {
                               
                               {/* 來源標註 */}
                               {msg.sources && msg.sources.length > 0 && (
-                                <div className="space-y-2">
-                                  <p className="text-sm font-medium text-muted-foreground">
-                                    📚 參考來源（共 {msg.sources.length} 個知識片段）：
-                                  </p>
-                                  {msg.sources.map((source, sourceIndex) => (
-                                    <Card key={sourceIndex} className="bg-card/50">
-                                      <div className="p-3">
-                                        <div className="flex items-start gap-2">
-                                          <FileText className="w-4 h-4 mt-0.5 text-primary shrink-0" />
-                                          <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                              <Badge variant="outline" className="text-xs">
-                                                來源 {sourceIndex + 1}
-                                              </Badge>
-                                              <Badge variant="secondary" className="text-xs">
-                                                相似度: {(source.similarity * 100).toFixed(0)}%
-                                              </Badge>
-                                              <Badge variant="secondary" className="text-xs">
-                                                片段 #{source.chunkIndex}
-                                              </Badge>
-                                            </div>
-                                            <span className="text-sm font-medium truncate block mb-1">
-                                              {source.documentTitle}
-                                            </span>
-                                            <p className="text-xs text-muted-foreground line-clamp-3">
-                                              {stripHtmlTags(source.chunkText)}
-                                            </p>
-                                          </div>
-                                        </div>
+                                <div className="mt-2">
+                                  <p className="text-xs font-medium text-muted-foreground mb-1">📚 參考來源：</p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {msg.sources.map((source, sourceIndex) => (
+                                      <div key={sourceIndex} className="flex items-center gap-1 text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1">
+                                        <FileText className="w-3 h-3 shrink-0" />
+                                        <span className="font-medium text-foreground/70">[來源 {sourceIndex + 1}]</span>
+                                        <span className="truncate max-w-[200px]">{source.documentTitle}</span>
                                       </div>
-                                    </Card>
-                                  ))}
+                                    ))}
+                                  </div>
                                 </div>
                               )}
                             </>
