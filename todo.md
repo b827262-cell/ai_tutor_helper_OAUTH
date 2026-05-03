@@ -829,3 +829,8 @@
 - [x] KnowledgeLearning.tsx「開始引導學習」直接跳到 KnowledgeLearningChat（/student/knowledge-learning/:categoryId），跳過 GuidedLearning
 - [ ] 儲存 checkpoint
 >>>>>>> Stashed changes
+
+## 🆕 AI 引導知識點功能（2026-05-03）
+- [x] chat procedure：AI 回答時自動附帶 2-3 個「建議下一步」選項（JSON 格式附在回答末尾）
+- [x] getOrCreateSession：首次進入時 AI 自動生成開場白 + 推薦學習起點按鈕
+- [x] KnowledgeLearningChat.tsx：顯示建議按鈕 UI，點擊後直接送出為下一個問題

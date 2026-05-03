@@ -10850,6 +10850,22 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         const categoryGuidelines = getCategorySpecificGuidelines(ragCategory);
         
         // 調用 LLM 生成回答
+        const nextStepsInstruction = `
+
+**【引導下一步 - 必須執行】**
+在每次回答的最後，必須附上以下 JSON 區塊（格式固定，不可省略）：
+
+\`\`\`next_steps
+{"suggestions":["建議問題1","建議問題2","建議問題3"]}
+\`\`\`
+
+規則：
+- suggestions 陣列必須包含 2-3 個具體的學習建議問題
+- 每個建議問題要自然、具體，像是學生會問的問題
+- 建議問題要與剛才的回答內容相關，引導學生深入學習
+- 例如學完某概念後，建議「這個概念有哪些常見考題？」「可以舉個實際例子嗎？」「這和[相關概念]有什麼關係？」
+- JSON 區塊必須放在回答的最後，不要加任何其他說明`;
+
         const systemPrompt = sources.length > 0 
           ? `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
 
@@ -10861,7 +10877,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 3. **不要引用不存在的來源**，例如下方只有 [來源 1] 和 [來源 2]，就不要使用 [來源 3]
 4. **【回答長度原則 - 最高優先級】預設給精簡有力的回答（3-5 行以內）**：直接給出核心答案和關鍵重點，不要長篇大論。回答結尾加上「📖 需要詳細解說嗎？」這一行（不要加其他說明），讓學生自己決定是否要展開詳解。
 5. **例外**：若學生明確要求「詳細說明」「展開說明」「完整解析」「詳解」，則可以給完整詳細的回答，不需要加「需要詳細解說嗎？」
-${categoryGuidelines}${context}`
+${categoryGuidelines}${context}${nextStepsInstruction}`
           : `你是一個專業 AI 學習助教，專門幫助學生學習「${ragCategory}」相關知識。
 
 **目前狀況：**
@@ -10888,7 +10904,7 @@ ${categoryGuidelines}${context}`
 - 「[某個概念] 是什麼意思？」
 - 「我想學習 [某個章節]，可以從哪裡開始？」
 
-我會盡力幫助你！`;
+我會盡力幫助你！${nextStepsInstruction}`;
         
         // 取得當前段落的歷史訊息（從最後一個 __SEGMENT_BREAK__ 之後）
         const allMessages = await db.getKnowledgeLearningMessages(sessionId);
@@ -10918,9 +10934,24 @@ ${categoryGuidelines}${context}`
           ],
         });
         
-        const aiMessage = llmResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
+        const rawAiMessage = llmResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
         
-        // 保存 AI 回答
+        // 解析 next_steps JSON 區塊（從 AI 回答末尾提取建議按鈕）
+        let aiMessage = rawAiMessage;
+        let nextSuggestions: string[] = [];
+        const nextStepsMatch = rawAiMessage.match(/```next_steps\s*([\s\S]*?)```/);
+        if (nextStepsMatch) {
+          try {
+            const parsed = JSON.parse(nextStepsMatch[1].trim());
+            if (Array.isArray(parsed.suggestions)) {
+              nextSuggestions = parsed.suggestions.slice(0, 3);
+            }
+          } catch {}
+          // 移除 next_steps 區塊，保留純文字回答
+          aiMessage = rawAiMessage.replace(/\n*```next_steps[\s\S]*?```\s*$/, '').trimEnd();
+        }
+        
+        // 保存 AI 回答（儲存純文字，不含 next_steps 區塊）
         const sourcesToSave = sources.length > 0 ? sources : undefined;
         await db.addKnowledgeLearningMessage(sessionId, "assistant", aiMessage, sourcesToSave);
         
@@ -10955,6 +10986,7 @@ ${categoryGuidelines}${context}`
         return {
           message: aiMessage,
           sources,
+          suggestions: nextSuggestions,
           usedCache: false,
           dailyPointsUsed,
           dailyPointsLimit,

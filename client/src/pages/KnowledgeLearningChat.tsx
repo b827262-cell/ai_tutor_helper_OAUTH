@@ -16,6 +16,8 @@ import {
   RefreshCw,
   Zap,
   ShoppingCart,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
@@ -32,6 +34,7 @@ interface ChatMessage {
   role: "user" | "assistant" | "segment_break";
   content: string;
   segmentIndex?: number;
+  suggestions?: string[];
   sources?: Array<{
     documentTitle: string;
     chunkIndex: number;
@@ -39,6 +42,13 @@ interface ChatMessage {
     similarity: number;
   }>;
 }
+
+// 開場白建議按鈕（首次進入時顯示）
+const WELCOME_SUGGESTIONS = [
+  "這個類科的核心概念是什麼？",
+  "有哪些重要的考試重點？",
+  "可以從哪個主題開始學習？",
+];
 
 export function KnowledgeLearningChat() {
   const [, params] = useRoute("/student/knowledge-learning/:categoryId");
@@ -52,6 +62,8 @@ export function KnowledgeLearningChat() {
   const [isOverLimit, setIsOverLimit] = useState(false);
   const [currentSegmentRounds, setCurrentSegmentRounds] = useState(0);
   const [showSegmentPrompt, setShowSegmentPrompt] = useState(false);
+  // 最新一則 AI 回答的建議按鈕
+  const [latestSuggestions, setLatestSuggestions] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // 獲取或創建會話（使用 categoryId）
@@ -69,7 +81,11 @@ export function KnowledgeLearningChat() {
         role: "assistant",
         content: data.message,
         sources: data.sources,
+        suggestions: data.suggestions || [],
       }]);
+      
+      // 更新最新建議按鈕
+      setLatestSuggestions(data.suggestions || []);
       
       // 更新點數狀態
       if (data.dailyPointsUsed !== undefined) {
@@ -92,7 +108,6 @@ export function KnowledgeLearningChat() {
   // 開啟新段對話 mutation
   const newSegmentMutation = trpc.knowledgeLearning.newSegment.useMutation({
     onSuccess: (data) => {
-      // 在訊息列表中加入分隔線
       setMessages(prev => [...prev, {
         role: "segment_break",
         content: `__SEGMENT_BREAK__${data.newSegmentIndex}`,
@@ -100,6 +115,7 @@ export function KnowledgeLearningChat() {
       }]);
       setCurrentSegmentRounds(0);
       setShowSegmentPrompt(false);
+      setLatestSuggestions([]);
     },
   });
 
@@ -111,6 +127,7 @@ export function KnowledgeLearningChat() {
       setShowSegmentPrompt(false);
       setDailyPointsUsed(0);
       setIsOverLimit(false);
+      setLatestSuggestions([]);
     },
   });
 
@@ -119,7 +136,6 @@ export function KnowledgeLearningChat() {
     if (sessionData?.session && sessionData?.messages) {
       setSessionId(sessionData.session.id);
       
-      // 將歷史訊息轉換為前端格式
       const formattedMessages: ChatMessage[] = sessionData.messages
         .filter((msg: any) => msg.role !== "system" || msg.content.startsWith("__SEGMENT_BREAK__"))
         .map((msg: any) => {
@@ -140,14 +156,12 @@ export function KnowledgeLearningChat() {
       
       setMessages(formattedMessages);
       
-      // 更新點數狀態
       if (sessionData.dailyPointsUsed !== undefined) {
         setDailyPointsUsed(sessionData.dailyPointsUsed);
         setDailyPointsLimit(sessionData.dailyPointsLimit);
         setIsOverLimit(sessionData.isOverLimit);
       }
       
-      // 計算本段輪數（從最後一個 segment_break 之後的訊息數）
       let roundsInCurrentSegment = 0;
       for (let i = formattedMessages.length - 1; i >= 0; i--) {
         if (formattedMessages[i].role === "segment_break") break;
@@ -165,20 +179,21 @@ export function KnowledgeLearningChat() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, latestSuggestions]);
 
   // 發送訊息
   const handleSend = (customMessage?: string) => {
     const msgToSend = customMessage || message;
     if (!msgToSend.trim() || !sessionId) return;
 
-    // 添加用戶訊息到列表
+    // 清除建議按鈕（發送後等待新的建議）
+    setLatestSuggestions([]);
+
     setMessages(prev => [...prev, {
       role: "user",
       content: msgToSend,
     }]);
 
-    // 調用 AI 對話 API
     chatMutation.mutate({
       sessionId,
       category: categoryId,
@@ -189,13 +204,11 @@ export function KnowledgeLearningChat() {
     if (!customMessage) setMessage("");
   };
 
-  // 開啟新段對話
   const handleNewSegment = () => {
     if (!sessionId) return;
     newSegmentMutation.mutate({ sessionId });
   };
 
-  // 清除對話
   const handleClear = () => {
     if (!sessionId) return;
     if (!confirm("確定要清除所有對話記錄嗎？")) return;
@@ -206,7 +219,13 @@ export function KnowledgeLearningChat() {
   const { data: categoriesData } = trpc.knowledgeLearning.listCategories.useQuery();
   const categoryData = categoriesData?.categories.find((c: any) => String(c.id) === categoryId);
 
-  // 點數百分比
+  // 是否為全新對話（沒有任何訊息）
+  const isEmptyChat = messages.length === 0;
+  // 顯示的建議按鈕：全新對話時顯示開場白建議，有回答後顯示 AI 建議
+  const displaySuggestions = isEmptyChat && !chatMutation.isPending
+    ? WELCOME_SUGGESTIONS
+    : latestSuggestions;
+
   const pointsPercent = dailyPointsLimit > 0 ? Math.min((dailyPointsUsed / dailyPointsLimit) * 100, 100) : 0;
   const pointsColor = pointsPercent >= 100 ? "bg-red-500" : pointsPercent >= 80 ? "bg-orange-400" : "bg-primary";
 
@@ -302,18 +321,29 @@ export function KnowledgeLearningChat() {
           <CardContent className="flex-1 flex flex-col p-0">
             {/* 訊息列表 */}
             <ScrollArea className="flex-1 p-6" ref={scrollRef}>
-              {messages.filter(m => m.role !== "segment_break").length === 0 && messages.filter(m => m.role === "segment_break").length === 0 ? (
-                <div className="text-center py-12">
-                  <BookOpen className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-                  <h3 className="text-lg font-medium mb-2">開始學習吧！</h3>
-                  <p className="text-muted-foreground">
-                    我會根據知識庫內容回答您的問題，並標註來源
-                  </p>
+              {/* 開場白（全新對話時顯示） */}
+              {isEmptyChat && (
+                <div className="flex justify-start mb-6">
+                  <div className="max-w-[80%] space-y-3">
+                    <div className="bg-muted rounded-lg p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Sparkles className="w-4 h-4 text-primary" />
+                        <span className="text-sm font-medium text-primary">iBrain 智匯</span>
+                      </div>
+                      <p className="text-sm leading-relaxed">
+                        你好！我是 iBrain 智匯，專門協助你學習「<strong>{categoryData?.displayName || categoryData?.name || "這個類科"}</strong>」的知識。
+                        <br /><br />
+                        你可以直接輸入問題，或點選下方的建議主題開始學習 👇
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              ) : (
+              )}
+
+              {/* 訊息列表 */}
+              {messages.length > 0 && (
                 <div className="space-y-6">
                   {messages.map((msg, index) => {
-                    // 段落分隔線
                     if (msg.role === "segment_break") {
                       return (
                         <div key={index} className="flex items-center gap-4 py-2">
@@ -451,11 +481,35 @@ export function KnowledgeLearningChat() {
                   )}
                 </div>
               )}
+
+              {/* 建議按鈕區域（開場白 or AI 回答後的下一步建議） */}
+              {displaySuggestions.length > 0 && !chatMutation.isPending && !showSegmentPrompt && (
+                <div className={`${messages.length > 0 ? "mt-4" : "mt-2"}`}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Sparkles className="w-3.5 h-3.5 text-primary" />
+                    <span className="text-xs text-muted-foreground font-medium">
+                      {isEmptyChat ? "建議從這裡開始" : "繼續深入學習"}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {displaySuggestions.map((suggestion, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleSend(suggestion)}
+                        disabled={chatMutation.isPending || showSegmentPrompt}
+                        className="flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border border-border bg-card hover:bg-primary/5 hover:border-primary/40 transition-colors text-sm text-foreground group disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                        <span>{suggestion}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </ScrollArea>
 
             {/* 輸入區域 */}
             <div className="border-t p-4">
-              {/* 本段進度提示 */}
               {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
                 <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
                   <span>本段對話：{currentSegmentRounds} / {MAX_ROUNDS_PER_SEGMENT} 輪</span>
@@ -473,7 +527,7 @@ export function KnowledgeLearningChat() {
               )}
               <div className="flex gap-2">
                 <Input
-                  placeholder={isOverLimit ? "今日點數已用完，仍可繼續當前對話..." : "輸入您的問題..."}
+                  placeholder={isOverLimit ? "今日點數已用完，仍可繼續當前對話..." : "輸入您的問題，或點選上方建議..."}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   onKeyDown={(e) => {
@@ -488,7 +542,11 @@ export function KnowledgeLearningChat() {
                   onClick={() => handleSend()}
                   disabled={!message.trim() || chatMutation.isPending || showSegmentPrompt}
                 >
-                  <Send className="w-4 h-4" />
+                  {chatMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
                 </Button>
               </div>
               {showSegmentPrompt && (
