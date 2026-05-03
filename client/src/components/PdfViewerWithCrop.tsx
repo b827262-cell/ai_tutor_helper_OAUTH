@@ -82,8 +82,10 @@ export default function PdfViewerWithCrop({
 
   // 使用 useMemo 穩定 file prop 的引用
   // 透過後端代理載入 PDF，繞過 CORS 限制
+  // base64 data URI 不走代理（避免 414 URI Too Long）
   const proxiedUrl = useMemo(() => {
     if (!url) return url;
+    if (url.startsWith('data:')) return url; // base64 直接使用
     if (url.startsWith('/') || url.includes('/api/pdf-proxy')) return url;
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
   }, [url]);
@@ -91,6 +93,13 @@ export default function PdfViewerWithCrop({
     url: proxiedUrl,
     withCredentials: false,
   }), [proxiedUrl]);
+
+  // PDF.js options（必須在頂層呼叫 useMemo，不能放在 JSX 屬性中）
+  const pdfOptions = useMemo(() => ({
+    cMapUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`,
+  }), []);
 
   // PDF 載入成功
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
@@ -301,11 +310,7 @@ export default function PdfViewerWithCrop({
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 </div>
               }
-              options={useMemo(() => ({
-                cMapUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`,
-                cMapPacked: true,
-                standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`,
-              }), [])}
+              options={pdfOptions}
             >
               <Page
                 pageNumber={pageNumber}
