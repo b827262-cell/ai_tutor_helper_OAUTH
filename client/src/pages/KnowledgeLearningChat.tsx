@@ -65,6 +65,7 @@ export function KnowledgeLearningChat() {
   // 最新一則 AI 回答的建議按鈕
   const [latestSuggestions, setLatestSuggestions] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // 獲取或創建會話（使用 categoryId）
   const { data: sessionData, isLoading: isLoadingSession } = 
@@ -94,28 +95,26 @@ export function KnowledgeLearningChat() {
         setIsOverLimit(data.isOverLimit);
       }
       
-      // 更新本段輪數
+      // 更新本段輪數，到達上限時靜默自動開新段
       setCurrentSegmentRounds(prev => {
         const newRounds = prev + 1;
-        if (newRounds >= MAX_ROUNDS_PER_SEGMENT) {
-          setShowSegmentPrompt(true);
+        if (newRounds >= MAX_ROUNDS_PER_SEGMENT && sessionId) {
+          // 靜默自動開新段，學生完全感覺不到
+          setTimeout(() => {
+            newSegmentMutation.mutate({ sessionId });
+          }, 500);
         }
         return newRounds;
       });
     },
   });
 
-  // 開啟新段對話 mutation
+  // 開啟新段對話 mutation（靜默模式：不在對話中顯示分隔線）
   const newSegmentMutation = trpc.knowledgeLearning.newSegment.useMutation({
-    onSuccess: (data) => {
-      setMessages(prev => [...prev, {
-        role: "segment_break",
-        content: `__SEGMENT_BREAK__${data.newSegmentIndex}`,
-        segmentIndex: data.newSegmentIndex,
-      }]);
+    onSuccess: () => {
+      // 靜默重置輪數，學生完全感覺不到
       setCurrentSegmentRounds(0);
       setShowSegmentPrompt(false);
-      setLatestSuggestions([]);
     },
   });
 
@@ -174,10 +173,14 @@ export function KnowledgeLearningChat() {
     }
   }, [sessionData]);
 
-  // 自動滾動到底部
+  // 自動滚動到底部並將焦點移回輸入框
   useEffect(() => {
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-  }, [messages, latestSuggestions]);
+    // AI 回答完成後，將焦點移回輸入框
+    if (!chatMutation.isPending) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [messages, latestSuggestions, chatMutation.isPending]);
 
   // 發送訊息
   const handleSend = (customMessage?: string, isInteraction?: boolean) => {
@@ -453,37 +456,12 @@ export function KnowledgeLearningChat() {
                   )}
                   
                   {/* 達到段落上限提示 */}
-                  {showSegmentPrompt && !chatMutation.isPending && (
-                    <div className="flex justify-center">
-                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md text-center">
-                        <BookOpen className="w-8 h-8 mx-auto mb-2 text-blue-500" />
-                        <p className="text-sm font-medium text-blue-700 mb-1">
-                          本段學習已達深度上限（{MAX_ROUNDS_PER_SEGMENT} 輪）
-                        </p>
-                        <p className="text-xs text-blue-500 mb-3">
-                          建議先消化以上內容後再繼續
-                        </p>
-                        <Button
-                          size="sm"
-                          onClick={handleNewSegment}
-                          disabled={newSegmentMutation.isPending}
-                          className="bg-blue-600 hover:bg-blue-700 text-white"
-                        >
-                          {newSegmentMutation.isPending ? (
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          ) : (
-                            <RefreshCw className="w-4 h-4 mr-2" />
-                          )}
-                          開啟新段對話
-                        </Button>
-                      </div>
-                    </div>
-                  )}
+
                 </div>
               )}
 
               {/* 建議按鈕區域（開場白 or AI 回答後的下一步建議） */}
-              {displaySuggestions.length > 0 && !chatMutation.isPending && !showSegmentPrompt && (
+              {displaySuggestions.length > 0 && !chatMutation.isPending && (
                 <div className={`${messages.length > 0 ? "mt-4" : "mt-2"}`}>
                   <div className="flex items-center gap-2 mb-2">
                     <Sparkles className="w-3.5 h-3.5 text-primary" />
@@ -522,7 +500,7 @@ export function KnowledgeLearningChat() {
                             const isInteractionBtn = isConfirmBtn || isRetryBtn || isQuizBtn;
                             handleSend(suggestion, isInteractionBtn);
                           }}
-                          disabled={chatMutation.isPending || showSegmentPrompt}
+                          disabled={chatMutation.isPending}
                           className={`flex items-center gap-2 text-left px-3 py-2.5 rounded-lg border transition-colors text-sm font-medium group disabled:opacity-50 disabled:cursor-not-allowed ${btnStyle}`}
                         >
                           <span className="flex-1">{suggestion}</span>
@@ -571,11 +549,12 @@ export function KnowledgeLearningChat() {
                   handleSend();
                 }
               }}
-              disabled={chatMutation.isPending || showSegmentPrompt}
+              ref={inputRef}
+              disabled={chatMutation.isPending}
             />
             <Button
               onClick={() => handleSend()}
-              disabled={!message.trim() || chatMutation.isPending || showSegmentPrompt}
+              disabled={!message.trim() || chatMutation.isPending}
             >
               {chatMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -584,11 +563,7 @@ export function KnowledgeLearningChat() {
               )}
             </Button>
           </div>
-          {showSegmentPrompt && (
-            <p className="text-xs text-muted-foreground mt-1 text-center">
-              請先開啟新段對話後再繼續提問
-            </p>
-          )}
+
         </div>
       </div>
     </div>
