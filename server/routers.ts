@@ -11767,7 +11767,12 @@ ${contentSummary}
         }
 
         // 調用 LLM 生成回答（蘇格拉底式提問）
+        const now = new Date();
+        const taiwanTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+        const dateStr = `${taiwanTime.getUTCFullYear()}年${taiwanTime.getUTCMonth() + 1}月${taiwanTime.getUTCDate()}日（週${'日一二三四五六'[taiwanTime.getUTCDay()]}）`;
         const systemPrompt = `你是一個 AI 教學助教，採用蘇格拉底式教學法（Socratic Method）引導學生學習。
+
+**今天日期：** ${dateStr}（台灣時間）
 
 **教學理念：**
 1. **不直接給答案**，而是透過提問引導學生思考
@@ -11776,6 +11781,12 @@ ${contentSummary}
 4. **及時反饋**，肯定正確的想法，糾正錯誤的理解
 5. **引用知識庫內容**，使用 [來源 N] 標註來源
 6. **如果問題涉及法條**，可直接引用六法全書資料庫的法條內容，不要拒絕回答
+
+**範圍限制：**
+- 只回答與當前學習章節相關的問題，以及一般學科知識、考試相關問題
+- 對於與學習完全無關的問題（例如：天氣、娛樂、餐廳推薦、購物、政治等），請說：「我是學習助教，這類問題不在我的服務範圍內，讓我們繼續學習吧！」
+- 日期和時間類問題可以回答（系統已注入正確的今日日期）
+- **禁止假裝能查詢網路**：你沒有即時查詢網路的能力，不要說「我剛查了一下」、「根據最新資訊」等說法
 
 **當前章節：** ${progress.chapterTitle}
 
