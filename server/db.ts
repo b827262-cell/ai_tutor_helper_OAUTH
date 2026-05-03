@@ -7410,6 +7410,59 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
 }
 
 /**
+ * 用真實 categoryId（數字）查詢或建立知識庫學習會話（避免 hash 衝突）
+ */
+export async function getOrCreateKnowledgeLearningSessionById(userId: number, categoryId: number) {
+  const db = await getDb();
+  const todayDate = new Date().toISOString().slice(0, 10);
+
+  const [existingSession] = await db
+    .select()
+    .from(knowledgeLearningSessions)
+    .where(
+      and(
+        eq(knowledgeLearningSessions.userId, userId),
+        eq(knowledgeLearningSessions.categoryId, categoryId),
+        eq(knowledgeLearningSessions.status, "active")
+      )
+    )
+    .limit(1);
+
+  if (existingSession) {
+    if (existingSession.dailyDate !== todayDate) {
+      await db
+        .update(knowledgeLearningSessions)
+        .set({ dailyCharsUsed: 0, dailyDate: todayDate, updatedAt: new Date() })
+        .where(eq(knowledgeLearningSessions.id, existingSession.id));
+      return { ...existingSession, dailyCharsUsed: 0, dailyDate: todayDate };
+    }
+    return existingSession;
+  }
+
+  const [newSession] = await db
+    .insert(knowledgeLearningSessions)
+    .values({
+      userId,
+      categoryId,
+      status: "active",
+      messageCount: 0,
+      totalChars: 0,
+      segmentIndex: 1,
+      dailyCharsUsed: 0,
+      dailyDate: todayDate,
+    })
+    .$returningId();
+
+  const [session] = await db
+    .select()
+    .from(knowledgeLearningSessions)
+    .where(eq(knowledgeLearningSessions.id, newSession.id))
+    .limit(1);
+
+  return session;
+}
+
+/**
  * 添加學習訊息
  */
 export async function addKnowledgeLearningMessage(

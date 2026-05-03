@@ -10580,7 +10580,13 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         categoryId: z.number().optional(),
       }))
       .query(async ({ ctx, input }) => {
-        const session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.category);
+        // 若有真實的 categoryId（數字），優先用它查詢/建立 session，避免 hash 衝突
+        let session;
+        if (input.categoryId) {
+          session = await db.getOrCreateKnowledgeLearningSessionById(ctx.user.id, input.categoryId);
+        } else {
+          session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.category);
+        }
         
         // 獲取會話的所有訊息
         const messages = await db.getKnowledgeLearningMessages(session!.id);
