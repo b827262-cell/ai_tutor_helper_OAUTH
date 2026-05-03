@@ -853,3 +853,11 @@
 - [ ] 建立後端 API：老師端查所有學生學習記錄、學生端查自己的學習歷程
 - [ ] 建立老師端學習歷程頁面 /admin/student-learning-history
 - [ ] 建立學生端學習歷程頁面 /student/learning-history
+
+## 🆕 智能書本三層對話結束機制（2026-05-03）
+
+- [x] 後端 smartBookRouter：System Prompt 加入 [LESSON_COMPLETE] 標記指令
+- [x] 後端 smartBookRouter：10 輪靜默清空上下文（不影響學生體驗）
+- [x] 後端 smartBookRouter：30 輪強制鎖定（回傳特殊標記）
+- [x] 前端智能書本對話頁面：偵測 [LESSON_COMPLETE] 標記，鎖定輸入框並顯示「繼續下一個知識點」按鈕
+- [x] 前端智能書本對話頁面：30 輪強制鎖定 UI

@@ -4130,11 +4130,37 @@ ${lessonPointPrompt || modePrompt}
 【回覆長度限制】
 每次回覆請控制在 500 字以內（含標點符號）。若需要說明較多內容，請分段、分次說明，每次只說一個重點，等學生回應後再繼續。簡潔有力，避免冗長。
 
-重要：你的回答必須嚴格基於書本教材內容，不要引用教材以外的資訊。`;
+重要：你的回答必須嚴格基於書本教材內容，不要引用教材以外的資訊。
+
+【課程完成標記】
+當你判斷目前章節的核心知識點已經充分講解完畢（學生已理解主要概念，且沒有新的重要知識點需要說明），請在回覆的**最末尾**加上 [LESSON_COMPLETE] 標記（獨立一行）。注意：
+1. 只在真正完成本章節教學時才加，不要過早加
+2. 如果學生還有問題，或還有重要知識點未講，不要加
+3. 標記加在所有內容的最後，包括選項區塊之後`;
+
+    // === 三層對話結束機制 ===
+    // 計算本章節的總對話輪數（每一對 user+assistant 算一輪）
+    const totalRounds = Math.floor(totalCount / 2);
+
+    // 第3層：30 輪強制鎖定（直接回傳，不呼叫 AI）
+    if (totalRounds >= 30 && !input.isInitial) {
+      return {
+        content: "本章節的學習時間已到，你已經學習了很多內容了！讓我們繼續下一個章節吧！",
+        quickReplies: [],
+        newProgress: 0,
+        assistantMessageId: null,
+        forceComplete: true,
+        lessonComplete: false,
+      };
+    }
+
+    // 第2層：每 10 輪靜默清空 context（不傳歷史給 AI，只傳 system prompt）
+    const shouldClearHistory = totalRounds > 0 && totalRounds % 10 === 0;
+    const effectiveHistory = shouldClearHistory ? [] : history;
 
     const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
       { role: "system", content: systemPrompt },
-      ...history.map(h => ({
+      ...effectiveHistory.map(h => ({
         role: h.role as "user" | "assistant",
         content: h.content,
       })),
@@ -4416,7 +4442,21 @@ ${lessonPointPrompt || modePrompt}
       }
     }
 
-    return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId };
+    // === 第1層：偵測 [LESSON_COMPLETE] 標記 ===
+    let lessonComplete = false;
+    if (aiContent.includes('[LESSON_COMPLETE]')) {
+      lessonComplete = true;
+      // 從顯示內容中移除標記（學生不會看到）
+      aiContent = aiContent.replace(/\[LESSON_COMPLETE\]/g, '').trimEnd();
+      // 同步更新已儲存到資料庫的 AI 回覆（移除標記）
+      if (assistantMessageId) {
+        await db2.update(smartBookConversations)
+          .set({ content: aiContent })
+          .where(eq(smartBookConversations.id, assistantMessageId));
+      }
+    }
+
+    return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete, forceComplete: false };
   }),
 
   /** 取得學習進度儀表板（各章節完成度） */

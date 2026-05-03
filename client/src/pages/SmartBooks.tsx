@@ -2688,6 +2688,9 @@ function ChapterLearning({
   const [showHint, setShowHint] = useState(false);
   // 是否已完成所有知識點（進入自由問答）
   const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
+  // 三層對話結束機制：聊天鎖定狀態
+  const [chatLocked, setChatLocked] = useState(false);
+  const [chatLockedReason, setChatLockedReason] = useState<'lesson_complete' | 'force_complete' | null>(null);
   // 標記是否正在清空重置（防止 useEffect 覆蓋清空後的 currentLessonIndex）
   const isResettingRef = useRef(false);
   // 待顯示的完成訊息（等 AI streaming 結束後才插入）
@@ -2878,7 +2881,7 @@ function ChapterLearning({
   const lastAiMsg = [...messages].reverse().find(m => m.role === 'assistant' && !m.isStreaming && m.content);
   const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
   const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode; // 引導學習中鎖住，自由問答才解鎖
-  const isInputLocked = isInputLockedBase || isGuidedInputLocked;
+  const isInputLocked = isInputLockedBase || isGuidedInputLocked || chatLocked; // chatLocked: 三層對話結束機制
 
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
@@ -3116,7 +3119,22 @@ function ChapterLearning({
           return; // 倒數期間不肁焦輸入框
         }
       }
-      // AI 回覆完成後自動朗讀（若開啟）
+      // === 三層對話結束機制：偵測後端回傳的標記 ===
+      if ((data as any).lessonComplete) {
+        // 第1層：AI 偵測課程完成
+        setTimeout(() => {
+          setChatLocked(true);
+          setChatLockedReason('lesson_complete');
+        }, 600);
+      } else if ((data as any).forceComplete) {
+        // 第3層：30 輪強制鎖定
+        setTimeout(() => {
+          setChatLocked(true);
+          setChatLockedReason('force_complete');
+        }, 600);
+      }
+
+      // AI 回覆完成後自動聰讀（若開啟）
       if (autoSpeak) {
         setTimeout(() => {
           const plainText = data.content
@@ -5160,6 +5178,55 @@ function ChapterLearning({
             </a>
           </div>
         )}
+        {/* 三層對話結束機制：鎖定提示 UI */}
+        {chatLocked && (
+          <div className="max-w-4xl mx-auto mb-3">
+            <div className={`rounded-xl px-4 py-3 border ${
+              chatLockedReason === 'lesson_complete'
+                ? 'bg-green-50 border-green-200'
+                : 'bg-amber-50 border-amber-200'
+            }`}>
+              <p className={`text-sm font-medium mb-2.5 ${
+                chatLockedReason === 'lesson_complete' ? 'text-green-700' : 'text-amber-700'
+              }`}>
+                {chatLockedReason === 'lesson_complete'
+                  ? '✅ 這個知識點已學習完成！'
+                  : '⏰ 本章節學習時間已到，你已經學了很多內容了！'}
+              </p>
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  onClick={() => {
+                    if (hasLessonPoints && !lessonAllCompleted) {
+                      setChatLocked(false);
+                      setChatLockedReason(null);
+                      setCurrentLessonIndex(prev => Math.min(prev + 1, lessonPointsList.length - 1));
+                    } else {
+                      setChatLocked(false);
+                      setChatLockedReason(null);
+                      setIsReviewMode(true);
+                    }
+                  }}
+                  className={`text-sm px-4 py-2 rounded-lg font-medium transition-colors ${
+                    chatLockedReason === 'lesson_complete'
+                      ? 'bg-green-600 hover:bg-green-700 text-white'
+                      : 'bg-amber-600 hover:bg-amber-700 text-white'
+                  }`}
+                >
+                  {hasLessonPoints && !lessonAllCompleted ? '➡️ 繼續下一個知識點' : '❓ 繼續發問'}
+                </button>
+                <button
+                  onClick={() => {
+                    setChatLocked(false);
+                    setChatLockedReason(null);
+                  }}
+                  className="text-sm px-4 py-2 rounded-lg font-medium bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 transition-colors"
+                >
+                  🔄 繼續討論此知識點
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {!isInputLocked && creditData !== undefined && (((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0) && (
           <div className="max-w-4xl mx-auto mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <div className="flex items-center gap-2">
@@ -5219,7 +5286,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-             placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : isGuidedInputLocked ? '📚 引導學習中，請點選上方選項來回答' : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 自由問答：可直接發問或上傳圖片（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+             placeholder={chatLocked ? '請點擊上方按鈕繼續學習' : readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : isGuidedInputLocked ? '📚 引導學習中，請點選上方選項來回答' : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 自由問答：可直接發問或上傳圖片（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
