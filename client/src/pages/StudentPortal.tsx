@@ -48,7 +48,7 @@ export default function StudentPortal() {
     smart_books: pwdRequired_books, accounting: pwdRequired_accounting, video_course: pwdRequired_video,
   };
   const FEATURE_LABELS_MAP: Record<string, string> = {
-    practice_system: '練題系統', learning_materials: '學習資料',
+    practice_system: '練題系統', learning_materials: '智能解題',
     essay_grading: '申論批改', smart_classroom: '智能課堂',
     law_book: '六法全書', material_qa: '教材Q&A',
     auditory_hall: '知識達試聽館', ai_question_bank: '智能題庫練習',
@@ -199,14 +199,14 @@ export default function StudentPortal() {
             </Card>
           )}
 
-          {/* 2. 學習資料 */}
+          {/* 2. 智能解題 */}
           {show("learning_materials") && (
             <Card className="hover:shadow-lg transition-shadow">
               <CardHeader>
                 <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
                   <FileText className="w-6 h-6 text-green-500" />
                 </div>
-                <CardTitle>學習資料</CardTitle>
+                <CardTitle>智能解題</CardTitle>
                 <CardDescription>
                   瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習。支援截圖提問和對話記錄。
                 </CardDescription>

@@ -1,6 +1,6 @@
 /**
- * 學習資料管理頁面（管理者專用）
- * 管理者可以上傳、編輯、刪除學習資料
+ * 智能解題管理頁面（管理者專用）
+ * 管理者可以上傳、編輯、刪除智能解題
  */
 
 import { useState } from "react";
@@ -102,7 +102,7 @@ export default function LearningMaterialsManage() {
     vectorizeStatusData?.statusList.map(s => [s.id, s]) || []
   );
 
-  // 獲取學習資料列表
+  // 獲取智能解題列表
   const { data, isLoading, refetch } = trpc.learningMaterials.list.useQuery({
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
@@ -120,7 +120,7 @@ export default function LearningMaterialsManage() {
   // 批次上傳 mutation
   const uploadBatchMutation = trpc.learningMaterials.uploadBatch.useMutation({
     onSuccess: () => {
-      toast.success("學習資料上傳成功");
+      toast.success("智能解題上傳成功");
       setIsUploadDialogOpen(false);
       setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true, pointCost: 0, accessMode: 'public' });
       refetch();
@@ -152,7 +152,7 @@ export default function LearningMaterialsManage() {
   // 更新 mutation
   const updateMutation = trpc.learningMaterials.update.useMutation({
     onSuccess: () => {
-      toast.success("學習資料更新成功");
+      toast.success("智能解題更新成功");
       setIsEditDialogOpen(false);
       refetch();
     },
@@ -193,7 +193,7 @@ export default function LearningMaterialsManage() {
   // 刪除 mutation
   const deleteMutation = trpc.learningMaterials.delete.useMutation({
     onSuccess: () => {
-      toast.success("學習資料刪除成功");
+      toast.success("智能解題刪除成功");
       refetch();
     },
     onError: (error) => {
@@ -364,7 +364,7 @@ export default function LearningMaterialsManage() {
 
   // 處理刪除
   const handleDelete = (id: number) => {
-    if (confirm("確定要刪除這個學習資料嗎？")) {
+    if (confirm("確定要刪除這個智能解題嗎？")) {
       deleteMutation.mutate({ id });
     }
   };
@@ -584,7 +584,7 @@ export default function LearningMaterialsManage() {
       return;
     }
 
-    if (confirm(`確定要刪除選中的 ${selectedMaterials.size} 個學習資料嗎？`)) {
+    if (confirm(`確定要刪除選中的 ${selectedMaterials.size} 個智能解題嗎？`)) {
       batchDeleteMutation.mutate({ ids: Array.from(selectedMaterials) });
     }
   };
@@ -648,7 +648,7 @@ export default function LearningMaterialsManage() {
   return (
     <div className="container mx-auto py-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold">學習資料管理</h1>
+        <h1 className="text-3xl font-bold">智能解題管理</h1>
         <div className="flex gap-2">
           <Button onClick={() => setIsUploadDialogOpen(true)}>
             <Upload className="w-4 h-4 mr-2" />
@@ -940,7 +940,7 @@ export default function LearningMaterialsManage() {
           <div className="text-center py-12">載入中...</div>
         ) : filteredMaterials.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
-            {searchText ? `找不到包含「${searchText}」的資料` : '尚無學習資料，請點擊「上傳資料」開始上傳'}
+            {searchText ? `找不到包含「${searchText}」的資料` : '尚無智能解題，請點擊「上傳資料」開始上傳'}
           </div>
         ) : (
           <div className="space-y-4">
@@ -1062,7 +1062,7 @@ export default function LearningMaterialsManage() {
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>上傳學習資料</DialogTitle>
+            <DialogTitle>上傳智能解題</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -1167,7 +1167,7 @@ export default function LearningMaterialsManage() {
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="max-w-[95vw] w-full h-[90vh] flex flex-col p-0 overflow-hidden">
           <DialogHeader className="px-6 pt-5 pb-3 border-b flex-shrink-0">
-            <DialogTitle className="text-lg">編輯學習資料</DialogTitle>
+            <DialogTitle className="text-lg">編輯智能解題</DialogTitle>
           </DialogHeader>
           <div className="flex flex-1 overflow-hidden">
             {/* 左側：基本資訊 */}

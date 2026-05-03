@@ -1,5 +1,5 @@
 /**
- * 學生學習資料列表頁面
+ * 學生智能解題列表頁面
  * 首頁：依類科顯示大卡片
  * 點進去：顯示該類科的資料清單（含搜尋）
  */
@@ -164,7 +164,7 @@ export default function LearningMaterialsList() {
     return (
       <div className="container mx-auto py-8">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">學習資料</h1>
+          <h1 className="text-3xl font-bold mb-2">智能解題</h1>
           <p className="text-muted-foreground">選擇類科，開始與 AI 學習助教互動學習</p>
         </div>
 
@@ -175,7 +175,7 @@ export default function LearningMaterialsList() {
             ))}
           </div>
         ) : !subjectGroups || subjectGroups.length === 0 ? (
-          <div className="text-center py-20 text-muted-foreground">目前尚無學習資料</div>
+          <div className="text-center py-20 text-muted-foreground">目前尚無智能解題</div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
             {subjectGroups.map((group, idx) => (
@@ -246,7 +246,7 @@ export default function LearningMaterialsList() {
           onClick={() => setSelectedSubject(null)}
         >
           <ChevronLeft className="w-4 h-4" />
-          學習資料
+          智能解題
         </Button>
         <span className="text-muted-foreground">/</span>
         <span className="font-semibold text-foreground">{selectedSubject}</span>
@@ -262,7 +262,7 @@ export default function LearningMaterialsList() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <Input
           className="pl-9 pr-9"
-          placeholder={`搜尋「${selectedSubject}」的學習資料...`}
+          placeholder={`搜尋「${selectedSubject}」的智能解題...`}
           value={searchKeyword}
           onChange={(e) => setSearchKeyword(e.target.value)}
         />
@@ -303,7 +303,7 @@ export default function LearningMaterialsList() {
       ) : filteredMaterials.length === 0 ? (
         <div className="text-center py-12">
           <div className="text-muted-foreground mb-4">
-            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "此類科目前沒有可用的學習資料"}
+            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的智能解題` : "此類科目前沒有可用的智能解題"}
           </div>
           {searchKeyword.trim() ? (
             <Button variant="outline" size="sm" onClick={() => setSearchKeyword("")}>清除搜尋</Button>
@@ -398,7 +398,7 @@ export default function LearningMaterialsList() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Coins className="w-5 h-5 text-amber-500" />
-              解鎖學習資料
+              解鎖智能解題
             </DialogTitle>
             <DialogDescription>
               <span className="font-medium text-foreground">「{unlockDialog.title}」</span>

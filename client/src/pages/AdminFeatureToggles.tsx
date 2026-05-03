@@ -25,7 +25,7 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     color: "text-indigo-600",
   },
   learning_materials: {
-    label: "② 學習資料",
+    label: "② 智能解題",
     description: "瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習",
     icon: Library,
     color: "text-green-600",
@@ -204,12 +204,12 @@ export default function AdminFeatureToggles() {
     setExportWordMutation.mutate({ enabled });
   };
 
-  // 智能課堂：排除學習資料向量化科目的開關
+  // 智能課堂：排除智能解題向量化科目的開關
   const { data: excludeData, isLoading: excludeLoading, refetch: refetchExclude } = trpc.featureToggles.getSmartClassroomExcludeLearningMaterial.useQuery();
   const [excludePending, setExcludePending] = useState(false);
   const setExcludeMutation = trpc.featureToggles.setSmartClassroomExcludeLearningMaterial.useMutation({
     onSuccess: (_, variables) => {
-      toast.success(variables.enabled ? '智能課堂已隱藏學習資料科目' : '智能課堂已顯示學習資料科目');
+      toast.success(variables.enabled ? '智能課堂已隱藏智能解題科目' : '智能課堂已顯示智能解題科目');
       refetchExclude();
       setExcludePending(false);
     },
@@ -231,7 +231,7 @@ export default function AdminFeatureToggles() {
   // 密碼管理 - 所有智能專區
   const ALL_FEATURE_PASSWORDS = [
     { key: 'practice_system' as const, label: '① 練題系統', color: 'indigo', icon: BookOpen },
-    { key: 'learning_materials' as const, label: '② 學習資料', color: 'green', icon: Library },
+    { key: 'learning_materials' as const, label: '② 智能解題', color: 'green', icon: Library },
     { key: 'essay_grading' as const, label: '③ 申論批改', color: 'orange', icon: FileEdit },
     { key: 'smart_classroom' as const, label: '④ 智能課堂', color: 'purple', icon: GraduationCap },
     { key: 'law_book' as const, label: '⑤ 六法全書', color: 'red', icon: Scale },
@@ -553,11 +553,11 @@ export default function AdminFeatureToggles() {
           </div>
         </CardHeader>
         <CardContent className="pt-0 space-y-4">
-          {/* 排除學習資料向量化的科目開關 */}
+          {/* 排除智能解題向量化的科目開關 */}
           <div className={`flex items-center justify-between p-4 rounded-lg border ${excludeEnabled ? "border-amber-300 bg-amber-50/50" : "border-gray-200 bg-gray-50/30"}`}>
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-sm font-medium">隱藏學習資料向量化的科目</span>
+                <span className="text-sm font-medium">隱藏智能解題向量化的科目</span>
                 {excludeEnabled ? (
                   <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已隱藏</Badge>
                 ) : (
@@ -565,7 +565,7 @@ export default function AdminFeatureToggles() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                {excludeEnabled ? '智能課堂只顯示直接上傳知識庫的科目，隱藏學習資料向量化的科目。' : '智能課堂顯示所有科目。'}
+                {excludeEnabled ? '智能課堂只顯示直接上傳知識庫的科目，隱藏智能解題向量化的科目。' : '智能課堂顯示所有科目。'}
               </p>
             </div>
             <Switch checked={excludeEnabled} onCheckedChange={handleExcludeToggle} disabled={excludeLoading || excludePending} className="ml-4" />

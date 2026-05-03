@@ -26,7 +26,7 @@ export default function FrequentQuestions({ defaultCategory }: FrequentQuestions
   const categoryLabels: Record<string, string> = {
     exam: "考試練習",
     knowledge: "知識庫學習",
-    learning_material: "學習資料",
+    learning_material: "智能解題",
     chapter: "章節學習",
     general: "一般問題",
   };
@@ -66,7 +66,7 @@ export default function FrequentQuestions({ defaultCategory }: FrequentQuestions
                   <SelectItem value="all">全部分類</SelectItem>
                   <SelectItem value="exam">考試練習</SelectItem>
                   <SelectItem value="knowledge">知識庫學習</SelectItem>
-                  <SelectItem value="learning_material">學習資料</SelectItem>
+                  <SelectItem value="learning_material">智能解題</SelectItem>
                   <SelectItem value="chapter">章節學習</SelectItem>
                   <SelectItem value="general">一般問題</SelectItem>
                 </SelectContent>

@@ -103,7 +103,7 @@ export const convertChineseRouter = router({
       };
     }),
 
-  /** 將指定學習資料（learningMaterials）的文字欄位從簡體轉為繁體 */
+  /** 將指定智能解題（learningMaterials）的文字欄位從簡體轉為繁體 */
   convertLearningMaterialToTraditional: adminProcedure
     .input(z.object({ materialId: z.number() }))
     .mutation(async ({ input }) => {
@@ -111,7 +111,7 @@ export const convertChineseRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
       const [lm] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
-      if (!lm) throw new TRPCError({ code: "NOT_FOUND", message: "找不到學習資料" });
+      if (!lm) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能解題" });
 
       const newTitle = await toTW(lm.title) ?? lm.title;
       const newSummary = await toTW(lm.summary);
@@ -124,7 +124,7 @@ export const convertChineseRouter = router({
 
       return {
         success: true,
-        message: `學習資料「${newTitle}」已完成簡繁轉換。`,
+        message: `智能解題「${newTitle}」已完成簡繁轉換。`,
       };
     }),
 });

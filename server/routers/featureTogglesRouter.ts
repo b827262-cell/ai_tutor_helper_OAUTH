@@ -16,7 +16,7 @@ const STUDENT_EXPORT_WORD_KEY = "system_student_export_word_enabled";
 const FEATURE_TOGGLE_KEYS = {
   STUDENT_PORTAL: "feature_toggle_student_portal",       // 智能專區整體開關
   PRACTICE_SYSTEM: "feature_toggle_practice_system",     // 1. 練題系統
-  LEARNING_MATERIALS: "feature_toggle_learning_materials", // 2. 學習資料
+  LEARNING_MATERIALS: "feature_toggle_learning_materials", // 2. 智能解題
   ESSAY_GRADING: "feature_toggle_essay_grading",         // 3. 申論批改
   SMART_CLASSROOM: "feature_toggle_smart_classroom",     // 4. 智能課堂
   LAW_BOOK: "feature_toggle_law_book",                   // 5. 六法全書
@@ -375,7 +375,7 @@ export const featureTogglesRouter = router({
       }
     }),
 
-  // ===== 智能課堂：是否排除學習資料向量化的科目 =====
+  // ===== 智能課堂：是否排除智能解題向量化的科目 =====
   getSmartClassroomExcludeLearningMaterial: protectedProcedure.query(async () => {
     try {
       const database = await getDb();

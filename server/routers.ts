@@ -10558,7 +10558,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       }),
   }),
   
-  // 學習資料管理
+  // 智能解題管理
   learningMaterials: learningMaterialsRouter,
   
   // 學習筆記管理
@@ -10574,7 +10574,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .input(z.object({ previewAsStudent: z.boolean().optional().default(false) }).optional())
       .query(async ({ ctx, input }) => {
         const previewAsStudent = input?.previewAsStudent ?? false;
-        // 智能課堂科目只來自 pdfCategories 表（與學習資料向量化完全獨立）
+        // 智能課堂科目只來自 pdfCategories 表（與智能解題向量化完全獨立）
         const allCategories = await db.getAllPdfCategories();
         
         // 讀取隱藏科目清單（管理員可在功能開關設定中勾選隱藏）
@@ -10991,8 +10991,8 @@ ${categoryGuidelines}${context}${nextStepsInstruction}`
    - 你有特定的章節或主題想要學習嗎？
    - 你是想了解某個具體的概念、理論、或應用嗎？
 
-3. **建議上傳學習資料**：
-   - 如果你有「${ragCategoryDisplay}」的講義、教科書、或考題 PDF，歡迎上傳到「學習資料」功能
+3. **建議上傳智能解題**：
+   - 如果你有「${ragCategoryDisplay}」的講義、教科書、或考題 PDF，歡迎上傳到「智能解題」功能
    - 這樣我就可以基於你的實際課程內容提供更精準的引導
 
 **現在請告訴我：**
