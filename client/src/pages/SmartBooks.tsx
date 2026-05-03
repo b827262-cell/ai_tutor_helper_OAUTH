@@ -1570,7 +1570,9 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
                 {expandedQA === qa.id && (
                   <div className="mt-2 ml-5 flex items-start gap-2">
                     <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
-                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{highlightText(qa.answer, trimmed)}</p>
+                    <div className="text-sm text-gray-600 leading-relaxed prose prose-sm max-w-none">
+                      <ReactMarkdown>{qa.answer}</ReactMarkdown>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1649,7 +1651,9 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
                     {expandedQA === qa.id && (
                       <div className="mt-2 ml-5 flex items-start gap-2">
                         <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
-                        <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                        <div className="text-sm text-gray-600 leading-relaxed prose prose-sm max-w-none">
+                          <ReactMarkdown>{qa.answer}</ReactMarkdown>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -4104,7 +4108,9 @@ function ChapterLearning({
                                       </button>
                                       {isQExpanded && (
                                         <div className="px-4 pb-3 pt-1 ml-6">
-                                          <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                                          <div className="text-xs text-gray-600 leading-relaxed prose prose-sm max-w-none">
+                                            <ReactMarkdown>{qa.answer}</ReactMarkdown>
+                                          </div>
                                         </div>
                                       )}
                                     </div>
