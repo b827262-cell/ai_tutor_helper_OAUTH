@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Brain, Home, MessageSquare, BarChart3, LogOut, GraduationCap, FileEdit, Coins, ShoppingCart, BookOpen, Menu, Volume2, VolumeX } from "lucide-react";
-import { getTTSSettings, saveTTSSettings } from "@/hooks/useTTS";
+import { getTTSSettings, saveTTSSettings, useTTS } from "@/hooks/useTTS";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -23,6 +23,7 @@ export default function Navbar() {
   const { user } = useAuth();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(() => getTTSSettings().autoSpeak);
+  const { stop, isSpeaking } = useTTS();
 
   // 監聽設定變更（其他頁面修改時同步）
   useEffect(() => {
@@ -37,6 +38,10 @@ export default function Navbar() {
     const next = !autoSpeak;
     setAutoSpeak(next);
     saveTTSSettings({ autoSpeak: next });
+    // 如果正在朗讀且要關閉，立即停止
+    if (!next && isSpeaking) {
+      stop();
+    }
     toast(next ? '🔊 AI 回覆自動朗讀已開啟' : '🔇 AI 回覆自動朗讀已關閉');
   };
   const utils = trpc.useUtils();
