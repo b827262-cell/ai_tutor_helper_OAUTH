@@ -4867,6 +4867,7 @@ function ChapterLearning({
                                             isInitial: false,
                                             isReviewMode: false,
                                             isGuidedMode: true, // 最後一題也保持 isGuidedMode:true，讓 server 走「引導式學習完成」 prompt
+                                            userAnswerCorrect: true, // 明確告知 AI 學生剛才答對了上一題
                                             lessonPoint: nextPointForCorrect ? {
                                               explanation: nextPointForCorrect.explanation || '',
                                               question: nextPointForCorrect.question || undefined,

@@ -3454,6 +3454,7 @@ export const smartBookStudentRouter = router({
     isGuidedMode: z.boolean().default(false), // 是否為引導式學習模式
     resumeFromIndex: z.number().optional(), // 從第幾個知識點繼續（有進度時傳入）
     imageUrl: z.string().optional(), // 學生上傳的圖表截圖
+    userAnswerCorrect: z.boolean().optional(), // 用戶是否答對上一題（引導式學習選項點擊時傳入）
     lessonPoint: z.object({ // 知識點資料（引導式學習模式下傳入）
       explanation: z.string(),
       question: z.string().optional(),
@@ -3653,15 +3654,24 @@ ${codeBlock}
         } catch {}
       }
       const isLastLessonPoint = lp.index + 1 >= lp.total;
-      lessonPointPrompt = `
-【引導式知識點講解模式${isLastLessonPoint ? '（最後一個知識點）' : ''}】
-
-${isStartButtonMode ? `❗❗❗ 【開始按鈕模式】學生剛點擊「開始！」按鈕，開場白已結束。
+      // 預先計算引導模式文字（避免 template literal 嵌套問題）
+      let guidedModeHeader: string;
+      if (isStartButtonMode) {
+        guidedModeHeader = `❗❗❗ 【開始按鈕模式】學生剛點擊「開始！」按鈕，開場白已結束。
 - 【絕對禁止】不要再做任何開場白、介紹、或說「那我們就從...開始說起」等開場語句
 - 【絕對禁止】不要說「好的，那我們就從...」、「讓我們開始今天的學習」等重複開場的語句
 - 直接進入第一個知識點的引導翻書和提問，不需要任何過渡語句
-- 第一句話就應該是引導翻書的句子，例如：「請翻到『${chapter?.title || '本章節'}』這一節，找到關於...的段落」
-` : '⚠️ 【絕對禁止】不要再提上一個知識點的問題或選項！學生已完成上一個知識點，現在必須立刻進入下一個新知識點。'}
+- 第一句話就應該是引導翻書的句子，例如：「請翻到『${chapter?.title || '本章節'}』這一節，找到關於...的段落」`;
+      } else {
+        const userCorrectNote = input.userAnswerCorrect === true
+          ? '\n\u2757\u2757\u2757 \u3010\u91cd\u8981\u3011\u7cfb\u7d71\u5df2\u78ba\u8a8d\u5b78\u751f\u525b\u624d\u7b54\u5c0d\u4e86\u4e0a\u4e00\u984c\u3002\u5b78\u751f\u50b3\u4f86\u7684\u8a0a\u606f\u662f\u4ed6\u9078\u64c7\u7684\u7b54\u6848\u6587\u5b57\uff0c\u4e0d\u662f\u5728\u56de\u7b54\u672c\u77e5\u8b58\u9ede\u7684\u554f\u984c\u3002\u8acb\u76f4\u63a5\u7d66\u4e88\u9f13\u52f5\uff08\u300c\u7b54\u5c0d\u4e86\uff01\u592a\u68d2\u4e86\uff01\u300d\u7b49\uff09\uff0c\u7136\u5f8c\u7acb\u523b\u9032\u5165\u4e0b\u4e00\u500b\u77e5\u8b58\u9ede\uff0c\u4e0d\u8981\u518d\u8a55\u8ad6\u6216\u5224\u65b7\u5b78\u751f\u7684\u7b54\u6848\u662f\u5426\u6b63\u78ba\u3002'
+          : '';
+        guidedModeHeader = `\u26a0\ufe0f \u3010\u7d55\u5c0d\u7981\u6b62\u3011\u4e0d\u8981\u518d\u63d0\u4e0a\u4e00\u500b\u77e5\u8b58\u9ede\u7684\u554f\u984c\u6216\u9078\u9805\uff01\u5b78\u751f\u5df2\u5b8c\u6210\u4e0a\u4e00\u500b\u77e5\u8b58\u9ede\uff0c\u73fe\u5728\u5fc5\u9808\u7acb\u523b\u9032\u5165\u4e0b\u4e00\u500b\u65b0\u77e5\u8b58\u9ede\u3002${userCorrectNote}`;
+      }
+      lessonPointPrompt = `
+【引導式知識點講解模式${isLastLessonPoint ? '（最後一個知識點）' : ''}】
+
+${guidedModeHeader}
 
 以下是下一個知識點的內容：
 「${lp.explanation}」
