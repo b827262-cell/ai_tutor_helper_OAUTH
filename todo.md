@@ -804,3 +804,21 @@
 - [ ] 前端：管理端分類管理介面（新增/編輯/刪除分類）
 - [ ] 前端：書本編輯頁加入分類選擇下拉選單
 - [ ] 前端：學生端書本列表依分類分組顯示（含「全部」tab）
+
+## 🆕 智能課堂 PDF 大綱三大新功能（2026-05-03）
+
+### 功能一：上傳 PDF 後先預覽大綱再確認建立
+- [ ] Server: 新增 `smartBookAdmin.previewOutline` procedure — 接收 PDF base64，提取文字+書籤，回傳章節大綱預覽（不寫入DB）
+- [ ] Server: 新增 `smartBookAdmin.uploadWithOutline` procedure — 接收 PDF base64 + 已確認的章節列表，建立書本並直接寫入章節（跳過自動偵測）
+- [ ] 前端: 修改 `UploadBookDialog` — 加入「預覽大綱」步驟（Step 1: 填資料+選檔案 → Step 2: 確認/編輯章節大綱 → Step 3: 確認建立）
+
+### 功能二：合併多個 PDF 成一本書（每個 PDF = 一章）
+- [ ] Server: 新增 `smartBookAdmin.mergePdfsUpload` procedure — 接收多個 PDF base64（含各自章節名稱），合併後建立書本，每個PDF自動成為一章
+- [ ] 前端: 新增 `MergePdfsDialog` — 支援多 PDF 上傳，每個 PDF 可設定章節名稱，預覽合併大綱後確認建立
+
+### 功能三：從現有書本選取章節組合新書
+- [ ] Server: 新增 `smartBookAdmin.composeFromChapters` procedure — 從現有書本中選取章節 ID 列表，組合成新書本（複製章節資料和 PDF 頁碼範圍）
+- [ ] 前端: 新增 `ComposeFromChaptersDialog` — 選擇來源書本、勾選章節、設定新書名稱，組合成新智能課堂
+
+### 入口整合
+- [ ] 前端: 在 AdminSmartBooks 主頁加入「合併多個 PDF」和「從章節組合新書」兩個入口按鈕

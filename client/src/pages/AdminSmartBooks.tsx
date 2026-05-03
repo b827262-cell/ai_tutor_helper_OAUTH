@@ -1790,7 +1790,34 @@ function BookSettingsDialog({
   );
 }
 
-// ===== 上傳書本對話框 =====
+// ===== 上傳書本對話框（含大綱預覽步驟）=====
+type OutlineChapter = {
+  chapterNumber: number;
+  title: string;
+  startPage: number;
+  endPage: number;
+  sortOrder: number;
+};
+
+async function fileToBase64(file: File): Promise<{ base64: string; fileName: string }> {
+  const isWordFile = file.name.toLowerCase().endsWith('.doc') || file.name.toLowerCase().endsWith('.docx');
+  if (isWordFile) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const convRes = await fetch('/api/convert/word-to-pdf', { method: 'POST', body: formData, credentials: 'include' });
+    if (!convRes.ok) {
+      const err = await convRes.json().catch(() => ({ error: '轉換失敗' }));
+      throw new Error(err.error || 'Word 轉 PDF 失敗');
+    }
+    const convData = await convRes.json();
+    const pdfRes = await fetch(convData.pdfUrl);
+    const pdfBuf = await pdfRes.arrayBuffer();
+    return { base64: btoa(new Uint8Array(pdfBuf).reduce((d, b) => d + String.fromCharCode(b), '')), fileName: convData.pdfFileName };
+  }
+  const buf = await file.arrayBuffer();
+  return { base64: btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), '')), fileName: file.name };
+}
+
 function UploadBookDialog({
   open,
   onClose,
@@ -1799,172 +1826,518 @@ function UploadBookDialog({
   onClose: () => void;
 }) {
   const utils = trpc.useUtils();
-  const uploadBook = trpc.smartBookAdmin.upload.useMutation({
-    onSuccess: () => {
-      utils.smartBookAdmin.list.invalidate();
-      toast.success("書本上傳成功！正在背景處理中...");
-      onClose();
-    },
-    onError: (err) => {
-      const msg = err.message || '';
-      if (msg.includes('Word') || msg.includes('LibreOffice')) {
-        toast.error(
-          'Word 轉換失敗！可能原因：檔案加密、損毀或格式不支援。建議先在 Word 中另存為 PDF 再上傳。',
-          { duration: 8000 }
-        );
-      } else {
-        toast.error('上傳失敗：' + msg);
-      }
-    },
-  });
-
+  const [step, setStep] = useState<'form' | 'preview'>('form');
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [description, setDescription] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [cachedPdfBase64, setCachedPdfBase64] = useState('');
+  const [cachedFileName, setCachedFileName] = useState('');
+  const [previewChapters, setPreviewChapters] = useState<OutlineChapter[]>([]);
+  const [previewTotalPages, setPreviewTotalPages] = useState(0);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editStart, setEditStart] = useState(0);
+  const [editEnd, setEditEnd] = useState(0);
 
-  const handleSubmit = async () => {
+  const previewOutline = trpc.smartBookAdmin.previewOutline.useMutation({
+    onSuccess: (data) => {
+      setPreviewTotalPages(data.totalPages);
+      setPreviewChapters(data.chapters.map((ch, i) => ({ ...ch, sortOrder: i })));
+      setStep('preview');
+    },
+    onError: (err) => toast.error('大綱偵測失敗：' + err.message),
+  });
+
+  const uploadWithOutline = trpc.smartBookAdmin.uploadWithOutline.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success('書本建立成功！正在背景提取文字...');
+      handleClose();
+    },
+    onError: (err) => toast.error('建立失敗：' + err.message),
+  });
+
+  const handleClose = () => {
+    setStep('form');
+    setTitle(''); setAuthor(''); setDescription('');
+    setPdfFile(null); setCoverFile(null);
+    setCachedPdfBase64(''); setCachedFileName('');
+    setPreviewChapters([]); setPreviewTotalPages(0);
+    setEditingIdx(null);
+    onClose();
+  };
+
+  const handlePreview = async () => {
     if (!pdfFile || !title) return;
-    setUploading(true);
-
+    setConverting(true);
     try {
-      const isWordFile = pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx');
-      let finalBase64: string;
-      let finalFileName: string;
-
-      if (isWordFile) {
-        // Word 檔案：呼叫後端 API 轉換
-        const formData = new FormData();
-        formData.append('file', pdfFile);
-        const convRes = await fetch('/api/convert/word-to-pdf', {
-          method: 'POST',
-          body: formData,
-          credentials: 'include',
-        });
-        if (!convRes.ok) {
-          const err = await convRes.json().catch(() => ({ error: '轉換失敗' }));
-          throw new Error(err.error || 'Word 轉 PDF 失敗');
-        }
-        const convData = await convRes.json();
-        // 下載轉換後的 PDF
-        const pdfRes = await fetch(convData.pdfUrl);
-        const pdfBuf = await pdfRes.arrayBuffer();
-        finalBase64 = btoa(new Uint8Array(pdfBuf).reduce((d, b) => d + String.fromCharCode(b), ''));
-        finalFileName = convData.pdfFileName;
-      } else {
-        // PDF 檔案：直接讀取
-        const pdfBuffer = await pdfFile.arrayBuffer();
-        finalBase64 = btoa(new Uint8Array(pdfBuffer).reduce((d, b) => d + String.fromCharCode(b), ''));
-        finalFileName = pdfFile.name;
-      }
-
-      // 讀取封面（如果有）
-      let coverBase64: string | undefined;
-      let coverFileName: string | undefined;
-      if (coverFile) {
-        const coverBuffer = await coverFile.arrayBuffer();
-        coverBase64 = btoa(
-          new Uint8Array(coverBuffer).reduce((data, byte) => data + String.fromCharCode(byte), "")
-        );
-        coverFileName = coverFile.name;
-      }
-
-      uploadBook.mutate({
-        title,
-        author,
-        description,
-        pdfBase64: finalBase64,
-        fileName: finalFileName,
-        coverBase64,
-        coverFileName,
-      });
+      const { base64, fileName } = await fileToBase64(pdfFile);
+      setCachedPdfBase64(base64);
+      setCachedFileName(fileName);
+      previewOutline.mutate({ pdfBase64: base64, fileName });
+    } catch (err: any) {
+      toast.error('轉換失敗：' + err.message);
     } finally {
-      setUploading(false);
+      setConverting(false);
     }
   };
 
+  const handleConfirm = async () => {
+    let coverBase64: string | undefined;
+    let coverFileName: string | undefined;
+    if (coverFile) {
+      const buf = await coverFile.arrayBuffer();
+      coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+      coverFileName = coverFile.name;
+    }
+    uploadWithOutline.mutate({
+      title, author, description,
+      pdfBase64: cachedPdfBase64,
+      fileName: cachedFileName,
+      coverBase64, coverFileName,
+      chapters: previewChapters,
+    });
+  };
+
+  const saveEdit = () => {
+    if (editingIdx === null) return;
+    setPreviewChapters(prev => prev.map((ch, i) => i === editingIdx ? { ...ch, title: editTitle, startPage: editStart, endPage: editEnd } : ch));
+    setEditingIdx(null);
+  };
+
+  const addChapter = () => {
+    const lastEnd = previewChapters.length > 0 ? previewChapters[previewChapters.length - 1].endPage : 0;
+    setPreviewChapters(prev => [...prev, {
+      chapterNumber: prev.length + 1,
+      title: `第${prev.length + 1}章`,
+      startPage: lastEnd + 1,
+      endPage: previewTotalPages,
+      sortOrder: prev.length,
+    }]);
+  };
+
+  const removeChapter = (idx: number) => {
+    setPreviewChapters(prev => prev.filter((_, i) => i !== idx).map((ch, i) => ({ ...ch, chapterNumber: i + 1, sortOrder: i })));
+  };
+
+  const isLoading = converting || previewOutline.isPending;
+
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-lg">
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className={step === 'preview' ? 'max-w-2xl' : 'max-w-lg'}>
         <DialogHeader>
-          <DialogTitle>上傳新書本</DialogTitle>
+          <DialogTitle>
+            {step === 'form' ? '上傳新書本' : `確認大綱—「${title}」（共 ${previewTotalPages} 頁）`}
+          </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div>
-            <Label className="text-sm">書名 *</Label>
-            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
-          </div>
-          <div>
-            <Label className="text-sm">作者</Label>
-            <Input value={author} onChange={e => setAuthor(e.target.value)} placeholder="輸入作者" className="mt-1" />
-          </div>
-          <div>
-            <Label className="text-sm">簡介</Label>
-            <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="書本簡介..." className="mt-1 text-sm" rows={3} />
-          </div>
-          <div>
-            <Label className="text-sm">PDF / Word 檔案 *</Label>
-            <div className="mt-1 border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 transition-colors"
-              onClick={() => document.getElementById("pdf-upload")?.click()}>
-              {pdfFile ? (
-                <div className="flex items-center justify-center gap-2 text-sm text-gray-700">
-                  <FileText className="w-5 h-5 text-blue-500" />
-                  <span>{pdfFile.name}</span>
-                  <span className="text-gray-400">({(pdfFile.size / 1024 / 1024).toFixed(1)} MB)</span>
-                </div>
-              ) : (
-                <div className="text-gray-400 text-sm">
-                  <Upload className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>點擊選擇 PDF 或 Word 檔案</p>
-                  <p className="text-xs mt-1">.pdf / .doc / .docx，Word 會自動轉換為 PDF</p>
-                </div>
-              )}
+
+        {step === 'form' && (
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-sm">書名 *</Label>
+              <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
             </div>
-            <input
-              id="pdf-upload"
-              type="file"
-              accept=".pdf,.doc,.docx"
-              className="hidden"
-              onChange={e => setPdfFile(e.target.files?.[0] || null)}
-            />
-          </div>
-          <div>
-            <Label className="text-sm">封面圖片（選填）</Label>
-            <div className="mt-1 flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => document.getElementById("cover-upload")?.click()}>
-                {coverFile ? coverFile.name : "選擇封面圖片"}
-              </Button>
-              {coverFile && (
-                <Button variant="ghost" size="sm" onClick={() => setCoverFile(null)}>移除</Button>
-              )}
+            <div>
+              <Label className="text-sm">作者</Label>
+              <Input value={author} onChange={e => setAuthor(e.target.value)} placeholder="輸入作者" className="mt-1" />
             </div>
-            <input
-              id="cover-upload"
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={e => setCoverFile(e.target.files?.[0] || null)}
-            />
+            <div>
+              <Label className="text-sm">簡介</Label>
+              <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="書本簡介..." className="mt-1 text-sm" rows={2} />
+            </div>
+            <div>
+              <Label className="text-sm">PDF / Word 檔案 *</Label>
+              <div className="mt-1 border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 transition-colors"
+                onClick={() => document.getElementById('pdf-upload-single')?.click()}>
+                {pdfFile ? (
+                  <div className="flex items-center justify-center gap-2 text-sm text-gray-700">
+                    <FileText className="w-5 h-5 text-blue-500" />
+                    <span>{pdfFile.name}</span>
+                    <span className="text-gray-400">({(pdfFile.size / 1024 / 1024).toFixed(1)} MB)</span>
+                  </div>
+                ) : (
+                  <div className="text-gray-400 text-sm">
+                    <Upload className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>點擊選擇 PDF 或 Word 檔案</p>
+                    <p className="text-xs mt-1">.pdf / .doc / .docx，Word 會自動轉換為 PDF</p>
+                  </div>
+                )}
+              </div>
+              <input id="pdf-upload-single" type="file" accept=".pdf,.doc,.docx" className="hidden"
+                onChange={e => setPdfFile(e.target.files?.[0] || null)} />
+            </div>
+            <div>
+              <Label className="text-sm">封面圖片（選填）</Label>
+              <div className="mt-1 flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => document.getElementById('cover-upload-single')?.click()}>
+                  {coverFile ? coverFile.name : '選擇封面圖片'}
+                </Button>
+                {coverFile && <Button variant="ghost" size="sm" onClick={() => setCoverFile(null)}>移除</Button>}
+              </div>
+              <input id="cover-upload-single" type="file" accept="image/*" className="hidden"
+                onChange={e => setCoverFile(e.target.files?.[0] || null)} />
+            </div>
           </div>
-        </div>
+        )}
+
+        {step === 'preview' && (
+          <div className="py-2">
+            <p className="text-sm text-gray-500 mb-3">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
+            <div className="max-h-80 overflow-y-auto space-y-1 border rounded-lg p-2 bg-gray-50">
+              {previewChapters.map((ch, i) => (
+                <div key={i} className="bg-white rounded border px-3 py-2">
+                  {editingIdx === i ? (
+                    <div className="space-y-2">
+                      <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="text-sm h-7" placeholder="章節標題" />
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-gray-500">起始頁</span>
+                        <Input type="number" value={editStart} onChange={e => setEditStart(Number(e.target.value))} className="w-20 h-6 text-xs" />
+                        <span className="text-gray-500">結束頁</span>
+                        <Input type="number" value={editEnd} onChange={e => setEditEnd(Number(e.target.value))} className="w-20 h-6 text-xs" />
+                        <Button size="sm" className="h-6 text-xs px-2" onClick={saveEdit}>儲存</Button>
+                        <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setEditingIdx(null)}>取消</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-400 w-6">{ch.chapterNumber}.</span>
+                      <span className="flex-1 text-sm font-medium truncate">{ch.title}</span>
+                      <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                      <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
+                        <Pencil className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => removeChapter(i)}>
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={addChapter}>
+              <Plus className="w-3 h-3 mr-1" />新增章節
+            </Button>
+          </div>
+        )}
+
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>取消</Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={!pdfFile || !title || uploading || uploadBook.isPending}
-          >
-            {(uploading || uploadBook.isPending) ? (
-              <><Loader2 className="w-4 h-4 animate-spin mr-1" />
-                {pdfFile && (pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx'))
-                  ? 'Word 轉換中，請稍候（10-30 秒）...'
-                  : '上傳中...'}
-              </>
-            ) : (
-              <><Upload className="w-4 h-4 mr-1" />上傳書本</>
+          {step === 'form' ? (
+            <>
+              <Button variant="ghost" onClick={handleClose}>取消</Button>
+              <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading}>
+                {isLoading ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : 'AI 偵測大綱中...'}</> : <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱</>}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={() => setStep('form')}>返回修改</Button>
+              <Button onClick={handleConfirm} disabled={previewChapters.length === 0 || uploadWithOutline.isPending}>
+                {uploadWithOutline.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />建立中...</> : <><CheckCircle className="w-4 h-4 mr-1" />確認建立（{previewChapters.length} 個章節）</>}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 合併多 PDF 對話框 =====
+function MergePdfsDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  type PdfItem = {
+    file: File;
+    chapters: OutlineChapter[];
+    totalPages: number;
+    detectedTitle: string;
+    error?: string;
+    loading: boolean;
+  };
+
+  const [step, setStep] = useState<'upload' | 'preview'>('upload');
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [description, setDescription] = useState('');
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [pdfItems, setPdfItems] = useState<PdfItem[]>([]);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [editingPdfIdx, setEditingPdfIdx] = useState<number | null>(null);
+  const [editingChIdx, setEditingChIdx] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editStart, setEditStart] = useState(0);
+  const [editEnd, setEditEnd] = useState(0);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const previewMerge = trpc.smartBookAdmin.previewMergeOutline.useMutation({
+    onSuccess: (data) => {
+      setPdfItems(prev => prev.map((item, i) => {
+        const info = data.pdfs[i];
+        if (!info) return item;
+        return {
+          ...item,
+          totalPages: info.totalPages,
+          detectedTitle: info.detectedTitle,
+          chapters: info.chapters.map((ch, ci) => ({ ...ch, sortOrder: ci })),
+          error: info.error,
+          loading: false,
+        };
+      }));
+      setStep('preview');
+      setPreviewLoading(false);
+    },
+    onError: (err) => { toast.error('大綱偵測失敗：' + err.message); setPreviewLoading(false); },
+  });
+
+  const mergePdfsUpload = trpc.smartBookAdmin.mergePdfsUpload.useMutation({
+    onSuccess: (data) => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success(`合併建立成功！共 ${data.totalPages} 頁，${data.chapterCount} 個章節。`);
+      handleClose();
+    },
+    onError: (err) => toast.error('建立失敗：' + err.message),
+  });
+
+  const handleClose = () => {
+    setStep('upload'); setTitle(''); setAuthor(''); setDescription('');
+    setCoverFile(null); setPdfItems([]); setEditingPdfIdx(null); setEditingChIdx(null);
+    onClose();
+  };
+
+  const handleFilesAdded = (files: FileList | null) => {
+    if (!files) return;
+    const newItems: PdfItem[] = Array.from(files).map(f => ({
+      file: f, chapters: [], totalPages: 0, detectedTitle: f.name.replace(/\.pdf$/i, ''), loading: false,
+    }));
+    setPdfItems(prev => [...prev, ...newItems]);
+  };
+
+  const handlePreview = async () => {
+    if (pdfItems.length === 0 || !title) return;
+    setPreviewLoading(true);
+    try {
+      const pdfs = await Promise.all(pdfItems.map(async (item) => {
+        const { base64, fileName } = await fileToBase64(item.file);
+        return { pdfBase64: base64, fileName };
+      }));
+      previewMerge.mutate({ pdfs });
+    } catch (err: any) {
+      toast.error('轉換失敗：' + err.message);
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    let coverBase64: string | undefined;
+    let coverFileName: string | undefined;
+    if (coverFile) {
+      const buf = await coverFile.arrayBuffer();
+      coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+      coverFileName = coverFile.name;
+    }
+    const pdfs = await Promise.all(pdfItems.map(async (item) => {
+      const { base64, fileName } = await fileToBase64(item.file);
+      return {
+        pdfBase64: base64, fileName,
+        chapters: item.chapters.map(ch => ({ title: ch.title, startPage: ch.startPage, endPage: ch.endPage })),
+      };
+    }));
+    mergePdfsUpload.mutate({ title, author, description, coverBase64, coverFileName, pdfs });
+  };
+
+  // 拖拉排序
+  const handleDragStart = (e: React.DragEvent, idx: number) => { e.dataTransfer.setData('text/plain', String(idx)); };
+  const handleDrop = (e: React.DragEvent, targetIdx: number) => {
+    e.preventDefault();
+    const srcIdx = parseInt(e.dataTransfer.getData('text/plain'));
+    if (srcIdx === targetIdx) return;
+    setPdfItems(prev => {
+      const arr = [...prev];
+      const [moved] = arr.splice(srcIdx, 1);
+      arr.splice(targetIdx, 0, moved);
+      return arr;
+    });
+    setDragOverIdx(null);
+  };
+
+  const saveChEdit = (pdfIdx: number, chIdx: number) => {
+    setPdfItems(prev => prev.map((item, pi) => pi !== pdfIdx ? item : {
+      ...item,
+      chapters: item.chapters.map((ch, ci) => ci !== chIdx ? ch : { ...ch, title: editTitle, startPage: editStart, endPage: editEnd }),
+    }));
+    setEditingPdfIdx(null); setEditingChIdx(null);
+  };
+
+  const addChapterToPdf = (pdfIdx: number) => {
+    setPdfItems(prev => prev.map((item, pi) => pi !== pdfIdx ? item : {
+      ...item,
+      chapters: [...item.chapters, {
+        chapterNumber: item.chapters.length + 1,
+        title: `第${item.chapters.length + 1}章`,
+        startPage: item.chapters.length > 0 ? item.chapters[item.chapters.length - 1].endPage + 1 : 1,
+        endPage: item.totalPages || 1,
+        sortOrder: item.chapters.length,
+      }],
+    }));
+  };
+
+  const removeChapterFromPdf = (pdfIdx: number, chIdx: number) => {
+    setPdfItems(prev => prev.map((item, pi) => pi !== pdfIdx ? item : {
+      ...item,
+      chapters: item.chapters.filter((_, ci) => ci !== chIdx).map((ch, ci) => ({ ...ch, chapterNumber: ci + 1, sortOrder: ci })),
+    }));
+  };
+
+  const totalChapters = pdfItems.reduce((s, item) => s + item.chapters.length, 0);
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {step === 'upload' ? '合併多個 PDF 成一本書' : `確認大綱—「${title}」`}
+          </DialogTitle>
+        </DialogHeader>
+
+        {step === 'upload' && (
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-sm">書名 *</Label>
+                <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-sm">作者</Label>
+                <Input value={author} onChange={e => setAuthor(e.target.value)} placeholder="輸入作者" className="mt-1" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-sm">簡介</Label>
+              <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="書本簡介..." className="mt-1 text-sm" rows={2} />
+            </div>
+            <div>
+              <Label className="text-sm">封面圖片（選填）</Label>
+              <div className="mt-1 flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => document.getElementById('cover-upload-merge')?.click()}>
+                  {coverFile ? coverFile.name : '選擇封面'}
+                </Button>
+                {coverFile && <Button variant="ghost" size="sm" onClick={() => setCoverFile(null)}>移除</Button>}
+              </div>
+              <input id="cover-upload-merge" type="file" accept="image/*" className="hidden" onChange={e => setCoverFile(e.target.files?.[0] || null)} />
+            </div>
+            <div>
+              <Label className="text-sm">PDF / Word 檔案（可多選）</Label>
+              <div className="mt-1 border-2 border-dashed border-blue-200 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 bg-blue-50/30"
+                onClick={() => document.getElementById('pdf-upload-merge')?.click()}>
+                <Upload className="w-8 h-8 mx-auto mb-1 text-blue-400" />
+                <p className="text-sm text-blue-600">點擊選擇多個 PDF / Word 檔案</p>
+                <p className="text-xs text-gray-400 mt-1">每個檔案將自動偵測章節，可後續拖拉排序</p>
+              </div>
+              <input id="pdf-upload-merge" type="file" accept=".pdf,.doc,.docx" multiple className="hidden"
+                onChange={e => handleFilesAdded(e.target.files)} />
+            </div>
+            {pdfItems.length > 0 && (
+              <div className="space-y-1 max-h-48 overflow-y-auto">
+                <p className="text-xs text-gray-500 mb-1">已選擇 {pdfItems.length} 個檔案（可拖拉排序）：</p>
+                {pdfItems.map((item, i) => (
+                  <div key={i}
+                    draggable
+                    onDragStart={e => handleDragStart(e, i)}
+                    onDragOver={e => { e.preventDefault(); setDragOverIdx(i); }}
+                    onDrop={e => handleDrop(e, i)}
+                    onDragLeave={() => setDragOverIdx(null)}
+                    className={`flex items-center gap-2 bg-white border rounded px-3 py-2 cursor-grab ${dragOverIdx === i ? 'border-blue-400 bg-blue-50' : ''}`}>
+                    <GripVertical className="w-4 h-4 text-gray-300" />
+                    <span className="text-xs text-gray-400 w-5">{i + 1}.</span>
+                    <FileText className="w-4 h-4 text-blue-400" />
+                    <span className="flex-1 text-sm truncate">{item.file.name}</span>
+                    <span className="text-xs text-gray-400">{(item.file.size / 1024 / 1024).toFixed(1)} MB</span>
+                    <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => setPdfItems(prev => prev.filter((_, pi) => pi !== i))}>
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
             )}
-          </Button>
+          </div>
+        )}
+
+        {step === 'preview' && (
+          <div className="py-2">
+            <p className="text-sm text-gray-500 mb-3">AI 已偵測每個 PDF 的章節，可修改標題和頁碼。拖拉檔案列表可調整順序。</p>
+            <div className="max-h-96 overflow-y-auto space-y-3">
+              {pdfItems.map((item, pi) => (
+                <div key={pi} className="border rounded-lg p-3 bg-gray-50">
+                  <div className="flex items-center gap-2 mb-2">
+                    <FileText className="w-4 h-4 text-blue-500" />
+                    <span className="text-sm font-medium flex-1 truncate">{item.file.name}</span>
+                    <span className="text-xs text-gray-400">{item.totalPages} 頁</span>
+                    {item.error && <span className="text-xs text-red-500">偵測失敗</span>}
+                  </div>
+                  <div className="space-y-1 pl-2">
+                    {item.chapters.map((ch, ci) => (
+                      <div key={ci} className="bg-white rounded border px-2 py-1.5">
+                        {editingPdfIdx === pi && editingChIdx === ci ? (
+                          <div className="space-y-1">
+                            <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="text-sm h-7" />
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-gray-500">起</span>
+                              <Input type="number" value={editStart} onChange={e => setEditStart(Number(e.target.value))} className="w-16 h-6 text-xs" />
+                              <span className="text-gray-500">結</span>
+                              <Input type="number" value={editEnd} onChange={e => setEditEnd(Number(e.target.value))} className="w-16 h-6 text-xs" />
+                              <Button size="sm" className="h-6 text-xs px-2" onClick={() => saveChEdit(pi, ci)}>儲存</Button>
+                              <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => { setEditingPdfIdx(null); setEditingChIdx(null); }}>取消</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400 w-5">{ch.chapterNumber}.</span>
+                            <span className="flex-1 text-sm truncate">{ch.title}</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                            <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingPdfIdx(pi); setEditingChIdx(ci); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
+                              <Pencil className="w-3 h-3" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => removeChapterFromPdf(pi, ci)}>
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    <Button variant="outline" size="sm" className="w-full h-7 text-xs mt-1" onClick={() => addChapterToPdf(pi)}>
+                      <Plus className="w-3 h-3 mr-1" />新增章節
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          {step === 'upload' ? (
+            <>
+              <Button variant="ghost" onClick={handleClose}>取消</Button>
+              <Button onClick={handlePreview} disabled={pdfItems.length === 0 || !title || previewLoading || previewMerge.isPending}>
+                {(previewLoading || previewMerge.isPending) ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />AI 偵測中...</> : <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱（{pdfItems.length} 個檔案）</>}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={() => setStep('upload')}>返回修改</Button>
+              <Button onClick={handleConfirm} disabled={totalChapters === 0 || mergePdfsUpload.isPending}>
+                {mergePdfsUpload.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />合併建立中...</> : <><CheckCircle className="w-4 h-4 mr-1" />確認合併（{totalChapters} 個章節）</>}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -2881,6 +3254,7 @@ export default function AdminSmartBooks() {
     onError: (e) => toast.error("清空進度失敗：" + e.message),
   });
   const [showUpload, setShowUpload] = useState(false);
+  const [showMerge, setShowMerge] = useState(false);
   const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
@@ -2950,6 +3324,10 @@ export default function AdminSmartBooks() {
           <Button variant="outline" onClick={() => setShowCategoryManager(true)}>
             <FolderOpen className="w-4 h-4 mr-1" />
             分類管理
+          </Button>
+          <Button variant="outline" onClick={() => setShowMerge(true)}>
+            <Plus className="w-4 h-4 mr-1" />
+            合併多 PDF
           </Button>
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
@@ -3128,6 +3506,7 @@ export default function AdminSmartBooks() {
 
       {/* 上傳對話框 */}
       <UploadBookDialog open={showUpload} onClose={() => setShowUpload(false)} />
+      <MergePdfsDialog open={showMerge} onClose={() => setShowMerge(false)} />
 
       {/* 分類管理對話框 */}
       <CategoryManagerDialog open={showCategoryManager} onClose={() => setShowCategoryManager(false)} />

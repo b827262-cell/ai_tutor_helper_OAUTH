@@ -2893,6 +2893,338 @@ ${chapterText}`
     await db2.update(smartBooks).set({ categoryId: input.categoryId }).where(eq(smartBooks.id, input.bookId));
     return { success: true };
   }),
+
+  /**
+   * 預覽大綱：接收單一 PDF base64，提取文字+書籤，回傳章節大綱預覽（不寫入DB）
+   * 用於上傳前讓管理員確認章節結構
+   */
+  previewOutline: adminProcedure.input(z.object({
+    pdfBase64: z.string(),
+    fileName: z.string(),
+  })).mutation(async ({ input }) => {
+    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+    const tmpPath = path.join(os.tmpdir(), `preview-outline-${Date.now()}.pdf`);
+    fs.writeFileSync(tmpPath, pdfBuffer);
+    try {
+      const totalPages = await getPdfPageCount(tmpPath);
+      if (totalPages === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無法取得 PDF 頁數，請確認檔案格式" });
+      const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+      const chapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0);
+      return {
+        totalPages,
+        chapters: chapters.map((ch, i) => ({
+          chapterNumber: ch.chapterNumber,
+          title: ch.title,
+          startPage: ch.startPage,
+          endPage: ch.endPage,
+          sortOrder: i,
+        })),
+        textPreview: fullText.slice(0, 500),
+      };
+    } finally {
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  }),
+
+  /**
+   * 確認建立書本（含已確認的章節列表）
+   * 跳過自動偵測，直接使用管理員確認的章節結構
+   */
+  uploadWithOutline: adminProcedure.input(z.object({
+    title: z.string().min(1),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    pdfBase64: z.string(),
+    fileName: z.string(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
+    chapters: z.array(z.object({
+      chapterNumber: z.number(),
+      title: z.string(),
+      startPage: z.number(),
+      endPage: z.number(),
+      sortOrder: z.number(),
+    })),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 上傳 PDF 到 S3
+    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+    const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
+
+    // 上傳封面（如果有）
+    let coverImageUrl: string | undefined;
+    if (input.coverBase64 && input.coverFileName) {
+      const coverBuffer = Buffer.from(input.coverBase64, "base64");
+      const coverKey = `smart-books/covers/${Date.now()}-${input.coverFileName}`;
+      const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+      coverImageUrl = url;
+    }
+
+    // 儲存暫存 PDF 供背景提取文字
+    const tmpPath = path.join(os.tmpdir(), `smartbook-outline-${Date.now()}.pdf`);
+    fs.writeFileSync(tmpPath, pdfBuffer);
+
+    // 建立書本記錄（直接標記為 processing，背景只提取文字不重新偵測章節）
+    const [result] = await db2.insert(smartBooks).values({
+      title: input.title,
+      author: input.author,
+      description: input.description,
+      pdfUrl,
+      pdfKey,
+      coverImageUrl,
+      processingStatus: "processing",
+      processingStep: "正在提取文字...",
+      createdBy: ctx.user.id,
+    });
+    const bookId = (result as any).insertId;
+
+    // 插入管理員確認的章節
+    for (let i = 0; i < input.chapters.length; i++) {
+      const ch = input.chapters[i];
+      await db2.insert(smartBookChapters).values({
+        bookId,
+        chapterNumber: ch.chapterNumber,
+        title: ch.title,
+        startPage: ch.startPage,
+        endPage: ch.endPage,
+        sortOrder: ch.sortOrder,
+      });
+    }
+
+    // 背景只提取文字（不重新偵測章節）
+    (async () => {
+      try {
+        const totalPages = await getPdfPageCount(tmpPath);
+        const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+        const pdfToc = await extractPdfToc(tmpPath);
+        await db2.update(smartBooks).set({
+          totalPages,
+          extractedText: fullText,
+          pageIndex: pageIndex as any,
+          pdfToc: pdfToc as any,
+          processingStatus: "ready",
+          processingStep: `處理完成：${totalPages} 頁，${input.chapters.length} 個章節（管理員確認）`,
+        }).where(eq(smartBooks.id, bookId));
+      } catch (err: any) {
+        await db2.update(smartBooks).set({
+          processingStatus: "failed",
+          processingStep: `文字提取失敗：${err.message}`,
+        }).where(eq(smartBooks.id, bookId));
+      } finally {
+        try { fs.unlinkSync(tmpPath); } catch {}
+      }
+    })().catch(console.error);
+
+    return { success: true, bookId };
+  }),
+
+  /**
+   * 批次上傳多個 PDF，每個 PDF 自動偵測章節標題（用於預覽）
+   * 回傳每個 PDF 偵測到的章節資訊，讓管理員確認順序和名稱
+   */
+  previewMergeOutline: adminProcedure.input(z.object({
+    pdfs: z.array(z.object({
+      pdfBase64: z.string(),
+      fileName: z.string(),
+    })),
+  })).mutation(async ({ input }) => {
+    const results: Array<{
+      fileName: string;
+      totalPages: number;
+      detectedTitle: string;
+      chapters: Array<{ chapterNumber: number; title: string; startPage: number; endPage: number }>;
+      error?: string;
+    }> = [];
+
+    for (const pdf of input.pdfs) {
+      const pdfBuffer = Buffer.from(pdf.pdfBase64, "base64");
+      const tmpPath = path.join(os.tmpdir(), `merge-preview-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
+      fs.writeFileSync(tmpPath, pdfBuffer);
+      try {
+        const totalPages = await getPdfPageCount(tmpPath);
+        if (totalPages === 0) {
+          results.push({ fileName: pdf.fileName, totalPages: 0, detectedTitle: pdf.fileName.replace(/\.pdf$/i, ''), chapters: [], error: "無法取得頁數" });
+          continue;
+        }
+        const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+        const chapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0);
+
+        // 嘗試從 PDF 書籤或文字開頭偵測書名/章節名稱
+        let detectedTitle = pdf.fileName.replace(/\.pdf$/i, '');
+        if (chapters.length === 1) {
+          detectedTitle = chapters[0].title;
+        } else if (chapters.length > 1) {
+          // 多章節時用第一章標題推斷
+          detectedTitle = chapters[0].title;
+        } else {
+          // 沒有偵測到章節，嘗試從文字開頭取標題
+          const firstLine = fullText.trim().split('\n').find(l => l.trim().length > 2);
+          if (firstLine) detectedTitle = firstLine.trim().slice(0, 50);
+        }
+
+        results.push({ fileName: pdf.fileName, totalPages, detectedTitle, chapters });
+      } catch (err: any) {
+        results.push({ fileName: pdf.fileName, totalPages: 0, detectedTitle: pdf.fileName.replace(/\.pdf$/i, ''), chapters: [], error: err.message });
+      } finally {
+        try { fs.unlinkSync(tmpPath); } catch {}
+      }
+    }
+    return { pdfs: results };
+  }),
+
+  /**
+   * 合併多個 PDF 並建立書本
+   * 每個 PDF 對應一個或多個章節（由管理員在預覽後確認）
+   * 系統使用 pdfunite 或 PyMuPDF 合併 PDF，並記錄每個 PDF 的頁碼偏移
+   */
+  mergePdfsUpload: adminProcedure.input(z.object({
+    title: z.string().min(1),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
+    // 每個 PDF 的資訊（已排序）
+    pdfs: z.array(z.object({
+      pdfBase64: z.string(),
+      fileName: z.string(),
+      // 該 PDF 對應的章節列表（管理員確認後的）
+      chapters: z.array(z.object({
+        title: z.string(),
+        // startPage/endPage 是相對於該 PDF 的頁碼（1-based）
+        startPage: z.number(),
+        endPage: z.number(),
+      })),
+    })),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 1. 寫入各個 PDF 暫存檔
+    const tmpFiles: string[] = [];
+    for (let i = 0; i < input.pdfs.length; i++) {
+      const buf = Buffer.from(input.pdfs[i].pdfBase64, "base64");
+      const tmpPath = path.join(os.tmpdir(), `merge-part-${Date.now()}-${i}.pdf`);
+      fs.writeFileSync(tmpPath, buf);
+      tmpFiles.push(tmpPath);
+    }
+
+    const mergedTmpPath = path.join(os.tmpdir(), `merged-${Date.now()}.pdf`);
+    try {
+      // 2. 合併 PDF（使用 pdfunite 或 PyMuPDF）
+      try {
+        const fileList = tmpFiles.map(f => `"${f}"`).join(' ');
+        await execAsync(`pdfunite ${fileList} "${mergedTmpPath}"`, { timeout: 120000 });
+      } catch {
+        // fallback：使用 PyMuPDF 合併
+        const script = `
+import fitz, sys, json
+output = fitz.open()
+for f in sys.argv[1:-1]:
+    doc = fitz.open(f)
+    output.insert_pdf(doc)
+output.save(sys.argv[-1])
+print(json.dumps({"pages": len(output)}))
+`;
+        const tmpScript = path.join(os.tmpdir(), `merge_pdf_${Date.now()}.py`);
+        fs.writeFileSync(tmpScript, script);
+        await execAsync(`python3 "${tmpScript}" ${tmpFiles.map(f => `"${f}"`).join(' ')} "${mergedTmpPath}"`, { timeout: 120000 });
+        fs.unlinkSync(tmpScript);
+      }
+
+      // 3. 計算每個 PDF 的頁數，以便計算全局頁碼偏移
+      const pdfPageCounts: number[] = [];
+      for (const tmpFile of tmpFiles) {
+        const cnt = await getPdfPageCount(tmpFile);
+        pdfPageCounts.push(cnt);
+      }
+
+      // 4. 上傳合併後的 PDF 到 S3
+      const mergedBuffer = fs.readFileSync(mergedTmpPath);
+      const pdfKey = `smart-books/${Date.now()}-merged-${input.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff]/g, '_')}.pdf`;
+      const { url: pdfUrl } = await storagePut(pdfKey, mergedBuffer, "application/pdf");
+
+      // 5. 上傳封面（如果有）
+      let coverImageUrl: string | undefined;
+      if (input.coverBase64 && input.coverFileName) {
+        const coverBuffer = Buffer.from(input.coverBase64, "base64");
+        const coverKey = `smart-books/covers/${Date.now()}-${input.coverFileName}`;
+        const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+        coverImageUrl = url;
+      }
+
+      // 6. 建立書本記錄
+      const totalMergedPages = pdfPageCounts.reduce((a, b) => a + b, 0);
+      const [result] = await db2.insert(smartBooks).values({
+        title: input.title,
+        author: input.author,
+        description: input.description,
+        pdfUrl,
+        pdfKey,
+        coverImageUrl,
+        processingStatus: "processing",
+        processingStep: "正在提取合併文字...",
+        createdBy: ctx.user.id,
+      });
+      const bookId = (result as any).insertId;
+
+      // 7. 插入章節（計算全局頁碼偏移）
+      let globalPageOffset = 0;
+      let chapterNum = 1;
+      let sortOrder = 0;
+      for (let i = 0; i < input.pdfs.length; i++) {
+        const pdfInfo = input.pdfs[i];
+        const pdfPages = pdfPageCounts[i] || 1;
+        for (const ch of pdfInfo.chapters) {
+          const globalStart = globalPageOffset + ch.startPage;
+          const globalEnd = globalPageOffset + Math.min(ch.endPage, pdfPages);
+          await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: chapterNum,
+            title: ch.title,
+            startPage: globalStart,
+            endPage: globalEnd,
+            sortOrder: sortOrder++,
+          });
+          chapterNum++;
+        }
+        globalPageOffset += pdfPages;
+      }
+
+      // 8. 背景提取合併後 PDF 的文字
+      const mergedTmpPathForBg = path.join(os.tmpdir(), `smartbook-merged-bg-${Date.now()}.pdf`);
+      fs.writeFileSync(mergedTmpPathForBg, mergedBuffer);
+      (async () => {
+        try {
+          const { fullText, pageIndex } = await extractPdfTextWithPages(mergedTmpPathForBg, totalMergedPages);
+          const pdfToc = await extractPdfToc(mergedTmpPathForBg);
+          await db2.update(smartBooks).set({
+            totalPages: totalMergedPages,
+            extractedText: fullText,
+            pageIndex: pageIndex as any,
+            pdfToc: pdfToc as any,
+            processingStatus: "ready",
+            processingStep: `處理完成：${totalMergedPages} 頁，${chapterNum - 1} 個章節（${input.pdfs.length} 個 PDF 合併）`,
+          }).where(eq(smartBooks.id, bookId));
+        } catch (err: any) {
+          await db2.update(smartBooks).set({
+            processingStatus: "failed",
+            processingStep: `文字提取失敗：${err.message}`,
+          }).where(eq(smartBooks.id, bookId));
+        } finally {
+          try { fs.unlinkSync(mergedTmpPathForBg); } catch {}
+        }
+      })().catch(console.error);
+
+      return { success: true, bookId, totalPages: totalMergedPages, chapterCount: chapterNum - 1 };
+    } finally {
+      // 清理暫存檔
+      for (const f of tmpFiles) { try { fs.unlinkSync(f); } catch {} }
+      try { fs.unlinkSync(mergedTmpPath); } catch {}
+    }
+  }),
 });;
 
 // ===== 學生路由 =====
