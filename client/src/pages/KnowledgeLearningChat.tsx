@@ -252,7 +252,7 @@ export function KnowledgeLearningChat() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-screen bg-background flex flex-col overflow-hidden">
       {/* 頁面標題 */}
       <div className="border-b bg-card">
         <div className="container py-4">
@@ -329,11 +329,11 @@ export function KnowledgeLearningChat() {
         </div>
       )}
 
-      {/* 對話區域 */}
-      <div className="flex-1 container py-6 flex flex-col">
-        <Card className="flex-1 flex flex-col">
-          <CardContent className="flex-1 flex flex-col p-0">
-            {/* 訊息列表 */}
+      {/* 對話區域 + 輸入框（固定佈局） */}
+      <div className="flex-1 container py-4 flex flex-col overflow-hidden">
+        <Card className="flex-1 flex flex-col overflow-hidden">
+          <CardContent className="flex-1 flex flex-col p-0 overflow-hidden">
+            {/* 訊息列表（可捲動） */}
             <ScrollArea className="flex-1 p-6" ref={scrollRef}>
               {/* 開場白（全新對話時顯示） */}
               {isEmptyChat && (
@@ -538,8 +538,8 @@ export function KnowledgeLearningChat() {
               )}
             </ScrollArea>
 
-            {/* 輸入區域 */}
-            <div className="border-t p-4">
+            {/* 輸入區域（固定在底部） */}
+            <div className="border-t p-4 bg-card shrink-0">
               {currentSegmentRounds > 0 && currentSegmentRounds < MAX_ROUNDS_PER_SEGMENT && (
                 <div className="flex items-center justify-between mb-2 text-xs text-muted-foreground">
                   <span>本段對話：{currentSegmentRounds} / {MAX_ROUNDS_PER_SEGMENT} 輪</span>
