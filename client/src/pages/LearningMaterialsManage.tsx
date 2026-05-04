@@ -3,7 +3,7 @@
  * 管理者可以上傳、編輯、刪除智能解題
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -115,6 +115,17 @@ export default function LearningMaterialsManage() {
       (m.category || '').toLowerCase().includes(searchText.trim().toLowerCase()) ||
       ((m as any).extractedContent || '').toLowerCase().includes(searchText.trim().toLowerCase())
     )
+  );
+
+  // 穩定 materialIds 陣列（避免無限重渲染）
+  const joinedMaterialIds = filteredMaterials.map(m => m.id).join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const materialIds = useMemo(() => filteredMaterials.map(m => m.id), [joinedMaterialIds]);
+
+  // 批次快取覆蓋率查詢
+  const { data: batchCacheStats, refetch: refetchBatchCacheStats } = trpc.learningMaterials.getBatchCacheStatus.useQuery(
+    { materialIds },
+    { enabled: materialIds.length > 0 }
   );
 
   // 批次上傳 mutation
@@ -535,6 +546,7 @@ export default function LearningMaterialsManage() {
     }
     setBatchPreSolveProgress(null);
     refetch();
+    refetchBatchCacheStats();
     toast.success(`批次預生成 AI 解題完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
   };
 
@@ -574,6 +586,7 @@ export default function LearningMaterialsManage() {
     }
     setBatchPreDiffProgress(null);
     refetch();
+    refetchBatchCacheStats();
     toast.success(`批次預生成差異比較完成！新生成 ${successCount} 題，跳過 ${skipCount} 題`);
   };
 
@@ -988,6 +1001,17 @@ export default function LearningMaterialsManage() {
                 </p>
               </div>
               <div className="flex gap-2 items-center">
+                {/* 快取覆蓋率標籤 */}
+                {batchCacheStats?.stats[material.id] && batchCacheStats.stats[material.id].total > 0 && (
+                  <>
+                    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-xs text-amber-700 font-medium border border-amber-200" title="AI 解題快取覆蓋率">
+                      🤖 {batchCacheStats.stats[material.id].solutionCount}/{batchCacheStats.stats[material.id].total}
+                    </span>
+                    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-xs text-blue-700 font-medium border border-blue-200" title="差異比較快取覆蓋率">
+                      🔍 {batchCacheStats.stats[material.id].diffCount}/{batchCacheStats.stats[material.id].total}
+                    </span>
+                  </>
+                )}
                 {/* 向量化狀態標識 */}
                 {vectorizeStatusMap.get(material.id)?.isVectorized ? (
                   <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 text-xs text-green-700 font-medium border border-green-200">

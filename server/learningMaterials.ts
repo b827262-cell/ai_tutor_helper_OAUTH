@@ -2124,6 +2124,70 @@ export const learningMaterialsRouter = router({
       }
       return { status };
     }),
+
+  // 批次查詢多筆資料的快取覆蓋率（列表頁用）
+  getBatchCacheStatus: protectedProcedure
+    .input(z.object({
+      materialIds: z.array(z.number()),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限' });
+      }
+      if (input.materialIds.length === 0) return { stats: {} };
+      const db = await getDb();
+      if (!db) return { stats: {} };
+
+      // 查詢每筆資料的題目數量（從 extractedQuestions 欄位讀取）
+      const materials = await db.execute(
+        sql`SELECT id, extracted_questions FROM learning_materials WHERE id IN (${sql.raw(input.materialIds.map(id => id).join(','))})`
+      );
+      const materialRows = (materials[0] as any[]);
+
+      // 查詢所有相關的快取記錄（以 materialId_ 开頭）
+      const allKeys: string[] = [];
+      // 儲存每筆資料的 questions 和題目數
+      const materialQuestionsMap: Record<number, any[]> = {};
+      for (const row of materialRows) {
+        const questions = (() => { try { const q = row.extracted_questions; return Array.isArray(q) ? q : JSON.parse(q || '[]'); } catch { return []; } })();
+        materialQuestionsMap[row.id] = Array.isArray(questions) ? questions : [];
+        // 使用 question.index 生成 key（快取 key 格式是 {materialId}_{question.index}）
+        for (const q of materialQuestionsMap[row.id]) {
+          const idx = q.index ?? q.questionIndex;
+          if (idx !== undefined) {
+            allKeys.push(`${row.id}_${idx}`);
+            allKeys.push(`diff_${row.id}_${idx}`);
+          }
+        }
+      }
+
+      if (allKeys.length === 0) {
+        const stats: Record<number, { solutionCount: number; diffCount: number; total: number }> = {};
+        for (const id of input.materialIds) stats[id] = { solutionCount: 0, diffCount: 0, total: materialQuestionsMap[id]?.length ?? 0 };
+        return { stats };
+      }
+
+      const rows = await db.execute(
+        sql`SELECT context_id FROM qa_cache WHERE context_type='question_id' AND category='learning_material' AND context_id IN (${sql.raw(allKeys.map(k => `'${k}'`).join(','))})`
+      );
+      const found = new Set((rows[0] as any[]).map((r: any) => r.context_id));
+
+      const stats: Record<number, { solutionCount: number; diffCount: number; total: number }> = {};
+      for (const row of materialRows) {
+        const questions = materialQuestionsMap[row.id] ?? [];
+        let solutionCount = 0;
+        let diffCount = 0;
+        for (const q of questions) {
+          const idx = q.index ?? q.questionIndex;
+          if (idx !== undefined) {
+            if (found.has(`${row.id}_${idx}`)) solutionCount++;
+            if (found.has(`diff_${row.id}_${idx}`)) diffCount++;
+          }
+        }
+        stats[row.id] = { solutionCount, diffCount, total: questions.length };
+      }
+      return { stats };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
