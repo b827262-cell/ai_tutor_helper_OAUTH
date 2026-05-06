@@ -2094,11 +2094,12 @@ export const learningMaterialsRouter = router({
       const aiAnswer = response?.choices?.[0]?.message?.content || '';
       if (!aiAnswer) return { success: false, message: '差異比較生成失敗', generated: 0, skipped: 1 };
 
-      await saveToCache(
+      const saveResult = await saveToCache(
         prompt, aiAnswer, 'learning_material', 'question_id', diffCacheKey, 5, ctx.user.id,
         undefined, undefined, undefined, undefined, undefined, undefined,
         `pre_generated_diff_${input.materialId}`, q.index
       );
+      console.log(`[preGenerateDiffSingle] saveToCache result for ${diffCacheKey}:`, saveResult, 'aiAnswer length:', aiAnswer.length);
       return { success: true, generated: 1, skipped: 0 };
     }),
 
@@ -2266,11 +2267,13 @@ export const learningMaterialsRouter = router({
       );
       const found = new Set((rows[0] as any[]).map((r: any) => r.context_id));
 
-      const stats: Record<number, { solutionCount: number; diffCount: number; total: number }> = {};
+      const stats: Record<number, { solutionCount: number; diffCount: number; total: number; diffTotal: number }> = {};
       for (const row of materialRows) {
         const questions = materialQuestionsMap[row.id] ?? [];
         let solutionCount = 0;
         let diffCount = 0;
+        // 差異比較的分母應為有老師解答的題數
+        const diffTotal = questions.filter((q: any) => q.teacherSolution).length;
         for (const q of questions) {
           const idx = q.index ?? q.questionIndex;
           if (idx !== undefined) {
@@ -2278,7 +2281,7 @@ export const learningMaterialsRouter = router({
             if (found.has(`diff_${row.id}_${idx}`)) diffCount++;
           }
         }
-        stats[row.id] = { solutionCount, diffCount, total: questions.length };
+        stats[row.id] = { solutionCount, diffCount, total: questions.length, diffTotal };
       }
       return { stats };
     }),

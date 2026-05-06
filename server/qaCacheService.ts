@@ -385,10 +385,21 @@ export async function saveToCache(
       return true;
     }
 
+    // 截斷過長的內容，避免超過 TEXT 欄位的 65535 字元限制
+    const MAX_TEXT_LENGTH = 60000;
+    const safeQuestion = question.length > MAX_TEXT_LENGTH ? question.substring(0, MAX_TEXT_LENGTH) : question;
+    const safeAnswer = answer.length > MAX_TEXT_LENGTH ? answer.substring(0, MAX_TEXT_LENGTH) : answer;
+    if (question.length > MAX_TEXT_LENGTH) {
+      console.warn(`[saveToCache] question 截斷: ${question.length} -> ${MAX_TEXT_LENGTH}`);
+    }
+    if (answer.length > MAX_TEXT_LENGTH) {
+      console.warn(`[saveToCache] answer 截斷: ${answer.length} -> ${MAX_TEXT_LENGTH}`);
+    }
+
     // 保存到快取
     const result = await database.insert(qaCache).values({
-      question,
-      answer,
+      question: safeQuestion,
+      answer: safeAnswer,
       category: category as any,
       contextType,
       contextId,

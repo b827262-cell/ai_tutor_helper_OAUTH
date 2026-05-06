@@ -1030,9 +1030,11 @@ export default function LearningMaterialsManage() {
                     <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-xs text-amber-700 font-medium border border-amber-200" title="AI 解題快取覆蓋率">
                       🤖 {batchCacheStats.stats[material.id].solutionCount}/{batchCacheStats.stats[material.id].total}
                     </span>
-                    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-xs text-blue-700 font-medium border border-blue-200" title="差異比較快取覆蓋率">
-                      🔍 {batchCacheStats.stats[material.id].diffCount}/{batchCacheStats.stats[material.id].total}
-                    </span>
+                    {(batchCacheStats.stats[material.id] as any).diffTotal > 0 && (
+                      <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-xs text-blue-700 font-medium border border-blue-200" title="差異比較快取覆蓋率（分母為有老師解答的題數）">
+                        🔍 {batchCacheStats.stats[material.id].diffCount}/{(batchCacheStats.stats[material.id] as any).diffTotal}
+                      </span>
+                    )}
                   </>
                 )}
                 {/* 向量化狀態標識 */}

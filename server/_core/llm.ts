@@ -332,7 +332,16 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     });
 
     if (response.ok) {
-      return (await response.json()) as InvokeResult;
+      const result = (await response.json()) as InvokeResult;
+      // 過濾掉 Gemini thinking 標籤，只保留實際回答內容
+      for (const choice of result.choices) {
+        if (typeof choice.message.content === 'string') {
+          choice.message.content = choice.message.content
+            .replace(/<thinking>[\s\S]*?<\/thinking>/g, '')
+            .trim();
+        }
+      }
+      return result;
     }
 
     const errorText = await response.text();
