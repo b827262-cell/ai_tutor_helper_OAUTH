@@ -361,18 +361,29 @@ export default function LearningMaterialEdit() {
     },
   });
 
-  const preGenerateDiffMutation = trpc.learningMaterials.preGenerateDiff.useMutation({
-    onSuccess: (d) => {
-      if (d.success) {
-        toast.success(`差異比較預生成完成！新增 ${d.generated} 題，跳過 ${d.skipped} 題（已有快取）`);
-      } else {
-        toast.error(d.message || '預生成失敗');
+  const preGenerateDiffSingleMutation = trpc.learningMaterials.preGenerateDiffSingle.useMutation();
+
+  // 逐題生成差異比較（避免部署環境超時）
+  const runDiffForAllQuestions = async (forceRegenerate = false): Promise<{ generated: number; skipped: number }> => {
+    const teacherQuestions = editingQuestions.filter(q => q.teacherSolution);
+    let generated = 0;
+    let skipped = 0;
+    for (const q of teacherQuestions) {
+      try {
+        const result = await preGenerateDiffSingleMutation.mutateAsync({
+          materialId,
+          questionIndex: q.index,
+          forceRegenerate,
+        });
+        generated += result.generated;
+        skipped += result.skipped;
+      } catch (e: any) {
+        console.error(`第 ${q.index} 題差異比較失敗:`, e);
+        skipped++;
       }
-    },
-    onError: (e) => {
-      toast.error(`差異比較預生成失敗：${e.message}`);
-    },
-  });
+    }
+    return { generated, skipped };
+  };
 
   const preGenerateMutation = trpc.learningMaterials.preGenerateSolutions.useMutation({
     onSuccess: (d) => {
@@ -411,8 +422,8 @@ export default function LearningMaterialEdit() {
     if (teacherCount > 0) {
       toast.info(`步驟 2/2：正在預先生成差異比較（${teacherCount} 題有老師解答）...`);
       try {
-        const diffResult = await preGenerateDiffMutation.mutateAsync({ materialId });
-        toast.success(`差異比較完成！新增 ${diffResult.generated} 題`);
+        const diffResult = await runDiffForAllQuestions(false);
+        toast.success(`差異比較完成！新增 ${diffResult.generated} 題，跳過 ${diffResult.skipped} 題`);
       } catch (e: any) {
         toast.error(`差異比較失敗：${e.message}`);
       }
@@ -458,9 +469,9 @@ export default function LearningMaterialEdit() {
   const handleRegenerateDiff = async (questionIndex: number) => {
     setRegeneratingDiff(prev => new Set(prev).add(questionIndex));
     try {
-      await preGenerateDiffMutation.mutateAsync({
+      await preGenerateDiffSingleMutation.mutateAsync({
         materialId,
-        questionIndexes: [questionIndex],
+        questionIndex,
         forceRegenerate: true,
       });
       toast.success(`第 ${questionIndex} 題差異比較重新生成完成`);
@@ -565,19 +576,30 @@ export default function LearningMaterialEdit() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => { preGenerateDiffMutation.mutate({ materialId }); }}
-              disabled={preGenerateDiffMutation.isPending || isPreGeneratingAll}
+              onClick={async () => {
+                setIsPreGeneratingAll(true);
+                try {
+                  const r = await runDiffForAllQuestions(false);
+                  toast.success(`差異比較完成！新增 ${r.generated} 題，跳過 ${r.skipped} 題`);
+                  cacheStatusQuery.refetch();
+                } catch (e: any) {
+                  toast.error(`差異比較失敗：${e.message}`);
+                } finally {
+                  setIsPreGeneratingAll(false);
+                }
+              }}
+              disabled={preGenerateDiffSingleMutation.isPending || isPreGeneratingAll}
               className="gap-1 border-blue-400 text-blue-600 hover:bg-blue-50"
             >
-              {preGenerateDiffMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitCompare className="h-3.5 w-3.5" />}
-              {preGenerateDiffMutation.isPending ? '差異比較生成中...' : `🔍 預先生成差異比較（${editingQuestions.filter(q => q.teacherSolution).length} 題有老師解答）`}
+              {(preGenerateDiffSingleMutation.isPending || isPreGeneratingAll) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitCompare className="h-3.5 w-3.5" />}
+              {(preGenerateDiffSingleMutation.isPending || isPreGeneratingAll) ? '差異比較生成中...' : `🔍 預先生成差異比較（${editingQuestions.filter(q => q.teacherSolution).length} 題有老師解答）`}
             </Button>
           )}
           {editingQuestions.length > 0 && (
             <Button
               size="sm"
               onClick={handlePreGenerateAll}
-              disabled={isPreGeneratingAll || isPreGenerating || preGenerateDiffMutation.isPending}
+              disabled={isPreGeneratingAll || isPreGenerating || preGenerateDiffSingleMutation.isPending}
               className="gap-1 bg-gradient-to-r from-amber-500 to-blue-500 hover:from-amber-600 hover:to-blue-600 text-white border-0"
             >
               {isPreGeneratingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}

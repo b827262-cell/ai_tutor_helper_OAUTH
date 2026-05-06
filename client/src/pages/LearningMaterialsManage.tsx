@@ -266,8 +266,8 @@ export default function LearningMaterialsManage() {
   // 預生成 AI 解題 mutation
   const preGenerateSolutionsMutation = trpc.learningMaterials.preGenerateSolutions.useMutation();
 
-  // 預生成差異比較 mutation
-  const preGenerateDiffMutation = trpc.learningMaterials.preGenerateDiff.useMutation();
+  // 預生成差異比較 mutation（逐題版，避免部署環境超時）
+  const preGenerateDiffSingleMutation = trpc.learningMaterials.preGenerateDiffSingle.useMutation();
 
   // 處理批次檔案選擇
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -555,11 +555,26 @@ export default function LearningMaterialsManage() {
     if (selectedMaterials.size === 0) { toast.error('請先選擇要預生成的資料'); return; }
     const ids = Array.from(selectedMaterials);
     const titles = new Map(filteredMaterials.map(m => [m.id, m.title]));
+    // 建立 materialId -> questions 的映射
+    const materialQuestionsMap = new Map(
+      filteredMaterials
+        .filter(m => ids.includes(m.id))
+        .map(m => {
+          const qs = Array.isArray((m as any).extractedQuestions)
+            ? (m as any).extractedQuestions as any[]
+            : (typeof (m as any).extractedQuestions === 'string'
+              ? JSON.parse((m as any).extractedQuestions)
+              : []);
+          return [m.id, (qs || []).filter((q: any) => q.teacherSolution)];
+        })
+    );
+    // 計算總題數
+    const totalQuestions = ids.reduce((sum, id) => sum + (materialQuestionsMap.get(id)?.length || 0), 0);
     const total = ids.length;
     const cancelRef = { cancelled: false };
     (handleBatchPreDiff as any)._cancelRef = cancelRef;
     setBatchPreDiffProgress({ current: 0, total, currentTitle: '' });
-    toast.info(`開始批次預生成差異比較，共 ${total} 份...`);
+    toast.info(`開始批次預生成差異比較，共 ${total} 份（${totalQuestions} 題有老師解答）...`);
     let successCount = 0;
     let skipCount = 0;
     for (let i = 0; i < ids.length; i++) {
@@ -570,18 +585,26 @@ export default function LearningMaterialsManage() {
       }
       const id = ids[i];
       const title = titles.get(id) || `ID:${id}`;
+      const questions = materialQuestionsMap.get(id) || [];
       setBatchPreDiffProgress({ current: i + 1, total, currentTitle: title });
-      try {
-        const result = await new Promise<{ generated: number; skipped: number }>((resolve, reject) => {
-          preGenerateDiffMutation.mutate({ materialId: id, forceRegenerate: !skipExistingDiff }, {
-            onSuccess: (r) => resolve({ generated: r.generated, skipped: r.skipped }),
-            onError: (err) => reject(err),
+      // 逐題呼叫，避免超時
+      for (const q of questions) {
+        if (cancelRef.cancelled) break;
+        try {
+          const result = await preGenerateDiffSingleMutation.mutateAsync({
+            materialId: id,
+            questionIndex: q.index,
+            forceRegenerate: !skipExistingDiff,
           });
-        });
-        successCount += result.generated;
-        skipCount += result.skipped;
-      } catch (err: any) {
-        toast.error(`「${title}」失敗：${err?.message || '未知錯誤'}，繼續下一個...`);
+          successCount += result.generated;
+          skipCount += result.skipped;
+        } catch (err: any) {
+          console.error(`「${title}」第 ${q.index} 題差異比較失敗:`, err);
+          skipCount++;
+        }
+      }
+      if (questions.length === 0) {
+        toast.info(`「${title}」無老師解答，跳過`);
       }
     }
     setBatchPreDiffProgress(null);
