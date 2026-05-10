@@ -372,10 +372,15 @@ export default function LearningMaterialView() {
     setIsStreaming(true);
 
     try {
+      // 合併使用者貼圖和老師解答圖片（pendingSolutionImages）一起傳給 LLM
+      const allSendImages = [
+        ...(userMessage.images || []),
+        ...(pendingSolutionImages || []),
+      ];
       const response = await chatMutation.mutateAsync({
         materialId,
         message: userMessage.content,
-        images: userMessage.images,
+        images: allSendImages.length > 0 ? allSendImages : undefined,
         conversationHistory: messages,
       });
 

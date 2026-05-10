@@ -1839,7 +1839,7 @@ export const learningMaterialsRouter = router({
 
           const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
           const cleanTeacherSolution = q.teacherSolution
-            ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim()
+            ? q.teacherSolution.replace(/<img[^>]*>/gi, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim()
             : '';
           const teacherHint = cleanTeacherSolution ? `\n\n【老師解析】${cleanTeacherSolution}` : '';
           const optionsText = q.options && q.options.length > 0
@@ -1855,11 +1855,20 @@ export const learningMaterialsRouter = router({
             if (existing) { skipped++; continue; }
           }
 
+          // 建構 user 訊息（含老師解答圖片）
+          const solImages: string[] = Array.isArray(q.solutionImages) ? q.solutionImages : [];
+          const userContent: any = solImages.length > 0
+            ? [
+                { type: 'text', text: prompt },
+                ...solImages.map((url: string) => ({ type: 'image_url', image_url: { url } }))
+              ]
+            : prompt;
+
           // 呼叫 LLM 生成解題
           const response = await invokeLLM({
             messages: [
-              { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。' },
-              { role: 'user', content: prompt },
+              { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。如果有老師解析圖片，請仔細參考圖片內容。' },
+              { role: 'user', content: userContent },
             ],
           });
           const aiAnswer = response?.choices?.[0]?.message?.content || '';
@@ -1929,8 +1938,9 @@ export const learningMaterialsRouter = router({
           if (!plainText) { skipped++; continue; }
 
           const cleanSol = q.teacherSolution
-            ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+            ? q.teacherSolution.replace(/<img[^>]*>/gi, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
             : '';
+          const solImages: string[] = Array.isArray(q.solutionImages) ? q.solutionImages : [];
           const optionsText = q.options && q.options.length > 0
             ? '\n' + q.options.map((opt: string, i: number) => `(${String.fromCharCode(65 + i)}) ${opt.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()}`).join('\n')
             : '';
@@ -1957,10 +1967,13 @@ export const learningMaterialsRouter = router({
             const answerHintForSol = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
             const cleanTeacherHint = cleanSol ? `\n\n【老師解析】${cleanSol}` : '';
             const solPrompt = `請解析第 ${q.index} 題：\n\n${plainText}${optionsText}${answerHintForSol}${cleanTeacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念。`;
+            const solUserContent: any = solImages.length > 0
+              ? [{ type: 'text', text: solPrompt }, ...solImages.map((url: string) => ({ type: 'image_url', image_url: { url } }))]
+              : solPrompt;
             const solResp = await invokeLLM({
               messages: [
-                { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。' },
-                { role: 'user', content: solPrompt },
+                { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。如果有老師解析圖片，請仔細參考圖片內容。' },
+                { role: 'user', content: solUserContent },
               ],
             });
             aiSolutionText = solResp?.choices?.[0]?.message?.content || '';
@@ -1975,12 +1988,15 @@ export const learningMaterialsRouter = router({
 
           // 用真實 AI 解題內容與老師解答比較
           const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
-          const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呈現：\n\n【題目】\n${plainText}${optionsText}${answerHint}\n\n【AI 解題內容】\n${aiSolutionText.substring(0, 800)}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
-
+          const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呼現：\n\n【題目】\n${plainText}${optionsText}${answerHint}\n\n【AI 解題內容】\n${aiSolutionText.substring(0, 800)}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
+          // 差異比較也傳入老師解答圖片
+          const diffUserContent: any = solImages.length > 0
+            ? [{ type: 'text', text: prompt }, ...solImages.map((url: string) => ({ type: 'image_url', image_url: { url } }))]
+            : prompt;
           const response = await invokeLLM({
             messages: [
-              { role: 'system', content: '你是一位專業的教師，請客觀比較 AI 解法與老師解法的差異，重點放在答案是否一致，以及解題思路的異同。' },
-              { role: 'user', content: prompt },
+              { role: 'system', content: '你是一位專業的教師，請客觀比較 AI 解法與老師解法的差異，重點放在答案是否一致，以及解題思路的異同。如果有老師解析圖片，請仔細參考圖片內容。' },
+              { role: 'user', content: diffUserContent },
             ],
           });
           const aiAnswer = response?.choices?.[0]?.message?.content || '';
@@ -2047,8 +2063,9 @@ export const learningMaterialsRouter = router({
       if (!plainText) return { success: false, message: '題目內容為空', generated: 0, skipped: 1 };
 
       const cleanSol = q.teacherSolution
-        ? q.teacherSolution.replace(/<img[^>]*>/gi, '（見老師解析圖）').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+        ? q.teacherSolution.replace(/<img[^>]*>/gi, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
         : '';
+      const solImages: string[] = Array.isArray(q.solutionImages) ? q.solutionImages : [];
       const optionsText = q.options && q.options.length > 0
         ? '\n' + q.options.map((opt: string, i: number) => `(${String.fromCharCode(65 + i)}) ${opt.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()}`).join('\n')
         : '';
@@ -2066,10 +2083,13 @@ export const learningMaterialsRouter = router({
         const answerHintForSol = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
         const cleanTeacherHint = cleanSol ? `\n\n【老師解析】${cleanSol}` : '';
         const solPrompt = `請解析第 ${q.index} 題：\n\n${plainText}${optionsText}${answerHintForSol}${cleanTeacherHint}\n\n請依照上述標準答案與老師解析，詳細說明解題思路與重要觀念。`;
+        const solUserContent: any = solImages.length > 0
+          ? [{ type: 'text', text: solPrompt }, ...solImages.map((url: string) => ({ type: 'image_url', image_url: { url } }))]
+          : solPrompt;
         const solResp = await invokeLLM({
           messages: [
-            { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。' },
-            { role: 'user', content: solPrompt },
+            { role: 'system', content: '你是一位專業的教師，請詳細解析學生的題目，說明解題思路和重要觀念。如果有老師解析圖片，請仔細參考圖片內容。' },
+            { role: 'user', content: solUserContent },
           ],
         });
         aiSolutionText = solResp?.choices?.[0]?.message?.content || '';
@@ -2083,12 +2103,15 @@ export const learningMaterialsRouter = router({
 
       // 用真實 AI 解題內容與老師解答比較
       const answerHint = q.correctAnswer ? `\n\n【標準答案】正確答案是 (${q.correctAnswer})` : '';
-      const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呈現：\n\n【題目】\n${plainText}${optionsText}${answerHint}\n\n【AI 解題內容】\n${aiSolutionText.substring(0, 800)}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
-
+      const prompt = `請針對以下題目，比較 AI 解法與老師解法的差異，並以結構化方式呼現：\n\n【題目】\n${plainText}${optionsText}${answerHint}\n\n【AI 解題內容】\n${aiSolutionText.substring(0, 800)}\n\n【老師解答】\n${cleanSol}\n\n請依以下格式回覆：\n## 答案一致性\n（直接說明 AI 答案與老師答案是否一致，若有差異請說明）\n\n## AI 解題思路\n（簡述 AI 的解題方式）\n\n## 老師解題思路\n（簡述老師的解題方式）\n\n## 差異重點\n（條列主要差異與學習建議）`;
+      // 差異比較也傳入老師解答圖片
+      const diffUserContent: any = solImages.length > 0
+        ? [{ type: 'text', text: prompt }, ...solImages.map((url: string) => ({ type: 'image_url', image_url: { url } }))]
+        : prompt;
       const response = await invokeLLM({
         messages: [
-          { role: 'system', content: '你是一位專業的教師，請客觀比較 AI 解法與老師解法的差異，重點放在答案是否一致，以及解題思路的異同。' },
-          { role: 'user', content: prompt },
+          { role: 'system', content: '你是一位專業的教師，請客觀比較 AI 解法與老師解法的差異，重點放在答案是否一致，以及解題思路的異同。如果有老師解析圖片，請仔細參考圖片內容。' },
+          { role: 'user', content: diffUserContent },
         ],
       });
       const aiAnswer = response?.choices?.[0]?.message?.content || '';
