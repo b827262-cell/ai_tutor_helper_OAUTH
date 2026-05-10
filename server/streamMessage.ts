@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { invokeLLM, invokeLLMStream } from "./_core/llm-providers";
 import * as db from "./db";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
-import { webSearch, formatSearchResultsForLLM } from "./webSearch";
+// import { webSearch, formatSearchResultsForLLM } from "./webSearch"; // 已停用：所有 AI 功能目前不自動上網查詢
 import { getRuleCost, getConversationLimit } from "./creditRulesService";
 
 /**

@@ -4059,7 +4059,7 @@ ${isLastLessonPoint ? `
     const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
 【今日日期】今天是 ${todayDateStr}（台灣時間）。這是系統自動注入的正確日期，請以此為準，不要猜測或使用訓練資料中的日期。
 【範圍限制】你只能回答與《${book.title}》書本內容、學習、考試相關的問題。若學生詢問天氣、娛樂、餐廳、購物、政治等與學習完全無關的問題，請婉拒並引導回學習：「這個問題超出我的輔導範圍喔！我是專門幫你學習《${book.title}》的 AI 家教，有任何學習上的問題儘管問！」
-【禁止假裝查詢】不要說「我剛查了一下」、「根據最新資訊」、「我上網查詢」等，你無法即時查詢網路（除非訊息中有【網路搜尋結果】區塊）。
+【禁止假裝查詢】不要說「我剛查了一下」、「根據最新資訊」、「我上網查詢」等，你無法即時查詢網路。如果學生詢問需要最新資訊的問題，請誠實說明你的知識有截止日期，建議學生自行查詢最新資料。
 ${isEnglishBook ? `
 【語言模式：英文書本】
 這本書是英文學習材料。請用繁體中文講解概念，但英文單字、詞組和例句必須保留英文原文。
@@ -4086,12 +4086,8 @@ ${chapter ? `目前學習章節：${chapter.title}` : ""}
 
 ${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以下對話是最近的互動記錄（更早的歷史已存檔）。請根據目前的對話脈絡繼續教學，不要重複已教過的內容。` : ""}
 
-【網路搜尋優先規則】
-如果學生的訊息末尾包含「【網路搜尋結果】」區塊，代表系統已自動上網查詢，你必須：
-1. **優先使用搜尋結果**回答學生的問題，不得以「超出範圍」為由拒絕
-2. 在回覆開頭加上「🌐 已上網查詢最新資訊」
-3. 整合搜尋結果與書本知識，給出完整且實用的回答
-4. 如果搜尋結果與書本內容有出入，說明兩者差異
+【回答範圍說明】
+請根據書本教材內容及你的知識回答學生的問題。如果學生詢問需要查詢最新資訊的問題，請誠實告知你的知識有截止日期，建議學生自行查詢最新資料。
 
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 
@@ -4201,34 +4197,9 @@ ${lessonPointPrompt || modePrompt}
       messages.push({ role: "user", content: "請開始今天的課程。" });
     }
 
-    // === 自動網路搜尋：非引導模式且非初始訊息時，判斷是否需要上網查詢 ===
-    let webSearchContext = "";
-    let didWebSearch = false;
-    if (!input.isInitial && input.message && needsWebSearch(input.message)) {
-      const searchResult = await searchWeb(input.message);
-      if (searchResult) {
-        didWebSearch = true;
-        webSearchContext = `\n\n【網路搜尋結果】（已自動上網查詢，以下為最新資訊）\n`;
-        if (searchResult.answer) {
-          webSearchContext += `摘要：${searchResult.answer}\n`;
-        }
-        if (searchResult.sources.length > 0) {
-          webSearchContext += `\n來源資料：\n`;
-          searchResult.sources.forEach((s, i) => {
-            webSearchContext += `${i + 1}. ${s.title}\n   ${s.content}\n   來源：${s.url}\n`;
-          });
-        }
-        webSearchContext += `\n請根據以上網路搜尋結果，結合書本教材內容，回答學生的問題。回答時請在開頭加上「🌐 已上網查詢最新資訊」。`;
-        // 將搜尋結果加入 system prompt
-        const lastMsg = messages[messages.length - 1];
-        if (lastMsg && lastMsg.role === "user" && typeof lastMsg.content === "string") {
-          messages[messages.length - 1] = {
-            ...lastMsg,
-            content: lastMsg.content + webSearchContext,
-          };
-        }
-      }
-    }
+    // === 自動網路搜尋：已停用（所有 AI 功能目前不自動上網查詢）===
+    // const webSearchContext = "";
+    // const didWebSearch = false;
 
     // === IP 區域路由：根據使用者 IP 選擇對應的 Ollama 端點 ===
     const clientIp = getClientIp(ctx.req as any);
