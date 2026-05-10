@@ -3302,7 +3302,7 @@ function ChapterLearning({
     });
   };
 
-  const handleSend = async (msg?: string, noCredit?: boolean) => {
+  const handleSend = async (msg?: string, noCredit?: boolean, userAnswerCorrect?: boolean) => {
     const text = msg || input.trim();
     // 有圖片時可以空文字（預設訊息）
     if (!text && !pendingImageUrl) return;
@@ -3351,6 +3351,7 @@ function ChapterLearning({
       isReviewMode: isReviewMode,
       isGuidedMode: isStillInGuidedMode,
       imageUrl: imageUrl || undefined,
+      userAnswerCorrect: userAnswerCorrect || undefined,
       lessonPoint: currentPointForSend ? {
         explanation: currentPointForSend.explanation || '',
         question: currentPointForSend.question || undefined,
@@ -4903,7 +4904,8 @@ function ChapterLearning({
                                             } : undefined,
                                           });
                                         } else {
-                                          handleSend(opt, false);
+                                          // 非引導模式答對：傳入 userAnswerCorrect:true，讓 AI 直接給鼓勵而非重新評判
+                                          handleSend(opt, false, true);
                                         }
                                       } else {
                                         // 答錯：只標記選項（不永久鎖定），顯示 hint、保留選項按鈕讓學生再試

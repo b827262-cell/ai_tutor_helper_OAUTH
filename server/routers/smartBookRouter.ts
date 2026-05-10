@@ -4188,6 +4188,9 @@ ${lessonPointPrompt || modePrompt}
           contentParts.push({ type: "image_url", image_url: { url: imgUrl, detail: "auto" } });
         }
         (messages as any[]).push({ role: "user", content: contentParts });
+      } else if (input.userAnswerCorrect === true && !input.lessonPoint) {
+        // 非引導模式下學生答對了選擇題：明確告知 AI，避免 AI 重新評判答案
+        messages.push({ role: "user", content: `【系統通知】學生剛才在選擇題中選了正確答案：「${input.message}」。這個答案已經由系統驗證為正確。請直接給予鼓勵（例如「答對了！太棒了！」），然後繼續教學，絕對不要重新評判這個答案是否正確。` });
       } else {
         messages.push({ role: "user", content: input.message });
       }
