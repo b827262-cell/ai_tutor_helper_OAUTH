@@ -1,0 +1,17 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+[remote "origin"]
+	url = s3://vida-prod-gitrepo/webdev-git/310519663151580849/hA3j4EwQxarQLg5a4HQRR2
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch "main"]
+	remote = origin
+	merge = refs/heads/main
+[remote "user_github"]
+	url = https://x-access-token:ghs_jqRDfOTUTG8AfUsIdTamL4XTyjYFrh152DGo@github.com/iamflashon/ai_tutor_helper.git
+	fetch = +refs/heads/*:refs/remotes/user_github/*
+[user]
+	email = dev-agent@manus.ai
+	name = Manus

@@ -1,0 +1,5 @@
+# pack-refs with: peeled fully-peeled sorted 
+a9fa8e5bcdc51e6fc37c0d339c653893da1991bd refs/heads/main
+a9fa8e5bcdc51e6fc37c0d339c653893da1991bd refs/remotes/origin/main
+a9fa8e5bcdc51e6fc37c0d339c653893da1991bd refs/remotes/user_github/main
+ee9c036499529dbebf9678ea588cf861c8c2e9c4 refs/stash
