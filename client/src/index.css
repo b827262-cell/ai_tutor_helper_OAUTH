@@ -229,6 +229,13 @@
   display: inline-block;
 }
 
+/* Markdown 內容防止文字溢出容器 */
+.markdown-content {
+  overflow-wrap: break-word;
+  word-break: break-word;
+  min-width: 0;
+}
+
 /* Markdown 列表項目內的段落不加底部間距，避免鬆散列表空白過多 */
 .markdown-content li > .md-p:last-child,
 .markdown-content li > .md-p:only-child {
