@@ -328,6 +328,41 @@ export default function AdminSmartBookUnitQA() {
   const [batchGenSkipExisting, setBatchGenSkipExisting] = useState(true);
   const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
   const [batchGenResult, setBatchGenResult] = useState<any>(null);
+  // 預生成引導學習腳本相關 state
+  const [showScriptGenDialog, setShowScriptGenDialog] = useState(false);
+  const [scriptGenForce, setScriptGenForce] = useState(false);
+  const [scriptGenPolling, setScriptGenPolling] = useState(false);
+  const [scriptGenProgress, setScriptGenProgress] = useState<{ current: number; total: number; status: string; success: number; failed: number } | null>(null);
+  const generateScriptsMutation = trpc.smartBookAdmin.generateLessonScripts.useMutation({
+    onSuccess: (data) => {
+      toast.success(`腳本預生成完成！成功 ${data.success} 個，失敗 ${data.failed} 個`);
+      setShowScriptGenDialog(false);
+      setScriptGenPolling(false);
+      setScriptGenProgress(null);
+      refetchLessonPoints();
+    },
+    onError: (e) => {
+      toast.error('腳本預生成失敗：' + e.message);
+      setScriptGenPolling(false);
+    },
+  });
+  // 輪詢腳本生成進度
+  const { data: scriptProgressData } = trpc.smartBookAdmin.getLessonScriptProgress.useQuery(
+    { bookId },
+    { enabled: scriptGenPolling && bookId > 0, refetchInterval: scriptGenPolling ? 3000 : false }
+  );
+  // 同步進度資料
+  useEffect(() => {
+    if (scriptProgressData) {
+      setScriptGenProgress(scriptProgressData);
+      if (scriptProgressData.status === 'done_script') {
+        setScriptGenPolling(false);
+        toast.success(`腳本預生成完成！成功 ${scriptProgressData.success} 個，失敗 ${scriptProgressData.failed} 個`);
+        refetchLessonPoints();
+      }
+    }
+  }, [scriptProgressData]);
+
   const batchGenerateMutation = trpc.lessonPointsAdmin.batchGenerateByBook.useMutation({
     onSuccess: (data) => {
       setBatchGenResult(data);
@@ -875,6 +910,18 @@ export default function AdminSmartBookUnitQA() {
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 mr-1" />AI 一鍵生成知識點</>
+                  )}
+                </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => setShowScriptGenDialog(true)}
+                  className="border-teal-300 text-teal-700 hover:bg-teal-50"
+                  disabled={generateScriptsMutation.isPending || scriptGenPolling}
+                >
+                  {(generateScriptsMutation.isPending || scriptGenPolling) ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成腳本中... {scriptGenProgress ? `${scriptGenProgress.current}/${scriptGenProgress.total}` : ''}</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-1" />預生成對話腳本</>
                   )}
                 </Button>
                 <Button size="sm" onClick={() => {
@@ -1541,6 +1588,88 @@ export default function AdminSmartBookUnitQA() {
               </>
             ) : (
               <Button onClick={() => setShowBatchGenDialog(false)} className="bg-purple-600 hover:bg-purple-700">完成</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 預生成對話腳本 Dialog */}
+      <Dialog open={showScriptGenDialog} onOpenChange={(open) => { if (!generateScriptsMutation.isPending && !scriptGenPolling) setShowScriptGenDialog(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-teal-600" />
+              預生成引導學習對話腳本
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {(generateScriptsMutation.isPending || scriptGenPolling) ? (
+              <div className="py-6 flex flex-col items-center gap-4">
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full border-4 border-teal-100 border-t-teal-600 animate-spin" />
+                  <Sparkles className="absolute inset-0 m-auto w-6 h-6 text-teal-500" />
+                </div>
+                <div className="text-center">
+                  <p className="font-semibold text-gray-800">✨ AI 正在生成對話腳本</p>
+                  {scriptGenProgress && (
+                    <p className="text-sm text-gray-500 mt-1">
+                      進度：{scriptGenProgress.current} / {scriptGenProgress.total}（成功 {scriptGenProgress.success} 個，失敗 {scriptGenProgress.failed} 個）
+                    </p>
+                  )}
+                  <p className="text-xs text-amber-600 mt-2">請勿關閉此視窗</p>
+                </div>
+                {scriptGenProgress && (
+                  <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-teal-400 to-teal-600 rounded-full transition-all"
+                      style={{ width: `${Math.round((scriptGenProgress.current / scriptGenProgress.total) * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600">
+                  AI 將為此書本的所有知識點預先生成固定的對話腳本，包含：
+                </p>
+                <ul className="text-sm text-gray-600 space-y-1 pl-4 list-disc">
+                  <li>引導翻書開場白（鼓勵上一題 + 引導翻書 + 提出問題）</li>
+                  <li>答對時的鼓勵語</li>
+                  <li>答錯時的提示引導</li>
+                </ul>
+                <p className="text-sm text-gray-500">學習時直接讀取預先生成的腳本，不再即時呼叫 AI，回覆更快且穩定。</p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="scriptGenForce"
+                    checked={scriptGenForce}
+                    onChange={e => setScriptGenForce(e.target.checked)}
+                    className="rounded"
+                  />
+                  <label htmlFor="scriptGenForce" className="text-sm text-red-600 cursor-pointer">
+                    強制重新生成所有知識點（包含已有腳本的）
+                  </label>
+                </div>
+                <div className="bg-teal-50 border border-teal-200 rounded-lg p-3 text-xs text-teal-700">
+                  ℹ️ 每個知識點會呼叫一次 AI，知識點越多時間越長。建議在發布知識點後再執行。
+                </div>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            {!(generateScriptsMutation.isPending || scriptGenPolling) && (
+              <>
+                <Button variant="outline" onClick={() => setShowScriptGenDialog(false)}>取消</Button>
+                <Button
+                  onClick={() => {
+                    setScriptGenPolling(true);
+                    generateScriptsMutation.mutate({ bookId, force: scriptGenForce });
+                  }}
+                  className="bg-teal-600 hover:bg-teal-700"
+                >
+                  <Sparkles className="w-4 h-4 mr-1" />開始預生成
+                </Button>
+              </>
             )}
           </DialogFooter>
         </DialogContent>

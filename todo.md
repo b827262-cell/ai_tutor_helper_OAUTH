@@ -873,3 +873,9 @@
 - [x] 學習資料管理後台：加入「批次預生成 AI 解題」按鈕（橘色，支援取消）
 - [x] 學習資料管理後台：加入「批次預生成差異比較」按鈕（青綠色，支援取消）
 - [x] 兩個批次按鈕各自顯示進度條（目前處理中的資料標題 + 百分比）
+
+## 預生成引導學習腳本功能（方案 A）
+- [x] DB schema：在 lessonPoints 加入 scriptIntro/scriptCorrect/scriptWrong/scriptStatus/scriptGeneratedAt 欄位
+- [x] API：後台 generateLessonScripts（批次呼叫 AI，存入 DB）和 getLessonScriptProgress
+- [x] 後台 UI： AdminSmartBookUnitQA 加入「預生成對話腳本」按鈕、進度顯示、Dialog
+- [x] 前端： SmartBooks 傳入 lessonPointId，優先讀取預生成腳本，無腳本才 fallback 到即時 AI

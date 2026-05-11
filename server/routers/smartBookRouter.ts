@@ -25,7 +25,7 @@ import {
   type SmartBookChapter,
   smartBookCategories,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray, count, isNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
@@ -3225,6 +3225,146 @@ print(json.dumps({"pages": len(output)}))
       try { fs.unlinkSync(mergedTmpPath); } catch {}
     }
   }),
+
+  // ===== 預生成引導學習腳本（管理員）=====
+  generateLessonScripts: adminProcedure.input(z.object({
+    bookId: z.number(),
+    force: z.boolean().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    const allChapters = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId)).orderBy(asc(smartBookChapters.sortOrder));
+    const allLPs = await db2.select().from(lessonPoints).where(
+      input.force
+        ? eq(lessonPoints.bookId, input.bookId)
+        : and(eq(lessonPoints.bookId, input.bookId), or(isNull(lessonPoints.scriptStatus), eq(lessonPoints.scriptStatus, 'none')))
+    ).orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+    if (allLPs.length === 0) return { total: 0, success: 0, skipped: 0, failed: 0 };
+    const progressKey = `lessonScript_${input.bookId}`;
+    await db2.update(smartBooks).set({
+      batchQaProgress: JSON.stringify({ key: progressKey, current: 0, total: allLPs.length, status: 'running_script', success: 0, skipped: 0, failed: 0 })
+    }).where(eq(smartBooks.id, input.bookId));
+    let success = 0, skipped = 0, failed = 0;
+    const total = allLPs.length;
+    for (let i = 0; i < allLPs.length; i++) {
+      const lp = allLPs[i];
+      try {
+        const chapter = allChapters.find(c => c.id === lp.chapterId);
+        const chapterTitle = chapter?.title || '本章節';
+        let opts: string[] = [];
+        const correctIdx = lp.correctIndex ?? 0;
+        try {
+          let parsed = JSON.parse(lp.options as string);
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+          if (Array.isArray(parsed)) opts = parsed;
+        } catch {}
+        const optsSummary = opts.length > 0
+          ? `選項：${opts.map((o, idx) => `${['A','B','C','D'][idx]}. ${o}`).join('  ')}\n正確答案：${['A','B','C','D'][correctIdx]}. ${opts[correctIdx]}`
+          : '';
+        const scriptPrompt = `你是一位親切有溫度的 AI 家教，正在引導學生學習「${chapterTitle}」這個章節。\n\n以下是一個知識點的資料：\n- 知識點說明：「${lp.explanation}」\n- 指定問題：「${lp.question}」\n- ${optsSummary}\n\n請生成以下三段對話腳本（JSON 格式）：\n1. scriptIntro：引導翻書開場白。包含：(a) 用一句話鼓勵學生上一題答對了（例：「太棒了！答對了！」），(b) 自然帶入下一個知識點，引導學生翻到「${chapterTitle}」這一節找到相關段落，(c) 提出指定問題。語氣要像家教在跟學生面對面聊天，自然有溫度。不要說頁碼，不要說「第 X 個重點」。長度約 3-5 句話。\n2. scriptCorrect：學生答對時的鼓勵語。用 1-2 句話給予鼓勵，可以稍微解析一下為什麼這個答案是對的。語氣輕鬆愉快。\n3. scriptWrong：學生答錯時的提示引導。不要直接說出答案！引導學生再翻書看一次「${chapterTitle}」這一節的相關段落，給出方向性提示。語氣要溫和鼓勵，不要讓學生感到挫折。長度約 2-3 句話。\n\n請以 JSON 格式回覆：\n{\n  "scriptIntro": "...",\n  "scriptCorrect": "...",\n  "scriptWrong": "..."\n}`;
+        const response = await invokeLLM({
+          messages: [
+            { role: 'system', content: '你是一位親切的 AI 家教，請嚴格按照指定 JSON 格式回覆，不要加任何額外說明。' },
+            { role: 'user', content: scriptPrompt }
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'lesson_script',
+              strict: true,
+              schema: {
+                type: 'object',
+                properties: {
+                  scriptIntro: { type: 'string' },
+                  scriptCorrect: { type: 'string' },
+                  scriptWrong: { type: 'string' },
+                },
+                required: ['scriptIntro', 'scriptCorrect', 'scriptWrong'],
+                additionalProperties: false,
+              }
+            }
+          }
+        });
+        const content = response.choices?.[0]?.message?.content;
+        if (!content) throw new Error('AI 未回覆');
+        const scripts = JSON.parse(content) as { scriptIntro: string; scriptCorrect: string; scriptWrong: string };
+        await db2.update(lessonPoints).set({
+          scriptIntro: scripts.scriptIntro,
+          scriptCorrect: scripts.scriptCorrect,
+          scriptWrong: scripts.scriptWrong,
+          scriptStatus: 'done',
+          scriptGeneratedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        }).where(eq(lessonPoints.id, lp.id));
+        success++;
+      } catch (e) {
+        console.error(`[generateLessonScripts] LP ${lp.id} failed:`, e);
+        await db2.update(lessonPoints).set({ scriptStatus: 'none' }).where(eq(lessonPoints.id, lp.id));
+        failed++;
+      }
+      await db2.update(smartBooks).set({
+        batchQaProgress: JSON.stringify({ key: progressKey, current: i + 1, total, status: 'running_script', success, skipped, failed })
+      }).where(eq(smartBooks.id, input.bookId));
+    }
+    await db2.update(smartBooks).set({
+      batchQaProgress: JSON.stringify({ key: progressKey, current: total, total, status: 'done_script', success, skipped, failed })
+    }).where(eq(smartBooks.id, input.bookId));
+    return { total, success, skipped, failed };
+  }),
+
+  getLessonScriptProgress: adminProcedure.input(z.object({ bookId: z.number() })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) return null;
+    const [book] = await db2.select({ batchQaProgress: smartBooks.batchQaProgress }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book?.batchQaProgress) return null;
+    try {
+      const progress = JSON.parse(book.batchQaProgress as string);
+      if (!progress.key?.startsWith('lessonScript_')) return null;
+      return progress as { key: string; current: number; total: number; status: string; success: number; skipped: number; failed: number };
+    } catch { return null; }
+  }),
+
+  getLessonPointsWithScripts: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const conditions = [eq(lessonPoints.bookId, input.bookId)] as ReturnType<typeof eq>[];
+    if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
+    return await db2.select({
+      id: lessonPoints.id,
+      chapterId: lessonPoints.chapterId,
+      sortOrder: lessonPoints.sortOrder,
+      explanation: lessonPoints.explanation,
+      question: lessonPoints.question,
+      scriptStatus: lessonPoints.scriptStatus,
+      scriptIntro: lessonPoints.scriptIntro,
+      scriptCorrect: lessonPoints.scriptCorrect,
+      scriptWrong: lessonPoints.scriptWrong,
+      scriptGeneratedAt: lessonPoints.scriptGeneratedAt,
+      isPublished: lessonPoints.isPublished,
+    }).from(lessonPoints).where(and(...conditions)).orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+  }),
+
+  updateLessonScript: adminProcedure.input(z.object({
+    id: z.number(),
+    scriptIntro: z.string(),
+    scriptCorrect: z.string(),
+    scriptWrong: z.string(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(lessonPoints).set({
+      scriptIntro: input.scriptIntro,
+      scriptCorrect: input.scriptCorrect,
+      scriptWrong: input.scriptWrong,
+      scriptStatus: 'done',
+    }).where(eq(lessonPoints.id, input.id));
+    return { success: true };
+  }),
+
 });;
 
 // ===== 學生路由 =====
@@ -3787,6 +3927,7 @@ export const smartBookStudentRouter = router({
     resumeFromIndex: z.number().optional(), // 從第幾個知識點繼續（有進度時傳入）
     imageUrl: z.string().optional(), // 學生上傳的圖表截圖
     userAnswerCorrect: z.boolean().optional(), // 用戶是否答對上一題（引導式學習選項點擊時傳入）
+    lessonPointId: z.number().optional(), // 知識點 ID（用於讀取預生成腳本）
     lessonPoint: z.object({ // 知識點資料（引導式學習模式下傳入）
       explanation: z.string(),
       question: z.string().optional(),
@@ -4135,6 +4276,81 @@ ${lessonPointPrompt || modePrompt}
 1. 只在真正完成本章節教學時才加，不要過早加
 2. 如果學生還有問題，或還有重要知識點未講，不要加
 3. 標記加在所有內容的最後，包括選項區塊之後`;
+
+    // === 預生成腳本快速回傳：有預生成腳本時，直接回傳，完全跳過 AI 呼叫 ===
+    if (input.lessonPointId && input.lessonPoint && !input.isInitial && !input.isReviewMode) {
+      const [lpRow] = await db2.select({
+        scriptIntro: lessonPoints.scriptIntro,
+        scriptCorrect: lessonPoints.scriptCorrect,
+        scriptWrong: lessonPoints.scriptWrong,
+        scriptStatus: lessonPoints.scriptStatus,
+        options: lessonPoints.options,
+        correctIndex: lessonPoints.correctIndex,
+      }).from(lessonPoints).where(eq(lessonPoints.id, input.lessonPointId));
+
+      if (lpRow && lpRow.scriptStatus === 'done') {
+        // 根據情境選擇腳本
+        // scriptIntro 本身包含「答對了！太棒了！」的鼓勵語，所以進入新知識點時一律用 scriptIntro
+        // 只有學生答錯時才用 scriptWrong（不進入下一個知識點）
+        let scriptContent: string;
+        if (input.userAnswerCorrect === false) {
+          // 學生答錯了：使用 scriptWrong
+          scriptContent = lpRow.scriptWrong || '再看看書本的相關段落，再試一次！';
+        } else {
+          // 進入新知識點（含答對後進入下一题）：使用 scriptIntro（本身包含鼓勵語）
+          scriptContent = lpRow.scriptIntro || '';
+        }
+
+        // 將選項和答案附加到腳本內容
+        let aiContent = scriptContent;
+        try {
+          let opts: any = lpRow.options || input.lessonPoint.options;
+          if (typeof opts === 'string') {
+            opts = JSON.parse(opts);
+            if (typeof opts === 'string') opts = JSON.parse(opts);
+          }
+          if (Array.isArray(opts)) {
+            const correctIdx = lpRow.correctIndex ?? input.lessonPoint.correctIndex ?? 0;
+            const withHint = [...opts];
+            if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
+              withHint.push('🤔 我還不太懂，再解釋一次');
+            }
+            const optionsJsonStr = JSON.stringify(withHint);
+            aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n${optionsJsonStr}\n\`\`\`\n\`\`\`answer\n${correctIdx}\n\`\`\``;
+          }
+        } catch {}
+
+        // 儲存 AI 回覆到資料庫
+        const [insertResult] = await db2.insert(smartBookConversations).values({
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          userId: ctx.user.id,
+          role: 'assistant',
+          content: aiContent,
+        });
+        const assistantMessageId = insertResult?.insertId ?? null;
+
+        // 更新學習進度
+        let latestProgress = 0;
+        if (input.chapterId) {
+          const existing = await db2.select().from(smartBookProgress).where(
+            and(eq(smartBookProgress.bookId, input.bookId), eq(smartBookProgress.userId, ctx.user.id), eq(smartBookProgress.chapterId, input.chapterId))
+          ).limit(1);
+          if (existing.length === 0) {
+            await db2.insert(smartBookProgress).values({ bookId: input.bookId, userId: ctx.user.id, chapterId: input.chapterId, progressPercent: 10 });
+            latestProgress = 10;
+          } else {
+            const newProgress = Math.min(100, (existing[0].progressPercent || 0) + 5);
+            await db2.update(smartBookProgress).set({ progressPercent: newProgress }).where(eq(smartBookProgress.id, existing[0].id));
+            latestProgress = newProgress;
+          }
+        }
+
+        const quickReplies = generateQuickReplies(aiContent);
+        console.log(`[sendMessage] 使用預生成腳本回傳 LP#${input.lessonPointId} (${input.userAnswerCorrect === true ? 'correct' : input.userAnswerCorrect === false ? 'wrong' : 'intro'})`);
+        return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete: false, forceComplete: false };
+      }
+    }
 
     // === 三層對話結束機制 ===
     // 計算本章節的總對話輪數（每一對 user+assistant 算一輪）
@@ -5221,5 +5437,4 @@ ${lessonPointPrompt || modePrompt}
       .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
     return categories;
   }),
-
 });

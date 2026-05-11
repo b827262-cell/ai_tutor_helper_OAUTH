@@ -3290,6 +3290,7 @@ function ChapterLearning({
       isInitial: false,
       isReviewMode: isReviewMode,
       isGuidedMode: isGuidedModeForSend,
+      lessonPointId: currentPointForBypass?.id || undefined,
       lessonPoint: currentPointForBypass ? {
         explanation: currentPointForBypass.explanation || '',
         question: currentPointForBypass.question || undefined,
@@ -3352,6 +3353,7 @@ function ChapterLearning({
       isGuidedMode: isStillInGuidedMode,
       imageUrl: imageUrl || undefined,
       userAnswerCorrect: userAnswerCorrect || undefined,
+      lessonPointId: currentPointForSend?.id || undefined,
       lessonPoint: currentPointForSend ? {
         explanation: currentPointForSend.explanation || '',
         question: currentPointForSend.question || undefined,
@@ -4792,6 +4794,7 @@ function ChapterLearning({
                                           isStartButton: true, // 開場白結束，直接進入第一個知識點
                                           isReviewMode: false,
                                           isGuidedMode: isInGuidedMode,
+                                          lessonPointId: firstPoint?.id || undefined,
                                           lessonPoint: firstPoint ? {
                                             explanation: firstPoint.explanation || '',
                                             question: firstPoint.question || undefined,
@@ -4842,6 +4845,7 @@ function ChapterLearning({
                                           isReviewMode: false,
                                           // 最後一題保持 isGuidedMode:true，讓 server 走「引導式學習完成」 prompt，而非從對話歷史推斷要繼續教下一個知識點
                                           isGuidedMode: isInGuidedMode, // 保持 isGuidedMode:true，最後一題的 lessonPoint:null 會觸發完成模式
+                                          lessonPointId: nextPointForSend?.id || undefined,
                                           lessonPoint: nextPointForSend ? {
                                             explanation: nextPointForSend.explanation || '',
                                             question: nextPointForSend.question || undefined,
@@ -4893,6 +4897,7 @@ function ChapterLearning({
                                             isReviewMode: false,
                                             isGuidedMode: true, // 最後一題也保持 isGuidedMode:true，讓 server 走「引導式學習完成」 prompt
                                             userAnswerCorrect: true, // 明確告知 AI 學生剛才答對了上一題
+                                            lessonPointId: nextPointForCorrect?.id || undefined,
                                             lessonPoint: nextPointForCorrect ? {
                                               explanation: nextPointForCorrect.explanation || '',
                                               question: nextPointForCorrect.question || undefined,

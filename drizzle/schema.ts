@@ -2738,6 +2738,12 @@ export const lessonPoints = mysqlTable("lesson_points", {
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
   publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
   sourcePage: int("source_page"),                                // 知識點來源 PDF 頁碼（選填）
+  // 預生成腳本欄位（後台一鍵生成，學習時直接讀取，不再即時呼叫 AI）
+  scriptIntro: text("script_intro"),         // 引導翻書開場白（含鼓勵上一題答對 + 引導翻書 + 提出問題）
+  scriptCorrect: text("script_correct"),     // 學生答對時的鼓勵語（進入下一知識點前顯示）
+  scriptWrong: text("script_wrong"),         // 學生答錯時的提示引導（引導再試，不直接給答案）
+  scriptStatus: varchar("script_status", { length: 20 }).default("none"), // none / generating / done
+  scriptGeneratedAt: timestamp("script_generated_at", { mode: 'string' }), // 腳本生成時間
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
