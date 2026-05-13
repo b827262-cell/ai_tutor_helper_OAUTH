@@ -391,6 +391,10 @@ export default function AdminSmartBookUnitQA() {
     onSuccess: () => { toast.success("已刪除知識點"); refetchLessonPoints(); },
     onError: (e) => toast.error("刪除失敗：" + e.message),
   });
+  const clearAllLessonsMutation = trpc.lessonPointsAdmin.clearAllByBook.useMutation({
+    onSuccess: () => { toast.success("已清除所有知識點"); refetchLessonPoints(); },
+    onError: (e) => toast.error("清除失敗：" + e.message),
+  });
   const generateLessonsMutation = trpc.lessonPointsAdmin.generateByAI.useMutation({
     onSuccess: (data: any) => {
       toast.success(`AI 已生成 ${data.generated} 個知識點！`);
@@ -969,6 +973,30 @@ export default function AdminSmartBookUnitQA() {
                     <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清空中...</>
                   ) : (
                     <>🔄 清空我的進度</>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-red-300 text-red-600 hover:bg-red-50 text-xs"
+                  title="刪除所有知識點，方便重新生成"
+                  onClick={() => {
+                    const scope = lessonSelectedChapterId ? '此章節' : '整本書';
+                    const count = lessonPointsList.length;
+                    if (count === 0) { toast.info('目前沒有知識點可以清除'); return; }
+                    if (confirm(`確定要刪除「${scope}」的全部 ${count} 個知識點？此操作無法復原。`)) {
+                      clearAllLessonsMutation.mutate({
+                        bookId,
+                        chapterId: lessonSelectedChapterId,
+                      });
+                    }
+                  }}
+                  disabled={clearAllLessonsMutation.isPending}
+                >
+                  {clearAllLessonsMutation.isPending ? (
+                    <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清除中...</>
+                  ) : (
+                    <>🗑️ 全部清除</>
                   )}
                 </Button>
               </div>

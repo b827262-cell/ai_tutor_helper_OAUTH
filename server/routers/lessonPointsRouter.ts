@@ -358,6 +358,24 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     return { success: true };
   }),
 
+  /** 清除書本所有知識點（批次刪除） */
+  clearAllByBook: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(), // 若有指定章節，只清除該章節
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    if (input.chapterId) {
+      await db2.delete(lessonPoints).where(
+        and(eq(lessonPoints.bookId, input.bookId), eq(lessonPoints.chapterId, input.chapterId))
+      );
+    } else {
+      await db2.delete(lessonPoints).where(eq(lessonPoints.bookId, input.bookId));
+    }
+    return { success: true };
+  }),
+
   /** 一鍵發布/取消發布章節所有知識點 */
   publishChapter: protectedProcedure.input(z.object({
     chapterId: z.number(),
