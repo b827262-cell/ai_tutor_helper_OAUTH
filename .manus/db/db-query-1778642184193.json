@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE lesson_points\n  ADD COLUMN script_intro TEXT NULL,\n  ADD COLUMN script_correct TEXT NULL,\n  ADD COLUMN script_wrong TEXT NULL,\n  ADD COLUMN script_status VARCHAR(20) NULL DEFAULT 'none',\n  ADD COLUMN script_generated_at DATETIME NULL;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE lesson_points\n  ADD COLUMN script_intro TEXT NULL,\n  ADD COLUMN script_correct TEXT NULL,\n  ADD COLUMN script_wrong TEXT NULL,\n  ADD COLUMN script_status VARCHAR(20) NULL DEFAULT 'none',\n  ADD COLUMN script_generated_at DATETIME NULL;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2478
+}
