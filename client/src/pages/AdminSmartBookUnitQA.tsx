@@ -329,6 +329,7 @@ export default function AdminSmartBookUnitQA() {
   const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
   const [batchGenResult, setBatchGenResult] = useState<any>(null);
   // 預生成引導學習腳本相關 state
+  const [expandedScriptId, setExpandedScriptId] = useState<number | null>(null); // 展開腳本的知識點 ID
   const [showScriptGenDialog, setShowScriptGenDialog] = useState(false);
   const [scriptGenForce, setScriptGenForce] = useState(false);
   const [scriptGenPolling, setScriptGenPolling] = useState(false);
@@ -1054,6 +1055,22 @@ export default function AdminSmartBookUnitQA() {
                               💡 暗示
                             </span>
                           )}
+                          {/* 腳本狀態 badge */}
+                          {lp.scriptStatus === 'done' ? (
+                            <button
+                              onClick={() => setExpandedScriptId(expandedScriptId === lp.id ? null : lp.id)}
+                              className="text-xs bg-teal-100 text-teal-700 px-2 py-0.5 rounded-full hover:bg-teal-200 transition-colors flex items-center gap-1"
+                              title="點擊查看腳本內容"
+                            >
+                              <Sparkles className="w-3 h-3" />腳本已生成 {expandedScriptId === lp.id ? '▲' : '▼'}
+                            </button>
+                          ) : lp.scriptStatus === 'generating' ? (
+                            <span className="text-xs bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" />生成中
+                            </span>
+                          ) : (
+                            <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">未生成腳本</span>
+                          )}
                         </div>
                         <p className="text-gray-600 text-sm line-clamp-2">{lp.explanation}</p>
                         {lp.question && (
@@ -1065,6 +1082,25 @@ export default function AdminSmartBookUnitQA() {
                               <span key={i} className={`text-xs px-2 py-0.5 rounded border ${i === lp.correctIndex ? "bg-green-100 text-green-700 border-green-300 font-medium" : opt.includes("不太懂") ? "bg-gray-100 text-gray-400 border-gray-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
                                 {opt.slice(0, 25)}{opt.length > 25 ? "..." : ""}
                               </span>
+                            ))}
+                          </div>
+                        )}
+                        {/* 腳本展開區塊 */}
+                        {expandedScriptId === lp.id && lp.scriptStatus === 'done' && (
+                          <div className="mt-3 border-t border-teal-100 pt-3 space-y-2">
+                            <p className="text-xs font-semibold text-teal-700 mb-2 flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5" />預生成對話腳本
+                            </p>
+                            {[
+                              { label: '📚 開場白（第一次進入）', key: 'scriptIntro', color: 'bg-blue-50 border-blue-200 text-blue-800' },
+                              { label: '✅ 答對後進入下一題', key: 'scriptIntroAfterCorrect', color: 'bg-green-50 border-green-200 text-green-800' },
+                              { label: '🎉 答對即時鼓勵', key: 'scriptCorrect', color: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
+                              { label: '💭 答錯提示', key: 'scriptWrong', color: 'bg-orange-50 border-orange-200 text-orange-800' },
+                            ].map(({ label, key, color }) => (
+                              <div key={key} className={`rounded-lg border p-2.5 ${color}`}>
+                                <p className="text-xs font-medium mb-1 opacity-70">{label}</p>
+                                <p className="text-xs leading-relaxed">{(lp as any)[key] || <span className="italic opacity-50">（未生成）</span>}</p>
+                              </div>
                             ))}
                           </div>
                         )}
@@ -1661,9 +1697,10 @@ export default function AdminSmartBookUnitQA() {
                   AI 將為此書本的所有知識點預先生成固定的對話腳本，包含：
                 </p>
                 <ul className="text-sm text-gray-600 space-y-1 pl-4 list-disc">
-                  <li>引導翻書開場白（鼓勵上一題 + 引導翻書 + 提出問題）</li>
-                  <li>答對時的鼓勵語</li>
-                  <li>答錯時的提示引導</li>
+                  <li>📚 開場白（第一次進入：純粹引導翻書，不提上一題）</li>
+                  <li>✅ 答對後過渡語（含鼓勵 + 引導翻書）</li>
+                  <li>🎉 答對即時鼓勵語（1-2 句）</li>
+                  <li>💭 答錯提示引導（不直接給答案）</li>
                 </ul>
                 <p className="text-sm text-gray-500">學習時直接讀取預先生成的腳本，不再即時呼叫 AI，回覆更快且穩定。</p>
                 <div className="flex items-center gap-2">

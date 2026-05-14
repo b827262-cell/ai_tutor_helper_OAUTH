@@ -884,3 +884,8 @@
 - [x] DB 新增 scriptIntroAfterCorrect 欄位（答對後的過渡語）
 - [x] generateLessonScripts prompt 修改：scriptIntro 不提上一題，新增 scriptIntroAfterCorrect
 - [x] sendMessage server 端：答對後使用 scriptIntroAfterCorrect 而非 scriptIntro
+
+## 後台腳本查看功能（2026-05-14）
+- [x] 知識點卡片加入腳本狀態 badge（已生成/生成中/未生成）
+- [x] 點擊「腳本已生成 ▼」可展開查看四段腳本內容（開場白/答對後過渡語/答對鼓勵/答錯提示）
+- [x] 更新預生成 Dialog 說明文字，反映新的四段腳本格式
