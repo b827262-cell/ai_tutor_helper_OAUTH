@@ -3263,7 +3263,7 @@ print(json.dumps({"pages": len(output)}))
         const optsSummary = opts.length > 0
           ? `選項：${opts.map((o, idx) => `${['A','B','C','D'][idx]}. ${o}`).join('  ')}\n正確答案：${['A','B','C','D'][correctIdx]}. ${opts[correctIdx]}`
           : '';
-        const scriptPrompt = `你是一位親切有溫度的 AI 家教，正在引導學生學習「${chapterTitle}」這個章節。\n\n以下是一個知識點的資料：\n- 知識點說明：「${lp.explanation}」\n- 指定問題：「${lp.question}」\n- ${optsSummary}\n\n請生成以下三段對話腳本（JSON 格式）：\n1. scriptIntro：引導翻書開場白。包含：(a) 用一句話鼓勵學生上一題答對了（例：「太棒了！答對了！」），(b) 自然帶入下一個知識點，引導學生翻到「${chapterTitle}」這一節找到相關段落，(c) 提出指定問題。語氣要像家教在跟學生面對面聊天，自然有溫度。不要說頁碼，不要說「第 X 個重點」。長度約 3-5 句話。\n2. scriptCorrect：學生答對時的鼓勵語。用 1-2 句話給予鼓勵，可以稍微解析一下為什麼這個答案是對的。語氣輕鬆愉快。\n3. scriptWrong：學生答錯時的提示引導。不要直接說出答案！引導學生再翻書看一次「${chapterTitle}」這一節的相關段落，給出方向性提示。語氣要溫和鼓勵，不要讓學生感到挫折。長度約 2-3 句話。\n\n請以 JSON 格式回覆：\n{\n  "scriptIntro": "...",\n  "scriptCorrect": "...",\n  "scriptWrong": "..."\n}`;
+        const scriptPrompt = `你是一位親切有溫度的 AI 家教，正在引導學生學習「${chapterTitle}」這個章節。\n\n以下是一個知識點的資料：\n- 知識點說明：「${lp.explanation}」\n- 指定問題：「${lp.question}」\n- ${optsSummary}\n\n請生成以下四段對話腳本（JSON 格式）：\n1. scriptIntro：純粹引導翻書開場白。直接帶入這個知識點，引導學生翻到「${chapterTitle}」這一節找到相關段落，提出指定問題。【重要】不要提上一題，不要說「答對了」，就像第一次見面一樣直接進入主題。語氣像家教面對面聊天，自然有溫度。約 2-4 句話。\n2. scriptIntroAfterCorrect：答對後進入下一知識點的過渡語。包含：(a) 用一句話鼓勵學生上一題答對了（例：「太棒了！答對了！」），(b) 自然帶入這個知識點，引導學生翻到「${chapterTitle}」這一節找到相關段落，(c) 提出指定問題。語氣要像家教在跟學生面對面聊天，自然有溫度。不要說頁碼，不要說「第 X 個重點」。長度約 3-5 句話。\n3. scriptCorrect：學生答對時的即時鼓勵語。用 1-2 句話給予鼓勵，可以稍微解析一下為什麼這個答案是對的。語氣輕鬆愉快。\n4. scriptWrong：學生答錯時的提示引導。不要直接說出答案！引導學生再翻書看一次「${chapterTitle}」這一節的相關段落，給出方向性提示。語氣要溫和鼓勵，不要讓學生感到挫折。長度約 2-3 句話。\n\n請以 JSON 格式回覆：\n{\n  "scriptIntro": "...",\n  "scriptIntroAfterCorrect": "...",\n  "scriptCorrect": "...",\n  "scriptWrong": "..."\n}`;
         const response = await invokeLLM({
           messages: [
             { role: 'system', content: '你是一位親切的 AI 家教，請嚴格按照指定 JSON 格式回覆，不要加任何額外說明。' },
@@ -3278,10 +3278,11 @@ print(json.dumps({"pages": len(output)}))
                 type: 'object',
                 properties: {
                   scriptIntro: { type: 'string' },
+                  scriptIntroAfterCorrect: { type: 'string' },
                   scriptCorrect: { type: 'string' },
                   scriptWrong: { type: 'string' },
                 },
-                required: ['scriptIntro', 'scriptCorrect', 'scriptWrong'],
+                required: ['scriptIntro', 'scriptIntroAfterCorrect', 'scriptCorrect', 'scriptWrong'],
                 additionalProperties: false,
               }
             }
@@ -3289,9 +3290,10 @@ print(json.dumps({"pages": len(output)}))
         });
         const content = response.choices?.[0]?.message?.content;
         if (!content) throw new Error('AI 未回覆');
-        const scripts = JSON.parse(content) as { scriptIntro: string; scriptCorrect: string; scriptWrong: string };
+        const scripts = JSON.parse(content) as { scriptIntro: string; scriptIntroAfterCorrect: string; scriptCorrect: string; scriptWrong: string };
         await db2.update(lessonPoints).set({
           scriptIntro: scripts.scriptIntro,
+          scriptIntroAfterCorrect: scripts.scriptIntroAfterCorrect,
           scriptCorrect: scripts.scriptCorrect,
           scriptWrong: scripts.scriptWrong,
           scriptStatus: 'done',
@@ -3341,6 +3343,7 @@ print(json.dumps({"pages": len(output)}))
       question: lessonPoints.question,
       scriptStatus: lessonPoints.scriptStatus,
       scriptIntro: lessonPoints.scriptIntro,
+      scriptIntroAfterCorrect: lessonPoints.scriptIntroAfterCorrect,
       scriptCorrect: lessonPoints.scriptCorrect,
       scriptWrong: lessonPoints.scriptWrong,
       scriptGeneratedAt: lessonPoints.scriptGeneratedAt,
@@ -3351,6 +3354,7 @@ print(json.dumps({"pages": len(output)}))
   updateLessonScript: adminProcedure.input(z.object({
     id: z.number(),
     scriptIntro: z.string(),
+    scriptIntroAfterCorrect: z.string().optional(),
     scriptCorrect: z.string(),
     scriptWrong: z.string(),
   })).mutation(async ({ input }) => {
@@ -3358,6 +3362,7 @@ print(json.dumps({"pages": len(output)}))
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     await db2.update(lessonPoints).set({
       scriptIntro: input.scriptIntro,
+      scriptIntroAfterCorrect: input.scriptIntroAfterCorrect ?? null,
       scriptCorrect: input.scriptCorrect,
       scriptWrong: input.scriptWrong,
       scriptStatus: 'done',
@@ -4281,6 +4286,7 @@ ${lessonPointPrompt || modePrompt}
     if (input.lessonPointId && input.lessonPoint && !input.isInitial && !input.isReviewMode) {
       const [lpRow] = await db2.select({
         scriptIntro: lessonPoints.scriptIntro,
+        scriptIntroAfterCorrect: lessonPoints.scriptIntroAfterCorrect,
         scriptCorrect: lessonPoints.scriptCorrect,
         scriptWrong: lessonPoints.scriptWrong,
         scriptStatus: lessonPoints.scriptStatus,
@@ -4290,14 +4296,18 @@ ${lessonPointPrompt || modePrompt}
 
       if (lpRow && lpRow.scriptStatus === 'done') {
         // 根據情境選擇腳本
-        // scriptIntro 本身包含「答對了！太棒了！」的鼓勵語，所以進入新知識點時一律用 scriptIntro
-        // 只有學生答錯時才用 scriptWrong（不進入下一個知識點）
+        // - 答對後進入下一知識點（userAnswerCorrect === true）：用 scriptIntroAfterCorrect（含鼓勵 + 引導）
+        // - 第一次進入知識點（尚未回答）：用 scriptIntro（純粹引導，不提上一題）
+        // - 答錯時：用 scriptWrong（引導再試）
         let scriptContent: string;
         if (input.userAnswerCorrect === false) {
           // 學生答錯了：使用 scriptWrong
           scriptContent = lpRow.scriptWrong || '再看看書本的相關段落，再試一次！';
+        } else if (input.userAnswerCorrect === true) {
+          // 學生答對後進入下一知識點：使用 scriptIntroAfterCorrect（含鼓勵語 + 引導）
+          scriptContent = lpRow.scriptIntroAfterCorrect || lpRow.scriptIntro || '';
         } else {
-          // 進入新知識點（含答對後進入下一题）：使用 scriptIntro（本身包含鼓勵語）
+          // 第一次進入知識點（尚未回答）：使用 scriptIntro（純粹引導）
           scriptContent = lpRow.scriptIntro || '';
         }
 

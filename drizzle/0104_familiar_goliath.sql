@@ -1,0 +1,1 @@
+ALTER TABLE `lesson_points` ADD `script_intro_after_correct` text;

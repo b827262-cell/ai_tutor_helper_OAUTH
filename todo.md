@@ -879,3 +879,8 @@
 - [x] API：後台 generateLessonScripts（批次呼叫 AI，存入 DB）和 getLessonScriptProgress
 - [x] 後台 UI： AdminSmartBookUnitQA 加入「預生成對話腳本」按鈕、進度顯示、Dialog
 - [x] 前端： SmartBooks 傳入 lessonPointId，優先讀取預生成腳本，無腳本才 fallback 到即時 AI
+
+## 修正預生成腳本使用時機（2026-05-13）
+- [x] DB 新增 scriptIntroAfterCorrect 欄位（答對後的過渡語）
+- [x] generateLessonScripts prompt 修改：scriptIntro 不提上一題，新增 scriptIntroAfterCorrect
+- [x] sendMessage server 端：答對後使用 scriptIntroAfterCorrect 而非 scriptIntro
