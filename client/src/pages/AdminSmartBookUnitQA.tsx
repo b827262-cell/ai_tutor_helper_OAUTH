@@ -330,6 +330,18 @@ export default function AdminSmartBookUnitQA() {
   const [batchGenResult, setBatchGenResult] = useState<any>(null);
   // 預生成引導學習腳本相關 state
   const [expandedScriptId, setExpandedScriptId] = useState<number | null>(null); // 展開腳本的知識點 ID
+  const [filterNoScript, setFilterNoScript] = useState(false); // 篩選未生成腳本
+  // 腳本編輯相關 state
+  const [editingScriptLp, setEditingScriptLp] = useState<any | null>(null); // 目前編輯腳本的知識點
+  const [scriptEditForm, setScriptEditForm] = useState({ scriptIntro: '', scriptIntroAfterCorrect: '', scriptCorrect: '', scriptWrong: '' });
+  const updateScriptMutation = trpc.smartBookAdmin.updateLessonScript.useMutation({
+    onSuccess: () => {
+      toast.success('腳本已更新！');
+      setEditingScriptLp(null);
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error('腳本更新失敗：' + e.message),
+  });
   const [showScriptGenDialog, setShowScriptGenDialog] = useState(false);
   const [scriptGenForce, setScriptGenForce] = useState(false);
   const [scriptGenPolling, setScriptGenPolling] = useState(false);
@@ -1004,6 +1016,32 @@ export default function AdminSmartBookUnitQA() {
             </div>
 
             {/* 知識點列表 */}
+            {/* 腳本篩選列 */}
+            {lessonPointsList.length > 0 && (
+              <div className="flex items-center gap-2 mb-2">
+                <button
+                  onClick={() => setFilterNoScript(v => !v)}
+                  className={`text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center gap-1.5 ${
+                    filterNoScript
+                      ? 'bg-orange-500 text-white border-orange-500'
+                      : 'bg-white text-gray-500 border-gray-300 hover:border-orange-400 hover:text-orange-500'
+                  }`}
+                >
+                  <span>{filterNoScript ? '✖' : '🔍'}</span>
+                  {filterNoScript ? '取消篩選' : '只顯示未生成腳本'}
+                  {!filterNoScript && (
+                    <span className="bg-orange-100 text-orange-600 px-1.5 rounded-full">
+                      {lessonPointsList.filter((lp: any) => lp.scriptStatus !== 'done').length}
+                    </span>
+                  )}
+                </button>
+                {filterNoScript && (
+                  <span className="text-xs text-gray-400">
+                    顯示 {lessonPointsList.filter((lp: any) => lp.scriptStatus !== 'done').length} / {lessonPointsList.length} 個未生成腳本
+                  </span>
+                )}
+              </div>
+            )}
             {lessonPointsList.length === 0 ? (
               <div className="bg-white rounded-xl border border-gray-200 py-16 text-center text-gray-400">
                 <BookMarked className="w-10 h-10 mx-auto mb-3 opacity-40" />
@@ -1012,7 +1050,7 @@ export default function AdminSmartBookUnitQA() {
               </div>
             ) : (
               <div className="space-y-3">
-                {lessonPointsList.map((lp: any, idx: number) => (
+                {lessonPointsList.filter((lp: any) => !filterNoScript || lp.scriptStatus !== 'done').map((lp: any, idx: number) => (
                   <div key={lp.id} className={`bg-white rounded-xl border p-4 ${lp.isPublished ? "border-indigo-200" : "border-gray-200"}`}>
                     <div className="flex items-start gap-3">
                       <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">
@@ -1088,9 +1126,25 @@ export default function AdminSmartBookUnitQA() {
                         {/* 腳本展開區塊 */}
                         {expandedScriptId === lp.id && lp.scriptStatus === 'done' && (
                           <div className="mt-3 border-t border-teal-100 pt-3 space-y-2">
-                            <p className="text-xs font-semibold text-teal-700 mb-2 flex items-center gap-1">
-                              <Sparkles className="w-3.5 h-3.5" />預生成對話腳本
-                            </p>
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-xs font-semibold text-teal-700 flex items-center gap-1">
+                                <Sparkles className="w-3.5 h-3.5" />預生成對話腳本
+                              </p>
+                              <button
+                                onClick={() => {
+                                  setEditingScriptLp(lp);
+                                  setScriptEditForm({
+                                    scriptIntro: lp.scriptIntro || '',
+                                    scriptIntroAfterCorrect: lp.scriptIntroAfterCorrect || '',
+                                    scriptCorrect: lp.scriptCorrect || '',
+                                    scriptWrong: lp.scriptWrong || '',
+                                  });
+                                }}
+                                className="text-xs text-teal-600 hover:text-teal-800 underline flex items-center gap-1"
+                              >
+                                <Pencil className="w-3 h-3" />編輯腳本
+                              </button>
+                            </div>
                             {[
                               { label: '📚 開場白（第一次進入）', key: 'scriptIntro', color: 'bg-blue-50 border-blue-200 text-blue-800' },
                               { label: '✅ 答對後進入下一題', key: 'scriptIntroAfterCorrect', color: 'bg-green-50 border-green-200 text-green-800' },
@@ -2122,6 +2176,61 @@ export default function AdminSmartBookUnitQA() {
               ) : (
                 <><Sparkles className="w-4 h-4 mr-1" />開始自動備課</>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 腳本編輯 Dialog */}
+      <Dialog open={!!editingScriptLp} onOpenChange={(open) => { if (!open) setEditingScriptLp(null); }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-teal-600" />
+              編輯對話腳本
+              {editingScriptLp && (
+                <span className="text-sm font-normal text-gray-500 ml-1">
+                  — {editingScriptLp.explanation?.slice(0, 20) || '知識點'}{editingScriptLp.explanation?.length > 20 ? '...' : ''}
+                </span>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {[
+              { label: '📚 開場白（第一次進入知識點）', key: 'scriptIntro' as const, placeholder: '第一次引導學生翻書的開場白，不提上一題', color: 'border-blue-200 focus:ring-blue-300' },
+              { label: '✅ 答對後進入下一題', key: 'scriptIntroAfterCorrect' as const, placeholder: '答對上一題後，鼓勵 + 引導翻書進入下一知識點', color: 'border-green-200 focus:ring-green-300' },
+              { label: '🎉 答對即時鼓勵（1-2 句）', key: 'scriptCorrect' as const, placeholder: '學生選對答案的當下鼓勵語', color: 'border-emerald-200 focus:ring-emerald-300' },
+              { label: '💭 答錯提示（不直接給答案）', key: 'scriptWrong' as const, placeholder: '引導學生再思考，不要直接給答案', color: 'border-orange-200 focus:ring-orange-300' },
+            ].map(({ label, key, placeholder, color }) => (
+              <div key={key}>
+                <label className="text-sm font-medium text-gray-700 mb-1.5 block">{label}</label>
+                <Textarea
+                  rows={3}
+                  placeholder={placeholder}
+                  value={scriptEditForm[key]}
+                  onChange={e => setScriptEditForm(f => ({ ...f, [key]: e.target.value }))}
+                  className={`resize-none text-sm ${color}`}
+                />
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingScriptLp(null)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (!editingScriptLp) return;
+                updateScriptMutation.mutate({
+                  id: editingScriptLp.id,
+                  scriptIntro: scriptEditForm.scriptIntro,
+                  scriptIntroAfterCorrect: scriptEditForm.scriptIntroAfterCorrect,
+                  scriptCorrect: scriptEditForm.scriptCorrect,
+                  scriptWrong: scriptEditForm.scriptWrong,
+                });
+              }}
+              disabled={updateScriptMutation.isPending}
+              className="bg-teal-600 hover:bg-teal-700"
+            >
+              {updateScriptMutation.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />儲存中...</> : <>✅ 儲存腳本</>}
             </Button>
           </DialogFooter>
         </DialogContent>
