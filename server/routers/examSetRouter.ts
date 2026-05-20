@@ -251,14 +251,19 @@ export const examSetAdminRouter = router({
 - sourceYear: 來源年份（如「112年」，若無則留空）
 - sourceExam: 來源考試（如「高考三級」，若無則留空）
 - hasAnswer: 是否有完整答案（true/false）
-- answerText: 答案文字（選擇題為 A/B/C/D，申論題為完整答案，若無則留空）
-- referencePages: 參考講義頁碼（如「第 3-5 頁」，若無則留空）
+- answerText: 【標準答案文字】選擇題填 A/B/C/D，申論題填完整標準答案內容；若 PDF 中有提供答案，必須將答案文字填入此欄位，不可留空
+- referencePages: 參考講義頁碼（如「P. 1-36」或「第 3-5 頁」），若無則留空
+- explanation: 【解析說明】針對答案的補充解釋、分析、或評析文字；若無解析說明則留空。絕對不可將答案文字放入此欄位
 - subQuestions: 子題陣列（若有多小題，每個子題包含 subNo、questionText、answerText）
 
-注意：
-1. 選擇題的選項請包含在 questionText 中（含 (A)(B)(C)(D) 選項文字）
-2. 若題目只有頁碼參考而無完整答案，hasAnswer 設為 false，referencePages 填入頁碼
-3. 保持原始題目文字的完整性，不要省略任何內容
+【重要規則】
+1. answerText 和 explanation 是完全不同的兩個欄位，絕對不可混淆：
+   - answerText = 標準答案本身（學生要寫的答案內容）
+   - explanation = 對答案的解釋說明（老師的補充分析）
+2. 若 PDF 中題目有附上答案（無論是選擇題答案或申論題參考答案），必須將答案文字放入 answerText，hasAnswer 設為 true
+3. 若題目只有頁碼參考而無完整答案，hasAnswer 設為 false，referencePages 填入頁碼，answerText 留空
+4. 選擇題的選項請包含在 questionText 中（含 (A)(B)(C)(D) 選項文字）
+5. 保持原始題目文字的完整性，不要省略任何內容
 
 請回傳 JSON 格式：{"questions": [...]}`;
 
@@ -289,8 +294,9 @@ export const examSetAdminRouter = router({
                       sourceYear: { type: "string" },
                       sourceExam: { type: "string" },
                       hasAnswer: { type: "boolean" },
-                      answerText: { type: "string" },
-                      referencePages: { type: "string" },
+                      answerText: { type: "string", description: "標準答案文字，若有答案必須填入此欄位" },
+                      referencePages: { type: "string", description: "參考講義頁碼，若無則為空字串" },
+                      explanation: { type: "string", description: "解析說明，對答案的補充解釋，不可放入答案文字" },
                       subQuestions: {
                         type: "array",
                         items: {
@@ -305,7 +311,7 @@ export const examSetAdminRouter = router({
                         }
                       }
                     },
-                    required: ["questionNo", "questionType", "questionText", "sourceYear", "sourceExam", "hasAnswer", "answerText", "referencePages", "subQuestions"],
+                    required: ["questionNo", "questionType", "questionText", "sourceYear", "sourceExam", "hasAnswer", "answerText", "referencePages", "explanation", "subQuestions"],
                     additionalProperties: false,
                   }
                 }
@@ -323,7 +329,8 @@ export const examSetAdminRouter = router({
       let parsed: { questions: Array<{
         questionNo: string; questionType: "choice" | "essay"; questionText: string;
         sourceYear: string; sourceExam: string; hasAnswer: boolean; answerText: string;
-        referencePages: string; subQuestions: Array<{ subNo: string; questionText: string; answerText: string }>;
+        referencePages: string; explanation: string;
+        subQuestions: Array<{ subNo: string; questionText: string; answerText: string }>;
       }> };
       try {
         parsed = typeof content === "string" ? JSON.parse(content) : content;
@@ -346,7 +353,7 @@ export const examSetAdminRouter = router({
           hasAnswer: q.hasAnswer ? 1 : 0,
           answerText: q.answerText || null,
           referencePages: q.referencePages || null,
-          explanation: null,
+          explanation: q.explanation || null,
           sortOrder: i,
           createdAt: now,
           updatedAt: now,
@@ -409,6 +416,65 @@ ${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
         .where(eq(examSetQuestions.id, input.questionId));
 
       return { success: true, explanation };
+    }),
+
+  // 一鍵批次為某考古題集所有無解析的題目生成解析
+  batchGenerateExplanations: adminProcedure
+    .input(z.object({ examSetId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得所有無解析的題目（explanation 為 null 或空字串）
+      const allQuestions = await db.select().from(examSetQuestions)
+        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+
+      const noExplanationQs = allQuestions.filter(q => !q.explanation || q.explanation.trim() === "");
+
+      if (noExplanationQs.length === 0) {
+        return { success: true, total: 0, done: 0, message: "所有題目已有解析" };
+      }
+
+      let done = 0;
+      let failed = 0;
+      for (const q of noExplanationQs) {
+        try {
+          const prompt = `你是一位專業的考試解析老師。請為以下考題提供詳細的解析說明。
+
+題目：${q.questionText}
+${q.answerText ? `標準答案：${q.answerText}` : ""}
+${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
+
+請提供：
+1. 解題思路與重點概念說明
+2. 答案解析（為何這個答案是正確的，或該如何作答）
+3. 相關延伸知識
+
+請用繁體中文回答，格式清晰易懂。`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: "system", content: "你是一位專業的考試解析老師，擅長提供清晰的解題說明。" },
+              { role: "user", content: prompt }
+            ]
+          });
+
+          const explanation = response.choices?.[0]?.message?.content;
+          if (explanation) {
+            await db.update(examSetQuestions)
+              .set({ explanation: explanation as string, updatedAt: Date.now() })
+              .where(eq(examSetQuestions.id, q.id));
+            done++;
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+      }
+
+      return { success: true, total: noExplanationQs.length, done, failed };
     }),
 });
 

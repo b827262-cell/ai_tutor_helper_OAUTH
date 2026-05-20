@@ -76,6 +76,7 @@ export default function AdminSmartBookExamSets() {
 
   // ==================== AI 解析 ====================
   const [generatingExplanation, setGeneratingExplanation] = useState<number | null>(null);
+  const [batchGenerating, setBatchGenerating] = useState(false);
 
   // ==================== Queries ====================
   const setsQuery = trpc.examSetAdmin.listSets.useQuery({ smartBookId: bookId }, { enabled: !!bookId });
@@ -158,6 +159,19 @@ export default function AdminSmartBookExamSets() {
       toast.success("AI 解析已生成");
     },
     onError: (e) => { setGeneratingExplanation(null); toast.error(e.message); },
+  });
+
+  const batchGenerateExplanations = trpc.examSetAdmin.batchGenerateExplanations.useMutation({
+    onSuccess: (data) => {
+      utils.examSetAdmin.listQuestions.invalidate({ examSetId: selectedSetId! });
+      setBatchGenerating(false);
+      if (data.total === 0) {
+        toast.success("所有題目已有解析，無需重新生成");
+      } else {
+        toast.success(`已完成！成功生成 ${data.done} 道解析${data.failed > 0 ? `，${data.failed} 道失敗` : ""}`);
+      }
+    },
+    onError: (e) => { setBatchGenerating(false); toast.error(`批次生成失敗：${e.message}`); },
   });
 
   // ==================== PDF 上傳處理 ====================
@@ -280,6 +294,28 @@ export default function AdminSmartBookExamSets() {
                   <p className="text-xs text-gray-500">{questions.length} 道題目</p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-purple-700 border-purple-300 hover:bg-purple-50"
+                    disabled={batchGenerating || questions.length === 0}
+                    onClick={() => {
+                      const noExpl = questions.filter(q => !q.explanation || q.explanation.trim() === "").length;
+                      const msg = noExpl > 0
+                        ? `將為 ${noExpl} 道無解析的題目一鍵生成 AI 解析，確定執行？`
+                        : `所有 ${questions.length} 道題目已有解析，是否仍要重新生成？`;
+                      if (confirm(msg)) {
+                        setBatchGenerating(true);
+                        batchGenerateExplanations.mutate({ examSetId: selectedSetId! });
+                      }
+                    }}
+                  >
+                    {batchGenerating ? (
+                      <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中…</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4 mr-1" />一鍵全部生成解析</>
+                    )}
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
