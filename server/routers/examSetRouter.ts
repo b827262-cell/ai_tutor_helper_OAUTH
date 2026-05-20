@@ -708,4 +708,62 @@ export const examSetStudentRouter = router({
         .where(and(eq(examNotes.userId, ctx.user.id), eq(examNotes.questionId, input.questionId)));
       return { success: true };
     }),
+
+  // 考點趨勢分析（AI 分析所有考古題集的題目）
+  analyzeTrend: protectedProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得所有已發布的考古題集
+      const sets = await db.select().from(examSets)
+        .where(and(eq(examSets.smartBookId, input.smartBookId), eq(examSets.isPublished, 1)));
+      if (sets.length === 0) return { analysis: '目前尚未有已發布的考古題集，無法進行分析。' };
+
+      const setIds = sets.map(s => s.id);
+      const questions = await db.select({
+        id: examSetQuestions.id,
+        questionText: examSetQuestions.questionText,
+        sourceYear: examSetQuestions.sourceYear,
+        sourceExam: examSetQuestions.sourceExam,
+        questionType: examSetQuestions.questionType,
+        referencePages: examSetQuestions.referencePages,
+      }).from(examSetQuestions)
+        .where(inArray(examSetQuestions.examSetId, setIds))
+        .orderBy(asc(examSetQuestions.sourceYear));
+
+      if (questions.length === 0) return { analysis: '考古題集內尚無題目，無法進行分析。' };
+
+      // 整理題目資訊給 AI（最多取 200 題避免 token 超限）
+      const sample = questions.slice(0, 200);
+      const questionSummary = sample.map((q, i) =>
+        `[${i + 1}] 年份:${q.sourceYear ?? '不明'} 考試:${q.sourceExam ?? '不明'} 題型:${q.questionType === 'choice' ? '選擇題' : '簡答題'} 題目:${(q.questionText ?? '').slice(0, 80)}`
+      ).join('\n');
+
+      const prompt = `以下是一本考試用書的考古題列表（共 ${questions.length} 道，以下為前 ${sample.length} 道範例）：
+
+${questionSummary}
+
+請以繁體中文分析並輸出以下內容：
+
+## 📊 年份分布
+列出每年的出題數量和占比。
+
+## 🔥 高頻考點 TOP 10
+列出出現頻率最高的 10 個考點主題，說明出現次數和對應年份。
+
+## 💡 複習建議
+根據趨勢分析，建護學生優先複習哪些主題，以及常見的出題角度。`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位考試趨勢分析專家，擅長從大量考古題中挖揘考點趨勢和高頻考點。' },
+          { role: 'user', content: prompt },
+        ],
+      });
+
+      const analysis = response?.choices?.[0]?.message?.content ?? '分析失敗，請稍後再試。';
+      return { analysis };
+    }),
 });

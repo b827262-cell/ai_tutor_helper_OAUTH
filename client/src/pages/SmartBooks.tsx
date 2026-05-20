@@ -2104,19 +2104,23 @@ function SavedNotebook({ bookId }: { bookId: number }) {
 // ===== 考古題 Tab 元件 =====
 function BookExamTab({ bookId }: { bookId: number }) {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
-  const [practiceMode, setPracticeMode] = useState<'list' | 'practice' | 'wrongbook'>('list');
+  const [practiceMode, setPracticeMode] = useState<'list' | 'practice' | 'wrongbook' | 'trend'>('list');
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
+  const [practiceCount, setPracticeCount] = useState<number | 'all'>(20); // 每次練習題數
+  const [practiceQuestions, setPracticeQuestions] = useState<any[]>([]); // 本次練習的題目子集
   const [userAnswer, setUserAnswer] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [trendResult, setTrendResult] = useState<string>('');
+  const [trendLoading, setTrendLoading] = useState(false);
 
   const setsQuery = trpc.examSetStudent.listSets.useQuery({ smartBookId: bookId });
   const questionsQuery = trpc.examSetStudent.listQuestions.useQuery(
     { examSetId: selectedSetId! },
-    { enabled: !!selectedSetId && practiceMode === 'practice' }
+    { enabled: !!selectedSetId && (practiceMode === 'practice') }
   );
   const wrongBookQuery = trpc.examSetStudent.getWrongBook.useQuery(
     { smartBookId: bookId },
@@ -2124,8 +2128,11 @@ function BookExamTab({ bookId }: { bookId: number }) {
   );
   const submitAnswerMutation = trpc.examSetStudent.submitAnswer.useMutation();
   const saveNoteMutation = trpc.examSetStudent.saveNote.useMutation();
+  const trendMutation = trpc.examSetStudent.analyzeTrend.useMutation();
 
-  const questions = questionsQuery.data || [];
+  const allQuestions = questionsQuery.data || [];
+  // 當 practiceQuestions 已設定（開始練習後）使用子集，否則使用全部
+  const questions = practiceQuestions.length > 0 ? practiceQuestions : allQuestions;
   const currentQ = questions[currentQuestionIdx];
 
   const handleSubmitAnswer = async () => {
@@ -2155,10 +2162,11 @@ function BookExamTab({ bookId }: { bookId: number }) {
       setSubmitted(false);
       setAiAnalysis('');
     } else {
-      toast.success('🎉 已完成所有題目！');
+      toast.success(`🎉 已完成本次 ${questions.length} 道題目！`);
       setPracticeMode('list');
       setSelectedSetId(null);
       setCurrentQuestionIdx(0);
+      setPracticeQuestions([]);
     }
   };
 
@@ -2168,12 +2176,39 @@ function BookExamTab({ bookId }: { bookId: number }) {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-gray-800">📝 考古題練習</h3>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPracticeMode('trend')}
+              className="flex items-center gap-1 text-sm text-purple-600 hover:text-purple-700 border border-purple-200 rounded-lg px-3 py-1.5"
+            >
+              <span>📊</span> 考點趨勢分析
+            </button>
+            <button
+              onClick={() => setPracticeMode('wrongbook')}
+              className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-lg px-3 py-1.5"
+            >
+              <span>❌</span> 錯題本
+            </button>
+          </div>
+        </div>
+        {/* 每次練習題數選擇 */}
+        <div className="flex items-center gap-2 bg-gray-50 rounded-xl p-3">
+          <span className="text-sm text-gray-600 font-medium">每次練習：</span>
+          {([10, 20, 30] as const).map(n => (
+            <button
+              key={n}
+              onClick={() => setPracticeCount(n)}
+              className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
+                practiceCount === n ? 'bg-red-600 text-white' : 'bg-white text-gray-600 border hover:bg-red-50'
+              }`}
+            >{n} 題</button>
+          ))}
           <button
-            onClick={() => setPracticeMode('wrongbook')}
-            className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-lg px-3 py-1.5"
-          >
-            <span>❌</span> 錯題本
-          </button>
+            onClick={() => setPracticeCount('all')}
+            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
+              practiceCount === 'all' ? 'bg-red-600 text-white' : 'bg-white text-gray-600 border hover:bg-red-50'
+            }`}
+          >全部</button>
         </div>
         {setsQuery.isLoading ? (
           <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
@@ -2194,7 +2229,12 @@ function BookExamTab({ bookId }: { bookId: number }) {
                     <p className="text-xs text-gray-400 mt-1">共 {set.questionCount !== undefined ? set.questionCount : '?'} 題</p>
                   </div>
                   <button
-                    onClick={() => { setSelectedSetId(set.id); setPracticeMode('practice'); setCurrentQuestionIdx(0); }}
+                    onClick={async () => {
+                      setSelectedSetId(set.id);
+                      setPracticeMode('practice');
+                      setCurrentQuestionIdx(0);
+                      setPracticeQuestions([]); // 先清空，等 query 載入後再切割
+                    }}
                     className="bg-red-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-red-700 flex-shrink-0 ml-3"
                   >
                     開始練習
@@ -2287,11 +2327,75 @@ function BookExamTab({ bookId }: { bookId: number }) {
     );
   }
 
+  // 考點趨勢分析模式
+  if (practiceMode === 'trend') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <button onClick={() => setPracticeMode('list')} className="text-gray-500 hover:text-gray-700">
+            ← 返回
+          </button>
+          <h3 className="text-lg font-bold text-gray-800">📊 考點趨勢分析</h3>
+        </div>
+        <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
+          <p className="text-sm text-gray-600 mb-3">會分析所有考古題集的題目，找出高頻考點、年份分布趨勢，幫助您抓重點複習。</p>
+          <button
+            onClick={async () => {
+              setTrendLoading(true);
+              setTrendResult('');
+              try {
+                const res = await trendMutation.mutateAsync({ smartBookId: bookId });
+                setTrendResult(res.analysis);
+              } catch (e) {
+                toast.error('分析失敗，請再試一次');
+              } finally {
+                setTrendLoading(false);
+              }
+            }}
+            disabled={trendLoading}
+            className="w-full bg-purple-600 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-purple-700 disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {trendLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 分析中…</> : '🤖 開始 AI 趨勢分析'}
+          </button>
+        </div>
+        {trendResult && (
+          <div className="bg-white border rounded-xl p-4 shadow-sm">
+            <p className="text-sm font-semibold text-purple-700 mb-2">📊 分析結果</p>
+            <div className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{trendResult}</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 練習模式 - 載入中狀態
+  if (practiceMode === 'practice' && questionsQuery.isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  // 練習模式 - 載入完成後切割題目
+  if (practiceMode === 'practice' && allQuestions.length > 0 && practiceQuestions.length === 0) {
+    // 尚未切割，進行切割
+    const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
+    const sliced = practiceCount === 'all' ? shuffled : shuffled.slice(0, practiceCount as number);
+    // 使用 setTimeout 避免在 render 中 setState
+    setTimeout(() => setPracticeQuestions(sliced), 0);
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
   // 練習模式
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button onClick={() => { setPracticeMode('list'); setSelectedSetId(null); setCurrentQuestionIdx(0); setSubmitted(false); setAiAnalysis(''); }} className="text-gray-500 hover:text-gray-700">
+        <button onClick={() => { setPracticeMode('list'); setSelectedSetId(null); setCurrentQuestionIdx(0); setSubmitted(false); setAiAnalysis(''); setPracticeQuestions([]); }} className="text-gray-500 hover:text-gray-700">
           ← 返回
         </button>
         <h3 className="text-lg font-bold text-gray-800">第 {currentQuestionIdx + 1} / {questions.length} 題</h3>

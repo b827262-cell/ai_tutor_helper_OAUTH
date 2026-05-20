@@ -78,6 +78,11 @@ export default function AdminSmartBookExamSets() {
   const [generatingExplanation, setGeneratingExplanation] = useState<number | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
 
+  // ==================== 趨勢分析 ====================
+  const [showTrendDialog, setShowTrendDialog] = useState(false);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [trendResult, setTrendResult] = useState<string>('');
+
   // ==================== Queries ====================
   const setsQuery = trpc.examSetAdmin.listSets.useQuery({ smartBookId: bookId }, { enabled: !!bookId });
   const questionsQuery = trpc.examSetAdmin.listQuestions.useQuery(
@@ -159,6 +164,14 @@ export default function AdminSmartBookExamSets() {
       toast.success("AI 解析已生成");
     },
     onError: (e) => { setGeneratingExplanation(null); toast.error(e.message); },
+  });
+
+  const analyzeTrendMutation = trpc.examSetStudent.analyzeTrend.useMutation({
+    onSuccess: (data) => {
+      setTrendResult(data.analysis);
+      setTrendLoading(false);
+    },
+    onError: (e) => { setTrendLoading(false); toast.error(`分析失敗：${e.message}`); },
   });
 
   const batchGenerateExplanations = trpc.examSetAdmin.batchGenerateExplanations.useMutation({
@@ -294,6 +307,14 @@ export default function AdminSmartBookExamSets() {
                   <p className="text-xs text-gray-500">{questions.length} 道題目</p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-indigo-700 border-indigo-300 hover:bg-indigo-50"
+                    onClick={() => setShowTrendDialog(true)}
+                  >
+                    📊 趨勢分析
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -677,6 +698,34 @@ export default function AdminSmartBookExamSets() {
           </DialogContent>
         </Dialog>
       )}
+    {/* 趨勢分析 Dialog */}
+    <Dialog open={showTrendDialog} onOpenChange={setShowTrendDialog}>
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>📊 考點趨勢分析</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-sm text-gray-600">會分析所有已發布考古題集的題目，找出高頻考點、年份分布趨勢。</p>
+          <Button
+            onClick={() => {
+              setTrendLoading(true);
+              setTrendResult('');
+              analyzeTrendMutation.mutate({ smartBookId: bookId });
+            }}
+            disabled={trendLoading}
+            className="w-full"
+          >
+            {trendLoading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />分析中…</> : '🤖 開始 AI 趨勢分析'}
+          </Button>
+          {trendResult && (
+            <div className="bg-gray-50 rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
+              {trendResult}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setShowTrendDialog(false)}>關閉</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     </div>
   );
 }
