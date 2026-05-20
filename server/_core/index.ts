@@ -180,6 +180,45 @@ async function startServer() {
     }
   }
 
+  // 考古題 PDF 上傳 API（上傳到 S3，供 AI 解析使用）
+  const examPdfUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 100 * 1024 * 1024 }, // 100MB
+    fileFilter: (_req, file, cb) => {
+      const name = file.originalname.toLowerCase();
+      if (file.mimetype === 'application/pdf' || name.endsWith('.pdf')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 PDF 檔案'));
+      }
+    }
+  });
+  app.post('/api/upload-exam-pdf', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    examPdfUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const fixedFilename = fixMulterFilename(req.file.originalname);
+        const key = `exam-pdfs/${ctx.user!.id}_${Date.now()}_${fixedFilename}`;
+        const { url } = await storagePut(key, req.file.buffer, 'application/pdf');
+        res.json({ url, key });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
   // 智能題庫素材上傳 API（PDF/Word 檔案）
   const questionSourceUpload = multer({
     storage: multer.memoryStorage(),

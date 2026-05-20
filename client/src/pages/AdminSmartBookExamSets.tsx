@@ -171,19 +171,16 @@ export default function AdminSmartBookExamSets() {
       // 上傳到 S3
       const formData = new FormData();
       formData.append("file", pdfFile);
-      const uploadResp = await fetch("/api/upload-file", {
+      const uploadResp = await fetch("/api/upload-exam-pdf", {
         method: "POST",
         body: formData,
       });
-      let pdfUrl = "";
-      if (uploadResp.ok) {
-        const uploadData = await uploadResp.json();
-        pdfUrl = uploadData.url;
-      } else {
-        // fallback: 用 base64 data URL
-        const base64 = btoa(String.fromCharCode(...buffer));
-        pdfUrl = `data:application/pdf;base64,${base64}`;
+      if (!uploadResp.ok) {
+        const errData = await uploadResp.json().catch(() => ({ error: '上傳失敗' }));
+        throw new Error(errData.error || '上傳失敗');
       }
+      const uploadData = await uploadResp.json();
+      const pdfUrl = uploadData.url;
       // 先更新 examSet 的 pdfUrl
       await updateSet.mutateAsync({ id: parsePdfSetId, pdfUrl });
       // 再呼叫 AI 解析
