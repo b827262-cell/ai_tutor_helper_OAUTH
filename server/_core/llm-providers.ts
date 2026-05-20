@@ -375,18 +375,35 @@ export async function invokeLLM(params: InvokeParams & { ollamaBaseUrl?: string;
   const provider = getCurrentProvider();
   
   console.log(`[LLM Provider] Using: ${provider}`);
-  
-  switch (provider) {
-    case "gemini":
-      return await invokeGemini(params);
-    case "ollama":
-      return await invokeOllama(params);
-    case "hybrid":
-      return await invokeHybrid(params);
-    case "manus":
-    default:
-      return await invokeManusLLM(params);
+
+  // 自動重試機制（最多 3 次，指數退避）
+  const maxRetries = 3;
+  let lastError: Error | unknown;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      switch (provider) {
+        case "gemini":
+          return await invokeGemini(params);
+        case "ollama":
+          return await invokeOllama(params);
+        case "hybrid":
+          return await invokeHybrid(params);
+        case "manus":
+        default:
+          return await invokeManusLLM(params);
+      }
+    } catch (error: any) {
+      lastError = error;
+      const isRetryable = error?.message?.includes('500') || error?.message?.includes('502') || error?.message?.includes('503') || error?.message?.includes('upstream') || error?.message?.includes('timeout');
+      if (!isRetryable || attempt === maxRetries) {
+        throw error;
+      }
+      const delay = attempt * 2000; // 2s, 4s
+      console.warn(`[LLM Provider] Attempt ${attempt} failed (${error?.message}), retrying in ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
   }
+  throw lastError;
 }
 
 /**
