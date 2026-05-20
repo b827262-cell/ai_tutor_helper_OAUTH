@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure, TRPCError } from "../_core/trpc";
 import { getDb } from "../db";
-import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes } from "../../drizzle/schema";
+import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes, smartBooks } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import { storagePut } from "../storage";
@@ -416,6 +416,161 @@ ${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
         .where(eq(examSetQuestions.id, input.questionId));
 
       return { success: true, explanation };
+    }),
+
+  // 從講義參考頁碼自動生成答案
+  generateAnswerFromBook: adminProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得題目
+      const [q] = await db.select().from(examSetQuestions).where(eq(examSetQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+      if (!q.referencePages || q.referencePages.trim() === '') {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此題目沒有參考頁碼，無法自動查找講義內容" });
+      }
+
+      // 取得考古題集和書本
+      const [examSet] = await db.select().from(examSets).where(eq(examSets.id, q.examSetId));
+      if (!examSet) throw new TRPCError({ code: "NOT_FOUND", message: "考古題集不存在" });
+
+      const [book] = await db.select({
+        extractedText: smartBooks.extractedText,
+        pdfUrl: smartBooks.pdfUrl,
+        pageIndex: smartBooks.pageIndex,
+        totalPages: smartBooks.totalPages,
+      }).from(smartBooks).where(eq(smartBooks.id, examSet.smartBookId));
+
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+      let bookContent = '';
+
+      // 將參考頁碼字串解析為頁碼範圍（支援格式如 "P.1-36", "1-36", "P.1~36", "P.36" 等）
+      const refPages = q.referencePages.trim();
+      const pageRangeMatch = refPages.match(/(\d+)[~\-](\d+)/) || refPages.match(/P\.?(\d+)/);
+
+      if (book.extractedText) {
+        // 有全文：嘗試從全文中定位對應頁碼範圍的內容
+        const fullText = book.extractedText;
+        const pageIndex = book.pageIndex as Array<{ page: number; charOffset: number }> | null;
+
+        if (pageIndex && pageIndex.length > 0 && pageRangeMatch) {
+          const startPage = parseInt(pageRangeMatch[1]);
+          const endPage = pageRangeMatch[2] ? parseInt(pageRangeMatch[2]) : startPage + 2;
+
+          // 尋找對應頁碼的 charOffset
+          const startEntry = pageIndex.find(p => p.page >= startPage) ?? pageIndex[0];
+          const endEntry = pageIndex.find(p => p.page > endPage);
+
+          const startOffset = startEntry.charOffset;
+          const endOffset = endEntry ? endEntry.charOffset : Math.min(startOffset + 8000, fullText.length);
+          bookContent = fullText.slice(startOffset, endOffset).slice(0, 6000); // 限制內容長度
+        } else {
+          // 沒有 pageIndex，取全文前 6000 字元
+          bookContent = fullText.slice(0, 6000);
+        }
+      }
+
+      // 構建提示
+      const contentSection = bookContent
+        ? `\n\n以下是講義中參考頁碼 ${refPages} 的相關內容：\n---\n${bookContent}\n---`
+        : `\n\n（講義內容無法定位，請根據題目內容推斷答案）`;
+
+      const prompt = `你是一位專業的考試老師。請根據以下講義內容，為考古題提供標準答案。
+
+題目：${q.questionText}
+參考頁碼：${refPages}${contentSection}
+
+請根據講義內容，用繁體中文提供清晰簡潔的標準答案。若題目有小题（如(A)(B)），請分別回答。不要加入额外的解析說明，只要提供答案本身。`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位專業的考試老師，擅長根據講義內容提供標準答案。' },
+          { role: 'user', content: prompt },
+        ],
+      });
+
+      const answerText = response?.choices?.[0]?.message?.content;
+      if (!answerText) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 生成失敗" });
+
+      await db.update(examSetQuestions)
+        .set({ answerText: answerText as string, hasAnswer: 1, updatedAt: Date.now() })
+        .where(eq(examSetQuestions.id, input.questionId));
+
+      return { success: true, answerText };
+    }),
+
+  // 簡答題轉換為選擇題（AI 自動生成 4 個選項）
+  convertToChoice: adminProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const [q] = await db.select().from(examSetQuestions).where(eq(examSetQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+
+      const prompt = `你是一位出題專家。請將以下簡答題轉換為單選題格式，生成 4 個選項（A/B/C/D）。
+
+原題目：${q.questionText}
+${q.answerText ? `原答案：${q.answerText}` : ''}
+
+要求：
+1. 其中一個選項必須是正確答案（根據原答案或題目內容）
+2. 其他三個選項必須是合理的干擾選項（相似但不正確）
+3. 選項長度相近，避免明顯的長短差異
+4. 正確答案位置隨機（不要固定在 A）
+
+請以 JSON 格式回展，格式如下：
+{
+  "options": [
+    {"key": "A", "text": "選項內容"},
+    {"key": "B", "text": "選項內容"},
+    {"key": "C", "text": "選項內容"},
+    {"key": "D", "text": "選項內容"}
+  ],
+  "correctKey": "A"
+}`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位出題專家，擅長將簡答題轉換為選擇題格式。必須回展有效的 JSON。' },
+          { role: 'user', content: prompt },
+        ],
+        response_format: { type: 'json_object' },
+      });
+
+      const raw = response?.choices?.[0]?.message?.content;
+      if (!raw) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 生成失敗" });
+
+      let parsed: { options: Array<{ key: string; text: string }>; correctKey: string };
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回展格式錯誤" });
+      }
+
+      if (!parsed.options || parsed.options.length !== 4 || !parsed.correctKey) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 生成的選項格式不正確" });
+      }
+
+      // 將選項存入 options 欄位（JSON 字串），更新題型為選擇題，正確答案為選項 key
+      const optionsJson = JSON.stringify(parsed.options);
+      const correctAnswer = parsed.correctKey;
+
+      await db.update(examSetQuestions)
+        .set({
+          questionType: 'choice',
+          options: optionsJson,
+          answerText: correctAnswer,
+          hasAnswer: 1,
+          updatedAt: Date.now(),
+        })
+        .where(eq(examSetQuestions.id, input.questionId));
+
+      return { success: true, options: parsed.options, correctKey: parsed.correctKey };
     }),
 
   // 一鍵批次為某考古題集所有無解析的題目生成解析

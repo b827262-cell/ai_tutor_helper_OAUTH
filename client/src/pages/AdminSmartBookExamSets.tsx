@@ -166,6 +166,27 @@ export default function AdminSmartBookExamSets() {
     onError: (e) => { setGeneratingExplanation(null); toast.error(e.message); },
   });
 
+  const [generatingAnswer, setGeneratingAnswer] = useState<number | null>(null);
+  const [convertingToChoice, setConvertingToChoice] = useState<number | null>(null);
+
+  const generateAnswerFromBook = trpc.examSetAdmin.generateAnswerFromBook.useMutation({
+    onSuccess: (data, vars) => {
+      utils.examSetAdmin.listQuestions.invalidate({ examSetId: selectedSetId! });
+      setGeneratingAnswer(null);
+      toast.success('已從講義自動生成答案');
+    },
+    onError: (e) => { setGeneratingAnswer(null); toast.error(e.message); },
+  });
+
+  const convertToChoice = trpc.examSetAdmin.convertToChoice.useMutation({
+    onSuccess: (data, vars) => {
+      utils.examSetAdmin.listQuestions.invalidate({ examSetId: selectedSetId! });
+      setConvertingToChoice(null);
+      toast.success('已轉換為選擇題，共生成 4 個選項');
+    },
+    onError: (e) => { setConvertingToChoice(null); toast.error(e.message); },
+  });
+
   const analyzeTrendMutation = trpc.examSetStudent.analyzeTrend.useMutation({
     onSuccess: (data) => {
       setTrendResult(data.analysis);
@@ -417,6 +438,36 @@ export default function AdminSmartBookExamSets() {
                         >
                           {generatingExplanation === q.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                         </button>
+                        {/* 從講義生成答案（有參考頁碼且無答案時顯示） */}
+                        {!q.hasAnswer && q.referencePages && (
+                          <button
+                            onClick={() => {
+                              setGeneratingAnswer(q.id);
+                              generateAnswerFromBook.mutate({ questionId: q.id });
+                            }}
+                            disabled={generatingAnswer === q.id}
+                            className="p-1.5 rounded hover:bg-green-50 text-green-600 disabled:opacity-50"
+                            title="從講義參考頁碼自動生成答案"
+                          >
+                            {generatingAnswer === q.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookOpen className="w-4 h-4" />}
+                          </button>
+                        )}
+                        {/* 簡答題轉選擇題按鈕 */}
+                        {q.questionType === 'essay' && (
+                          <button
+                            onClick={() => {
+                              if (confirm('將此簡答題轉換為選擇題？AI 將自動生成 4 個選項。')) {
+                                setConvertingToChoice(q.id);
+                                convertToChoice.mutate({ questionId: q.id });
+                              }
+                            }}
+                            disabled={convertingToChoice === q.id}
+                            className="p-1.5 rounded hover:bg-blue-50 text-blue-500 disabled:opacity-50"
+                            title="轉換為選擇題"
+                          >
+                            {convertingToChoice === q.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <span className="text-xs font-bold">ABC</span>}
+                          </button>
+                        )}
                         <button
                           onClick={() => { if (confirm("確定刪除此題目？")) deleteQuestion.mutate({ id: q.id }); }}
                           className="p-1.5 rounded hover:bg-red-50 text-red-400"
