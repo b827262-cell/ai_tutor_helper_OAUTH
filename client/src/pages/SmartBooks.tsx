@@ -2191,7 +2191,7 @@ function BookExamTab({ bookId }: { bookId: number }) {
                     <h4 className="font-semibold text-gray-800">{set.title}</h4>
                     {set.yearRange && <p className="text-xs text-gray-400 mt-0.5">年份：{set.yearRange}</p>}
                     {set.description && <p className="text-sm text-gray-500 mt-1">{set.description}</p>}
-                    <p className="text-xs text-gray-400 mt-1">共 {set.questionCount ?? '?'} 題</p>
+                    <p className="text-xs text-gray-400 mt-1">共 {set.questionCount !== undefined ? set.questionCount : '?'} 題</p>
                   </div>
                   <button
                     onClick={() => { setSelectedSetId(set.id); setPracticeMode('practice'); setCurrentQuestionIdx(0); }}
@@ -2306,7 +2306,8 @@ function BookExamTab({ bookId }: { bookId: number }) {
           <div>
             <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full mr-2">
               {currentQ.questionType === 'choice' ? '選擇題' : '簡答題'}
-              {currentQ.sourceYear ? ` · ${currentQ.sourceYear}年` : ''}
+              {currentQ.sourceYear ? ` · ${currentQ.sourceYear}` : ''}
+              {currentQ.sourceExam ? ` · ${currentQ.sourceExam}` : ''}
             </span>
             <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap leading-relaxed">{currentQ.questionText}</p>
           </div>

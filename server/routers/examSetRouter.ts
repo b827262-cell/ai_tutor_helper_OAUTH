@@ -492,7 +492,13 @@ export const examSetStudentRouter = router({
       const sets = await db.select().from(examSets)
         .where(and(eq(examSets.smartBookId, input.smartBookId), eq(examSets.isPublished, 1)))
         .orderBy(asc(examSets.sortOrder), desc(examSets.createdAt));
-      return sets;
+      // 為每個考古題集計算題目數量
+      const setsWithCount = await Promise.all(sets.map(async (s) => {
+        const qs = await db.select({ id: examSetQuestions.id }).from(examSetQuestions)
+          .where(eq(examSetQuestions.examSetId, s.id));
+        return { ...s, questionCount: qs.length };
+      }));
+      return setsWithCount;
     }),
 
   // 取得某考古題集的題目（學生練習用）
