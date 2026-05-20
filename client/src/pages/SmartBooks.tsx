@@ -1667,6 +1667,263 @@ function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
   );
 }
 
+// ===== 精選簡答（含歷屆考題簡答）包裝元件 =====
+// ===== 歷屆考題簡答隨機練習模式 =====
+function EssayPracticeMode({ bookId, questions }: { bookId: number; questions: any[] }) {
+  const [usedIds, setUsedIds] = useState<number[]>([]);
+  const [currentQ, setCurrentQ] = useState<any | null>(null);
+  const [answer, setAnswer] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [showNote, setShowNote] = useState(false);
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  const submitAnswer = trpc.examSetStudent.submitAnswer.useMutation({
+    onSuccess: (data) => { setFeedback(data.feedback); setIsSubmitting(false); },
+    onError: (e) => { setIsSubmitting(false); toast.error(e.message); },
+  });
+
+  const addWrong = trpc.examSetStudent.addToWrongBook.useMutation({
+    onSuccess: () => toast.success('已加入錯題本'),
+    onError: () => toast.error('加入失敗'),
+  });
+
+  const saveNote = trpc.examSetStudent.saveNote.useMutation({
+    onSuccess: () => { setNoteSaved(true); toast.success('筆記已儲存'); },
+    onError: () => toast.error('儲存失敗'),
+  });
+
+  const pickNext = () => {
+    const remaining = questions.filter(q => !usedIds.includes(q.id));
+    if (remaining.length === 0) {
+      setCurrentQ(null);
+      return;
+    }
+    const next = remaining[Math.floor(Math.random() * remaining.length)];
+    setCurrentQ(next);
+    setUsedIds(prev => [...prev, next.id]);
+    setAnswer('');
+    setFeedback(null);
+    setNoteText('');
+    setShowNote(false);
+    setNoteSaved(false);
+  };
+
+  if (!started) {
+    return (
+      <div className="text-center py-12 space-y-4">
+        <div className="text-5xl">📝</div>
+        <p className="text-base font-semibold text-gray-800">歷屆考題簡答練習</p>
+        <p className="text-sm text-gray-500">共 {questions.length} 道簡答題，每次隨機出一題<br/>作答後立即 AI 批改，可收藏筆記或加入錯題本</p>
+        <Button onClick={() => { setStarted(true); pickNext(); }} className="px-8">
+          開始練習
+        </Button>
+      </div>
+    );
+  }
+
+  if (!currentQ) {
+    return (
+      <div className="text-center py-12 space-y-4">
+        <div className="text-5xl">🎉</div>
+        <p className="text-base font-semibold text-gray-800">本輪已完成！</p>
+        <p className="text-sm text-gray-500">已練習 {usedIds.length} 道題目</p>
+        <Button onClick={() => { setUsedIds([]); setStarted(false); }} variant="outline">
+          重新開始
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* 進度列 */}
+      <div className="flex items-center justify-between text-xs text-gray-500 bg-white rounded-xl px-4 py-2 border">
+        <span>已練習 <strong className="text-blue-600">{usedIds.length}</strong> 題</span>
+        <span>剩餘 <strong className="text-orange-500">{questions.length - usedIds.length}</strong> 題未練習</span>
+        <button onClick={() => { setStarted(false); setUsedIds([]); }} className="text-gray-400 hover:text-gray-600 text-xs">結束練習</button>
+      </div>
+
+      {/* 題目卡片 */}
+      <div className="bg-white border rounded-xl p-4 space-y-3">
+        {/* 題目標籤 */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {currentQ.sourceYear && <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-2 py-0.5">{currentQ.sourceYear}</span>}
+          {currentQ.sourceExam && <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-2 py-0.5 max-w-[220px] truncate">{currentQ.sourceExam}</span>}
+          {currentQ.examSetTitle && <span className="text-xs text-blue-600 bg-blue-50 rounded-full px-2 py-0.5">{currentQ.examSetTitle}</span>}
+        </div>
+
+        {/* 題目文字 */}
+        <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{currentQ.questionText}</p>
+        {currentQ.referencePages && (
+          <p className="text-xs text-orange-600 bg-orange-50 rounded px-2 py-1">📖 參考頁碼：{currentQ.referencePages}</p>
+        )}
+
+        {/* 作答區 or 批改結果 */}
+        {!feedback ? (
+          <div className="space-y-2 pt-2 border-t">
+            <textarea
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
+              rows={5}
+              placeholder="請輸入你的答案..."
+              value={answer}
+              onChange={e => setAnswer(e.target.value)}
+            />
+            <Button
+              className="w-full"
+              disabled={isSubmitting || !answer.trim()}
+              onClick={() => {
+                setIsSubmitting(true);
+                submitAnswer.mutate({ questionId: currentQ.id, userAnswer: answer });
+              }}
+            >
+              {isSubmitting ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 批改中…</> : '提交答案 → AI 批改'}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3 pt-2 border-t">
+            {/* AI 批改結果 */}
+            <div className="bg-blue-50 rounded-xl p-3 border border-blue-100">
+              <p className="text-xs font-semibold text-blue-700 mb-2">🤖 AI 批改結果</p>
+              <div className="text-sm text-gray-700 prose prose-sm max-w-none">
+                <ReactMarkdown>{feedback}</ReactMarkdown>
+              </div>
+            </div>
+
+            {/* 標準答案 */}
+            {currentQ.hasAnswer && currentQ.answerText && (
+              <div className="bg-green-50 rounded-xl p-3 border border-green-100">
+                <p className="text-xs font-semibold text-green-700 mb-1">✅ 標準答案</p>
+                <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentQ.answerText}</p>
+              </div>
+            )}
+
+            {/* 你的答案 */}
+            <div className="bg-gray-50 rounded-xl p-3 border">
+              <p className="text-xs font-semibold text-gray-500 mb-1">📄 你的答案</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">{answer}</p>
+            </div>
+
+            {/* 操作按鈕 */}
+            <div className="flex gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowNote(!showNote)}
+                className="flex items-center gap-1"
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                {showNote ? '收起筆記' : '收藏筆記'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-1 text-red-500 border-red-200 hover:bg-red-50"
+                onClick={() => addWrong.mutate({ questionId: currentQ.id })}
+                disabled={addWrong.isPending}
+              >
+                <BookmarkCheck className="w-3.5 h-3.5" />
+                加入錯題本
+              </Button>
+              <Button
+                size="sm"
+                className="ml-auto"
+                onClick={pickNext}
+              >
+                下一題 →
+              </Button>
+            </div>
+
+            {/* 筆記區 */}
+            {showNote && (
+              <div className="space-y-2">
+                <textarea
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
+                  rows={3}
+                  placeholder="寫下你的筆記..."
+                  value={noteText}
+                  onChange={e => { setNoteText(e.target.value); setNoteSaved(false); }}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!noteText.trim() || noteSaved || saveNote.isPending}
+                  onClick={() => saveNote.mutate({ questionId: currentQ.id, noteText })}
+                >
+                  {noteSaved ? '✓ 已儲存' : saveNote.isPending ? '儲存中…' : '儲存筆記'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BookQATabWithEssay({
+  bookId, qaData, isLoading, onCreditsChange, essayQuestions, essayLoading
+}: {
+  bookId: number;
+  qaData?: { chapters: any[]; qaList: any[]; viewedQAIds?: number[] };
+  isLoading: boolean;
+  onCreditsChange?: () => void;
+  essayQuestions: any[];
+  essayLoading: boolean;
+}) {
+  const [qaSubTab, setQaSubTab] = useState<'lecture' | 'exam'>('lecture');
+
+  return (
+    <div className="space-y-3">
+      {/* 子 Tab 切換 */}
+      <div className="flex border-b border-gray-200 bg-white rounded-t-xl overflow-hidden">
+        <button
+          onClick={() => setQaSubTab('lecture')}
+          className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            qaSubTab === 'lecture'
+              ? 'bg-orange-50 text-orange-700 border-b-2 border-orange-500'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          📚 講義精選問答（模擬練習）
+        </button>
+        <button
+          onClick={() => setQaSubTab('exam')}
+          className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            qaSubTab === 'exam'
+              ? 'bg-blue-50 text-blue-700 border-b-2 border-blue-500'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          📝 歷屆考題簡答 {essayQuestions.length > 0 && <span className="ml-1 text-xs bg-blue-100 text-blue-600 rounded-full px-1.5">{essayQuestions.length}</span>}
+        </button>
+      </div>
+
+      {qaSubTab === 'lecture' ? (
+        <BookQATab bookId={bookId} qaData={qaData} isLoading={isLoading} onCreditsChange={onCreditsChange} />
+      ) : (
+        <div>
+          {essayLoading ? (
+            <div className="flex items-center justify-center h-40">
+              <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+            </div>
+          ) : essayQuestions.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <div className="text-5xl mb-3">📝</div>
+              <p className="text-base font-medium">尚無歷屆考題簡答</p>
+              <p className="text-sm mt-1">管理員尚未上傳考古題，或考古題已全部轉為選擇題</p>
+            </div>
+          ) : (
+            <EssayPracticeMode bookId={bookId} questions={essayQuestions} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 收藏筆記本元件 =====
 // 螢光筆顏色定義
 const HIGHLIGHT_COLORS = [
@@ -2516,6 +2773,10 @@ function BookDetail({
     { bookId: book.id },
     { enabled: activeTab === 'qa' }
   );
+  const essayQuery = trpc.examSetStudent.listEssayQuestions.useQuery(
+    { smartBookId: book.id },
+    { enabled: activeTab === 'qa' }
+  );
   const utils = trpc.useUtils();
   const handleQACreditsChange = () => {
     utils.smartBookLearning.getCredits.invalidate({ bookId: book.id });
@@ -2749,7 +3010,14 @@ function BookDetail({
         ) : activeTab === 'quiz' ? (
           <BookQuizTab key={quizTabKey} bookId={book.id} chapters={data?.chapters || []} />
         ) : activeTab === 'qa' ? (
-          <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} onCreditsChange={handleQACreditsChange} />
+          <BookQATabWithEssay
+            bookId={book.id}
+            qaData={qaQuery.data}
+            isLoading={qaQuery.isLoading}
+            onCreditsChange={handleQACreditsChange}
+            essayQuestions={essayQuery.data ?? []}
+            essayLoading={essayQuery.isLoading}
+          />
         ) : activeTab === 'exam' ? (
           <BookExamTab bookId={book.id} />
         ) : (

@@ -1026,6 +1026,67 @@ export const examSetStudentRouter = router({
       return { success: true };
     }),
 
+  // 取得書本下所有已發布考古題集的簡答題（對應「歷屆考題簡答」 Tab）
+  listEssayQuestions: protectedProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得所有已發布的考古題集
+      const sets = await db.select().from(examSets)
+        .where(and(eq(examSets.smartBookId, input.smartBookId), eq(examSets.isPublished, 1)));
+      if (sets.length === 0) return [];
+
+      const setIds = sets.map(s => s.id);
+      // 只取簡答題
+      const questions = await db.select().from(examSetQuestions)
+        .where(and(
+          inArray(examSetQuestions.examSetId, setIds),
+          eq(examSetQuestions.questionType, 'essay')
+        ))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+
+      if (questions.length === 0) return [];
+
+      // 加入考古題集資訊
+      return questions.map(q => ({
+        ...q,
+        examSetTitle: sets.find(s => s.id === q.examSetId)?.title ?? '',
+        examSetYearRange: sets.find(s => s.id === q.examSetId)?.yearRange ?? '',
+      }));
+    }),
+
+  // 手動加入錯題本（不需提交答案，直接標記為需要複習）
+  addToWrongBook: protectedProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [q] = await db.select().from(examSetQuestions).where(eq(examSetQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+      const now = Date.now();
+      const [existing] = await db.select().from(examWrongBook)
+        .where(and(eq(examWrongBook.userId, ctx.user.id), eq(examWrongBook.questionId, input.questionId)));
+      if (existing) {
+        await db.update(examWrongBook)
+          .set({ wrongCount: existing.wrongCount + 1, lastAnsweredAt: now, isResolved: 0 })
+          .where(eq(examWrongBook.id, existing.id));
+      } else {
+        await db.insert(examWrongBook).values({
+          userId: ctx.user.id,
+          questionId: input.questionId,
+          examSetId: q.examSetId,
+          wrongCount: 1,
+          lastAnswer: '',
+          lastAnsweredAt: now,
+          isResolved: 0,
+          createdAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
   // 考點趨勢分析（AI 分析所有考古題集的題目）
   analyzeTrend: protectedProcedure
     .input(z.object({ smartBookId: z.number() }))
