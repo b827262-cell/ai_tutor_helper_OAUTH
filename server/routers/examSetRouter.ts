@@ -241,29 +241,33 @@ export const examSetAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      // 呼叫 AI 解析 PDF
+      // 呼叫 AI 解析 PDF（強制所有題目輸出為選擇題格式）
       const prompt = `你是一個考題解析專家。請解析以下考古題 PDF 的內容，將所有題目拆解成結構化 JSON 格式。
+
+【核心要求：所有題目一律輸出為選擇題（choice）格式】
+- 若 PDF 中原本就是選擇題（有 (A)(B)(C)(D) 選項）：直接保留原始選項
+- 若 PDF 中是簡答題/申論題：你必須根據題目內容和答案，自行創建 4 個合理的選項（A/B/C/D），其中一個是正確答案，其他三個是合理的干擾選項
+- 所有題目的 questionType 一律設為 "choice"
 
 每道題目需包含：
 - questionNo: 題號（如「一」「二」「1」，若無則留空）
-- questionType: 題型（"choice" 選擇題 或 "essay" 簡答/申論題）
-- questionText: 完整題目文字
+- questionType: 一律填 "choice"（所有題目都是選擇題）
+- questionText: 完整題目文字（不含選項）
+- options: 4 個選項陣列，每個選項包含 key（A/B/C/D）和 text（選項內容）
 - sourceYear: 來源年份（如「112年」，若無則留空）
 - sourceExam: 來源考試（如「高考三級」，若無則留空）
 - hasAnswer: 是否有完整答案（true/false）
-- answerText: 【標準答案文字】選擇題填 A/B/C/D，申論題填完整標準答案內容；若 PDF 中有提供答案，必須將答案文字填入此欄位，不可留空
-- referencePages: 參考講義頁碼（如「P. 1-36」或「第 3-5 頁」），若無則留空
-- explanation: 【解析說明】針對答案的補充解釋、分析、或評析文字；若無解析說明則留空。絕對不可將答案文字放入此欄位
-- subQuestions: 子題陣列（若有多小題，每個子題包含 subNo、questionText、answerText）
+- answerText: 正確答案的選項代號（A、B、C 或 D）
+- referencePages: 參考講義頁碼（如「P. 1-36」），若無則留空
+- explanation: 解析說明，若無則留空
+- subQuestions: 留空陣列 []
 
 【重要規則】
-1. answerText 和 explanation 是完全不同的兩個欄位，絕對不可混淆：
-   - answerText = 標準答案本身（學生要寫的答案內容）
-   - explanation = 對答案的解釋說明（老師的補充分析）
-2. 若 PDF 中題目有附上答案（無論是選擇題答案或申論題參考答案），必須將答案文字放入 answerText，hasAnswer 設為 true
-3. 若題目只有頁碼參考而無完整答案，hasAnswer 設為 false，referencePages 填入頁碼，answerText 留空
-4. 選擇題的選項請包含在 questionText 中（含 (A)(B)(C)(D) 選項文字）
-5. 保持原始題目文字的完整性，不要省略任何內容
+1. 所有題目一律輸出為選擇題，不可有 essay 題型
+2. 若原題是申論題，必須根據題目和答案內容創建 4 個選項，讓學生能選擇正確答案
+3. answerText 只填選項代號（A/B/C/D），不填完整答案文字
+4. 保持原始題目文字的完整性，不要省略任何內容
+5. 若原題有答案，根據答案決定哪個選項是正確的
 
 請回傳 JSON 格式：{"questions": [...]}`;
 
@@ -328,6 +332,7 @@ export const examSetAdminRouter = router({
 
       let parsed: { questions: Array<{
         questionNo: string; questionType: "choice" | "essay"; questionText: string;
+        options?: Array<{ key: string; text: string }>;
         sourceYear: string; sourceExam: string; hasAnswer: boolean; answerText: string;
         referencePages: string; explanation: string;
         subQuestions: Array<{ subNo: string; questionText: string; answerText: string }>;
@@ -343,11 +348,14 @@ export const examSetAdminRouter = router({
       const savedQuestions = [];
       for (let i = 0; i < parsed.questions.length; i++) {
         const q = parsed.questions[i];
+        // 將 options 陣列序列化為 JSON 字串
+        const optionsJson = q.options && q.options.length > 0 ? JSON.stringify(q.options) : null;
         await db.insert(examSetQuestions).values({
           examSetId: input.examSetId,
           questionNo: q.questionNo || null,
-          questionType: q.questionType,
+          questionType: 'choice', // 強制所有題目為選擇題
           questionText: q.questionText,
+          options: optionsJson,
           sourceYear: q.sourceYear || null,
           sourceExam: q.sourceExam || null,
           hasAnswer: q.hasAnswer ? 1 : 0,
@@ -631,6 +639,159 @@ ${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
 
       return { success: true, total: noExplanationQs.length, done, failed };
     }),
+
+  // 一鍵批次從講義生成答案（有參考頁碼但無答案的題目）
+  batchGenerateAnswersFromBook: adminProcedure
+    .input(z.object({ examSetId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得所有有參考頁碼但無答案的題目
+      const allQuestions = await db.select().from(examSetQuestions)
+        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+
+      const targetQs = allQuestions.filter(q => !q.hasAnswer && q.referencePages && q.referencePages.trim() !== '');
+
+      if (targetQs.length === 0) {
+        return { success: true, total: 0, done: 0, message: "沒有需要從講義生成答案的題目" };
+      }
+
+      // 取得考古題集和書本
+      const [examSet] = await db.select().from(examSets).where(eq(examSets.id, input.examSetId));
+      if (!examSet) throw new TRPCError({ code: "NOT_FOUND", message: "考古題集不存在" });
+
+      const [book] = await db.select({
+        extractedText: smartBooks.extractedText,
+        pageIndex: smartBooks.pageIndex,
+      }).from(smartBooks).where(eq(smartBooks.id, examSet.smartBookId));
+
+      let done = 0;
+      let failed = 0;
+      for (const q of targetQs) {
+        try {
+          const refPages = (q.referencePages ?? '').trim();
+          let bookContent = '';
+
+          if (book?.extractedText) {
+            const fullText = book.extractedText;
+            const pageIndex = book.pageIndex as Array<{ page: number; charOffset: number }> | null;
+            const pageRangeMatch = refPages.match(/(\d+)[~\-](\d+)/) || refPages.match(/P\.?(\d+)/);
+
+            if (pageIndex && pageIndex.length > 0 && pageRangeMatch) {
+              const startPage = parseInt(pageRangeMatch[1]);
+              const endPage = pageRangeMatch[2] ? parseInt(pageRangeMatch[2]) : startPage + 2;
+              const startEntry = pageIndex.find(p => p.page >= startPage) ?? pageIndex[0];
+              const endEntry = pageIndex.find(p => p.page > endPage);
+              const startOffset = startEntry.charOffset;
+              const endOffset = endEntry ? endEntry.charOffset : Math.min(startOffset + 8000, fullText.length);
+              bookContent = fullText.slice(startOffset, endOffset).slice(0, 4000);
+            } else {
+              bookContent = fullText.slice(0, 4000);
+            }
+          }
+
+          const contentSection = bookContent
+            ? `\n\n講義參考頁碼 ${refPages} 的內容：\n---\n${bookContent}\n---`
+            : `\n\n（請根據題目內容推斷答案）`;
+
+          const prompt = `你是一位專業的考試老師。請根據以下講義內容，為考古題提供標準答案。
+
+題目：${q.questionText}
+參考頁碼：${refPages}${contentSection}
+
+請用繁體中文提供清晰簡潔的標準答案。若題目有小題（如(A)(B)），請分別回答。只提供答案本身，不要加入額外解析。`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位專業的考試老師，擅長根據講義內容提供標準答案。' },
+              { role: 'user', content: prompt },
+            ],
+          });
+
+          const answerText = response?.choices?.[0]?.message?.content;
+          if (answerText) {
+            await db.update(examSetQuestions)
+              .set({ answerText: answerText as string, hasAnswer: 1, updatedAt: Date.now() })
+              .where(eq(examSetQuestions.id, q.id));
+            done++;
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+      }
+
+      return { success: true, total: targetQs.length, done, failed };
+    }),
+
+  // 一鍵批次將所有簡答題轉換為選擇題
+  batchConvertToChoice: adminProcedure
+    .input(z.object({ examSetId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const allQuestions = await db.select().from(examSetQuestions)
+        .where(and(eq(examSetQuestions.examSetId, input.examSetId), eq(examSetQuestions.questionType, 'essay')))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+
+      if (allQuestions.length === 0) {
+        return { success: true, total: 0, done: 0, message: "沒有需要轉換的簡答題" };
+      }
+
+      let done = 0;
+      let failed = 0;
+      for (const q of allQuestions) {
+        try {
+          const prompt = `你是一位出題專家。請將以下簡答題轉換為單選題格式，生成 4 個選項（A/B/C/D）。
+
+原題目：${q.questionText}
+${q.answerText ? `原答案：${q.answerText}` : ''}
+
+要求：
+1. 其中一個選項必須是正確答案（根據原答案或題目內容）
+2. 其他三個選項是合理的干擾選項（相似但不正確）
+3. 選項長度相近，避免明顯長短差異
+4. 正確答案位置隨機（不要固定在 A）
+
+請以 JSON 格式回傳：{"options": [{"key": "A", "text": "..."}, ...], "correctKey": "A"}`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位出題專家，擅長將簡答題轉換為選擇題格式。必須回傳有效的 JSON。' },
+              { role: 'user', content: prompt },
+            ],
+            response_format: { type: 'json_object' },
+          });
+
+          const raw = response?.choices?.[0]?.message?.content;
+          if (!raw) { failed++; continue; }
+
+          let parsed: { options: Array<{ key: string; text: string }>; correctKey: string };
+          try { parsed = JSON.parse(raw); } catch { failed++; continue; }
+
+          if (!parsed.options || parsed.options.length !== 4 || !parsed.correctKey) { failed++; continue; }
+
+          await db.update(examSetQuestions)
+            .set({
+              questionType: 'choice',
+              options: JSON.stringify(parsed.options),
+              answerText: parsed.correctKey,
+              hasAnswer: 1,
+              updatedAt: Date.now(),
+            })
+            .where(eq(examSetQuestions.id, q.id));
+          done++;
+        } catch {
+          failed++;
+        }
+      }
+
+      return { success: true, total: allQuestions.length, done, failed };
+    }),
 });
 
 // =============================================
@@ -662,8 +823,9 @@ export const examSetStudentRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 學生端只顯示選擇題（簡答題在「精選簡答」區練習）
       const questions = await db.select().from(examSetQuestions)
-        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .where(and(eq(examSetQuestions.examSetId, input.examSetId), eq(examSetQuestions.questionType, 'choice')))
         .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
       if (questions.length === 0) return [];
       const qIds = questions.map(q => q.id);

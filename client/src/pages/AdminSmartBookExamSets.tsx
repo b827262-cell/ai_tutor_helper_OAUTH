@@ -77,6 +77,8 @@ export default function AdminSmartBookExamSets() {
   // ==================== AI 解析 ====================
   const [generatingExplanation, setGeneratingExplanation] = useState<number | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
+  const [batchAnswering, setBatchAnswering] = useState(false);
+  const [batchConverting, setBatchConverting] = useState(false);
 
   // ==================== 趨勢分析 ====================
   const [showTrendDialog, setShowTrendDialog] = useState(false);
@@ -185,6 +187,32 @@ export default function AdminSmartBookExamSets() {
       toast.success('已轉換為選擇題，共生成 4 個選項');
     },
     onError: (e) => { setConvertingToChoice(null); toast.error(e.message); },
+  });
+
+  const batchGenerateAnswersFromBook = trpc.examSetAdmin.batchGenerateAnswersFromBook.useMutation({
+    onSuccess: (data) => {
+      utils.examSetAdmin.listQuestions.invalidate({ examSetId: selectedSetId! });
+      setBatchAnswering(false);
+      if (data.total === 0) {
+        toast.success('沒有需要從講義生成答案的題目');
+      } else {
+        toast.success(`已完成！成功生成 ${data.done} 道答案${data.failed > 0 ? `，${data.failed} 道失敗` : ''}`);
+      }
+    },
+    onError: (e) => { setBatchAnswering(false); toast.error(`批次生成失敗：${e.message}`); },
+  });
+
+  const batchConvertToChoice = trpc.examSetAdmin.batchConvertToChoice.useMutation({
+    onSuccess: (data) => {
+      utils.examSetAdmin.listQuestions.invalidate({ examSetId: selectedSetId! });
+      setBatchConverting(false);
+      if (data.total === 0) {
+        toast.success('沒有需要轉換的簡答題');
+      } else {
+        toast.success(`已完成！成功轉換 ${data.done} 道簡答題為選擇題${data.failed > 0 ? `，${data.failed} 道失敗` : ''}`);
+      }
+    },
+    onError: (e) => { setBatchConverting(false); toast.error(`批次轉換失敗：${e.message}`); },
   });
 
   const analyzeTrendMutation = trpc.examSetStudent.analyzeTrend.useMutation({
@@ -357,6 +385,38 @@ export default function AdminSmartBookExamSets() {
                     ) : (
                       <><Sparkles className="w-4 h-4 mr-1" />一鍵全部生成解析</>
                     )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-green-700 border-green-300 hover:bg-green-50"
+                    disabled={batchAnswering || questions.length === 0}
+                    onClick={() => {
+                      const noAns = questions.filter(q => !q.hasAnswer && q.referencePages && q.referencePages.trim() !== '').length;
+                      if (noAns === 0) { toast.info('沒有需要從講義生成答案的題目'); return; }
+                      if (confirm(`將為 ${noAns} 道有參考頁碼但無答案的題目從講義自動生成答案，確定執行？`)) {
+                        setBatchAnswering(true);
+                        batchGenerateAnswersFromBook.mutate({ examSetId: selectedSetId! });
+                      }
+                    }}
+                  >
+                    {batchAnswering ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中…</> : <><BookOpen className="w-4 h-4 mr-1" />批次從講義生成答案</>}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-blue-700 border-blue-300 hover:bg-blue-50"
+                    disabled={batchConverting || questions.length === 0}
+                    onClick={() => {
+                      const essayCount = questions.filter(q => q.questionType === 'essay').length;
+                      if (essayCount === 0) { toast.info('沒有需要轉換的簡答題'); return; }
+                      if (confirm(`將 ${essayCount} 道簡答題一鍵轉換為選擇題，AI 將自動生成 ABCD 選項，確定執行？`)) {
+                        setBatchConverting(true);
+                        batchConvertToChoice.mutate({ examSetId: selectedSetId! });
+                      }
+                    }}
+                  >
+                    {batchConverting ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />轉換中…</> : <><span className="text-xs font-bold mr-1">ABC</span>批次轉選擇題</>}
                   </Button>
                   <Button
                     size="sm"
