@@ -894,3 +894,10 @@
 - [x] 後端：確認 updateLessonScript API 存在（支援更新四段腳本欄位）
 - [x] 前端：加入「編輯腳本」按鈕，彈出 Dialog 含四段腳本 textarea
 - [x] 前端：加入「篩選未生成腳本」切換按鈕
+
+## 考古題專區功能（2026-05-20）
+- [x] DB Schema：新增 exam_sets、exam_questions、exam_sub_questions、exam_wrong_book、exam_notes 五張表
+- [x] 後端 API：examSetAdminRouter + examSetStudentRouter（PDF 解析、題目 CRUD、作答、錯題本、筆記）
+- [x] 後台 UI：AdminSmartBooks 加入「考古題」按鈕，新增 AdminSmartBookExamSets 頁面（PDF 上傳解析、題目列表編輯）
+- [x] 學生端 UI：SmartBooks 書本頁加入「考古題」tab（精選筆答後方），含練習、AI 分析反饋
+- [x] 錯題本 UI：錯題列表、筆記編輯（內嵌在考古題 tab 中）

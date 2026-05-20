@@ -125,6 +125,7 @@ import AdminOllamaRegions from "./pages/AdminOllamaRegions";
 import TTSDemo from "./pages/TTSDemo";
 import AdminStudentLearningHistory from "./pages/AdminStudentLearningHistory";
 import StudentLearningHistory from "./pages/StudentLearningHistory";
+import AdminSmartBookExamSets from "./pages/AdminSmartBookExamSets";
 
 
 function Router() {
@@ -238,6 +239,7 @@ function Router() {
       <Route path="/admin/smart-book-unit-qa/:bookId" component={AdminSmartBookUnitQA} />
       <Route path="/admin/lesson-point-edit/:bookId/:lessonPointId" component={AdminLessonPointEdit} />
       <Route path="/admin/lesson-point-new/:bookId" component={AdminLessonPointEdit} />
+      <Route path="/admin/smart-book-exam-sets/:bookId" component={AdminSmartBookExamSets} />
       <Route path="/smart-books" component={SmartBooks} />
       <Route path="/accounting-assistant" component={AccountingAssistant} />
       <Route path="/video-course" component={VideoCourse} />

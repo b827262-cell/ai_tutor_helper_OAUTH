@@ -2596,6 +2596,14 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           <BookOpenCheck className="w-4 h-4" />
           備課設計
         </a>
+        <a
+          href={`/admin/smart-book-exam-sets/${bookId}`}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-amber-200 text-amber-700 rounded-md hover:bg-amber-50 transition-colors"
+          title="管理此書本的考古題專區"
+        >
+          <FileText className="w-4 h-4" />
+          考古題
+        </a>
       </div>
       {/* 批次拆分結果 Dialog */}
       {showBatchResult && batchResult && (

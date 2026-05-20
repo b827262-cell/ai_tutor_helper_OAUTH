@@ -67,6 +67,7 @@ import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/le
 import { videoCourseAdminRouter, videoCourseStudentRouter, videoCourseQuestionRouter } from "./routers/videoCourseRouter";
 import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
 import { convertChineseRouter } from "./routers/convertChineseRouter";
+import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -217,6 +218,10 @@ export const appRouter = router({
 
   // ==================== 簡繁轉換 ====================
   convertChinese: convertChineseRouter,
+
+  // ==================== 考古題專區 ====================
+  examSetAdmin: examSetAdminRouter,
+  examSetStudent: examSetStudentRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

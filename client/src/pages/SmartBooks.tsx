@@ -2101,6 +2101,288 @@ function SavedNotebook({ bookId }: { bookId: number }) {
   );
 }
 
+// ===== 考古題 Tab 元件 =====
+function BookExamTab({ bookId }: { bookId: number }) {
+  const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
+  const [practiceMode, setPracticeMode] = useState<'list' | 'practice' | 'wrongbook'>('list');
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
+  const [userAnswer, setUserAnswer] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState('');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+
+  const setsQuery = trpc.examSetStudent.listSets.useQuery({ smartBookId: bookId });
+  const questionsQuery = trpc.examSetStudent.listQuestions.useQuery(
+    { examSetId: selectedSetId! },
+    { enabled: !!selectedSetId && practiceMode === 'practice' }
+  );
+  const wrongBookQuery = trpc.examSetStudent.getWrongBook.useQuery(
+    { smartBookId: bookId },
+    { enabled: practiceMode === 'wrongbook' }
+  );
+  const submitAnswerMutation = trpc.examSetStudent.submitAnswer.useMutation();
+  const saveNoteMutation = trpc.examSetStudent.saveNote.useMutation();
+
+  const questions = questionsQuery.data || [];
+  const currentQ = questions[currentQuestionIdx];
+
+  const handleSubmitAnswer = async () => {
+    if (!currentQ || !userAnswer.trim()) return;
+    setIsAnalyzing(true);
+    try {
+      const result = await submitAnswerMutation.mutateAsync({
+        questionId: currentQ.id,
+        userAnswer: userAnswer.trim(),
+      });
+      setAiAnalysis(result.analysis);
+      setSubmitted(true);
+      if (!result.isCorrect) {
+        wrongBookQuery.refetch();
+      }
+    } catch (e) {
+      toast.error('提交失敗，請再試一次');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleNextQuestion = () => {
+    if (currentQuestionIdx < questions.length - 1) {
+      setCurrentQuestionIdx(i => i + 1);
+      setUserAnswer('');
+      setSubmitted(false);
+      setAiAnalysis('');
+    } else {
+      toast.success('🎉 已完成所有題目！');
+      setPracticeMode('list');
+      setSelectedSetId(null);
+      setCurrentQuestionIdx(0);
+    }
+  };
+
+  // 考古題集列表
+  if (practiceMode === 'list') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-800">📝 考古題練習</h3>
+          <button
+            onClick={() => setPracticeMode('wrongbook')}
+            className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-lg px-3 py-1.5"
+          >
+            <span>❌</span> 錯題本
+          </button>
+        </div>
+        {setsQuery.isLoading ? (
+          <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
+        ) : !setsQuery.data?.length ? (
+          <div className="text-center py-12 text-gray-400">
+            <p className="text-4xl mb-3">📭</p>
+            <p>尚未有考古題，請等待老師上傳</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {setsQuery.data.map((set: any) => (
+              <div key={set.id} className="bg-white border rounded-xl p-4 shadow-sm">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-semibold text-gray-800">{set.title}</h4>
+                    {set.yearRange && <p className="text-xs text-gray-400 mt-0.5">年份：{set.yearRange}</p>}
+                    {set.description && <p className="text-sm text-gray-500 mt-1">{set.description}</p>}
+                    <p className="text-xs text-gray-400 mt-1">共 {set.questionCount ?? '?'} 題</p>
+                  </div>
+                  <button
+                    onClick={() => { setSelectedSetId(set.id); setPracticeMode('practice'); setCurrentQuestionIdx(0); }}
+                    className="bg-red-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-red-700 flex-shrink-0 ml-3"
+                  >
+                    開始練習
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 錯題本
+  if (practiceMode === 'wrongbook') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <button onClick={() => setPracticeMode('list')} className="text-gray-500 hover:text-gray-700">
+            ← 返回
+          </button>
+          <h3 className="text-lg font-bold text-gray-800">❌ 錯題本</h3>
+        </div>
+        {wrongBookQuery.isLoading ? (
+          <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
+        ) : !wrongBookQuery.data?.length ? (
+          <div className="text-center py-12 text-gray-400">
+            <p className="text-4xl mb-3">🎉</p>
+            <p>太棒了！目前沒有錯題</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {wrongBookQuery.data.map((item: any) => {
+              const q = item.question;
+              return (
+              <div key={item.id} className="bg-white border border-red-100 rounded-xl p-4 shadow-sm">
+                <div className="flex items-start justify-between mb-2">
+                  <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">答錯 {item.wrongCount} 次</span>
+                  <span className="text-xs text-gray-400">{q?.questionType === 'choice' ? '選擇題' : '簡答題'}</span>
+                </div>
+                <p className="text-sm text-gray-800 mb-2 whitespace-pre-wrap">{q?.questionText}</p>
+                {q?.questionType === 'choice' && q?.options && (
+                  <div className="space-y-1 mb-2">
+                    {(typeof q.options === 'string' ? JSON.parse(q.options) : q.options).map((opt: any, i: number) => (
+                      <div key={i} className={`text-xs px-2 py-1 rounded ${
+                        opt.isCorrect ? 'bg-green-100 text-green-700' : 'bg-gray-50 text-gray-600'
+                      }`}>{opt.label}. {opt.text}</div>
+                    ))}
+                  </div>
+                )}
+                {q?.answerText && <p className="text-xs text-green-700 bg-green-50 rounded p-2 mb-2">✅ 標準答案：{q.answerText}</p>}
+                {/* 筆記 */}
+                <div className="mt-2 border-t pt-2">
+                  {editingNoteId === item.questionId ? (
+                    <div className="space-y-2">
+                      <textarea
+                        value={noteText}
+                        onChange={e => setNoteText(e.target.value)}
+                        placeholder="寫下你的筆記..."
+                        className="w-full text-sm border rounded-lg p-2 min-h-[80px] resize-none"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          onClick={async () => {
+                            await saveNoteMutation.mutateAsync({ questionId: item.questionId, noteText });
+                            setEditingNoteId(null);
+                            wrongBookQuery.refetch();
+                            toast.success('筆記已儲存');
+                          }}
+                          className="text-xs bg-blue-600 text-white px-3 py-1 rounded-lg"
+                        >儲存</button>
+                        <button onClick={() => setEditingNoteId(null)} className="text-xs text-gray-500">取消</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => { setEditingNoteId(item.questionId); setNoteText(item.note?.noteText || ''); }}
+                      className="text-xs text-blue-600 hover:text-blue-700"
+                    >
+                      {item.note?.noteText ? `📝 ${item.note.noteText}` : '＋ 新增筆記'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 練習模式
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <button onClick={() => { setPracticeMode('list'); setSelectedSetId(null); setCurrentQuestionIdx(0); setSubmitted(false); setAiAnalysis(''); }} className="text-gray-500 hover:text-gray-700">
+          ← 返回
+        </button>
+        <h3 className="text-lg font-bold text-gray-800">第 {currentQuestionIdx + 1} / {questions.length} 題</h3>
+      </div>
+      {questionsQuery.isLoading ? (
+        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
+      ) : !currentQ ? (
+        <div className="text-center py-12 text-gray-400">載入中...</div>
+      ) : (
+        <div className="bg-white border rounded-xl p-5 shadow-sm space-y-4">
+          {/* 題目 */}
+          <div>
+            <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full mr-2">
+              {currentQ.questionType === 'choice' ? '選擇題' : '簡答題'}
+              {currentQ.sourceYear ? ` · ${currentQ.sourceYear}年` : ''}
+            </span>
+            <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap leading-relaxed">{currentQ.questionText}</p>
+          </div>
+          {/* 選擇題選項 */}
+          {currentQ.questionType === 'choice' && currentQ.options && (
+            <div className="space-y-2">
+              {(typeof currentQ.options === 'string' ? JSON.parse(currentQ.options) : currentQ.options).map((opt: any, i: number) => {
+                const isSelected = userAnswer === opt.label;
+                const isCorrect = opt.isCorrect;
+                let cls = 'border rounded-lg px-3 py-2 text-sm cursor-pointer transition-colors ';
+                if (submitted) {
+                  cls += isCorrect ? 'bg-green-100 border-green-400 text-green-800' :
+                    isSelected ? 'bg-red-100 border-red-400 text-red-800' : 'bg-gray-50 text-gray-500';
+                } else {
+                  cls += isSelected ? 'bg-blue-50 border-blue-400 text-blue-800' : 'bg-gray-50 hover:bg-blue-50 text-gray-700';
+                }
+                return (
+                  <button key={i} className={cls} disabled={submitted} onClick={() => setUserAnswer(opt.label)}>
+                    {opt.label}. {opt.text}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {/* 簡答題輸入 */}
+          {currentQ.questionType === 'essay' && (
+            <textarea
+              value={userAnswer}
+              onChange={e => setUserAnswer(e.target.value)}
+              disabled={submitted}
+              placeholder="請輸入你的答案..."
+              className="w-full border rounded-lg p-3 text-sm min-h-[120px] resize-none"
+            />
+          )}
+          {/* 提交按鈕 */}
+          {!submitted && (
+            <button
+              onClick={handleSubmitAnswer}
+              disabled={!userAnswer.trim() || isAnalyzing}
+              className="w-full bg-red-600 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {isAnalyzing ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 分析中...</> : '提交答案'}
+            </button>
+          )}
+          {/* AI 分析結果 */}
+          {submitted && aiAnalysis && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <p className="text-xs font-semibold text-blue-700 mb-1">🤖 AI 分析</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">{aiAnalysis}</p>
+            </div>
+          )}
+          {/* 標準答案（提交後顯示） */}
+          {submitted && currentQ.answerText && (
+            <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+              <p className="text-xs font-semibold text-green-700 mb-1">✅ 標準答案</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentQ.answerText}</p>
+            </div>
+          )}
+          {submitted && currentQ.refPageNos && (
+            <p className="text-xs text-gray-400">📖 參考講義頁數：{currentQ.refPageNos}</p>
+          )}
+          {/* 下一題 */}
+          {submitted && (
+            <button
+              onClick={handleNextQuestion}
+              className="w-full bg-gray-800 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-900"
+            >
+              {currentQuestionIdx < questions.length - 1 ? '下一題 →' : '完成練習 🎉'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 書本詳情頁（章節列表 + 進度儀表板） =====
 function BookDetail({
   book,
@@ -2115,7 +2397,7 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa'>('chapters');
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa' | 'exam'>('chapters');
   const [quizTabKey, setQuizTabKey] = useState(0); // 每次點精選考題 tab 遞增，強制 BookQuizTab 重新掛載以重置 mode
   const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
     { bookId: book.id, page: 1, pageSize: 30 },
@@ -2197,6 +2479,17 @@ function BookDetail({
             >
               <span className="text-base">💬</span>
               精選簡答
+            </button>
+            <button
+              onClick={() => setActiveTab('exam')}
+              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'exam'
+                  ? 'border-red-600 text-red-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <span className="text-base">📝</span>
+              考古題
             </button>
             <button
               onClick={() => setActiveTab('notebook')}
@@ -2352,6 +2645,8 @@ function BookDetail({
           <BookQuizTab key={quizTabKey} bookId={book.id} chapters={data?.chapters || []} />
         ) : activeTab === 'qa' ? (
           <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} onCreditsChange={handleQACreditsChange} />
+        ) : activeTab === 'exam' ? (
+          <BookExamTab bookId={book.id} />
         ) : (
           <SavedNotebook bookId={book.id} />
         )}

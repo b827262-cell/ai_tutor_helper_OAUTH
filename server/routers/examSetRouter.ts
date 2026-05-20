@@ -1,0 +1,639 @@
+/**
+ * 考古題專區 Router
+ * - examSetAdmin: 後台管理（CRUD、PDF 解析）
+ * - examSetStudent: 學生端（練習、作答、AI 比對、錯題本、筆記）
+ */
+import { z } from "zod";
+import { router, protectedProcedure, adminProcedure, TRPCError } from "../_core/trpc";
+import { getDb } from "../db";
+import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes } from "../../drizzle/schema";
+import { eq, and, desc, asc, inArray } from "drizzle-orm";
+import { invokeLLM } from "../_core/llm-providers";
+import { storagePut } from "../storage";
+
+// =============================================
+// 後台管理 Router
+// =============================================
+export const examSetAdminRouter = router({
+
+  // 取得某本書的所有考古題集
+  listSets: adminProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const sets = await db.select().from(examSets)
+        .where(eq(examSets.smartBookId, input.smartBookId))
+        .orderBy(asc(examSets.sortOrder), desc(examSets.createdAt));
+      return sets;
+    }),
+
+  // 建立考古題集
+  createSet: adminProcedure
+    .input(z.object({
+      smartBookId: z.number(),
+      title: z.string().min(1),
+      description: z.string().optional(),
+      yearRange: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const now = Date.now();
+      await db.insert(examSets).values({
+        smartBookId: input.smartBookId,
+        title: input.title,
+        description: input.description ?? null,
+        yearRange: input.yearRange ?? null,
+        isPublished: 0,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const [row] = await db.select().from(examSets)
+        .where(eq(examSets.smartBookId, input.smartBookId))
+        .orderBy(desc(examSets.createdAt))
+        .limit(1);
+      return row;
+    }),
+
+  // 更新考古題集
+  updateSet: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).optional(),
+      description: z.string().optional(),
+      yearRange: z.string().optional(),
+      isPublished: z.boolean().optional(),
+      pdfUrl: z.string().optional(),
+      pdfKey: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...rest } = input;
+      const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+      if (rest.title !== undefined) updateData.title = rest.title;
+      if (rest.description !== undefined) updateData.description = rest.description;
+      if (rest.yearRange !== undefined) updateData.yearRange = rest.yearRange;
+      if (rest.isPublished !== undefined) updateData.isPublished = rest.isPublished ? 1 : 0;
+      if (rest.pdfUrl !== undefined) updateData.pdfUrl = rest.pdfUrl;
+      if (rest.pdfKey !== undefined) updateData.pdfKey = rest.pdfKey;
+      await db.update(examSets).set(updateData).where(eq(examSets.id, id));
+      return { success: true };
+    }),
+
+  // 刪除考古題集（連同題目）
+  deleteSet: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 先取得所有題目 ID
+      const questions = await db.select({ id: examSetQuestions.id })
+        .from(examSetQuestions).where(eq(examSetQuestions.examSetId, input.id));
+      if (questions.length > 0) {
+        const qIds = questions.map(q => q.id);
+        await db.delete(examSetSubQuestions).where(inArray(examSetSubQuestions.questionId, qIds));
+        await db.delete(examWrongBook).where(inArray(examWrongBook.questionId, qIds));
+        await db.delete(examNotes).where(inArray(examNotes.questionId, qIds));
+        await db.delete(examSetQuestions).where(eq(examSetQuestions.examSetId, input.id));
+      }
+      await db.delete(examSets).where(eq(examSets.id, input.id));
+      return { success: true };
+    }),
+
+  // 取得某考古題集的所有題目
+  listQuestions: adminProcedure
+    .input(z.object({ examSetId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db.select().from(examSetQuestions)
+        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+      // 取得子題
+      if (questions.length === 0) return [];
+      const qIds = questions.map(q => q.id);
+      const subQs = await db.select().from(examSetSubQuestions)
+        .where(inArray(examSetSubQuestions.questionId, qIds))
+        .orderBy(asc(examSetSubQuestions.sortOrder));
+      return questions.map(q => ({
+        ...q,
+        subQuestions: subQs.filter(s => s.questionId === q.id),
+      }));
+    }),
+
+  // 新增題目
+  createQuestion: adminProcedure
+    .input(z.object({
+      examSetId: z.number(),
+      questionNo: z.string().optional(),
+      questionType: z.enum(["choice", "essay"]).default("essay"),
+      questionText: z.string().min(1),
+      sourceYear: z.string().optional(),
+      sourceExam: z.string().optional(),
+      hasAnswer: z.boolean().default(false),
+      answerText: z.string().optional(),
+      referencePages: z.string().optional(),
+      explanation: z.string().optional(),
+      sortOrder: z.number().default(0),
+      subQuestions: z.array(z.object({
+        subNo: z.string(),
+        questionText: z.string().optional(),
+        answerText: z.string().optional(),
+        points: z.number().default(0),
+        sortOrder: z.number().default(0),
+      })).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const now = Date.now();
+      await db.insert(examSetQuestions).values({
+        examSetId: input.examSetId,
+        questionNo: input.questionNo ?? null,
+        questionType: input.questionType,
+        questionText: input.questionText,
+        sourceYear: input.sourceYear ?? null,
+        sourceExam: input.sourceExam ?? null,
+        hasAnswer: input.hasAnswer ? 1 : 0,
+        answerText: input.answerText ?? null,
+        referencePages: input.referencePages ?? null,
+        explanation: input.explanation ?? null,
+        sortOrder: input.sortOrder,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const [q] = await db.select().from(examSetQuestions)
+        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .orderBy(desc(examSetQuestions.createdAt)).limit(1);
+      // 插入子題
+      if (input.subQuestions && input.subQuestions.length > 0) {
+        await db.insert(examSetSubQuestions).values(
+          input.subQuestions.map((s, i) => ({
+            questionId: q.id,
+            subNo: s.subNo,
+            questionText: s.questionText ?? null,
+            answerText: s.answerText ?? null,
+            points: s.points,
+            sortOrder: s.sortOrder ?? i,
+          }))
+        );
+      }
+      return q;
+    }),
+
+  // 更新題目
+  updateQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      questionNo: z.string().optional(),
+      questionType: z.enum(["choice", "essay"]).optional(),
+      questionText: z.string().optional(),
+      sourceYear: z.string().optional(),
+      sourceExam: z.string().optional(),
+      hasAnswer: z.boolean().optional(),
+      answerText: z.string().optional(),
+      referencePages: z.string().optional(),
+      explanation: z.string().optional(),
+      sortOrder: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...rest } = input;
+      const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+      if (rest.questionNo !== undefined) updateData.questionNo = rest.questionNo;
+      if (rest.questionType !== undefined) updateData.questionType = rest.questionType;
+      if (rest.questionText !== undefined) updateData.questionText = rest.questionText;
+      if (rest.sourceYear !== undefined) updateData.sourceYear = rest.sourceYear;
+      if (rest.sourceExam !== undefined) updateData.sourceExam = rest.sourceExam;
+      if (rest.hasAnswer !== undefined) updateData.hasAnswer = rest.hasAnswer ? 1 : 0;
+      if (rest.answerText !== undefined) updateData.answerText = rest.answerText;
+      if (rest.referencePages !== undefined) updateData.referencePages = rest.referencePages;
+      if (rest.explanation !== undefined) updateData.explanation = rest.explanation;
+      if (rest.sortOrder !== undefined) updateData.sortOrder = rest.sortOrder;
+      await db.update(examSetQuestions).set(updateData).where(eq(examSetQuestions.id, id));
+      return { success: true };
+    }),
+
+  // 刪除題目
+  deleteQuestion: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.delete(examSetSubQuestions).where(eq(examSetSubQuestions.questionId, input.id));
+      await db.delete(examWrongBook).where(eq(examWrongBook.questionId, input.id));
+      await db.delete(examNotes).where(eq(examNotes.questionId, input.id));
+      await db.delete(examSetQuestions).where(eq(examSetQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // AI 解析 PDF 成題目（傳入 PDF URL）
+  parsePdfToQuestions: adminProcedure
+    .input(z.object({
+      pdfUrl: z.string().url(),
+      examSetId: z.number(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 呼叫 AI 解析 PDF
+      const prompt = `你是一個考題解析專家。請解析以下考古題 PDF 的內容，將所有題目拆解成結構化 JSON 格式。
+
+每道題目需包含：
+- questionNo: 題號（如「一」「二」「1」，若無則留空）
+- questionType: 題型（"choice" 選擇題 或 "essay" 簡答/申論題）
+- questionText: 完整題目文字
+- sourceYear: 來源年份（如「112年」，若無則留空）
+- sourceExam: 來源考試（如「高考三級」，若無則留空）
+- hasAnswer: 是否有完整答案（true/false）
+- answerText: 答案文字（選擇題為 A/B/C/D，申論題為完整答案，若無則留空）
+- referencePages: 參考講義頁碼（如「第 3-5 頁」，若無則留空）
+- subQuestions: 子題陣列（若有多小題，每個子題包含 subNo、questionText、answerText）
+
+注意：
+1. 選擇題的選項請包含在 questionText 中（含 (A)(B)(C)(D) 選項文字）
+2. 若題目只有頁碼參考而無完整答案，hasAnswer 設為 false，referencePages 填入頁碼
+3. 保持原始題目文字的完整性，不要省略任何內容
+
+請回傳 JSON 格式：{"questions": [...]}`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: prompt },
+          { role: "user", content: [
+            { type: "text", text: "請解析這份考古題 PDF：" },
+            { type: "file_url", file_url: { url: input.pdfUrl, mime_type: "application/pdf" } }
+          ]}
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "exam_questions",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                questions: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      questionNo: { type: "string" },
+                      questionType: { type: "string", enum: ["choice", "essay"] },
+                      questionText: { type: "string" },
+                      sourceYear: { type: "string" },
+                      sourceExam: { type: "string" },
+                      hasAnswer: { type: "boolean" },
+                      answerText: { type: "string" },
+                      referencePages: { type: "string" },
+                      subQuestions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            subNo: { type: "string" },
+                            questionText: { type: "string" },
+                            answerText: { type: "string" },
+                          },
+                          required: ["subNo", "questionText", "answerText"],
+                          additionalProperties: false,
+                        }
+                      }
+                    },
+                    required: ["questionNo", "questionType", "questionText", "sourceYear", "sourceExam", "hasAnswer", "answerText", "referencePages", "subQuestions"],
+                    additionalProperties: false,
+                  }
+                }
+              },
+              required: ["questions"],
+              additionalProperties: false,
+            }
+          }
+        }
+      });
+
+      const content = response.choices?.[0]?.message?.content;
+      if (!content) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 解析失敗" });
+
+      let parsed: { questions: Array<{
+        questionNo: string; questionType: "choice" | "essay"; questionText: string;
+        sourceYear: string; sourceExam: string; hasAnswer: boolean; answerText: string;
+        referencePages: string; subQuestions: Array<{ subNo: string; questionText: string; answerText: string }>;
+      }> };
+      try {
+        parsed = typeof content === "string" ? JSON.parse(content) : content;
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回傳格式錯誤" });
+      }
+
+      // 儲存解析結果到資料庫
+      const now = Date.now();
+      const savedQuestions = [];
+      for (let i = 0; i < parsed.questions.length; i++) {
+        const q = parsed.questions[i];
+        await db.insert(examSetQuestions).values({
+          examSetId: input.examSetId,
+          questionNo: q.questionNo || null,
+          questionType: q.questionType,
+          questionText: q.questionText,
+          sourceYear: q.sourceYear || null,
+          sourceExam: q.sourceExam || null,
+          hasAnswer: q.hasAnswer ? 1 : 0,
+          answerText: q.answerText || null,
+          referencePages: q.referencePages || null,
+          explanation: null,
+          sortOrder: i,
+          createdAt: now,
+          updatedAt: now,
+        });
+        const [saved] = await db.select().from(examSetQuestions)
+          .where(eq(examSetQuestions.examSetId, input.examSetId))
+          .orderBy(desc(examSetQuestions.createdAt)).limit(1);
+        if (q.subQuestions && q.subQuestions.length > 0) {
+          await db.insert(examSetSubQuestions).values(
+            q.subQuestions.map((s, j) => ({
+              questionId: saved.id,
+              subNo: s.subNo,
+              questionText: s.questionText || null,
+              answerText: s.answerText || null,
+              points: 0,
+              sortOrder: j,
+            }))
+          );
+        }
+        savedQuestions.push(saved);
+      }
+      return { success: true, count: savedQuestions.length };
+    }),
+
+  // AI 為題目生成解析（根據題目內容和參考頁碼）
+  generateExplanation: adminProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [q] = await db.select().from(examSetQuestions).where(eq(examSetQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+
+      const prompt = `你是一位專業的考試解析老師。請為以下考題提供詳細的解析說明。
+
+題目：${q.questionText}
+${q.answerText ? `答案：${q.answerText}` : ""}
+${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
+
+請提供：
+1. 解題思路
+2. 重點概念說明
+3. 答案解析（為何這個答案是正確的）
+4. 相關延伸知識
+
+請用繁體中文回答，格式清晰易懂。`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: "你是一位專業的考試解析老師，擅長提供清晰的解題說明。" },
+          { role: "user", content: prompt }
+        ]
+      });
+
+      const explanation = response.choices?.[0]?.message?.content;
+      if (!explanation) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 生成失敗" });
+
+      await db.update(examSetQuestions)
+        .set({ explanation: explanation as string, updatedAt: Date.now() })
+        .where(eq(examSetQuestions.id, input.questionId));
+
+      return { success: true, explanation };
+    }),
+});
+
+// =============================================
+// 學生端 Router
+// =============================================
+export const examSetStudentRouter = router({
+
+  // 取得某本書已發布的考古題集列表
+  listSets: protectedProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const sets = await db.select().from(examSets)
+        .where(and(eq(examSets.smartBookId, input.smartBookId), eq(examSets.isPublished, 1)))
+        .orderBy(asc(examSets.sortOrder), desc(examSets.createdAt));
+      return sets;
+    }),
+
+  // 取得某考古題集的題目（學生練習用）
+  listQuestions: protectedProcedure
+    .input(z.object({ examSetId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db.select().from(examSetQuestions)
+        .where(eq(examSetQuestions.examSetId, input.examSetId))
+        .orderBy(asc(examSetQuestions.sortOrder), asc(examSetQuestions.id));
+      if (questions.length === 0) return [];
+      const qIds = questions.map(q => q.id);
+      const subQs = await db.select().from(examSetSubQuestions)
+        .where(inArray(examSetSubQuestions.questionId, qIds))
+        .orderBy(asc(examSetSubQuestions.sortOrder));
+      // 取得該學生的錯題本記錄
+      const wrongRecords = await db.select().from(examWrongBook)
+        .where(and(eq(examWrongBook.userId, ctx.user.id), inArray(examWrongBook.questionId, qIds)));
+      // 取得筆記
+      const notes = await db.select().from(examNotes)
+        .where(and(eq(examNotes.userId, ctx.user.id), inArray(examNotes.questionId, qIds)));
+
+      return questions.map(q => ({
+        ...q,
+        subQuestions: subQs.filter(s => s.questionId === q.id),
+        wrongRecord: wrongRecords.find(w => w.questionId === q.id) ?? null,
+        note: notes.find(n => n.questionId === q.id) ?? null,
+      }));
+    }),
+
+  // 學生提交答案（AI 比對分析）
+  submitAnswer: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      userAnswer: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [q] = await db.select().from(examSetQuestions).where(eq(examSetQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+
+      let isCorrect = false;
+      let feedback = "";
+
+      if (q.questionType === "choice") {
+        // 選擇題：直接比對答案
+        const correct = (q.answerText ?? "").trim().toUpperCase();
+        const userAns = input.userAnswer.trim().toUpperCase();
+        isCorrect = correct === userAns;
+        if (isCorrect) {
+          feedback = `✅ 答對了！正確答案是 **${correct}**。\n\n${q.explanation ?? ""}`;
+        } else {
+          feedback = `❌ 答錯了。你選了 **${userAns}**，正確答案是 **${correct}**。\n\n${q.explanation ?? "請參考講義相關章節複習。"}`;
+        }
+      } else {
+        // 簡答題：AI 比對分析
+        const hasStandardAnswer = q.hasAnswer && q.answerText;
+        const systemPrompt = `你是一位嚴謹但有溫度的考試評閱老師。請比較學生的答案與標準答案，給出詳細的分析回饋。
+
+請用繁體中文回答，格式如下：
+## 答題分析
+（說明學生答案與標準答案的比較，哪些地方答對了、哪些地方遺漏了、哪些地方有誤）
+
+## 重點提醒
+（補充學生需要加強的概念）`;
+
+        const userPrompt = hasStandardAnswer
+          ? `題目：${q.questionText}\n\n標準答案：${q.answerText}\n\n學生答案：${input.userAnswer}\n\n請分析學生答案與標準答案的差異。`
+          : `題目：${q.questionText}\n\n${q.referencePages ? `（參考講義${q.referencePages}）` : ""}\n\n學生答案：${input.userAnswer}\n\n請根據題目要求評估學生答案的完整性和正確性。`;
+
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
+          ]
+        });
+        feedback = (response.choices?.[0]?.message?.content as string) ?? "AI 分析失敗，請稍後再試。";
+
+        // 簡答題根據 AI 判斷是否正確（預設為需複習）
+        isCorrect = false;
+      }
+
+      // 更新錯題本
+      const now = Date.now();
+      const [existing] = await db.select().from(examWrongBook)
+        .where(and(eq(examWrongBook.userId, ctx.user.id), eq(examWrongBook.questionId, input.questionId)));
+
+      if (!isCorrect) {
+        if (existing) {
+          await db.update(examWrongBook)
+            .set({ wrongCount: existing.wrongCount + 1, lastAnswer: input.userAnswer, lastAnsweredAt: now, isResolved: 0 })
+            .where(eq(examWrongBook.id, existing.id));
+        } else {
+          await db.insert(examWrongBook).values({
+            userId: ctx.user.id,
+            questionId: input.questionId,
+            examSetId: q.examSetId,
+            wrongCount: 1,
+            lastAnswer: input.userAnswer,
+            lastAnsweredAt: now,
+            isResolved: 0,
+            createdAt: now,
+          });
+        }
+      } else if (existing && !existing.isResolved) {
+        // 答對了，標記為已掌握
+        await db.update(examWrongBook)
+          .set({ isResolved: 1, resolvedAt: now, lastAnswer: input.userAnswer, lastAnsweredAt: now })
+          .where(eq(examWrongBook.id, existing.id));
+      }
+
+      return { isCorrect, feedback };
+    }),
+
+  // 取得學生的錯題本
+  getWrongBook: protectedProcedure
+    .input(z.object({
+      smartBookId: z.number().optional(),
+      includeResolved: z.boolean().default(false),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const conditions = [eq(examWrongBook.userId, ctx.user.id)];
+      if (!input.includeResolved) conditions.push(eq(examWrongBook.isResolved, 0));
+
+      const wrongRecords = await db.select().from(examWrongBook)
+        .where(and(...conditions))
+        .orderBy(desc(examWrongBook.lastAnsweredAt));
+
+      if (wrongRecords.length === 0) return [];
+
+      const qIds = wrongRecords.map(w => w.questionId);
+      const questions = await db.select().from(examSetQuestions)
+        .where(inArray(examSetQuestions.id, qIds));
+
+      // 若有指定書本，過濾
+      let filteredRecords = wrongRecords;
+      if (input.smartBookId) {
+        const setIds = await db.select({ id: examSets.id }).from(examSets)
+          .where(eq(examSets.smartBookId, input.smartBookId));
+        const setIdSet = new Set(setIds.map(s => s.id));
+        filteredRecords = wrongRecords.filter(w => setIdSet.has(w.examSetId));
+      }
+
+      // 取得筆記
+      const notes = await db.select().from(examNotes)
+        .where(and(eq(examNotes.userId, ctx.user.id), inArray(examNotes.questionId, qIds)));
+
+      return filteredRecords.map(w => ({
+        ...w,
+        question: questions.find(q => q.id === w.questionId) ?? null,
+        note: notes.find(n => n.questionId === w.questionId) ?? null,
+      }));
+    }),
+
+  // 標記錯題為已掌握
+  resolveWrong: protectedProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.update(examWrongBook)
+        .set({ isResolved: 1, resolvedAt: Date.now() })
+        .where(and(eq(examWrongBook.userId, ctx.user.id), eq(examWrongBook.questionId, input.questionId)));
+      return { success: true };
+    }),
+
+  // 儲存/更新筆記
+  saveNote: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      noteText: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const now = Date.now();
+      const [existing] = await db.select().from(examNotes)
+        .where(and(eq(examNotes.userId, ctx.user.id), eq(examNotes.questionId, input.questionId)));
+      if (existing) {
+        await db.update(examNotes)
+          .set({ noteText: input.noteText, updatedAt: now })
+          .where(eq(examNotes.id, existing.id));
+      } else {
+        await db.insert(examNotes).values({
+          userId: ctx.user.id,
+          questionId: input.questionId,
+          noteText: input.noteText,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
+  // 刪除筆記
+  deleteNote: protectedProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.delete(examNotes)
+        .where(and(eq(examNotes.userId, ctx.user.id), eq(examNotes.questionId, input.questionId)));
+      return { success: true };
+    }),
+});

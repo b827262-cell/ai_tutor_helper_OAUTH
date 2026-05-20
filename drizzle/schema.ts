@@ -3081,3 +3081,107 @@ export const knowledgeLearningTopics = mysqlTable("knowledge_learning_topics", {
 ]);
 export type KnowledgeLearningTopic = typeof knowledgeLearningTopics.$inferSelect;
 export type InsertKnowledgeLearningTopic = typeof knowledgeLearningTopics.$inferInsert;
+
+// =============================================
+// 考古題專區
+// =============================================
+
+// 考古題集（一本書可有多份考古題集）
+export const examSets = mysqlTable("exam_sets", {
+  id: int("id").autoincrement().primaryKey(),
+  smartBookId: int("smart_book_id").notNull(),         // 關聯 smart_books.id
+  title: varchar("title", { length: 255 }).notNull(),  // 例如「歷年考古題」「112年考題」
+  description: text("description"),
+  pdfUrl: text("pdf_url"),                             // 原始 PDF 檔案 URL
+  pdfKey: varchar("pdf_key", { length: 500 }),         // S3 key
+  yearRange: varchar("year_range", { length: 50 }),    // 例如「108-113年」
+  isPublished: tinyint("is_published").default(0).notNull(), // 0=草稿, 1=發布
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("es_smartBookId_idx").on(table.smartBookId),
+  index("es_isPublished_idx").on(table.isPublished),
+]);
+export type ExamSet = typeof examSets.$inferSelect;
+export type InsertExamSet = typeof examSets.$inferInsert;
+
+// 考古題題目
+export const examSetQuestions = mysqlTable("exam_set_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  examSetId: int("exam_set_id").notNull(),             // 關聯 exam_sets.id
+  questionNo: varchar("question_no", { length: 20 }),  // 題號，如「一」「二」「1」
+  questionType: mysqlEnum("question_type", ["choice", "essay"]).default("essay").notNull(),
+  questionText: longtext("question_text").notNull(),   // 題目文字
+  sourceYear: varchar("source_year", { length: 20 }),  // 來源年份，如「112年」
+  sourceExam: varchar("source_exam", { length: 100 }), // 來源考試，如「高考三級」
+  hasAnswer: tinyint("has_answer").default(0).notNull(), // 是否有完整答案
+  answerText: longtext("answer_text"),                 // 完整答案文字（選擇題為 A/B/C/D）
+  referencePages: varchar("reference_pages", { length: 100 }), // 參考講義頁碼，如「第 3-5 頁」
+  explanation: longtext("explanation"),                // 解析（AI 生成或手動輸入）
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("esq_examSetId_idx").on(table.examSetId),
+  index("esq_questionType_idx").on(table.questionType),
+]);
+export type ExamSetQuestion = typeof examSetQuestions.$inferSelect;
+export type InsertExamSetQuestion = typeof examSetQuestions.$inferInsert;
+
+// 考古題子題（多小題，如 (A)(B)(C)）
+export const examSetSubQuestions = mysqlTable("exam_set_sub_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  questionId: int("question_id").notNull(),            // 關聯 exam_set_questions.id
+  subNo: varchar("sub_no", { length: 10 }).notNull(),  // 子題編號，如「(A)」「(一)」「1.」
+  questionText: longtext("question_text"),             // 子題題目（若與主題不同）
+  answerText: longtext("answer_text"),                 // 子題答案
+  points: int("points").default(0),                    // 子題分數
+  sortOrder: int("sort_order").default(0).notNull(),
+},
+(table) => [
+  index("essq_questionId_idx").on(table.questionId),
+]);
+export type ExamSetSubQuestion = typeof examSetSubQuestions.$inferSelect;
+export type InsertExamSetSubQuestion = typeof examSetSubQuestions.$inferInsert;
+
+// 考古題錯題本（學生答錯的題目）
+export const examWrongBook = mysqlTable("exam_wrong_book", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(),            // 關聯 exam_set_questions.id
+  examSetId: int("exam_set_id").notNull(),             // 關聯 exam_sets.id（冗餘，方便查詢）
+  wrongCount: int("wrong_count").default(1).notNull(), // 答錯次數
+  lastAnswer: longtext("last_answer"),                 // 最後一次的作答內容
+  lastAnsweredAt: bigint("last_answered_at", { mode: "number" }).notNull(),
+  isResolved: tinyint("is_resolved").default(0).notNull(), // 0=仍在錯題本, 1=已掌握
+  resolvedAt: bigint("resolved_at", { mode: "number" }),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ewb_userId_idx").on(table.userId),
+  index("ewb_questionId_idx").on(table.questionId),
+  index("ewb_userId_questionId_idx").on(table.userId, table.questionId),
+  index("ewb_isResolved_idx").on(table.isResolved),
+]);
+export type ExamWrongBook = typeof examWrongBook.$inferSelect;
+export type InsertExamWrongBook = typeof examWrongBook.$inferInsert;
+
+// 考古題筆記（學生對每道題的個人筆記）
+export const examNotes = mysqlTable("exam_notes", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(),            // 關聯 exam_set_questions.id
+  noteText: longtext("note_text").notNull(),           // 筆記內容（支援 Markdown）
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("en_userId_idx").on(table.userId),
+  index("en_questionId_idx").on(table.questionId),
+  index("en_userId_questionId_idx").on(table.userId, table.questionId),
+]);
+export type ExamNote = typeof examNotes.$inferSelect;
+export type InsertExamNote = typeof examNotes.$inferInsert;
