@@ -7,7 +7,7 @@ import { z } from "zod";
 import { router, protectedProcedure, adminProcedure, TRPCError } from "../_core/trpc";
 import { getDb } from "../db";
 import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes, smartBooks } from "../../drizzle/schema";
-import { eq, and, desc, asc, inArray } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import { storagePut } from "../storage";
 
@@ -342,12 +342,12 @@ export const examSetAdminRouter = router({
 
       // 儲存解析結果到資料庫
       const now = Date.now();
-      const savedQuestions = [];
+      let savedCount = 0;
       for (let i = 0; i < parsed.questions.length; i++) {
         const q = parsed.questions[i];
         // 將 options 陣列序列化為 JSON 字串
         const optionsJson = q.options && q.options.length > 0 ? JSON.stringify(q.options) : null;
-        await db.insert(examSetQuestions).values({
+        const insertResult = await db.insert(examSetQuestions).values({
           examSetId: input.examSetId,
           questionNo: q.questionNo || null,
           questionType: q.questionType || 'essay',
@@ -360,16 +360,15 @@ export const examSetAdminRouter = router({
           referencePages: q.referencePages || null,
           explanation: q.explanation || null,
           sortOrder: i,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: now + i, // 給每題不同的時間戳避免衝突
+          updatedAt: now + i,
         });
-        const [saved] = await db.select().from(examSetQuestions)
-          .where(eq(examSetQuestions.examSetId, input.examSetId))
-          .orderBy(desc(examSetQuestions.createdAt)).limit(1);
-        if (q.subQuestions && q.subQuestions.length > 0) {
+        // 用 insertId 正確取得剛新增的題目 ID
+        const newId = (insertResult as any).insertId ?? (insertResult as any)[0]?.insertId;
+        if (q.subQuestions && q.subQuestions.length > 0 && newId) {
           await db.insert(examSetSubQuestions).values(
             q.subQuestions.map((s, j) => ({
-              questionId: saved.id,
+              questionId: newId,
               subNo: s.subNo,
               questionText: s.questionText || null,
               answerText: s.answerText || null,
@@ -378,9 +377,9 @@ export const examSetAdminRouter = router({
             }))
           );
         }
-        savedQuestions.push(saved);
+        savedCount++;
       }
-      return { success: true, count: savedQuestions.length };
+      return { success: true, count: savedCount };
     }),
 
   // AI 為題目生成解析（根據題目內容和參考頁碼）

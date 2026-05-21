@@ -4,6 +4,8 @@ import React, { useState, useEffect } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { LowCreditsAlert } from "@/components/LowCreditsAlert";
+import { ChecklistWidget } from "@/components/ChecklistWidget";
+import AdminChecklistReports from "@/pages/AdminChecklistReports";
 import { WarningAlert } from "@/components/WarningAlert";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -149,6 +151,7 @@ function Router() {
       <Route path="/questions" component={QuestionBankList} />
       <Route path="/question/:id" component={QuestionDetail} />
       <Route path="/admin/feedback" component={FeedbackManagement} />
+      <Route path="/admin/checklist-reports" component={AdminChecklistReports} />
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
       <Route path="/admin/source-editor/:sourceId" component={SourceQuestionEditor} />
       <Route path="/student" component={StudentPortal} />
@@ -355,6 +358,7 @@ function App() {
           <Toaster />
           <LowCreditsAlert />
           <WarningAlert />
+          <ChecklistWidget />
           <AppContent />
         </TooltipProvider>
       </ThemeProvider>

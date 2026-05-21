@@ -1,0 +1,9 @@
+{
+  "query": "CREATE INDEX `cs_userId_idx` ON `checklist_submissions` (`user_id`);\nCREATE INDEX `cs_module_idx` ON `checklist_submissions` (`tested_module`);\nCREATE INDEX `cs_createdAt_idx` ON `checklist_submissions` (`created_at`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE INDEX `cs_userId_idx` ON `checklist_submissions` (`user_id`);\nCREATE INDEX `cs_module_idx` ON `checklist_submissions` (`tested_module`);\nCREATE INDEX `cs_createdAt_idx` ON `checklist_submissions` (`created_at`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2805
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ export default function AdminSmartBookExamSets() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [parsePdfSetId, setParsePdfSetId] = useState<number | null>(null);
+  const parsePdfSubmitting = useRef(false);
 
   // ==================== AI 解析 ====================
   const [generatingExplanation, setGeneratingExplanation] = useState<number | null>(null);
@@ -239,11 +240,11 @@ export default function AdminSmartBookExamSets() {
   // ==================== PDF 上傳處理 ====================
   const handleParsePdf = async () => {
     if (!pdfFile || !parsePdfSetId) return;
+    // 防止重複觸發
+    if (parsePdfSubmitting.current) return;
+    parsePdfSubmitting.current = true;
     setUploadingPdf(true);
     try {
-      const arrayBuffer = await pdfFile.arrayBuffer();
-      const buffer = new Uint8Array(arrayBuffer);
-      const key = `exam-pdfs/${Date.now()}-${pdfFile.name}`;
       // 上傳到 S3
       const formData = new FormData();
       formData.append("file", pdfFile);
@@ -265,6 +266,7 @@ export default function AdminSmartBookExamSets() {
       toast.error(`上傳失敗：${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setUploadingPdf(false);
+      parsePdfSubmitting.current = false;
     }
   };
 
@@ -538,6 +540,28 @@ export default function AdminSmartBookExamSets() {
                     {/* 展開詳情 */}
                     {expandedQId === q.id && (
                       <div className="border-t bg-gray-50 p-4 space-y-3 text-sm">
+                        {/* 選擇題 ABCD 選項 */}
+                        {q.questionType === 'choice' && q.options && (() => {
+                          try {
+                            const opts: Array<{ key: string; text: string }> = typeof q.options === 'string' ? JSON.parse(q.options) : q.options;
+                            if (opts && opts.length > 0) return (
+                              <div>
+                                <p className="font-medium text-gray-600 mb-1">📝 選項</p>
+                                <div className="space-y-1">
+                                  {opts.map(opt => (
+                                    <div key={opt.key} className={`flex gap-2 text-xs rounded p-2 border ${
+                                      q.answerText === opt.key ? 'bg-green-50 border-green-300 text-green-800 font-semibold' : 'bg-white border-gray-200 text-gray-700'
+                                    }`}>
+                                      <span className="shrink-0 font-bold w-5">{opt.key}.</span>
+                                      <span>{opt.text}</span>
+                                      {q.answerText === opt.key && <span className="ml-auto text-green-600">✔ 正確</span>}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          } catch { return null; }
+                        })()}
                         {q.answerText && (
                           <div>
                             <p className="font-medium text-gray-600 mb-1">✅ 標準答案</p>

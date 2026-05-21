@@ -3185,3 +3185,32 @@ export const examNotes = mysqlTable("exam_notes", {
 ]);
 export type ExamNote = typeof examNotes.$inferSelect;
 export type InsertExamNote = typeof examNotes.$inferInsert;
+
+// ===== 網站檢核表回饋 =====
+export const checklistSubmissions = mysqlTable("checklist_submissions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),                          // 提交者
+  userName: varchar("user_name", { length: 100 }),           // 提交者姓名（快取）
+  userRole: varchar("user_role", { length: 20 }),            // 提交者角色
+  // 整體資訊
+  testedModule: varchar("tested_module", { length: 50 }).notNull(), // 'ai_tutor' | 'smart_book' | 'both'
+  overallRating: int("overall_rating"),                      // 整體評分 1-5
+  overallComment: text("overall_comment"),                   // 整體意見
+  // 各項目結果（JSON 格式）
+  checklistItems: json("checklist_items").notNull(),         // [{id, category, item, status, note}]
+  passCount: int("pass_count").default(0),                   // 通過項目數
+  failCount: int("fail_count").default(0),                   // 失敗項目數
+  naCount: int("na_count").default(0),                       // 不適用項目數
+  // 狀態
+  status: mysqlEnum("status", ['draft', 'submitted']).default('submitted').notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("cs_userId_idx").on(table.userId),
+  index("cs_module_idx").on(table.testedModule),
+  index("cs_status_idx").on(table.status),
+  index("cs_createdAt_idx").on(table.createdAt),
+]);
+export type ChecklistSubmission = typeof checklistSubmissions.$inferSelect;
+export type InsertChecklistSubmission = typeof checklistSubmissions.$inferInsert;

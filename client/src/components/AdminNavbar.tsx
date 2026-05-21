@@ -79,6 +79,7 @@ const ALL_NAV_ITEMS = [
   { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
   { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap, permission: "view_exam_questions" },
   { path: "/admin/exam-downloader", label: "考古題下載", icon: Download, permission: "manage_exam_questions" },
+  { path: "/admin/checklist-reports", label: "測試回饋記錄", icon: ClipboardCheck, permission: "view_dashboard" },
 ];
 
 // 單一可排序的側欄項目
