@@ -241,33 +241,30 @@ export const examSetAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      // 呼叫 AI 解析 PDF（強制所有題目輸出為選擇題格式）
+      // 呼叫 AI 解析 PDF（保持原本題型，正確識別選擇題和簡答題）
       const prompt = `你是一個考題解析專家。請解析以下考古題 PDF 的內容，將所有題目拆解成結構化 JSON 格式。
 
-【核心要求：所有題目一律輸出為選擇題（choice）格式】
-- 若 PDF 中原本就是選擇題（有 (A)(B)(C)(D) 選項）：直接保留原始選項
-- 若 PDF 中是簡答題/申論題：你必須根據題目內容和答案，自行創建 4 個合理的選項（A/B/C/D），其中一個是正確答案，其他三個是合理的干擾選項
-- 所有題目的 questionType 一律設為 "choice"
+【題型判斷規則】
+- questionType = "choice"：PDF 中原本就有 (A)(B)(C)(D) 四個選項的選擇題
+- questionType = "essay"：申論題、簡答題、問答題（沒有 ABCD 選項的題目）
 
 每道題目需包含：
 - questionNo: 題號（如「一」「二」「1」，若無則留空）
-- questionType: 一律填 "choice"（所有題目都是選擇題）
-- questionText: 完整題目文字（不含選項）
-- options: 4 個選項陣列，每個選項包含 key（A/B/C/D）和 text（選項內容）
+- questionType: "choice" 或 "essay"（依照 PDF 原本題型判斷，不可自行創造選項）
+- questionText: 完整題目文字（選擇題不含選項，簡答題含完整題目）
 - sourceYear: 來源年份（如「112年」，若無則留空）
-- sourceExam: 來源考試（如「高考三級」，若無則留空）
-- hasAnswer: 是否有完整答案（true/false）
-- answerText: 正確答案的選項代號（A、B、C 或 D）
+- sourceExam: 來源考試（如「高考二級資訊處理類資訊管理與資通安全研究」），請盡量完整填寫，若無則留空
+- hasAnswer: 是否有答案（true/false）
+- answerText: 【重要】若 PDF 中有標準答案文字，完整填入此欄位。選擇題填選項代號（A/B/C/D），簡答題填完整答案文字。若無答案則留空
 - referencePages: 參考講義頁碼（如「P. 1-36」），若無則留空
-- explanation: 解析說明，若無則留空
-- subQuestions: 留空陣列 []
+- explanation: 解析說明（不可把答案放在這裡，只放補充說明），若無則留空
+- subQuestions: 若題目有子題（如(A)(B)小題），拆解為子題陣列；否則留空陣列 []
 
 【重要規則】
-1. 所有題目一律輸出為選擇題，不可有 essay 題型
-2. 若原題是申論題，必須根據題目和答案內容創建 4 個選項，讓學生能選擇正確答案
-3. answerText 只填選項代號（A/B/C/D），不填完整答案文字
-4. 保持原始題目文字的完整性，不要省略任何內容
-5. 若原題有答案，根據答案決定哪個選項是正確的
+1. 不可自行創造選項，只保留 PDF 中原本就有的選項
+2. answerText 放完整答案文字，explanation 放解析說明，兩者不可混淆
+3. 保持原始題目文字的完整性，不要省略任何內容
+4. sourceExam 盡量填寫完整考試名稱
 
 請回傳 JSON 格式：{"questions": [...]}`;
 
@@ -353,7 +350,7 @@ export const examSetAdminRouter = router({
         await db.insert(examSetQuestions).values({
           examSetId: input.examSetId,
           questionNo: q.questionNo || null,
-          questionType: 'choice', // 強制所有題目為選擇題
+          questionType: q.questionType || 'essay',
           questionText: q.questionText,
           options: optionsJson,
           sourceYear: q.sourceYear || null,
