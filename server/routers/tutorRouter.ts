@@ -573,49 +573,92 @@ export const tutorPublicRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const { smartBooks, bookChapters } = await import('../../drizzle/schema');
-      // 取得書本的前幾個章節標題
-      const chapters: Array<{ title: string | null; bookTitle: string | null }> = [];
+      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA } = await import('../../drizzle/schema');
+
+      // 隨機洗牌函數
+      function shuffle<T>(arr: T[]): T[] {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      const allSuggestions: string[] = [];
+
       for (const bookId of input.bookIds.slice(0, 3)) {
-        const [book] = await db.select({ title: smartBooks.title })
-          .from(smartBooks).where(eq(smartBooks.id, bookId)).limit(1);
-        const chaps = await db.select({ title: bookChapters.title })
-          .from(bookChapters)
-          .where(eq(bookChapters.bookId, bookId))
-          .orderBy(asc(bookChapters.chapterOrder))
-          .limit(5);
-        for (const c of chaps) {
-          if (c.title) chapters.push({ title: c.title, bookTitle: book?.title ?? null });
+        // 1. 從章節標題生成問題
+        const chaps = await db
+          .select({ id: smartBookChapters.id, title: smartBookChapters.title })
+          .from(smartBookChapters)
+          .where(and(
+            eq(smartBookChapters.bookId, bookId),
+            eq(smartBookChapters.isEnabled, 1),
+          ))
+          .orderBy(sql`RAND()`)
+          .limit(8);
+
+        const chapTemplates = [
+          (t: string) => `「${t}」的重點是什麼？`,
+          (t: string) => `請解釋「${t}」的核心概念`,
+          (t: string) => `「${t}」常見的考試題型有哪些？`,
+          (t: string) => `「${t}」實務上常見的錯誤有哪些？`,
+          (t: string) => `「${t}」和其他章節有什麼關聯？`,
+          (t: string) => `請用簡單的方式說明「${t}」`,
+        ];
+
+        for (const c of chaps.filter(c => c.title)) {
+          const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
+          allSuggestions.push(tmpl(c.title));
+        }
+
+        // 2. 從精選考題的題目文字直接取前 20 字作為問題入口
+        const unitQAs = await db
+          .select({ questionText: smartBookUnitQA.questionText })
+          .from(smartBookUnitQA)
+          .where(and(
+            eq(smartBookUnitQA.bookId, bookId),
+            eq(smartBookUnitQA.qaType, 'question'),
+            eq(smartBookUnitQA.isActive, 1),
+          ))
+          .orderBy(sql`RAND()`)
+          .limit(4);
+
+        for (const q of unitQAs) {
+          if (q.questionText) {
+            const short = q.questionText.replace(/\s+/g, ' ').trim().slice(0, 30);
+            allSuggestions.push(short.length >= 10 ? short + '？' : null as any);
+          }
+        }
+
+        // 3. 從章節 QA 的問題文字
+        const chapterQAs = await db
+          .select({ question: smartBookChapterQA.question })
+          .from(smartBookChapterQA)
+          .where(eq(smartBookChapterQA.bookId, bookId))
+          .orderBy(sql`RAND()`)
+          .limit(4);
+
+        for (const q of chapterQAs) {
+          if (q.question) {
+            const short = q.question.replace(/\s+/g, ' ').trim().slice(0, 30);
+            allSuggestions.push(short.length >= 10 ? short + '？' : null as any);
+          }
         }
       }
-      if (chapters.length === 0) {
-        // 無章節時回傳通用問題
+
+      // 過濾 null 和空字串，隨機取 4 個
+      const valid = allSuggestions.filter(Boolean);
+      if (valid.length === 0) {
         return [
-          '這本書的重點章節有哪些？',
+          '這本書的重點知識點有哪些？',
           '請整理這本書的核心概念',
           '歷年考試常考哪些主題？',
-          '請推薦學習這本書的順序',
+          '請說明這本書最重要的一個概念',
         ];
       }
-      // 根據章節標題生成具體問題
-      const suggestions: string[] = [];
-      const firstChap = chapters[0];
-      if (firstChap?.title) {
-        suggestions.push(`「${firstChap.title}」的重點是什麼？`);
-      }
-      if (chapters.length >= 2 && chapters[1]?.title) {
-        suggestions.push(`請解釋「${chapters[1].title}」的核心概念`);
-      }
-      if (chapters.length >= 3 && chapters[2]?.title) {
-        suggestions.push(`「${chapters[2].title}」常見的考試題型有哪些？`);
-      }
-      // 第四題：跨章節比較
-      if (chapters.length >= 2) {
-        suggestions.push(`請比較「${chapters[0].title}」和「${chapters[chapters.length - 1].title}」的差異`);
-      } else {
-        suggestions.push('請推薦學習這本書的順序');
-      }
-      return suggestions.slice(0, 4);
+      return shuffle(valid).slice(0, 4);
     }),
 });
 
@@ -1408,12 +1451,23 @@ export const tutorChatRouter = router({
           .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.5) : input.pageSize)
           .offset(offset);
         for (const r of rows) {
+          let parsedUnitOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
+          try {
+            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+            if (Array.isArray(raw)) {
+              parsedUnitOptions = raw.map((o: any) => ({
+                label: o.label ?? o.key ?? '',
+                text: o.text ?? '',
+                isCorrect: o.isCorrect ?? (r.correctAnswer ? o.label === r.correctAnswer || o.key === r.correctAnswer : false),
+              }));
+            }
+          } catch {}
           results.push({
             id: r.id,
             type: "unitqa",
             chapterId: r.chapterId,
             questionText: r.questionText ?? "",
-            options: r.options as Array<{ label: string; text: string; isCorrect?: boolean }> | null,
+            options: parsedUnitOptions,
             correctAnswer: r.correctAnswer,
             explanation: r.explanation,
             pageRef: r.pageRef,
@@ -1467,11 +1521,23 @@ export const tutorChatRouter = router({
           .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.2) : input.pageSize)
           .offset(offset);
         for (const r of rows) {
+          // options 可能是字串（需要 JSON.parse），且格式為 {key, text}，轉換為 {label, text}
+          let parsedOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
+          try {
+            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+            if (Array.isArray(raw)) {
+              parsedOptions = raw.map((o: any) => ({
+                label: o.label ?? o.key ?? '',
+                text: o.text ?? '',
+                isCorrect: o.isCorrect ?? (r.answerText ? o.label === r.answerText || o.key === r.answerText : false),
+              }));
+            }
+          } catch {}
           results.push({
             id: r.id,
             type: "exam",
             questionText: r.questionText,
-            options: r.options as Array<{ label: string; text: string; isCorrect?: boolean }> | null,
+            options: parsedOptions,
             correctAnswer: r.answerText,
             explanation: r.explanation,
             examSetName: r.examSetTitle ? `${r.examSetTitle}${r.sourceYear ? ` · ${r.sourceYear}` : ''}${r.sourceExam ? ` ${r.sourceExam}` : ''}` : undefined,

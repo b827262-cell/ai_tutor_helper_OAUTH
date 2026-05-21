@@ -930,7 +930,12 @@ export default function TutorChat() {
   // 動態預設問題：從書本章節內容生成
   const { data: dynamicSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
     { bookIds: [bookIdNum] },
-    { enabled: !!bookIdNum && !!user }
+    {
+      enabled: !!bookIdNum && !!user,
+      staleTime: 0,          // 每次都視為過期，重新取得
+      gcTime: 0,             // 不快取結果
+      refetchOnMount: true,  // 每次掛載都重新取得
+    }
   );
   const quickQuestions = dynamicSuggestions ?? [
     "這本書的重點章節有哪些？",
