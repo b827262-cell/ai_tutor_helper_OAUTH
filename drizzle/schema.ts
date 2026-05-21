@@ -3114,6 +3114,7 @@ export const examSetQuestions = mysqlTable("exam_set_questions", {
   questionNo: varchar("question_no", { length: 20 }),  // 題號，如「一」「二」「1」
   questionType: mysqlEnum("question_type", ["choice", "essay"]).default("essay").notNull(),
   questionText: longtext("question_text").notNull(),   // 題目文字
+  options: json("options"),                              // 選擇題選項 [{"key":"A","text":"..."},...]
   sourceYear: varchar("source_year", { length: 20 }),  // 來源年份，如「112年」
   sourceExam: varchar("source_exam", { length: 100 }), // 來源考試，如「高考三級」
   hasAnswer: tinyint("has_answer").default(0).notNull(), // 是否有完整答案

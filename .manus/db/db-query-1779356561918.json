@@ -1,0 +1,9 @@
+{
+  "query": "SELECT question_type, COUNT(*) as count FROM exam_set_questions WHERE exam_set_id = 1 GROUP BY question_type;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT question_type, COUNT(*) as count FROM exam_set_questions WHERE exam_set_id = 1 GROUP BY question_type;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1760
+}

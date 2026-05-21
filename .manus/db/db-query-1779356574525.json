@@ -1,0 +1,15 @@
+{
+  "query": "SELECT exam_set_id, question_type, COUNT(*) as count FROM exam_set_questions GROUP BY exam_set_id, question_type ORDER BY exam_set_id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT exam_set_id, question_type, COUNT(*) as count FROM exam_set_questions GROUP BY exam_set_id, question_type ORDER BY exam_set_id;",
+  "rows": [
+    {
+      "exam_set_id": "150001",
+      "question_type": "choice",
+      "count": "110"
+    }
+  ],
+  "messages": [],
+  "stdout": "exam_set_id\tquestion_type\tcount\n150001\tchoice\t110\n",
+  "stderr": "",
+  "execution_time_ms": 1741
+}

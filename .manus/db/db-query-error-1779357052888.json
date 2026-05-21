@@ -1,0 +1,8 @@
+{
+  "query": "UPDATE exam_set_questions SET question_type = 'essay', answer_text = NULL, has_answer = 0 WHERE exam_set_id = 150001 AND question_type = 'choice' AND (options IS NULL OR options = '' OR options = '[]');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE exam_set_questions SET question_type = 'essay', answer_text = NULL, has_answer = 0 WHERE exam_set_id = 150001 AND question_type = 'choice' AND (options IS NULL OR options = '' OR options = '[]');",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'options' in 'where clause'"
+  ]
+}

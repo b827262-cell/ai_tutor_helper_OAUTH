@@ -244,27 +244,35 @@ export const examSetAdminRouter = router({
       // 呼叫 AI 解析 PDF（保持原本題型，正確識別選擇題和簡答題）
       const prompt = `你是一個考題解析專家。請解析以下考古題 PDF 的內容，將所有題目拆解成結構化 JSON 格式。
 
-【題型判斷規則】
-- questionType = "choice"：PDF 中原本就有 (A)(B)(C)(D) 四個選項的選擇題
-- questionType = "essay"：申論題、簡答題、問答題（沒有 ABCD 選項的題目）
+【題型判斷規則 - 非常重要，必須嚴格遵守】
+- questionType = "choice"：PDF 中原本就有完整的 (A)(B)(C)(D) 四個選項文字的選擇題。必須同時滿足：1) 有題目文字 2) 緊接著有 (A)... (B)... (C)... (D)... 四個選項
+- questionType = "essay"：所有申論題、簡答題、問答題、計算題、說明題。只要題目沒有完整的 ABCD 四個選項，一律設為 "essay"
+
+【特別注意】
+- 「請說明...」「請問...」「試述...」「請解釋...」「說明...」「試說明...」等開頭的題目，幾乎都是申論題，應設為 "essay"
+- 題目中出現 (A)(B) 等只是子題編號，不是選項，這種題目應設為 "essay"
+- 只有 PDF 中明確有 (A)(B)(C)(D) 四個完整選項文字，才能設為 "choice"
+- 若不確定，一律設為 "essay"
 
 每道題目需包含：
 - questionNo: 題號（如「一」「二」「1」，若無則留空）
-- questionType: "choice" 或 "essay"（依照 PDF 原本題型判斷，不可自行創造選項）
-- questionText: 完整題目文字（選擇題不含選項，簡答題含完整題目）
+- questionType: "choice" 或 "essay"（依照 PDF 原本題型嚴格判斷）
+- questionText: 完整題目文字（選擇題不含選項，申論題含完整題目）
+- options: 【僅選擇題填寫】選項陣列，如 [{"key":"A","text":"..."},{"key":"B","text":"..."}...]；申論題留空陣列 []
 - sourceYear: 來源年份（如「112年」，若無則留空）
 - sourceExam: 來源考試（如「高考二級資訊處理類資訊管理與資通安全研究」），請盡量完整填寫，若無則留空
 - hasAnswer: 是否有答案（true/false）
-- answerText: 【重要】若 PDF 中有標準答案文字，完整填入此欄位。選擇題填選項代號（A/B/C/D），簡答題填完整答案文字。若無答案則留空
+- answerText: 【重要】若 PDF 中有標準答案文字，完整填入此欄位。選擇題填選項代號（A/B/C/D），申論題填完整答案文字。若無答案則留空
 - referencePages: 參考講義頁碼（如「P. 1-36」），若無則留空
 - explanation: 解析說明（不可把答案放在這裡，只放補充說明），若無則留空
-- subQuestions: 若題目有子題（如(A)(B)小題），拆解為子題陣列；否則留空陣列 []
+- subQuestions: 若申論題有子題（如(A)(B)小題要分別回答），拆解為子題陣列；否則留空陣列 []
 
 【重要規則】
 1. 不可自行創造選項，只保留 PDF 中原本就有的選項
 2. answerText 放完整答案文字，explanation 放解析說明，兩者不可混淆
 3. 保持原始題目文字的完整性，不要省略任何內容
 4. sourceExam 盡量填寫完整考試名稱
+5. 申論題的子題（如(A)(B)）放入 subQuestions，不要放入 options
 
 請回傳 JSON 格式：{"questions": [...]}`;
 
