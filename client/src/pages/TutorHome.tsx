@@ -1,13 +1,31 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
-  Search, BookOpen, GraduationCap, User, ChevronLeft, ChevronRight,
-  Loader2, FileText, Brain, History, ClipboardList, Users, Layers,
+  Search, GraduationCap, User, ChevronLeft,
+  Loader2, FileText, Brain, History, Layers,
 } from "lucide-react";
+
+// 簡單書本 SVG 圖示（線條風格）
+function BookIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 80" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+      {/* 書脊 */}
+      <rect x="8" y="4" width="8" height="72" rx="2" fill="currentColor" opacity="0.15" />
+      {/* 書封 */}
+      <rect x="8" y="4" width="48" height="72" rx="3" stroke="currentColor" strokeWidth="3" fill="none" />
+      {/* 書脊線 */}
+      <line x1="16" y1="4" x2="16" y2="76" stroke="currentColor" strokeWidth="2" opacity="0.4" />
+      {/* 書頁線條 */}
+      <line x1="24" y1="22" x2="48" y2="22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
+      <line x1="24" y1="32" x2="48" y2="32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
+      <line x1="24" y1="42" x2="40" y2="42" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
+    </svg>
+  );
+}
 
 // ===== 第一層：大類科卡片列表 =====
 function SubjectList({
@@ -59,7 +77,6 @@ function SubjectList({
       </div>
 
       <div className="max-w-4xl mx-auto px-4 py-6">
-        {/* 搜尋結果 */}
         {searchKeyword.trim() ? (
           <>
             <div className="flex items-center justify-between mb-4">
@@ -70,61 +87,62 @@ function SubjectList({
             </div>
             {searchResults.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
-                <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                <BookIcon className="w-16 h-20 mx-auto mb-3 text-gray-200" />
                 <p>找不到相關書本</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-5">
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
                     onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                    className="w-full flex items-center gap-3 p-3 rounded-lg border border-gray-100 hover:border-primary/40 hover:bg-gray-50 transition-all text-left group"
+                    className="group flex flex-col items-center text-left"
                   >
-                    <div className="w-10 h-14 rounded-md overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center">
+                    <div className="w-full aspect-[3/4] rounded-xl border border-gray-100 bg-gray-50 group-hover:border-primary/30 group-hover:bg-primary/5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-sm flex items-center justify-center">
                       {book.coverImageUrl ? (
-                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain" />
+                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain rounded-xl" />
                       ) : (
-                        <BookOpen className="w-5 h-5 text-gray-300" />
+                        <BookIcon className="w-12 h-16 text-gray-400 group-hover:text-primary transition-colors" />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm text-foreground line-clamp-1">{book.title}</p>
+                    <div className="mt-2 w-full">
+                      <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
                       {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
                   </button>
                 ))}
               </div>
             )}
           </>
         ) : (
-          /* 類科卡片列表 */
           <>
             {subjectsLoading ? (
-              <div className="space-y-2">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-5">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-16 rounded-lg bg-gray-50 animate-pulse" />
+                  <div key={i} className="aspect-[3/4] rounded-xl bg-gray-100 animate-pulse" />
                 ))}
               </div>
             ) : subjects.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
-                <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                <BookIcon className="w-16 h-20 mx-auto mb-3 text-gray-200" />
                 <p>目前沒有可用的類科</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-5">
                 {subjects.map((subject) => (
                   <button
                     key={subject.id}
                     onClick={() => onSelectSubject(subject)}
-                    className="w-full flex items-center gap-4 p-4 rounded-lg border border-gray-100 hover:border-primary/40 hover:bg-gray-50 transition-all text-left group"
+                    className="group flex flex-col items-center text-left"
                   >
-                    <span className="text-2xl w-8 text-center flex-shrink-0">{subject.iconEmoji ?? '📚'}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-base text-foreground">{subject.name}</p>
+                    {/* 書本圖示區（無底色） */}
+                    <div className="w-full aspect-[3/4] rounded-xl border border-gray-100 bg-gray-50 group-hover:border-primary/30 group-hover:bg-primary/5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-sm flex flex-col items-center justify-center gap-1 px-2">
+                      <span className="text-3xl">{subject.iconEmoji ?? '📚'}</span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
+                    {/* 文字只在下方顯示一次 */}
+                    <div className="mt-2 w-full">
+                      <p className="font-bold text-base text-foreground leading-snug">{subject.name}</p>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -136,17 +154,13 @@ function SubjectList({
   );
 }
 
-// ===== 第二層：老師選擇 + 綜合問答 =====
+// ===== 第二層：老師大卡片（點擊直接進入問答） =====
 function TeacherList({
   subject,
   onBack,
-  onSelectBook,
-  onMultiChat,
 }: {
   subject: { id: number; name: string; iconEmoji: string | null };
   onBack: () => void;
-  onSelectBook: (bookId: number) => void;
-  onMultiChat: (bookIds: number[], label: string) => void;
 }) {
   const { user } = useAuth();
   const { data, isLoading } = trpc.tutorPublic.getSubjectWithTeachers.useQuery(
@@ -160,14 +174,8 @@ function TeacherList({
   const [, navigate] = useLocation();
 
   const teachers = data?.teachers ?? [];
-  const totalBooks = data?.totalBooks ?? 0;
 
-  // 若只有一位老師且只有一本書 → 直接進入問答
-  if (!isLoading && teachers.length === 1 && teachers[0].books.length === 1) {
-    const bookId = teachers[0].books[0].id;
-    onSelectBook(bookId);
-    return null;
-  }
+  // 永遠顯示老師卡片，不自動跳轉
 
   return (
     <div className="min-h-screen bg-white">
@@ -188,108 +196,85 @@ function TeacherList({
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 py-6 space-y-8">
         {isLoading ? (
-          <div className="space-y-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-5">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 rounded-lg bg-gray-50 animate-pulse" />
+              <div key={i} className="aspect-[3/4] rounded-xl bg-gray-100 animate-pulse" />
             ))}
           </div>
         ) : (
           <>
-            {/* 老師書本列表 */}
+            {/* 老師卡片 */}
             {teachers.length > 0 && (
-              <div>
-                <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">選擇老師</p>
-                <div className="space-y-2">
-                  {teachers.map((teacher) => (
-                    <div key={teacher.name}>
-                      {teacher.books.length === 1 ? (
-                        /* 只有一本書 → 直接點擊進入 */
-                        <button
-                          onClick={() => onSelectBook(teacher.books[0].id)}
-                          className="w-full flex items-center gap-3 p-4 rounded-lg border border-gray-100 hover:border-primary/40 hover:bg-gray-50 transition-all text-left group"
-                        >
-                          <div className="w-10 h-14 rounded-md overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center">
-                            {teacher.coverImageUrl ? (
-                              <img src={teacher.coverImageUrl} alt={teacher.name} className="w-full h-full object-contain" />
-                            ) : (
-                              <BookOpen className="w-5 h-5 text-gray-300" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-sm text-foreground">{teacher.name}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{teacher.books[0].title}</p>
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
-                        </button>
-                      ) : (
-                        /* 多本書 → 展開顯示書本列表 */
-                        <div className="border border-gray-100 rounded-lg overflow-hidden">
-                          <div className="flex items-center gap-3 px-4 py-3 bg-gray-50">
-                            <User className="w-4 h-4 text-muted-foreground" />
-                            <span className="font-semibold text-sm text-foreground">{teacher.name}</span>
-                            <span className="text-xs text-muted-foreground ml-auto">{teacher.bookCount} 本</span>
-                          </div>
-                          <div className="divide-y divide-gray-50">
-                            {teacher.books.map((book) => (
-                              <button
-                                key={book.id}
-                                onClick={() => onSelectBook(book.id)}
-                                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left group"
-                              >
-                                <div className="w-8 h-11 rounded overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center">
-                                  {book.coverImageUrl ? (
-                                    <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain" />
-                                  ) : (
-                                    <BookOpen className="w-4 h-4 text-gray-300" />
-                                  )}
-                                </div>
-                                <p className="flex-1 text-sm text-foreground line-clamp-1">{book.title}</p>
-                                <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-5">
+                {teachers.map((teacher: any) => {
+                  const bookIds = teacher.books.map((b: any) => b.id);
+                  const handleClick = () => {
+                    const params = new URLSearchParams({
+                      subjectName: subject.name,
+                      label: teacher.name,
+                    });
+                    if (bookIds.length > 1) {
+                      params.set('multiIds', bookIds.join(','));
+                    }
+                    navigate(`/tutor/chat/${bookIds[0]}?${params.toString()}`);
+                  };
+                  return (
+                    <button
+                      key={teacher.name}
+                      onClick={handleClick}
+                      className="group flex flex-col items-center text-left"
+                    >
+                      <div className="w-full aspect-[3/4] rounded-xl border border-gray-100 bg-gray-50 group-hover:border-primary/30 group-hover:bg-primary/5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-sm flex flex-col items-center justify-center gap-2 px-2">
+                        {teacher.coverImageUrl ? (
+                          <img src={teacher.coverImageUrl} alt={teacher.name} className="w-full h-full object-contain rounded-xl" />
+                        ) : (
+                          <>
+                            <BookIcon className="w-10 h-14 text-gray-400 group-hover:text-primary transition-colors" />
+                          </>
+                        )}
+                      </div>
+                      <div className="mt-2 w-full">
+                        <p className="font-bold text-base text-foreground leading-snug">{teacher.name}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{subject.name}</p>
+                      </div>
+                    </button>
+                  );
+                })}
 
-            {/* 綜合問答（多老師時顯示） */}
-            {teachers.length > 1 && totalBooks > 1 && (
-              <div>
-                <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">跨老師學習</p>
-                <button
-                  onClick={() => {
-                    const allBookIds = teachers.flatMap(t => t.books.map(b => b.id));
-                    onMultiChat(allBookIds, `${subject.name} 綜合問答`);
-                  }}
-                  className="w-full flex items-center gap-3 p-4 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 hover:border-primary/40 transition-all text-left group"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Layers className="w-5 h-5 text-primary" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm text-foreground">綜合問答</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">整合 {teachers.length} 位老師 · {totalBooks} 本書的知識</p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
-                </button>
+                {/* 綜合問答卡片（多老師時） */}
+                {teachers.length > 1 && (
+                  <button
+                    onClick={() => {
+                      const allBookIds = teachers.flatMap((t: any) => t.books.map((b: any) => b.id));
+                      navigate(`/tutor/chat/${allBookIds[0]}?multiIds=${allBookIds.join(',')}&label=${encodeURIComponent(subject.name + ' 綜合問答')}&subjectName=${encodeURIComponent(subject.name)}`);
+                    }}
+                    className="group flex flex-col items-center text-left"
+                  >
+                    <div className="w-full aspect-[3/4] rounded-xl border border-dashed border-gray-200 bg-gray-50 group-hover:border-primary/40 group-hover:bg-primary/5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-sm flex flex-col items-center justify-center gap-2 px-2">
+                      <Layers className="w-10 h-10 text-gray-400 group-hover:text-primary transition-colors" />
+                    </div>
+                    <div className="mt-2 w-full">
+                      <p className="font-bold text-base text-foreground">綜合問答</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">跨老師知識整合</p>
+                    </div>
+                  </button>
+                )}
               </div>
             )}
 
             {/* 考題練習 */}
             {(examSources as any[]).length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">考題練習</p>
-                <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground mb-3 uppercase tracking-wide">考題練習</p>
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-5">
                   {(examSources as any[]).map((src) => {
-                    const icon = src.sourceType === 'real_exam' ? <FileText className="w-4 h-4" /> :
-                                 src.sourceType === 'ai_exam' ? <Brain className="w-4 h-4" /> :
-                                 <History className="w-4 h-4" />;
+                    const icon = src.sourceType === 'real_exam'
+                      ? <FileText className="w-10 h-10 text-gray-400 group-hover:text-primary transition-colors" />
+                      : src.sourceType === 'ai_exam'
+                      ? <Brain className="w-10 h-10 text-gray-400 group-hover:text-primary transition-colors" />
+                      : <History className="w-10 h-10 text-gray-400 group-hover:text-primary transition-colors" />;
                     const href = src.sourceType === 'real_exam'
                       ? `/exam/real/${src.sourceId}`
                       : src.sourceType === 'ai_exam'
@@ -299,16 +284,15 @@ function TeacherList({
                       <button
                         key={src.linkId}
                         onClick={() => navigate(href)}
-                        className="w-full flex items-center gap-3 p-4 rounded-lg border border-gray-100 hover:border-primary/40 hover:bg-gray-50 transition-all text-left group"
+                        className="group flex flex-col items-center text-left"
                       >
-                        <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                        <div className="w-full aspect-[3/4] rounded-xl border border-gray-100 bg-gray-50 group-hover:border-primary/30 group-hover:bg-primary/5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-sm flex flex-col items-center justify-center gap-2 px-2">
                           {icon}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm text-foreground line-clamp-1">{src.displayName}</p>
+                        <div className="mt-2 w-full">
+                          <p className="font-bold text-base text-foreground line-clamp-2 leading-snug">{src.displayName}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">{src.typeLabel}{src.questionCount ? ` · ${src.questionCount} 題` : ''}</p>
                         </div>
-                        <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-primary flex-shrink-0" />
                       </button>
                     );
                   })}
@@ -327,8 +311,6 @@ export default function TutorHome() {
   const { user, isLoading: authLoading } = useAuth();
   const [, navigate] = useLocation();
   const [selectedSubject, setSelectedSubject] = useState<{ id: number; name: string; iconEmoji: string | null } | null>(null);
-  const [multiChatBookIds, setMultiChatBookIds] = useState<number[] | null>(null);
-  const [multiChatLabel, setMultiChatLabel] = useState("");
 
   if (authLoading) {
     return (
@@ -353,27 +335,14 @@ export default function TutorHome() {
     );
   }
 
-  // 第三層：多書綜合問答 → 直接導向 TutorChat（帶 bookIds 參數）
-  if (multiChatBookIds && multiChatBookIds.length > 0) {
-    navigate(`/tutor/chat/${multiChatBookIds[0]}?multiIds=${multiChatBookIds.join(',')}&label=${encodeURIComponent(multiChatLabel)}`);
-    return null;
-  }
-
-  // 第二層：老師選擇
   if (selectedSubject) {
     return (
       <TeacherList
         subject={selectedSubject}
         onBack={() => setSelectedSubject(null)}
-        onSelectBook={(bookId) => navigate(`/tutor/chat/${bookId}`)}
-        onMultiChat={(bookIds, label) => {
-          setMultiChatBookIds(bookIds);
-          setMultiChatLabel(label);
-        }}
       />
     );
   }
 
-  // 第一層：大類科列表
   return <SubjectList onSelectSubject={setSelectedSubject} />;
 }

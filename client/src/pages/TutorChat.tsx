@@ -779,6 +779,15 @@ export default function TutorChat() {
 
   const bookIdNum = parseInt(bookId ?? "0");
 
+  // 從 URL 讀取類科名稱和老師名稱
+  const urlParams = new URLSearchParams(window.location.search);
+  const subjectName = urlParams.get("subjectName") ?? "";
+  const teacherLabel = urlParams.get("label") ?? "";
+  // 顯示標題：「類科 · 老師」或退回書本標題
+  const displayTitle = subjectName
+    ? (teacherLabel ? `${subjectName} · ${teacherLabel}` : subjectName)
+    : null;
+
   const { data: book, isLoading: bookLoading } = trpc.tutorPublic.getBookDetail.useQuery(
     { bookId: bookIdNum },
     { enabled: !!bookIdNum && !!user }
@@ -983,8 +992,8 @@ export default function TutorChat() {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="font-semibold text-sm truncate">{book?.title ?? "AI 助教"}</h1>
-            {book?.author && <p className="text-xs text-muted-foreground truncate">{book.author}</p>}
+            <h1 className="font-semibold text-sm truncate">{displayTitle ?? book?.title ?? "AI 助教"}</h1>
+            {!displayTitle && book?.author && <p className="text-xs text-muted-foreground truncate">{book.author}</p>}
           </div>
           {book?.examType && <Badge variant="secondary" className="flex-shrink-0 text-xs">{book.examType}</Badge>}
           {/* 新對話按鈕 */}
@@ -1028,7 +1037,7 @@ export default function TutorChat() {
               <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
                 <Bot className="w-8 h-8 text-primary" />
               </div>
-              <h2 className="text-xl font-bold text-foreground mb-2">{book?.title ?? "AI 助教"}</h2>
+              <h2 className="text-xl font-bold text-foreground mb-2">{displayTitle ?? book?.title ?? "AI 助教"}</h2>
               <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                 我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
               </p>
