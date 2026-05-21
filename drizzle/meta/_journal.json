@@ -778,6 +778,13 @@
       "when": 1779369765915,
       "tag": "0110_big_gladiator",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "5",
+      "when": 1779374126769,
+      "tag": "0111_slimy_the_anarchist",
+      "breakpoints": true
     }
   ]
 }

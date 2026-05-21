@@ -2399,6 +2399,8 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   splitStatus: varchar("split_status", { length: 20 }).default("none"),
   /** 是否開放給學生：1=開放, 0=關閉（如序、推薦序等不相關章節） */
   isEnabled: tinyint("is_enabled").default(1).notNull(),
+  /** 章節向量（用於語意相似度搜尋），JSON 陣列格式 */
+  embedding: mediumtext("embedding"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

@@ -533,6 +533,13 @@ export const tutorChatRouter = router({
         page: number;
         snippet: string;
         type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
+        // 精選考題完整資料（unitqa 用）
+        questionText?: string;
+        options?: Array<{ label: string; text: string; isCorrect?: boolean }>;
+        correctAnswer?: string;
+        explanation?: string;
+        // 精選簡答完整資料（chapterqa 用）
+        answer?: string;
       }> = [];
 
       if (!isCasual && book.extractedText && book.pageIndex) {
@@ -715,6 +722,8 @@ export const tutorChatRouter = router({
               page: 0,
               snippet: qa.question.slice(0, 100),
               type: "chapterqa",
+              questionText: qa.question,
+              answer: qa.answer,
             });
           }
         }
@@ -756,6 +765,10 @@ export const tutorChatRouter = router({
               page: q.pageRef ?? 0,
               snippet: q.questionText?.slice(0, 100) ?? "",
               type: "unitqa",
+              questionText: q.questionText ?? "",
+              options: (q.options as Array<{ label: string; text: string; isCorrect?: boolean }>) ?? [],
+              correctAnswer: q.correctAnswer ?? "",
+              explanation: q.explanation ?? "",
             });
           }
         }

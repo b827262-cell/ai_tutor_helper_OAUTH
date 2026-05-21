@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -22,6 +22,13 @@ interface Source {
   page: number;
   snippet: string;
   type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
+  // 精選考題完整資料
+  questionText?: string;
+  options?: Array<{ label: string; text: string; isCorrect?: boolean }>;
+  correctAnswer?: string;
+  explanation?: string;
+  // 精選簡答完整資料
+  answer?: string;
 }
 
 interface Message {
@@ -30,6 +37,101 @@ interface Message {
   imageUrls?: string[];
   sources?: Source[];
   createdAt?: number;
+}
+
+// 可展開的題目卡片
+function ExpandableSourceCard({ source }: { source: Source }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
+  const [showAnswer, setShowAnswer] = React.useState(false);
+
+  const isExpandable = source.type === "unitqa" || source.type === "chapterqa";
+
+  if (!isExpandable) return <SourceBadge source={source} />;
+
+  const badgeColor = source.type === "unitqa"
+    ? "bg-orange-100 text-orange-700 border-orange-200 hover:bg-orange-200"
+    : "bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-200";
+  const badgeLabel = source.type === "unitqa" ? "精選考題" : "精選簡答";
+  const BadgeIcon = source.type === "unitqa" ? FileText : MessageSquare;
+
+  return (
+    <div className="inline-block">
+      <button
+        onClick={() => { setExpanded(!expanded); setSelectedAnswer(null); setShowAnswer(false); }}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${badgeColor}`}
+      >
+        <BadgeIcon className="w-3 h-3" />
+        {badgeLabel}
+        <ChevronRight className={`w-3 h-3 transition-transform ${expanded ? "rotate-90" : ""}`} />
+      </button>
+      {expanded && (
+        <div className="mt-2 p-3 rounded-xl border border-border bg-card shadow-sm text-sm w-full max-w-lg">
+          {source.type === "unitqa" && source.questionText && (
+            <>
+              <p className="font-medium text-foreground mb-3 leading-relaxed">{source.questionText}</p>
+              {source.options && source.options.length > 0 && (
+                <div className="space-y-1.5 mb-3">
+                  {source.options.map((opt) => {
+                    const isSelected = selectedAnswer === opt.label;
+                    const isCorrect = opt.label === source.correctAnswer;
+                    let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
+                    if (showAnswer) {
+                      btnClass += isCorrect ? "bg-green-50 border-green-400 text-green-800 font-medium" :
+                        isSelected ? "bg-red-50 border-red-300 text-red-700" :
+                        "bg-muted border-border text-muted-foreground";
+                    } else {
+                      btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "bg-muted border-border hover:bg-accent";
+                    }
+                    return (
+                      <button key={opt.label} className={btnClass}
+                        onClick={() => { if (!showAnswer) setSelectedAnswer(opt.label); }}
+                        disabled={showAnswer}
+                      >
+                        <span className="font-semibold mr-2">{opt.label}.</span>{opt.text}
+                        {showAnswer && isCorrect && <span className="ml-2 text-green-600">✔</span>}
+                        {showAnswer && isSelected && !isCorrect && <span className="ml-2 text-red-500">✖</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="flex gap-2">
+                {!showAnswer && selectedAnswer && (
+                  <button onClick={() => setShowAnswer(true)}
+                    className="px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:bg-primary/90">
+                    確認答案
+                  </button>
+                )}
+                {showAnswer && source.explanation && (
+                  <div className="w-full p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
+                    <span className="font-semibold">💡 解析：</span>{source.explanation}
+                  </div>
+                )}
+              </div>
+              {source.page > 0 && (
+                <p className="mt-2 text-xs text-muted-foreground">📖 參考頁碼：第 {source.page} 頁</p>
+              )}
+            </>
+          )}
+          {source.type === "chapterqa" && source.questionText && (
+            <>
+              <p className="font-medium text-foreground mb-2">❓ {source.questionText}</p>
+              {source.answer && (
+                <div className="p-2 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-800">
+                  <span className="font-semibold">💡 答：</span>{source.answer}
+                </div>
+              )}
+            </>
+          )}
+          <button onClick={() => setExpanded(false)}
+            className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+            <ChevronRight className="w-3 h-3 rotate-90" />收起
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function SourceBadge({ source }: { source: Source }) {
@@ -100,7 +202,7 @@ function MessageBubble({ message }: { message: Message }) {
         {!isUser && message.sources && message.sources.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-1">
             <span className="text-xs text-muted-foreground">參考來源：</span>
-            {message.sources.map((source, i) => <SourceBadge key={i} source={source} />)}
+            {message.sources.map((source, i) => <ExpandableSourceCard key={i} source={source} />)}
           </div>
         )}
       </div>
