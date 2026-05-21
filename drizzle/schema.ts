@@ -3215,3 +3215,87 @@ export const checklistSubmissions = mysqlTable("checklist_submissions", {
 ]);
 export type ChecklistSubmission = typeof checklistSubmissions.$inferSelect;
 export type InsertChecklistSubmission = typeof checklistSubmissions.$inferInsert;
+
+// =============================================
+// AI 助教系統（Tutor System）
+// =============================================
+
+// 類科（Subject）：管理員手動建立，可從 examType 自動產生
+export const tutorSubjects = mysqlTable("tutor_subjects", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),          // 類科名稱，如「資訊類」「行政類」
+  description: text("description"),                           // 類科說明
+  iconEmoji: varchar("icon_emoji", { length: 10 }).default("📚"), // 圖示 emoji
+  sortOrder: int("sort_order").default(0).notNull(),
+  isEnabled: tinyint("is_enabled").default(1).notNull(),      // 1=顯示, 0=隱藏
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ts_isEnabled_idx").on(table.isEnabled),
+  index("ts_sortOrder_idx").on(table.sortOrder),
+]);
+export type TutorSubject = typeof tutorSubjects.$inferSelect;
+export type InsertTutorSubject = typeof tutorSubjects.$inferInsert;
+
+// 類科與智能書本的關聯
+export const tutorSubjectBooks = mysqlTable("tutor_subject_books", {
+  id: int("id").autoincrement().primaryKey(),
+  subjectId: int("subject_id").notNull(),                     // 關聯 tutor_subjects.id
+  smartBookId: int("smart_book_id").notNull(),                // 關聯 smart_books.id
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tsb_subjectId_idx").on(table.subjectId),
+  index("tsb_smartBookId_idx").on(table.smartBookId),
+]);
+export type TutorSubjectBook = typeof tutorSubjectBooks.$inferSelect;
+export type InsertTutorSubjectBook = typeof tutorSubjectBooks.$inferInsert;
+
+// AI 助教對話 Session（每次進入書本聊天為一個 session）
+export const tutorChatSessions = mysqlTable("tutor_chat_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  subjectId: int("subject_id"),                               // 所屬類科
+  smartBookId: int("smart_book_id").notNull(),                // 主要書本
+  title: varchar("title", { length: 200 }),                   // 對話標題（第一個問題）
+  messageCount: int("message_count").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tcs_userId_idx").on(table.userId),
+  index("tcs_smartBookId_idx").on(table.smartBookId),
+  index("tcs_subjectId_idx").on(table.subjectId),
+  index("tcs_createdAt_idx").on(table.createdAt),
+]);
+export type TutorChatSession = typeof tutorChatSessions.$inferSelect;
+export type InsertTutorChatSession = typeof tutorChatSessions.$inferInsert;
+
+// AI 助教對話訊息
+export const tutorChatMessages = mysqlTable("tutor_chat_messages", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("session_id").notNull(),                     // 關聯 tutor_chat_sessions.id
+  userId: int("user_id").notNull(),
+  role: mysqlEnum("role", ["user", "assistant"]).notNull(),
+  content: longtext("content").notNull(),                     // 訊息內容（Markdown）
+  // 精準搜尋結果（AI 回答時附上的來源）
+  sources: json("sources"),                                   // [{bookId, bookTitle, page, snippet, type: 'book'|'exam'}]
+  // 老師補充
+  teacherNote: longtext("teacher_note"),                      // 老師補充文字
+  teacherImages: json("teacher_images"),                      // 老師補充圖片 URL 陣列
+  teacherNoteAt: bigint("teacher_note_at", { mode: "number" }),
+  // AI 正確率標記
+  aiAccuracy: mysqlEnum("ai_accuracy", ["correct", "incorrect", "partial"]),
+  aiAccuracyNote: text("ai_accuracy_note"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tcm_sessionId_idx").on(table.sessionId),
+  index("tcm_userId_idx").on(table.userId),
+  index("tcm_role_idx").on(table.role),
+  index("tcm_createdAt_idx").on(table.createdAt),
+]);
+export type TutorChatMessage = typeof tutorChatMessages.$inferSelect;
+export type InsertTutorChatMessage = typeof tutorChatMessages.$inferInsert;

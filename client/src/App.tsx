@@ -128,6 +128,9 @@ import TTSDemo from "./pages/TTSDemo";
 import AdminStudentLearningHistory from "./pages/AdminStudentLearningHistory";
 import StudentLearningHistory from "./pages/StudentLearningHistory";
 import AdminSmartBookExamSets from "./pages/AdminSmartBookExamSets";
+import TutorHome from "./pages/TutorHome";
+import TutorChat from "./pages/TutorChat";
+import AdminTutorSubjects from "./pages/AdminTutorSubjects";
 
 
 function Router() {
@@ -254,6 +257,9 @@ function Router() {
       <Route path="/tts-demo" component={TTSDemo} />
       <Route path="/admin/student-learning-history" component={AdminStudentLearningHistory} />
       <Route path="/student/learning-history" component={StudentLearningHistory} />
+      <Route path="/tutor" component={TutorHome} />
+      <Route path="/tutor/chat/:bookId" component={TutorChat} />
+      <Route path="/admin/tutor-subjects" component={AdminTutorSubjects} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

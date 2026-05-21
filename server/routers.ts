@@ -69,6 +69,7 @@ import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
 import { convertChineseRouter } from "./routers/convertChineseRouter";
 import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRouter";
 import { checklistRouter } from "./routers/checklistRouter";
+import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter } from "./routers/tutorRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -226,6 +227,13 @@ export const appRouter = router({
 
   // ==================== 網站檢核表 ====================
   checklist: checklistRouter,
+
+  // ==================== AI 助教系統 ====================
+  tutorSubjectsAdmin: tutorSubjectsAdminRouter,
+  tutorSubjectBooksAdmin: tutorSubjectBooksAdminRouter,
+  tutorPublic: tutorPublicRouter,
+  tutorChat: tutorChatRouter,
+  tutorAdminRecords: tutorAdminRecordsRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

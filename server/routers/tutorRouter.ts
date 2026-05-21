@@ -1,0 +1,833 @@
+/**
+ * AI 助教系統 Router
+ * - 類科管理（後台）
+ * - 書本關聯管理（後台）
+ * - 精準搜尋 + 聊天（前台）
+ * - 問答記錄（後台）
+ */
+
+import { z } from "zod";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { invokeLLM } from "../_core/llm-providers";
+import {
+  tutorSubjects,
+  tutorSubjectBooks,
+  tutorChatSessions,
+  tutorChatMessages,
+} from "../../drizzle/schema";
+import { eq, desc, asc, and, like, or, sql } from "drizzle-orm";
+
+// ==================== 類科管理（後台）====================
+export const tutorSubjectsAdminRouter = router({
+  // 取得所有類科
+  getAll: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const subjects = await db
+      .select()
+      .from(tutorSubjects)
+      .orderBy(asc(tutorSubjects.sortOrder), asc(tutorSubjects.id));
+    return subjects;
+  }),
+
+  // 新增類科
+  create: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).max(100),
+        description: z.string().optional(),
+        iconEmoji: z.string().optional().default("📚"),
+        sortOrder: z.number().optional().default(0),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      await db.insert(tutorSubjects).values({
+        name: input.name,
+        description: input.description ?? null,
+        iconEmoji: input.iconEmoji ?? "📚",
+        sortOrder: input.sortOrder ?? 0,
+        isEnabled: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { success: true };
+    }),
+
+  // 更新類科
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(1).max(100).optional(),
+        description: z.string().optional().nullable(),
+        iconEmoji: z.string().optional(),
+        sortOrder: z.number().optional(),
+        isEnabled: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { id, ...rest } = input;
+      const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+      if (rest.name !== undefined) updateData.name = rest.name;
+      if (rest.description !== undefined) updateData.description = rest.description;
+      if (rest.iconEmoji !== undefined) updateData.iconEmoji = rest.iconEmoji;
+      if (rest.sortOrder !== undefined) updateData.sortOrder = rest.sortOrder;
+      if (rest.isEnabled !== undefined) updateData.isEnabled = rest.isEnabled ? 1 : 0;
+      await db.update(tutorSubjects).set(updateData).where(eq(tutorSubjects.id, id));
+      return { success: true };
+    }),
+
+  // 刪除類科
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 先刪除關聯書本
+      await db.delete(tutorSubjectBooks).where(eq(tutorSubjectBooks.subjectId, input.id));
+      await db.delete(tutorSubjects).where(eq(tutorSubjects.id, input.id));
+      return { success: true };
+    }),
+
+  // 自動從智能書本的 examType 產生類科（不重複）
+  autoGenerate: protectedProcedure.mutation(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const { smartBooks } = await import("../../drizzle/schema");
+    // 取得所有不重複的 examType
+    const books = await db
+      .select({ examType: smartBooks.examType })
+      .from(smartBooks)
+      .where(sql`${smartBooks.examType} IS NOT NULL AND ${smartBooks.examType} != ''`);
+    const uniqueTypes = [...new Set(books.map((b) => b.examType).filter(Boolean))] as string[];
+    // 取得已有的類科名稱
+    const existing = await db.select({ name: tutorSubjects.name }).from(tutorSubjects);
+    const existingNames = new Set(existing.map((e) => e.name));
+    let created = 0;
+    const now = Date.now();
+    for (const type of uniqueTypes) {
+      if (!existingNames.has(type)) {
+        await db.insert(tutorSubjects).values({
+          name: type,
+          description: null,
+          iconEmoji: "📚",
+          sortOrder: 0,
+          isEnabled: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+        created++;
+      }
+    }
+    return { created, total: uniqueTypes.length };
+  }),
+});
+
+// ==================== 類科書本關聯（後台）====================
+export const tutorSubjectBooksAdminRouter = router({
+  // 取得某類科的關聯書本
+  getBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      const rows = await db
+        .select({
+          id: tutorSubjectBooks.id,
+          subjectId: tutorSubjectBooks.subjectId,
+          smartBookId: tutorSubjectBooks.smartBookId,
+          sortOrder: tutorSubjectBooks.sortOrder,
+          createdAt: tutorSubjectBooks.createdAt,
+          bookTitle: smartBooks.title,
+          bookAuthor: smartBooks.author,
+          bookCoverUrl: smartBooks.coverImageUrl,
+          bookExamType: smartBooks.examType,
+        })
+        .from(tutorSubjectBooks)
+        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectBooks.sortOrder));
+      return rows;
+    }),
+
+  // 新增書本關聯
+  addBook: protectedProcedure
+    .input(z.object({ subjectId: z.number(), smartBookId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 檢查是否已存在
+      const existing = await db
+        .select()
+        .from(tutorSubjectBooks)
+        .where(
+          and(
+            eq(tutorSubjectBooks.subjectId, input.subjectId),
+            eq(tutorSubjectBooks.smartBookId, input.smartBookId)
+          )
+        );
+      if (existing.length > 0) return { success: true, message: "已存在" };
+      await db.insert(tutorSubjectBooks).values({
+        subjectId: input.subjectId,
+        smartBookId: input.smartBookId,
+        sortOrder: 0,
+        createdAt: Date.now(),
+      });
+      return { success: true };
+    }),
+
+  // 移除書本關聯
+  removeBook: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(tutorSubjectBooks).where(eq(tutorSubjectBooks.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 前台：類科和書本列表 ====================
+export const tutorPublicRouter = router({
+  // 取得所有啟用的類科（含書本數量）
+  getSubjects: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const subjects = await db
+      .select()
+      .from(tutorSubjects)
+      .where(eq(tutorSubjects.isEnabled, 1))
+      .orderBy(asc(tutorSubjects.sortOrder), asc(tutorSubjects.id));
+    return subjects;
+  }),
+
+  // 取得某類科的書本列表（前台顯示）
+  getBooksBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      if (input.subjectId) {
+        // 特定類科的書本
+        const rows = await db
+          .select({
+            id: smartBooks.id,
+            title: smartBooks.title,
+            author: smartBooks.author,
+            coverImageUrl: smartBooks.coverImageUrl,
+            examType: smartBooks.examType,
+            subjectId: tutorSubjectBooks.subjectId,
+          })
+          .from(tutorSubjectBooks)
+          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+          .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+          .orderBy(asc(tutorSubjectBooks.sortOrder));
+        return rows.filter((r) => r.id !== null);
+      } else {
+        // 所有有關聯類科的書本（去重）
+        const rows = await db
+          .select({
+            id: smartBooks.id,
+            title: smartBooks.title,
+            author: smartBooks.author,
+            coverImageUrl: smartBooks.coverImageUrl,
+            examType: smartBooks.examType,
+            subjectId: tutorSubjectBooks.subjectId,
+          })
+          .from(tutorSubjectBooks)
+          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+          .orderBy(asc(tutorSubjectBooks.sortOrder));
+        // 去重（同一本書可能在多個類科）
+        const seen = new Set<number>();
+        return rows.filter((r) => {
+          if (!r.id || seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        });
+      }
+    }),
+
+  // 搜尋書本（科目名稱、作者）
+  searchBooks: protectedProcedure
+    .input(z.object({ keyword: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      if (!input.keyword.trim()) {
+        // 無關鍵字：回傳所有有關聯的書本
+        const rows = await db
+          .select({
+            id: smartBooks.id,
+            title: smartBooks.title,
+            author: smartBooks.author,
+            coverImageUrl: smartBooks.coverImageUrl,
+            examType: smartBooks.examType,
+            subjectId: tutorSubjectBooks.subjectId,
+          })
+          .from(tutorSubjectBooks)
+          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id));
+        const seen = new Set<number>();
+        return rows.filter((r) => {
+          if (!r.id || seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        });
+      }
+      const kw = `%${input.keyword}%`;
+      const rows = await db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+          examType: smartBooks.examType,
+          subjectId: tutorSubjectBooks.subjectId,
+        })
+        .from(tutorSubjectBooks)
+        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(
+          or(
+            like(smartBooks.title, kw),
+            like(smartBooks.author, kw),
+            like(smartBooks.examType, kw)
+          )
+        );
+      const seen = new Set<number>();
+      return rows.filter((r) => {
+        if (!r.id || seen.has(r.id)) return false;
+        seen.add(r.id);
+        return true;
+      });
+    }),
+
+  // 取得書本詳細資訊（聊天頁使用）
+  getBookDetail: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      const [book] = await db
+        .select()
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+      return book;
+    }),
+});
+
+// ==================== 精準搜尋 + 聊天 ====================
+
+/**
+ * 從 pageIndex 中找到對應頁碼的文字範圍
+ * pageIndex 格式：[{page: 1, startChar: 0, endChar: 500}, ...]
+ */
+function extractPageContent(
+  extractedText: string,
+  pageIndex: unknown,
+  pageNumbers: number[]
+): { content: string; pages: number[] } {
+  if (!pageIndex || !Array.isArray(pageIndex) || !extractedText) {
+    return { content: "", pages: [] };
+  }
+  const pages = pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+  const foundPages: number[] = [];
+  const contentParts: string[] = [];
+
+  for (const pageNum of pageNumbers) {
+    const pageInfo = pages.find((p) => p.page === pageNum);
+    if (pageInfo) {
+      const text = extractedText.slice(pageInfo.startChar, pageInfo.endChar);
+      if (text.trim()) {
+        contentParts.push(`[第 ${pageNum} 頁]\n${text}`);
+        foundPages.push(pageNum);
+      }
+    }
+  }
+  return { content: contentParts.join("\n\n"), pages: foundPages };
+}
+
+/**
+ * 解析參考頁碼字串，如 "P. 1-10~11" → [10, 11]
+ * 支援格式：P.X-Y~Z, P.X-Y, P.X, 第X頁, 第X~Y頁
+ */
+function parseReferencePages(refPages: string | null | undefined): number[] {
+  if (!refPages) return [];
+  const pages: number[] = [];
+  // 匹配 P. X-Y~Z 格式（如 P. 1-10~11）
+  const dashTildeMatch = refPages.match(/P\.\s*\d+-(\d+)~(\d+)/i);
+  if (dashTildeMatch) {
+    const start = parseInt(dashTildeMatch[1]);
+    const end = parseInt(dashTildeMatch[2]);
+    for (let i = start; i <= end; i++) pages.push(i);
+    return pages;
+  }
+  // 匹配 P. X-Y 格式（如 P. 1-10）
+  const dashMatch = refPages.match(/P\.\s*\d+-(\d+)/i);
+  if (dashMatch) {
+    pages.push(parseInt(dashMatch[1]));
+    return pages;
+  }
+  // 匹配所有數字
+  const nums = refPages.match(/\d+/g);
+  if (nums) {
+    // 取最後1-2個數字（通常是頁碼）
+    const lastNums = nums.slice(-2).map(Number);
+    return lastNums;
+  }
+  return pages;
+}
+
+export const tutorChatRouter = router({
+  // 精準搜尋 + AI 回答（核心功能）
+  ask: protectedProcedure
+    .input(
+      z.object({
+        bookId: z.number(),
+        question: z.string().min(1).max(2000),
+        sessionId: z.number().optional(), // 繼續已有對話
+        subjectId: z.number().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks, examSetQuestions, examSets } = await import("../../drizzle/schema");
+
+      // 1. 取得書本資訊
+      const [book] = await db
+        .select()
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+      const now = Date.now();
+
+      // 2. 建立或取得 session
+      let sessionId = input.sessionId;
+      if (!sessionId) {
+        const [newSession] = await db
+          .insert(tutorChatSessions)
+          .values({
+            userId: ctx.user.id,
+            subjectId: input.subjectId ?? null,
+            smartBookId: input.bookId,
+            title: input.question.slice(0, 100),
+            messageCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .$returningId();
+        sessionId = newSession.id;
+      }
+
+      // 3. 儲存使用者訊息
+      await db.insert(tutorChatMessages).values({
+        sessionId,
+        userId: ctx.user.id,
+        role: "user",
+        content: input.question,
+        sources: null,
+        createdAt: now,
+      });
+
+      // 4. 精準搜尋：從 pageIndex 找相關頁面
+      let bookContent = "";
+      const foundSources: Array<{
+        bookId: number;
+        bookTitle: string;
+        page: number;
+        snippet: string;
+        type: "book" | "exam";
+      }> = [];
+
+      if (book.extractedText && book.pageIndex) {
+        const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+        const extractedText = book.extractedText;
+
+        // Step 1: AI 提取關鍵字
+        const keywordResponse = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個關鍵字提取助手。從使用者的問題中提取最重要的搜尋關鍵字（繁體中文），用於在書本中搜尋相關內容。
+請回傳 JSON 格式：{"keywords": ["關鍵字1", "關鍵字2", "關鍵字3"], "pageHints": [10, 11]}
+- keywords：3-5個最重要的關鍵字
+- pageHints：如果問題中有提到頁碼或章節，提取頁碼數字；否則為空陣列`,
+            },
+            { role: "user", content: input.question },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "keywords",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  keywords: { type: "array", items: { type: "string" } },
+                  pageHints: { type: "array", items: { type: "number" } },
+                },
+                required: ["keywords", "pageHints"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        let keywords: string[] = [];
+        let pageHints: number[] = [];
+        try {
+          const parsed = JSON.parse(keywordResponse.choices[0].message.content as string);
+          keywords = parsed.keywords || [];
+          pageHints = parsed.pageHints || [];
+        } catch {
+          keywords = [input.question.slice(0, 20)];
+        }
+
+        // Step 2: 如果有頁碼提示，直接提取對應頁面
+        if (pageHints.length > 0) {
+          const { content, pages } = extractPageContent(extractedText, pageIndex, pageHints);
+          if (content) {
+            bookContent += content;
+            for (const p of pages) {
+              foundSources.push({
+                bookId: book.id,
+                bookTitle: book.title,
+                page: p,
+                snippet: extractedText
+                  .slice(
+                    pageIndex.find((pi) => pi.page === p)?.startChar ?? 0,
+                    Math.min(
+                      (pageIndex.find((pi) => pi.page === p)?.startChar ?? 0) + 200,
+                      pageIndex.find((pi) => pi.page === p)?.endChar ?? 0
+                    )
+                  )
+                  .trim(),
+                type: "book",
+              });
+            }
+          }
+        }
+
+        // Step 3: 關鍵字搜尋（掃描每頁文字）
+        if (keywords.length > 0 && pageIndex.length > 0) {
+          const matchedPages: Array<{ page: number; score: number; snippet: string }> = [];
+          for (const pageInfo of pageIndex) {
+            const pageText = extractedText.slice(pageInfo.startChar, pageInfo.endChar);
+            let score = 0;
+            for (const kw of keywords) {
+              if (pageText.includes(kw)) score++;
+            }
+            if (score > 0) {
+              matchedPages.push({
+                page: pageInfo.page,
+                score,
+                snippet: pageText.slice(0, 300).trim(),
+              });
+            }
+          }
+          // 取分數最高的前 3 頁
+          matchedPages.sort((a, b) => b.score - a.score);
+          const topPages = matchedPages.slice(0, 3);
+          for (const mp of topPages) {
+            if (!foundSources.find((s) => s.page === mp.page && s.type === "book")) {
+              const { content } = extractPageContent(extractedText, pageIndex, [mp.page]);
+              if (content) {
+                bookContent += "\n\n" + content;
+                foundSources.push({
+                  bookId: book.id,
+                  bookTitle: book.title,
+                  page: mp.page,
+                  snippet: mp.snippet,
+                  type: "book",
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // 5. 搜尋相關考古題
+      let examContent = "";
+      try {
+        // 找該書本關聯的考古題集
+        const relatedExamSets = await db
+          .select({ id: examSets.id, title: examSets.title })
+          .from(examSets)
+          .where(eq(examSets.smartBookId, input.bookId));
+
+        if (relatedExamSets.length > 0) {
+          const examSetIds = relatedExamSets.map((e) => e.id);
+          // 關鍵字搜尋考古題
+          const kw = input.question.slice(0, 50);
+          const relatedQuestions = await db
+            .select({
+              id: examSetQuestions.id,
+              questionText: examSetQuestions.questionText,
+              answerText: examSetQuestions.answerText,
+              referencePages: examSetQuestions.referencePages,
+              examYear: examSetQuestions.examYear,
+              examSetId: examSetQuestions.examSetId,
+            })
+            .from(examSetQuestions)
+            .where(
+              and(
+                sql`${examSetQuestions.examSetId} IN (${examSetIds.join(",")})`,
+                like(examSetQuestions.questionText, `%${kw.slice(0, 20)}%`)
+              )
+            )
+            .limit(3);
+
+          if (relatedQuestions.length > 0) {
+            examContent = "\n\n【相關考古題】\n";
+            for (const q of relatedQuestions) {
+              examContent += `\n📝 ${q.examYear ?? ""}年考題：${q.questionText?.slice(0, 200) ?? ""}\n`;
+              if (q.answerText) {
+                examContent += `   標準答案：${q.answerText.slice(0, 300)}\n`;
+              }
+              if (q.referencePages) {
+                examContent += `   參考頁碼：${q.referencePages}\n`;
+              }
+              foundSources.push({
+                bookId: input.bookId,
+                bookTitle: `考古題（${q.examYear ?? ""}年）`,
+                page: 0,
+                snippet: q.questionText?.slice(0, 150) ?? "",
+                type: "exam",
+              });
+            }
+          }
+        }
+      } catch {
+        // 考古題搜尋失敗不影響主要回答
+      }
+
+      // 6. AI 整合回答
+      const systemPrompt = `你是「iBrain 智匯」AI 助教，專門根據書本講義內容精準回答學生問題。
+
+書本資訊：
+- 書名：${book.title}
+- 作者：${book.author ?? "未知"}
+- 類科：${book.examType ?? "未知"}
+
+回答規則：
+1. 優先根據提供的講義內容回答，並在回答中標注「📖 第 X 頁」
+2. 如果有相關考古題，補充說明「📝 歷年考題中曾考過...」
+3. 適時舉一反三，補充相關知識點
+4. 如果講義內容不足以完整回答，誠實說明並給予方向
+5. 回答使用繁體中文，格式清晰，重點用**粗體**標示
+6. 結尾可以提示學生「可以進一步問...」來引導深入學習`;
+
+      const userContent = `學生問題：${input.question}
+
+${bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 4000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"}
+${examContent}`;
+
+      const aiResponse = await invokeLLM({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userContent },
+        ],
+      });
+
+      const aiAnswer = aiResponse.choices[0].message.content as string;
+
+      // 7. 儲存 AI 回答
+      const aiNow = Date.now();
+      await db.insert(tutorChatMessages).values({
+        sessionId,
+        userId: ctx.user.id,
+        role: "assistant",
+        content: aiAnswer,
+        sources: foundSources.length > 0 ? foundSources : null,
+        createdAt: aiNow,
+      });
+
+      // 8. 更新 session 訊息數
+      await db
+        .update(tutorChatSessions)
+        .set({ messageCount: sql`message_count + 2`, updatedAt: aiNow })
+        .where(eq(tutorChatSessions.id, sessionId));
+
+      return {
+        sessionId,
+        answer: aiAnswer,
+        sources: foundSources,
+      };
+    }),
+
+  // 取得對話歷史
+  getHistory: protectedProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const messages = await db
+        .select()
+        .from(tutorChatMessages)
+        .where(eq(tutorChatMessages.sessionId, input.sessionId))
+        .orderBy(asc(tutorChatMessages.createdAt));
+      return messages;
+    }),
+
+  // 取得使用者的對話 session 列表
+  getSessions: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const sessions = await db
+        .select()
+        .from(tutorChatSessions)
+        .where(
+          and(
+            eq(tutorChatSessions.userId, ctx.user.id),
+            eq(tutorChatSessions.smartBookId, input.bookId)
+          )
+        )
+        .orderBy(desc(tutorChatSessions.updatedAt))
+        .limit(20);
+      return sessions;
+    }),
+});
+
+// ==================== 後台問答記錄 ====================
+export const tutorAdminRecordsRouter = router({
+  // 取得所有問答記錄
+  getAll: protectedProcedure
+    .input(
+      z.object({
+        page: z.number().default(1),
+        pageSize: z.number().default(20),
+        bookId: z.number().optional(),
+        subjectId: z.number().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { users, smartBooks } = await import("../../drizzle/schema");
+      const offset = (input.page - 1) * input.pageSize;
+
+      const conditions = [eq(tutorChatMessages.role, "user")];
+      if (input.bookId) {
+        conditions.push(
+          sql`${tutorChatMessages.sessionId} IN (
+            SELECT id FROM tutor_chat_sessions WHERE smart_book_id = ${input.bookId}
+          )`
+        );
+      }
+
+      const rows = await db
+        .select({
+          messageId: tutorChatMessages.id,
+          sessionId: tutorChatMessages.sessionId,
+          question: tutorChatMessages.content,
+          createdAt: tutorChatMessages.createdAt,
+          userId: tutorChatMessages.userId,
+          userName: users.name,
+          bookId: tutorChatSessions.smartBookId,
+          bookTitle: smartBooks.title,
+        })
+        .from(tutorChatMessages)
+        .leftJoin(tutorChatSessions, eq(tutorChatMessages.sessionId, tutorChatSessions.id))
+        .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
+        .leftJoin(users, eq(tutorChatMessages.userId, users.id))
+        .where(eq(tutorChatMessages.role, "user"))
+        .orderBy(desc(tutorChatMessages.createdAt))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      return rows;
+    }),
+
+  // 取得某個問題的 AI 回答
+  getAnswer: protectedProcedure
+    .input(z.object({ sessionId: z.number(), questionCreatedAt: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 找問題之後的第一個 AI 回答
+      const [answer] = await db
+        .select()
+        .from(tutorChatMessages)
+        .where(
+          and(
+            eq(tutorChatMessages.sessionId, input.sessionId),
+            eq(tutorChatMessages.role, "assistant"),
+            sql`${tutorChatMessages.createdAt} > ${input.questionCreatedAt}`
+          )
+        )
+        .orderBy(asc(tutorChatMessages.createdAt))
+        .limit(1);
+      return answer ?? null;
+    }),
+
+  // 老師補充答案
+  addTeacherNote: protectedProcedure
+    .input(
+      z.object({
+        messageId: z.number(),
+        teacherNote: z.string().optional(),
+        teacherImages: z.array(z.string()).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(tutorChatMessages)
+        .set({
+          teacherNote: input.teacherNote ?? null,
+          teacherImages: input.teacherImages ?? null,
+          teacherNoteAt: Date.now(),
+        })
+        .where(eq(tutorChatMessages.id, input.messageId));
+      return { success: true };
+    }),
+
+  // 標記 AI 正確率
+  markAccuracy: protectedProcedure
+    .input(
+      z.object({
+        messageId: z.number(),
+        accuracy: z.enum(["correct", "incorrect", "partial"]),
+        note: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(tutorChatMessages)
+        .set({
+          aiAccuracy: input.accuracy,
+          aiAccuracyNote: input.note ?? null,
+        })
+        .where(eq(tutorChatMessages.id, input.messageId));
+      return { success: true };
+    }),
+});
