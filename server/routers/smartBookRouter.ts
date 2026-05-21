@@ -939,6 +939,7 @@ export const smartBookAdminRouter = router({
     language: z.enum(["zh", "en"]).optional(), // 書本語言
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
+    clearCover: z.boolean().optional(), // true = 刪除封面
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -957,6 +958,11 @@ export const smartBookAdminRouter = router({
     if (updates.hasPageNumbers !== undefined) updateData.hasPageNumbers = updates.hasPageNumbers ? 1 : 0;
     if (updates.bypassPassword !== undefined) updateData.bypassPassword = updates.bypassPassword || null; // 空字串視為 null
     if (updates.language !== undefined) updateData.language = updates.language;
+
+    // 如果要清除封面
+    if (input.clearCover) {
+      updateData.coverImageUrl = null;
+    }
 
     // 如果有新封面圖片，上傳到 S3
     if (coverBase64 && coverFileName) {
@@ -5616,5 +5622,67 @@ ${lessonPointPrompt || modePrompt}
       .where(inArray(smartBookCategories.id, usedCategoryIds))
       .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
     return categories;
+  }),
+
+  /** 多書交叉搜尋問答（同類科多本書統一問答） */
+  sendMultiBookMessage: protectedProcedure.input(z.object({
+    bookIds: z.array(z.number()).min(1).max(10),
+    message: z.string(),
+    history: z.array(z.object({
+      role: z.enum(['user', 'assistant']),
+      content: z.string(),
+    })).default([]),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    // 取得所有書本資料
+    const books = await db2
+      .select()
+      .from(smartBooks)
+      .where(and(
+        inArray(smartBooks.id, input.bookIds),
+        eq(smartBooks.isPublic, 1)
+      ));
+
+    if (books.length === 0) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到指定書本' });
+
+    // 合併所有書本的教材文字（每本最多 4000 字）
+    const bookContexts = books.map(book => {
+      const text = book.extractedText?.slice(0, 4000) ?? '';
+      return `【《${book.title}》${book.author ? `（${book.author}）` : ''}】\n${text}`;
+    }).join('\n\n---\n\n');
+
+    const bookTitles = books.map(b => `《${b.title}》`).join('、');
+
+    const todayDateStr = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Asia/Taipei' });
+
+    const systemPrompt = `你是一位 AI 助教，正在協助學生跨書本搜尋學習。
+【今日日期】${todayDateStr}（台灣時間）。
+【可參考的書本】${bookTitles}
+【範圍限制】只回答與這些書本內容相關的問題。若學生詢問與學習完全無關的問題，請婉拒並引導回學習。
+【重要】回答時請標明資訊來自哪本書，例如「根據《${books[0]?.title}》...」，方便學生對照。
+
+【書本教材內容】
+${bookContexts}
+
+【回覆長度限制】每次回覆請控制在 600 字以內。簡潔有力，直接回答問題。`;
+
+    const messages = [
+      { role: 'system' as const, content: systemPrompt },
+      ...input.history.slice(-10).map(h => ({ role: h.role as 'user' | 'assistant', content: h.content })),
+      { role: 'user' as const, content: input.message },
+    ];
+
+    const { invokeLLM } = await import('../_core/llm');
+    let response;
+    try {
+      response = await invokeLLM({ messages });
+    } catch (err: any) {
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `AI 服務錯誤: ${err?.message || '未知錯誤'}` });
+    }
+
+    const aiContent = response?.choices?.[0]?.message?.content ?? '抱歉，AI 暫時無法回應，請稍後再試。';
+    return { content: aiContent, bookTitles };
   }),
 });

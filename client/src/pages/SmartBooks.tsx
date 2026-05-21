@@ -175,12 +175,126 @@ function ProgressDashboard({
   );
 }
 
+// ===== 多書交叉問答介面 =====
+function MultiBookChat({ books, onBack }: { books: any[]; onBack: () => void }) {
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const sendMutation = trpc.smartBookStudent.sendMultiBookMessage.useMutation();
+  const bottomRef = React.useRef<HTMLDivElement>(null);
+
+  const bookTitles = books.map(b => b.title).join('、');
+
+  const handleSend = async () => {
+    const msg = input.trim();
+    if (!msg || loading) return;
+    setInput('');
+    const newHistory = [...messages, { role: 'user' as const, content: msg }];
+    setMessages(newHistory);
+    setLoading(true);
+    try {
+      const res = await sendMutation.mutateAsync({
+        bookIds: books.map(b => b.id),
+        message: msg,
+        history: messages.slice(-10),
+      });
+      setMessages([...newHistory, { role: 'assistant' as const, content: res.content }]);
+    } catch (e: any) {
+      toast.error(e.message || 'AI 回應失敗');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
+
+  return (
+    <div className="flex flex-col h-full max-w-3xl mx-auto">
+      {/* 頂部 */}
+      <div className="flex items-center gap-3 p-4 border-b bg-white">
+        <button onClick={onBack} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800">
+          <ChevronLeft className="w-4 h-4" />
+          返回
+        </button>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs text-indigo-500 font-medium">多書交叉問答</p>
+          <p className="text-sm font-semibold truncate">{bookTitles}</p>
+        </div>
+      </div>
+
+      {/* 書本標籤 */}
+      <div className="flex flex-wrap gap-2 px-4 py-2 bg-indigo-50 border-b">
+        {books.map(b => (
+          <span key={b.id} className="text-xs bg-white border border-indigo-200 text-indigo-600 px-2 py-0.5 rounded-full">
+            {b.coverImageUrl ? <img src={b.coverImageUrl} alt="" className="inline w-4 h-4 object-contain mr-1 rounded" /> : null}
+            {b.title}
+          </span>
+        ))}
+      </div>
+
+      {/* 對話區 */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.length === 0 && (
+          <div className="text-center py-16 text-gray-400">
+            <MessageSquare className="w-12 h-12 mx-auto mb-3 opacity-30" />
+            <p className="text-sm">可以直接問跨書本的問題</p>
+            <p className="text-xs mt-1 text-gray-300">AI 會標明答案來自哪本書</p>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+              m.role === 'user'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white border border-gray-100 shadow-sm text-gray-800'
+            }`}>
+              {m.role === 'assistant' ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm]} className="prose prose-sm max-w-none">{m.content}</ReactMarkdown>
+              ) : m.content}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div className="flex justify-start">
+            <div className="bg-white border border-gray-100 shadow-sm rounded-2xl px-4 py-3">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* 輸入區 */}
+      <div className="p-4 border-t bg-white">
+        <div className="flex gap-2">
+          <input
+            className="flex-1 border rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+            placeholder="輸入問題，AI 會跨書本搜尋回答..."
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
+            disabled={loading}
+          />
+          <Button size="sm" onClick={handleSend} disabled={loading || !input.trim()} className="rounded-xl">
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ===== 書本列表頁 =====
 function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
   // 第一層：選定的類科 ID（null = 顯示類科列表）
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  // 多書勾選
+  const [selectedBookIds, setSelectedBookIds] = useState<Set<number>>(new Set());
+  const [showMultiChat, setShowMultiChat] = useState(false);
 
   const loading = isLoading || catLoading;
 
@@ -205,63 +319,140 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
   }
 
   // 第二層：顯示選定類科下的書本清單
+  // 多書問答介面
+  if (showMultiChat && selectedCategoryId !== null) {
+    const selectedCat = categories?.find(c => c.id === selectedCategoryId);
+    const catBooks = books?.filter(b => (b as any).categoryId === selectedCategoryId) ?? [];
+    const selectedBooks = catBooks.filter(b => selectedBookIds.has(b.id));
+    return (
+      <MultiBookChat
+        books={selectedBooks}
+        onBack={() => setShowMultiChat(false)}
+      />
+    );
+  }
+
   if (selectedCategoryId !== null) {
     const selectedCat = categories?.find(c => c.id === selectedCategoryId);
     const catBooks = books?.filter(b => (b as any).categoryId === selectedCategoryId) ?? [];
+    const isUncategorized = selectedCategoryId === -1;
+    const displayBooks = isUncategorized
+      ? (books?.filter(b => !(b as any).categoryId) ?? [])
+      : catBooks;
+
     return (
       <div className="p-4 max-w-3xl mx-auto">
         {/* 頁頭列 */}
-        <div className="flex items-center gap-3 mb-6">
+        <div className="flex items-center gap-3 mb-4">
           <button
-            onClick={() => setSelectedCategoryId(null)}
+            onClick={() => { setSelectedCategoryId(null); setSelectedBookIds(new Set()); }}
             className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
             返回類科
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-1">
             <span className="text-xl">{selectedCat?.icon ?? '📚'}</span>
             <h1 className="text-xl font-bold" style={{ color: selectedCat?.color ?? '#6366f1' }}>
               {selectedCat?.name ?? '書本'}
             </h1>
-            <span className="text-sm text-gray-400">({catBooks.length} 本)</span>
+            <span className="text-sm text-gray-400">({displayBooks.length} 本)</span>
           </div>
         </div>
 
+        {/* 多書問答提示 */}
+        {displayBooks.length > 1 && (
+          <div className="mb-4 p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+            <p className="text-xs text-indigo-600 font-medium mb-2">💡 勾選多本書，進行跨書本交叉問答</p>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-xs"
+                onClick={() => {
+                  if (selectedBookIds.size === displayBooks.length) {
+                    setSelectedBookIds(new Set());
+                  } else {
+                    setSelectedBookIds(new Set(displayBooks.map(b => b.id)));
+                  }
+                }}
+              >
+                {selectedBookIds.size === displayBooks.length ? '取消全選' : '全選'}
+              </Button>
+              {selectedBookIds.size >= 2 && (
+                <Button
+                  size="sm"
+                  className="text-xs bg-indigo-600 hover:bg-indigo-700"
+                  onClick={() => setShowMultiChat(true)}
+                >
+                  <MessageSquare className="w-3 h-3 mr-1" />
+                  多書問答（{selectedBookIds.size} 本）
+                </Button>
+              )}
+              {selectedBookIds.size === 1 && (
+                <span className="text-xs text-gray-400">再勾選 1 本以上即可開始多書問答</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 書本清單（垂直清單式） */}
-        {catBooks.length === 0 ? (
+        {displayBooks.length === 0 ? (
           <div className="text-center py-20 text-gray-400">
             <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
             <p className="text-lg">此類科尚無書本</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {catBooks.map((book, idx) => (
-              <div
-                key={book.id}
-                className="flex items-center gap-4 bg-white border rounded-xl p-4 hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer group"
-                onClick={() => onSelectBook(book)}
-              >
-                {/* 封面縮略圖 */}
-                <div className="w-14 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-                  {book.coverImageUrl ? (
-                    <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                  ) : (
-                    <BookOpen className="w-7 h-7 text-blue-200" />
-                  )}
-                </div>
-                {/* 書本資訊 */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vol.{idx + 1}</span>
-
+            {displayBooks.map((book, idx) => {
+              const isChecked = selectedBookIds.has(book.id);
+              return (
+                <div
+                  key={book.id}
+                  className={`flex items-center gap-4 bg-white border rounded-xl p-4 transition-all ${
+                    isChecked ? 'border-indigo-400 shadow-md bg-indigo-50/30' : 'hover:shadow-md hover:border-indigo-200'
+                  }`}
+                >
+                  {/* 勾選框 */}
+                  <button
+                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                      isChecked ? 'bg-indigo-600 border-indigo-600' : 'border-gray-300 hover:border-indigo-400'
+                    }`}
+                    onClick={e => {
+                      e.stopPropagation();
+                      setSelectedBookIds(prev => {
+                        const next = new Set(prev);
+                        if (next.has(book.id)) next.delete(book.id);
+                        else next.add(book.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    {isChecked && <CheckCircle className="w-4 h-4 text-white" />}
+                  </button>
+                  {/* 封面縮略圖 */}
+                  <div
+                    className="w-14 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center cursor-pointer"
+                    onClick={() => onSelectBook(book)}
+                  >
+                    {book.coverImageUrl ? (
+                      <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                    ) : (
+                      <BookOpen className="w-7 h-7 text-blue-200" />
+                    )}
                   </div>
-                  <h3 className="font-semibold text-sm group-hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
-                  {book.author && <p className="text-xs text-gray-400 mt-1">{book.author}</p>}
+                  {/* 書本資訊 */}
+                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onSelectBook(book)}>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vol.{idx + 1}</span>
+                    </div>
+                    <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
+                    {book.author && <p className="text-xs text-gray-400 mt-1">{book.author}</p>}
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-300 hover:text-indigo-400 flex-shrink-0 transition-colors cursor-pointer" onClick={() => onSelectBook(book)} />
                 </div>
-                <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-indigo-400 flex-shrink-0 transition-colors" />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

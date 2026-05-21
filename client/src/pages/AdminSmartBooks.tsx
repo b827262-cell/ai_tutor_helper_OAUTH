@@ -1507,6 +1507,7 @@ function BookSettingsDialog({
   const [hasPageNumbers, setHasPageNumbers] = useState(book?.hasPageNumbers !== 0);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
+  const [clearCover, setClearCover] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沖用全域預設
   const [unlockValidDays, setUnlockValidDays] = useState<string>(""); // 空字串 = 永久有效
@@ -1529,6 +1530,7 @@ function BookSettingsDialog({
       setHasPageNumbers(book.hasPageNumbers !== 0);
       setCoverPreview(book.coverImageUrl || null);
       setCoverFile(null);
+      setClearCover(false);
       setBookLanguage((book as any).language || "zh");
     }
   }, [book]);
@@ -1580,6 +1582,7 @@ function BookSettingsDialog({
         hasPageNumbers,
         coverBase64,
         coverFileName,
+        clearCover: clearCover && !coverFile ? true : undefined,
         language: bookLanguage,
       });
     } finally {
@@ -1654,7 +1657,7 @@ function BookSettingsDialog({
                     variant="ghost"
                     size="sm"
                     className="text-xs text-red-500"
-                    onClick={() => { setCoverFile(null); setCoverPreview(null); }}
+                    onClick={() => { setCoverFile(null); setCoverPreview(null); setClearCover(true); }}
                   >
                     移除封面
                   </Button>
