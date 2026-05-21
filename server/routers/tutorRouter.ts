@@ -1454,13 +1454,16 @@ export const tutorChatRouter = router({
             id: examSetQuestions.id,
             questionText: examSetQuestions.questionText,
             options: examSetQuestions.options,
-            correctAnswer: examSetQuestions.correctAnswer,
+            answerText: examSetQuestions.answerText,
             explanation: examSetQuestions.explanation,
-            examSetName: examSets.name,
+            examSetTitle: examSets.title,
+            sourceYear: examSetQuestions.sourceYear,
+            sourceExam: examSetQuestions.sourceExam,
           })
           .from(examSetQuestions)
-          .leftJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
-          .where(eq(examSets.bookId, input.bookId))
+          .innerJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
+          .where(eq(examSets.smartBookId, input.bookId))
+          .orderBy(asc(examSetQuestions.sortOrder))
           .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.2) : input.pageSize)
           .offset(offset);
         for (const r of rows) {
@@ -1469,9 +1472,9 @@ export const tutorChatRouter = router({
             type: "exam",
             questionText: r.questionText,
             options: r.options as Array<{ label: string; text: string; isCorrect?: boolean }> | null,
-            correctAnswer: r.correctAnswer,
+            correctAnswer: r.answerText,
             explanation: r.explanation,
-            examSetName: r.examSetName,
+            examSetName: r.examSetTitle ? `${r.examSetTitle}${r.sourceYear ? ` · ${r.sourceYear}` : ''}${r.sourceExam ? ` ${r.sourceExam}` : ''}` : undefined,
           });
         }
       }

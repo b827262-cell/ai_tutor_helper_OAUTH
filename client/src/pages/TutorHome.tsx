@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Search, GraduationCap, ChevronLeft,
-  Loader2, FileText, Brain, History, Layers,
+  Loader2, Layers,
 } from "lucide-react";
 
 // iBrain 書本圖示（使用用戶提供的圖案）
@@ -161,10 +161,6 @@ function TeacherList({
     { subjectId: subject.id },
     { enabled: !!user }
   );
-  const { data: examSources = [] } = trpc.tutorPublic.getExamSourcesBySubject.useQuery(
-    { subjectId: subject.id },
-    { enabled: !!user }
-  );
   const [, navigate] = useLocation();
 
   const teachers = data?.teachers ?? [];
@@ -254,41 +250,7 @@ function TeacherList({
               </div>
             )}
 
-            {/* 考題練習 */}
-            {(examSources as any[]).length > 0 && (
-              <div>
-                <p className="text-xs font-medium text-muted-foreground mb-3 uppercase tracking-wide">考題練習</p>
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4">
-                  {(examSources as any[]).map((src) => {
-                    const icon = src.sourceType === 'real_exam'
-                      ? <FileText className="w-10 h-10 text-gray-300 group-hover:text-primary transition-colors" />
-                      : src.sourceType === 'ai_exam'
-                      ? <Brain className="w-10 h-10 text-gray-300 group-hover:text-primary transition-colors" />
-                      : <History className="w-10 h-10 text-gray-300 group-hover:text-primary transition-colors" />;
-                    const href = src.sourceType === 'real_exam'
-                      ? `/exam/real/${src.sourceId}`
-                      : src.sourceType === 'ai_exam'
-                      ? `/exam/practice/${src.sourceId}`
-                      : `/exam/past/${src.sourceId}`;
-                    return (
-                      <button
-                        key={src.linkId}
-                        onClick={() => navigate(href)}
-                        className="group flex flex-col items-center"
-                      >
-                        <div className="w-full aspect-square rounded-2xl border-2 border-gray-200 bg-white group-hover:border-primary/50 group-hover:shadow-md transition-all group-hover:-translate-y-0.5 flex items-center justify-center p-5">
-                          {icon}
-                        </div>
-                        <div className="mt-2 w-full text-center">
-                          <p className="font-bold text-sm text-foreground line-clamp-2 leading-snug">{src.displayName}</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">{src.typeLabel}{src.questionCount ? ` · ${src.questionCount} 題` : ''}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+
           </>
         )}
       </div>
