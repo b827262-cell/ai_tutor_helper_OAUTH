@@ -3144,6 +3144,197 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   );
 }
 
+// ===== 批次上傳對話框 =====
+function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
+  const [files, setFiles] = useState<Array<{ file: File; title: string; id: string }>>([]);
+  const [categoryId, setCategoryId] = useState<string>('none');
+  const [uploading, setUploading] = useState(false);
+  const [results, setResults] = useState<Array<{ fileName: string; success: boolean; error?: string }> | null>(null);
+
+  const batchUpload = trpc.smartBookAdmin.batchUpload.useMutation({
+    onSuccess: (data) => {
+      utils.smartBookAdmin.list.invalidate();
+      setResults(data.results);
+      setUploading(false);
+      if (data.failCount === 0) {
+        toast.success(`批次上傳完成！共 ${data.successCount} 本書本建立中`);
+      } else {
+        toast.warning(`完成 ${data.successCount} 本，${data.failCount} 本失敗`);
+      }
+    },
+    onError: (err) => { toast.error('上傳失敗：' + err.message); setUploading(false); },
+  });
+
+  const handleClose = () => {
+    setFiles([]);
+    setCategoryId('none');
+    setResults(null);
+    setUploading(false);
+    onClose();
+  };
+
+  // 檔名轉書名：去除副檔名、特殊字元、多餘空白
+  const fileNameToTitle = (name: string) => {
+    return name
+      .replace(/\.(pdf|docx?|PDF|DOCX?)$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim();
+  };
+
+  const handleFilesAdded = (fileList: FileList | null) => {
+    if (!fileList) return;
+    const newFiles = Array.from(fileList)
+      .filter(f => /\.(pdf|docx?)$/i.test(f.name))
+      .map(f => ({ file: f, title: fileNameToTitle(f.name), id: Math.random().toString(36).slice(2) }));
+    setFiles(prev => [...prev, ...newFiles]);
+  };
+
+  const handleUpload = async () => {
+    if (files.length === 0) return;
+    setUploading(true);
+    try {
+      const filePayloads = await Promise.all(files.map(async ({ file, title }) => {
+        const buf = await file.arrayBuffer();
+        const base64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+        return { pdfBase64: base64, fileName: file.name, title };
+      }));
+      const catId = categoryId !== 'none' ? parseInt(categoryId) : null;
+      batchUpload.mutate({ files: filePayloads, categoryId: catId });
+    } catch (err: any) {
+      toast.error('轉換失敗：' + err.message);
+      setUploading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Upload className="w-5 h-5 text-blue-500" />
+            批次上傳書本
+          </DialogTitle>
+        </DialogHeader>
+
+        {results ? (
+          // 上傳結果
+          <div className="flex-1 overflow-y-auto space-y-2 py-2">
+            <p className="text-sm text-gray-500 mb-3">
+              共 {results.filter(r => r.success).length} 本建立成功，{results.filter(r => !r.success).length} 本失敗
+            </p>
+            {results.map((r, i) => (
+              <div key={i} className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm ${
+                r.success ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+              }`}>
+                {r.success
+                  ? <CheckCircle className="w-4 h-4 text-green-500 shrink-0" />
+                  : <XCircle className="w-4 h-4 text-red-500 shrink-0" />}
+                <span className="flex-1 truncate">{r.fileName}</span>
+                {r.error && <span className="text-red-500 text-xs">{r.error}</span>}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto space-y-4 py-2">
+            {/* 分類選擇 */}
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium text-gray-700 shrink-0">統一分類</label>
+              <Select value={categoryId} onValueChange={setCategoryId}>
+                <SelectTrigger className="flex-1">
+                  <SelectValue placeholder="選擇分類（可不選）" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不設定分類</SelectItem>
+                  {categories?.map(cat => (
+                    <SelectItem key={cat.id} value={String(cat.id)}>
+                      {cat.icon} {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 檔案托放區 */}
+            <div
+              className="border-2 border-dashed border-blue-300 rounded-xl p-6 text-center cursor-pointer hover:bg-blue-50 transition-colors"
+              onClick={() => document.getElementById('batch-upload-input')?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => { e.preventDefault(); handleFilesAdded(e.dataTransfer.files); }}
+            >
+              <Upload className="w-8 h-8 mx-auto mb-2 text-blue-400" />
+              <p className="text-sm text-blue-600 font-medium">點擊或拖曳多個檔案</p>
+              <p className="text-xs text-gray-400 mt-1">支援 .pdf / .doc / .docx，可一次選多個</p>
+              <input
+                id="batch-upload-input"
+                type="file"
+                accept=".pdf,.doc,.docx"
+                multiple
+                className="hidden"
+                onChange={(e) => handleFilesAdded(e.target.files)}
+              />
+            </div>
+
+            {/* 檔案列表 */}
+            {files.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-gray-700">已選擇 {files.length} 個檔案</p>
+                  <button
+                    className="text-xs text-red-500 hover:underline"
+                    onClick={() => setFiles([])}
+                  >全部清除</button>
+                </div>
+                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                  {files.map((item) => (
+                    <div key={item.id} className="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-2 border">
+                      <FileText className="w-4 h-4 text-gray-400 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <input
+                          className="w-full text-sm bg-transparent border-b border-transparent hover:border-gray-300 focus:border-blue-400 focus:outline-none py-0.5 truncate"
+                          value={item.title}
+                          onChange={(e) => setFiles(prev => prev.map(f => f.id === item.id ? { ...f, title: e.target.value } : f))}
+                          placeholder="書名"
+                        />
+                        <p className="text-xs text-gray-400 truncate">{item.file.name}</p>
+                      </div>
+                      <button
+                        className="text-gray-400 hover:text-red-500 shrink-0"
+                        onClick={() => setFiles(prev => prev.filter(f => f.id !== item.id))}
+                      >
+                        <XCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <DialogFooter className="border-t pt-3">
+          {results ? (
+            <Button onClick={handleClose}>關閉</Button>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={handleClose} disabled={uploading}>取消</Button>
+              <Button
+                onClick={handleUpload}
+                disabled={files.length === 0 || uploading}
+              >
+                {uploading
+                  ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />上傳中（{files.length} 本）...</>
+                  : <><Upload className="w-4 h-4 mr-1" />開始上傳（{files.length} 本）</>}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ===== 主頁面 =====
 // ===== 分類管理對話框 =====
 function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -3263,6 +3454,7 @@ export default function AdminSmartBooks() {
   });
   const [showUpload, setShowUpload] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
+  const [showBatchUpload, setShowBatchUpload] = useState(false);
   const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
@@ -3336,6 +3528,10 @@ export default function AdminSmartBooks() {
           <Button variant="outline" onClick={() => setShowMerge(true)}>
             <Plus className="w-4 h-4 mr-1" />
             合併多 PDF
+          </Button>
+          <Button variant="outline" onClick={() => setShowBatchUpload(true)}>
+            <Upload className="w-4 h-4 mr-1" />
+            批次上傳
           </Button>
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
@@ -3515,6 +3711,7 @@ export default function AdminSmartBooks() {
       {/* 上傳對話框 */}
       <UploadBookDialog open={showUpload} onClose={() => setShowUpload(false)} />
       <MergePdfsDialog open={showMerge} onClose={() => setShowMerge(false)} />
+      <BatchUploadDialog open={showBatchUpload} onClose={() => setShowBatchUpload(false)} />
 
       {/* 分類管理對話框 */}
       <CategoryManagerDialog open={showCategoryManager} onClose={() => setShowCategoryManager(false)} />

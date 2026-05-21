@@ -3092,6 +3092,106 @@ ${chapterText}`
   }),
 
   /**
+   * 批次上傳多個 PDF/Word 檔案，每個檔案自動從檔名取得書名，統一設定分類
+   * 每個檔案獨立建立一本書，背景處理文字提取
+   */
+  batchUpload: adminProcedure.input(z.object({
+    files: z.array(z.object({
+      pdfBase64: z.string(),
+      fileName: z.string(),
+      title: z.string(),   // 從檔名自動抓取，可由前端修改
+      author: z.string().optional(),
+    })),
+    categoryId: z.number().nullable().optional(), // 統一設定分類
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const results: Array<{ fileName: string; bookId?: number; success: boolean; error?: string }> = [];
+
+    for (const file of input.files) {
+      try {
+        const fileBuffer = Buffer.from(file.pdfBase64, "base64");
+        const isWord = file.fileName.toLowerCase().endsWith('.docx') || file.fileName.toLowerCase().endsWith('.doc');
+
+        if (isWord) {
+          // Word 檔案：用 mammoth 提取文字
+          let extractedText = '';
+          try {
+            const mammoth = await import('mammoth');
+            const result = await mammoth.extractRawText({ buffer: fileBuffer });
+            extractedText = result.value || '';
+          } catch (wordErr: any) {
+            results.push({ fileName: file.fileName, success: false, error: `Word 文字提取失敗: ${wordErr.message}` });
+            continue;
+          }
+
+          const wordKey = `smart-books/${Date.now()}-${file.fileName}`;
+          const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          const { url: wordUrl } = await storagePut(wordKey, fileBuffer, wordMime);
+          const estimatedPages = Math.max(1, Math.ceil(extractedText.length / 2000));
+
+          const [result] = await db2.insert(smartBooks).values({
+            title: file.title,
+            author: file.author,
+            pdfUrl: wordUrl,
+            pdfKey: wordKey,
+            extractedText,
+            totalPages: estimatedPages,
+            processingStatus: "ready",
+            processingStep: `Word 檔處理完成：${estimatedPages} 頁（估算）`,
+            categoryId: input.categoryId ?? null,
+            createdBy: ctx.user.id,
+          });
+          const bookId = (result as any).insertId;
+
+          // 背景建立預設章節
+          setImmediate(async () => {
+            try {
+              await db2.insert(smartBookChapters).values({
+                bookId, chapterNumber: 1, title: file.title,
+                startPage: 1, endPage: estimatedPages, sortOrder: 0,
+              });
+            } catch (e) { console.error('[batchUpload] Word 章節建立失敗:', e); }
+          });
+
+          results.push({ fileName: file.fileName, bookId, success: true });
+        } else {
+          // PDF 檔案：上傳到 S3，背景處理
+          const pdfKey = `smart-books/${Date.now()}-${file.fileName}`;
+          const { url: pdfUrl } = await storagePut(pdfKey, fileBuffer, "application/pdf");
+
+          const tmpPath = path.join(os.tmpdir(), `smartbook-batch-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
+          fs.writeFileSync(tmpPath, fileBuffer);
+
+          const [result] = await db2.insert(smartBooks).values({
+            title: file.title,
+            author: file.author,
+            pdfUrl,
+            pdfKey,
+            processingStatus: "pending",
+            processingStep: "等待處理...",
+            categoryId: input.categoryId ?? null,
+            createdBy: ctx.user.id,
+          });
+          const bookId = (result as any).insertId;
+
+          // 背景處理（不等待）
+          processBookAsync(bookId, tmpPath).catch(console.error);
+
+          results.push({ fileName: file.fileName, bookId, success: true });
+        }
+      } catch (err: any) {
+        results.push({ fileName: file.fileName, success: false, error: err.message });
+      }
+    }
+
+    const successCount = results.filter(r => r.success).length;
+    const failCount = results.filter(r => !r.success).length;
+    return { results, successCount, failCount };
+  }),
+
+  /**
    * 批次上傳多個 PDF，每個 PDF 自動偵測章節標題（用於預覽）
    * 回傳每個 PDF 偵測到的章節資訊，讓管理員確認順序和名稱
    */
