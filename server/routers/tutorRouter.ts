@@ -472,6 +472,7 @@ export const tutorChatRouter = router({
         subjectId: z.number().optional(),
         imageUrls: z.array(z.string()).max(2).optional(),
         history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).max(10).optional(),
+        chapterId: z.number().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -667,12 +668,14 @@ export const tutorChatRouter = router({
           .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
           .orderBy(asc(smartBookChapters.sortOrder));
 
-        // 關鍵字比對章節標題和摘要
+        // 關鍵字比對章節標題和摘要（如有 chapterId 限制則只取該章節）
         const kw = input.question.slice(0, 50);
-        const matchedChapters = chapters.filter(ch => {
-          const text = (ch.title + " " + (ch.summary ?? "")).toLowerCase();
-          return kw.split(/[\s，。？！、]/).some(k => k.length >= 2 && text.includes(k));
-        }).slice(0, 3);
+        const matchedChapters = input.chapterId
+          ? chapters.filter(ch => ch.id === input.chapterId)
+          : chapters.filter(ch => {
+              const text = (ch.title + " " + (ch.summary ?? "")).toLowerCase();
+              return kw.split(/[\s，。？！、]/).some(k => k.length >= 2 && text.includes(k));
+            }).slice(0, 3);
 
         if (matchedChapters.length > 0) {
           chapterContent = "\n\n【相關章節】\n";
@@ -704,6 +707,7 @@ export const tutorChatRouter = router({
           .where(
             and(
               eq(smartBookChapterQA.bookId, input.bookId),
+              ...(input.chapterId ? [eq(smartBookChapterQA.chapterId, input.chapterId)] : []),
               or(
                 like(smartBookChapterQA.question, `%${kw.slice(0, 20)}%`),
                 like(smartBookChapterQA.answer, `%${kw.slice(0, 20)}%`)
@@ -746,6 +750,7 @@ export const tutorChatRouter = router({
               eq(smartBookUnitQA.bookId, input.bookId),
               eq(smartBookUnitQA.qaType, "question"),
               eq(smartBookUnitQA.isActive, 1),
+              ...(input.chapterId ? [eq(smartBookUnitQA.chapterId, input.chapterId)] : []),
               like(smartBookUnitQA.questionText, `%${kw.slice(0, 20)}%`)
             )
           )
@@ -1106,6 +1111,152 @@ export const tutorChatRouter = router({
       const { tutorChatSessionLabels } = await import("../../drizzle/schema");
       await db.delete(tutorChatSessionLabels).where(and(eq(tutorChatSessionLabels.sessionId, input.sessionId), eq(tutorChatSessionLabels.labelId, input.labelId)));
       return { success: true };
+    }),
+
+  // ==================== 章節瀏覽 ====================
+  getChapters: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const chapters = await db
+        .select({
+          id: smartBookChapters.id,
+          chapterNumber: smartBookChapters.chapterNumber,
+          title: smartBookChapters.title,
+          startPage: smartBookChapters.startPage,
+          endPage: smartBookChapters.endPage,
+          summary: smartBookChapters.summary,
+          guideQuestions: smartBookChapters.guideQuestions,
+          parentChapterId: smartBookChapters.parentChapterId,
+          sortOrder: smartBookChapters.sortOrder,
+        })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
+        .orderBy(asc(smartBookChapters.sortOrder));
+      return chapters;
+    }),
+
+  // ==================== 練習題 ====================
+  getPracticeQuestions: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().optional(),
+      type: z.enum(["all", "unitqa", "chapterqa", "exam"]).default("all"),
+      page: z.number().default(1),
+      pageSize: z.number().default(10),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { examSetQuestions, examSets } = await import("../../drizzle/schema");
+      const offset = (input.page - 1) * input.pageSize;
+      const results: Array<{
+        id: number;
+        type: "unitqa" | "chapterqa" | "exam";
+        chapterId?: number | null;
+        questionText: string;
+        options?: Array<{ label: string; text: string; isCorrect?: boolean }> | null;
+        correctAnswer?: string | null;
+        explanation?: string | null;
+        answer?: string | null;
+        pageRef?: number | null;
+        examSetName?: string | null;
+      }> = [];
+
+      // 精選考題（unitqa）
+      if (input.type === "all" || input.type === "unitqa") {
+        const conditions: ReturnType<typeof eq>[] = [
+          eq(smartBookUnitQA.bookId, input.bookId),
+          eq(smartBookUnitQA.qaType, "question"),
+          eq(smartBookUnitQA.isActive, 1),
+        ];
+        if (input.chapterId) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
+        const rows = await db
+          .select({
+            id: smartBookUnitQA.id,
+            chapterId: smartBookUnitQA.chapterId,
+            questionText: smartBookUnitQA.questionText,
+            options: smartBookUnitQA.options,
+            correctAnswer: smartBookUnitQA.correctAnswer,
+            explanation: smartBookUnitQA.explanation,
+            pageRef: smartBookUnitQA.pageRef,
+          })
+          .from(smartBookUnitQA)
+          .where(and(...conditions))
+          .orderBy(asc(smartBookUnitQA.sortOrder))
+          .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.5) : input.pageSize)
+          .offset(offset);
+        for (const r of rows) {
+          results.push({
+            id: r.id,
+            type: "unitqa",
+            chapterId: r.chapterId,
+            questionText: r.questionText ?? "",
+            options: r.options as Array<{ label: string; text: string; isCorrect?: boolean }> | null,
+            correctAnswer: r.correctAnswer,
+            explanation: r.explanation,
+            pageRef: r.pageRef,
+          });
+        }
+      }
+
+      // 精選簡答（chapterqa）
+      if (input.type === "all" || input.type === "chapterqa") {
+        const conditions2: ReturnType<typeof eq>[] = [eq(smartBookChapterQA.bookId, input.bookId)];
+        if (input.chapterId) conditions2.push(eq(smartBookChapterQA.chapterId, input.chapterId));
+        const rows = await db
+          .select({
+            id: smartBookChapterQA.id,
+            chapterId: smartBookChapterQA.chapterId,
+            question: smartBookChapterQA.question,
+            answer: smartBookChapterQA.answer,
+          })
+          .from(smartBookChapterQA)
+          .where(and(...conditions2))
+          .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.3) : input.pageSize)
+          .offset(offset);
+        for (const r of rows) {
+          results.push({
+            id: r.id,
+            type: "chapterqa",
+            chapterId: r.chapterId,
+            questionText: r.question,
+            answer: r.answer,
+          });
+        }
+      }
+
+      // 考古題（exam）
+      if (input.type === "all" || input.type === "exam") {
+        const rows = await db
+          .select({
+            id: examSetQuestions.id,
+            questionText: examSetQuestions.questionText,
+            options: examSetQuestions.options,
+            correctAnswer: examSetQuestions.correctAnswer,
+            explanation: examSetQuestions.explanation,
+            examSetName: examSets.name,
+          })
+          .from(examSetQuestions)
+          .leftJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
+          .where(eq(examSets.bookId, input.bookId))
+          .limit(input.type === "all" ? Math.ceil(input.pageSize * 0.2) : input.pageSize)
+          .offset(offset);
+        for (const r of rows) {
+          results.push({
+            id: r.id,
+            type: "exam",
+            questionText: r.questionText,
+            options: r.options as Array<{ label: string; text: string; isCorrect?: boolean }> | null,
+            correctAnswer: r.correctAnswer,
+            explanation: r.explanation,
+            examSetName: r.examSetName,
+          });
+        }
+      }
+
+      return results;
     }),
 });
 

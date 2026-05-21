@@ -10,7 +10,8 @@ import {
   ArrowLeft, Send, Loader2, BookOpen, FileText, User, Bot,
   Camera, ImagePlus, X, Clipboard, PanelLeftOpen, PanelLeftClose,
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
-  Pencil, Check, ChevronRight, MessageSquare, Scan,
+  Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
+  ClipboardList, ListChecks, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -481,6 +482,273 @@ function OcrConfirmDialog({
   );
 }
 
+// ─── 練習題 Tab ───────────────────────────────────────────────────────────────
+function PracticeTab({ bookId }: { bookId: number }) {
+  const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
+  const [questionType, setQuestionType] = useState<"all" | "unitqa" | "chapterqa" | "exam">("all");
+  const [page, setPage] = useState(1);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+
+  const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
+  const { data: questions = [], isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
+    bookId,
+    chapterId: selectedChapterId,
+    type: questionType,
+    page,
+    pageSize: 10,
+  });
+
+  const typeLabels = { all: "全部", unitqa: "精選考題", chapterqa: "精選簡答", exam: "考古題" };
+  const typeColors = {
+    all: "bg-muted text-foreground",
+    unitqa: "bg-orange-100 text-orange-700",
+    chapterqa: "bg-purple-100 text-purple-700",
+    exam: "bg-amber-100 text-amber-700",
+  };
+
+  const handleAnswer = (qKey: string, label: string) => {
+    if (revealed[qKey]) return;
+    setAnswers((prev) => ({ ...prev, [qKey]: label }));
+  };
+
+  const handleReveal = (qKey: string) => setRevealed((prev) => ({ ...prev, [qKey]: true }));
+
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
+        {/* 篩選列 */}
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex gap-1 flex-wrap">
+            {(Object.keys(typeLabels) as Array<keyof typeof typeLabels>).map((t) => (
+              <button
+                key={t}
+                onClick={() => { setQuestionType(t); setPage(1); }}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  questionType === t ? typeColors[t] + " border-current" : "border-border text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {typeLabels[t]}
+              </button>
+            ))}
+          </div>
+          {chapters.length > 0 && (
+            <select
+              className="text-xs border border-border rounded-lg px-2 py-1 bg-background"
+              value={selectedChapterId ?? ""}
+              onChange={(e) => { setSelectedChapterId(e.target.value ? parseInt(e.target.value) : undefined); setPage(1); }}
+            >
+              <option value="">全部章節</option>
+              {chapters.filter((c) => !c.parentChapterId).map((c) => (
+                <option key={c.id} value={c.id}>{c.title}</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* 題目列表 */}
+        {isLoading ? (
+          <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+        ) : questions.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">
+            <ListChecks className="w-12 h-12 mx-auto mb-3 opacity-30" />
+            <p>此篩選條件下沒有題目</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {questions.map((q, idx) => {
+              const qKey = `${q.type}-${q.id}`;
+              const isRevealed = revealed[qKey];
+              const selectedAns = answers[qKey];
+              const typeColor = q.type === "unitqa" ? "bg-orange-100 text-orange-700" : q.type === "chapterqa" ? "bg-purple-100 text-purple-700" : "bg-amber-100 text-amber-700";
+              const typeLabel = q.type === "unitqa" ? "精選考題" : q.type === "chapterqa" ? "精選簡答" : "考古題";
+
+              return (
+                <div key={qKey} className="border border-border rounded-2xl p-4 bg-card space-y-3">
+                  <div className="flex items-start gap-2">
+                    <span className="text-xs text-muted-foreground font-medium mt-0.5">Q{(page - 1) * 10 + idx + 1}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${typeColor}`}>{typeLabel}</span>
+                    {q.examSetName && <span className="text-xs text-muted-foreground">({q.examSetName})</span>}
+                    {q.pageRef && <span className="text-xs text-muted-foreground ml-auto">第 {q.pageRef} 頁</span>}
+                  </div>
+                  <p className="text-sm font-medium text-foreground leading-relaxed">{q.questionText}</p>
+
+                  {/* 選擇題選項 */}
+                  {q.options && q.options.length > 0 && (
+                    <div className="space-y-1.5">
+                      {q.options.map((opt: { label: string; text: string; isCorrect?: boolean }) => {
+                        const isSelected = selectedAns === opt.label;
+                        const isCorrect = opt.label === q.correctAnswer;
+                        let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
+                        if (isRevealed) {
+                          btnClass += isCorrect ? "bg-green-50 border-green-400 text-green-800 font-medium" : isSelected ? "bg-red-50 border-red-300 text-red-700" : "border-border text-muted-foreground";
+                        } else {
+                          btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "border-border hover:bg-muted";
+                        }
+                        return (
+                          <button key={opt.label} className={btnClass} onClick={() => handleAnswer(qKey, opt.label)} disabled={isRevealed}>
+                            <span className="font-medium mr-2">{opt.label}.</span>{opt.text}
+                            {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
+                          </button>
+                        );
+                      })}
+                      {!isRevealed && selectedAns && (
+                        <button className="text-xs text-primary underline" onClick={() => handleReveal(qKey)}>確認答案</button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 簡答題 */}
+                  {q.type === "chapterqa" && (
+                    <div>
+                      <button
+                        className="text-xs text-primary underline flex items-center gap-1"
+                        onClick={() => handleReveal(qKey)}
+                      >
+                        {isRevealed ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        {isRevealed ? "收起答案" : "查看答案"}
+                      </button>
+                      {isRevealed && q.answer && (
+                        <div className="mt-2 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800 leading-relaxed">
+                          {q.answer}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 解析 */}
+                  {isRevealed && q.explanation && (
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed">
+                      <span className="font-medium">解析：</span>{q.explanation}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 分頁 */}
+        {questions.length > 0 && (
+          <div className="flex justify-center gap-2 py-4">
+            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>上一頁</Button>
+            <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
+            <Button variant="outline" size="sm" disabled={questions.length < 10} onClick={() => setPage((p) => p + 1)}>下一頁</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
+function ChaptersTab({ bookId, onAskAboutChapter }: { bookId: number; onAskAboutChapter: (chapterId: number, chapterTitle: string) => void }) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+
+  const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
+
+  const topChapters = chapters.filter((c) => !c.parentChapterId);
+  const subChapters = (parentId: number) => chapters.filter((c) => c.parentChapterId === parentId);
+
+  if (isLoading) return <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
+
+  if (chapters.length === 0) return (
+    <div className="text-center py-12 text-muted-foreground">
+      <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
+      <p>此書尚未建立章節</p>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
+        {topChapters.map((chapter) => {
+          const subs = subChapters(chapter.id);
+          const isExpanded = expandedId === chapter.id;
+          const guideQs: string[] = (() => { try { return JSON.parse(chapter.guideQuestions ?? "[]"); } catch { return []; } })();
+
+          return (
+            <div key={chapter.id} className="border border-border rounded-2xl overflow-hidden bg-card">
+              {/* 章節標題列 */}
+              <button
+                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+                onClick={() => setExpandedId(isExpanded ? null : chapter.id)}
+              >
+                <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <BookMarked className="w-4 h-4 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm truncate">{chapter.title}</p>
+                  {(chapter.startPage || chapter.endPage) && (
+                    <p className="text-xs text-muted-foreground">第 {chapter.startPage}–{chapter.endPage} 頁</p>
+                  )}
+                </div>
+                {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
+              </button>
+
+              {/* 展開內容 */}
+              {isExpanded && (
+                <div className="px-4 pb-4 space-y-3 border-t border-border">
+                  {/* 摘要 */}
+                  {chapter.summary && (
+                    <div className="pt-3">
+                      <p className="text-xs font-medium text-muted-foreground mb-1.5">章節摘要</p>
+                      <p className="text-sm text-foreground leading-relaxed">{chapter.summary}</p>
+                    </div>
+                  )}
+
+                  {/* 導讀問題 */}
+                  {guideQs.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-1.5">導讀問題</p>
+                      <div className="space-y-1.5">
+                        {guideQs.map((q, i) => (
+                          <button
+                            key={i}
+                            className="w-full text-left text-xs px-3 py-2 rounded-lg border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-muted-foreground hover:text-foreground"
+                            onClick={() => onAskAboutChapter(chapter.id, chapter.title ?? "")}
+                          >
+                            💡 {q}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 子章節 */}
+                  {subs.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-1.5">小節</p>
+                      <div className="space-y-1">
+                        {subs.map((sub) => (
+                          <div key={sub.id} className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-muted/50 text-sm">
+                            <span className="text-muted-foreground text-xs">▸</span>
+                            <span className="flex-1 truncate">{sub.title}</span>
+                            {sub.startPage && <span className="text-xs text-muted-foreground">p.{sub.startPage}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 針對此章節提問按鈕 */}
+                  <button
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-sm font-medium transition-colors"
+                    onClick={() => onAskAboutChapter(chapter.id, chapter.title ?? "")}
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    針對「{chapter.title}」提問
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── 主元件 ───────────────────────────────────────────────────────────────────
 export default function TutorChat() {
   const { bookId } = useParams<{ bookId: string }>();
@@ -503,6 +771,11 @@ export default function TutorChat() {
   const [ocrPendingImage, setOcrPendingImage] = useState<string | null>(null);
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Tab
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters">("chat");
+  // 章節限制提問
+  const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
+  const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
 
   const bookIdNum = parseInt(bookId ?? "0");
 
@@ -614,7 +887,7 @@ export default function TutorChat() {
     setInput("");
     setIsAsking(true);
     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
-    askMutation.mutate({ bookId: bookIdNum, question: displayContent, sessionId, imageUrls: pendingImages.length > 0 ? [...pendingImages] : undefined, history });
+    askMutation.mutate({ bookId: bookIdNum, question: displayContent, sessionId, imageUrls: pendingImages.length > 0 ? [...pendingImages] : undefined, history, chapterId: selectedChapterId });
     setPendingImages([]);
   };
 
@@ -633,6 +906,16 @@ export default function TutorChat() {
     setMessages([]);
     setPendingImages([]);
     setInput("");
+    setSelectedChapterId(undefined);
+    setSelectedChapterTitle(undefined);
+  };
+
+  const handleAskAboutChapter = (chapterId: number, chapterTitle: string) => {
+    setSelectedChapterId(chapterId);
+    setSelectedChapterTitle(chapterTitle);
+    setActiveTab("chat");
+    setInput("");
+    toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
   const quickQuestions = [
@@ -706,8 +989,34 @@ export default function TutorChat() {
         </div>
       </div>
 
+      {/* Tab 切換列 */}
+      <div className="sticky top-14 z-10 bg-background/95 backdrop-blur border-b border-border">
+        <div className="max-w-4xl mx-auto px-4">
+          <div className="flex">
+            {([
+              { key: "chat", label: "AI 問答", icon: MessageSquare },
+              { key: "practice", label: "練習題", icon: ListChecks },
+              { key: "chapters", label: "章節瀏覽", icon: BookMarked },
+            ] as const).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === key
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* 訊息區域 */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column" }}>
         <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
           {messages.length === 0 ? (
             <div className="text-center py-12">
@@ -751,9 +1060,29 @@ export default function TutorChat() {
         </div>
       </div>
 
-      {/* 輸入區域 */}
-      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border">
+      {/* 練習題 Tab */}
+      {activeTab === "practice" && <PracticeTab bookId={bookIdNum} />}
+
+      {/* 章節瀏覽 Tab */}
+      {activeTab === "chapters" && <ChaptersTab bookId={bookIdNum} onAskAboutChapter={handleAskAboutChapter} />}
+
+      {/* 輸入區域（僅 chat tab 顯示） */}
+      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
         <div className="max-w-4xl mx-auto px-4 py-3 space-y-2">
+          {/* 章節限制提示 */}
+          {selectedChapterTitle && (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-lg text-xs">
+              <BookMarked className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+              <span className="text-primary font-medium flex-1 truncate">限制範圍：{selectedChapterTitle}</span>
+              <button
+                className="text-muted-foreground hover:text-foreground ml-auto"
+                onClick={() => { setSelectedChapterId(undefined); setSelectedChapterTitle(undefined); }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {pendingImages.length > 0 && (
             <div className="flex gap-2 flex-wrap">
               {pendingImages.map((img, i) => (
