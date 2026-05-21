@@ -1,23 +1,24 @@
 /**
- * ImageEditorModal
+ * ImageEditorModal - 手機優先設計
  * 全螢幕圖片編輯器：裁切 + 旋轉
- * 使用 react-image-crop 做裁切，canvas 做旋轉
+ * 頂部：標題 + 取消
+ * 中間：圖片（限制高度，確保按鈕可見）
+ * 底部：工具按鈕（旋轉、裁切、確認）
  */
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
 import "react-image-crop/dist/ReactCrop.css";
-import { Button } from "@/components/ui/button";
-import { RotateCcw, RotateCw, Crop as CropIcon, Check, X, ZoomIn, ZoomOut } from "lucide-react";
+import { RotateCcw, RotateCw, Crop as CropIcon, Check, X } from "lucide-react";
 
 interface ImageEditorModalProps {
-  src: string; // base64 or object URL
+  src: string;
   onConfirm: (editedBase64: string) => void;
   onCancel: () => void;
 }
 
 function centerAspectCrop(mediaWidth: number, mediaHeight: number): Crop {
   return centerCrop(
-    makeAspectCrop({ unit: "%", width: 90 }, mediaWidth / mediaHeight, mediaWidth, mediaHeight),
+    makeAspectCrop({ unit: "%", width: 85 }, mediaWidth / mediaHeight, mediaWidth, mediaHeight),
     mediaWidth,
     mediaHeight
   );
@@ -26,11 +27,10 @@ function centerAspectCrop(mediaWidth: number, mediaHeight: number): Crop {
 export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEditorModalProps) {
   const [crop, setCrop] = useState<Crop>();
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
-  const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
+  const [rotation, setRotation] = useState(0);
   const [isCropMode, setIsCropMode] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
 
-  // 初始化裁切框
   const onImageLoad = useCallback((e: React.SyntheticEvent<HTMLImageElement>) => {
     const { width, height } = e.currentTarget;
     setCrop(centerAspectCrop(width, height));
@@ -38,12 +38,10 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
 
   const rotate = (delta: number) => {
     setRotation((prev) => (prev + delta + 360) % 360);
-    // 旋轉後重置裁切框
     setCrop(undefined);
     setCompletedCrop(undefined);
   };
 
-  // 將旋轉 + 裁切套用到 canvas，輸出 base64
   const applyAndConfirm = useCallback(() => {
     const image = imgRef.current;
     if (!image) return;
@@ -52,17 +50,12 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const scaleX = image.naturalWidth / image.width;
-    const scaleY = image.naturalHeight / image.height;
-
-    // 計算旋轉後的尺寸
     const rad = (rotation * Math.PI) / 180;
     const cos = Math.abs(Math.cos(rad));
     const sin = Math.abs(Math.sin(rad));
     const rotW = image.naturalWidth * cos + image.naturalHeight * sin;
     const rotH = image.naturalWidth * sin + image.naturalHeight * cos;
 
-    // 先建立旋轉後的完整圖
     const rotCanvas = document.createElement("canvas");
     rotCanvas.width = rotW;
     rotCanvas.height = rotH;
@@ -72,10 +65,7 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
     rotCtx.rotate(rad);
     rotCtx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
 
-    // 如果有裁切，套用裁切
-    if (completedCrop && isCropMode) {
-      // 裁切座標是在顯示尺寸上的，需要換算到旋轉後的自然尺寸
-      // 旋轉後的顯示尺寸
+    if (completedCrop && isCropMode && completedCrop.width > 0 && completedCrop.height > 0) {
       const displayRotW = image.width * cos + image.height * sin;
       const displayRotH = image.width * sin + image.height * cos;
       const rotScaleX = rotW / displayRotW;
@@ -95,80 +85,37 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
       ctx.drawImage(rotCanvas, 0, 0);
     }
 
-    const base64 = canvas.toDataURL("image/jpeg", 0.9);
+    const base64 = canvas.toDataURL("image/jpeg", 0.88);
     onConfirm(base64);
   }, [completedCrop, rotation, isCropMode, onConfirm]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/95">
-      {/* 頂部工具列 */}
-      <div className="flex items-center justify-between px-4 py-3 bg-black/80 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <span className="text-white font-medium text-sm">圖片編輯</span>
-          <span className="text-white/40 text-xs">（可裁切、旋轉後送出）</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* 旋轉 */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-white hover:bg-white/10 gap-1.5"
-            onClick={() => rotate(-90)}
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span className="text-xs hidden sm:inline">向左旋轉</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-white hover:bg-white/10 gap-1.5"
-            onClick={() => rotate(90)}
-          >
-            <RotateCw className="w-4 h-4" />
-            <span className="text-xs hidden sm:inline">向右旋轉</span>
-          </Button>
-          {/* 裁切模式切換 */}
-          <Button
-            variant={isCropMode ? "default" : "ghost"}
-            size="sm"
-            className={isCropMode ? "gap-1.5" : "text-white hover:bg-white/10 gap-1.5"}
-            onClick={() => setIsCropMode(!isCropMode)}
-          >
-            <CropIcon className="w-4 h-4" />
-            <span className="text-xs hidden sm:inline">{isCropMode ? "取消裁切" : "裁切"}</span>
-          </Button>
-          {/* 分隔線 */}
-          <div className="w-px h-6 bg-white/20 mx-1" />
-          {/* 取消 */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-white/70 hover:bg-white/10 gap-1.5"
-            onClick={onCancel}
-          >
-            <X className="w-4 h-4" />
-            <span className="text-xs hidden sm:inline">取消</span>
-          </Button>
-          {/* 確認 */}
-          <Button
-            size="sm"
-            className="bg-primary text-primary-foreground gap-1.5"
-            onClick={applyAndConfirm}
-          >
-            <Check className="w-4 h-4" />
-            <span className="text-xs">確認使用</span>
-          </Button>
-        </div>
+    <div
+      className="fixed inset-0 z-[9999] flex flex-col bg-black"
+      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      {/* ── 頂部：標題 + 取消 ── */}
+      <div className="flex items-center justify-between px-4 py-3 bg-black border-b border-white/10 flex-shrink-0">
+        <span className="text-white font-semibold text-base">圖片編輯</span>
+        <button
+          onClick={onCancel}
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-white/10 active:bg-white/20"
+        >
+          <X className="w-5 h-5 text-white" />
+        </button>
       </div>
 
-      {/* 圖片區域 */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-4">
+      {/* ── 中間：圖片區域（限高，確保底部按鈕可見）── */}
+      <div
+        className="flex-1 overflow-auto flex items-center justify-center bg-black/95"
+        style={{ minHeight: 0 }}
+      >
         {isCropMode ? (
           <ReactCrop
             crop={crop}
             onChange={(c) => setCrop(c)}
             onComplete={(c) => setCompletedCrop(c)}
-            className="max-w-full max-h-full"
+            style={{ maxWidth: "100%", maxHeight: "100%" }}
           >
             <img
               ref={imgRef}
@@ -177,10 +124,10 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
               onLoad={onImageLoad}
               style={{
                 transform: `rotate(${rotation}deg)`,
-                maxWidth: "min(90vw, 900px)",
-                maxHeight: "70vh",
+                maxWidth: "100vw",
+                maxHeight: "calc(100vh - 180px)",
                 objectFit: "contain",
-                transition: "transform 0.2s ease",
+                display: "block",
               }}
             />
           </ReactCrop>
@@ -191,22 +138,62 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
             alt="編輯圖片"
             style={{
               transform: `rotate(${rotation}deg)`,
-              maxWidth: "min(90vw, 900px)",
-              maxHeight: "70vh",
+              maxWidth: "100vw",
+              maxHeight: "calc(100vh - 180px)",
               objectFit: "contain",
-              transition: "transform 0.2s ease",
+              display: "block",
             }}
           />
         )}
       </div>
 
-      {/* 底部提示 */}
-      <div className="px-4 py-2 bg-black/80 border-t border-white/10 text-center">
-        <p className="text-white/40 text-xs">
-          {isCropMode
-            ? "拖曳選取要保留的區域，完成後點「確認使用」"
-            : "點「裁切」可選取區域，點「向左/右旋轉」調整方向，完成後點「確認使用」"}
+      {/* ── 底部：工具按鈕（固定，不會被圖片遮住）── */}
+      <div className="flex-shrink-0 bg-black border-t border-white/10">
+        {/* 提示文字 */}
+        <p className="text-white/40 text-xs text-center pt-2 px-4">
+          {isCropMode ? "拖曳選取要保留的區域" : "旋轉或裁切後點「確認使用」"}
         </p>
+
+        {/* 按鈕列 */}
+        <div className="flex items-center justify-around px-4 py-3 gap-2">
+          {/* 向左旋轉 */}
+          <button
+            onClick={() => rotate(-90)}
+            className="flex flex-col items-center gap-1 px-4 py-2 rounded-xl bg-white/10 active:bg-white/20 min-w-[64px]"
+          >
+            <RotateCcw className="w-6 h-6 text-white" />
+            <span className="text-white text-xs">向左</span>
+          </button>
+
+          {/* 向右旋轉 */}
+          <button
+            onClick={() => rotate(90)}
+            className="flex flex-col items-center gap-1 px-4 py-2 rounded-xl bg-white/10 active:bg-white/20 min-w-[64px]"
+          >
+            <RotateCw className="w-6 h-6 text-white" />
+            <span className="text-white text-xs">向右</span>
+          </button>
+
+          {/* 裁切模式 */}
+          <button
+            onClick={() => setIsCropMode(!isCropMode)}
+            className={`flex flex-col items-center gap-1 px-4 py-2 rounded-xl min-w-[64px] ${
+              isCropMode ? "bg-primary" : "bg-white/10 active:bg-white/20"
+            }`}
+          >
+            <CropIcon className="w-6 h-6 text-white" />
+            <span className="text-white text-xs">{isCropMode ? "取消裁切" : "裁切"}</span>
+          </button>
+
+          {/* 確認使用 */}
+          <button
+            onClick={applyAndConfirm}
+            className="flex flex-col items-center gap-1 px-4 py-2 rounded-xl bg-primary active:bg-primary/80 min-w-[64px]"
+          >
+            <Check className="w-6 h-6 text-white" />
+            <span className="text-white text-xs font-semibold">確認</span>
+          </button>
+        </div>
       </div>
     </div>
   );
