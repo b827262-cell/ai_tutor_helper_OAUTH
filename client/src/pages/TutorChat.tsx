@@ -918,7 +918,12 @@ export default function TutorChat() {
     toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
-  const quickQuestions = [
+  // 動態預設問題：從書本章節內容生成
+  const { data: dynamicSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
+    { bookIds: [bookIdNum] },
+    { enabled: !!bookIdNum && !!user }
+  );
+  const quickQuestions = dynamicSuggestions ?? [
     "這本書的重點章節有哪些？",
     "請整理這本書的核心概念",
     "歷年考試常考哪些主題？",

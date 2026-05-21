@@ -527,6 +527,97 @@ export const tutorPublicRouter = router({
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
       return book;
     }),
+
+  // 取得類科下按老師分組的書本（第二層老師選擇）
+  getSubjectWithTeachers: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { smartBooks } = await import('../../drizzle/schema');
+      const rows = await db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+          examType: smartBooks.examType,
+          sortOrder: tutorSubjectBooks.sortOrder,
+        })
+        .from(tutorSubjectBooks)
+        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectBooks.sortOrder));
+      const books = rows.filter((r) => r.id !== null) as Array<{
+        id: number; title: string | null; author: string | null;
+        coverImageUrl: string | null; examType: string | null; sortOrder: number | null;
+      }>;
+      // 按老師分組
+      const teacherMap = new Map<string, typeof books>();
+      for (const book of books) {
+        const teacher = book.author?.trim() || '未知老師';
+        if (!teacherMap.has(teacher)) teacherMap.set(teacher, []);
+        teacherMap.get(teacher)!.push(book);
+      }
+      const teachers = Array.from(teacherMap.entries()).map(([name, teacherBooks]) => ({
+        name,
+        books: teacherBooks,
+        bookCount: teacherBooks.length,
+        coverImageUrl: teacherBooks.find(b => b.coverImageUrl)?.coverImageUrl ?? null,
+      }));
+      return { teachers, totalBooks: books.length };
+    }),
+
+  // 根據書本章節動態生成預設問題（最多 4 題）
+  getDynamicSuggestions: protectedProcedure
+    .input(z.object({ bookIds: z.array(z.number()) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { smartBooks, bookChapters } = await import('../../drizzle/schema');
+      // 取得書本的前幾個章節標題
+      const chapters: Array<{ title: string | null; bookTitle: string | null }> = [];
+      for (const bookId of input.bookIds.slice(0, 3)) {
+        const [book] = await db.select({ title: smartBooks.title })
+          .from(smartBooks).where(eq(smartBooks.id, bookId)).limit(1);
+        const chaps = await db.select({ title: bookChapters.title })
+          .from(bookChapters)
+          .where(eq(bookChapters.bookId, bookId))
+          .orderBy(asc(bookChapters.chapterOrder))
+          .limit(5);
+        for (const c of chaps) {
+          if (c.title) chapters.push({ title: c.title, bookTitle: book?.title ?? null });
+        }
+      }
+      if (chapters.length === 0) {
+        // 無章節時回傳通用問題
+        return [
+          '這本書的重點章節有哪些？',
+          '請整理這本書的核心概念',
+          '歷年考試常考哪些主題？',
+          '請推薦學習這本書的順序',
+        ];
+      }
+      // 根據章節標題生成具體問題
+      const suggestions: string[] = [];
+      const firstChap = chapters[0];
+      if (firstChap?.title) {
+        suggestions.push(`「${firstChap.title}」的重點是什麼？`);
+      }
+      if (chapters.length >= 2 && chapters[1]?.title) {
+        suggestions.push(`請解釋「${chapters[1].title}」的核心概念`);
+      }
+      if (chapters.length >= 3 && chapters[2]?.title) {
+        suggestions.push(`「${chapters[2].title}」常見的考試題型有哪些？`);
+      }
+      // 第四題：跨章節比較
+      if (chapters.length >= 2) {
+        suggestions.push(`請比較「${chapters[0].title}」和「${chapters[chapters.length - 1].title}」的差異`);
+      } else {
+        suggestions.push('請推薦學習這本書的順序');
+      }
+      return suggestions.slice(0, 4);
+    }),
 });
 
 // ==================== 精準搜尋 + 聊天 ====================
