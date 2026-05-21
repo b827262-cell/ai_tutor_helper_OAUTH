@@ -191,6 +191,38 @@ export const tutorSubjectBooksAdminRouter = router({
       return { success: true };
     }),
 
+  // 批次新增多本書本關聯
+  addBooks: protectedProcedure
+    .input(z.object({ subjectId: z.number(), smartBookIds: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      let added = 0;
+      let skipped = 0;
+      const now = Date.now();
+      for (const smartBookId of input.smartBookIds) {
+        const existing = await db
+          .select()
+          .from(tutorSubjectBooks)
+          .where(
+            and(
+              eq(tutorSubjectBooks.subjectId, input.subjectId),
+              eq(tutorSubjectBooks.smartBookId, smartBookId)
+            )
+          );
+        if (existing.length > 0) { skipped++; continue; }
+        await db.insert(tutorSubjectBooks).values({
+          subjectId: input.subjectId,
+          smartBookId,
+          sortOrder: 0,
+          createdAt: now,
+        });
+        added++;
+      }
+      return { success: true, added, skipped };
+    }),
+
   // 移除書本關聯
   removeBook: protectedProcedure
     .input(z.object({ id: z.number() }))
@@ -479,6 +511,14 @@ export const tutorChatRouter = router({
         createdAt: now,
       });
 
+      // 4. 判斷是否為日常問候（跨過書本搜尋）
+      const casualPatterns = [
+        /^(老師|你好|您好|hi|hello|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|bye)/i,
+        /^(老師好|你好嗎|最近好嗎|辛苦了|謝謝你|謝謝老師|感謝老師)/,
+        /^[\u4e00-\u9fa5a-zA-Z]{1,6}[好嗎啊呢吧！!？?。.]*$/,
+      ];
+      const isCasual = casualPatterns.some((p) => p.test(input.question.trim()));
+
       // 4. 精準搜尋：從 pageIndex 找相關頁面
       let bookContent = "";
       const foundSources: Array<{
@@ -489,7 +529,7 @@ export const tutorChatRouter = router({
         type: "book" | "exam";
       }> = [];
 
-      if (book.extractedText && book.pageIndex) {
+      if (!isCasual && book.extractedText && book.pageIndex) {
         const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
         const extractedText = book.extractedText;
 
@@ -598,7 +638,7 @@ export const tutorChatRouter = router({
 
       // 5. 搜尋相關考古題
       let examContent = "";
-      try {
+      if (!isCasual) try {
         // 找該書本關聯的考古題集
         const relatedExamSets = await db
           .select({ id: examSets.id, title: examSets.title })
@@ -647,12 +687,15 @@ export const tutorChatRouter = router({
             }
           }
         }
-      } catch {
+       } catch {
         // 考古題搜尋失敗不影響主要回答
       }
 
       // 6. AI 整合回答
-      const systemPrompt = `你是「iBrain 智匯」AI 助教，專門根據書本講義內容精準回答學生問題。
+      const systemPrompt = isCasual
+        ? `你是「iBrain 智匯」AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
+對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
+        : `你是「iBrain 智匯」AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
 - 書名：${book.title}
@@ -661,16 +704,15 @@ export const tutorChatRouter = router({
 
 回答規則：
 1. 優先根據提供的講義內容回答，並在回答中標注「📖 第 X 頁」
-2. 如果有相關考古題，補充說明「📝 歷年考題中曾考過...」
-3. 適時舉一反三，補充相關知識點
+2. 如果有相關考古題，补充說明「📝 歷年考題中曾考過...」
+3. 適時舉一反三，补充相關知識點
 4. 如果講義內容不足以完整回答，誠實說明並給予方向
 5. 回答使用繁體中文，格式清晰，重點用**粗體**標示
 6. 結尾可以提示學生「可以進一步問...」來引導深入學習`;
 
-      const userContent = `學生問題：${input.question}
-
-${bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 4000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"}
-${examContent}`;
+      const userContent = isCasual
+        ? input.question
+        : `學生問題：${input.question}\n\n${bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 4000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"}\n${examContent}`;
 
       const aiResponse = await invokeLLM({
         messages: [
@@ -701,7 +743,7 @@ ${examContent}`;
       return {
         sessionId,
         answer: aiAnswer,
-        sources: foundSources,
+        sources: isCasual ? [] : foundSources,
       };
     }),
 

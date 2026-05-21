@@ -75,7 +75,7 @@ function MessageBubble({ message }: { message: Message }) {
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
             <div className="prose prose-sm max-w-none dark:prose-invert">
-              <Streamdown content={message.content} />
+              <Streamdown>{message.content}</Streamdown>
             </div>
           )}
         </div>
