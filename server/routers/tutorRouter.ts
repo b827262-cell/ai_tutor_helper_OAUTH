@@ -524,8 +524,7 @@ export const tutorPublicRouter = router({
         .select()
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId));
-      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
-      return book;
+      return book ?? null;
     }),
 
   // 取得類科下按老師分組的書本（第二層老師選擇）

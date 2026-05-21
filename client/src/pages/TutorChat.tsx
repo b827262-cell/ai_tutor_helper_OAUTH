@@ -790,7 +790,7 @@ export default function TutorChat() {
 
   const { data: book, isLoading: bookLoading } = trpc.tutorPublic.getBookDetail.useQuery(
     { bookId: bookIdNum },
-    { enabled: !!bookIdNum && !!user }
+    { enabled: !!bookIdNum && !!user, retry: false }
   );
 
   const utils = trpc.useUtils();
@@ -939,7 +939,8 @@ export default function TutorChat() {
     "請推薦學習這本書的順序",
   ];
 
-  if (bookLoading) {
+  // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
+  if (bookLoading && !displayTitle) {
     return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
   }
 
