@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, title, total_pages, processing_status, CHAR_LENGTH(extracted_text) as text_len, page_index IS NOT NULL as has_page_index FROM smart_books WHERE id = 180001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, total_pages, processing_status, CHAR_LENGTH(extracted_text) as text_len, page_index IS NOT NULL as has_page_index FROM smart_books WHERE id = 180001;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "資通安全管理_第一回",
+      "total_pages": "81",
+      "processing_status": "ready",
+      "text_len": "58856",
+      "has_page_index": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\ttotal_pages\tprocessing_status\ttext_len\thas_page_index\n180001\t資通安全管理_第一回\t81\tready\t58856\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1802
+}

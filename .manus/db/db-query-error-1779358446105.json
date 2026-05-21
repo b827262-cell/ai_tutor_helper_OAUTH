@@ -1,0 +1,23 @@
+{
+  "query": "SHOW COLUMNS FROM smart_book_chapters; SELECT id, book_id, title, start_page, end_page, CHAR_LENGTH(content) as content_length FROM smart_book_chapters WHERE book_id = 180001 LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM smart_book_chapters; SELECT id, book_id, title, start_page, end_page, CHAR_LENGTH(content) as content_length FROM smart_book_chapters WHERE book_id = 180001 LIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "book_id\tint\tNO\tMUL\tNULL\t",
+    "chapter_number\tint\tNO\t\tNULL\t",
+    "title\tvarchar(500)\tNO\t\tNULL\t",
+    "start_page\tint\tNO\t\tNULL\t",
+    "end_page\tint\tNO\t\tNULL\t",
+    "summary\ttext\tYES\t\tNULL\t",
+    "guide_questions\tjson\tYES\t\tNULL\t",
+    "sort_order\tint\tNO\t\t0\t",
+    "created_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "parent_chapter_id\tint\tYES\t\tNULL\t",
+    "split_status\tvarchar(20)\tYES\t\tnone\t",
+    "is_enabled\ttinyint\tNO\t\t1",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'content' in 'field list'"
+  ]
+}

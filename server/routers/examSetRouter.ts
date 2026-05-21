@@ -746,26 +746,78 @@ ${q.referencePages ? `參考頁碼：${q.referencePages}` : ""}
         return { success: true, total: 0, done: 0, message: "沒有需要轉換的簡答題" };
       }
 
+      // 取得考古題隸所屬書本，取得 extractedText 和 pageIndex
+      const [examSetRow] = await db.select().from(examSets).where(eq(examSets.id, input.examSetId)).limit(1);
+      let bookExtractedText: string | null = null;
+      let bookPageIndex: Array<{ page: number; startChar: number; endChar: number; text?: string }> | null = null;
+      if (examSetRow?.smartBookId) {
+        const [bookRow] = await db.select({
+          extractedText: smartBooks.extractedText,
+          pageIndex: smartBooks.pageIndex,
+        }).from(smartBooks).where(eq(smartBooks.id, examSetRow.smartBookId)).limit(1);
+        if (bookRow) {
+          bookExtractedText = bookRow.extractedText ?? null;
+          bookPageIndex = bookRow.pageIndex as typeof bookPageIndex ?? null;
+        }
+      }
+
+      // 解析參考頁碼字串，回傳頁碼陣列，如 "P. 1-10~11" => [10, 11]
+      function parseReferencePages(ref: string | null | undefined): number[] {
+        if (!ref) return [];
+        const pages: number[] = [];
+        // 匹配如 1-10~11, 1-10, 1-10~12, P.1-10~11 等格式
+        const match = ref.match(/(\d+)-(\d+)(?:~(\d+))?/);
+        if (match) {
+          const start = parseInt(match[2]);
+          const end = match[3] ? parseInt(match[3]) : start;
+          for (let p = start; p <= end; p++) pages.push(p);
+        }
+        return pages;
+      }
+
+      // 從 pageIndex 和 extractedText 提取指定頁碼的文字
+      function getPageText(pages: number[]): string {
+        if (!bookExtractedText || !bookPageIndex || pages.length === 0) return '';
+        const relevant = bookPageIndex.filter(p => pages.includes(p.page));
+        if (relevant.length === 0) return '';
+        const startChar = Math.min(...relevant.map(p => p.startChar));
+        const endChar = Math.max(...relevant.map(p => p.endChar));
+        return bookExtractedText.substring(startChar, Math.min(endChar, startChar + 3000));
+      }
+
       let done = 0;
       let failed = 0;
       for (const q of allQuestions) {
         try {
-          const prompt = `你是一位出題專家。請將以下簡答題轉換為單選題格式，生成 4 個選項（A/B/C/D）。
+          // 從講義提取對應頁碼內容
+          const refPages = parseReferencePages(q.referencePages);
+          const lectureContent = getPageText(refPages);
 
-原題目：${q.questionText}
-${q.answerText ? `原答案：${q.answerText}` : ''}
+          const prompt = `你是一位專業的考試出題專家。請根據以下講義內容，將原申論題改寫為單選題格式。
 
-要求：
-1. 其中一個選項必須是正確答案（根據原答案或題目內容）
-2. 其他三個選項是合理的干擾選項（相似但不正確）
-3. 選項長度相近，避免明顯長短差異
-4. 正確答案位置隨機（不要固定在 A）
+【原申論題】
+${q.questionText}
 
-請以 JSON 格式回傳：{"options": [{"key": "A", "text": "..."}, ...], "correctKey": "A"}`;
+${lectureContent ? `【講義內容（第 ${refPages.join('~')} 頁）】
+${lectureContent}
+` : ''}
+【要求】
+1. 將申論題改寫為適合單選的題目文字（如「下列何者正確？」格式）
+2. 生成 4 個選項（A/B/C/D），正確答案必須來自講義內容
+3. 其他三個選項是合理的干擾選項（相似但不正確）
+4. 選項長度相近，避免明顯長短差異
+5. 正確答案位置隨機（不要固定在 A）
+
+請以 JSON 格式回傳：
+{
+  "questionText": "改寫後的選擇題題目",
+  "options": [{"key": "A", "text": "..."}, {"key": "B", "text": "..."}, {"key": "C", "text": "..."}, {"key": "D", "text": "..."}],
+  "correctKey": "正確選項代號"
+}`;
 
           const response = await invokeLLM({
             messages: [
-              { role: 'system', content: '你是一位出題專家，擅長將簡答題轉換為選擇題格式。必須回傳有效的 JSON。' },
+              { role: 'system', content: '你是一位專業的考試出題專家，擅長根據講義內容將申論題改寫為選擇題。正確答案必須來自講義內容。必須回傳有效的 JSON。' },
               { role: 'user', content: prompt },
             ],
             response_format: { type: 'json_object' },
@@ -774,7 +826,7 @@ ${q.answerText ? `原答案：${q.answerText}` : ''}
           const raw = response?.choices?.[0]?.message?.content;
           if (!raw) { failed++; continue; }
 
-          let parsed: { options: Array<{ key: string; text: string }>; correctKey: string };
+          let parsed: { questionText?: string; options: Array<{ key: string; text: string }>; correctKey: string };
           try { parsed = JSON.parse(raw); } catch { failed++; continue; }
 
           if (!parsed.options || parsed.options.length !== 4 || !parsed.correctKey) { failed++; continue; }
@@ -782,6 +834,7 @@ ${q.answerText ? `原答案：${q.answerText}` : ''}
           await db.update(examSetQuestions)
             .set({
               questionType: 'choice',
+              questionText: parsed.questionText || q.questionText,
               options: JSON.stringify(parsed.options),
               answerText: parsed.correctKey,
               hasAnswer: 1,

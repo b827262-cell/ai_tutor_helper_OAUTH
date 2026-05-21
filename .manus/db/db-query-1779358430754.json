@@ -1,0 +1,100 @@
+{
+  "query": "SHOW TABLES LIKE '%book%'; SHOW TABLES LIKE '%page%'; SHOW TABLES LIKE '%chunk%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%book%'; SHOW TABLES LIKE '%page%'; SHOW TABLES LIKE '%chunk%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "book_credits"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "exam_wrong_book"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "law_bookmarks"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_chapter_completions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_chapter_daily_verifications"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_chapter_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_chapter_quizzes"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_chapters"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_credit_transactions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_credits"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_qa_viewed"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_question_shown"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_quiz_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_review_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_saved_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_settings"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_unit_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_unit_qa_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_verifications"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_book_wrong_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "smart_books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%page%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "knowledge_base_pages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chunk%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)": "knowledge_chunks"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%book%)\nbook_credits\nbooks\nexam_wrong_book\nlaw_bookmarks\nsmart_book_categories\nsmart_book_chapter_completions\nsmart_book_chapter_daily_verifications\nsmart_book_chapter_qa\nsmart_book_chapter_quizzes\nsmart_book_chapters\nsmart_book_conversations\nsmart_book_credit_transactions\nsmart_book_credits\nsmart_book_learning_sessions\nsmart_book_progress\nsmart_book_qa_viewed\nsmart_book_question_shown\nsmart_book_quiz_sessions\nsmart_book_review_questions\nsmart_book_saved_messages\nsmart_book_settings\nsmart_book_unit_qa\nsmart_book_unit_qa_answers\nsmart_book_verifications\nsmart_book_wrong_answers\nsmart_books\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%page%)\nknowledge_base_pages\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%chunk%)\nknowledge_chunks\n",
+  "stderr": "",
+  "execution_time_ms": 2147
+}

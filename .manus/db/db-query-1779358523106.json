@@ -1,0 +1,115 @@
+{
+  "query": "SELECT id, title, start_page, end_page, CHAR_LENGTH(summary) as summary_len FROM smart_book_chapters WHERE book_id = 180001 ORDER BY start_page LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, start_page, end_page, CHAR_LENGTH(summary) as summary_len FROM smart_book_chapters WHERE book_id = 180001 ORDER BY start_page LIMIT 15;",
+  "rows": [
+    {
+      "id": "210001",
+      "title": "資通安全管理",
+      "start_page": "1",
+      "end_page": "2",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210002",
+      "title": "資訊安全管理系統 (Information Security Management System, ISMS)",
+      "start_page": "3",
+      "end_page": "3",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210003",
+      "title": "ISO 27001: 2022",
+      "start_page": "4",
+      "end_page": "4",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210004",
+      "title": "ISO 27001: 2013",
+      "start_page": "5",
+      "end_page": "5",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210005",
+      "title": "ISO 27001 PDCA",
+      "start_page": "6",
+      "end_page": "7",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210006",
+      "title": "資訊安全監控中心 (Security Operations Center, SOC)",
+      "start_page": "8",
+      "end_page": "9",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210007",
+      "title": "電腦緊急應變團隊 (Computer Emergency Response Team, CERT)",
+      "start_page": "9",
+      "end_page": "9",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210008",
+      "title": "零信任架構 (Zero Trust Architecture, ZTA)",
+      "start_page": "10",
+      "end_page": "11",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210009",
+      "title": "資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)",
+      "start_page": "12",
+      "end_page": "13",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210020",
+      "title": "SSL/TLS協定",
+      "start_page": "14",
+      "end_page": "16",
+      "summary_len": "43"
+    },
+    {
+      "id": "210010",
+      "title": "加解密安全協定",
+      "start_page": "14",
+      "end_page": "23",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210021",
+      "title": "其他安全協定與應用",
+      "start_page": "17",
+      "end_page": "24",
+      "summary_len": "51"
+    },
+    {
+      "id": "270021",
+      "title": "Email加密技術",
+      "start_page": "24",
+      "end_page": "24",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210011",
+      "title": "防火牆(Firewall)",
+      "start_page": "25",
+      "end_page": "27",
+      "summary_len": "NULL"
+    },
+    {
+      "id": "210012",
+      "title": "入侵偵測系統與入侵防禦系統",
+      "start_page": "28",
+      "end_page": "31",
+      "summary_len": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstart_page\tend_page\tsummary_len\n210001\t資通安全管理\t1\t2\tNULL\n210002\t資訊安全管理系統 (Information Security Management System, ISMS)\t3\t3\tNULL\n210003\tISO 27001: 2022\t4\t4\tNULL\n210004\tISO 27001: 2013\t5\t5\tNULL\n210005\tISO 27001 PDCA\t6\t7\tNULL\n210006\t資訊安全監控中心 (Security Operations Center, SOC)\t8\t9\tNULL\n210007\t電腦緊急應變團隊 (Computer Emergency Response Team, CERT)\t9\t9\tNULL\n210008\t零信任架構 (Zero Trust Architecture, ZTA)\t10\t11\tNULL\n210009\t資安資訊分享與分析中心 (Information Sharing and Analysis Center, ISAC)\t12\t13\tNULL\n210020\tSSL/TLS協定\t14\t16\t43\n210010\t加解密安全協定\t14\t23\tNULL\n210021\t其他安全協定與應用\t17\t24\t51\n270021\tEmail加密技術\t24\t24\tNULL\n210011\t防火牆(Firewall)\t25\t27\tNULL\n210012\t入侵偵測系統與入侵防禦系統\t28\t31\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1803
+}

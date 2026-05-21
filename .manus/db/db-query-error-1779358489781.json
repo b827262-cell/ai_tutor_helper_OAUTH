@@ -1,0 +1,21 @@
+{
+  "query": "SHOW COLUMNS FROM books; SELECT id, title, pdf_url FROM books WHERE id = 180001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM books; SELECT id, title, pdf_url FROM books WHERE id = 180001;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tvarchar(64)\tNO\tPRI\tNULL\t",
+    "title\tvarchar(500)\tNO\tMUL\tNULL\t",
+    "author\tvarchar(200)\tYES\t\tNULL\t",
+    "category\tvarchar(100)\tYES\tMUL\tNULL\t",
+    "examType\tvarchar(200)\tYES\tMUL\tNULL\t",
+    "description\ttext\tYES\t\tNULL\t",
+    "tableOfContents\ttext\tYES\t\tNULL\t",
+    "coverImage\tvarchar(500)\tYES\t\tNULL\t",
+    "productUrl\tvarchar(500)\tYES\t\tNULL\t",
+    "sourceWebsite\tvarchar(100)\tYES\t\tNULL\t",
+    "createdAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'pdf_url' in 'field list'"
+  ]
+}
