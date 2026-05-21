@@ -799,7 +799,7 @@ export const smartBookAdminRouter = router({
     return { book: { ...book, pdfUrl: resolvedPdfUrl }, chapters };
   }),
 
-  /** 上傳書本 PDF */
+  /** 上傳書本 PDF 或 Word */
   upload: adminProcedure.input(z.object({
     title: z.string().min(1),
     author: z.string().optional(),
@@ -812,8 +812,78 @@ export const smartBookAdminRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    // 上傳 PDF 到 S3
-    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+    const fileBuffer = Buffer.from(input.pdfBase64, "base64");
+    const isWord = input.fileName.toLowerCase().endsWith('.docx') || input.fileName.toLowerCase().endsWith('.doc');
+
+    if (isWord) {
+      // Word 檔案：用 mammoth 提取文字，直接建立書本記錄
+      console.log(`[upload] Word 檔案偵測到，使用 mammoth 提取文字: ${input.fileName}`);
+      let extractedText = '';
+      try {
+        const mammoth = await import('mammoth');
+        const result = await mammoth.extractRawText({ buffer: fileBuffer });
+        extractedText = result.value || '';
+        console.log(`[upload] mammoth 提取成功，字數: ${extractedText.length}`);
+      } catch (wordErr: any) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `Word 文字提取失敗: ${wordErr.message}` });
+      }
+
+      // 上傳 Word 檔到 S3
+      const wordKey = `smart-books/${Date.now()}-${input.fileName}`;
+      const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const { url: wordUrl } = await storagePut(wordKey, fileBuffer, wordMime);
+
+      // 上傳封面（如果有）
+      let coverImageUrl: string | undefined;
+      if (input.coverBase64 && input.coverFileName) {
+        const coverBuffer = Buffer.from(input.coverBase64, "base64");
+        const coverKey = `smart-books/covers/${Date.now()}-${input.coverFileName}`;
+        const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+        coverImageUrl = url;
+      }
+
+      // 估算頁數（每 2000 字約 1 頁）
+      const estimatedPages = Math.max(1, Math.ceil(extractedText.length / 2000));
+
+      // 建立書本記錄（Word 直接標記為 ready）
+      const [result] = await db2.insert(smartBooks).values({
+        title: input.title,
+        author: input.author,
+        description: input.description,
+        pdfUrl: wordUrl, // 儲存 Word 檔 URL
+        pdfKey: wordKey,
+        coverImageUrl,
+        extractedText,
+        totalPages: estimatedPages,
+        processingStatus: "ready",
+        processingStep: `Word 檔處理完成：${estimatedPages} 頁（估算）`,
+        createdBy: ctx.user.id,
+      });
+
+      const bookId = (result as any).insertId;
+
+      // 背景自動建立第一個章節（全文）
+      setImmediate(async () => {
+        try {
+          await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: 1,
+            title: input.title,
+            startPage: 1,
+            endPage: estimatedPages,
+            sortOrder: 0,
+          });
+          console.log(`[upload] Word 書本 ${bookId} 預設章節建立完成`);
+        } catch (e) {
+          console.error(`[upload] Word 書本章節建立失敗:`, e);
+        }
+      });
+
+      return { success: true, bookId };
+    }
+
+    // PDF 檔案：原有流程
+    const pdfBuffer = fileBuffer;
     // 直接使用原始檔名（不做 encodeURIComponent），確保 S3 key 與 CloudFront URL 一致
     const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
     const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");

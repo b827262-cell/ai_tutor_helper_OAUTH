@@ -3929,54 +3929,20 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
         }
       }
     } else if (fileType === 'word') {
-      // Word 文件：先用 LibreOffice 轉成 PDF，再走 PDF 解析流程
+      // Word 文件：直接用 mammoth 提取文字
       try {
         await updateStep('下載 Word 文件中...');
         const wordRes = await fetch(fileUrl);
         if (!wordRes.ok) throw new Error(`下載 Word 失敗: ${wordRes.status}`);
         const wordBuffer = Buffer.from(await wordRes.arrayBuffer());
-        const fileName = fileUrl.split('/').pop() || 'document.docx';
-        await updateStep('Word 轉換 PDF 中（LibreOffice）...');
-        const pdfBuffer = await convertWordToPdf(wordBuffer, fileName);
-        console.log(`[processSourceAsync] 素材 ${sourceId} Word 轉 PDF 成功，PDF 大小: ${pdfBuffer.length} bytes`);
-        // 將轉換後的 PDF 也上傳到 S3（方便後續預覽）
-        const pdfKey = `ai-question-sources/${sourceId}_converted_${Date.now()}.pdf`;
-        const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
-        await db.update(aiQuestionSources).set({ 
-          fileUrl: pdfUrl, 
-          fileKey: pdfKey,
-          fileType: 'pdf',
-        }).where(eq(aiQuestionSources.id, sourceId));
-        // 用 pdftotext 解析轉換後的 PDF
-        await updateStep('提取 PDF 文字中（Word 轉換版）...');
-        try {
-          extractedText = await extractPdfWithPdftotext(pdfUrl, updateStep);
-        } catch (pdfErr: any) {
-          console.warn(`[processSourceAsync] 素材 ${sourceId} Word 轉 PDF 後 pdftotext 失敗，改用 LLM:`, pdfErr.message);
-          await updateStep('AI 辨識 Word 轉換 PDF...');
-          const response = await invokeLLMWithRetry({
-            messages: [{
-              role: 'user',
-              content: [{
-                type: 'file_url',
-                file_url: { url: pdfUrl, mime_type: 'application/pdf' },
-              }, {
-                type: 'text',
-                text: '請將這份文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
-              }],
-            }],
-          });
-          extractedText = response.choices?.[0]?.message?.content as string || '';
-        }
-      } catch (wordErr: any) {
-        // LibreOffice 轉換失敗，備援：用 mammoth 直接提取文字
-        console.warn(`[processSourceAsync] 素材 ${sourceId} LibreOffice 轉換失敗，改用 mammoth:`, wordErr.message);
-        await updateStep('備援：mammoth 提取 Word 文字...');
-        const wordRes2 = await fetch(fileUrl);
-        const wordBuffer2 = Buffer.from(await wordRes2.arrayBuffer());
+        await updateStep('mammoth 提取 Word 文字中...');
         const mammoth = await import('mammoth');
-        const result = await mammoth.extractRawText({ buffer: wordBuffer2 });
-        extractedText = result.value || '';
+        const mammothResult = await mammoth.extractRawText({ buffer: wordBuffer });
+        extractedText = mammothResult.value || '';
+        console.log(`[processSourceAsync] 素材 ${sourceId} mammoth 提取成功，字數: ${extractedText.length}`);
+      } catch (wordErr: any) {
+        console.error(`[processSourceAsync] 素材 ${sourceId} Word 提取失敗:`, wordErr.message);
+        throw new Error(`Word 文字提取失敗: ${wordErr.message}`);
       }
     } else {
       extractedText = '';
@@ -5221,39 +5187,15 @@ export async function uploadAndProcessFile(
         try { unlinkSync(tmpFile); } catch {}
       }
     } else if (mimeType.includes('word') || ext === 'docx' || ext === 'doc') {
-      // Word 文件：先用 LibreOffice 轉換為 PDF，再用 pdftotext 解析
+      // Word 文件：直接用 mammoth 提取文字
       try {
-        const pdfBuffer = await convertWordToPdf(buffer, originalName);
-        // 將轉換後的 PDF 也上傳到 S3
-        const pdfKey = `ai-question-sources/${sourceId}_converted_${Date.now()}.pdf`;
-        const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
-        await db.update(aiQuestionSources).set({ 
-          fileUrl: pdfUrl, 
-          fileKey: pdfKey,
-          fileType: 'pdf',
-        }).where(eq(aiQuestionSources.id, sourceId));
-        // 用 pdftotext 解析
-        const pdfTmpFile = join(tmpdir(), `pdf-${sourceId}-${Date.now()}.pdf`);
-        try {
-          writeFileSync(pdfTmpFile, pdfBuffer);
-          extractedText = await new Promise<string>((resolve, reject) => {
-            execFile('pdftotext', ['-layout', '-enc', 'UTF-8', pdfTmpFile, '-'],
-              { maxBuffer: 100 * 1024 * 1024 },
-              (err, stdout, stderr) => {
-                if (err) reject(new Error(`pdftotext failed: ${stderr || err.message}`));
-                else resolve(stdout || '');
-              }
-            );
-          });
-        } finally {
-          try { unlinkSync(pdfTmpFile); } catch {}
-        }
-      } catch (wordErr: any) {
-        // LibreOffice 失敗，備援用 mammoth
-        console.warn(`[uploadAndProcessFile] Word 轉 PDF 失敗，改用 mammoth:`, wordErr.message);
         const mammoth = await import('mammoth');
         const result = await mammoth.extractRawText({ buffer });
         extractedText = result.value || '';
+        console.log(`[uploadAndProcessFile] mammoth 提取 Word 成功，字數: ${extractedText.length}`);
+      } catch (wordErr: any) {
+        console.error(`[uploadAndProcessFile] mammoth 提取 Word 失敗:`, wordErr.message);
+        throw new Error(`Word 文字提取失敗: ${wordErr.message}`);
       }
     }
     const chapters = extractChapters(extractedText);

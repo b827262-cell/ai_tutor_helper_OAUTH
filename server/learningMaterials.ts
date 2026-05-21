@@ -102,32 +102,11 @@ index(題號), type(choice/short_answer/drawing), questionText(題目內容), op
   }
 }
 
-/** 將 Word Buffer 用 LibreOffice 轉換為 PDF Buffer */
-async function convertWordToPdfBuffer(wordBuffer: Buffer, originalName: string): Promise<Buffer> {
-  const tmpDir = tmpdir();
-  const baseName = `lm_word2pdf_${Date.now()}`;
-  const ext = originalName.split('.').pop()?.toLowerCase() || 'docx';
-  const inputPath = join(tmpDir, `${baseName}.${ext}`);
-  const outputPath = join(tmpDir, `${baseName}.pdf`);
-  try {
-    writeFileSync(inputPath, wordBuffer);
-    await new Promise<void>((resolve, reject) => {
-      execFile(
-        'libreoffice',
-        ['--headless', '--convert-to', 'pdf', '--outdir', tmpDir, inputPath],
-        { timeout: 120_000, maxBuffer: 50 * 1024 * 1024 },
-        (err, _stdout, stderr) => {
-          if (err) reject(new Error(`LibreOffice 轉換失敗: ${stderr || err.message}`));
-          else resolve();
-        }
-      );
-    });
-    if (!existsSync(outputPath)) throw new Error('LibreOffice 轉換後找不到 PDF 檔案');
-    return readFileSync(outputPath);
-  } finally {
-    try { unlinkSync(inputPath); } catch {}
-    try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
-  }
+/** 用 mammoth 從 Word Buffer 提取純文字 */
+async function extractWordText(wordBuffer: Buffer): Promise<string> {
+  const mammoth = await import('mammoth');
+  const result = await mammoth.extractRawText({ buffer: wordBuffer });
+  return result.value || '';
 }
 // ==================== 學習資料管理 ====================
 
@@ -177,47 +156,52 @@ export const learningMaterialsRouter = router({
 
           let wordExtractedText: string | null = null;
           if (isWord) {
-            console.log(`[uploadBatch] Word 檔案偵測到，開始 LibreOffice 轉換: ${originalName}`);
+            console.log(`[uploadBatch] Word 檔案偵測到，使用 mammoth 提取文字: ${originalName}`);
             try {
-              pdfBuffer = await convertWordToPdfBuffer(fileBuffer, originalName);
-              console.log(`[uploadBatch] Word 轉 PDF 成功，大小: ${pdfBuffer.length} bytes`);
-            } catch (wordErr: any) {
-              console.error(`[uploadBatch] Word 轉 PDF 失敗:`, wordErr.message);
-              throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `Word 轉 PDF 失敗: ${wordErr.message}` });
-            }
-            // 用 mammoth 提取 Word 純文字（用於 AI 解析題目）
-            try {
-              const mammoth = await import('mammoth');
-              const result = await mammoth.extractRawText({ buffer: fileBuffer });
-              wordExtractedText = result.value;
+              wordExtractedText = await extractWordText(fileBuffer);
               console.log(`[uploadBatch] mammoth 提取文字成功，字數: ${wordExtractedText.length}`);
-            } catch (mammothErr: any) {
-              console.error(`[uploadBatch] mammoth 提取失敗:`, mammothErr.message);
+              // Word 不轉 PDF，直接用文字內容作為 extractedContent
+              pdfBuffer = fileBuffer; // 保留原始 buffer 以便後續上傳 S3
+            } catch (wordErr: any) {
+              console.error(`[uploadBatch] mammoth 提取失敗:`, wordErr.message);
+              throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `Word 文字提取失敗: ${wordErr.message}` });
             }
           }
 
-          const fileSize = pdfBuffer.length;
+          const fileSize = fileBuffer.length;
 
           // 生成檔案 key
-          const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.pdf`;
+          const fileExt = isWord ? 'docx' : 'pdf';
+          const fileMime = isWord
+            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : 'application/pdf';
+          const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.${fileExt}`;
 
           // 上傳到 S3
-          const { url: fileUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+          const { url: fileUrl } = await storagePut(fileKey, fileBuffer, fileMime);
 
-          // 解析 PDF 並提取標題
+          // 解析內容並提取標題
           let extractedTitle = file.title.replace(/\.(docx?|doc)$/i, ''); // 移除 Word 副檔名
-          try {
-            const parseResult = await parsePdf(pdfBuffer);
-            if (parseResult.pages && parseResult.pages.length > 0) {
-              const firstPageText = parseResult.pages[0].text;
-              const titleResult = await extractTitleFromFirstPage(firstPageText);
-              if (titleResult.confidence !== 'low') {
-                extractedTitle = titleResult.title;
-                console.log(`[uploadBatch] 提取標題: ${extractedTitle} (信心度: ${titleResult.confidence})`);
-              }
+          if (isWord && wordExtractedText) {
+            // Word 檔用提取的文字第一行作為標題候選
+            const firstLine = wordExtractedText.split('\n').find(l => l.trim().length > 3);
+            if (firstLine && firstLine.trim().length < 80) {
+              extractedTitle = firstLine.trim();
             }
-          } catch (error) {
-            console.error('[uploadBatch] 標題提取失敗，使用原檔名:', error);
+          } else {
+            try {
+              const parseResult = await parsePdf(pdfBuffer);
+              if (parseResult.pages && parseResult.pages.length > 0) {
+                const firstPageText = parseResult.pages[0].text;
+                const titleResult = await extractTitleFromFirstPage(firstPageText);
+                if (titleResult.confidence !== 'low') {
+                  extractedTitle = titleResult.title;
+                  console.log(`[uploadBatch] 提取標題: ${extractedTitle} (信心度: ${titleResult.confidence})`);
+                }
+              }
+            } catch (error) {
+              console.error('[uploadBatch] 標題提取失敗，使用原檔名:', error);
+            }
           }
 
           // 儲存到資料庫

@@ -10,37 +10,13 @@ import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import * as db from "./db";
 import { extractExamInfo, composeTitle, composeCategory } from "./examInfoExtractor";
-import { execFile } from "child_process";
-import { writeFileSync, readFileSync, unlinkSync, existsSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
 
-/** 將 Word Buffer 用 LibreOffice 轉換為 PDF Buffer */
-async function convertWordBufferToPdf(wordBuffer: Buffer, originalName: string): Promise<Buffer> {
-  const tmpDir = tmpdir();
-  const baseName = `kbword2pdf_${Date.now()}`;
-  const ext = originalName.split('.').pop()?.toLowerCase() || 'docx';
-  const inputPath = join(tmpDir, `${baseName}.${ext}`);
-  const outputPath = join(tmpDir, `${baseName}.pdf`);
-  try {
-    writeFileSync(inputPath, wordBuffer);
-    await new Promise<void>((resolve, reject) => {
-      execFile(
-        'libreoffice',
-        ['--headless', '--convert-to', 'pdf', '--outdir', tmpDir, inputPath],
-        { timeout: 120_000, maxBuffer: 50 * 1024 * 1024 },
-        (err, _stdout, stderr) => {
-          if (err) reject(new Error(`LibreOffice 轉換失敗: ${stderr || err.message}`));
-          else resolve();
-        }
-      );
-    });
-    if (!existsSync(outputPath)) throw new Error('LibreOffice 轉換後找不到 PDF 檔案');
-    return readFileSync(outputPath);
-  } finally {
-    try { unlinkSync(inputPath); } catch {}
-    try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
-  }
+
+/** 用 mammoth 從 Word Buffer 提取純文字 */
+async function extractWordText(wordBuffer: Buffer): Promise<string> {
+  const mammoth = await import('mammoth');
+  const result = await mammoth.extractRawText({ buffer: wordBuffer });
+  return result.value || '';
 }
 
 // 輸入參數的 Zod schema
@@ -112,45 +88,52 @@ export async function uploadPdfHandler(
       let rawBuffer = Buffer.from(input.fileBuffer, "base64");
       console.log(`[uploadPdfHandler] Buffer decoded: ${rawBuffer.length} bytes`);
 
-      // 偵測是否為 Word 檔案，若是則先轉 PDF
+      // 偵測是否為 Word 檔案
       const isWord = input.fileName.toLowerCase().endsWith('.doc') || input.fileName.toLowerCase().endsWith('.docx');
       if (isWord) {
-        console.log(`[uploadPdfHandler] Word 檔案偵測到，開始 LibreOffice 轉換...`);
+        console.log(`[uploadPdfHandler] Word 檔案偵測到，使用 mammoth 提取文字...`);
         try {
-          rawBuffer = await convertWordBufferToPdf(rawBuffer, input.fileName);
-          console.log(`[uploadPdfHandler] Word 轉 PDF 成功，PDF 大小: ${rawBuffer.length} bytes`);
+          extractedContent = await extractWordText(rawBuffer);
+          pageCount = Math.max(1, Math.ceil(extractedContent.length / 2000)); // 估算頁數
+          console.log(`[uploadPdfHandler] mammoth 提取成功，字數: ${extractedContent.length}，估算頁數: ${pageCount}`);
         } catch (wordErr: any) {
-          console.error(`[uploadPdfHandler] Word 轉 PDF 失敗:`, wordErr.message);
-          throw new Error(`Word 轉 PDF 失敗: ${wordErr.message}`);
+          console.error(`[uploadPdfHandler] mammoth 提取失敗:`, wordErr.message);
+          throw new Error(`Word 文字提取失敗: ${wordErr.message}`);
         }
-      }
-      pdfBuffer = rawBuffer;
+        // Word 直接上傳原始檔到 S3（不轉 PDF）
+        console.log(`[uploadPdfHandler] Uploading Word to S3...`);
+        const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        const { url } = await storagePut(input.fileKey, rawBuffer, wordMime);
+        fileUrl = url;
+        console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
+      } else {
+        pdfBuffer = rawBuffer;
 
-      // 2. 上傳到 S3（Word 已轉為 PDF，統一以 .pdf 存儲）
-      console.log(`[uploadPdfHandler] Uploading to S3...`);
-      const pdfFileKey = isWord ? input.fileKey.replace(/\.(docx?|doc)$/i, '.pdf') : input.fileKey;
-      const { url } = await storagePut(pdfFileKey, pdfBuffer, "application/pdf");
-      fileUrl = url;
-      console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
+        // 2. 上傳到 S3
+        console.log(`[uploadPdfHandler] Uploading to S3...`);
+        const { url } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
+        fileUrl = url;
+        console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
 
-      // 3. 上傳原始 PDF（如果需要）
-      if (input.keepOriginalPdf) {
-        const key = `knowledge-base/original/${Date.now()}-${input.fileName}`;
-        const { url } = await storagePut(key, pdfBuffer, "application/pdf");
-        originalPdfUrl = url;
-        originalPdfKey = key;
-        console.log(`[uploadPdfHandler] Original PDF uploaded: ${originalPdfUrl}`);
-      }
+        // 3. 上傳原始 PDF（如果需要）
+        if (input.keepOriginalPdf) {
+          const key = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+          const { url } = await storagePut(key, pdfBuffer, "application/pdf");
+          originalPdfUrl = url;
+          originalPdfKey = key;
+          console.log(`[uploadPdfHandler] Original PDF uploaded: ${originalPdfUrl}`);
+        }
 
-      // 4. 解析 PDF
-      console.log(`[uploadPdfHandler] Parsing PDF...`);
-      try {
-        const parseResult = await parsePdf(pdfBuffer);
-        pageCount = parseResult.pageCount;
-        extractedContent = parseResult.extractedContent;
-        console.log(`[uploadPdfHandler] Parse SUCCESS: ${pageCount} pages, ${extractedContent.length} chars`);
-      } catch (error) {
-        console.error(`[uploadPdfHandler] Parse FAILED:`, error);
+        // 4. 解析 PDF
+        console.log(`[uploadPdfHandler] Parsing PDF...`);
+        try {
+          const parseResult = await parsePdf(pdfBuffer);
+          pageCount = parseResult.pageCount;
+          extractedContent = parseResult.extractedContent;
+          console.log(`[uploadPdfHandler] Parse SUCCESS: ${pageCount} pages, ${extractedContent.length} chars`);
+        } catch (error) {
+          console.error(`[uploadPdfHandler] Parse FAILED:`, error);
+        }
       }
     } else {
       // 沒有 PDF buffer，使用傳入的 fileUrl（例如從智能題庫匯入時直接帶入原始 URL）
