@@ -136,7 +136,8 @@ import AdminTutorSubjects from "./pages/AdminTutorSubjects";
 function Router() {
   return (
     <Switch>
-      <Route path={"/"} component={Home} />
+      <Route path={"/"} component={TutorHome} />
+      <Route path="/home-old" component={Home} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/chat" component={Chat} />

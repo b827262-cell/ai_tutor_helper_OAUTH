@@ -65,7 +65,8 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const addBookMutation = trpc.tutorSubjectBooksAdmin.addBook.useMutation({
     onSuccess: () => {
       toast.success("書本已關聯");
-      setBookSearchId("");
+      setBookSearch("");
+      setSelectedBookId(null);
       setShowAddBook(false);
       utils.tutorSubjectBooksAdmin.getBySubject.invalidate({ subjectId: subject.id });
     },

@@ -1,0 +1,28 @@
+{
+  "query": "SHOW TABLES LIKE 'tutor%'; SELECT COUNT(*) as count FROM tutor_subjects;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE 'tutor%'; SELECT COUNT(*) as count FROM tutor_subjects;",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "tutor_chat_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "tutor_chat_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "tutor_subject_books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "tutor_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "count"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (tutor%)\ntutor_chat_messages\ntutor_chat_sessions\ntutor_subject_books\ntutor_subjects\ncount\n1\n",
+  "stderr": "",
+  "execution_time_ms": 1923
+}

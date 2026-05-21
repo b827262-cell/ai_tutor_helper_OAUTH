@@ -1,0 +1,1 @@
+ALTER TABLE `smart_books` ADD `exam_type` varchar(200);
