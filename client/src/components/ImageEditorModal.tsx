@@ -85,8 +85,27 @@ export default function ImageEditorModal({ src, onConfirm, onCancel }: ImageEdit
       ctx.drawImage(rotCanvas, 0, 0);
     }
 
-    const base64 = canvas.toDataURL("image/jpeg", 0.88);
-    onConfirm(base64);
+    // 自動壓縮：限制最大邊長 1920px，加快 OCR 速度
+    const MAX_PX = 1920;
+    const finalW = canvas.width;
+    const finalH = canvas.height;
+    let outputBase64: string;
+    if (finalW > MAX_PX || finalH > MAX_PX) {
+      const scale = MAX_PX / Math.max(finalW, finalH);
+      const compressCanvas = document.createElement("canvas");
+      compressCanvas.width = Math.round(finalW * scale);
+      compressCanvas.height = Math.round(finalH * scale);
+      const compressCtx = compressCanvas.getContext("2d");
+      if (compressCtx) {
+        compressCtx.drawImage(canvas, 0, 0, compressCanvas.width, compressCanvas.height);
+        outputBase64 = compressCanvas.toDataURL("image/jpeg", 0.85);
+      } else {
+        outputBase64 = canvas.toDataURL("image/jpeg", 0.85);
+      }
+    } else {
+      outputBase64 = canvas.toDataURL("image/jpeg", 0.88);
+    }
+    onConfirm(outputBase64);
   }, [completedCrop, rotation, isCropMode, onConfirm]);
 
   return (
