@@ -585,35 +585,34 @@ export const tutorPublicRouter = router({
         return a;
       }
 
-      const allSuggestions: string[] = [];
+      // 優先使用書本中實際存在的 QA 問題（AI 一定有答案）
+      const qaQuestions: string[] = [];
+      // 備用：章節標題問題（AI 可能沒有直接內容）
+      const chapQuestions: string[] = [];
 
       for (const bookId of input.bookIds.slice(0, 3)) {
-        // 1. 從章節標題生成問題
-        const chaps = await db
-          .select({ id: smartBookChapters.id, title: smartBookChapters.title })
-          .from(smartBookChapters)
-          .where(and(
-            eq(smartBookChapters.bookId, bookId),
-            eq(smartBookChapters.isEnabled, 1),
-          ))
+        // 1.【首選】從章節 QA 的問題文字（書本內容一定有答案）
+        const chapterQAs = await db
+          .select({ question: smartBookChapterQA.question })
+          .from(smartBookChapterQA)
+          .where(eq(smartBookChapterQA.bookId, bookId))
           .orderBy(sql`RAND()`)
-          .limit(8);
+          .limit(6);
 
-        const chapTemplates = [
-          (t: string) => `「${t}」的重點是什麼？`,
-          (t: string) => `請解釋「${t}」的核心概念`,
-          (t: string) => `「${t}」常見的考試題型有哪些？`,
-          (t: string) => `「${t}」實務上常見的錯誤有哪些？`,
-          (t: string) => `「${t}」和其他章節有什麼關聯？`,
-          (t: string) => `請用簡單的方式說明「${t}」`,
-        ];
-
-        for (const c of chaps.filter(c => c.title)) {
-          const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
-          allSuggestions.push(tmpl(c.title));
+        for (const q of chapterQAs) {
+          if (q.question) {
+            // 直接使用完整問題（限制長度）
+            const clean = q.question.replace(/\s+/g, ' ').trim();
+            if (clean.length >= 5 && clean.length <= 40) {
+              qaQuestions.push(clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？');
+            } else if (clean.length > 40) {
+              // 長問題取前 35 字
+              qaQuestions.push(clean.slice(0, 35) + '？');
+            }
+          }
         }
 
-        // 2. 從精選考題的題目文字直接取前 20 字作為問題入口
+        // 2.【首選】從精選考題的題目文字（書本內容一定有答案）
         const unitQAs = await db
           .select({ questionText: smartBookUnitQA.questionText })
           .from(smartBookUnitQA)
@@ -623,33 +622,47 @@ export const tutorPublicRouter = router({
             eq(smartBookUnitQA.isActive, 1),
           ))
           .orderBy(sql`RAND()`)
-          .limit(4);
+          .limit(6);
 
         for (const q of unitQAs) {
           if (q.questionText) {
-            const short = q.questionText.replace(/\s+/g, ' ').trim().slice(0, 30);
-            allSuggestions.push(short.length >= 10 ? short + '？' : null as any);
+            const clean = q.questionText.replace(/\s+/g, ' ').trim();
+            if (clean.length >= 5 && clean.length <= 40) {
+              qaQuestions.push(clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？');
+            } else if (clean.length > 40) {
+              qaQuestions.push(clean.slice(0, 35) + '？');
+            }
           }
         }
 
-        // 3. 從章節 QA 的問題文字
-        const chapterQAs = await db
-          .select({ question: smartBookChapterQA.question })
-          .from(smartBookChapterQA)
-          .where(eq(smartBookChapterQA.bookId, bookId))
+        // 3.【備用】從章節標題生成問題（如果 QA 不夠才使用）
+        const chaps = await db
+          .select({ title: smartBookChapters.title })
+          .from(smartBookChapters)
+          .where(and(
+            eq(smartBookChapters.bookId, bookId),
+            eq(smartBookChapters.isEnabled, 1),
+          ))
           .orderBy(sql`RAND()`)
           .limit(4);
 
-        for (const q of chapterQAs) {
-          if (q.question) {
-            const short = q.question.replace(/\s+/g, ' ').trim().slice(0, 30);
-            allSuggestions.push(short.length >= 10 ? short + '？' : null as any);
-          }
+        const chapTemplates = [
+          (t: string) => `請解釋「${t}」的核心概念`,
+          (t: string) => `「${t}」常見的考試題型有哪些？`,
+          (t: string) => `請用簡單的方式說明「${t}」`,
+        ];
+        for (const c of chaps.filter(c => c.title)) {
+          const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
+          chapQuestions.push(tmpl(c.title));
         }
       }
 
-      // 過濾 null 和空字串，隨機取 4 個
-      const valid = allSuggestions.filter(Boolean);
+      // 優先從 QA 問題隨機取 4 個，不夠再補章節標題問題
+      const shuffledQA = shuffle(qaQuestions);
+      const shuffledChap = shuffle(chapQuestions);
+      const combined = [...shuffledQA, ...shuffledChap];
+      const valid = combined.filter(Boolean);
+
       if (valid.length === 0) {
         return [
           '這本書的重點知識點有哪些？',
@@ -658,7 +671,7 @@ export const tutorPublicRouter = router({
           '請說明這本書最重要的一個概念',
         ];
       }
-      return shuffle(valid).slice(0, 4);
+      return valid.slice(0, 4);
     }),
 });
 
