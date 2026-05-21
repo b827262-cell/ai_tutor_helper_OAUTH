@@ -5,7 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, BookOpen, GraduationCap, User, ChevronRight, Loader2 } from "lucide-react";
+import { Search, BookOpen, GraduationCap, User, ChevronRight, Loader2, FileText, Brain, History, ClipboardList } from "lucide-react";
 import { Streamdown } from "streamdown";
 
 // 預設封面顏色（無封面時使用）
@@ -110,6 +110,12 @@ export default function TutorHome() {
   const { data: searchResults = [], isLoading: searchLoading } = trpc.tutorPublic.searchBooks.useQuery(
     { keyword: searchKeyword },
     { enabled: !!user && searchKeyword.trim().length > 0 }
+  );
+
+  // 取得類科關聯考題
+  const { data: examSources = [] } = trpc.tutorPublic.getExamSourcesBySubject.useQuery(
+    { subjectId: selectedSubjectId! },
+    { enabled: !!user && selectedSubjectId !== null }
   );
 
   // 顯示的書本（搜尋優先，否則依類科）
@@ -224,6 +230,42 @@ export default function TutorHome() {
             <Button variant="ghost" size="sm" onClick={() => setSearchKeyword("")}>
               清除搜尋
             </Button>
+          </div>
+        )}
+
+        {/* 考題練習區塊（選定類科且非搜尋狀態） */}
+        {selectedSubjectId !== null && !searchKeyword.trim() && (examSources as any[]).length > 0 && (
+          <div className="mb-6">
+            <div className="flex items-center gap-2 mb-3">
+              <ClipboardList className="w-4 h-4 text-primary" />
+              <h2 className="text-sm font-semibold text-foreground">考題練習</h2>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {(examSources as any[]).map((src) => {
+                const icon = src.sourceType === 'real_exam' ? <FileText className="w-4 h-4" /> :
+                             src.sourceType === 'ai_exam' ? <Brain className="w-4 h-4" /> :
+                             <History className="w-4 h-4" />;
+                const href = src.sourceType === 'real_exam'
+                  ? `/exam/real/${src.sourceId}`
+                  : src.sourceType === 'ai_exam'
+                  ? `/exam/practice/${src.sourceId}`
+                  : `/exam/past/${src.sourceId}`;
+                return (
+                  <button
+                    key={src.linkId}
+                    onClick={() => navigate(href)}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:border-primary/50 hover:shadow-md transition-all text-sm font-medium text-foreground group"
+                  >
+                    <span className="text-primary group-hover:scale-110 transition-transform">{icon}</span>
+                    <div className="text-left">
+                      <p className="font-medium line-clamp-1">{src.displayName}</p>
+                      <p className="text-xs text-muted-foreground">{src.typeLabel}{src.questionCount ? ` · ${src.questionCount} 題` : ''}</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto group-hover:text-primary transition-colors" />
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

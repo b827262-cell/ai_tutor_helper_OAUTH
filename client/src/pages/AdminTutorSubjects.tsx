@@ -20,7 +20,11 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  FileText,
+  Brain,
+  History,
 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
 interface Subject {
@@ -49,6 +53,11 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const [showAddBook, setShowAddBook] = useState(false);
   const [bookSearch, setBookSearch] = useState("");
   const [selectedBookIds, setSelectedBookIds] = useState<Set<number>>(new Set());
+  // 關聯考題狀態
+  const [showAddExam, setShowAddExam] = useState(false);
+  const [examSourceType, setExamSourceType] = useState<'real_exam' | 'ai_exam' | 'past_exam'>('real_exam');
+  const [examSearch, setExamSearch] = useState('');
+  const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const utils = trpc.useUtils();
 
   const { data: allSmartBooks = [] } = trpc.tutorSubjectBooksAdmin.getAllSmartBooks.useQuery(
@@ -86,6 +95,37 @@ function SubjectCard({ subject }: { subject: Subject }) {
       toast.success("已更新");
       utils.tutorSubjectsAdmin.getAll.invalidate();
     },
+  });
+
+  const { data: linkedExams = [], isLoading: examsLoading } =
+    trpc.tutorSubjectExamSourcesAdmin.getBySubject.useQuery(
+      { subjectId: subject.id },
+      { enabled: expanded }
+    );
+
+  const { data: searchedExams = [] } =
+    trpc.tutorSubjectExamSourcesAdmin.searchSources.useQuery(
+      { sourceType: examSourceType, search: examSearch, limit: 20 },
+      { enabled: showAddExam }
+    );
+
+  const addExamMutation = trpc.tutorSubjectExamSourcesAdmin.addSource.useMutation({
+    onSuccess: () => {
+      toast.success('已新增關聯考題');
+      setShowAddExam(false);
+      setExamSearch('');
+      setSelectedExamId(null);
+      utils.tutorSubjectExamSourcesAdmin.getBySubject.invalidate({ subjectId: subject.id });
+    },
+    onError: (e) => toast.error('新增失敗：' + e.message),
+  });
+
+  const removeExamMutation = trpc.tutorSubjectExamSourcesAdmin.removeSource.useMutation({
+    onSuccess: () => {
+      toast.success('已移除關聯');
+      utils.tutorSubjectExamSourcesAdmin.getBySubject.invalidate({ subjectId: subject.id });
+    },
+    onError: (e) => toast.error('移除失敗：' + e.message),
   });
 
   return (
@@ -198,7 +238,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
                   disabled={selectedBookIds.size === 0 || addBooksMutation.isPending}
                   onClick={() => addBooksMutation.mutate({ subjectId: subject.id, smartBookIds: Array.from(selectedBookIds) })}
                 >
-                  {addBooksMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : `確認新增${selectedBookIds.size > 0 ? ` (${selectedBookIds.size})` : ""}`}
+                  {addBooksMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (selectedBookIds.size > 0 ? `確認新增 (${selectedBookIds.size})` : '確認新增')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => { setShowAddBook(false); setBookSearch(""); setSelectedBookIds(new Set()); }}>取消</Button>
               </div>
@@ -248,6 +288,83 @@ function SubjectCard({ subject }: { subject: Subject }) {
               ))}
             </div>
           )}
+
+          {/* 關聯考題區塊 */}
+          <div className="mt-5 pt-4 border-t border-border">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-medium text-muted-foreground">關聯考題</h4>
+              <Button size="sm" variant="outline" onClick={() => setShowAddExam(!showAddExam)}>
+                <Plus className="w-3 h-3 mr-1" />新增考題
+              </Button>
+            </div>
+
+            {showAddExam && (
+              <div className="space-y-2 mb-3 p-3 bg-muted/30 rounded-lg">
+                <div className="flex gap-2">
+                  <Select value={examSourceType} onValueChange={(v) => { setExamSourceType(v as any); setExamSearch(''); setSelectedExamId(null); }}>
+                    <SelectTrigger className="w-36 h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="real_exam"><span className="flex items-center gap-1"><FileText className="w-3 h-3" />智能考題</span></SelectItem>
+                      <SelectItem value="ai_exam"><span className="flex items-center gap-1"><Brain className="w-3 h-3" />AI 題庫</span></SelectItem>
+                      <SelectItem value="past_exam"><span className="flex items-center gap-1"><History className="w-3 h-3" />歷屆考古題</span></SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input placeholder="搜尋考題名稱..." value={examSearch} onChange={(e) => { setExamSearch(e.target.value); setSelectedExamId(null); }} className="flex-1 h-8 text-xs" />
+                </div>
+                {searchedExams.length > 0 && (
+                  <div className="border border-border rounded-lg max-h-48 overflow-y-auto bg-background">
+                    {(searchedExams as any[]).map((src) => (
+                      <label key={src.id} className={`flex items-center gap-2 p-2 cursor-pointer hover:bg-muted/50 ${selectedExamId === src.id ? 'bg-primary/10' : ''}`}>
+                        <input type="radio" name={`exam-${subject.id}`} checked={selectedExamId === src.id} onChange={() => setSelectedExamId(src.id)} className="accent-primary" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium truncate">{src.displayName}</p>
+                          <p className="text-xs text-muted-foreground">{src.typeLabel}{src.questionCount ? ` · ${src.questionCount} 題` : ''}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {searchedExams.length === 0 && examSearch && (
+                  <p className="text-xs text-muted-foreground py-1">未找到相關考題</p>
+                )}
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={!selectedExamId || addExamMutation.isPending}
+                    onClick={() => selectedExamId && addExamMutation.mutate({ subjectId: subject.id, sourceId: selectedExamId, sourceType: examSourceType })}>
+                    {addExamMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認新增'}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setShowAddExam(false); setExamSearch(''); setSelectedExamId(null); }}>取消</Button>
+                </div>
+              </div>
+            )}
+
+            {examsLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-2"><Loader2 className="w-4 h-4 animate-spin" />載入中...</div>
+            ) : (linkedExams as any[]).length === 0 ? (
+              <p className="text-sm text-muted-foreground py-2">尚未關聯任何考題</p>
+            ) : (
+              <div className="space-y-2">
+                {(linkedExams as any[]).map((exam) => (
+                  <div key={exam.id} className="flex items-center gap-3 p-2 rounded-lg bg-muted/50">
+                    <div className="w-8 h-8 rounded bg-amber-100 flex items-center justify-center flex-shrink-0">
+                      {exam.sourceType === 'real_exam' ? <FileText className="w-4 h-4 text-amber-600" /> :
+                       exam.sourceType === 'ai_exam' ? <Brain className="w-4 h-4 text-purple-600" /> :
+                       <History className="w-4 h-4 text-blue-600" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{exam.displayName}</p>
+                      <p className="text-xs text-muted-foreground">{exam.typeLabel}{exam.questionCount ? ` · ${exam.questionCount} 題` : ''}</p>
+                    </div>
+                    <Button variant="ghost" size="icon" className="flex-shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => removeExamMutation.mutate({ id: exam.id })}>
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

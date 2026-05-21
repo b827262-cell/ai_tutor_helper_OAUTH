@@ -14,11 +14,15 @@ import { invokeLLM } from "../_core/llm-providers";
 import {
   tutorSubjects,
   tutorSubjectBooks,
+  tutorSubjectExamSources,
   tutorChatSessions,
   tutorChatMessages,
   smartBookChapters,
   smartBookChapterQA,
   smartBookUnitQA,
+  aiQuestionSources,
+  aiGeneratedExams,
+  examSubjects,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql } from "drizzle-orm";
 
@@ -268,6 +272,104 @@ export const tutorSubjectBooksAdminRouter = router({
     }),
 });
 
+// ==================== 類科關聯考題來源（後台）====================
+export const tutorSubjectExamSourcesAdminRouter = router({
+  // 取得某類科的關聯考題來源
+  getBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const links = await db.select().from(tutorSubjectExamSources)
+        .where(eq(tutorSubjectExamSources.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectExamSources.sortOrder), asc(tutorSubjectExamSources.id));
+      const result: any[] = [];
+      for (const link of links) {
+        if (link.sourceType === 'real_exam') {
+          const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
+            .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
+          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });
+        } else if (link.sourceType === 'ai_exam') {
+          const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
+          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: 'AI 題庫', questionCount: src.totalQuestions ?? 0, status: src.status });
+        } else if (link.sourceType === 'past_exam') {
+          const [src] = await db.select({ id: examSubjects.id, name: examSubjects.name })
+            .from(examSubjects).where(eq(examSubjects.id, link.sourceId)).limit(1);
+          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.name, typeLabel: '歷屆考古題', questionCount: 0, status: 'published' });
+        }
+      }
+      return result;
+    }),
+
+  // 搜尋可關聯的考題來源
+  searchSources: protectedProcedure
+    .input(z.object({
+      sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
+      search: z.string().optional(),
+      limit: z.number().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (input.sourceType === 'real_exam') {
+        let q = db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status }).from(aiQuestionSources).$dynamic();
+        if (input.search) q = q.where(like(aiQuestionSources.title, `%${input.search}%`));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能考題' }));
+      } else if (input.sourceType === 'ai_exam') {
+        let q = db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status }).from(aiGeneratedExams).where(eq(aiGeneratedExams.status, 'published')).$dynamic();
+        if (input.search) q = q.where(and(eq(aiGeneratedExams.status, 'published'), like(aiGeneratedExams.title, `%${input.search}%`)));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: 'AI 題庫' }));
+      } else {
+        let q = db.select({ id: examSubjects.id, name: examSubjects.name }).from(examSubjects).$dynamic();
+        if (input.search) q = q.where(like(examSubjects.name, `%${input.search}%`));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.name, typeLabel: '歷屆考古題' }));
+      }
+    }),
+
+  // 新增關聯
+  addSource: protectedProcedure
+    .input(z.object({
+      subjectId: z.number(),
+      sourceId: z.number(),
+      sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const existing = await db.select({ id: tutorSubjectExamSources.id })
+        .from(tutorSubjectExamSources)
+        .where(and(
+          eq(tutorSubjectExamSources.subjectId, input.subjectId),
+          eq(tutorSubjectExamSources.sourceId, input.sourceId),
+          eq(tutorSubjectExamSources.sourceType, input.sourceType),
+        )).limit(1);
+      if (existing.length > 0) return { success: true, id: existing[0].id };
+      const [result] = await db.insert(tutorSubjectExamSources).values({
+        subjectId: input.subjectId,
+        sourceId: input.sourceId,
+        sourceType: input.sourceType,
+        sortOrder: 0,
+        createdBy: ctx.user.id,
+      });
+      return { success: true, id: (result as any).insertId };
+    }),
+
+  // 移除關聯
+  removeSource: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(tutorSubjectExamSources).where(eq(tutorSubjectExamSources.id, input.id));
+      return { success: true };
+    }),
+});
+
 // ==================== 前台：類科和書本列表 ====================
 export const tutorPublicRouter = router({
   // 取得所有啟用的類科（含書本數量）
@@ -381,6 +483,34 @@ export const tutorPublicRouter = router({
         seen.add(r.id);
         return true;
       });
+    }),
+
+  // 取得某類科的關聯考題來源（前台用）
+  getExamSourcesBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const links = await db.select().from(tutorSubjectExamSources)
+        .where(eq(tutorSubjectExamSources.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectExamSources.sortOrder), asc(tutorSubjectExamSources.id));
+      const result: any[] = [];
+      for (const link of links) {
+        if (link.sourceType === 'real_exam') {
+          const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
+            .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
+          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });
+        } else if (link.sourceType === 'ai_exam') {
+          const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
+          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: 'AI 題庫', questionCount: src.totalQuestions ?? 0, status: src.status });
+        } else if (link.sourceType === 'past_exam') {
+          const [src] = await db.select({ id: examSubjects.id, name: examSubjects.name })
+            .from(examSubjects).where(eq(examSubjects.id, link.sourceId)).limit(1);
+          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.name, typeLabel: '歷屆考古題', questionCount: 0, status: 'published' });
+        }
+      }
+      return result;
     }),
 
   // 取得書本詳細資訊（聊天頁使用）

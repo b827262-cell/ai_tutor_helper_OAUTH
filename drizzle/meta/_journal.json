@@ -785,6 +785,20 @@
       "when": 1779374126769,
       "tag": "0111_slimy_the_anarchist",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "5",
+      "when": 1779377935402,
+      "tag": "0112_mean_star_brand",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "5",
+      "when": 1779378889648,
+      "tag": "0113_slow_leader",
+      "breakpoints": true
     }
   ]
 }

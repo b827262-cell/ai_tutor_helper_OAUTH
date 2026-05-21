@@ -3348,3 +3348,43 @@ export const tutorChatSessionLabels = mysqlTable("tutor_chat_session_labels", {
   index("tcsl_labelId_idx").on(table.labelId),
 ]);
 export type TutorChatSessionLabel = typeof tutorChatSessionLabels.$inferSelect;
+
+// ==================== AI 助教類科：關聯智能考題 ====================
+// 類科與三種考題來源的多對多關聯表
+// sourceType: real_exam=智能考題(aiQuestionSources), ai_exam=AI題庫(aiGeneratedExams), past_exam=歷屆考古題
+export const smartBookCategoryExamSources = mysqlTable("smart_book_category_exam_sources", {
+  id: int("id").autoincrement().primaryKey(),
+  categoryId: int("category_id").notNull(),      // 對應 smartBookCategories.id
+  sourceId: int("source_id").notNull(),           // 對應各考題來源的 id
+  sourceType: mysqlEnum("source_type", ['real_exam', 'ai_exam', 'past_exam']).default('real_exam').notNull(), // real_exam=智能考題, ai_exam=AI題庫, past_exam=歷屆考古題
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbces_categoryId_idx").on(table.categoryId),
+  index("sbces_sourceId_idx").on(table.sourceId),
+  index("sbces_categoryId_sourceId_idx").on(table.categoryId, table.sourceId),
+]);
+export type SmartBookCategoryExamSource = typeof smartBookCategoryExamSources.$inferSelect;
+export type InsertSmartBookCategoryExamSource = typeof smartBookCategoryExamSources.$inferInsert;
+
+// ==================== AI 助教類科：關聯考題來源 ====================
+// 類科與三種考題來源的多對多關聯表
+// sourceType: real_exam=智能考題(aiQuestionSources), ai_exam=AI題庫(aiGeneratedExams), past_exam=歷屆考古題(examSubjects)
+export const tutorSubjectExamSources = mysqlTable("tutor_subject_exam_sources", {
+  id: int("id").autoincrement().primaryKey(),
+  subjectId: int("subject_id").notNull(),      // 對應 tutorSubjects.id
+  sourceId: int("source_id").notNull(),         // 對應各考題來源的 id
+  sourceType: mysqlEnum("source_type", ['real_exam', 'ai_exam', 'past_exam']).default('real_exam').notNull(),
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("tses_subjectId_idx").on(table.subjectId),
+  index("tses_sourceId_idx").on(table.sourceId),
+  index("tses_subjectId_sourceId_idx").on(table.subjectId, table.sourceId),
+]);
+export type TutorSubjectExamSource = typeof tutorSubjectExamSources.$inferSelect;
+export type InsertTutorSubjectExamSource = typeof tutorSubjectExamSources.$inferInsert;
