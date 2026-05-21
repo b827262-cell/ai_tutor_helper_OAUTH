@@ -47,8 +47,14 @@ interface BookRow {
 function SubjectCard({ subject }: { subject: Subject }) {
   const [expanded, setExpanded] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
-  const [bookSearchId, setBookSearchId] = useState("");
+  const [bookSearch, setBookSearch] = useState("");
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
   const utils = trpc.useUtils();
+
+  const { data: allSmartBooks = [] } = trpc.tutorSubjectBooksAdmin.getAllSmartBooks.useQuery(
+    { keyword: bookSearch },
+    { enabled: showAddBook }
+  );
 
   const { data: linkedBooks = [], isLoading: booksLoading } =
     trpc.tutorSubjectBooksAdmin.getBySubject.useQuery(
@@ -131,29 +137,50 @@ function SubjectCard({ subject }: { subject: Subject }) {
           </div>
 
           {showAddBook && (
-            <div className="flex gap-2 mb-3">
+            <div className="space-y-2 mb-3">
               <Input
-                placeholder="輸入智能書本 ID（如：180001）"
-                value={bookSearchId}
-                onChange={(e) => setBookSearchId(e.target.value)}
-                className="flex-1"
+                placeholder="搜尋書本名稱或作者..."
+                value={bookSearch}
+                onChange={(e) => { setBookSearch(e.target.value); setSelectedBookId(null); }}
               />
-              <Button
-                size="sm"
-                disabled={!bookSearchId || addBookMutation.isPending}
-                onClick={() =>
-                  addBookMutation.mutate({
-                    subjectId: subject.id,
-                    smartBookId: parseInt(bookSearchId),
-                  })
-                }
-              >
-                {addBookMutation.isPending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  "確認"
-                )}
-              </Button>
+              {allSmartBooks.length > 0 && (
+                <div className="border border-border rounded-lg max-h-48 overflow-y-auto bg-background">
+                  {allSmartBooks.map((book) => (
+                    <div
+                      key={book.id}
+                      className={`flex items-center gap-3 p-2 cursor-pointer hover:bg-muted/50 transition-colors ${
+                        selectedBookId === book.id ? "bg-primary/10" : ""
+                      }`}
+                      onClick={() => setSelectedBookId(book.id)}
+                    >
+                      {book.coverImageUrl ? (
+                        <img src={book.coverImageUrl} alt={book.title ?? ""} className="w-8 h-10 object-cover rounded flex-shrink-0" />
+                      ) : (
+                        <div className="w-8 h-10 rounded bg-primary/10 flex items-center justify-center flex-shrink-0">
+                          <BookOpen className="w-4 h-4 text-primary" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{book.title}</p>
+                        <p className="text-xs text-muted-foreground truncate">{book.author} · {book.examType}</p>
+                      </div>
+                      {selectedBookId === book.id && (
+                        <span className="text-primary text-xs font-medium">已選</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={!selectedBookId || addBookMutation.isPending}
+                  onClick={() => selectedBookId && addBookMutation.mutate({ subjectId: subject.id, smartBookId: selectedBookId })}
+                >
+                  {addBookMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "確認新增"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowAddBook(false); setBookSearch(""); setSelectedBookId(null); }}>取消</Button>
+              </div>
             </div>
           )}
 

@@ -201,6 +201,36 @@ export const tutorSubjectBooksAdminRouter = router({
       await db.delete(tutorSubjectBooks).where(eq(tutorSubjectBooks.id, input.id));
       return { success: true };
     }),
+
+  // 取得所有智能書本（供後台選擇關聯用）
+  getAllSmartBooks: protectedProcedure
+    .input(z.object({ keyword: z.string().optional() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      let query = db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+          examType: smartBooks.examType,
+        })
+        .from(smartBooks)
+        .$dynamic();
+      if (input.keyword && input.keyword.trim()) {
+        query = query.where(
+          or(
+            like(smartBooks.title, `%${input.keyword.trim()}%`),
+            like(smartBooks.author, `%${input.keyword.trim()}%`)
+          )
+        );
+      }
+      const results = await query.orderBy(asc(smartBooks.title)).limit(50);
+      return results;
+    }),
 });
 
 // ==================== 前台：類科和書本列表 ====================
