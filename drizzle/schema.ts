@@ -3262,6 +3262,7 @@ export const tutorChatSessions = mysqlTable("tutor_chat_sessions", {
   smartBookId: int("smart_book_id").notNull(),                // 主要書本
   title: varchar("title", { length: 200 }),                   // 對話標題（第一個問題）
   messageCount: int("message_count").default(0).notNull(),
+  folderId: int("folder_id"),                                   // 所屬資料夾
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },
@@ -3270,6 +3271,7 @@ export const tutorChatSessions = mysqlTable("tutor_chat_sessions", {
   index("tcs_smartBookId_idx").on(table.smartBookId),
   index("tcs_subjectId_idx").on(table.subjectId),
   index("tcs_createdAt_idx").on(table.createdAt),
+  index("tcs_folderId_idx").on(table.folderId),
 ]);
 export type TutorChatSession = typeof tutorChatSessions.$inferSelect;
 export type InsertTutorChatSession = typeof tutorChatSessions.$inferInsert;
@@ -3283,6 +3285,7 @@ export const tutorChatMessages = mysqlTable("tutor_chat_messages", {
   content: longtext("content").notNull(),                     // 訊息內容（Markdown）
   // 精準搜尋結果（AI 回答時附上的來源）
   sources: json("sources"),                                   // [{bookId, bookTitle, page, snippet, type: 'book'|'exam'}]
+  imageUrls: json("image_urls"),                               // 使用者上傳的圖片 URL 陣列（最多 2 張）
   // 老師補充
   teacherNote: longtext("teacher_note"),                      // 老師補充文字
   teacherImages: json("teacher_images"),                      // 老師補充圖片 URL 陣列
@@ -3300,3 +3303,46 @@ export const tutorChatMessages = mysqlTable("tutor_chat_messages", {
 ]);
 export type TutorChatMessage = typeof tutorChatMessages.$inferSelect;
 export type InsertTutorChatMessage = typeof tutorChatMessages.$inferInsert;
+
+// ==================== AI 助教：對話資料夾 ====================
+export const tutorChatFolders = mysqlTable("tutor_chat_folders", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  color: varchar("color", { length: 20 }),
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tcf_userId_idx").on(table.userId),
+]);
+export type TutorChatFolder = typeof tutorChatFolders.$inferSelect;
+export type InsertTutorChatFolder = typeof tutorChatFolders.$inferInsert;
+
+// ==================== AI 助教：對話標籤 ====================
+export const tutorChatLabels = mysqlTable("tutor_chat_labels", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  name: varchar("name", { length: 50 }).notNull(),
+  color: varchar("color", { length: 20 }),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tcl_userId_idx").on(table.userId),
+]);
+export type TutorChatLabel = typeof tutorChatLabels.$inferSelect;
+export type InsertTutorChatLabel = typeof tutorChatLabels.$inferInsert;
+
+// ==================== AI 助教：對話 session 與標籤關聯 ====================
+export const tutorChatSessionLabels = mysqlTable("tutor_chat_session_labels", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("session_id").notNull(),
+  labelId: int("label_id").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tcsl_sessionId_idx").on(table.sessionId),
+  index("tcsl_labelId_idx").on(table.labelId),
+]);
+export type TutorChatSessionLabel = typeof tutorChatSessionLabels.$inferSelect;

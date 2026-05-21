@@ -901,3 +901,9 @@
 - [x] 後台 UI：AdminSmartBooks 加入「考古題」按鈕，新增 AdminSmartBookExamSets 頁面（PDF 上傳解析、題目列表編輯）
 - [x] 學生端 UI：SmartBooks 書本頁加入「考古題」tab（精選筆答後方），含練習、AI 分析反饋
 - [x] 錯題本 UI：錯題列表、筆記編輯（內嵌在考古題 tab 中）
+
+## 🆕 新功能需求（2026-05-21）
+
+- [ ] 圖片上傳功能：聊天輸入列加入拍照/上傳/貼圖按鈕，最多兩張，含 ImageEditorModal（裁切+旋轉）
+- [ ] 後台類科書本多選：AdminTutorSubjects 書本選擇改為 checkbox 多選 UI（addBooks API 已完成）
+- [ ] 對話記憶：ask API 加入歷史訊息傳給 LLM，TutorChat 前端傳遞對話歷史

@@ -465,8 +465,10 @@ export const tutorChatRouter = router({
       z.object({
         bookId: z.number(),
         question: z.string().min(1).max(2000),
-        sessionId: z.number().optional(), // 繼續已有對話
+        sessionId: z.number().optional(),
         subjectId: z.number().optional(),
+        imageUrls: z.array(z.string()).max(2).optional(),
+        history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).max(10).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -508,6 +510,7 @@ export const tutorChatRouter = router({
         role: "user",
         content: input.question,
         sources: null,
+        imageUrls: input.imageUrls ?? null,
         createdAt: now,
       });
 
@@ -691,6 +694,44 @@ export const tutorChatRouter = router({
         // 考古題搜尋失敗不影響主要回答
       }
 
+      // 5b. 圖片相關性檢查（有圖片時先判斷是否與書本主題相關）
+      if (input.imageUrls && input.imageUrls.length > 0 && !isCasual) {
+        try {
+          const relevanceCheck = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個嚴格的學習助教。書本主題：「${book.title}」（類科：${book.examType ?? "未知"}）。
+請判斷學生提供的圖片和問題是否與本書主題相關。
+回傳 JSON：{"isRelevant": true/false, "reason": "說明"}`,
+              },
+              {
+                role: "user",
+                content: [
+                  { type: "text" as const, text: `問題：${input.question}\n請判斷此圖片是否與「${book.title}」相關` },
+                  ...input.imageUrls.map(url => ({ type: "image_url" as const, image_url: { url, detail: "low" as const } })),
+                ],
+              },
+            ],
+            response_format: {
+              type: "json_schema" as const,
+              json_schema: {
+                name: "relevance", strict: true,
+                schema: { type: "object", properties: { isRelevant: { type: "boolean" }, reason: { type: "string" } }, required: ["isRelevant", "reason"], additionalProperties: false },
+              },
+            },
+          });
+          const rel = JSON.parse(relevanceCheck.choices[0].message.content as string);
+          if (!rel.isRelevant) {
+            const rejectMsg = `⚠️ 抱歉，您提供的圖片內容與本書「${book.title}」的學科範疇不符。\n\n**原因**：${rel.reason}\n\n請提供與本書相關的問題，我才能為您精準解答。`;
+            const rejectNow = Date.now();
+            await db.insert(tutorChatMessages).values({ sessionId, userId: ctx.user.id, role: "assistant", content: rejectMsg, sources: null, createdAt: rejectNow });
+            await db.update(tutorChatSessions).set({ messageCount: sql`message_count + 2`, updatedAt: rejectNow }).where(eq(tutorChatSessions.id, sessionId));
+            return { sessionId, answer: rejectMsg, sources: [] };
+          }
+        } catch { /* 解析失敗繼續正常回答 */ }
+      }
+
       // 6. AI 整合回答
       const systemPrompt = isCasual
         ? `你是「iBrain 智匯」AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
@@ -704,20 +745,34 @@ export const tutorChatRouter = router({
 
 回答規則：
 1. 優先根據提供的講義內容回答，並在回答中標注「📖 第 X 頁」
-2. 如果有相關考古題，补充說明「📝 歷年考題中曾考過...」
-3. 適時舉一反三，补充相關知識點
+2. 如果有相關考古題，補充說明「📝 歷年考題中曾考過...」
+3. 適時舉一反三，補充相關知識點
 4. 如果講義內容不足以完整回答，誠實說明並給予方向
 5. 回答使用繁體中文，格式清晰，重點用**粗體**標示
-6. 結尾可以提示學生「可以進一步問...」來引導深入學習`;
+6. 結尾可以提示學生「可以進一步問...」來引導深入學習
+7. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明`;
 
-      const userContent = isCasual
+      // 組合歷史對話訊息（對話記憶）
+      const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
+
+      // 組合使用者訊息（可能含圖片）
+      const baseUserText = isCasual
         ? input.question
         : `學生問題：${input.question}\n\n${bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 4000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"}\n${examContent}`;
+
+      const userMsgContent: string | Array<{type: string; text?: string; image_url?: {url: string; detail: string}}> =
+        (input.imageUrls && input.imageUrls.length > 0 && !isCasual)
+          ? [
+              { type: "text", text: baseUserText },
+              ...input.imageUrls.map(url => ({ type: "image_url", image_url: { url, detail: "high" } })),
+            ]
+          : baseUserText;
 
       const aiResponse = await invokeLLM({
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: userContent },
+          ...historyMessages,
+          { role: "user", content: userMsgContent as string },
         ],
       });
 
@@ -761,24 +816,158 @@ export const tutorChatRouter = router({
       return messages;
     }),
 
-  // 取得使用者的對話 session 列表
+  // 取得使用者的對話 session 列表（含搜尋）
   getSessions: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
+    .input(z.object({
+      bookId: z.number().optional(),
+      keyword: z.string().optional(),
+      folderId: z.number().nullable().optional(),
+    }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const sessions = await db
-        .select()
-        .from(tutorChatSessions)
-        .where(
-          and(
-            eq(tutorChatSessions.userId, ctx.user.id),
-            eq(tutorChatSessions.smartBookId, input.bookId)
-          )
-        )
-        .orderBy(desc(tutorChatSessions.updatedAt))
-        .limit(20);
+      const conditions: ReturnType<typeof eq>[] = [eq(tutorChatSessions.userId, ctx.user.id)];
+      if (input.bookId) conditions.push(eq(tutorChatSessions.smartBookId, input.bookId));
+      if (input.keyword) conditions.push(like(tutorChatSessions.title, `%${input.keyword}%`));
+      if (input.folderId !== undefined) {
+        if (input.folderId === null) {
+          conditions.push(sql`${tutorChatSessions.folderId} IS NULL`);
+        } else {
+          conditions.push(eq(tutorChatSessions.folderId, input.folderId));
+        }
+      }
+      const sessions = await db.select().from(tutorChatSessions).where(and(...conditions)).orderBy(desc(tutorChatSessions.updatedAt)).limit(50);
       return sessions;
+    }),
+
+  // OCR：辨識圖片文字
+  ocrImage: protectedProcedure
+    .input(z.object({ imageBase64: z.string(), bookTitle: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const ocrResponse = await invokeLLM({
+        messages: [
+          { role: "system", content: `你是精準的 OCR 文字辨識助手。請完整辨識圖片中的所有文字，保持原始排版和格式。如果是題目，請完整保留題號、題幹、選項。只回傳辨識出的文字，不要加任何說明。` },
+          { role: "user", content: [
+            { type: "text" as const, text: "請辨識這張圖片中的所有文字：" },
+            { type: "image_url" as const, image_url: { url: input.imageBase64, detail: "high" as const } },
+          ]},
+        ],
+      });
+      return { text: ocrResponse.choices[0].message.content as string };
+    }),
+
+  // 移動 session 到資料夾
+  moveToFolder: protectedProcedure
+    .input(z.object({ sessionId: z.number(), folderId: z.number().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(tutorChatSessions).set({ folderId: input.folderId }).where(and(eq(tutorChatSessions.id, input.sessionId), eq(tutorChatSessions.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 刪除 session
+  deleteSession: protectedProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(tutorChatMessages).where(eq(tutorChatMessages.sessionId, input.sessionId));
+      await db.delete(tutorChatSessions).where(and(eq(tutorChatSessions.id, input.sessionId), eq(tutorChatSessions.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 資料夾管理
+  getFolders: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const { tutorChatFolders } = await import("../../drizzle/schema");
+    return db.select().from(tutorChatFolders).where(eq(tutorChatFolders.userId, ctx.user.id)).orderBy(asc(tutorChatFolders.sortOrder));
+  }),
+  createFolder: protectedProcedure
+    .input(z.object({ name: z.string().min(1).max(100), color: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatFolders } = await import("../../drizzle/schema");
+      const now = Date.now();
+      const [r] = await db.insert(tutorChatFolders).values({ userId: ctx.user.id, name: input.name, color: input.color ?? null, sortOrder: 0, createdAt: now, updatedAt: now }).$returningId();
+      return { id: r.id };
+    }),
+  updateFolder: protectedProcedure
+    .input(z.object({ id: z.number(), name: z.string().min(1).max(100), color: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatFolders } = await import("../../drizzle/schema");
+      await db.update(tutorChatFolders).set({ name: input.name, color: input.color ?? null, updatedAt: Date.now() }).where(and(eq(tutorChatFolders.id, input.id), eq(tutorChatFolders.userId, ctx.user.id)));
+      return { success: true };
+    }),
+  deleteFolder: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatFolders } = await import("../../drizzle/schema");
+      await db.update(tutorChatSessions).set({ folderId: null }).where(eq(tutorChatSessions.folderId, input.id));
+      await db.delete(tutorChatFolders).where(and(eq(tutorChatFolders.id, input.id), eq(tutorChatFolders.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 標籤管理
+  getLabels: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const { tutorChatLabels } = await import("../../drizzle/schema");
+    return db.select().from(tutorChatLabels).where(eq(tutorChatLabels.userId, ctx.user.id));
+  }),
+  createLabel: protectedProcedure
+    .input(z.object({ name: z.string().min(1).max(50), color: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatLabels } = await import("../../drizzle/schema");
+      const [r] = await db.insert(tutorChatLabels).values({ userId: ctx.user.id, name: input.name, color: input.color ?? null, createdAt: Date.now() }).$returningId();
+      return { id: r.id };
+    }),
+  deleteLabel: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatLabels, tutorChatSessionLabels } = await import("../../drizzle/schema");
+      await db.delete(tutorChatSessionLabels).where(eq(tutorChatSessionLabels.labelId, input.id));
+      await db.delete(tutorChatLabels).where(and(eq(tutorChatLabels.id, input.id), eq(tutorChatLabels.userId, ctx.user.id)));
+      return { success: true };
+    }),
+  getSessionLabels: protectedProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatSessionLabels, tutorChatLabels } = await import("../../drizzle/schema");
+      return db.select({ id: tutorChatLabels.id, name: tutorChatLabels.name, color: tutorChatLabels.color })
+        .from(tutorChatSessionLabels)
+        .innerJoin(tutorChatLabels, eq(tutorChatSessionLabels.labelId, tutorChatLabels.id))
+        .where(eq(tutorChatSessionLabels.sessionId, input.sessionId));
+    }),
+  addSessionLabel: protectedProcedure
+    .input(z.object({ sessionId: z.number(), labelId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatSessionLabels } = await import("../../drizzle/schema");
+      try { await db.insert(tutorChatSessionLabels).values({ sessionId: input.sessionId, labelId: input.labelId, createdAt: Date.now() }); } catch { /* 重複插入忽略 */ }
+      return { success: true };
+    }),
+  removeSessionLabel: protectedProcedure
+    .input(z.object({ sessionId: z.number(), labelId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { tutorChatSessionLabels } = await import("../../drizzle/schema");
+      await db.delete(tutorChatSessionLabels).where(and(eq(tutorChatSessionLabels.sessionId, input.sessionId), eq(tutorChatSessionLabels.labelId, input.labelId)));
+      return { success: true };
     }),
 });
 

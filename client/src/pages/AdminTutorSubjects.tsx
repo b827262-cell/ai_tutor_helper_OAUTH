@@ -48,7 +48,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const [expanded, setExpanded] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [bookSearch, setBookSearch] = useState("");
-  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
+  const [selectedBookIds, setSelectedBookIds] = useState<Set<number>>(new Set());
   const utils = trpc.useUtils();
 
   const { data: allSmartBooks = [] } = trpc.tutorSubjectBooksAdmin.getAllSmartBooks.useQuery(
@@ -62,11 +62,11 @@ function SubjectCard({ subject }: { subject: Subject }) {
       { enabled: expanded }
     );
 
-  const addBookMutation = trpc.tutorSubjectBooksAdmin.addBook.useMutation({
-    onSuccess: () => {
-      toast.success("書本已關聯");
+  const addBooksMutation = trpc.tutorSubjectBooksAdmin.addBooks.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已新增 ${data.added} 本書`);
       setBookSearch("");
-      setSelectedBookId(null);
+      setSelectedBookIds(new Set());
       setShowAddBook(false);
       utils.tutorSubjectBooksAdmin.getBySubject.invalidate({ subjectId: subject.id });
     },
@@ -142,45 +142,65 @@ function SubjectCard({ subject }: { subject: Subject }) {
               <Input
                 placeholder="搜尋書本名稱或作者..."
                 value={bookSearch}
-                onChange={(e) => { setBookSearch(e.target.value); setSelectedBookId(null); }}
+                onChange={(e) => { setBookSearch(e.target.value); setSelectedBookIds(new Set()); }}
               />
               {allSmartBooks.length > 0 && (
-                <div className="border border-border rounded-lg max-h-48 overflow-y-auto bg-background">
-                  {allSmartBooks.map((book) => (
-                    <div
-                      key={book.id}
-                      className={`flex items-center gap-3 p-2 cursor-pointer hover:bg-muted/50 transition-colors ${
-                        selectedBookId === book.id ? "bg-primary/10" : ""
-                      }`}
-                      onClick={() => setSelectedBookId(book.id)}
-                    >
-                      {book.coverImageUrl ? (
-                        <img src={book.coverImageUrl} alt={book.title ?? ""} className="w-8 h-10 object-cover rounded flex-shrink-0" />
-                      ) : (
-                        <div className="w-8 h-10 rounded bg-primary/10 flex items-center justify-center flex-shrink-0">
-                          <BookOpen className="w-4 h-4 text-primary" />
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{book.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">{book.author} · {book.examType}</p>
-                      </div>
-                      {selectedBookId === book.id && (
-                        <span className="text-primary text-xs font-medium">已選</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-muted-foreground">勾選要新增的書本（可多選）</span>
+                    {selectedBookIds.size > 0 && (
+                      <span className="text-xs text-primary font-medium">已選 {selectedBookIds.size} 本</span>
+                    )}
+                  </div>
+                  <div className="border border-border rounded-lg max-h-56 overflow-y-auto bg-background">
+                    {allSmartBooks.map((book) => {
+                      const checked = selectedBookIds.has(book.id);
+                      return (
+                        <label
+                          key={book.id}
+                          className={`flex items-center gap-3 p-2 cursor-pointer hover:bg-muted/50 transition-colors ${
+                            checked ? "bg-primary/10" : ""
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedBookIds((prev) => {
+                                const next = new Set(prev);
+                                if (e.target.checked) next.add(book.id);
+                                else next.delete(book.id);
+                                return next;
+                              });
+                            }}
+                            className="w-4 h-4 rounded accent-primary flex-shrink-0"
+                          />
+                          {book.coverImageUrl ? (
+                            <img src={book.coverImageUrl} alt={book.title ?? ""} className="w-8 h-10 object-cover rounded flex-shrink-0" />
+                          ) : (
+                            <div className="w-8 h-10 rounded bg-primary/10 flex items-center justify-center flex-shrink-0">
+                              <BookOpen className="w-4 h-4 text-primary" />
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{book.title}</p>
+                            <p className="text-xs text-muted-foreground truncate">{book.author} · {book.examType}</p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
               )}
               <div className="flex gap-2">
                 <Button
                   size="sm"
-                  disabled={!selectedBookId || addBookMutation.isPending}
-                  onClick={() => selectedBookId && addBookMutation.mutate({ subjectId: subject.id, smartBookId: selectedBookId })}
+                  disabled={selectedBookIds.size === 0 || addBooksMutation.isPending}
+                  onClick={() => addBooksMutation.mutate({ subjectId: subject.id, smartBookIds: Array.from(selectedBookIds) })}
                 >
-                  {addBookMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "確認新增"}
+                  {addBooksMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : `確認新增${selectedBookIds.size > 0 ? ` (${selectedBookIds.size})` : ""}`}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => { setShowAddBook(false); setBookSearch(""); setSelectedBookId(null); }}>取消</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowAddBook(false); setBookSearch(""); setSelectedBookIds(new Set()); }}>取消</Button>
               </div>
             </div>
           )}

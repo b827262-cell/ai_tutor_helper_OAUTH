@@ -771,6 +771,13 @@
       "when": 1779367801520,
       "tag": "0109_tiresome_dragon_lord",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "5",
+      "when": 1779369765915,
+      "tag": "0110_big_gladiator",
+      "breakpoints": true
     }
   ]
 }
