@@ -569,11 +569,15 @@ export const tutorPublicRouter = router({
 
   // 根據書本章節動態生成預設問題（最多 4 題）
   getDynamicSuggestions: protectedProcedure
-    .input(z.object({ bookIds: z.array(z.number()) }))
+    .input(z.object({
+      bookIds: z.array(z.number()),
+      excludeQuestions: z.array(z.string()).optional(), // 本次 session 已顯示過的問題
+    }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA } = await import('../../drizzle/schema');
+      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA, examSetQuestions, examSets } = await import('../../drizzle/schema');
+      const excludeSet = new Set(input.excludeQuestions ?? []);
 
       // 隨機洗牌函數
       function shuffle<T>(arr: T[]): T[] {
@@ -585,34 +589,55 @@ export const tutorPublicRouter = router({
         return a;
       }
 
-      // 優先使用書本中實際存在的 QA 問題（AI 一定有答案）
-      const qaQuestions: string[] = [];
-      // 備用：章節標題問題（AI 可能沒有直接內容）
-      const chapQuestions: string[] = [];
+      // 問題文字清理：去除多余空白、限制長度、加問號
+      function cleanQ(raw: string): string | null {
+        const clean = raw.replace(/\s+/g, ' ').trim();
+        // 過濾含特殊符號或太短的問題
+        if (clean.length < 5) return null;
+        // 超長的限制在 30 字內
+        const trimmed = clean.length > 30 ? clean.slice(0, 30) : clean;
+        return trimmed.endsWith('？') || trimmed.endsWith('?') ? trimmed : trimmed + '？';
+      }
+
+      // 各來源的問題池
+      const recommendedQs: string[] = [];  // 老師標記推薦（最優先）
+      const chapterQs: string[] = [];      // 章節 QA
+      const unitQs: string[] = [];         // 精選考題
+      const examQs: string[] = [];         // 考古題
+      const chapTitleQs: string[] = [];    // 章節標題（備用）
 
       for (const bookId of input.bookIds.slice(0, 3)) {
-        // 1.【首選】從章節 QA 的問題文字（書本內容一定有答案）
+        // 1.【最優先】老師標記為推薦的章節 QA
+        const recQAs = await db
+          .select({ question: smartBookChapterQA.question })
+          .from(smartBookChapterQA)
+          .where(and(
+            eq(smartBookChapterQA.bookId, bookId),
+            eq(smartBookChapterQA.isRecommended, 1),
+          ))
+          .orderBy(sql`RAND()`)
+          .limit(8);
+        for (const q of recQAs) {
+          const c = cleanQ(q.question);
+          if (c && !excludeSet.has(c)) recommendedQs.push(c);
+        }
+
+        // 2.【首選】章節 QA
         const chapterQAs = await db
           .select({ question: smartBookChapterQA.question })
           .from(smartBookChapterQA)
-          .where(eq(smartBookChapterQA.bookId, bookId))
+          .where(and(
+            eq(smartBookChapterQA.bookId, bookId),
+            eq(smartBookChapterQA.isRecommended, 0),
+          ))
           .orderBy(sql`RAND()`)
-          .limit(6);
-
+          .limit(8);
         for (const q of chapterQAs) {
-          if (q.question) {
-            // 直接使用完整問題（限制長度）
-            const clean = q.question.replace(/\s+/g, ' ').trim();
-            if (clean.length >= 5 && clean.length <= 40) {
-              qaQuestions.push(clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？');
-            } else if (clean.length > 40) {
-              // 長問題取前 35 字
-              qaQuestions.push(clean.slice(0, 35) + '？');
-            }
-          }
+          const c = cleanQ(q.question);
+          if (c && !excludeSet.has(c)) chapterQs.push(c);
         }
 
-        // 2.【首選】從精選考題的題目文字（書本內容一定有答案）
+        // 3.【首選】精選考題
         const unitQAs = await db
           .select({ questionText: smartBookUnitQA.questionText })
           .from(smartBookUnitQA)
@@ -622,20 +647,31 @@ export const tutorPublicRouter = router({
             eq(smartBookUnitQA.isActive, 1),
           ))
           .orderBy(sql`RAND()`)
-          .limit(6);
-
+          .limit(8);
         for (const q of unitQAs) {
-          if (q.questionText) {
-            const clean = q.questionText.replace(/\s+/g, ' ').trim();
-            if (clean.length >= 5 && clean.length <= 40) {
-              qaQuestions.push(clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？');
-            } else if (clean.length > 40) {
-              qaQuestions.push(clean.slice(0, 35) + '？');
-            }
-          }
+          if (!q.questionText) continue;
+          const c = cleanQ(q.questionText);
+          if (c && !excludeSet.has(c)) unitQs.push(c);
         }
 
-        // 3.【備用】從章節標題生成問題（如果 QA 不夠才使用）
+        // 4.【新加】考古題（選擇題才加入）
+        const examRows = await db
+          .select({ questionText: examSetQuestions.questionText })
+          .from(examSetQuestions)
+          .innerJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
+          .where(and(
+            eq(examSets.smartBookId, bookId),
+            eq(examSetQuestions.questionType, 'choice'),
+          ))
+          .orderBy(sql`RAND()`)
+          .limit(6);
+        for (const q of examRows) {
+          if (!q.questionText) continue;
+          const c = cleanQ(q.questionText);
+          if (c && !excludeSet.has(c)) examQs.push(c);
+        }
+
+        // 5.【備用】章節標題
         const chaps = await db
           .select({ title: smartBookChapters.title })
           .from(smartBookChapters)
@@ -645,7 +681,6 @@ export const tutorPublicRouter = router({
           ))
           .orderBy(sql`RAND()`)
           .limit(4);
-
         const chapTemplates = [
           (t: string) => `請解釋「${t}」的核心概念`,
           (t: string) => `「${t}」常見的考試題型有哪些？`,
@@ -653,17 +688,28 @@ export const tutorPublicRouter = router({
         ];
         for (const c of chaps.filter(c => c.title)) {
           const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
-          chapQuestions.push(tmpl(c.title));
+          const q = tmpl(c.title);
+          if (!excludeSet.has(q)) chapTitleQs.push(q);
         }
       }
 
-      // 優先從 QA 問題隨機取 4 個，不夠再補章節標題問題
-      const shuffledQA = shuffle(qaQuestions);
-      const shuffledChap = shuffle(chapQuestions);
-      const combined = [...shuffledQA, ...shuffledChap];
-      const valid = combined.filter(Boolean);
+      // 按優先順序合併：推薦 > 章節QA > 精選考題 > 考古題 > 章節標題
+      const combined = [
+        ...shuffle(recommendedQs),
+        ...shuffle(chapterQs),
+        ...shuffle(unitQs),
+        ...shuffle(examQs),
+        ...shuffle(chapTitleQs),
+      ];
+      // 去重（同文字只保留一個）
+      const seen = new Set<string>();
+      const deduped = combined.filter(q => {
+        if (seen.has(q)) return false;
+        seen.add(q);
+        return true;
+      });
 
-      if (valid.length === 0) {
+      if (deduped.length === 0) {
         return [
           '這本書的重點知識點有哪些？',
           '請整理這本書的核心概念',
@@ -671,7 +717,7 @@ export const tutorPublicRouter = router({
           '請說明這本書最重要的一個概念',
         ];
       }
-      return valid.slice(0, 4);
+      return deduped.slice(0, 4);
     }),
 });
 
@@ -1214,10 +1260,62 @@ export const tutorChatRouter = router({
         .set({ messageCount: sql`message_count + 2`, updatedAt: aiNow })
         .where(eq(tutorChatSessions.id, sessionId));
 
+      // 9. 從 AI 回答中提取「進一步思考」問題（結構化，供前端顯示可點擊按鈕）
+      let followUpQuestions: string[] = [];
+      if (!isCasual) {
+        try {
+          const followUpRes = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個教學助手。請從以下 AI 回答中，提取或生成 2-3 個適合學生進一步追問的問題。
+要求：
+1. 問題要精簡（15字以內），直接點出知識點
+2. 問題要與回答內容直接相關，學生點了一定能得到有用的回答
+3. 問題要有深度，引導學生深入思考
+4. 回傳純 JSON 陣列格式，例如：["問題1", "問題2", "問題3"]
+5. 不要包含任何其他文字，只回傳 JSON 陣列`,
+              },
+              {
+                role: "user",
+                content: `AI 回答內容：
+${aiAnswer.slice(0, 1500)}
+
+學生原問題：${input.question}`,
+              },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "follow_up_questions",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    questions: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "2-3 個進一步思考的問題",
+                    },
+                  },
+                  required: ["questions"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+          const parsed = JSON.parse(followUpRes.choices[0].message.content as string);
+          followUpQuestions = (parsed.questions ?? []).slice(0, 3);
+        } catch {
+          // 提取失敗不影響主要回答
+        }
+      }
+
       return {
         sessionId,
         answer: aiAnswer,
         sources: isCasual ? [] : foundSources,
+        followUpQuestions,
       };
     }),
 

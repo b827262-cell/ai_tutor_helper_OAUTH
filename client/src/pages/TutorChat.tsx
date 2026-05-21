@@ -38,6 +38,7 @@ interface Message {
   imageUrls?: string[];
   sources?: Source[];
   createdAt?: number;
+  followUpQuestions?: string[]; // AI 回答後的進一步思考問題
 }
 
 // 可展開的題目卡片
@@ -176,7 +177,7 @@ function SourceBadge({ source }: { source: Source }) {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, onFollowUp }: { message: Message; onFollowUp?: (q: string) => void }) {
   const isUser = message.role === "user";
   return (
     <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
@@ -204,6 +205,22 @@ function MessageBubble({ message }: { message: Message }) {
           <div className="flex flex-wrap gap-1.5 px-1">
             <span className="text-xs text-muted-foreground">參考來源：</span>
             {message.sources.map((source, i) => <ExpandableSourceCard key={i} source={source} />)}
+          </div>
+        )}
+        {!isUser && message.followUpQuestions && message.followUpQuestions.length > 0 && onFollowUp && (
+          <div className="flex flex-col gap-1.5 px-1 w-full">
+            <span className="text-xs text-muted-foreground">你可以進一步思考：</span>
+            <div className="flex flex-wrap gap-2">
+              {message.followUpQuestions.map((q, i) => (
+                <button
+                  key={i}
+                  onClick={() => onFollowUp(q)}
+                  className="text-xs px-3 py-1.5 rounded-full border border-primary/30 text-primary bg-primary/5 hover:bg-primary/15 hover:border-primary/60 transition-colors text-left leading-snug"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -798,7 +815,13 @@ export default function TutorChat() {
   const askMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
       setSessionId(data.sessionId);
-      setMessages((prev) => [...prev, { role: "assistant", content: data.answer, sources: data.sources, createdAt: Date.now() }]);
+      setMessages((prev) => [...prev, {
+        role: "assistant",
+        content: data.answer,
+        sources: data.sources,
+        createdAt: Date.now(),
+        followUpQuestions: (data as any).followUpQuestions ?? [],
+      }]);
       setIsAsking(false);
       utils.tutorChat.getSessions.invalidate();
     },
@@ -927,9 +950,26 @@ export default function TutorChat() {
     toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
-  // 動態預設問題：從書本章節內容生成
+  // session-level 去重：從 sessionStorage 讀取本次已顯示過的問題
+  const sessionKey = `shown_questions_${bookIdNum}`;
+  const getShownQuestions = (): string[] => {
+    try {
+      return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]');
+    } catch { return []; }
+  };
+  const addShownQuestions = (qs: string[]) => {
+    try {
+      const prev = getShownQuestions();
+      const merged = Array.from(new Set([...prev, ...qs]));
+      sessionStorage.setItem(sessionKey, JSON.stringify(merged));
+    } catch { /* ignore */ }
+  };
+
+  const [excludeQuestions] = useState<string[]>(() => getShownQuestions());
+
+  // 動態預設問題：從書本章節內容生成（每次隨機，session 內不重複）
   const { data: dynamicSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
-    { bookIds: [bookIdNum] },
+    { bookIds: [bookIdNum], excludeQuestions },
     {
       enabled: !!bookIdNum && !!user,
       staleTime: 0,          // 每次都視為過期，重新取得
@@ -937,6 +977,14 @@ export default function TutorChat() {
       refetchOnMount: true,  // 每次掛載都重新取得
     }
   );
+
+  // 問題載入後記錄到 sessionStorage
+  useEffect(() => {
+    if (dynamicSuggestions && dynamicSuggestions.length > 0) {
+      addShownQuestions(dynamicSuggestions);
+    }
+  }, [dynamicSuggestions]);
+
   const quickQuestions = dynamicSuggestions ?? [
     "這本書的重點章節有哪些？",
     "請整理這本書的核心概念",
@@ -1060,7 +1108,27 @@ export default function TutorChat() {
               </div>
             </div>
           ) : (
-            messages.map((msg, i) => <MessageBubble key={i} message={msg} />)
+            messages.map((msg, i) => (
+              <MessageBubble
+                key={i}
+                message={msg}
+                onFollowUp={(q) => {
+                  setInput(q);
+                  textareaRef.current?.focus();
+                  // 小延遲確保 state 更新後再送出
+                  setTimeout(() => {
+                    setInput(q);
+                    // 觸發送出
+                    const fakeEvent = { key: "Enter", shiftKey: false, preventDefault: () => {} } as React.KeyboardEvent<HTMLTextAreaElement>;
+                    setMessages((prev) => [...prev, { role: "user", content: q, createdAt: Date.now() }]);
+                    setInput("");
+                    setIsAsking(true);
+                    const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
+                    askMutation.mutate({ bookId: bookIdNum, question: q, sessionId, imageUrls: undefined, history, chapterId: selectedChapterId });
+                  }, 50);
+                }}
+              />
+            ))
           )}
 
           {isAsking && (

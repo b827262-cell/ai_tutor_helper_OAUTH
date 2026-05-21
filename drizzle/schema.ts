@@ -2491,10 +2491,13 @@ export const smartBookChapterQA = mysqlTable("smart_book_chapter_qa", {
   question: text("question").notNull(),
   answer: text("answer").notNull(),
   sortOrder: int("sort_order").default(0).notNull(),
+  /** 老師標記為推薦問題（適合作為首頁預設問題）：1=推薦, 0=一般 */
+  isRecommended: tinyint("is_recommended").default(0).notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
 (table) => [
   index("sbqa_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+  index("sbqa_isRecommended_idx").on(table.isRecommended),
 ]);
 export type SmartBookChapterQA = typeof smartBookChapterQA.$inferSelect;
 export type InsertSmartBookChapterQA = typeof smartBookChapterQA.$inferInsert;
