@@ -16,6 +16,9 @@ import {
   tutorSubjectBooks,
   tutorChatSessions,
   tutorChatMessages,
+  smartBookChapters,
+  smartBookChapterQA,
+  smartBookUnitQA,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql } from "drizzle-orm";
 
@@ -529,7 +532,7 @@ export const tutorChatRouter = router({
         bookTitle: string;
         page: number;
         snippet: string;
-        type: "book" | "exam";
+        type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
       }> = [];
 
       if (!isCasual && book.extractedText && book.pageIndex) {
@@ -639,6 +642,125 @@ export const tutorChatRouter = router({
         }
       }
 
+      // 4b. 搜尋相關章節（章節標題/摘要比對）
+      let chapterContent = "";
+      if (!isCasual) try {
+        const { smartBooks: _sb, examSetQuestions: _esq, examSets: _es } = await import("../../drizzle/schema");
+        // 取書本所有章節
+        const chapters = await db
+          .select({
+            id: smartBookChapters.id,
+            title: smartBookChapters.title,
+            summary: smartBookChapters.summary,
+            startPage: smartBookChapters.startPage,
+            endPage: smartBookChapters.endPage,
+            chapterNumber: smartBookChapters.chapterNumber,
+          })
+          .from(smartBookChapters)
+          .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
+          .orderBy(asc(smartBookChapters.sortOrder));
+
+        // 關鍵字比對章節標題和摘要
+        const kw = input.question.slice(0, 50);
+        const matchedChapters = chapters.filter(ch => {
+          const text = (ch.title + " " + (ch.summary ?? "")).toLowerCase();
+          return kw.split(/[\s，。？！、]/).some(k => k.length >= 2 && text.includes(k));
+        }).slice(0, 3);
+
+        if (matchedChapters.length > 0) {
+          chapterContent = "\n\n【相關章節】\n";
+          for (const ch of matchedChapters) {
+            chapterContent += `\n📚 第${ch.chapterNumber}章「${ch.title}」（第${ch.startPage}-${ch.endPage}頁）`;
+            if (ch.summary) chapterContent += `\n   摘要：${ch.summary.slice(0, 200)}`;
+            chapterContent += "\n";
+            foundSources.push({
+              bookId: input.bookId,
+              bookTitle: `第${ch.chapterNumber}章「${ch.title}」`,
+              page: ch.startPage,
+              snippet: ch.summary?.slice(0, 100) ?? "",
+              type: "chapter",
+            });
+          }
+        }
+      } catch { /* 章節搜尋失敗不影響主要回答 */ }
+
+      // 4c. 搜尋精選簡答（chapter_qa 知識點）
+      let chapterQAContent = "";
+      if (!isCasual) try {
+        const kw = input.question.slice(0, 50);
+        const relatedQA = await db
+          .select({
+            question: smartBookChapterQA.question,
+            answer: smartBookChapterQA.answer,
+          })
+          .from(smartBookChapterQA)
+          .where(
+            and(
+              eq(smartBookChapterQA.bookId, input.bookId),
+              or(
+                like(smartBookChapterQA.question, `%${kw.slice(0, 20)}%`),
+                like(smartBookChapterQA.answer, `%${kw.slice(0, 20)}%`)
+              )
+            )
+          )
+          .limit(3);
+
+        if (relatedQA.length > 0) {
+          chapterQAContent = "\n\n【精選簡答知識點】\n";
+          for (const qa of relatedQA) {
+            chapterQAContent += `\n❓ ${qa.question}\n💡 ${qa.answer.slice(0, 400)}\n`;
+            foundSources.push({
+              bookId: input.bookId,
+              bookTitle: "精選簡答",
+              page: 0,
+              snippet: qa.question.slice(0, 100),
+              type: "chapterqa",
+            });
+          }
+        }
+      } catch { /* 精選簡答搜尋失敗不影響主要回答 */ }
+
+      // 4d. 搜尋精選考題（unit_qa question 類型）
+      let unitQAContent = "";
+      if (!isCasual) try {
+        const kw = input.question.slice(0, 50);
+        const relatedUnitQA = await db
+          .select({
+            questionText: smartBookUnitQA.questionText,
+            correctAnswer: smartBookUnitQA.correctAnswer,
+            explanation: smartBookUnitQA.explanation,
+            pageRef: smartBookUnitQA.pageRef,
+          })
+          .from(smartBookUnitQA)
+          .where(
+            and(
+              eq(smartBookUnitQA.bookId, input.bookId),
+              eq(smartBookUnitQA.qaType, "question"),
+              eq(smartBookUnitQA.isActive, 1),
+              like(smartBookUnitQA.questionText, `%${kw.slice(0, 20)}%`)
+            )
+          )
+          .limit(3);
+
+        if (relatedUnitQA.length > 0) {
+          unitQAContent = "\n\n【精選考題】\n";
+          for (const q of relatedUnitQA) {
+            unitQAContent += `\n📝 ${q.questionText?.slice(0, 300) ?? ""}`;
+            if (q.correctAnswer) unitQAContent += `\n   正確答案：${q.correctAnswer}`;
+            if (q.explanation) unitQAContent += `\n   解析：${q.explanation.slice(0, 300)}`;
+            if (q.pageRef) unitQAContent += `\n   參考頁碼：第${q.pageRef}頁`;
+            unitQAContent += "\n";
+            foundSources.push({
+              bookId: input.bookId,
+              bookTitle: "精選考題",
+              page: q.pageRef ?? 0,
+              snippet: q.questionText?.slice(0, 100) ?? "",
+              type: "unitqa",
+            });
+          }
+        }
+      } catch { /* 精選考題搜尋失敗不影響主要回答 */ }
+
       // 5. 搜尋相關考古題
       let examContent = "";
       if (!isCasual) try {
@@ -736,7 +858,7 @@ export const tutorChatRouter = router({
       const systemPrompt = isCasual
         ? `你是「iBrain 智匯」AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
 對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
-        : `你是「iBrain 智匯」AI 助教，專門根據書本講義內容精準回答學生問題。
+        : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
 - 書名：${book.title}
@@ -744,21 +866,24 @@ export const tutorChatRouter = router({
 - 類科：${book.examType ?? "未知"}
 
 回答規則：
-1. 優先根據提供的講義內容回答，並在回答中標注「📖 第 X 頁」
-2. 如果有相關考古題，補充說明「📝 歷年考題中曾考過...」
-3. 適時舉一反三，補充相關知識點
-4. 如果講義內容不足以完整回答，誠實說明並給予方向
-5. 回答使用繁體中文，格式清晰，重點用**粗體**標示
-6. 結尾可以提示學生「可以進一步問...」來引導深入學習
-7. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明`;
-
+1. 優先根據提供的講義內容回答，並在回答中標注『📖 第 X 頁』
+2. 如果有『精選簡答知識點』，用於補充知識點說明
+3. 如果有『精選考題』，補充說明『📝 精選考題中曾考過...』
+4. 如果有『考古題』，補充說明『📝 歷年考題中曾考過...』
+5. 適時舉一反三，補充相關知識點
+6. 如果講義內容不足以完整回答，誠實說明並給予方向
+7. 回答使用繁體中文，格式清晰，重點用**粗體**標示
+8. 結尾可以提示學生『可以進一步問...』來引導深入學習
+9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明`;
       // 組合歷史對話訊息（對話記憶）
       const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
 
       // 組合使用者訊息（可能含圖片）
       const baseUserText = isCasual
         ? input.question
-        : `學生問題：${input.question}\n\n${bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 4000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"}\n${examContent}`;
+        : `學生問題：${input.question}\n\n${
+            bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
+          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}`;
 
       const userMsgContent: string | Array<{type: string; text?: string; image_url?: {url: string; detail: string}}> =
         (input.imageUrls && input.imageUrls.length > 0 && !isCasual)

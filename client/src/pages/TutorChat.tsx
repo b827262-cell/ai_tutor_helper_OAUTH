@@ -21,7 +21,7 @@ interface Source {
   bookTitle: string;
   page: number;
   snippet: string;
-  type: "book" | "exam";
+  type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
 }
 
 interface Message {
@@ -38,6 +38,30 @@ function SourceBadge({ source }: { source: Source }) {
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs font-medium border border-amber-200">
         <FileText className="w-3 h-3" />
         {source.bookTitle}
+      </span>
+    );
+  }
+  if (source.type === "chapter") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs font-medium border border-green-200">
+        <BookOpen className="w-3 h-3" />
+        {source.bookTitle}
+      </span>
+    );
+  }
+  if (source.type === "chapterqa") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-xs font-medium border border-purple-200">
+        <MessageSquare className="w-3 h-3" />
+        精選簡答
+      </span>
+    );
+  }
+  if (source.type === "unitqa") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-medium border border-orange-200">
+        <FileText className="w-3 h-3" />
+        精選考題
       </span>
     );
   }
