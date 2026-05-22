@@ -75,7 +75,7 @@ function ExpandableSourceCard({ source }: { source: Source }) {
               <p className="font-medium text-foreground mb-3 leading-relaxed">{source.questionText}</p>
               {source.options && source.options.length > 0 && (
                 <div className="space-y-1.5 mb-3">
-                  {source.options.map((opt) => {
+                  {source.options.map((opt, optIdx) => {
                     const isSelected = selectedAnswer === opt.label;
                     const isCorrect = opt.label === source.correctAnswer;
                     let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
@@ -87,7 +87,7 @@ function ExpandableSourceCard({ source }: { source: Source }) {
                       btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "bg-muted border-border hover:bg-accent";
                     }
                     return (
-                      <button key={opt.label} className={btnClass}
+                      <button key={`src-opt-${optIdx}`} className={btnClass}
                         onClick={() => { if (!showAnswer) setSelectedAnswer(opt.label); }}
                         disabled={showAnswer}
                       >
@@ -1019,7 +1019,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             ) : (
               <div className="space-y-4">
                 {sourceQData.questions.map((q, idx) => {
-                  const qKey = `src-${selectedSourceType}-${q.id}`;
+                  const qKey = `src-${selectedSourceType}-${selectedSourceId}-${q.id}-${idx}`;
                   const isRevealed = revealed[qKey];
                   const selectedAns = answers[qKey];
                   const tagColor = sourceMode === 'teacher' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700';
@@ -1034,9 +1034,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       <p className="text-sm font-medium text-foreground leading-relaxed">{q.questionText}</p>
 
                       {/* 選項 */}
-                      {q.options && q.options.length > 0 && (
+                        {q.options && q.options.length > 0 && (
                         <div className="space-y-1.5">
-                          {q.options.map((opt: { label: string; text: string }) => {
+                          {q.options.map((opt: { label: string; text: string }, optIdx: number) => {
                             const isSelected = selectedAns === opt.label;
                             const isCorrect = opt.label === q.correctAnswer;
                             let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
@@ -1046,7 +1046,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                               btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "border-border hover:bg-muted";
                             }
                             return (
-                              <button key={opt.label} className={btnClass} onClick={() => { if (!isRevealed) setAnswers(p => ({ ...p, [qKey]: opt.label })); }} disabled={isRevealed}>
+                              <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => { if (!isRevealed) setAnswers(p => ({ ...p, [qKey]: opt.label })); }} disabled={isRevealed}>
                                 <span className="font-medium mr-2">{opt.label}.</span>{opt.text}
                                 {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                               </button>
@@ -1150,7 +1150,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                   {/* 選擇題選項 */}
                   {q.options && q.options.length > 0 && (
                     <div className="space-y-1.5">
-                      {q.options.map((opt: { label: string; text: string; isCorrect?: boolean }) => {
+                      {q.options.map((opt: { label: string; text: string; isCorrect?: boolean }, optIdx: number) => {
                         const isSelected = selectedAns === opt.label;
                         const isCorrect = opt.label === q.correctAnswer;
                         let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
@@ -1160,7 +1160,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "border-border hover:bg-muted";
                         }
                         return (
-                          <button key={opt.label} className={btnClass} onClick={() => handleAnswer(qKey, opt.label)} disabled={isRevealed}>
+                          <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => handleAnswer(qKey, opt.label)} disabled={isRevealed}>
                             <span className="font-medium mr-2">{opt.label}.</span>{opt.text}
                             {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                           </button>
