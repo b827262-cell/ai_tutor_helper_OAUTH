@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure, TRPCError } from "../_core/trpc";
 import { getDb } from "../db";
-import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes, smartBooks } from "../../drizzle/schema";
+import { examSets, examSetQuestions, examSetSubQuestions, examWrongBook, examNotes, smartBooks, learningMaterialExamSets, learningMaterials } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import { storagePut } from "../storage";
@@ -67,6 +67,7 @@ export const examSetAdminRouter = router({
       isPublished: z.boolean().optional(),
       pdfUrl: z.string().optional(),
       pdfKey: z.string().optional(),
+      smartBookId: z.number().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -79,7 +80,127 @@ export const examSetAdminRouter = router({
       if (rest.isPublished !== undefined) updateData.isPublished = rest.isPublished ? 1 : 0;
       if (rest.pdfUrl !== undefined) updateData.pdfUrl = rest.pdfUrl;
       if (rest.pdfKey !== undefined) updateData.pdfKey = rest.pdfKey;
+      if (rest.smartBookId !== undefined) updateData.smartBookId = rest.smartBookId;
       await db.update(examSets).set(updateData).where(eq(examSets.id, id));
+      return { success: true };
+    }),
+
+  // 取得所有考古題集（不限書本，管理員用）
+  listAll: adminProcedure
+    .query(async () => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const sets = await db.select({
+        id: examSets.id,
+        title: examSets.title,
+        description: examSets.description,
+        yearRange: examSets.yearRange,
+        isPublished: examSets.isPublished,
+        smartBookId: examSets.smartBookId,
+        sortOrder: examSets.sortOrder,
+        createdAt: examSets.createdAt,
+        updatedAt: examSets.updatedAt,
+        pdfUrl: examSets.pdfUrl,
+        pdfKey: examSets.pdfKey,
+      }).from(examSets)
+        .orderBy(asc(examSets.sortOrder), desc(examSets.createdAt));
+      // 為每個考古題集計算題目數量
+      const setsWithCount = await Promise.all(sets.map(async (s) => {
+        const qs = await db!.select({ id: examSetQuestions.id }).from(examSetQuestions)
+          .where(eq(examSetQuestions.examSetId, s.id));
+        return { ...s, questionCount: qs.length };
+      }));
+      return setsWithCount;
+    }),
+
+  // 更新考古題集關聯書本
+  updateSmartBookLink: adminProcedure
+    .input(z.object({
+      examSetId: z.number(),
+      smartBookId: z.number().nullable(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.update(examSets)
+        .set({ smartBookId: input.smartBookId, updatedAt: Date.now() })
+        .where(eq(examSets.id, input.examSetId));
+      return { success: true };
+    }),
+
+  // 取得某份智能解題已關聯的考古題集列表
+  getLinkedExamSets: adminProcedure
+    .input(z.object({ materialId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 取得關聯記錄
+      const links = await db.select({ examSetId: learningMaterialExamSets.examSetId })
+        .from(learningMaterialExamSets)
+        .where(eq(learningMaterialExamSets.materialId, input.materialId));
+      if (links.length === 0) return [];
+      const examSetIds = links.map(l => l.examSetId);
+      // 取得考古題集詳細資訊
+      const sets = await db.select({
+        id: examSets.id,
+        title: examSets.title,
+        smartBookId: examSets.smartBookId,
+        isPublished: examSets.isPublished,
+        yearRange: examSets.yearRange,
+      }).from(examSets).where(inArray(examSets.id, examSetIds));
+      // 加入書本名稱
+      const setsWithBook = await Promise.all(sets.map(async (s) => {
+        let bookTitle = null;
+        if (s.smartBookId) {
+          const [book] = await db!.select({ title: smartBooks.title }).from(smartBooks).where(eq(smartBooks.id, s.smartBookId)).limit(1);
+          bookTitle = book?.title ?? null;
+        }
+        return { ...s, bookTitle };
+      }));
+      return setsWithBook;
+    }),
+
+  // 新增關聯（支援多選）
+  linkMaterial: adminProcedure
+    .input(z.object({
+      materialId: z.number(),
+      examSetIds: z.array(z.number()).min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 取得已存在的關聯，避免重複
+      const existing = await db.select({ examSetId: learningMaterialExamSets.examSetId })
+        .from(learningMaterialExamSets)
+        .where(eq(learningMaterialExamSets.materialId, input.materialId));
+      const existingIds = new Set(existing.map(e => e.examSetId));
+      const newIds = input.examSetIds.filter(id => !existingIds.has(id));
+      if (newIds.length > 0) {
+        await db.insert(learningMaterialExamSets).values(
+          newIds.map(examSetId => ({
+            materialId: input.materialId,
+            examSetId,
+            createdAt: Date.now(),
+          }))
+        );
+      }
+      return { success: true, added: newIds.length };
+    }),
+
+  // 移除關聯
+  unlinkMaterial: adminProcedure
+    .input(z.object({
+      materialId: z.number(),
+      examSetId: z.number(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.delete(learningMaterialExamSets)
+        .where(and(
+          eq(learningMaterialExamSets.materialId, input.materialId),
+          eq(learningMaterialExamSets.examSetId, input.examSetId),
+        ));
       return { success: true };
     }),
 

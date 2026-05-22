@@ -274,6 +274,12 @@ export default function LearningMaterialEdit() {
     accessMode: "public" as "public" | "class_only" | "private",
   });
 
+  // 關聯考古題集狀態
+  const [showLinkPanel, setShowLinkPanel] = useState(false);          // 是否顯示新增關聯面板
+  const [examSetSearch, setExamSetSearch] = useState('');             // 搜尋文字
+  const [examSetSourceFilter, setExamSetSourceFilter] = useState<string>('all'); // 分類篩選
+  const [selectedExamSetIds, setSelectedExamSetIds] = useState<Set<number>>(new Set()); // 勾選的 ID
+
   const [editingQuestions, setEditingQuestions] = useState<EditableQuestion[]>([]);
   const [isSavingQuestions, setIsSavingQuestions] = useState(false);
   const [showPdfPanel, setShowPdfPanel] = useState(false);
@@ -300,6 +306,16 @@ export default function LearningMaterialEdit() {
 
   const { data, isLoading } = trpc.learningMaterials.getById.useQuery(
     { id: materialId },
+    { enabled: materialId > 0 }
+  );
+
+  // 取得所有考古題集（管理員用）
+  const { data: allExamSets } = trpc.examSetAdmin.listAll.useQuery();
+  // 取得所有書本（管理員用）
+  const { data: allBooks } = trpc.smartBookAdmin.list.useQuery();
+  // 取得已關聯的考古題集
+  const { data: linkedExamSets, refetch: refetchLinked } = trpc.examSetAdmin.getLinkedExamSets.useQuery(
+    { materialId },
     { enabled: materialId > 0 }
   );
 
@@ -343,6 +359,32 @@ export default function LearningMaterialEdit() {
   });
   const redrawMutation = trpc.learningMaterials.redrawImage.useMutation({
     onError: (e) => toast.error(`以圖生圖失敗：${e.message}`),
+  });
+
+  // 新增關聯考古題集 mutation
+  const linkMaterialMutation = trpc.examSetAdmin.linkMaterial.useMutation({
+    onSuccess: (d) => {
+      toast.success(`已新增 ${d.added} 份關聯考古題集`);
+      setShowLinkPanel(false);
+      setSelectedExamSetIds(new Set());
+      refetchLinked();
+    },
+    onError: (e) => toast.error(`關聯失敗：${e.message}`),
+  });
+
+  // 移除關聯 mutation
+  const unlinkMaterialMutation = trpc.examSetAdmin.unlinkMaterial.useMutation({
+    onSuccess: () => {
+      toast.success('已移除關聯');
+      refetchLinked();
+    },
+    onError: (e) => toast.error(`移除失敗：${e.message}`),
+  });
+
+  // 更新考古題集關聯書本 mutation
+  const updateSmartBookLinkMutation = trpc.examSetAdmin.updateSmartBookLink.useMutation({
+    onSuccess: () => toast.success("考古題集關聯書本已更新"),
+    onError: (e) => toast.error(`關聯失敗：${e.message}`),
   });
 
   const updateMutation = trpc.learningMaterials.update.useMutation({
@@ -687,6 +729,157 @@ export default function LearningMaterialEdit() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* 關聯考古題集 */}
+          <div className="pt-2 border-t">
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-sm font-medium">📎 關聯考古題集</label>
+              <button
+                type="button"
+                onClick={() => { setShowLinkPanel(!showLinkPanel); setSelectedExamSetIds(new Set()); setExamSetSearch(''); }}
+                className="text-xs text-primary hover:underline"
+              >
+                {showLinkPanel ? '取消' : '+ 新增關聯'}
+              </button>
+            </div>
+
+            {/* 新增關聯面板 */}
+            {showLinkPanel && (
+              <div className="border rounded-lg p-2 bg-muted/20 space-y-2 mb-3">
+                {/* 分類篩選 + 搜尋 */}
+                <div className="flex gap-1.5">
+                  <select
+                    value={examSetSourceFilter}
+                    onChange={e => setExamSetSourceFilter(e.target.value)}
+                    className="text-xs border rounded px-1.5 py-1 bg-background flex-shrink-0 max-w-[90px]"
+                  >
+                    <option value="all">全部</option>
+                    {(allBooks || []).map(b => (
+                      <option key={b.id} value={String(b.id)}>{b.title.slice(0, 8)}</option>
+                    ))}
+                    <option value="none">未關聯書本</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="搜尋考古題集..."
+                    value={examSetSearch}
+                    onChange={e => setExamSetSearch(e.target.value)}
+                    className="text-xs border rounded px-2 py-1 flex-1 bg-background"
+                  />
+                </div>
+
+                {/* 考古題集列表 */}
+                <div className="max-h-48 overflow-y-auto space-y-1">
+                  {(allExamSets || [])
+                    .filter(s => {
+                      // 分類篩選
+                      if (examSetSourceFilter !== 'all') {
+                        if (examSetSourceFilter === 'none') {
+                          if (s.smartBookId !== null) return false;
+                        } else {
+                          if (String(s.smartBookId) !== examSetSourceFilter) return false;
+                        }
+                      }
+                      // 搜尋篩選
+                      if (examSetSearch.trim()) {
+                        const q = examSetSearch.trim().toLowerCase();
+                        return (s.title || '').toLowerCase().includes(q);
+                      }
+                      return true;
+                    })
+                    .map(s => {
+                      const book = (allBooks || []).find(b => b.id === s.smartBookId);
+                      const isLinked = (linkedExamSets || []).some(l => l.id === s.id);
+                      const isChecked = selectedExamSetIds.has(s.id);
+                      return (
+                        <label
+                          key={s.id}
+                          className={`flex items-start gap-2 px-2 py-1.5 rounded cursor-pointer hover:bg-muted/50 ${
+                            isChecked ? 'bg-primary/10' : ''
+                          } ${isLinked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked || isLinked}
+                            disabled={isLinked}
+                            onChange={() => {
+                              if (isLinked) return;
+                              setSelectedExamSetIds(prev => {
+                                const next = new Set(prev);
+                                if (next.has(s.id)) next.delete(s.id);
+                                else next.add(s.id);
+                                return next;
+                              });
+                            }}
+                            className="mt-0.5 flex-shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium leading-tight truncate">{s.title}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {book ? book.title.slice(0, 12) : '未關聯書本'}
+                              {isLinked && <span className="ml-1 text-green-600">✓已關聯</span>}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })
+                  }
+                  {(allExamSets || []).length === 0 && (
+                    <div className="text-xs text-muted-foreground text-center py-3">尚無考古題集</div>
+                  )}
+                </div>
+
+                {/* 確認新增按鈕 */}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={selectedExamSetIds.size === 0 || linkMaterialMutation.isPending}
+                    onClick={() => {
+                      if (selectedExamSetIds.size === 0) return;
+                      linkMaterialMutation.mutate({
+                        materialId,
+                        examSetIds: Array.from(selectedExamSetIds),
+                      });
+                    }}
+                    className="flex-1 text-xs py-1.5 rounded bg-primary text-primary-foreground disabled:opacity-50"
+                  >
+                    {linkMaterialMutation.isPending ? '新增中...' : `確認新增${selectedExamSetIds.size > 0 ? `（${selectedExamSetIds.size}份）` : ''}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowLinkPanel(false); setSelectedExamSetIds(new Set()); }}
+                    className="text-xs px-3 py-1.5 rounded border bg-background"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 已關聯列表 */}
+            {(linkedExamSets || []).length === 0 && !showLinkPanel ? (
+              <div className="text-xs text-muted-foreground py-2">尚未關聯任何考題</div>
+            ) : (
+              <div className="space-y-1">
+                {(linkedExamSets || []).map(s => (
+                  <div key={s.id} className="flex items-center gap-2 text-xs bg-muted/30 rounded px-2 py-1.5">
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium truncate">{s.title}</div>
+                      <div className="text-muted-foreground">{s.bookTitle ? s.bookTitle.slice(0, 14) : '未關聯書本'}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => unlinkMaterialMutation.mutate({ materialId, examSetId: s.id })}
+                      className="text-red-500 hover:text-red-700 flex-shrink-0 text-xs px-1"
+                      title="移除關聯"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

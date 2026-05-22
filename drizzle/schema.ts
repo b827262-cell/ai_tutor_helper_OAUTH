@@ -3099,7 +3099,7 @@ export type InsertKnowledgeLearningTopic = typeof knowledgeLearningTopics.$infer
 // 考古題集（一本書可有多份考古題集）
 export const examSets = mysqlTable("exam_sets", {
   id: int("id").autoincrement().primaryKey(),
-  smartBookId: int("smart_book_id").notNull(),         // 關聯 smart_books.id
+  smartBookId: int("smart_book_id"),                    // 關聯 smart_books.id（可為 null，表示未關聯）
   title: varchar("title", { length: 255 }).notNull(),  // 例如「歷年考古題」「112年考題」
   description: text("description"),
   pdfUrl: text("pdf_url"),                             // 原始 PDF 檔案 URL
@@ -3395,3 +3395,19 @@ export const tutorSubjectExamSources = mysqlTable("tutor_subject_exam_sources", 
 ]);
 export type TutorSubjectExamSource = typeof tutorSubjectExamSources.$inferSelect;
 export type InsertTutorSubjectExamSource = typeof tutorSubjectExamSources.$inferInsert;
+
+// ==================== 智能解題 × 考古題集 多對多關聯 ====================
+// 一份智能解題可關聯多份考古題集，一份考古題集也可關聯多份智能解題
+export const learningMaterialExamSets = mysqlTable("learning_material_exam_sets", {
+  id: int("id").autoincrement().primaryKey(),
+  materialId: int("material_id").notNull(),   // 關聯 learning_materials.id
+  examSetId: int("exam_set_id").notNull(),     // 關聯 exam_sets.id
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("lmes_materialId_idx").on(table.materialId),
+  index("lmes_examSetId_idx").on(table.examSetId),
+  index("lmes_materialId_examSetId_idx").on(table.materialId, table.examSetId),
+]);
+export type LearningMaterialExamSet = typeof learningMaterialExamSets.$inferSelect;
+export type InsertLearningMaterialExamSet = typeof learningMaterialExamSets.$inferInsert;

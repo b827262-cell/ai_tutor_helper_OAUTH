@@ -314,6 +314,8 @@ function AppContent() {
 
   // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
+  // TutorChat 頁面自帶 h-screen 佈局，不需要外層包裹
+  const isTutorChatPage = location.startsWith('/tutor/chat/');
   // VideoCourse 頁面自帶全屏佈局，需要 Navbar 但不需要 overflow-y-auto 包裹
   const isVideoCoursePage = location === '/video-course' || location.startsWith('/video-course/');
   // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
@@ -328,6 +330,9 @@ function AppContent() {
       {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
       <CoinAnimation />
       {isChatPage ? (
+        <Router />
+      ) : isTutorChatPage ? (
+        // TutorChat 自帶 h-screen 佈局，不需要外層 overflow 包裹
         <Router />
       ) : isLearningPage ? (
         // LearningMaterialView 自帶 position:fixed 全屏佈局，不需要外層包裹

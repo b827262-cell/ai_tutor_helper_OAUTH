@@ -1375,7 +1375,7 @@ export default function TutorChat() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
       {/* 圖片編輯器 Modal */}
       {editingImageSrc && (
         <ImageEditorModal src={editingImageSrc} onConfirm={handleEditorConfirm} onCancel={handleEditorCancel} />
@@ -1465,7 +1465,7 @@ export default function TutorChat() {
       </div>
 
       {/* 訊息區域 */}
-      <div className="flex-1 overflow-y-auto" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column" }}>
+      <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column" }}>
         <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
           {messages.length === 0 ? (
             <div className="text-center py-12">
@@ -1537,10 +1537,18 @@ export default function TutorChat() {
       </div>
 
       {/* 練習題 Tab */}
-      {activeTab === "practice" && <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />}
+      {activeTab === "practice" && (
+        <div className="flex-1 overflow-hidden min-h-0">
+          <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
+        </div>
+      )}
 
       {/* 章節瀏覽 Tab */}
-      {activeTab === "chapters" && <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} />}
+      {activeTab === "chapters" && (
+        <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
+          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} />
+        </div>
+      )}
 
       {/* 輸入區域（僅 chat tab 顯示） */}
       <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
