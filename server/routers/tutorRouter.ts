@@ -1812,6 +1812,113 @@ ${aiAnswer.slice(0, 1500)}
       const aiExplanation = res.choices[0]?.message?.content ?? '無法生成解題，請稍後再試。';
       return { explanation: aiExplanation };
     }),
+
+  // 取得書本關聯的智能考卷列表
+  getExamSets: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { examSets } = await import('../../drizzle/schema');
+      const rows = await db
+        .select({
+          id: examSets.id,
+          title: examSets.title,
+          description: examSets.description,
+          yearRange: examSets.yearRange,
+          sortOrder: examSets.sortOrder,
+        })
+        .from(examSets)
+        .where(eq(examSets.smartBookId, input.bookId))
+        .orderBy(asc(examSets.sortOrder));
+      return rows;
+    }),
+
+  // 取得某考卷的題目（含老師解答）
+  getExamSetQuestions: protectedProcedure
+    .input(z.object({
+      examSetId: z.number(),
+      page: z.number().default(1),
+      pageSize: z.number().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { examSetQuestions, examSets } = await import('../../drizzle/schema');
+      const offset = (input.page - 1) * input.pageSize;
+
+      // 確認考卷存在
+      const [setInfo] = await db
+        .select({ id: examSets.id, title: examSets.title, smartBookId: examSets.smartBookId })
+        .from(examSets)
+        .where(eq(examSets.id, input.examSetId))
+        .limit(1);
+      if (!setInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '考卷不存在' });
+
+      const [totalRow] = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(examSetQuestions)
+        .where(and(
+          eq(examSetQuestions.examSetId, input.examSetId),
+          eq(examSetQuestions.questionType, 'choice'),
+        ));
+      const total = Number(totalRow?.count ?? 0);
+
+      const rows = await db
+        .select({
+          id: examSetQuestions.id,
+          questionNo: examSetQuestions.questionNo,
+          questionText: examSetQuestions.questionText,
+          options: examSetQuestions.options,
+          answerText: examSetQuestions.answerText,
+          explanation: examSetQuestions.explanation,
+          sourceYear: examSetQuestions.sourceYear,
+          sourceExam: examSetQuestions.sourceExam,
+          hasAnswer: examSetQuestions.hasAnswer,
+        })
+        .from(examSetQuestions)
+        .where(and(
+          eq(examSetQuestions.examSetId, input.examSetId),
+          eq(examSetQuestions.questionType, 'choice'),
+        ))
+        .orderBy(asc(examSetQuestions.sortOrder))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      const questions = rows.map(r => {
+        let parsedOptions: Array<{ label: string; text: string }> | null = null;
+        try {
+          const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+          if (Array.isArray(raw)) {
+            parsedOptions = raw.map((o: any) => ({
+              label: o.label ?? o.key ?? '',
+              text: o.text ?? '',
+            }));
+          }
+        } catch {}
+        return {
+          id: r.id,
+          questionNo: r.questionNo,
+          questionText: r.questionText,
+          options: parsedOptions,
+          answerText: r.answerText,   // 老師解答（正確答案）
+          explanation: r.explanation, // 老師詳解
+          sourceYear: r.sourceYear,
+          sourceExam: r.sourceExam,
+          hasAnswer: r.hasAnswer,
+        };
+      });
+
+      return {
+        examSetTitle: setInfo.title,
+        total,
+        page: input.page,
+        pageSize: input.pageSize,
+        questions,
+      };
+    }),
 });
 
 // ==================== 後台問答記錄 ====================
