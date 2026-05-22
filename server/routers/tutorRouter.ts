@@ -2328,6 +2328,7 @@ export const savedNotesRouter = router({
       bookId: z.number().optional(),
       keyword: z.string().optional(),
       subjectName: z.string().optional(),
+      folderName: z.string().nullable().optional(), // null = 未分類，不傳 = 全部
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(50).default(20),
     }))
@@ -2337,6 +2338,11 @@ export const savedNotesRouter = router({
       const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
       if (input.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
+      if (input.folderName === null) {
+        conditions.push(sql`folder_name IS NULL`);
+      } else if (input.folderName !== undefined) {
+        conditions.push(sql`folder_name = ${input.folderName}`);
+      }
       if (input.keyword) {
         const kw = `%${input.keyword}%`;
         conditions.push(
@@ -2357,6 +2363,7 @@ export const savedNotesRouter = router({
           question: smartBookSavedMessages.question,
           note: smartBookSavedMessages.note,
           subjectName: smartBookSavedMessages.subjectName,
+          folderName: sql<string | null>`folder_name`,
           createdAt: smartBookSavedMessages.createdAt,
           updatedAt: smartBookSavedMessages.updatedAt,
         })
@@ -2391,6 +2398,7 @@ export const savedNotesRouter = router({
       note: z.string().optional(),
       highlights: z.string().optional(), // JSON string
       noteImages: z.string().optional(), // JSON string of URL array
+      folderName: z.string().max(100).nullable().optional(), // 資料夾名稱
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2402,6 +2410,7 @@ export const savedNotesRouter = router({
       if (input.note !== undefined) updateData.note = input.note;
       if (input.highlights !== undefined) updateData.highlights = input.highlights;
       if (input.noteImages !== undefined) updateData.noteImages = input.noteImages;
+      if (input.folderName !== undefined) updateData.folder_name = input.folderName;
       await db
         .update(smartBookSavedMessages)
         .set(updateData)
@@ -2464,6 +2473,24 @@ export const savedNotesRouter = router({
         .where(eq(smartBookSavedMessages.userId, ctx.user.id))
         .groupBy(smartBookSavedMessages.subjectName)
         .orderBy(desc(sql`COUNT(*)`));
+      return rows;
+    }),
+
+  // 取得資料夾列表（科目內的資料夾 + 各資料夾筆記數）
+  getFolders: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          subjectName: smartBookSavedMessages.subjectName,
+          folderName: sql<string | null>`folder_name`,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .groupBy(smartBookSavedMessages.subjectName, sql`folder_name`)
+        .orderBy(smartBookSavedMessages.subjectName, sql`folder_name`);
       return rows;
     }),
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
@@ -10,7 +10,8 @@ import {
   ArrowLeft, Search, Bookmark, Trash2, Pencil, Check, X,
   BookOpen, Calendar, FileText, NotebookPen, CheckSquare,
   Square, AlertTriangle, Tag, ImagePlus, MessageSquare,
-  Highlighter, ChevronDown, ChevronUp,
+  Highlighter, ChevronDown, ChevronUp, Folder, FolderOpen,
+  FolderPlus, FolderInput,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -364,6 +365,10 @@ export default function MyNotes() {
   const [keyword, setKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null); // null = 全部
+  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined); // undefined = 全部, null = 未分類, string = 資料夾名
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
+  const [showFolderInput, setShowFolderInput] = useState<number | null>(null); // 筆記 id
+  const [folderInputValue, setFolderInputValue] = useState("");
 
   // 多選批次
   const [selectMode, setSelectMode] = useState(false);
@@ -389,11 +394,24 @@ export default function MyNotes() {
 
   // ── 查詢 ──
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined, { enabled: !!user });
+  const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(undefined, { enabled: !!user });
+
+  // 資料夾樹狀結構：科目 > 資料夾
+  const folderTree = useMemo(() => {
+    const tree: Record<string, { folderName: string | null; count: number }[]> = {};
+    for (const row of folderRows) {
+      const subj = row.subjectName ?? "未分類";
+      if (!tree[subj]) tree[subj] = [];
+      tree[subj].push({ folderName: row.folderName, count: Number(row.count) });
+    }
+    return tree;
+  }, [folderRows]);
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
       keyword: keyword || undefined,
       subjectName: activeCategory || undefined,
+      folderName: activeFolder,
       pageSize: 50,
     },
     { enabled: !!user }
@@ -641,35 +659,80 @@ export default function MyNotes() {
             </div>
           </div>
 
-          {/* 分類篩選 */}
-          {categories.length > 0 && (
-            <div className="px-3 py-2 border-b border-border flex flex-wrap gap-1.5">
-              <button
-                onClick={() => setActiveCategory(null)}
-                className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                  activeCategory === null
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "border-border text-muted-foreground hover:border-primary/50"
-                }`}
-              >
-                全部 ({notes.length})
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat.subjectName ?? "未分類"}
-                  onClick={() => setActiveCategory(cat.subjectName ?? null)}
-                  className={`text-xs px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1 ${
-                    activeCategory === (cat.subjectName ?? null)
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "border-border text-muted-foreground hover:border-primary/50"
-                  }`}
-                >
-                  <Tag className="w-3 h-3" />
-                  {cat.subjectName || "未分類"} ({cat.count})
-                </button>
-              ))}
-            </div>
-          )}
+          {/* 資料夾樹狀分類 */}
+          <div className="border-b border-border">
+            {/* 全部 */}
+            <button
+              onClick={() => { setActiveCategory(null); setActiveFolder(undefined); }}
+              className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                activeCategory === null && activeFolder === undefined
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "text-muted-foreground hover:bg-muted/50"
+              }`}
+            >
+              <Bookmark className="w-4 h-4" />
+              全部筆記
+              <span className="ml-auto text-xs text-muted-foreground">{categories.reduce((s, c) => s + Number(c.count), 0)}</span>
+            </button>
+            {/* 科目資料夾樹 */}
+            {Object.entries(folderTree).map(([subj, folders]) => {
+              const isExpanded = expandedSubjects.has(subj);
+              const isSubjActive = activeCategory === subj && activeFolder === undefined;
+              return (
+                <div key={subj}>
+                  {/* 科目層 */}
+                  <div className="flex items-center">
+                    <button
+                      onClick={() => {
+                        setActiveCategory(subj === "未分類" ? null : subj);
+                        setActiveFolder(undefined);
+                      }}
+                      className={`flex-1 flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                        isSubjActive ? "bg-primary/10 text-primary font-medium" : "text-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <Tag className="w-4 h-4 text-muted-foreground" />
+                      <span className="truncate">{subj}</span>
+                      <span className="ml-auto text-xs text-muted-foreground">
+                        {folders.reduce((s, f) => s + f.count, 0)}
+                      </span>
+                    </button>
+                    {folders.some(f => f.folderName !== null) && (
+                      <button
+                        onClick={() => setExpandedSubjects(prev => {
+                          const next = new Set(prev);
+                          if (next.has(subj)) next.delete(subj); else next.add(subj);
+                          return next;
+                        })}
+                        className="px-2 py-2 text-muted-foreground hover:text-foreground"
+                      >
+                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+                  {/* 資料夾層 */}
+                  {isExpanded && folders.filter(f => f.folderName !== null).map(f => (
+                    <button
+                      key={f.folderName}
+                      onClick={() => {
+                        setActiveCategory(subj === "未分類" ? null : subj);
+                        setActiveFolder(f.folderName);
+                      }}
+                      className={`w-full flex items-center gap-2 pl-8 pr-3 py-1.5 text-xs transition-colors ${
+                        activeFolder === f.folderName && activeCategory === (subj === "未分類" ? null : subj)
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "text-muted-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      {activeFolder === f.folderName ? <FolderOpen className="w-3.5 h-3.5" /> : <Folder className="w-3.5 h-3.5" />}
+                      <span className="truncate">{f.folderName}</span>
+                      <span className="ml-auto text-xs">{f.count}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
 
           {/* 筆記列表 */}
           <div className="flex-1 overflow-y-auto">
@@ -684,8 +747,8 @@ export default function MyNotes() {
               </div>
             ) : (
               notes.map((note) => (
+                <React.Fragment key={note.id}>
                 <div
-                  key={note.id}
                   className={`flex items-start gap-2 px-3 py-3 border-b border-border hover:bg-muted/50 transition-colors cursor-pointer ${
                     selectedId === note.id && !selectMode ? "bg-primary/5 border-l-2 border-l-primary" : ""
                   } ${selectedIds.has(note.id) ? "bg-blue-500/10" : ""}`}
@@ -709,9 +772,17 @@ export default function MyNotes() {
                   <Bookmark className={`w-4 h-4 mt-0.5 flex-shrink-0 ${selectedId === note.id ? "text-primary fill-primary/20" : "text-amber-500"}`} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium truncate">{note.title || "（無標題）"}</p>
-                    {note.subjectName && (
-                      <p className="text-xs text-primary/70 truncate">{note.subjectName}</p>
-                    )}
+                    <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                      {note.subjectName && (
+                        <span className="text-xs text-primary/70">{note.subjectName}</span>
+                      )}
+                      {(note as { folderName?: string | null }).folderName && (
+                        <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400">
+                          <Folder className="w-3 h-3" />
+                          {(note as { folderName?: string | null }).folderName}
+                        </span>
+                      )}
+                    </div>
                     {note.question && (
                       <p className="text-xs text-muted-foreground truncate mt-0.5">Q: {note.question}</p>
                     )}
@@ -720,7 +791,55 @@ export default function MyNotes() {
                       <span className="text-xs text-muted-foreground/60">{formatTW(note.createdAt)}</span>
                     </div>
                   </div>
+                  {/* 移至資料夾按鈕 */}
+                  {!selectMode && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setShowFolderInput(note.id); setFolderInputValue((note as { folderName?: string | null }).folderName || ""); }}
+                      className="p-1 text-muted-foreground/50 hover:text-amber-500 flex-shrink-0"
+                      title="移至資料夾"
+                    >
+                      <FolderInput className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
+                {/* 資料夾輸入區 */}
+                {showFolderInput === note.id && (
+                  <div className="px-3 pb-2 flex items-center gap-2 border-b border-border bg-amber-50/50 dark:bg-amber-950/20" onClick={e => e.stopPropagation()}>
+                    <FolderPlus className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                    <Input
+                      value={folderInputValue}
+                      onChange={e => setFolderInputValue(e.target.value)}
+                      placeholder="資料夾名稱（空白為移除）"
+                      className="h-7 text-xs flex-1"
+                      autoFocus
+                      onKeyDown={e => {
+                        if (e.key === "Enter") {
+                          updateMutation.mutate({ id: note.id, folderName: folderInputValue.trim() || null });
+                          utils.savedNotes.list.invalidate();
+                          utils.savedNotes.getFolders.invalidate();
+                          setShowFolderInput(null);
+                        } else if (e.key === "Escape") {
+                          setShowFolderInput(null);
+                        }
+                      }}
+                    />
+                    <button
+                      onClick={() => {
+                        updateMutation.mutate({ id: note.id, folderName: folderInputValue.trim() || null });
+                        utils.savedNotes.list.invalidate();
+                        utils.savedNotes.getFolders.invalidate();
+                        setShowFolderInput(null);
+                      }}
+                      className="p-1 text-primary hover:text-primary/80"
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => setShowFolderInput(null)} className="p-1 text-muted-foreground">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+                </React.Fragment>
               ))
             )}
           </div>
@@ -848,18 +967,35 @@ export default function MyNotes() {
                     </p>
                     <div className="space-y-1.5">
                       {highlights.map((h) => (
-                        <div key={h.id} className="flex items-start gap-2 text-xs">
-                          <span
-                            style={{ background: h.color, borderRadius: 3, padding: "1px 6px", flexShrink: 0, fontWeight: 500 }}
-                          >
-                            {h.text.slice(0, 30)}{h.text.length > 30 ? "…" : ""}
-                          </span>
-                          {h.annotation && (
-                            <span className="text-blue-600 dark:text-blue-400 font-medium flex items-center gap-1">
-                              <MessageSquare className="w-3 h-3" />
-                              {h.annotation}
-                            </span>
-                          )}
+                         <div key={h.id} className="flex items-start gap-2 text-xs">
+                           {/* 標記類型圖示 */}
+                           <span className="text-muted-foreground/50 flex-shrink-0">
+                             {h.markType === "color" ? "🎨" : h.markType === "underline" ? "̲A" : h.markType === "bold" ? "🇧" : "📌"}
+                           </span>
+                           {/* 被標記的文字：不加背景色，用對應樣式顯示 */}
+                           <span
+                             style={{
+                               ...(h.markType === "color" ? {
+                                 color: h.color, fontWeight: 600,
+                               } : h.markType === "underline" ? {
+                                 textDecoration: "underline", textDecorationColor: h.color,
+                               } : h.markType === "bold" ? {
+                                 fontWeight: 700,
+                               } : {
+                                 background: h.color, borderRadius: 3, padding: "1px 5px",
+                               }),
+                               flexShrink: 0, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                             }}
+                           >
+                             {h.text.slice(0, 30)}{h.text.length > 30 ? "…" : ""}
+                           </span>
+                           {/* 旁注：純文字，不加任何背景 */}
+                           {h.annotation && (
+                             <span className="text-muted-foreground flex items-center gap-1 italic">
+                               <MessageSquare className="w-3 h-3 text-blue-400 flex-shrink-0" />
+                               {h.annotation}
+                             </span>
+                           )}
                           <button
                             onClick={() => removeHighlight(h.id)}
                             className="ml-auto text-muted-foreground/50 hover:text-destructive"
