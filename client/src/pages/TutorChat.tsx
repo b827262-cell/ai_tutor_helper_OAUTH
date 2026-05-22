@@ -1467,7 +1467,8 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
   const [currentPage, setCurrentPage] = useState(1);
   const [showSidebar, setShowSidebar] = useState(true);
   const [showChat, setShowChat] = useState(true);
-  const [chatWidth, setChatWidth] = useState(320); // px
+  // 比例模式: '1:1' | '3:7' | '7:3'
+  const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatSessionId, setChatSessionId] = useState<number | undefined>();
@@ -1478,28 +1479,13 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
-  const dragRef = useRef<{ dragging: boolean; startX: number; startWidth: number }>({ dragging: false, startX: 0, startWidth: 320 });
+
+  // 比例對應的 flex 數値
+  const ratioMap = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3] };
+  const [pdfFlex, chatFlex] = ratioMap[splitRatio];
 
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const topChapters = chapters.filter((c) => !c.parentChapterId);
-
-  // 拖拉調整寬度
-  const handleDragStart = (e: React.MouseEvent) => {
-    dragRef.current = { dragging: true, startX: e.clientX, startWidth: chatWidth };
-    const onMove = (ev: MouseEvent) => {
-      if (!dragRef.current.dragging) return;
-      const delta = dragRef.current.startX - ev.clientX;
-      const newW = Math.max(240, Math.min(600, dragRef.current.startWidth + delta));
-      setChatWidth(newW);
-    };
-    const onUp = () => {
-      dragRef.current.dragging = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
 
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
@@ -1630,13 +1616,33 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
       )}
 
       {/* 中間 PDF 區 */}
-      <div className="flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
+      <div className="flex flex-col overflow-hidden" style={{ flex: pdfFlex, minWidth: 0, minHeight: 0 }}>
         {/* 工具列 */}
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background flex-shrink-0">
           <button className="p-1.5 rounded-lg hover:bg-muted transition-colors" onClick={() => setShowSidebar(!showSidebar)} title={showSidebar ? '收起目錄' : '展開目錄'}>
             <BookMarked className="w-4 h-4 text-muted-foreground" />
           </button>
-          <span className="text-xs text-muted-foreground flex-1">PDF 講義瀏覽器</span>
+          <span className="text-xs text-muted-foreground">PDF 講義瀏覽器</span>
+          {/* 分割比例按鈕 */}
+          {showChat && (
+            <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-1">
+              {(['7:3', '1:1', '3:7'] as const).map(ratio => (
+                <button
+                  key={ratio}
+                  onClick={() => setSplitRatio(ratio)}
+                  className={`text-[10px] px-2 py-1 rounded-md font-medium transition-colors ${
+                    splitRatio === ratio
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                  }`}
+                  title={ratio === '7:3' ? 'PDF 大（PDF:AI = 7:3）' : ratio === '1:1' ? '各半（1:1）' : 'AI 大（PDF:AI = 3:7）'}
+                >
+                  {ratio}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex-1" />
           <button
             className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
               showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
@@ -1660,14 +1666,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
       {/* 右側 AI 問答面板 */}
       {showChat && (
         <>
-          {/* 拖拉把手 */}
-          <div
-            className="w-1 flex-shrink-0 cursor-col-resize bg-border hover:bg-primary/40 transition-colors"
-            style={{ minHeight: 0 }}
-            onMouseDown={handleDragStart}
-            title="拖拉調整寬度"
-          />
-          <div className="flex-shrink-0 border-l border-border flex flex-col bg-background" style={{ width: chatWidth, minHeight: 0 }}>
+          <div className="border-l border-border flex flex-col bg-background" style={{ flex: chatFlex, minWidth: 0, minHeight: 0 }}>
             {/* 問答標頭 */}
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
               <div className="flex items-center gap-2">
