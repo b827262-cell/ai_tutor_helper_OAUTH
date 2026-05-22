@@ -316,11 +316,11 @@ export const tutorSubjectExamSourcesAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (input.sourceType === 'exam_set') {
-        // 智能解題題庫（examSets）
-        const { examSets: examSetsTable } = await import('../../drizzle/schema');
-        let q = db.select({ id: examSetsTable.id, title: examSetsTable.title, isPublished: examSetsTable.isPublished }).from(examSetsTable).$dynamic();
-        if (input.search) q = q.where(like(examSetsTable.title, `%${input.search}%`));
-        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能解題' }));
+        // 老師精選題（learning_materials）
+        const { learningMaterials } = await import('../../drizzle/schema');
+        let q = db.select({ id: learningMaterials.id, title: learningMaterials.title, isPublic: learningMaterials.isPublic }).from(learningMaterials).$dynamic();
+        if (input.search) q = q.where(like(learningMaterials.title, `%${input.search}%`));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '老師精選題' }));
       } else if (input.sourceType === 'real_exam') {
         let q = db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status }).from(aiQuestionSources).$dynamic();
         if (input.search) q = q.where(like(aiQuestionSources.title, `%${input.search}%`));
@@ -1923,7 +1923,7 @@ ${aiAnswer.slice(0, 1500)}
   getSubjectExamSourceList: protectedProcedure
     .input(z.object({
       bookId: z.number(),
-      sourceType: z.enum(['ai_exam', 'real_exam', 'past_exam']).optional(),
+      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam']).optional(),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -1951,7 +1951,12 @@ ${aiAnswer.slice(0, 1500)}
       // 3. 根據 sourceType 取得標題
       const result: Array<{ id: number; sourceId: number; sourceType: string; title: string; description?: string | null; totalQuestions?: number }> = [];
       for (const src of sources) {
-        if (src.sourceType === 'ai_exam') {
+        if (src.sourceType === 'exam_set') {
+          const { learningMaterials } = await import('../../drizzle/schema');
+          const [mat] = await db.select({ id: learningMaterials.id, title: learningMaterials.title })
+            .from(learningMaterials).where(eq(learningMaterials.id, src.sourceId)).limit(1);
+          if (mat) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'exam_set', title: mat.title });
+        } else if (src.sourceType === 'ai_exam') {
           const [exam] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, description: aiGeneratedExams.description, totalQuestions: aiGeneratedExams.totalQuestions })
             .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, src.sourceId)).limit(1);
           if (exam) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'ai_exam', title: exam.title, description: exam.description, totalQuestions: exam.totalQuestions });
@@ -1972,7 +1977,7 @@ ${aiAnswer.slice(0, 1500)}
   getSubjectExamSourceQuestions: protectedProcedure
     .input(z.object({
       sourceId: z.number(),
-      sourceType: z.enum(['ai_exam', 'real_exam', 'past_exam']),
+      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam']),
       page: z.number().default(1),
       pageSize: z.number().default(20),
     }))
@@ -1982,7 +1987,44 @@ ${aiAnswer.slice(0, 1500)}
       const { aiGeneratedExams, aiGeneratedQuestions, aiQuestionSources, realExamQuestions } = await import('../../drizzle/schema');
       const offset = (input.page - 1) * input.pageSize;
 
-      if (input.sourceType === 'ai_exam') {
+      if (input.sourceType === 'exam_set') {
+        // 老師精選題（learning_materials.extractedQuestions JSON）
+        const { learningMaterials } = await import('../../drizzle/schema');
+        const [mat] = await db.select({ id: learningMaterials.id, title: learningMaterials.title, extractedQuestions: learningMaterials.extractedQuestions })
+          .from(learningMaterials).where(eq(learningMaterials.id, input.sourceId)).limit(1);
+        if (!mat) throw new TRPCError({ code: 'NOT_FOUND', message: '資料不存在' });
+
+        let allQuestions: any[] = [];
+        try {
+          const raw = typeof mat.extractedQuestions === 'string' ? JSON.parse(mat.extractedQuestions) : mat.extractedQuestions;
+          if (Array.isArray(raw)) allQuestions = raw;
+        } catch {}
+
+        const total = allQuestions.length;
+        const sliced = allQuestions.slice(offset, offset + input.pageSize);
+        const questions = sliced.map((q: any, idx: number) => {
+          let parsedOptions: Array<{ label: string; text: string }> | null = null;
+          if (q.options) {
+            if (Array.isArray(q.options)) {
+              parsedOptions = q.options.map((o: any) => ({
+                label: o.label ?? o.key ?? String.fromCharCode(65 + sliced.indexOf(o)),
+                text: o.text ?? o.content ?? String(o),
+              }));
+            } else if (typeof q.options === 'object') {
+              parsedOptions = Object.entries(q.options).map(([k, v]) => ({ label: k, text: String(v) }));
+            }
+          }
+          return {
+            id: offset + idx + 1,
+            questionText: q.question ?? q.questionText ?? q.stem ?? '',
+            options: parsedOptions,
+            correctAnswer: q.answer ?? q.correctAnswer ?? q.correct ?? null,
+            explanation: q.explanation ?? q.analysis ?? null,
+          };
+        });
+        return { title: mat.title, total, page: input.page, pageSize: input.pageSize, questions };
+
+      } else if (input.sourceType === 'ai_exam') {
         // 智能題庫：aiGeneratedQuestions
         const [examInfo] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title })
           .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.sourceId)).limit(1);

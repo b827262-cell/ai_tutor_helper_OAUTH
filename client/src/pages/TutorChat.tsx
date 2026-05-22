@@ -950,19 +950,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
         {/* 書本練習題篩選列 */}
         {sourceMode === 'book' && (
           <div className="flex flex-wrap gap-2 items-center">
-            <div className="flex gap-1 flex-wrap">
-              {(Object.keys(typeLabels) as Array<keyof typeof typeLabels>).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => { setQuestionType(t); setPage(1); }}
-                  className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                    questionType === t ? typeColors[t] + " border-current" : "border-border text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  {typeLabels[t]}
-                </button>
-              ))}
-            </div>
             {chapters.length > 0 && (
               <select
                 className="text-xs border border-border rounded-lg px-2 py-1 bg-background"
@@ -1151,14 +1138,10 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
               const qKey = `${q.type}-${q.id}`;
               const isRevealed = revealed[qKey];
               const selectedAns = answers[qKey];
-              const typeColor = q.type === "unitqa" ? "bg-orange-100 text-orange-700" : q.type === "chapterqa" ? "bg-purple-100 text-purple-700" : "bg-amber-100 text-amber-700";
-              const typeLabel = q.type === "unitqa" ? "精選考題" : q.type === "chapterqa" ? "精選簡答" : "考古題";
-
               return (
                 <div key={qKey} className="border border-border rounded-2xl p-4 bg-card space-y-3">
                   <div className="flex items-start gap-2">
                     <span className="text-xs text-muted-foreground font-medium mt-0.5">Q{(page - 1) * 10 + idx + 1}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${typeColor}`}>{typeLabel}</span>
                     {q.examSetName && <span className="text-xs text-muted-foreground">({q.examSetName})</span>}
                     {q.pageRef && <span className="text-xs text-muted-foreground ml-auto">第 {q.pageRef} 頁</span>}
                   </div>
