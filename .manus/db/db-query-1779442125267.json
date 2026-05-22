@@ -1,0 +1,16 @@
+{
+  "query": "\nSELECT \n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question' AND is_active = 1) as unitqa_count,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question' AND is_active = 1 AND options IS NOT NULL AND options != '[]' AND options != 'null') as unitqa_with_options,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE book_id = 570001) as chapterqa_count,\n  (SELECT COUNT(*) FROM exam_set_questions esq INNER JOIN exam_sets es ON esq.exam_set_id = es.id WHERE es.smart_book_id = 570001) as exam_count;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question' AND is_active = 1) as unitqa_count,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question' AND is_active = 1 AND options IS NOT NULL AND options != '[]' AND options != 'null') as unitqa_with_options,\n  (SELECT COUNT(*) FROM smart_book_chapter_qa WHERE book_id = 570001) as chapterqa_count,\n  (SELECT COUNT(*) FROM exam_set_questions esq INNER JOIN exam_sets es ON esq.exam_set_id = es.id WHERE es.smart_book_id = 570001) as exam_count;\n",
+  "rows": [
+    {
+      "unitqa_count": "0",
+      "unitqa_with_options": "0",
+      "chapterqa_count": "220",
+      "exam_count": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "unitqa_count\tunitqa_with_options\tchapterqa_count\texam_count\n0\t0\t220\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1764
+}

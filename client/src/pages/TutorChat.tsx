@@ -842,13 +842,15 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [wrongBookAdded, setWrongBookAdded] = useState<Record<string, boolean>>({});
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
-  const { data: questions = [], isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
+  const { data: practiceData, isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
     bookId,
     chapterId: selectedChapterId,
     type: questionType,
     page,
     pageSize: 10,
   }, { enabled: sourceMode === 'book' });
+  const questions = practiceData?.items ?? [];
+  const practiceTotal = practiceData?.total ?? 0;
 
   // 老師精選題：來自智能解題（exam_set）
   const { data: teacherSources = [], isLoading: teacherSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
@@ -889,12 +891,13 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     onError: () => toast.error('加入失敗'),
   });
 
-  const typeLabels = { all: "全部", unitqa: "精選考題", chapterqa: "精選簡答", exam: "考古題" };
+  const typeLabels = { all: "全部", unitqa: "精選考題", chapterqa: "精選簡答", exam: "考古題", review: "選擇題" };
   const typeColors = {
     all: "bg-muted text-foreground",
     unitqa: "bg-orange-100 text-orange-700",
     chapterqa: "bg-purple-100 text-purple-700",
     exam: "bg-amber-100 text-amber-700",
+    review: "bg-blue-100 text-blue-700",
   };
 
   const handleAnswer = (qKey: string, label: string) => {
@@ -1216,10 +1219,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
         )}
           {/* 書本練習題分頁 */}
           {questions.length > 0 && (
-            <div className="flex justify-center gap-2 py-4">
+            <div className="flex justify-center items-center gap-2 py-4">
               <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-              <Button variant="outline" size="sm" disabled={questions.length < 10} onClick={() => setPage((p) => p + 1)}>下一頁</Button>
+              <span className="text-sm text-muted-foreground">
+                第 {page} 頁{practiceTotal > 0 ? ` / 共 ${Math.ceil(practiceTotal / 10)} 頁（${practiceTotal} 題）` : ''}
+              </span>
+              <Button variant="outline" size="sm" disabled={page * 10 >= practiceTotal} onClick={() => setPage((p) => p + 1)}>下一頁</Button>
             </div>
           )}
         </div>

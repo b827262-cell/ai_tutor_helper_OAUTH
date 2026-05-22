@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT \n  (SELECT COUNT(*) FROM ai_question_sources WHERE smart_book_id = 570001) as ai_q_count,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001) as all_unitqa,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question') as unitqa_question,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'answer') as unitqa_answer;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  (SELECT COUNT(*) FROM ai_question_sources WHERE smart_book_id = 570001) as ai_q_count,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001) as all_unitqa,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'question') as unitqa_question,\n  (SELECT COUNT(*) FROM smart_book_unit_qa WHERE book_id = 570001 AND qa_type = 'answer') as unitqa_answer;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 'smart_book_id' in 'where clause'"
+  ]
+}
