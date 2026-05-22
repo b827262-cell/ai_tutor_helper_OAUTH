@@ -2318,6 +2318,106 @@ ${aiAnswer.slice(0, 1500)}
       }
       return Object.values(grouped);
     }),
+
+  // ─── 通用練習題錯題本 ───────────────────────────────────────────────────────
+  /** 加入錯題本（手動加入，不需答題） */
+  addToWrongBook: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+      bookId: z.number().optional(),
+      questionText: z.string().optional(),
+      correctAnswer: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      const [existing] = await db.select().from(practiceWrongBook)
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          eq(practiceWrongBook.questionId, input.questionId),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      if (existing) {
+        if (existing.isResolved) {
+          // 已掌握的重新加回
+          await db.update(practiceWrongBook)
+            .set({ isResolved: 0, resolvedAt: null, wrongCount: existing.wrongCount + 1, updatedAt: now })
+            .where(eq(practiceWrongBook.id, existing.id));
+        }
+        return { success: true, alreadyExists: true };
+      }
+      await db.insert(practiceWrongBook).values({
+        userId: ctx.user.id,
+        questionId: input.questionId,
+        sourceType: input.sourceType,
+        bookId: input.bookId ?? null,
+        questionText: input.questionText ?? null,
+        correctAnswer: input.correctAnswer ?? null,
+        wrongCount: 1,
+        isResolved: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { success: true, alreadyExists: false };
+    }),
+
+  /** 取得我的錯題本 */
+  getMyWrongBook: protectedProcedure
+    .input(z.object({
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'all']).default('all'),
+      includeResolved: z.boolean().default(false),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions: any[] = [eq(practiceWrongBook.userId, ctx.user.id)];
+      if (!input.includeResolved) conditions.push(eq(practiceWrongBook.isResolved, 0));
+      if (input.sourceType !== 'all') conditions.push(eq(practiceWrongBook.sourceType, input.sourceType));
+      return db.select().from(practiceWrongBook)
+        .where(and(...conditions))
+        .orderBy(desc(practiceWrongBook.updatedAt));
+    }),
+
+  /** 標記為已掌握 */
+  resolveWrongBook: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(practiceWrongBook)
+        .set({ isResolved: 1, resolvedAt: Date.now(), updatedAt: Date.now() })
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          eq(practiceWrongBook.questionId, input.questionId),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      return { success: true };
+    }),
+
+  /** 檢查某題是否在錯題本中 */
+  checkWrongBook: protectedProcedure
+    .input(z.object({
+      questionIds: z.array(z.number()),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const { inArray } = await import("drizzle-orm");
+      const records = await db.select({ questionId: practiceWrongBook.questionId, isResolved: practiceWrongBook.isResolved })
+        .from(practiceWrongBook)
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          inArray(practiceWrongBook.questionId, input.questionIds),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      return records;
+    }),
 });
 
 // ==================== 後台問答記錄 ====================
@@ -2733,105 +2833,5 @@ export const savedNotesRouter = router({
         .set({ noteImages: JSON.stringify(updatedImages), updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
         .where(eq(smartBookSavedMessages.id, input.noteId));
       return { url, images: updatedImages };
-    }),
-
-  // ─── 通用練習題錯題本 ───────────────────────────────────────────────────────
-  /** 加入錯題本（手動加入，不需答題） */
-  addToWrongBook: protectedProcedure
-    .input(z.object({
-      questionId: z.number(),
-      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
-      bookId: z.number().optional(),
-      questionText: z.string().optional(),
-      correctAnswer: z.string().optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const now = Date.now();
-      const [existing] = await db.select().from(practiceWrongBook)
-        .where(and(
-          eq(practiceWrongBook.userId, ctx.user.id),
-          eq(practiceWrongBook.questionId, input.questionId),
-          eq(practiceWrongBook.sourceType, input.sourceType),
-        ));
-      if (existing) {
-        if (existing.isResolved) {
-          // 已掌握的重新加回
-          await db.update(practiceWrongBook)
-            .set({ isResolved: 0, resolvedAt: null, wrongCount: existing.wrongCount + 1, updatedAt: now })
-            .where(eq(practiceWrongBook.id, existing.id));
-        }
-        return { success: true, alreadyExists: true };
-      }
-      await db.insert(practiceWrongBook).values({
-        userId: ctx.user.id,
-        questionId: input.questionId,
-        sourceType: input.sourceType,
-        bookId: input.bookId ?? null,
-        questionText: input.questionText ?? null,
-        correctAnswer: input.correctAnswer ?? null,
-        wrongCount: 1,
-        isResolved: 0,
-        createdAt: now,
-        updatedAt: now,
-      });
-      return { success: true, alreadyExists: false };
-    }),
-
-  /** 取得我的錯題本 */
-  getMyWrongBook: protectedProcedure
-    .input(z.object({
-      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'all']).default('all'),
-      includeResolved: z.boolean().default(false),
-    }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const conditions: any[] = [eq(practiceWrongBook.userId, ctx.user.id)];
-      if (!input.includeResolved) conditions.push(eq(practiceWrongBook.isResolved, 0));
-      if (input.sourceType !== 'all') conditions.push(eq(practiceWrongBook.sourceType, input.sourceType));
-      return db.select().from(practiceWrongBook)
-        .where(and(...conditions))
-        .orderBy(desc(practiceWrongBook.updatedAt));
-    }),
-
-  /** 標記為已掌握 */
-  resolveWrongBook: protectedProcedure
-    .input(z.object({
-      questionId: z.number(),
-      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      await db.update(practiceWrongBook)
-        .set({ isResolved: 1, resolvedAt: Date.now(), updatedAt: Date.now() })
-        .where(and(
-          eq(practiceWrongBook.userId, ctx.user.id),
-          eq(practiceWrongBook.questionId, input.questionId),
-          eq(practiceWrongBook.sourceType, input.sourceType),
-        ));
-      return { success: true };
-    }),
-
-  /** 檢查某題是否在錯題本中 */
-  checkWrongBook: protectedProcedure
-    .input(z.object({
-      questionIds: z.array(z.number()),
-      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
-    }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return [];
-      const { inArray } = await import("drizzle-orm");
-      const records = await db.select({ questionId: practiceWrongBook.questionId, isResolved: practiceWrongBook.isResolved })
-        .from(practiceWrongBook)
-        .where(and(
-          eq(practiceWrongBook.userId, ctx.user.id),
-          inArray(practiceWrongBook.questionId, input.questionIds),
-          eq(practiceWrongBook.sourceType, input.sourceType),
-        ));
-      return records;
     }),
 });
