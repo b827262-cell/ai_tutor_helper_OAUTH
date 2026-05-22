@@ -589,14 +589,60 @@ export const tutorPublicRouter = router({
         return a;
       }
 
-      // 問題文字清理：去除多余空白、限制長度、加問號
+      // 問題文字清理：去除多余空白、過濾太短或含特殊符號的問題
+      // 超過 30 字的問題先保留原文，最後批次用 AI 精簡
       function cleanQ(raw: string): string | null {
         const clean = raw.replace(/\s+/g, ' ').trim();
-        // 過濾含特殊符號或太短的問題
         if (clean.length < 5) return null;
-        // 超長的限制在 30 字內
-        const trimmed = clean.length > 30 ? clean.slice(0, 30) : clean;
-        return trimmed.endsWith('？') || trimmed.endsWith('?') ? trimmed : trimmed + '？';
+        // 過濾含大量特殊符號的問題（表示是程式碼或亂碼）
+        if ((clean.match(/[\(\)\[\]\{\}\=\+\-\*\/\\]/g) ?? []).length > 5) return null;
+        return clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？';
+      }
+
+      // AI 精簡超長問題（批次處理，超過 30 字的才精簡）
+      async function shortenLongQuestions(questions: string[]): Promise<string[]> {
+        const longOnes = questions.filter(q => q.replace(/[？?]$/, '').length > 30);
+        if (longOnes.length === 0) return questions;
+        try {
+          const res = await invokeLLM({
+            messages: [
+              {
+                role: 'system',
+                content: '你是一個教學助手。請將以下每個問題精簡到 20 字以內，保留核心知識點，語意要完整，結尾加「？」。回傳純 JSON 陣列，陣列長度與輸入相同，例如：["精簡後問題1？", "精簡後問題2？"]',
+              },
+              {
+                role: 'user',
+                content: JSON.stringify(longOnes),
+              },
+            ],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'shortened_questions',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    questions: { type: 'array', items: { type: 'string' } },
+                  },
+                  required: ['questions'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+          const parsed = JSON.parse(res.choices[0].message.content as string);
+          const shortened: string[] = parsed.questions ?? [];
+          // 建立對照表，替換超長問題
+          const longMap = new Map(longOnes.map((q, i) => [q, shortened[i] ?? q]));
+          return questions.map(q => longMap.get(q) ?? q);
+        } catch {
+          // AI 精簡失敗，fallback 直接截斷
+          return questions.map(q => {
+            const bare = q.replace(/[？?]$/, '');
+            return bare.length > 30 ? bare.slice(0, 28) + '…？' : q;
+          });
+        }
       }
 
       // 各來源的問題池
@@ -717,7 +763,9 @@ export const tutorPublicRouter = router({
           '請說明這本書最重要的一個概念',
         ];
       }
-      return deduped.slice(0, 4);
+      const top4 = deduped.slice(0, 4);
+      // 用 AI 精簡超長問題（超過 30 字的）
+      return await shortenLongQuestions(top4);
     }),
 });
 

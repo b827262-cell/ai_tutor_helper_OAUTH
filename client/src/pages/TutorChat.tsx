@@ -1113,16 +1113,13 @@ export default function TutorChat() {
                 key={i}
                 message={msg}
                 onFollowUp={(q) => {
-                  setInput(q);
-                  textareaRef.current?.focus();
                   // 小延遲確保 state 更新後再送出
                   setTimeout(() => {
-                    setInput(q);
-                    // 觸發送出
-                    const fakeEvent = { key: "Enter", shiftKey: false, preventDefault: () => {} } as React.KeyboardEvent<HTMLTextAreaElement>;
                     setMessages((prev) => [...prev, { role: "user", content: q, createdAt: Date.now() }]);
                     setInput("");
                     setIsAsking(true);
+                    // 送出後滚動到底部
+                    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
                     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
                     askMutation.mutate({ bookId: bookIdNum, question: q, sessionId, imageUrls: undefined, history, chapterId: selectedChapterId });
                   }, 50);
