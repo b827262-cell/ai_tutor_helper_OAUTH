@@ -2349,25 +2349,13 @@ export default function AdminSmartBookUnitQA() {
                       {reformatResult.previews.map((item: any, idx: number) => (
                         <div key={idx} className="bg-gray-50 rounded-lg p-3 text-xs space-y-1">
                           <div className="flex items-start gap-1">
-                            <span className="text-red-400 font-medium shrink-0">問原：</span>
-                            <span className="text-gray-600 line-through">{item.oldQuestion}</span>
+                            <span className="text-red-400 font-medium shrink-0">原：</span>
+                            <span className="text-gray-500 line-through">{item.oldQuestion}</span>
                           </div>
                           <div className="flex items-start gap-1">
-                            <span className="text-green-600 font-medium shrink-0">問新：</span>
-                            <span className="text-gray-800">{item.newQuestion}</span>
+                            <span className="text-green-600 font-medium shrink-0">新：</span>
+                            <span className="text-gray-800 font-medium">{item.newQuestion}</span>
                           </div>
-                          {item.oldExplanation !== item.newExplanation && (
-                            <>
-                              <div className="flex items-start gap-1 mt-1 pt-1 border-t border-gray-200">
-                                <span className="text-red-400 font-medium shrink-0">說原：</span>
-                                <span className="text-gray-500 line-through">{item.oldExplanation?.slice(0, 60)}{item.oldExplanation?.length > 60 ? '...' : ''}</span>
-                              </div>
-                              <div className="flex items-start gap-1">
-                                <span className="text-green-600 font-medium shrink-0">說新：</span>
-                                <span className="text-gray-700">{item.newExplanation?.slice(0, 60)}{item.newExplanation?.length > 60 ? '...' : ''}</span>
-                              </div>
-                            </>
-                          )}
                         </div>
                       ))}
                     </div>

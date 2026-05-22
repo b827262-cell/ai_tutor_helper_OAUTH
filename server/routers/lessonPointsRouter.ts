@@ -471,35 +471,48 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       .where(and(...conditions))
       .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
 
-    if (!points.length) return { success: true, updated: 0, total: 0, previews: [] };
+    if (!points.length) return { success: true, updated: 0, total: 0, skipped: 0, processed: 0, previews: [] };
 
-    const REFORMAT_PROMPT = `你是一位專業的課程編輯，負責將口語化的知識點問題改寫為正式學術格式。
+    // 口語化關鍵字清單，用於判斷是否需要改寫
+    const COLLOQUIAL_PATTERNS = [
+      '你覺得', '那你', '你想想', '你知道嗎', '書中提到', '書中建議', '書中說',
+      '你認為', '你能', '你可以', '你有沒有', '你是否', '你有想過', '你有沒有想過',
+      '想想看', '試想', '請問你', '你說說看'
+    ];
+
+    const isColloquial = (q: string) => COLLOQUIAL_PATTERNS.some(p => q.includes(p));
+
+    const REFORMAT_PROMPT = `你是一位專業的課程編輯，負責將口語化的測驗問題改寫為正式學術格式。
 
 改寫規則：
-1. explanation（概念說明）：改為正式學術語氣，去掉「那你想想看」、「書中提到」、「你知道嗎」等口語開頭，直接陳述概念定義與重要性
-2. question（測驗問題）：改為正式問法，使用「下列何者正確？」、「根據...，何者符合？」、「...的定義為何？」等正式句型，去掉「你覺得...呢？」、「那...是什麼？」等口語
-3. 保持原有的 options、correctIndex、hint 不變
-4. 不要改變知識點的核心內容，只改語氣和格式
+1. 只改寫 question（測驗問題），改為正式問法
+2. 使用「下列何者正確？」、「根據...，何者符合？」、「...的定義為何？」等正式句型
+3. 去掉「你覺得...呢？」、「那你想想看...」、「書中建議...」等口語開頭
+4. 保持問題的核心考點不變，只改語氣和格式
+5. 問題長度盡量簡潔，不超過 50 字
 
 請以 JSON 格式回覆：
 {
-  "explanation": "改寫後的概念說明",
   "question": "改寫後的測驗問題"
 }`;
 
-    const results: Array<{ id: number; oldQuestion: string; newQuestion: string; oldExplanation: string; newExplanation: string; updated: boolean }> = [];
+    const results: Array<{ id: number; oldQuestion: string; newQuestion: string; updated: boolean }> = [];
     let updatedCount = 0;
+    let skippedCount = 0;
 
     // 批次處理（每次最多 20 個，避免超時）
     const BATCH_SIZE = 20;
-    const batch = points.slice(0, BATCH_SIZE);
+    // 只取需要改寫的（口語化的），跳過已正式的
+    const needReformat = points.filter(p => isColloquial(p.question));
+    const batch = needReformat.slice(0, BATCH_SIZE);
+    skippedCount = points.length - needReformat.length;
 
     for (const point of batch) {
       try {
         const response = await invokeLLM({
           messages: [
             { role: 'system', content: REFORMAT_PROMPT },
-            { role: 'user', content: `原始 explanation：${point.explanation}\n原始 question：${point.question}` }
+            { role: 'user', content: `原始 question：${point.question}` }
           ],
           response_format: {
             type: 'json_schema',
@@ -509,10 +522,9 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
               schema: {
                 type: 'object',
                 properties: {
-                  explanation: { type: 'string' },
                   question: { type: 'string' }
                 },
-                required: ['explanation', 'question'],
+                required: ['question'],
                 additionalProperties: false
               }
             }
@@ -520,33 +532,32 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
         });
         const content = response.choices[0]?.message?.content;
         if (!content) continue;
-        const parsed = JSON.parse(content) as { explanation: string; question: string };
+        const parsed = JSON.parse(content) as { question: string };
         results.push({
           id: point.id,
           oldQuestion: point.question,
           newQuestion: parsed.question,
-          oldExplanation: point.explanation,
-          newExplanation: parsed.explanation,
           updated: true
         });
         if (!input.dryRun) {
           await db2.update(lessonPoints)
-            .set({ explanation: parsed.explanation, question: parsed.question })
+            .set({ question: parsed.question }) // 只更新 question，不動 explanation
             .where(eq(lessonPoints.id, point.id));
           updatedCount++;
         }
       } catch {
-        results.push({ id: point.id, oldQuestion: point.question, newQuestion: point.question, oldExplanation: point.explanation, newExplanation: point.explanation, updated: false });
+        results.push({ id: point.id, oldQuestion: point.question, newQuestion: point.question, updated: false });
       }
     }
 
     return {
       success: true,
       updated: input.dryRun ? 0 : updatedCount,
-      total: points.length,
+      total: needReformat.length, // 需要整理的數量
+      skipped: skippedCount,      // 已是正式語氣，跳過的數量
       processed: batch.length,
-      previews: results.slice(0, 5), // 只回傳前 5 個預覽
-      note: points.length > BATCH_SIZE ? `共 ${points.length} 個知識點，本次處理前 ${BATCH_SIZE} 個，請多次執行以完成全部整理` : undefined
+      previews: results.slice(0, 5),
+      note: needReformat.length > BATCH_SIZE ? `共 ${needReformat.length} 個口語化知識點，本次處理前 ${BATCH_SIZE} 個，請多次執行以完成全部整理` : undefined
     };
   }),
 
