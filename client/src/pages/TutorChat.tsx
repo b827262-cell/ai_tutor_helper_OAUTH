@@ -918,7 +918,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
 export default function TutorChat() {
   const { bookId } = useParams<{ bookId: string }>();
   const [, navigate] = useLocation();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<number | undefined>();
@@ -1123,7 +1123,7 @@ export default function TutorChat() {
   } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
     { bookIds: [bookIdNum], excludeQuestions },
     {
-      enabled: !!bookIdNum && !!user,
+      enabled: !!bookIdNum && !authLoading && !!user, // 等 auth 載入完成再啟動
       staleTime: 0,          // 每次都視為過期，重新取得
       gcTime: 0,             // 不快取結果
       refetchOnMount: true,  // 每次掛載都重新取得
@@ -1141,7 +1141,8 @@ export default function TutorChat() {
 
   // null = 載入中顯示 skeleton；有資料或失敗後顯示真實問題
   const fallbackQuestions = ['這本書的重點知識點有哪些？', '請整理這本書的核心概念', '歷年考試常考哪些主題？', '請說明這本書最重要的一個概念'];
-  const quickQuestions = suggestionsLoading ? null : (dynamicSuggestions ?? fallbackQuestions);
+  // auth 載入中或 suggestions 載入中，都顯示 skeleton
+  const quickQuestions = (authLoading || suggestionsLoading) ? null : (dynamicSuggestions ?? fallbackQuestions);
 
   // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
   if (bookLoading && !displayTitle) {
