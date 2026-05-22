@@ -1298,34 +1298,26 @@ export default function TutorChat() {
 
   const [excludeQuestions] = useState<string[]>(() => getShownQuestions().slice(-12));
 
-  // 動態預設問題：從書本章節內容生成（每次隨機，session 內不重複）
+  // 知識點按鈕展開狀態：{ id: lessonPointId, explanation: string } | null
+  const [expandedLessonPoint, setExpandedLessonPoint] = useState<{ id: number; question: string; explanation: string } | null>(null);
+
+  // 隨機知識點：直接從 lessonPoints 取得，不需 AI
   const {
-    data: dynamicSuggestions,
+    data: randomLessonPoints,
     isLoading: suggestionsLoading,
-    isError: suggestionsError,
-  } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
-    { bookIds: [bookIdNum], excludeQuestions },
+  } = trpc.tutorChat.getRandomLessonPoints.useQuery(
+    { bookId: bookIdNum },
     {
-      enabled: !!bookIdNum && !authLoading && !!user, // 等 auth 載入完成再啟動
-      staleTime: 0,          // 每次都視為過期，重新取得
-      gcTime: 0,             // 不快取結果
-      refetchOnMount: true,  // 每次掛載都重新取得
-      retry: 2,              // 最多重試 2 次（避免 HTML 回應時永遠 loading）
-      retryDelay: 1500,
+      enabled: !!bookIdNum && !authLoading && !!user,
+      staleTime: 0,
+      gcTime: 0,
+      refetchOnMount: true,
+      retry: 1,
     }
   );
 
-  // 問題載入後記錄到 sessionStorage
-  useEffect(() => {
-    if (dynamicSuggestions && dynamicSuggestions.length > 0) {
-      addShownQuestions(dynamicSuggestions);
-    }
-  }, [dynamicSuggestions]);
-
-  // null = 載入中顯示 skeleton；有資料或失敗後顯示真實問題
-  const fallbackQuestions = ['這本書的重點知識點有哪些？', '請整理這本書的核心概念', '歷年考試常考哪些主題？', '請說明這本書最重要的一個概念'];
-  // auth 載入中或 suggestions 載入中，都顯示 skeleton
-  const quickQuestions = (authLoading || suggestionsLoading) ? null : (dynamicSuggestions ?? fallbackQuestions);
+  // null = 載入中顯示 skeleton
+  const quickLessonPoints = (authLoading || suggestionsLoading) ? null : (randomLessonPoints ?? []);
 
   // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
   if (bookLoading && !displayTitle) {
@@ -1434,24 +1426,52 @@ export default function TutorChat() {
               <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                 我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
               </p>
+              {/* 知識點按鈕區 */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
-                {quickQuestions === null ? (
-                  // 載入中：顯示 skeleton
+                {quickLessonPoints === null ? (
                   Array.from({ length: 4 }).map((_, i) => (
                     <div key={i} className="h-12 rounded-xl bg-muted animate-pulse" />
                   ))
-                ) : (
-                  quickQuestions.map((q, i) => (
+                ) : quickLessonPoints.length > 0 ? (
+                  quickLessonPoints.map((lp) => (
                     <button
-                      key={i}
+                      key={lp.id}
                       className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
-                      onClick={() => { setInput(q); textareaRef.current?.focus(); }}
+                      onClick={() => setExpandedLessonPoint(expandedLessonPoint?.id === lp.id ? null : { id: lp.id, question: lp.question, explanation: lp.explanation })}
                     >
-                      {q}
+                      {lp.question}
                     </button>
                   ))
+                ) : (
+                  // 書本尚未有知識點時，顯示預設提示
+                  <div className="col-span-2 text-sm text-muted-foreground text-center py-4">
+                    直接輸入問題開始學習
+                  </div>
                 )}
               </div>
+              {/* 知識點展開內容區 */}
+              {expandedLessonPoint && (
+                <div className="mt-4 max-w-lg mx-auto w-full text-left bg-primary/5 border border-primary/20 rounded-2xl p-4">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <span className="text-xs font-medium text-primary">📌 知識點說明</span>
+                    <button
+                      className="text-muted-foreground hover:text-foreground text-xs"
+                      onClick={() => setExpandedLessonPoint(null)}
+                    >收起</button>
+                  </div>
+                  <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{expandedLessonPoint.explanation}</p>
+                  <div className="mt-3 pt-3 border-t border-primary/10 flex gap-2">
+                    <button
+                      className="text-xs text-primary hover:underline"
+                      onClick={() => {
+                        setInput(expandedLessonPoint.question);
+                        setExpandedLessonPoint(null);
+                        textareaRef.current?.focus();
+                      }}
+                    >🤔 進一步請教 AI</button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             messages.map((msg, i) => (
@@ -1470,7 +1490,7 @@ export default function TutorChat() {
                     // 送出後滚動到底部
                     setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
                     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
-                    askMutation.mutate({ bookId: bookIdNum, question: q, sessionId, imageUrls: undefined, history, chapterId: selectedChapterId });
+                    askMutation.mutate({ bookId: bookIdNum, question: q, sessionId, imageUrls: undefined, history, chapterId: selectedChapterId, isFollowUp: true });
                   }, 50);
                 }}
               />

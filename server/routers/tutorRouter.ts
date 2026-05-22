@@ -845,6 +845,7 @@ export const tutorChatRouter = router({
         imageUrls: z.array(z.string()).max(2).optional(),
         history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).max(10).optional(),
         chapterId: z.number().optional(),
+        isFollowUp: z.boolean().default(false), // 是否為預先生成的延伸問題按鈕點擊
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1244,7 +1245,45 @@ export const tutorChatRouter = router({
         } catch { /* 解析失敗繼續正常回答 */ }
       }
 
+      // 5c. isFollowUp：從書本知識點（lessonPoints）搜尋相關內容，確保能回答
+      let lessonPointContent = "";
+      if (!isCasual && input.isFollowUp) {
+        try {
+          const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+          // 取該書本所有知識點的 explanation，做關鍵字比對
+          const allLPs = await db
+            .select({ explanation: lpTable.explanation, chapterId: lpTable.chapterId })
+            .from(lpTable)
+            .where(eq(lpTable.bookId, input.bookId))
+            .limit(200);
+          const qKw = input.question.slice(0, 60);
+          const kwTokens = qKw.split(/[\s，。？！、：；]/).filter(k => k.length >= 2);
+          const matched = allLPs.filter(lp =>
+            lp.explanation && kwTokens.some(k => lp.explanation!.includes(k))
+          ).slice(0, 5);
+          if (matched.length > 0) {
+            lessonPointContent = "\n\n【書本知識點內容（延伸問題來源）】\n";
+            for (const lp of matched) {
+              lessonPointContent += `\n📌 ${lp.explanation.slice(0, 400)}\n`;
+            }
+          } else if (allLPs.length > 0) {
+            // 若關鍵字沒比對到，取前 5 個知識點作為背景知識
+            lessonPointContent = "\n\n【書本知識點背景（供參考）】\n";
+            for (const lp of allLPs.slice(0, 5)) {
+              if (lp.explanation) lessonPointContent += `\n📌 ${lp.explanation.slice(0, 300)}\n`;
+            }
+          }
+        } catch { /* 知識點搜尋失敗不影響主要回答 */ }
+      }
+
       // 6. AI 整合回答
+      const followUpSystemNote = input.isFollowUp
+        ? `\n\n❗❗❗【重要：這是系統根據本書知識點預先生成的延伸問題】
+這個問題是根據《${book.title}》的書本知識點自動生成的，書中一定有相關內容可以回答。
+你必須直接從提供的講義內容和知識點中找到相關資訊來回答，絕對不可以說「講義中未找到相關說明」、「講義並未直接提及」等話語。
+如果提供的內容片段不夠完整，請根據書本主題和知識點的脈絡，用你的知識補充完整回答。`
+        : "";
+
       const systemPrompt = isCasual
         ? `你是「iBrain 智匯」AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
 對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
@@ -1264,7 +1303,7 @@ export const tutorChatRouter = router({
 6. 如果講義內容不足以完整回答，誠實說明並給予方向
 7. 回答使用繁體中文，格式清晰，重點用**粗體**標示
 8. 結尾可以提示學生『可以進一步問...』來引導深入學習
-9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明`;
+9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明${followUpSystemNote}`;
       // 組合歷史對話訊息（對話記憶）
       const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
 
@@ -1272,8 +1311,8 @@ export const tutorChatRouter = router({
       const baseUserText = isCasual
         ? input.question
         : `學生問題：${input.question}\n\n${
-            bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
-          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}`;
+            bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
+          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}`;
 
       const userMsgContent: string | Array<{type: string; text?: string; image_url?: {url: string; detail: string}}> =
         (input.imageUrls && input.imageUrls.length > 0 && !isCasual)
@@ -2484,5 +2523,44 @@ export const savedNotesRouter = router({
           eq(practiceWrongBook.sourceType, input.sourceType),
         ));
       return records;
+    }),
+
+  /** 隨機取得 4 個知識點作為首頁推薦問題（直接展示知識點內容，不需 AI） */
+  getRandomLessonPoints: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      // 取已發布的知識點，隨機取 4 個
+      const all = await db
+        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, chapterId: lpTable.chapterId })
+        .from(lpTable)
+        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
+        .limit(100);
+      if (all.length === 0) return [];
+      // Fisher-Yates shuffle 隨機取 4 個
+      const shuffled = [...all].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, 4).map(lp => ({
+        id: lp.id,
+        question: lp.question,
+        explanation: lp.explanation,
+        chapterId: lp.chapterId,
+      }));
+    }),
+
+  /** 取得單一知識點內容（點擊按鈕後直接回傳，不需 AI） */
+  getLessonPointById: protectedProcedure
+    .input(z.object({ lessonPointId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      const [lp] = await db
+        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, hint: lpTable.hint, sourcePage: lpTable.sourcePage })
+        .from(lpTable)
+        .where(eq(lpTable.id, input.lessonPointId));
+      if (!lp) throw new TRPCError({ code: "NOT_FOUND" });
+      return lp;
     }),
 });
