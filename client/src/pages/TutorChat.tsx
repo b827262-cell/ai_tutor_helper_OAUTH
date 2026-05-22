@@ -926,7 +926,11 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
       const key = (variables as any)._qKey as string;
       if (key) setWrongBookAdded(prev => ({ ...prev, [key]: true }));
       if (data.alreadyExists) toast.info('已在錯題本中');
-      else toast.success('已加入錯題本');
+      else {
+        toast.success('已加入錯題本');
+        // 若目前在錯題本頁面，立即更新
+        refetchWrongBook();
+      }
     },
     onError: () => toast.error('加入失敗'),
   });
@@ -1253,7 +1257,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                       }`}
-                      onClick={() => handleAddToWrongBook(qKey, q.id, 'exam_set', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
+                      onClick={() => handleAddToWrongBook(qKey, q.id, 'ai_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
                       disabled={wrongBookAdded[qKey]}
                     >
                       📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
@@ -1502,7 +1506,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
     </div>
   );
 
-  const pdfSrc = `${pdfUrl}#page=${currentPage}&toolbar=1&navpanes=0`;
+  const pdfSrc = `${pdfUrl}#page=${currentPage}&toolbar=0&navpanes=0&scrollbar=0`;
 
   return (
     <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
@@ -1570,8 +1574,10 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 overflow-hidden relative">
           <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
+          {/* 覆蓋 PDF 工具列下載/列印按鈕 */}
+          <div style={{ position: 'absolute', top: 0, right: 0, width: '120px', height: '36px', background: '#fff', zIndex: 10, pointerEvents: 'none' }} />
         </div>
       </div>
 
