@@ -1574,7 +1574,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
 
       {/* 左側章節列表 */}
       {showSidebar && (
-        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${fontSize}px` }}>
+        <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${fontSize}px` }}>
           <div className="p-3">
             <p className="font-semibold text-muted-foreground mb-2 uppercase tracking-wide" style={{ fontSize: `${Math.max(10, fontSize - 4)}px` }}>章節目錄</p>
             {isLoading ? (
@@ -1593,7 +1593,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
                         setSelectedChapterTitle(chapter.title);
                       }}
                     >
-                      <span className="block truncate">{chapter.title}</span>
+                      <span className="block break-words whitespace-normal leading-snug">{chapter.title}</span>
                       {chapter.startPage && (
                         <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
                       )}
@@ -1604,7 +1604,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
                         className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                         onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
-                        <span className="block truncate">▸ {sub.title}</span>
+                        <span className="block break-words whitespace-normal leading-snug">▸ {sub.title}</span>
                       </button>
                     ))}
                   </div>
