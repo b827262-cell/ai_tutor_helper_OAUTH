@@ -1108,12 +1108,13 @@ export default function TutorChat() {
   const addShownQuestions = (qs: string[]) => {
     try {
       const prev = getShownQuestions();
-      const merged = Array.from(new Set([...prev, ...qs]));
+      // 最多記錄 12 題，避免累積太多導致全部被排除
+      const merged = Array.from(new Set([...prev, ...qs])).slice(-12);
       sessionStorage.setItem(sessionKey, JSON.stringify(merged));
     } catch { /* ignore */ }
   };
 
-  const [excludeQuestions] = useState<string[]>(() => getShownQuestions());
+  const [excludeQuestions] = useState<string[]>(() => getShownQuestions().slice(-12));
 
   // 動態預設問題：從書本章節內容生成（每次隨機，session 內不重複）
   const {
