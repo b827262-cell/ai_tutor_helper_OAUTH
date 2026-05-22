@@ -903,6 +903,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const handleAnswer = (qKey: string, label: string) => {
     if (revealed[qKey]) return;
     setAnswers((prev) => ({ ...prev, [qKey]: label }));
+    // 點選後直接顯示答案，不需要二次確認
+    setRevealed((prev) => ({ ...prev, [qKey]: true }));
   };
 
   const handleReveal = (qKey: string) => setRevealed((prev) => ({ ...prev, [qKey]: true }));
@@ -920,7 +922,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="w-full">
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
         {/* 來源切換：三分類 */}
         <div className="flex gap-2 items-center border-b border-border pb-3 flex-wrap">
@@ -1049,15 +1051,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                               btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "border-border hover:bg-muted";
                             }
                             return (
-                              <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => { if (!isRevealed) setAnswers(p => ({ ...p, [qKey]: opt.label })); }} disabled={isRevealed}>
-                                <span className="font-medium mr-2">{opt.label}.</span>{opt.text}
+                              <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => { if (!isRevealed) { setAnswers(p => ({ ...p, [qKey]: opt.label })); setRevealed(p => ({ ...p, [qKey]: true })); } }} disabled={isRevealed}>
+                                <span className="font-medium mr-2">{opt.label}.</span>{opt.text.replace(/^[A-Da-d][.、．]\s*/, '')}
                                 {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                               </button>
                             );
                           })}
-                          {!isRevealed && selectedAns && (
-                            <button className="text-xs text-primary underline" onClick={() => setRevealed(p => ({ ...p, [qKey]: true }))}>確認答案</button>
-                          )}
                         </div>
                       )}
 
@@ -1164,14 +1163,11 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         }
                         return (
                           <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => handleAnswer(qKey, opt.label)} disabled={isRevealed}>
-                            <span className="font-medium mr-2">{opt.label}.</span>{opt.text}
+                            <span className="font-medium mr-2">{opt.label}.</span>{opt.text.replace(/^[A-Da-d][.、．]\s*/, '')}
                             {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                           </button>
                         );
                       })}
-                      {!isRevealed && selectedAns && (
-                        <button className="text-xs text-primary underline" onClick={() => handleReveal(qKey)}>確認答案</button>
-                      )}
                     </div>
                   )}
 
@@ -1739,7 +1735,7 @@ export default function TutorChat() {
 
       {/* 練習題 Tab */}
       {activeTab === "practice" && (
-        <div className="flex-1 overflow-hidden min-h-0">
+        <div className="flex-1 overflow-y-auto min-h-0">
           <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
         </div>
       )}
