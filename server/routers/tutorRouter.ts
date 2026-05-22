@@ -2708,7 +2708,7 @@ export const savedNotesRouter = router({
       if (input.note !== undefined) updateData.note = input.note;
       if (input.highlights !== undefined) updateData.highlights = input.highlights;
       if (input.noteImages !== undefined) updateData.noteImages = input.noteImages;
-      if (input.folderName !== undefined) updateData.folder_name = input.folderName;
+      if (input.folderName !== undefined) updateData.folderName = input.folderName;
       await db
         .update(smartBookSavedMessages)
         .set(updateData)
