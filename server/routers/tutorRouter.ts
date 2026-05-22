@@ -2779,6 +2779,15 @@ export const savedNotesRouter = router({
     .query(async ({ ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
+      const allFolderNames = await db
+        .selectDistinct({ folderName: sql<string>`folder_name` })
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`folder_name IS NOT NULL`,
+        ));
+      // 取真實筆記的資料夾計數（排除佔位記錄）
       const rows = await db
         .select({
           subjectName: smartBookSavedMessages.subjectName,
@@ -2786,9 +2795,19 @@ export const savedNotesRouter = router({
           count: sql<number>`COUNT(*)`,
         })
         .from(smartBookSavedMessages)
-        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+        ))
         .groupBy(smartBookSavedMessages.subjectName, sql`folder_name`)
         .orderBy(smartBookSavedMessages.subjectName, sql`folder_name`);
+      // 將不在 rows 裡的資料夾名稱加入（空資料夾）
+      const existingFolders = new Set(rows.map(r => r.folderName).filter(Boolean));
+      for (const { folderName } of allFolderNames) {
+        if (folderName && !existingFolders.has(folderName)) {
+          rows.push({ subjectName: null, folderName, count: 0 });
+        }
+      }
       return rows;
     }),
 
