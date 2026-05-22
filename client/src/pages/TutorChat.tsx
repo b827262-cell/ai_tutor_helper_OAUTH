@@ -899,9 +899,11 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   });
 
   const { data: wrongBookItems = [], isLoading: wrongBookLoading, refetch: refetchWrongBook } = trpc.tutorChat.getMyWrongBook.useQuery(
-    { bookId, includeResolved: wrongBookIncludeResolved },
-    { enabled: sourceMode === 'wrongbook' }
+    { bookId, includeResolved: true },
+    { enabled: true }
   );
+  // 用 questionId Set 持續追蹤哪些題目已加入錯題本
+  const wrongBookQuestionIds = useMemo(() => new Set(wrongBookItems.map(i => i.questionId)), [wrongBookItems]);
 
   const resolveWrongBookMutation = trpc.tutorChat.resolveWrongBook.useMutation({
     onSuccess: (_data, variables) => {
@@ -1155,12 +1157,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         {/* 加入錯題本 */}
                         <button
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                            wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
+                            (wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                           }`}
-                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'exam_set' : 'real_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
-                          disabled={wrongBookAdded[qKey]}
+                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'exam_set' : sourceMode === 'simulation' ? 'real_exam' : 'ai_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
+                          disabled={wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)}
                         >
-                          📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
+                          📌 {(wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? '已入錯題本' : '加入錯題本'}
                         </button>
                       </div>
                     </div>
@@ -1255,12 +1257,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
                     <button
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                        wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
+                        (wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                       }`}
                       onClick={() => handleAddToWrongBook(qKey, q.id, 'ai_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
-                      disabled={wrongBookAdded[qKey]}
+                      disabled={wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)}
                     >
-                      📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
+                      📌 {(wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? '已入錯題本' : '加入錯題本'}
                     </button>
                   </div>
                 </div>
@@ -1312,7 +1314,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
               <div className="space-y-4">
                 {wrongBookItems.map((item, idx) => {
                   const isResolved = item.isResolved === 1 || wrongBookResolved[item.questionId];
-                  const srcLabel = item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : 'AI 練習題';
+                  const srcLabel = item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : '書本練習題';
                   const srcColor = item.sourceType === 'exam_set' ? 'bg-green-100 text-green-700' : item.sourceType === 'real_exam' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700';
                   return (
                     <div key={item.id} className={`border rounded-2xl p-4 space-y-3 transition-opacity ${
@@ -1404,9 +1406,20 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                               folderName: '錯題本',
                               title: item.questionText?.slice(0, 30) ?? '錯題筆記',
                               question: item.questionText ?? undefined,
-                              content: `正確答案：${item.correctAnswer ?? '未記錄'}
-來源：${item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : 'AI 練習題'}
-答錯 ${item.wrongCount} 次`,
+                              content: (() => {
+                                const srcLbl = item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : '書本練習題';
+                                let opts: { label: string; text: string }[] | null = null;
+                                try { opts = item.options ? (typeof item.options === 'string' ? JSON.parse(item.options as string) : item.options as { label: string; text: string }[]) : null; } catch {}
+                                let optsText = '';
+                                if (opts && opts.length > 0) {
+                                  optsText = '\n\n選項：\n' + opts.map(o => {
+                                    const isCorrect = o.label === item.correctAnswer;
+                                    const wasWrong = o.label === item.userAnswer && item.userAnswer !== item.correctAnswer;
+                                    return `${o.label}. ${o.text.replace(/^[A-Da-d][.、．]\s*/, '')}${isCorrect ? ' ✓ 正確答案' : ''}${wasWrong ? ' ✗ 我的答案' : ''}`;
+                                  }).join('\n');
+                                }
+                                return `來源：${srcLbl}　答錯 ${item.wrongCount} 次\n正確答案：${item.correctAnswer ?? '未記錄'}${item.userAnswer && item.userAnswer !== item.correctAnswer ? `　我的答案：${item.userAnswer}` : ''}${optsText}`;
+                              })(),
                             } as any);
                           }}
                           disabled={savedToNotes[item.id] || saveToNotesMutation.isPending}
