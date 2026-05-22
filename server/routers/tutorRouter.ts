@@ -592,10 +592,11 @@ export const tutorPublicRouter = router({
       // 問題文字清理：去除多余空白、過濾太短或含特殊符號的問題
       // 超過 30 字的問題先保留原文，最後批次用 AI 精簡
       function cleanQ(raw: string): string | null {
-        const clean = raw.replace(/\s+/g, ' ').trim();
+        // 去除問題前置的 [標籤] 或 (標籤) 標記
+        let clean = raw.replace(/^[\[\(][^\]\)]{1,20}[\]\)]\s*/, '').replace(/\s+/g, ' ').trim();
         if (clean.length < 5) return null;
-        // 過濾含大量特殊符號的問題（表示是程式碼或亂碼）
-        if ((clean.match(/[\(\)\[\]\{\}\=\+\-\*\/\\]/g) ?? []).length > 5) return null;
+        // 僅過濾含大量程式符號的問題（= + - * / \ ），不過濾中文對話常用的 [] ()
+        if ((clean.match(/[\=\+\-\*\/\\]/g) ?? []).length > 5) return null;
         return clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？';
       }
 
