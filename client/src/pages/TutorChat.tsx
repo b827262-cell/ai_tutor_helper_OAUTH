@@ -1061,34 +1061,35 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       )}
 
                       {/* 解析 */}
+                      {/* 答案揭曉後顯示解析 */}
                       {isRevealed && q.explanation && (
-                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed">
-                          <span className="font-medium">解析：</span>{q.explanation}
+                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
+                          <span className="font-semibold text-amber-700">📝 老師解析：</span>{q.explanation}
                         </div>
                       )}
 
                       {/* 按鈕列 */}
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
-                        {/* AI 解題 */}
-                        <button
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                            solvingKey === qKey ? 'bg-primary/10 text-primary cursor-wait'
-                            : aiSolutions[qKey] ? 'bg-primary/5 text-primary border border-primary/30'
-                            : 'bg-primary text-white hover:bg-primary/90'
-                          }`}
-                          onClick={() => {
-                            if (aiSolutions[qKey]) {
-                              setAiSolutions(prev => { const next = { ...prev }; if (next[`${qKey}_hidden`]) delete next[`${qKey}_hidden`]; else next[`${qKey}_hidden`] = '1'; return next; });
-                            } else {
-                              if (solvingKey) return;
-                              setSolvingKey(qKey);
-                              solveQuestionMutation.mutate({ _qKey: qKey, questionText: q.questionText, options: q.options ?? undefined, correctAnswer: q.correctAnswer ?? undefined, explanation: q.explanation ?? undefined, bookTitle, subjectName } as any);
-                            }
-                          }}
-                          disabled={!!solvingKey && solvingKey !== qKey}
-                        >
-                          {solvingKey === qKey ? <><Loader2 className="w-3 h-3 animate-spin" />解題中…</> : aiSolutions[qKey] ? (aiSolutions[`${qKey}_hidden`] ? <><Bot className="w-3 h-3" />顯示 AI 解題</> : <><Bot className="w-3 h-3" />收起 AI 解題</>) : <><Bot className="w-3 h-3" />AI 解題</>}
-                        </button>
+                        {/* 老師解析按鈕：有預存解析時顯示，無解析時隱藏 */}
+                        {q.explanation ? (
+                          <button
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                              !isRevealed ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-amber-50 text-amber-700 border border-amber-300'
+                            }`}
+                            onClick={() => handleReveal(qKey)}
+                          >
+                            <span>📝</span>{isRevealed ? '已顯示解析' : '查看答案與解析'}
+                          </button>
+                        ) : (
+                          !isRevealed && (
+                            <button
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-white hover:bg-primary/90 transition-colors"
+                              onClick={() => handleReveal(qKey)}
+                            >
+                              查看答案
+                            </button>
+                          )
+                        )}
                         {/* 加入錯題本 */}
                         <button
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
@@ -1100,14 +1101,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
                         </button>
                       </div>
-
-                      {/* AI 解題內容 */}
-                      {aiSolutions[qKey] && !aiSolutions[`${qKey}_hidden`] && (
-                        <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
-                          <p className="text-xs font-semibold text-primary mb-2 flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> AI 解題</p>
-                          <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{aiSolutions[qKey].replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1')}</p>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

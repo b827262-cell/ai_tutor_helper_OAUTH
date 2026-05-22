@@ -2079,10 +2079,16 @@ ${aiAnswer.slice(0, 1500)}
           let parsedOptions: Array<{ label: string; text: string }> | null = null;
           if (q.options) {
             if (Array.isArray(q.options)) {
-              parsedOptions = q.options.map((o: any) => ({
-                label: o.label ?? o.key ?? String.fromCharCode(65 + sliced.indexOf(o)),
-                text: o.text ?? o.content ?? String(o),
-              }));
+              // 純文字陣列（如 ["$120,000", "$102,000", ...]）自動加 A/B/C/D
+              parsedOptions = q.options.map((o: any, i: number) => {
+                if (typeof o === 'string') {
+                  return { label: String.fromCharCode(65 + i), text: o };
+                }
+                return {
+                  label: o.label ?? o.key ?? String.fromCharCode(65 + i),
+                  text: o.text ?? o.content ?? String(o),
+                };
+              });
             } else if (typeof q.options === 'object') {
               parsedOptions = Object.entries(q.options).map(([k, v]) => ({ label: k, text: String(v) }));
             }
@@ -2092,7 +2098,8 @@ ${aiAnswer.slice(0, 1500)}
             questionText: q.question ?? q.questionText ?? q.stem ?? '',
             options: parsedOptions,
             correctAnswer: q.answer ?? q.correctAnswer ?? q.correct ?? null,
-            explanation: q.explanation ?? q.analysis ?? null,
+            // teacherSolution 優先作為解析，其次 explanation/analysis
+            explanation: q.teacherSolution ?? q.explanation ?? q.analysis ?? null,
           };
         });
         return { title: mat.title, total, page: input.page, pageSize: input.pageSize, questions };
