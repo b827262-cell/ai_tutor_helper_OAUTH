@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `tutor_subject_exam_sources` MODIFY COLUMN `source_type` ENUM('exam_set', 'real_exam', 'ai_exam', 'past_exam') NOT NULL DEFAULT 'real_exam';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE `tutor_subject_exam_sources` MODIFY COLUMN `source_type` ENUM('exam_set', 'real_exam', 'ai_exam', 'past_exam') NOT NULL DEFAULT 'real_exam';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2249
+}

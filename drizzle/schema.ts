@@ -3386,7 +3386,7 @@ export const tutorSubjectExamSources = mysqlTable("tutor_subject_exam_sources", 
   id: int("id").autoincrement().primaryKey(),
   subjectId: int("subject_id").notNull(),      // 對應 tutorSubjects.id
   sourceId: int("source_id").notNull(),         // 對應各考題來源的 id
-  sourceType: mysqlEnum("source_type", ['real_exam', 'ai_exam', 'past_exam']).default('real_exam').notNull(),
+  sourceType: mysqlEnum("source_type", ['exam_set', 'real_exam', 'ai_exam', 'past_exam']).default('real_exam').notNull(),
   sortOrder: int("sort_order").default(0).notNull(),
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
