@@ -199,11 +199,11 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
             ))}
           </div>
         )}
-        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-card border border-border rounded-tl-sm"}`}>
+        <div className={`rounded-2xl px-4 py-3 leading-relaxed ${isUser ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-card border border-border rounded-tl-sm"}`}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+            <p className="whitespace-pre-wrap leading-relaxed">
               {message.content.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1')}
             </p>
           )}
@@ -1459,20 +1459,32 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
+function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
   fontSize?: number;
+  externalMessages?: Message[];
+  onMessagesChange?: (msgs: Message[] | ((prev: Message[]) => Message[])) => void;
+  externalSessionId?: number;
+  onSessionIdChange?: (id: number | undefined) => void;
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [showSidebar, setShowSidebar] = useState(true);
   const [showChat, setShowChat] = useState(true);
   // 比例模式: '1:1' | '3:7' | '7:3'
   const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
-  const [chatMessages, setChatMessages] = useState<Message[]>([]);
+  // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
+  const [localChatMessages, setLocalChatMessages] = useState<Message[]>([]);
+  const chatMessages = externalMessages ?? localChatMessages;
+  const setChatMessages = (onMessagesChange ?? setLocalChatMessages) as React.Dispatch<React.SetStateAction<Message[]>>;
   const [chatInput, setChatInput] = useState("");
-  const [chatSessionId, setChatSessionId] = useState<number | undefined>();
+  const [localChatSessionId, setLocalChatSessionId] = useState<number | undefined>();
+  const chatSessionId = externalSessionId ?? localChatSessionId;
+  const setChatSessionId = (val: number | undefined) => {
+    if (onSessionIdChange) onSessionIdChange(val);
+    else setLocalChatSessionId(val);
+  };
   const [isAsking, setIsAsking] = useState(false);
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
@@ -1812,6 +1824,9 @@ export default function TutorChat() {
   // 章節限制提問
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
+  // 章節瀏覽分割畫面的 AI 對話紀錄（提升到父層，切換 Tab 不清空）
+  const [chapterChatMessages, setChapterChatMessages] = useState<Message[]>([]);
+  const [chapterSessionId, setChapterSessionId] = useState<number | undefined>();
 
   const bookIdNum = parseInt(bookId ?? "0");
 
@@ -2214,7 +2229,7 @@ export default function TutorChat() {
       {/* 章節瀏覽 Tab */}
       {activeTab === "chapters" && (
         <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} />
+          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} />
         </div>
       )}
 
