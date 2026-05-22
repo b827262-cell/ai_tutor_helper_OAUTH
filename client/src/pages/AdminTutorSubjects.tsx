@@ -23,6 +23,7 @@ import {
   FileText,
   Brain,
   History,
+  ClipboardList,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -55,7 +56,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const [selectedBookIds, setSelectedBookIds] = useState<Set<number>>(new Set());
   // 關聯考題狀態
   const [showAddExam, setShowAddExam] = useState(false);
-  const [examSourceType, setExamSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam'>('exam_set');
+  const [examSourceType, setExamSourceType] = useState<'exam_set' | 'real_exam' | 'past_exam'>('exam_set');
   const [examSearch, setExamSearch] = useState('');
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const utils = trpc.useUtils();
@@ -308,7 +309,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
                     <SelectContent>
                       <SelectItem value="exam_set"><span className="flex items-center gap-1"><FileText className="w-3 h-3" />老師精選題（智能解題）</span></SelectItem>
                       <SelectItem value="real_exam"><span className="flex items-center gap-1"><Brain className="w-3 h-3" />精選模擬題（智能題庫）</span></SelectItem>
-                      <SelectItem value="ai_exam"><span className="flex items-center gap-1"><Brain className="w-3 h-3" />AI 模擬題庫</span></SelectItem>
+                      <SelectItem value="past_exam"><span className="flex items-center gap-1"><ClipboardList className="w-3 h-3" />歷屆考古題</span></SelectItem>
                     </SelectContent>
                   </Select>
                   <Input placeholder="搜尋考題名稱..." value={examSearch} onChange={(e) => { setExamSearch(e.target.value); setSelectedExamId(null); }} className="flex-1 h-8 text-xs" />
