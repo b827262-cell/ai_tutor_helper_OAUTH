@@ -842,6 +842,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [wrongBookAdded, setWrongBookAdded] = useState<Record<string, boolean>>({});
   const [wrongBookIncludeResolved, setWrongBookIncludeResolved] = useState(false);
   const [wrongBookResolved, setWrongBookResolved] = useState<Record<number, boolean>>({});
+  const [savedToNotes, setSavedToNotes] = useState<Record<number, boolean>>({});
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const { data: practiceData, isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
@@ -895,6 +896,15 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
       toast.success('已標記為已掌握');
     },
     onError: () => toast.error('操作失敗'),
+  });
+
+  const saveToNotesMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: (_data, variables) => {
+      const id = (variables as any)._wrongBookId as number;
+      if (id) setSavedToNotes(prev => ({ ...prev, [id]: true }));
+      toast.success('已存入筆記本（錯題本資料夾）');
+    },
+    onError: () => toast.error('存入失敗'),
   });
 
   const addToWrongBookMutation = trpc.tutorChat.addToWrongBook.useMutation({
@@ -1304,8 +1314,34 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       )}
 
                       {/* 按鈕列 */}
-                      {!isResolved && (
-                        <div className="pt-1 border-t border-border/50">
+                      <div className="pt-1 border-t border-border/50 flex flex-wrap gap-2">
+                        {/* 存到筆記本按鈕 */}
+                        <button
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                            savedToNotes[item.id]
+                              ? 'bg-blue-50 text-blue-600 border-blue-300'
+                              : 'border-border text-muted-foreground hover:bg-muted'
+                          }`}
+                          onClick={() => {
+                            if (savedToNotes[item.id]) return;
+                            saveToNotesMutation.mutate({
+                              _wrongBookId: item.id,
+                              bookId: item.bookId ?? bookId,
+                              subjectName: subjectName,
+                              folderName: '錯題本',
+                              title: item.questionText?.slice(0, 30) ?? '錯題筆記',
+                              question: item.questionText ?? undefined,
+                              content: `正確答案：${item.correctAnswer ?? '未記錄'}
+來源：${item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : 'AI 練習題'}
+答錯 ${item.wrongCount} 次`,
+                            } as any);
+                          }}
+                          disabled={savedToNotes[item.id] || saveToNotesMutation.isPending}
+                        >
+                          📝 {savedToNotes[item.id] ? '已存入筆記本' : '存入筆記本'}
+                        </button>
+                        {/* 已掌握按鈕 */}
+                        {!isResolved && (
                           <button
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
                             onClick={() => resolveWrongBookMutation.mutate({ questionId: item.questionId, sourceType: item.sourceType as 'exam_set' | 'real_exam' | 'ai_exam' })}
@@ -1313,8 +1349,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           >
                             ✓ 已掌握，從錯題本移除
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 })}

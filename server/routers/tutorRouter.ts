@@ -2408,6 +2408,24 @@ ${aiAnswer.slice(0, 1500)}
       return { success: true };
     }),
 
+  /** 更新錯題本筆記 */
+  updateWrongBookNote: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      note: z.string().max(2000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(practiceWrongBook)
+        .set({ note: input.note, updatedAt: Date.now() })
+        .where(and(
+          eq(practiceWrongBook.id, input.id),
+          eq(practiceWrongBook.userId, ctx.user.id),
+        ));
+      return { success: true };
+    }),
+
   /** 檢查某題是否在錯題本中 */
   checkWrongBook: protectedProcedure
     .input(z.object({
@@ -2602,6 +2620,7 @@ export const savedNotesRouter = router({
       question: z.string().optional(),
       content: z.string(),
       subjectName: z.string().max(100).optional(),
+      folderName: z.string().max(100).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2616,6 +2635,7 @@ export const savedNotesRouter = router({
         question: input.question ?? null,
         content: input.content,
         subjectName: input.subjectName ?? null,
+        folderName: input.folderName ?? null,
       });
       return { success: true };
     }),
