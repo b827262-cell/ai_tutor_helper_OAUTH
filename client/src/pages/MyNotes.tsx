@@ -11,7 +11,7 @@ import {
   BookOpen, Calendar, FileText, NotebookPen, CheckSquare,
   Square, AlertTriangle, Tag, ImagePlus, MessageSquare,
   Highlighter, Folder, FolderOpen,
-  FolderPlus, FolderInput,
+  FolderPlus,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -366,8 +366,7 @@ export default function MyNotes() {
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null); // null = 全部
   const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined); // undefined = 全部, null = 未分類, string = 資料夾名
-  const [showFolderInput, setShowFolderInput] = useState<number | null>(null); // 筆記 id
-  const [folderInputValue, setFolderInputValue] = useState("");
+
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
 
@@ -443,7 +442,7 @@ export default function MyNotes() {
       utils.savedNotes.getCategories.invalidate();
       setEditingTitle(false);
       setEditingNote(false);
-      setShowFolderInput(null);
+
     },
   });
 
@@ -661,68 +660,16 @@ export default function MyNotes() {
             </div>
           </div>
 
-          {/* 資料夾分類（對話頁風格） */}
-          <div className="flex-1 overflow-y-auto py-1">
-            {/* 全部筆記 */}
-            <button
-              onClick={() => { setActiveCategory(null); setActiveFolder(undefined); }}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors rounded-none ${
-                activeFolder === undefined && activeCategory === null
-                  ? "bg-primary/10 text-primary font-medium"
-                  : "text-foreground hover:bg-muted/50"
-              }`}
-            >
-              <Bookmark className="w-4 h-4" />
-              全部對話
-              <span className="ml-auto text-xs text-muted-foreground">{categories.reduce((s, c) => s + Number(c.count), 0)}</span>
-            </button>
-            {/* 未分類 */}
-            {folderRows.some(r => r.folderName === null) && (
-              <button
-                onClick={() => { setActiveCategory(null); setActiveFolder(null); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                  activeFolder === null
-                    ? "bg-primary/10 text-primary font-medium"
-                    : "text-muted-foreground hover:bg-muted/50"
-                }`}
-              >
-                <Folder className="w-4 h-4" />
-                未分類
-                <span className="ml-auto text-xs">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span>
-              </button>
-            )}
-            {/* 自訂資料夾列表 */}
-            {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
-              <div key={folder} className="group relative flex items-center">
-                <button
-                  onClick={() => { setActiveCategory(null); setActiveFolder(folder); }}
-                  className={`flex-1 flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                    activeFolder === folder
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "text-muted-foreground hover:bg-muted/50"
-                  }`}
-                >
-                  {activeFolder === folder ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4" />}
-                  <span className="truncate">{folder}</span>
-                  <span className="ml-auto text-xs">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (confirm(`刪除資料夾「${folder}」？筆記將移回未分類。`)) {
-                      deleteFolderMutation.mutate({ folderName: folder });
-                    }
-                  }}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 mr-1 text-muted-foreground hover:text-destructive transition-opacity flex-shrink-0"
-                  title="刪除資料夾"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-            {/* 新增資料夾按鈕 */}
-            {showNewFolderInput ? (
-              <div className="px-3 py-1.5 flex items-center gap-1">
+          {/* 資料夾區（固定，不 scroll） */}
+          <div className="px-3 py-2 border-b border-border">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs text-muted-foreground font-medium">資料夾</span>
+              <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setShowNewFolderInput(v => !v)} title="新增資料夾">
+                <FolderPlus className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+            {showNewFolderInput && (
+              <div className="flex gap-1 mb-1.5">
                 <Input
                   value={newFolderName}
                   onChange={e => setNewFolderName(e.target.value)}
@@ -740,27 +687,71 @@ export default function MyNotes() {
                     }
                   }}
                 />
-                <button onClick={() => {
+                <Button size="icon" variant="ghost" className="h-7 w-7 flex-shrink-0" onClick={() => {
                   if (newFolderName.trim()) {
                     setActiveFolder(newFolderName.trim());
                     setNewFolderName("");
                     setShowNewFolderInput(false);
                   }
-                }} className="p-1 text-primary"><Check className="w-3.5 h-3.5" /></button>
-                <button onClick={() => { setShowNewFolderInput(false); setNewFolderName(""); }} className="p-1 text-muted-foreground"><X className="w-3.5 h-3.5" /></button>
+                }}><Check className="w-3.5 h-3.5" /></Button>
               </div>
-            ) : (
-              <button
-                onClick={() => setShowNewFolderInput(true)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-              >
-                <FolderPlus className="w-4 h-4" />
-                新增資料夾
-              </button>
             )}
+            {/* 全部筆記 */}
+            <button
+              onClick={() => { setActiveCategory(null); setActiveFolder(undefined); }}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                activeFolder === undefined && activeCategory === null
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "hover:bg-muted text-muted-foreground"
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5 flex-shrink-0" />
+              全部筆記
+              <span className="ml-auto">{categories.reduce((s, c) => s + Number(c.count), 0)}</span>
+            </button>
+            {/* 未分類 */}
+            <button
+              onClick={() => { setActiveCategory(null); setActiveFolder(null); }}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                activeFolder === null
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "hover:bg-muted text-muted-foreground"
+              }`}
+            >
+              <Folder className="w-3.5 h-3.5 flex-shrink-0" />
+              未分類
+              <span className="ml-auto">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span>
+            </button>
+            {/* 自訂資料夾列表 */}
+            {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
+              <div key={folder} className="group flex items-center gap-1">
+                <button
+                  onClick={() => { setActiveCategory(null); setActiveFolder(folder); }}
+                  className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                    activeFolder === folder
+                      ? "bg-primary/10 text-primary font-medium"
+                      : "hover:bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {activeFolder === folder ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
+                  <span className="truncate">{folder}</span>
+                  <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
+                </button>
+                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirm(`刪除資料夾「${folder}」？筆記將移回未分類。`)) {
+                      deleteFolderMutation.mutate({ folderName: folder });
+                    }
+                  }}>
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
 
-          {/* 筆記列表 */}
+          {/* 筆記列表（可 scroll） */}
           <div className="flex-1 overflow-y-auto">
             {isLoading ? (
               <div className="p-4 text-center text-muted-foreground text-sm">載入中...</div>
@@ -817,89 +808,22 @@ export default function MyNotes() {
                       <span className="text-xs text-muted-foreground/60">{formatTW(note.createdAt)}</span>
                     </div>
                   </div>
-                  {/* 移至資料夾按鈕 */}
+                  {/* 移至資料夾：直接 select 下拉 */}
                   {!selectMode && (
-                    <div className="relative flex-shrink-0">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setShowFolderInput(showFolderInput === note.id ? null : note.id); }}
-                        className="p-1 text-muted-foreground/50 hover:text-amber-500"
-                        title="移至資料夾"
+                    <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
+                      <select
+                        className="text-[10px] border border-border rounded px-1 py-0.5 bg-background cursor-pointer text-muted-foreground"
+                        value={(note as { folderName?: string | null }).folderName ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateMutation.mutate({ id: note.id, folderName: val === "" ? null : val });
+                        }}
                       >
-                        <FolderInput className="w-3.5 h-3.5" />
-                      </button>
-                      {/* 下拉選單 */}
-                      {showFolderInput === note.id && (
-                        <div
-                          className="absolute right-0 top-7 z-50 bg-popover border border-border rounded-lg shadow-lg min-w-[140px] py-1"
-                          onClick={e => e.stopPropagation()}
-                        >
-                          <div className="px-3 py-1 text-xs text-muted-foreground font-medium border-b border-border mb-1">移至資料夾</div>
-                          {/* 未分類 */}
-                          <button
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted/50 text-left"
-                            onClick={() => {
-                              updateMutation.mutate({ id: note.id, folderName: null });
-                              setShowFolderInput(null);
-                            }}
-                          >
-                            <Folder className="w-3.5 h-3.5 text-muted-foreground" />
-                            <span>未分類</span>
-                            {!(note as { folderName?: string | null }).folderName && <Check className="w-3 h-3 ml-auto text-primary" />}
-                          </button>
-                          {/* 現有資料夾 */}
-                          {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(f => (
-                            <button
-                              key={f}
-                              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted/50 text-left"
-                              onClick={() => {
-                                updateMutation.mutate({ id: note.id, folderName: f });
-                                setShowFolderInput(null);
-                              }}
-                            >
-                              <Folder className="w-3.5 h-3.5 text-amber-500" />
-                              <span className="truncate">{f}</span>
-                              {(note as { folderName?: string | null }).folderName === f && <Check className="w-3 h-3 ml-auto text-primary" />}
-                            </button>
-                          ))}
-                          {/* 新增資料夾 */}
-                          <div className="border-t border-border mt-1 pt-1">
-                            {folderInputValue !== undefined && (
-                              <div className="px-2 pb-1 flex items-center gap-1">
-                                <Input
-                                  value={folderInputValue}
-                                  onChange={e => setFolderInputValue(e.target.value)}
-                                  placeholder="新資料夾名稱"
-                                  className="h-6 text-xs flex-1"
-                                  autoFocus
-                                  onKeyDown={e => {
-                                    if (e.key === "Enter" && folderInputValue.trim()) {
-                                      updateMutation.mutate({ id: note.id, folderName: folderInputValue.trim() });
-                                      setShowFolderInput(null);
-                                      setFolderInputValue("");
-                                    } else if (e.key === "Escape") {
-                                      setShowFolderInput(null);
-                                    }
-                                  }}
-                                />
-                                <button onClick={() => {
-                                  if (folderInputValue.trim()) {
-                                    updateMutation.mutate({ id: note.id, folderName: folderInputValue.trim() });
-                                    setShowFolderInput(null);
-                                    setFolderInputValue("");
-                                  }
-                                }} className="p-0.5 text-primary"><Check className="w-3 h-3" /></button>
-                              </div>
-                            )}
-                            <button
-                              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted/50 text-left"
-                              onClick={() => setFolderInputValue(folderInputValue === undefined ? "" : undefined as unknown as string)}
-                            >
-                              <FolderPlus className="w-3.5 h-3.5" />
-                              新增資料夾
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                        <option value="">未分類</option>
+                        {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(f => (
+                          <option key={f} value={f}>{f}</option>
+                        ))}
+                      </select>
                     </div>
                   )}
                 </div>
