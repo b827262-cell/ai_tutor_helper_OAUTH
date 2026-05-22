@@ -2830,18 +2830,28 @@ export const savedNotesRouter = router({
       return { success: true };
     }),
 
-  // 刪除資料夾（筆記移回未分類）
+  // 刪除資料夾（筆記移回未分類，並刪除佔位記錄）
   deleteFolder: protectedProcedure
     .input(z.object({ folderName: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 把該資料夾的真實筆記移回未分類
       await db
         .update(smartBookSavedMessages)
-        .set({ folder_name: null } as Record<string, unknown>)
+        .set({ folderName: null })
         .where(and(
           eq(smartBookSavedMessages.userId, ctx.user.id),
-          eq(sql`folder_name`, input.folderName)
+          eq(smartBookSavedMessages.folderName, input.folderName),
+          sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+        ));
+      // 刪除佔位記錄
+      await db
+        .delete(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          eq(smartBookSavedMessages.folderName, input.folderName),
+          eq(smartBookSavedMessages.content, '__folder_placeholder__'),
         ));
       return { success: true };
     }),
