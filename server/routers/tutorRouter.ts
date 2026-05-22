@@ -2494,6 +2494,22 @@ export const savedNotesRouter = router({
       return rows;
     }),
 
+  // 刪除資料夾（筆記移回未分類）
+  deleteFolder: protectedProcedure
+    .input(z.object({ folderName: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ folder_name: null } as Record<string, unknown>)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          eq(sql`folder_name`, input.folderName)
+        ));
+      return { success: true };
+    }),
+
   // 上傳截圖到 S3
   uploadNoteImage: protectedProcedure
     .input(z.object({
