@@ -12,7 +12,7 @@ import {
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
-  ExternalLink,
+  ExternalLink, CheckSquare, Square, Eraser,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -279,6 +279,8 @@ function HistorySidebar({
   const [editingFolderName, setEditingFolderName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [showNewFolder, setShowNewFolder] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const utils = trpc.useUtils();
 
   const { data: sessions = [], isLoading: sessionsLoading } = trpc.tutorChat.getSessions.useQuery(
@@ -302,6 +304,20 @@ function HistorySidebar({
   const moveToFolderMutation = trpc.tutorChat.moveToFolder.useMutation({
     onSuccess: () => utils.tutorChat.getSessions.invalidate(),
   });
+  const batchDeleteMutation = trpc.tutorChat.batchDeleteSessions.useMutation({
+    onSuccess: () => {
+      utils.tutorChat.getSessions.invalidate();
+      setSelectedIds(new Set());
+      setBatchMode(false);
+      toast.success("已刪除選取的對話");
+    },
+  });
+  const clearAllMutation = trpc.tutorChat.clearAllSessions.useMutation({
+    onSuccess: () => {
+      utils.tutorChat.getSessions.invalidate();
+      toast.success("已清空全部對話");
+    },
+  });
 
   if (!isOpen) return null;
 
@@ -315,9 +331,59 @@ function HistorySidebar({
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <span className="font-semibold text-sm">對話歷史</span>
           <div className="flex items-center gap-1">
-            <Button size="sm" variant="ghost" className="h-8 px-2 text-xs gap-1" onClick={onNewChat}>
-              <Plus className="w-3.5 h-3.5" /> 新對話
-            </Button>
+            {!batchMode ? (
+              <>
+                <Button size="sm" variant="ghost" className="h-8 px-2 text-xs gap-1" onClick={onNewChat}>
+                  <Plus className="w-3.5 h-3.5" /> 新對話
+                </Button>
+                <Button
+                  size="icon" variant="ghost" className="h-8 w-8"
+                  title="批次刪除"
+                  onClick={() => { setBatchMode(true); setSelectedIds(new Set()); }}
+                >
+                  <CheckSquare className="w-4 h-4" />
+                </Button>
+                <Button
+                  size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive"
+                  title="一鍵清空全部對話"
+                  onClick={() => {
+                    if (sessions.length === 0) { toast.info("沒有對話可清空"); return; }
+                    if (confirm(`確定要清空全部 ${sessions.length} 個對話？（後台仍可查看）`)) {
+                      clearAllMutation.mutate({ bookId });
+                    }
+                  }}
+                >
+                  <Eraser className="w-4 h-4" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm" variant="ghost" className="h-8 px-2 text-xs gap-1"
+                  onClick={() => setSelectedIds(new Set(sessions.map(s => s.id)))}
+                >
+                  全選
+                </Button>
+                <Button
+                  size="sm" variant="destructive" className="h-8 px-2 text-xs gap-1"
+                  disabled={selectedIds.size === 0 || batchDeleteMutation.isPending}
+                  onClick={() => {
+                    if (selectedIds.size === 0) return;
+                    if (confirm(`確定刪除選取的 ${selectedIds.size} 個對話？`)) {
+                      batchDeleteMutation.mutate({ sessionIds: Array.from(selectedIds) });
+                    }
+                  }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> 刪除({selectedIds.size})
+                </Button>
+                <Button
+                  size="sm" variant="ghost" className="h-8 px-2 text-xs"
+                  onClick={() => { setBatchMode(false); setSelectedIds(new Set()); }}
+                >
+                  取消
+                </Button>
+              </>
+            )}
             <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
               <PanelLeftClose className="w-4 h-4" />
             </Button>
@@ -419,37 +485,65 @@ function HistorySidebar({
           ) : (
             sessions.map((s) => (
               <div key={s.id} className="group relative">
-                <button
-                  className={`w-full text-left px-3 py-2.5 rounded-lg text-xs transition-colors ${currentSessionId === s.id ? "bg-primary/10 text-primary" : "hover:bg-muted text-foreground"}`}
-                  onClick={() => { onSelectSession(s.id); onClose(); }}
-                >
-                  <p className="font-medium truncate">{s.title ?? "新對話"}</p>
-                  <p className="text-muted-foreground mt-0.5">{new Date(s.createdAt).toLocaleDateString("zh-TW")}</p>
-                </button>
-                {/* 快速移動到資料夾 */}
-                {folders.length > 0 && (
-                  <div className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-0.5">
-                    <select
-                      className="text-[10px] border border-border rounded px-1 py-0.5 bg-background cursor-pointer"
-                      value={s.folderId ?? ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        moveToFolderMutation.mutate({ sessionId: s.id, folderId: val === "" ? null : parseInt(val) });
-                      }}
-                      onClick={(e) => e.stopPropagation()}
+                {batchMode ? (
+                  // 批次模式：顯示 checkbox
+                  <button
+                    className={`w-full text-left px-3 py-2.5 rounded-lg text-xs transition-colors flex items-center gap-2 ${
+                      selectedIds.has(s.id) ? "bg-primary/10 text-primary" : "hover:bg-muted text-foreground"
+                    }`}
+                    onClick={() => {
+                      setSelectedIds(prev => {
+                        const next = new Set(prev);
+                        if (next.has(s.id)) next.delete(s.id); else next.add(s.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    {selectedIds.has(s.id)
+                      ? <CheckSquare className="w-4 h-4 flex-shrink-0 text-primary" />
+                      : <Square className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
+                    }
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{s.title ?? "新對話"}</p>
+                      <p className="text-muted-foreground mt-0.5">{new Date(s.createdAt).toLocaleDateString("zh-TW")}</p>
+                    </div>
+                  </button>
+                ) : (
+                  // 正常模式
+                  <>
+                    <button
+                      className={`w-full text-left px-3 py-2.5 rounded-lg text-xs transition-colors ${currentSessionId === s.id ? "bg-primary/10 text-primary" : "hover:bg-muted text-foreground"}`}
+                      onClick={() => { onSelectSession(s.id); onClose(); }}
                     >
-                      <option value="">未分類</option>
-                      {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </select>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6 text-destructive"
-                      onClick={(e) => { e.stopPropagation(); if (confirm("刪除此對話？")) deleteSessionMutation.mutate({ sessionId: s.id }); }}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </Button>
-                  </div>
+                      <p className="font-medium truncate">{s.title ?? "新對話"}</p>
+                      <p className="text-muted-foreground mt-0.5">{new Date(s.createdAt).toLocaleDateString("zh-TW")}</p>
+                    </button>
+                    {/* 快速移動到資料夾 */}
+                    {folders.length > 0 && (
+                      <div className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-0.5">
+                        <select
+                          className="text-[10px] border border-border rounded px-1 py-0.5 bg-background cursor-pointer"
+                          value={s.folderId ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            moveToFolderMutation.mutate({ sessionId: s.id, folderId: val === "" ? null : parseInt(val) });
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <option value="">未分類</option>
+                          {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                        </select>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6 text-destructive"
+                          onClick={(e) => { e.stopPropagation(); if (confirm("刪除此對話？")) deleteSessionMutation.mutate({ sessionId: s.id }); }}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ))

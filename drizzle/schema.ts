@@ -3273,6 +3273,7 @@ export const tutorChatSessions = mysqlTable("tutor_chat_sessions", {
   title: varchar("title", { length: 200 }),                   // 對話標題（第一個問題）
   messageCount: int("message_count").default(0).notNull(),
   folderId: int("folder_id"),                                   // 所屬資料夾
+  isHiddenByUser: tinyint("is_hidden_by_user").default(0).notNull(), // 學生隱藏（soft delete），後台仍可查看
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },
@@ -3282,6 +3283,7 @@ export const tutorChatSessions = mysqlTable("tutor_chat_sessions", {
   index("tcs_subjectId_idx").on(table.subjectId),
   index("tcs_createdAt_idx").on(table.createdAt),
   index("tcs_folderId_idx").on(table.folderId),
+  index("tcs_isHiddenByUser_idx").on(table.isHiddenByUser),
 ]);
 export type TutorChatSession = typeof tutorChatSessions.$inferSelect;
 export type InsertTutorChatSession = typeof tutorChatSessions.$inferInsert;

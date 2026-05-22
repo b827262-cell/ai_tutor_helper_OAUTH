@@ -131,6 +131,7 @@ import AdminSmartBookExamSets from "./pages/AdminSmartBookExamSets";
 import TutorHome from "./pages/TutorHome";
 import TutorChat from "./pages/TutorChat";
 import AdminTutorSubjects from "./pages/AdminTutorSubjects";
+import AdminTutorChatRecords from "./pages/AdminTutorChatRecords";
 import MyNotes from "./pages/MyNotes";
 
 
@@ -262,6 +263,7 @@ function Router() {
       <Route path="/tutor" component={TutorHome} />
       <Route path="/tutor/chat/:bookId" component={TutorChat} />
       <Route path="/admin/tutor-subjects" component={AdminTutorSubjects} />
+      <Route path="/admin/tutor-chat-records" component={AdminTutorChatRecords} />
       <Route path="/my-notes" component={MyNotes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

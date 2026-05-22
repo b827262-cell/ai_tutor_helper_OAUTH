@@ -1438,7 +1438,10 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const conditions: ReturnType<typeof eq>[] = [eq(tutorChatSessions.userId, ctx.user.id)];
+      const conditions: ReturnType<typeof eq>[] = [
+        eq(tutorChatSessions.userId, ctx.user.id),
+        eq(tutorChatSessions.isHiddenByUser, 0), // 只顯示未隱藏的對話
+      ];
       if (input.bookId) conditions.push(eq(tutorChatSessions.smartBookId, input.bookId));
       if (input.keyword) conditions.push(like(tutorChatSessions.title, `%${input.keyword}%`));
       if (input.folderId !== undefined) {
@@ -1478,14 +1481,48 @@ ${aiAnswer.slice(0, 1500)}
       return { success: true };
     }),
 
-  // 刪除 session
+  // 刪除 session（soft delete：學生層面隱藏，後台仍可查看）
   deleteSession: protectedProcedure
     .input(z.object({ sessionId: z.number() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      await db.delete(tutorChatMessages).where(eq(tutorChatMessages.sessionId, input.sessionId));
-      await db.delete(tutorChatSessions).where(and(eq(tutorChatSessions.id, input.sessionId), eq(tutorChatSessions.userId, ctx.user.id)));
+      await db.update(tutorChatSessions)
+        .set({ isHiddenByUser: 1 })
+        .where(and(eq(tutorChatSessions.id, input.sessionId), eq(tutorChatSessions.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 批次刪除多個 session
+  batchDeleteSessions: protectedProcedure
+    .input(z.object({ sessionIds: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      if (input.sessionIds.length === 0) return { success: true, count: 0 };
+      await db.update(tutorChatSessions)
+        .set({ isHiddenByUser: 1 })
+        .where(and(
+          sql`${tutorChatSessions.id} IN (${input.sessionIds.join(',')})`,
+          eq(tutorChatSessions.userId, ctx.user.id)
+        ));
+      return { success: true, count: input.sessionIds.length };
+    }),
+
+  // 一鍵清空所有 session（對當前書本或全部）
+  clearAllSessions: protectedProcedure
+    .input(z.object({ bookId: z.number().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [
+        eq(tutorChatSessions.userId, ctx.user.id),
+        eq(tutorChatSessions.isHiddenByUser, 0),
+      ];
+      if (input.bookId) conditions.push(eq(tutorChatSessions.smartBookId, input.bookId));
+      await db.update(tutorChatSessions)
+        .set({ isHiddenByUser: 1 })
+        .where(and(...conditions));
       return { success: true };
     }),
 
@@ -2206,17 +2243,54 @@ export const tutorAdminRecordsRouter = router({
           userName: users.name,
           bookId: tutorChatSessions.smartBookId,
           bookTitle: smartBooks.title,
+          isHidden: tutorChatSessions.isHiddenByUser, // 學生是否已隱藏
         })
         .from(tutorChatMessages)
         .leftJoin(tutorChatSessions, eq(tutorChatMessages.sessionId, tutorChatSessions.id))
         .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
         .leftJoin(users, eq(tutorChatMessages.userId, users.id))
-        .where(eq(tutorChatMessages.role, "user"))
+        .where(and(...conditions))
         .orderBy(desc(tutorChatMessages.createdAt))
         .limit(input.pageSize)
         .offset(offset);
 
       return rows;
+    }),
+
+  // 取得某個 session 的完整對話
+  getSessionDetail: protectedProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { users, smartBooks } = await import("../../drizzle/schema");
+
+      const [session] = await db
+        .select({
+          id: tutorChatSessions.id,
+          title: tutorChatSessions.title,
+          userId: tutorChatSessions.userId,
+          userName: users.name,
+          bookTitle: smartBooks.title,
+          isHiddenByUser: tutorChatSessions.isHiddenByUser,
+          createdAt: tutorChatSessions.createdAt,
+        })
+        .from(tutorChatSessions)
+        .leftJoin(users, eq(tutorChatSessions.userId, users.id))
+        .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
+        .where(eq(tutorChatSessions.id, input.sessionId))
+        .limit(1);
+
+      if (!session) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const messages = await db
+        .select()
+        .from(tutorChatMessages)
+        .where(eq(tutorChatMessages.sessionId, input.sessionId))
+        .orderBy(asc(tutorChatMessages.createdAt));
+
+      return { ...session, messages };
     }),
 
   // 取得某個問題的 AI 回答
