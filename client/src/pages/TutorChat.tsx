@@ -1280,23 +1280,7 @@ export default function TutorChat() {
     toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
-  // session-level 去重：從 sessionStorage 讀取本次已顯示過的問題
-  const sessionKey = `shown_questions_${bookIdNum}`;
-  const getShownQuestions = (): string[] => {
-    try {
-      return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]');
-    } catch { return []; }
-  };
-  const addShownQuestions = (qs: string[]) => {
-    try {
-      const prev = getShownQuestions();
-      // 最多記錄 12 題，避免累積太多導致全部被排除
-      const merged = Array.from(new Set([...prev, ...qs])).slice(-12);
-      sessionStorage.setItem(sessionKey, JSON.stringify(merged));
-    } catch { /* ignore */ }
-  };
-
-  const [excludeQuestions] = useState<string[]>(() => getShownQuestions().slice(-12));
+  // 知識點按鈕用（不再需要 sessionStorage 去重）
 
   // 知識點按鈕展開狀態：{ id: lessonPointId, explanation: string } | null
   const [expandedLessonPoint, setExpandedLessonPoint] = useState<{ id: number; question: string; explanation: string } | null>(null);
