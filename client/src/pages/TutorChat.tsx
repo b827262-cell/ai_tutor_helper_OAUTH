@@ -485,18 +485,18 @@ function OcrConfirmDialog({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
-      <div className="bg-background rounded-2xl shadow-2xl w-full max-w-lg flex flex-col gap-4 p-5">
+    <div className="fixed inset-0 z-40 bg-black/60 flex items-end sm:items-center justify-center p-3 sm:p-4">
+      <div className="bg-background rounded-2xl shadow-2xl w-full max-w-lg flex flex-col gap-3 p-4" style={{ maxHeight: '90vh', overflow: 'hidden' }}>
         <div className="flex items-center gap-2">
           <Scan className="w-5 h-5 text-primary" />
           <h3 className="font-semibold text-sm">確認圖片內容</h3>
           <span className="text-xs text-muted-foreground ml-auto">確認後送出給 AI</span>
         </div>
         {/* 圖片預覽 */}
-        <img src={imageBase64} alt="上傳圖片" className="w-full max-h-48 object-contain rounded-xl border border-border bg-muted" />
+        <img src={imageBase64} alt="上傳圖片" className="w-full max-h-40 object-contain rounded-xl border border-border bg-muted" />
         {/* OCR 文字 */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-1.5 block">
+        <div className="flex flex-col" style={{ minHeight: 0 }}>
+          <label className="text-xs text-muted-foreground mb-1.5 block flex-shrink-0">
             {isOcring ? "正在辨識圖片文字..." : "辨識結果（可修改後送出）"}
           </label>
           {isOcring ? (
@@ -505,7 +505,8 @@ function OcrConfirmDialog({
             </div>
           ) : (
             <Textarea
-              className="text-sm min-h-[80px] resize-none"
+              className="text-sm resize-none overflow-y-auto"
+              style={{ minHeight: '80px', maxHeight: '40vh' }}
               value={ocrText}
               onChange={(e) => setOcrText(e.target.value)}
               placeholder="請輸入您的問題..."
@@ -513,7 +514,7 @@ function OcrConfirmDialog({
             />
           )}
         </div>
-        <div className="flex gap-2 justify-end">
+        <div className="flex gap-2 justify-end flex-shrink-0">
           <Button variant="ghost" size="sm" onClick={onCancel}>取消</Button>
           <Button
             size="sm"
