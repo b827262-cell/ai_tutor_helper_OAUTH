@@ -837,8 +837,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   // AI 解題：儲存每道題的 AI 解題內容
   const [aiSolutions, setAiSolutions] = useState<Record<string, string>>({});
-  // 老師答案：儲存每道題的老師答案顯示狀態
-  const [teacherAnswerShown, setTeacherAnswerShown] = useState<Record<string, boolean>>({});
   const [solvingKey, setSolvingKey] = useState<string | null>(null);
   // 錯題本狀態
   const [wrongBookAdded, setWrongBookAdded] = useState<Record<string, boolean>>({});
@@ -1216,23 +1214,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                     </div>
                   )}
 
-                  {/* 老師答案 + 錯題本 按鈕列 */}
+                  {/* 錯題本按鈕 */}
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
-                    {/* 老師答案按鈕 */}
-                    {(q.correctAnswer || q.answer) && (
-                      <button
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                          teacherAnswerShown[qKey]
-                            ? 'bg-green-50 text-green-700 border-green-300'
-                            : 'border-border text-muted-foreground hover:bg-muted'
-                        }`}
-                        onClick={() => setTeacherAnswerShown(prev => ({ ...prev, [qKey]: !prev[qKey] }))}
-                      >
-                        <FileText className="w-3 h-3" />
-                        {teacherAnswerShown[qKey] ? '收起老師答案' : '老師答案'}
-                      </button>
-                    )}
-                    {/* 加入錯題本 */}
                     <button
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
@@ -1243,22 +1226,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
                     </button>
                   </div>
-
-                  {/* 老師答案內容 */}
-                  {teacherAnswerShown[qKey] && (q.correctAnswer || q.answer) && (
-                    <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-sm">
-                      <p className="text-xs font-semibold text-green-700 mb-1">📚 老師答案</p>
-                      {q.correctAnswer && (
-                        <p className="text-green-800 font-medium">正確答案：({q.correctAnswer})</p>
-                      )}
-                      {q.answer && (
-                        <p className="text-green-800 mt-1 leading-relaxed">{q.answer}</p>
-                      )}
-                      {q.explanation && (
-                        <p className="text-green-700 mt-2 text-xs leading-relaxed">解析：{q.explanation}</p>
-                      )}
-                    </div>
-                  )}
                 </div>
               );
             })}
