@@ -1986,9 +1986,10 @@ export default function TutorChat() {
 
   // 推薦問題：從 QA 動態生成
   const sessionKey = typeof window !== 'undefined' ? `shown_q_${bookIdNum}` : '';
-  const getShownQuestions = () => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } };
-  const addShownQuestions = (qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} };
-  const excludeQuestions = getShownQuestions();
+  const getShownQuestions = React.useCallback(() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } }, [sessionKey]);
+  const addShownQuestions = React.useCallback((qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} }, [sessionKey, getShownQuestions]);
+  // useMemo 穩定陣列參考，避免每次 render 產生新陣列導致 tRPC query 重新 fetch
+  const excludeQuestions = React.useMemo(() => getShownQuestions(), [bookIdNum]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const {
     data: dynamicSuggestions,
