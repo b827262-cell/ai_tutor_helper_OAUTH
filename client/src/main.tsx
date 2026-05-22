@@ -11,15 +11,24 @@ import "./index.css";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000, // 5 分鐘內視為新鮮資料，不重新查詢
-      gcTime: 10 * 60 * 1000, // 快取保留 10 分鐘（React Query v5 使用 gcTime 取代 cacheTime）
-      refetchOnWindowFocus: false, // 當視窗重新獲得焦點時不自動重新查詢
-      refetchOnMount: false, // 當組件重新掛載時不自動重新查詢（如果資料仍然新鮮）
-      retry: 1, // 失敗時重試 1 次（預設是 3 次）
+      staleTime: 5 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      refetchOnMount: false,
+      // HTML 回應（server 重啟中）或網路錯誤時自動重試，最多 3 次
+      retry: (failureCount, error) => {
+        if (failureCount >= 3) return false;
+        // 如果是 HTML 回應（server 重啟中），自動重試
+        const msg = (error as Error)?.message ?? '';
+        if (msg.includes("Unexpected token '<'") || msg.includes('not valid JSON')) return true;
+        // UNAUTHORIZED 不重試（會被重導向到登入頁）
+        if (msg.includes('10001') || msg.includes('UNAUTHORIZED')) return false;
+        return failureCount < 1;
+      },
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
     },
     mutations: {
-      retry: 1, // 失敗後重試 1 次
-      // 注意：React Query 不支援 mutation 的 timeout 設定，需要在後端或 fetch 層級處理
+      retry: 0,
     },
   },
 });
