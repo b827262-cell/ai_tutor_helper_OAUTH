@@ -2375,6 +2375,7 @@ ${aiAnswer.slice(0, 1500)}
     .input(z.object({
       sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'all']).default('all'),
       includeResolved: z.boolean().default(false),
+      bookId: z.number().optional(),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2382,6 +2383,7 @@ ${aiAnswer.slice(0, 1500)}
       const conditions: any[] = [eq(practiceWrongBook.userId, ctx.user.id)];
       if (!input.includeResolved) conditions.push(eq(practiceWrongBook.isResolved, 0));
       if (input.sourceType !== 'all') conditions.push(eq(practiceWrongBook.sourceType, input.sourceType));
+      if (input.bookId) conditions.push(eq(practiceWrongBook.bookId, input.bookId));
       return db.select().from(practiceWrongBook)
         .where(and(...conditions))
         .orderBy(desc(practiceWrongBook.updatedAt));

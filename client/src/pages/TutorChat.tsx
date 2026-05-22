@@ -826,8 +826,8 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
-  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation'>('book');
+  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，wrongbook = 我的錯題本
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'wrongbook'>('book');
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
   const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam'>('exam_set');
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
@@ -840,6 +840,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [solvingKey, setSolvingKey] = useState<string | null>(null);
   // 錯題本狀態
   const [wrongBookAdded, setWrongBookAdded] = useState<Record<string, boolean>>({});
+  const [wrongBookIncludeResolved, setWrongBookIncludeResolved] = useState(false);
+  const [wrongBookResolved, setWrongBookResolved] = useState<Record<number, boolean>>({});
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const { data: practiceData, isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
@@ -879,6 +881,20 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
       setSolvingKey(null);
       toast.error('解題失敗，請稍後再試');
     },
+  });
+
+  const { data: wrongBookItems = [], isLoading: wrongBookLoading, refetch: refetchWrongBook } = trpc.tutorChat.getMyWrongBook.useQuery(
+    { bookId, includeResolved: wrongBookIncludeResolved },
+    { enabled: sourceMode === 'wrongbook' }
+  );
+
+  const resolveWrongBookMutation = trpc.tutorChat.resolveWrongBook.useMutation({
+    onSuccess: (_data, variables) => {
+      setWrongBookResolved(prev => ({ ...prev, [variables.questionId]: true }));
+      refetchWrongBook();
+      toast.success('已標記為已掌握');
+    },
+    onError: () => toast.error('操作失敗'),
   });
 
   const addToWrongBookMutation = trpc.tutorChat.addToWrongBook.useMutation({
@@ -924,7 +940,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   return (
     <div className="w-full">
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
-        {/* 來源切換：三分類 */}
+        {/* 來源切換：四分類 */}
         <div className="flex gap-2 items-center border-b border-border pb-3 flex-wrap">
           <button
             onClick={() => { setSourceMode('book'); setPage(1); setSelectedSourceId(null); }}
@@ -949,6 +965,14 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             }`}
           >
             🧠 精選模擬題
+          </button>
+          <button
+            onClick={() => { setSourceMode('wrongbook'); setPage(1); setSelectedSourceId(null); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'wrongbook' ? 'bg-red-600 text-white border-red-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            📌 我的錯題本
           </button>
         </div>
 
@@ -1217,6 +1241,86 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             </div>
           )}
         </div>
+        )}
+
+        {/* ── 我的錯題本 ── */}
+        {sourceMode === 'wrongbook' && (
+          <div className="space-y-4">
+            {/* 工具列 */}
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-sm font-medium text-foreground">
+                {wrongBookLoading ? '載入中...' : `共 ${wrongBookItems.length} 題待複習`}
+              </span>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="rounded"
+                  checked={wrongBookIncludeResolved}
+                  onChange={e => setWrongBookIncludeResolved(e.target.checked)}
+                />
+                顯示已掌握的題目
+              </label>
+            </div>
+
+            {wrongBookLoading ? (
+              <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            ) : wrongBookItems.length === 0 ? (
+              <div className="text-center py-16 text-muted-foreground">
+                <span className="text-5xl block mb-4">📌</span>
+                <p className="font-medium mb-1">錯題本是空的</p>
+                <p className="text-xs">在練習題中點「加入錯題本」，答錯的題目會出現在這裡</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {wrongBookItems.map((item, idx) => {
+                  const isResolved = item.isResolved === 1 || wrongBookResolved[item.questionId];
+                  const srcLabel = item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : 'AI 練習題';
+                  const srcColor = item.sourceType === 'exam_set' ? 'bg-green-100 text-green-700' : item.sourceType === 'real_exam' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700';
+                  return (
+                    <div key={item.id} className={`border rounded-2xl p-4 space-y-3 transition-opacity ${
+                      isResolved ? 'border-border/40 opacity-60 bg-muted/30' : 'border-border bg-card'
+                    }`}>
+                      {/* 標頭 */}
+                      <div className="flex items-start gap-2 flex-wrap">
+                        <span className="text-xs text-muted-foreground font-medium mt-0.5">#{idx + 1}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${srcColor}`}>{srcLabel}</span>
+                        {isResolved && (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ 已掌握</span>
+                        )}
+                        <span className="ml-auto text-xs text-muted-foreground">答錯 {item.wrongCount} 次</span>
+                      </div>
+
+                      {/* 題目文字 */}
+                      <p className="text-sm font-medium text-foreground leading-relaxed">
+                        {item.questionText || '（題目內容未記錄）'}
+                      </p>
+
+                      {/* 正確答案 */}
+                      {item.correctAnswer && (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-muted-foreground">正確答案：</span>
+                          <span className="font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded">{item.correctAnswer}</span>
+                        </div>
+                      )}
+
+                      {/* 按鈕列 */}
+                      {!isResolved && (
+                        <div className="pt-1 border-t border-border/50">
+                          <button
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+                            onClick={() => resolveWrongBookMutation.mutate({ questionId: item.questionId, sourceType: item.sourceType as 'exam_set' | 'real_exam' | 'ai_exam' })}
+                            disabled={resolveWrongBookMutation.isPending}
+                          >
+                            ✓ 已掌握，從錯題本移除
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>
