@@ -374,11 +374,19 @@ export default function MyNotes() {
   const [location, navigate] = useLocation();
   // 讀取 from 參數，返回來源頁
   const fromUrl = new URLSearchParams(window.location.search).get("from") ?? "/";
+  // 從 from 參數解析來源科目，自動篩選
+  const fromSubject = (() => {
+    try {
+      if (!fromUrl || fromUrl === "/") return null;
+      const fromSearch = new URL(fromUrl, window.location.origin).searchParams;
+      return fromSearch.get("subjectName") || null;
+    } catch { return null; }
+  })();
 
   // 搜尋 & 分類
   const [keyword, setKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string | null>(null); // null = 全部
+  const [activeCategory, setActiveCategory] = useState<string | null>(fromSubject); // null = 全部，預設從來源科目
   const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined); // undefined = 全部, null = 未分類, string = 資料夾名
 
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
