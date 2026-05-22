@@ -2779,7 +2779,8 @@ export const savedNotesRouter = router({
 
   // 取得資料夾列表（科目內的資料夾 + 各資料夾筆記數）
   getFolders: protectedProcedure
-    .query(async ({ ctx }) => {
+    .input(z.object({ subjectName: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
@@ -2790,7 +2791,12 @@ export const savedNotesRouter = router({
           eq(smartBookSavedMessages.userId, ctx.user.id),
           sql`folder_name IS NOT NULL`,
         ));
-      // 取真實筆記的資料夾計數（排除佔位記錄）
+      // 取真實筆記的資料夾計數（排除佔位記錄，可按科目篩選）
+      const countConditions = [
+        eq(smartBookSavedMessages.userId, ctx.user.id),
+        sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+      ];
+      if (input?.subjectName) countConditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
       const rows = await db
         .select({
           subjectName: smartBookSavedMessages.subjectName,
@@ -2798,10 +2804,7 @@ export const savedNotesRouter = router({
           count: sql<number>`COUNT(*)`,
         })
         .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.userId, ctx.user.id),
-          sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
-        ))
+        .where(and(...countConditions))
         .groupBy(smartBookSavedMessages.subjectName, sql`folder_name`)
         .orderBy(smartBookSavedMessages.subjectName, sql`folder_name`);
       // 將不在 rows 裡的資料夾名稱加入（空資料夾）

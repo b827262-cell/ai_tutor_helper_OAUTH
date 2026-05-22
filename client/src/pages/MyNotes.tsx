@@ -416,7 +416,10 @@ export default function MyNotes() {
 
   // ── 查詢 ──
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined, { enabled: !!user });
-  const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(undefined, { enabled: !!user });
+  const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
+    activeCategory ? { subjectName: activeCategory } : undefined,
+    { enabled: !!user }
+  );
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
