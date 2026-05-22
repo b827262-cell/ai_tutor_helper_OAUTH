@@ -2042,9 +2042,9 @@ ${aiAnswer.slice(0, 1500)}
             .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, src.sourceId)).limit(1);
           if (exam) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'real_exam', title: exam.title, description: exam.description, totalQuestions: exam.totalQuestions });
         } else if (src.sourceType === 'past_exam') {
-          const [subject] = await db.select({ id: examSubjects.id, title: examSubjects.title })
+          const [subject] = await db.select({ id: examSubjects.id, name: examSubjects.name })
             .from(examSubjects).where(eq(examSubjects.id, src.sourceId)).limit(1);
-          if (subject) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'past_exam', title: subject.title });
+          if (subject) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'past_exam', title: subject.name });
         }
       }
       return result;
@@ -2169,6 +2169,46 @@ ${aiAnswer.slice(0, 1500)}
           return { id: r.id, questionText: r.question, options: parsedOptions, correctAnswer: r.correctAnswer, explanation: r.explanation };
         });
         return { title: examInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
+
+      } else if (input.sourceType === 'past_exam') {
+        // 歷屆考古題：examSubjects + examQuestions
+        const { examSubjects, examQuestions } = await import('../../drizzle/schema');
+        const [subjectInfo] = await db.select({ id: examSubjects.id, name: examSubjects.name })
+          .from(examSubjects).where(eq(examSubjects.id, input.sourceId)).limit(1);
+        if (!subjectInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '考古題科目不存在' });
+
+        const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` })
+          .from(examQuestions)
+          .where(and(eq(examQuestions.subjectId, input.sourceId), sql`${examQuestions.status} = 'approved'`));
+        const total = Number(totalRow?.count ?? 0);
+
+        const rows = await db.select()
+          .from(examQuestions)
+          .where(and(eq(examQuestions.subjectId, input.sourceId), sql`${examQuestions.status} = 'approved'`))
+          .orderBy(asc(examQuestions.year), asc(examQuestions.id))
+          .limit(input.pageSize).offset(offset);
+
+        const questions = rows.map(r => {
+          let parsedOptions: Array<{ label: string; text: string }> | null = null;
+          if (r.questionType === 'multiple_choice') {
+            const opts: Array<{ label: string; text: string }> = [];
+            if (r.optionA) opts.push({ label: 'A', text: r.optionA });
+            if (r.optionB) opts.push({ label: 'B', text: r.optionB });
+            if (r.optionC) opts.push({ label: 'C', text: r.optionC });
+            if (r.optionD) opts.push({ label: 'D', text: r.optionD });
+            if (opts.length > 0) parsedOptions = opts;
+          }
+          return {
+            id: r.id,
+            questionText: r.questionText,
+            questionType: r.questionType, // 'multiple_choice' | 'essay'
+            options: parsedOptions,
+            correctAnswer: r.correctAnswer ?? null,
+            explanation: r.explanation ?? r.questionAnalysis ?? null,
+            year: r.year ?? null,
+          };
+        });
+        return { title: subjectInfo.name, total, page: input.page, pageSize: input.pageSize, questions };
       }
 
       throw new TRPCError({ code: 'BAD_REQUEST', message: '不支援的來源類型' });
