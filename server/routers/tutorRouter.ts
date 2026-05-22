@@ -287,7 +287,12 @@ export const tutorSubjectExamSourcesAdminRouter = router({
         .orderBy(asc(tutorSubjectExamSources.sortOrder), asc(tutorSubjectExamSources.id));
       const result: any[] = [];
       for (const link of links) {
-        if (link.sourceType === 'real_exam') {
+        if (link.sourceType === 'exam_set') {
+          const { learningMaterials } = await import('../../drizzle/schema');
+          const [src] = await db.select({ id: learningMaterials.id, title: learningMaterials.title })
+            .from(learningMaterials).where(eq(learningMaterials.id, link.sourceId)).limit(1);
+          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '老師精選題', questionCount: 0, status: 'published' });
+        } else if (link.sourceType === 'real_exam') {
           const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
             .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
           if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });
@@ -503,7 +508,12 @@ export const tutorPublicRouter = router({
         .orderBy(asc(tutorSubjectExamSources.sortOrder), asc(tutorSubjectExamSources.id));
       const result: any[] = [];
       for (const link of links) {
-        if (link.sourceType === 'real_exam') {
+        if (link.sourceType === 'exam_set') {
+          const { learningMaterials } = await import('../../drizzle/schema');
+          const [src] = await db.select({ id: learningMaterials.id, title: learningMaterials.title })
+            .from(learningMaterials).where(eq(learningMaterials.id, link.sourceId)).limit(1);
+          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '老師精選題', questionCount: 0, status: 'published' });
+        } else if (link.sourceType === 'real_exam') {
           const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
             .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
           if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });

@@ -58,7 +58,8 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const [showAddExam, setShowAddExam] = useState(false);
   const [examSourceType, setExamSourceType] = useState<'exam_set' | 'real_exam' | 'past_exam'>('exam_set');
   const [examSearch, setExamSearch] = useState('');
-  const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+  const [selectedExamIds, setSelectedExamIds] = useState<Set<number>>(new Set());
+  const [addingExams, setAddingExams] = useState(false);
   const utils = trpc.useUtils();
 
   const { data: allSmartBooks = [] } = trpc.tutorSubjectBooksAdmin.getAllSmartBooks.useQuery(
@@ -110,16 +111,27 @@ function SubjectCard({ subject }: { subject: Subject }) {
       { enabled: showAddExam }
     );
 
-  const addExamMutation = trpc.tutorSubjectExamSourcesAdmin.addSource.useMutation({
-    onSuccess: () => {
-      toast.success('已新增關聯考題');
-      setShowAddExam(false);
-      setExamSearch('');
-      setSelectedExamId(null);
-      utils.tutorSubjectExamSourcesAdmin.getBySubject.invalidate({ subjectId: subject.id });
-    },
-    onError: (e) => toast.error('新增失敗：' + e.message),
-  });
+  const addExamMutation = trpc.tutorSubjectExamSourcesAdmin.addSource.useMutation();
+
+  const handleAddExams = async () => {
+    if (selectedExamIds.size === 0) return;
+    setAddingExams(true);
+    let added = 0;
+    for (const sourceId of selectedExamIds) {
+      try {
+        await addExamMutation.mutateAsync({ subjectId: subject.id, sourceId, sourceType: examSourceType });
+        added++;
+      } catch (e: any) {
+        toast.error('新增失敗：' + (e?.message ?? ''));
+      }
+    }
+    setAddingExams(false);
+    if (added > 0) toast.success(`已新增 ${added} 筆關聯考題`);
+    setShowAddExam(false);
+    setExamSearch('');
+    setSelectedExamIds(new Set());
+    utils.tutorSubjectExamSourcesAdmin.getBySubject.invalidate({ subjectId: subject.id });
+  };
 
   const removeExamMutation = trpc.tutorSubjectExamSourcesAdmin.removeSource.useMutation({
     onSuccess: () => {
@@ -302,7 +314,7 @@ function SubjectCard({ subject }: { subject: Subject }) {
             {showAddExam && (
               <div className="space-y-2 mb-3 p-3 bg-muted/30 rounded-lg">
                 <div className="flex gap-2">
-                  <Select value={examSourceType} onValueChange={(v) => { setExamSourceType(v as any); setExamSearch(''); setSelectedExamId(null); }}>
+                  <Select value={examSourceType} onValueChange={(v) => { setExamSourceType(v as any); setExamSearch(''); setSelectedExamIds(new Set()); }}>
                     <SelectTrigger className="w-36 h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
@@ -312,13 +324,25 @@ function SubjectCard({ subject }: { subject: Subject }) {
                       <SelectItem value="past_exam"><span className="flex items-center gap-1"><ClipboardList className="w-3 h-3" />歷屆考古題</span></SelectItem>
                     </SelectContent>
                   </Select>
-                  <Input placeholder="搜尋考題名稱..." value={examSearch} onChange={(e) => { setExamSearch(e.target.value); setSelectedExamId(null); }} className="flex-1 h-8 text-xs" />
+                  <Input placeholder="搜尋考題名稱..." value={examSearch} onChange={(e) => { setExamSearch(e.target.value); setSelectedExamIds(new Set()); }} className="flex-1 h-8 text-xs" />
                 </div>
                 {searchedExams.length > 0 && (
                   <div className="border border-border rounded-lg max-h-48 overflow-y-auto bg-background">
                     {(searchedExams as any[]).map((src) => (
-                      <label key={src.id} className={`flex items-center gap-2 p-2 cursor-pointer hover:bg-muted/50 ${selectedExamId === src.id ? 'bg-primary/10' : ''}`}>
-                        <input type="radio" name={`exam-${subject.id}`} checked={selectedExamId === src.id} onChange={() => setSelectedExamId(src.id)} className="accent-primary" />
+                      <label key={src.id} className={`flex items-center gap-2 p-2 cursor-pointer hover:bg-muted/50 ${selectedExamIds.has(src.id) ? 'bg-primary/10' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={selectedExamIds.has(src.id)}
+                          onChange={(e) => {
+                            setSelectedExamIds(prev => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(src.id);
+                              else next.delete(src.id);
+                              return next;
+                            });
+                          }}
+                          className="accent-primary"
+                        />
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-medium truncate">{src.displayName}</p>
                           <p className="text-xs text-muted-foreground">{src.typeLabel}{src.questionCount ? ` · ${src.questionCount} 題` : ''}</p>
@@ -330,12 +354,11 @@ function SubjectCard({ subject }: { subject: Subject }) {
                 {searchedExams.length === 0 && examSearch && (
                   <p className="text-xs text-muted-foreground py-1">未找到相關考題</p>
                 )}
-                <div className="flex gap-2">
-                  <Button size="sm" disabled={!selectedExamId || addExamMutation.isPending}
-                    onClick={() => selectedExamId && addExamMutation.mutate({ subjectId: subject.id, sourceId: selectedExamId, sourceType: examSourceType })}>
-                    {addExamMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認新增'}
+                <div className="flex gap-2 items-center">
+                  <Button size="sm" disabled={selectedExamIds.size === 0 || addingExams} onClick={handleAddExams}>
+                    {addingExams ? <Loader2 className="w-4 h-4 animate-spin" /> : `確認新增${selectedExamIds.size > 0 ? ` (${selectedExamIds.size})` : ''}`}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => { setShowAddExam(false); setExamSearch(''); setSelectedExamId(null); }}>取消</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setShowAddExam(false); setExamSearch(''); setSelectedExamIds(new Set()); }}>取消</Button>
                 </div>
               </div>
             )}
