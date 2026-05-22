@@ -740,7 +740,7 @@ export default function MyNotes() {
             </button>
             {/* 未分類 */}
             <button
-              onClick={() => { setActiveCategory(null); setActiveFolder(null); }}
+              onClick={() => { setActiveFolder(null); }}
               className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
                 activeFolder === null
                   ? "bg-primary/10 text-primary font-medium"
@@ -755,7 +755,7 @@ export default function MyNotes() {
             {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
               <div key={folder} className="group flex items-center gap-1">
                 <button
-                  onClick={() => { setActiveCategory(null); setActiveFolder(folder); }}
+                  onClick={() => { setActiveFolder(folder); }}
                   className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
                     activeFolder === folder
                       ? "bg-primary/10 text-primary font-medium"
