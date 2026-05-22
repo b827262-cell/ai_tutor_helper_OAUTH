@@ -23,6 +23,7 @@ import {
   aiQuestionSources,
   aiGeneratedExams,
   examSubjects,
+  practiceWrongBook,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql } from "drizzle-orm";
 
@@ -1836,6 +1837,135 @@ ${aiAnswer.slice(0, 1500)}
       return rows;
     }),
 
+  // 取得書本所屬類科的關聯考題來源列表（智能題庫 + 老師精選考題）
+  getSubjectExamSourceList: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      sourceType: z.enum(['ai_exam', 'real_exam', 'past_exam']).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { tutorSubjectBooks, tutorSubjectExamSources, aiGeneratedExams, aiQuestionSources, examSubjects } = await import('../../drizzle/schema');
+
+      // 1. 透過 bookId 找到 subjectId
+      const bookLinks = await db
+        .select({ subjectId: tutorSubjectBooks.subjectId })
+        .from(tutorSubjectBooks)
+        .where(eq(tutorSubjectBooks.smartBookId, input.bookId));
+      if (bookLinks.length === 0) return [];
+      const subjectIds = bookLinks.map(b => b.subjectId);
+
+      // 2. 取得類科關聯的考題來源
+      const conditions: any[] = [sql`${tutorSubjectExamSources.subjectId} IN (${subjectIds.join(',')})`];
+      if (input.sourceType) conditions.push(eq(tutorSubjectExamSources.sourceType, input.sourceType));
+
+      const sources = await db
+        .select()
+        .from(tutorSubjectExamSources)
+        .where(and(...conditions))
+        .orderBy(asc(tutorSubjectExamSources.sortOrder));
+
+      // 3. 根據 sourceType 取得標題
+      const result: Array<{ id: number; sourceId: number; sourceType: string; title: string; description?: string | null; totalQuestions?: number }> = [];
+      for (const src of sources) {
+        if (src.sourceType === 'ai_exam') {
+          const [exam] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, description: aiGeneratedExams.description, totalQuestions: aiGeneratedExams.totalQuestions })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, src.sourceId)).limit(1);
+          if (exam) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'ai_exam', title: exam.title, description: exam.description, totalQuestions: exam.totalQuestions });
+        } else if (src.sourceType === 'real_exam') {
+          const [source] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title })
+            .from(aiQuestionSources).where(eq(aiQuestionSources.id, src.sourceId)).limit(1);
+          if (source) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'real_exam', title: source.title });
+        } else if (src.sourceType === 'past_exam') {
+          const [subject] = await db.select({ id: examSubjects.id, title: examSubjects.title })
+            .from(examSubjects).where(eq(examSubjects.id, src.sourceId)).limit(1);
+          if (subject) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'past_exam', title: subject.title });
+        }
+      }
+      return result;
+    }),
+
+  // 取得某考題來源的題目（智能題庫 / 老師精選考題）
+  getSubjectExamSourceQuestions: protectedProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      sourceType: z.enum(['ai_exam', 'real_exam', 'past_exam']),
+      page: z.number().default(1),
+      pageSize: z.number().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { aiGeneratedExams, aiGeneratedQuestions, aiQuestionSources, realExamQuestions } = await import('../../drizzle/schema');
+      const offset = (input.page - 1) * input.pageSize;
+
+      if (input.sourceType === 'ai_exam') {
+        // 智能題庫：aiGeneratedQuestions
+        const [examInfo] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title })
+          .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.sourceId)).limit(1);
+        if (!examInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+
+        const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` })
+          .from(aiGeneratedQuestions)
+          .where(and(eq(aiGeneratedQuestions.examId, input.sourceId), eq(aiGeneratedQuestions.questionType, 'multiple_choice')));
+        const total = Number(totalRow?.count ?? 0);
+
+        const rows = await db.select()
+          .from(aiGeneratedQuestions)
+          .where(and(eq(aiGeneratedQuestions.examId, input.sourceId), eq(aiGeneratedQuestions.questionType, 'multiple_choice')))
+          .orderBy(asc(aiGeneratedQuestions.sortOrder))
+          .limit(input.pageSize).offset(offset);
+
+        const questions = rows.map(r => {
+          let parsedOptions: Array<{ label: string; text: string }> | null = null;
+          try {
+            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsedOptions = Object.entries(raw).map(([k, v]) => ({ label: k, text: String(v) }));
+            } else if (Array.isArray(raw)) {
+              parsedOptions = raw.map((o: any) => ({ label: o.label ?? o.key ?? '', text: o.text ?? '' }));
+            }
+          } catch {}
+          return { id: r.id, questionText: r.question, options: parsedOptions, correctAnswer: r.correctAnswer, explanation: r.explanation };
+        });
+        return { title: examInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
+
+      } else if (input.sourceType === 'real_exam') {
+        // 老師精選考題（真實考古題）：realExamQuestions
+        const [sourceInfo] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title })
+          .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+        if (!sourceInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '來源不存在' });
+
+        const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` })
+          .from(realExamQuestions)
+          .where(and(eq(realExamQuestions.sourceId, input.sourceId), eq(realExamQuestions.questionType, 'multiple_choice')));
+        const total = Number(totalRow?.count ?? 0);
+
+        const rows = await db.select()
+          .from(realExamQuestions)
+          .where(and(eq(realExamQuestions.sourceId, input.sourceId), eq(realExamQuestions.questionType, 'multiple_choice')))
+          .orderBy(asc(realExamQuestions.sortOrder))
+          .limit(input.pageSize).offset(offset);
+
+        const questions = rows.map(r => {
+          let parsedOptions: Array<{ label: string; text: string }> | null = null;
+          try {
+            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsedOptions = Object.entries(raw).map(([k, v]) => ({ label: k, text: String(v) }));
+            } else if (Array.isArray(raw)) {
+              parsedOptions = raw.map((o: any) => ({ label: o.label ?? o.key ?? '', text: o.text ?? '' }));
+            }
+          } catch {}
+          return { id: r.id, questionText: r.question, options: parsedOptions, correctAnswer: r.correctAnswer, explanation: r.explanation, year: r.year, examGroup: r.examGroup };
+        });
+        return { title: sourceInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
+      }
+
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '不支援的來源類型' });
+    }),
+
   // 取得某考卷的題目（含老師解答）
   getExamSetQuestions: protectedProcedure
     .input(z.object({
@@ -2254,5 +2384,105 @@ export const savedNotesRouter = router({
         .set({ noteImages: JSON.stringify(updatedImages), updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
         .where(eq(smartBookSavedMessages.id, input.noteId));
       return { url, images: updatedImages };
+    }),
+
+  // ─── 通用練習題錯題本 ───────────────────────────────────────────────────────
+  /** 加入錯題本（手動加入，不需答題） */
+  addToWrongBook: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+      bookId: z.number().optional(),
+      questionText: z.string().optional(),
+      correctAnswer: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      const [existing] = await db.select().from(practiceWrongBook)
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          eq(practiceWrongBook.questionId, input.questionId),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      if (existing) {
+        if (existing.isResolved) {
+          // 已掌握的重新加回
+          await db.update(practiceWrongBook)
+            .set({ isResolved: 0, resolvedAt: null, wrongCount: existing.wrongCount + 1, updatedAt: now })
+            .where(eq(practiceWrongBook.id, existing.id));
+        }
+        return { success: true, alreadyExists: true };
+      }
+      await db.insert(practiceWrongBook).values({
+        userId: ctx.user.id,
+        questionId: input.questionId,
+        sourceType: input.sourceType,
+        bookId: input.bookId ?? null,
+        questionText: input.questionText ?? null,
+        correctAnswer: input.correctAnswer ?? null,
+        wrongCount: 1,
+        isResolved: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { success: true, alreadyExists: false };
+    }),
+
+  /** 取得我的錯題本 */
+  getMyWrongBook: protectedProcedure
+    .input(z.object({
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'all']).default('all'),
+      includeResolved: z.boolean().default(false),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions: any[] = [eq(practiceWrongBook.userId, ctx.user.id)];
+      if (!input.includeResolved) conditions.push(eq(practiceWrongBook.isResolved, 0));
+      if (input.sourceType !== 'all') conditions.push(eq(practiceWrongBook.sourceType, input.sourceType));
+      return db.select().from(practiceWrongBook)
+        .where(and(...conditions))
+        .orderBy(desc(practiceWrongBook.updatedAt));
+    }),
+
+  /** 標記為已掌握 */
+  resolveWrongBook: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(practiceWrongBook)
+        .set({ isResolved: 1, resolvedAt: Date.now(), updatedAt: Date.now() })
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          eq(practiceWrongBook.questionId, input.questionId),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      return { success: true };
+    }),
+
+  /** 檢查某題是否在錯題本中 */
+  checkWrongBook: protectedProcedure
+    .input(z.object({
+      questionIds: z.array(z.number()),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const { inArray } = await import("drizzle-orm");
+      const records = await db.select({ questionId: practiceWrongBook.questionId, isResolved: practiceWrongBook.isResolved })
+        .from(practiceWrongBook)
+        .where(and(
+          eq(practiceWrongBook.userId, ctx.user.id),
+          inArray(practiceWrongBook.questionId, input.questionIds),
+          eq(practiceWrongBook.sourceType, input.sourceType),
+        ));
+      return records;
     }),
 });

@@ -3411,3 +3411,30 @@ export const learningMaterialExamSets = mysqlTable("learning_material_exam_sets"
 ]);
 export type LearningMaterialExamSet = typeof learningMaterialExamSets.$inferSelect;
 export type InsertLearningMaterialExamSet = typeof learningMaterialExamSets.$inferInsert;
+
+// ==================== 通用練習題錯題本 ====================
+// 支援三種來源：exam_set=考古題集, real_exam=老師精選題, ai_exam=精選模擬題
+export const practiceWrongBook = mysqlTable("practice_wrong_book", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(),     // 各來源的題目 ID
+  sourceType: mysqlEnum("source_type", ['exam_set', 'real_exam', 'ai_exam']).notNull(), // 題目來源類型
+  bookId: int("book_id"),                        // 關聯的書本 ID（方便查詢）
+  questionText: text("question_text"),           // 題目內容快照（方便顯示）
+  correctAnswer: varchar("correct_answer", { length: 50 }), // 正確答案
+  userAnswer: varchar("user_answer", { length: 50 }),       // 最後一次作答
+  wrongCount: int("wrong_count").default(1).notNull(),
+  tags: json("tags"),                            // 學生自訂標籤 ['重要', '難題']
+  note: text("note"),                            // 學生筆記
+  isResolved: tinyint("is_resolved").default(0).notNull(), // 0=仍在錯題本, 1=已掌握
+  resolvedAt: bigint("resolved_at", { mode: "number" }),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("pwb_userId_idx").on(table.userId),
+  index("pwb_userId_sourceType_idx").on(table.userId, table.sourceType),
+  index("pwb_userId_questionId_sourceType_idx").on(table.userId, table.questionId, table.sourceType),
+]);
+export type PracticeWrongBook = typeof practiceWrongBook.$inferSelect;
+export type InsertPracticeWrongBook = typeof practiceWrongBook.$inferInsert;

@@ -827,6 +827,13 @@
       "when": 1779413970833,
       "tag": "0117_free_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "5",
+      "when": 1779414963310,
+      "tag": "0118_fixed_lifeguard",
+      "breakpoints": true
     }
   ]
 }

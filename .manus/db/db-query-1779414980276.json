@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `practice_wrong_book` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `user_id` int NOT NULL,\n  `question_id` int NOT NULL,\n  `source_type` enum('exam_set','real_exam','ai_exam') NOT NULL,\n  `book_id` int,\n  `question_text` text,\n  `correct_answer` varchar(50),\n  `user_answer` varchar(50),\n  `wrong_count` int NOT NULL DEFAULT 1,\n  `tags` json,\n  `note` text,\n  `is_resolved` tinyint NOT NULL DEFAULT 0,\n  `resolved_at` bigint,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `practice_wrong_book_id` PRIMARY KEY(`id`)\n)\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nCREATE TABLE IF NOT EXISTS `practice_wrong_book` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `user_id` int NOT NULL,\n  `question_id` int NOT NULL,\n  `source_type` enum('exam_set','real_exam','ai_exam') NOT NULL,\n  `book_id` int,\n  `question_text` text,\n  `correct_answer` varchar(50),\n  `user_answer` varchar(50),\n  `wrong_count` int NOT NULL DEFAULT 1,\n  `tags` json,\n  `note` text,\n  `is_resolved` tinyint NOT NULL DEFAULT 0,\n  `resolved_at` bigint,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `practice_wrong_book_id` PRIMARY KEY(`id`)\n)\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1885
+}

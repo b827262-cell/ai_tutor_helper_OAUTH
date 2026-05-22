@@ -16,13 +16,17 @@ import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 
 // ─── 型別 ───────────────────────────────────────────────
+type MarkType = "highlight" | "color" | "underline" | "bold";
+
 interface Highlight {
   id: string;
   start: number;
   end: number;
-  color: string;       // 螢光筆顏色
-  annotation?: string; // 行內旁注
-  text: string;        // 被標記的原始文字（用於比對）
+  color: string;        // 螢光筆顏色 or 文字顏色
+  markType?: MarkType;  // 標記類型（預設 highlight）
+  bold?: boolean;       // 加粗（可疊加）
+  annotation?: string;  // 行內旁注
+  text: string;         // 被標記的原始文字（用於比對）
 }
 
 // ─── 台灣時間格式化 ──────────────────────────────────────
@@ -42,6 +46,14 @@ const HIGHLIGHT_COLORS = [
   { label: "藍色", value: "#bfdbfe", text: "#1e3a8a" },
   { label: "粉色", value: "#fbcfe8", text: "#831843" },
   { label: "橘色", value: "#fed7aa", text: "#7c2d12" },
+];
+
+const TEXT_COLORS = [
+  { label: "紅色", value: "#dc2626" },
+  { label: "藍色", value: "#2563eb" },
+  { label: "綠色", value: "#16a34a" },
+  { label: "橘色", value: "#ea580c" },
+  { label: "紫色", value: "#9333ea" },
 ];
 
 // ─── 帶螢光筆標記的文字渲染元件 ─────────────────────────
@@ -90,18 +102,23 @@ function HighlightedContent({
     setShowAnnotation(false);
   }, []);
 
-  const applyHighlight = (color: string) => {
+  const [boldToggle, setBoldToggle] = useState(false);
+
+  const applyMark = (markType: MarkType, color: string) => {
     if (!toolbar) return;
     const h: Highlight = {
       id: Date.now().toString(),
       start: toolbar.startOffset,
       end: toolbar.endOffset,
       color,
+      markType,
+      bold: boldToggle || undefined,
       text: toolbar.selectedText,
       annotation: annotationInput.trim() || undefined,
     };
     onAddHighlight(h);
     setToolbar(null);
+    setBoldToggle(false);
     window.getSelection()?.removeAllRanges();
   };
 
@@ -123,17 +140,34 @@ function HighlightedContent({
         segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
       }
       // 標記段
+      const markType = h.markType || "highlight";
       const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
+      const markStyle: React.CSSProperties = {
+        borderRadius: "2px",
+        padding: "0 1px",
+        cursor: h.annotation ? "pointer" : "default",
+        fontWeight: h.bold ? "bold" : undefined,
+        ...(markType === "highlight" ? {
+          backgroundColor: h.color,
+          color: colorObj.text,
+        } : markType === "color" ? {
+          color: h.color,
+          backgroundColor: "transparent",
+        } : markType === "underline" ? {
+          textDecoration: "underline",
+          textDecorationColor: h.color,
+          backgroundColor: "transparent",
+          color: "inherit",
+        } : markType === "bold" ? {
+          fontWeight: "bold",
+          backgroundColor: "transparent",
+          color: "inherit",
+        } : {}),
+      };
       segments.push(
         <span key={h.id} style={{ position: "relative", display: "inline" }}>
           <mark
-            style={{
-              backgroundColor: h.color,
-              color: colorObj.text,
-              borderRadius: "2px",
-              padding: "0 1px",
-              cursor: h.annotation ? "pointer" : "default",
-            }}
+            style={markStyle}
             onClick={(e) => {
               if (!h.annotation) return;
               const rect = (e.target as HTMLElement).getBoundingClientRect();
@@ -157,15 +191,17 @@ function HighlightedContent({
                 left: 0,
                 top: "100%",
                 zIndex: 50,
-                background: "#1e293b",
-                color: "#f1f5f9",
+                background: "#1d4ed8",
+                color: "#ffffff",
                 borderRadius: 8,
-                padding: "6px 10px",
+                padding: "7px 12px",
                 fontSize: 12,
-                maxWidth: 220,
+                fontWeight: 600,
+                maxWidth: 260,
                 whiteSpace: "pre-wrap",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
-                marginTop: 4,
+                boxShadow: "0 4px 16px rgba(29,78,216,0.5)",
+                border: "2px solid #3b82f6",
+                marginTop: 6,
               }}
             >
               💬 {h.annotation}
@@ -199,30 +235,75 @@ function HighlightedContent({
             minWidth: 240,
           }}
         >
-          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: showAnnotation ? 8 : 0 }}>
-            <span style={{ color: "#94a3b8", fontSize: 11, marginRight: 4 }}>螢光筆</span>
+          {/* 第一行：螢光筆 + 文字變色 + 工具按鈕 */}
+          <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
+            {/* 螢光筆區 */}
+            <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
             {HIGHLIGHT_COLORS.map((c) => (
               <button
                 key={c.value}
-                onClick={() => applyHighlight(c.value)}
+                onClick={() => applyMark("highlight", c.value)}
                 style={{
-                  width: 20, height: 20, borderRadius: "50%",
+                  width: 18, height: 18, borderRadius: "50%",
                   background: c.value, border: "2px solid rgba(255,255,255,0.3)",
-                  cursor: "pointer",
+                  cursor: "pointer", flexShrink: 0,
                 }}
-                title={c.label}
+                title={`螢光筆—${c.label}`}
               />
             ))}
+            {/* 分隔線 */}
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            {/* 文字變色區 */}
+            <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>變色</span>
+            {TEXT_COLORS.map((c) => (
+              <button
+                key={c.value}
+                onClick={() => applyMark("color", c.value)}
+                style={{
+                  width: 18, height: 18, borderRadius: "50%",
+                  background: c.value, border: "2px solid rgba(255,255,255,0.3)",
+                  cursor: "pointer", flexShrink: 0,
+                }}
+                title={`文字變色—${c.label}`}
+              />
+            ))}
+            {/* 分隔線 */}
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            {/* 底線按鈕 */}
+            <button
+              onClick={() => applyMark("underline", "#60a5fa")}
+              style={{
+                color: "#94a3b8", background: "none", border: "1px solid #475569",
+                borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px",
+                textDecoration: "underline", fontWeight: 600,
+              }}
+              title="底線"
+            >U</button>
+            {/* 加粗 toggle */}
+            <button
+              onClick={() => setBoldToggle(b => !b)}
+              style={{
+                color: boldToggle ? "#f8fafc" : "#94a3b8",
+                background: boldToggle ? "#3b82f6" : "none",
+                border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"),
+                borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px",
+                fontWeight: 700,
+              }}
+              title="加粗（可疊加）"
+            >B</button>
+            {/* 分隔線 */}
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            {/* 旁注按鈕 */}
             <button
               onClick={() => setShowAnnotation(!showAnnotation)}
               style={{
-                marginLeft: 4, color: showAnnotation ? "#60a5fa" : "#94a3b8",
+                color: showAnnotation ? "#60a5fa" : "#94a3b8",
                 background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2,
               }}
               title="加旁注"
             >
-              <MessageSquare size={14} />
-              <span style={{ fontSize: 11 }}>旁注</span>
+              <MessageSquare size={13} />
+              <span style={{ fontSize: 10 }}>旁注</span>
             </button>
             <button
               onClick={() => setToolbar(null)}
@@ -243,12 +324,12 @@ function HighlightedContent({
                   borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12,
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") applyHighlight(HIGHLIGHT_COLORS[0].value);
+                  if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS[0].value);
                   if (e.key === "Escape") setToolbar(null);
                 }}
               />
               <button
-                onClick={() => applyHighlight(HIGHLIGHT_COLORS[0].value)}
+                onClick={() => applyMark("highlight", HIGHLIGHT_COLORS[0].value)}
                 style={{
                   background: "#3b82f6", color: "white", border: "none",
                   borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12,
@@ -750,33 +831,6 @@ export default function MyNotes() {
                   </div>
                 </div>
 
-                {/* 螢光筆標記列表（摘要） */}
-                {highlights.length > 0 && (
-                  <div className="mb-3 space-y-1">
-                    {highlights.map((h) => (
-                      <div key={h.id} className="flex items-start gap-2 text-xs">
-                        <span
-                          style={{ background: h.color, borderRadius: 3, padding: "1px 4px", flexShrink: 0 }}
-                        >
-                          {h.text.slice(0, 20)}{h.text.length > 20 ? "…" : ""}
-                        </span>
-                        {h.annotation && (
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3" />
-                            {h.annotation}
-                          </span>
-                        )}
-                        <button
-                          onClick={() => removeHighlight(h.id)}
-                          className="ml-auto text-muted-foreground/50 hover:text-destructive"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
                   <HighlightedContent
                     content={selectedNote.content}
@@ -784,6 +838,39 @@ export default function MyNotes() {
                     onAddHighlight={handleAddHighlight}
                   />
                 </div>
+
+                {/* 標記彙整（底部） */}
+                {highlights.length > 0 && (
+                  <div className="mt-4 pt-3 border-t border-border">
+                    <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
+                      <Highlighter className="w-3.5 h-3.5" />
+                      標記彙整
+                    </p>
+                    <div className="space-y-1.5">
+                      {highlights.map((h) => (
+                        <div key={h.id} className="flex items-start gap-2 text-xs">
+                          <span
+                            style={{ background: h.color, borderRadius: 3, padding: "1px 6px", flexShrink: 0, fontWeight: 500 }}
+                          >
+                            {h.text.slice(0, 30)}{h.text.length > 30 ? "…" : ""}
+                          </span>
+                          {h.annotation && (
+                            <span className="text-blue-600 dark:text-blue-400 font-medium flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3" />
+                              {h.annotation}
+                            </span>
+                          )}
+                          <button
+                            onClick={() => removeHighlight(h.id)}
+                            className="ml-auto text-muted-foreground/50 hover:text-destructive"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 個人筆記（含截圖貼上） */}
@@ -794,13 +881,46 @@ export default function MyNotes() {
                     我的筆記
                   </p>
                   <div className="flex items-center gap-2">
+                    {/* 貼上截圖：直接讀取剪貼簿 */}
+                    <button
+                      onClick={async () => {
+                        try {
+                          const items = await navigator.clipboard.read();
+                          let found = false;
+                          for (const item of items) {
+                            for (const type of item.types) {
+                              if (type.startsWith("image/")) {
+                                const blob = await item.getType(type);
+                                const reader = new FileReader();
+                                reader.onload = () => uploadImageBase64(reader.result as string, type);
+                                reader.readAsDataURL(blob);
+                                found = true;
+                                break;
+                              }
+                            }
+                            if (found) break;
+                          }
+                          if (!found) toast.info("剪貼簿中沒有圖片，請先截圖再點此按鈕");
+                        } catch {
+                          // Clipboard API 被拒絕（最常見於非 HTTPS 或權限問題）
+                          // 提示用戶直接在筆記輸入框使用 Ctrl+V
+                          toast.info("請點擊下方筆記框，再按 Ctrl+V 貼上截圖");
+                        }
+                      }}
+                      className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1"
+                      title="貼上剪貼簿截圖"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                      貼上截圖
+                    </button>
+                    {/* 上傳圖片：開啟檔案選擇器 */}
                     <button
                       onClick={() => imageInputRef.current?.click()}
                       className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1"
-                      title="上傳截圖"
+                      title="上傳圖片"
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
-                      貼上截圖
+                      上傳圖片
                     </button>
                     <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageUpload} />
                     {!editingNote && (

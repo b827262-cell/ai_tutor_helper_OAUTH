@@ -306,8 +306,8 @@ function SubjectCard({ subject }: { subject: Subject }) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="real_exam"><span className="flex items-center gap-1"><FileText className="w-3 h-3" />智能考題</span></SelectItem>
-                      <SelectItem value="ai_exam"><span className="flex items-center gap-1"><Brain className="w-3 h-3" />AI 題庫</span></SelectItem>
+                      <SelectItem value="real_exam"><span className="flex items-center gap-1"><FileText className="w-3 h-3" />老師精選題</span></SelectItem>
+                      <SelectItem value="ai_exam"><span className="flex items-center gap-1"><Brain className="w-3 h-3" />精選模擬題</span></SelectItem>
                       <SelectItem value="past_exam"><span className="flex items-center gap-1"><History className="w-3 h-3" />歷屆考古題</span></SelectItem>
                     </SelectContent>
                   </Select>

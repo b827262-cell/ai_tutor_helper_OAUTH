@@ -203,9 +203,9 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
-            <div className="prose prose-sm max-w-none dark:prose-invert">
-              <Streamdown>{message.content}</Streamdown>
-            </div>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              {message.content.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1')}
+            </p>
           )}
         </div>
         {!isUser && message.sources && message.sources.length > 0 && (
@@ -530,9 +530,10 @@ function OcrConfirmDialog({
 
 // ─── 練習題 Tab ───────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
-  // 來源模式：book = 書本練習題，exam = 智能考題
-  const [sourceMode, setSourceMode] = useState<'book' | 'exam'>('book');
-  const [selectedExamSetId, setSelectedExamSetId] = useState<number | null>(null);
+  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation'>('book');
+  const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
+  const [selectedSourceType, setSelectedSourceType] = useState<'real_exam' | 'ai_exam'>('real_exam');
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [questionType, setQuestionType] = useState<"all" | "unitqa" | "chapterqa" | "exam">("all");
   const [page, setPage] = useState(1);
@@ -542,7 +543,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [aiSolutions, setAiSolutions] = useState<Record<string, string>>({});
   // 老師答案：儲存每道題的老師答案顯示狀態
   const [teacherAnswerShown, setTeacherAnswerShown] = useState<Record<string, boolean>>({});
-  const [solvingKey, setSolvingKey] = useState<string | null>(null); // 目前正在 AI 解題的題目
+  const [solvingKey, setSolvingKey] = useState<string | null>(null);
+  // 錯題本狀態
+  const [wrongBookAdded, setWrongBookAdded] = useState<Record<string, boolean>>({});
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const { data: questions = [], isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
@@ -553,20 +556,24 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     pageSize: 10,
   }, { enabled: sourceMode === 'book' });
 
-  // 智能考題：考卷列表
-  const { data: examSets = [], isLoading: examSetsLoading } = trpc.tutorChat.getExamSets.useQuery(
-    { bookId },
-    { enabled: sourceMode === 'exam' }
+  // 老師精選題 / 精選模擬題：來源列表
+  const { data: teacherSources = [], isLoading: teacherSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
+    { bookId, sourceType: 'real_exam' },
+    { enabled: sourceMode === 'teacher' }
   );
-  // 智能考題：選定考卷的題目
-  const { data: examSetData, isLoading: examQsLoading } = trpc.tutorChat.getExamSetQuestions.useQuery(
-    { examSetId: selectedExamSetId ?? 0, page, pageSize: 20 },
-    { enabled: sourceMode === 'exam' && !!selectedExamSetId }
+  const { data: simSources = [], isLoading: simSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
+    { bookId, sourceType: 'ai_exam' },
+    { enabled: sourceMode === 'simulation' }
+  );
+
+  // 選定來源的題目
+  const { data: sourceQData, isLoading: sourceQLoading } = trpc.tutorChat.getSubjectExamSourceQuestions.useQuery(
+    { sourceId: selectedSourceId ?? 0, sourceType: selectedSourceType, page, pageSize: 20 },
+    { enabled: (sourceMode === 'teacher' || sourceMode === 'simulation') && !!selectedSourceId }
   );
 
   const solveQuestionMutation = trpc.tutorChat.solveQuestion.useMutation({
     onSuccess: (data, variables) => {
-      // variables 是 mutation 的 input，用 questionText 作 key
       const key = (variables as any)._qKey as string;
       if (key) setAiSolutions(prev => ({ ...prev, [key]: data.explanation }));
       setSolvingKey(null);
@@ -577,19 +584,15 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     },
   });
 
-  const handleSolve = (qKey: string, q: typeof questions[0]) => {
-    if (solvingKey) return; // 防止重複送出
-    setSolvingKey(qKey);
-    solveQuestionMutation.mutate({
-      _qKey: qKey,
-      questionText: q.questionText,
-      options: q.options ?? undefined,
-      correctAnswer: q.correctAnswer ?? undefined,
-      explanation: q.explanation ?? undefined,
-      bookTitle,
-      subjectName,
-    } as any);
-  };
+  const addToWrongBookMutation = trpc.tutorChat.addToWrongBook.useMutation({
+    onSuccess: (data, variables) => {
+      const key = (variables as any)._qKey as string;
+      if (key) setWrongBookAdded(prev => ({ ...prev, [key]: true }));
+      if (data.alreadyExists) toast.info('已在錯題本中');
+      else toast.success('已加入錯題本');
+    },
+    onError: () => toast.error('加入失敗'),
+  });
 
   const typeLabels = { all: "全部", unitqa: "精選考題", chapterqa: "精選簡答", exam: "考古題" };
   const typeColors = {
@@ -606,13 +609,25 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
   const handleReveal = (qKey: string) => setRevealed((prev) => ({ ...prev, [qKey]: true }));
 
+  const handleAddToWrongBook = (qKey: string, questionId: number, srcType: 'exam_set' | 'real_exam' | 'ai_exam', questionText: string, correctAnswer?: string) => {
+    if (wrongBookAdded[qKey]) return;
+    addToWrongBookMutation.mutate({
+      _qKey: qKey,
+      questionId,
+      sourceType: srcType,
+      bookId,
+      questionText,
+      correctAnswer,
+    } as any);
+  };
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
-        {/* 來源切換 */}
-        <div className="flex gap-2 items-center border-b border-border pb-3">
+        {/* 來源切換：三分類 */}
+        <div className="flex gap-2 items-center border-b border-border pb-3 flex-wrap">
           <button
-            onClick={() => { setSourceMode('book'); setPage(1); }}
+            onClick={() => { setSourceMode('book'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
               sourceMode === 'book' ? 'bg-primary text-white border-primary' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
@@ -620,12 +635,20 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             📚 書本練習題
           </button>
           <button
-            onClick={() => { setSourceMode('exam'); setPage(1); setSelectedExamSetId(null); }}
+            onClick={() => { setSourceMode('teacher'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('real_exam'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'exam' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
+              sourceMode === 'teacher' ? 'bg-green-600 text-white border-green-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
-            🎓 智能考題
+            🎓 老師精選題
+          </button>
+          <button
+            onClick={() => { setSourceMode('simulation'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('ai_exam'); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'simulation' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            🧠 精選模擬題
           </button>
         </div>
 
@@ -660,29 +683,29 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           </div>
         )}
 
-        {/* 智能考題：考卷選擇 */}
-        {sourceMode === 'exam' && !selectedExamSetId && (
+        {/* 老師精選題 / 精選模擬題：來源選擇 */}
+        {(sourceMode === 'teacher' || sourceMode === 'simulation') && !selectedSourceId && (
           <div>
-            {examSetsLoading ? (
+            {(sourceMode === 'teacher' ? teacherSourcesLoading : simSourcesLoading) ? (
               <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-            ) : examSets.length === 0 ? (
+            ) : (sourceMode === 'teacher' ? teacherSources : simSources).length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <ListChecks className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p>此書本尚未關聯任何智能考卷</p>
+                <p>此類科尚未設定{sourceMode === 'teacher' ? '老師精選題' : '精選模擬題'}來源</p>
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-sm text-muted-foreground mb-3">選擇要練習的考卷：</p>
-                {examSets.map(es => (
+                <p className="text-sm text-muted-foreground mb-3">選擇要練習的題庫：</p>
+                {(sourceMode === 'teacher' ? teacherSources : simSources).map(src => (
                   <button
-                    key={es.id}
-                    onClick={() => { setSelectedExamSetId(es.id); setPage(1); setAnswers({}); setRevealed({}); }}
+                    key={src.id}
+                    onClick={() => { setSelectedSourceId(src.sourceId); setSelectedSourceType(sourceMode === 'teacher' ? 'real_exam' : 'ai_exam'); setPage(1); setAnswers({}); setRevealed({}); }}
                     className="w-full text-left px-4 py-3 border border-border rounded-xl hover:bg-muted/60 transition-colors flex items-center justify-between group"
                   >
                     <div>
-                      <p className="text-sm font-medium text-foreground">{es.title}</p>
-                      {es.yearRange && <p className="text-xs text-muted-foreground mt-0.5">{es.yearRange}</p>}
-                      {es.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{es.description}</p>}
+                      <p className="text-sm font-medium text-foreground">{src.title}</p>
+                      {src.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{src.description}</p>}
+                      {src.totalQuestions && <p className="text-xs text-muted-foreground mt-0.5">共 {src.totalQuestions} 題</p>}
                     </div>
                     <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground rotate-[-90deg] transition-transform" />
                   </button>
@@ -692,39 +715,39 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           </div>
         )}
 
-        {/* 智能考題：題目列表 */}
-        {sourceMode === 'exam' && selectedExamSetId && (
+        {/* 老師精選題 / 精選模擬題：題目列表 */}
+        {(sourceMode === 'teacher' || sourceMode === 'simulation') && !!selectedSourceId && (
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <button
-                onClick={() => { setSelectedExamSetId(null); setPage(1); }}
+                onClick={() => { setSelectedSourceId(null); setPage(1); }}
                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
-                <ChevronDown className="w-3 h-3 rotate-90" />返回考卷列表
+                <ChevronDown className="w-3 h-3 rotate-90" />返回題庫列表
               </button>
-              {examSetData && <span className="text-xs text-muted-foreground">{examSetData.examSetTitle} · 共 {examSetData.total} 題</span>}
+              {sourceQData && <span className="text-xs text-muted-foreground">{sourceQData.title} · 共 {sourceQData.total} 題</span>}
             </div>
-            {examQsLoading ? (
+            {sourceQLoading ? (
               <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-            ) : !examSetData || examSetData.questions.length === 0 ? (
+            ) : !sourceQData || sourceQData.questions.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <ListChecks className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p>此考卷尚無選擇題</p>
+                <p>此題庫尚無題目</p>
               </div>
             ) : (
               <div className="space-y-4">
-                {examSetData.questions.map((q, idx) => {
-                  const qKey = `exam-set-${q.id}`;
+                {sourceQData.questions.map((q, idx) => {
+                  const qKey = `src-${selectedSourceType}-${q.id}`;
                   const isRevealed = revealed[qKey];
                   const selectedAns = answers[qKey];
+                  const tagColor = sourceMode === 'teacher' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700';
+                  const tagLabel = sourceMode === 'teacher' ? '老師精選題' : '精選模擬題';
                   return (
                     <div key={qKey} className="border border-border rounded-2xl p-4 bg-card space-y-3">
                       <div className="flex items-start gap-2">
                         <span className="text-xs text-muted-foreground font-medium mt-0.5">Q{(page - 1) * 20 + idx + 1}</span>
-                        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700">智能考題</span>
-                        {(q.sourceYear || q.sourceExam) && (
-                          <span className="text-xs text-muted-foreground">({[q.sourceYear, q.sourceExam].filter(Boolean).join(' ')})</span>
-                        )}
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${tagColor}`}>{tagLabel}</span>
+                        {(q as any).year && <span className="text-xs text-muted-foreground">{(q as any).year}年</span>}
                       </div>
                       <p className="text-sm font-medium text-foreground leading-relaxed">{q.questionText}</p>
 
@@ -733,7 +756,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         <div className="space-y-1.5">
                           {q.options.map((opt: { label: string; text: string }) => {
                             const isSelected = selectedAns === opt.label;
-                            const isCorrect = opt.label === q.answerText;
+                            const isCorrect = opt.label === q.correctAnswer;
                             let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
                             if (isRevealed) {
                               btnClass += isCorrect ? "bg-green-50 border-green-400 text-green-800 font-medium" : isSelected ? "bg-red-50 border-red-300 text-red-700" : "border-border text-muted-foreground";
@@ -760,8 +783,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         </div>
                       )}
 
-                      {/* AI 解題 / 老師答案 按鈕列 */}
+                      {/* 按鈕列 */}
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
+                        {/* AI 解題 */}
                         <button
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                             solvingKey === qKey ? 'bg-primary/10 text-primary cursor-wait'
@@ -770,63 +794,34 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           }`}
                           onClick={() => {
                             if (aiSolutions[qKey]) {
-                              setAiSolutions(prev => {
-                                const next = { ...prev };
-                                if (next[`${qKey}_hidden`]) delete next[`${qKey}_hidden`];
-                                else next[`${qKey}_hidden`] = '1';
-                                return next;
-                              });
+                              setAiSolutions(prev => { const next = { ...prev }; if (next[`${qKey}_hidden`]) delete next[`${qKey}_hidden`]; else next[`${qKey}_hidden`] = '1'; return next; });
                             } else {
                               if (solvingKey) return;
                               setSolvingKey(qKey);
-                              solveQuestionMutation.mutate({
-                                _qKey: qKey,
-                                questionText: q.questionText,
-                                options: q.options ?? undefined,
-                                correctAnswer: q.answerText ?? undefined,
-                                explanation: q.explanation ?? undefined,
-                                bookTitle,
-                                subjectName,
-                              } as any);
+                              solveQuestionMutation.mutate({ _qKey: qKey, questionText: q.questionText, options: q.options ?? undefined, correctAnswer: q.correctAnswer ?? undefined, explanation: q.explanation ?? undefined, bookTitle, subjectName } as any);
                             }
                           }}
                           disabled={!!solvingKey && solvingKey !== qKey}
                         >
-                          {solvingKey === qKey ? <><Loader2 className="w-3 h-3 animate-spin" />解題中…</>
-                            : aiSolutions[qKey] ? (aiSolutions[`${qKey}_hidden`] ? <><Bot className="w-3 h-3" />顯示 AI 解題</> : <><Bot className="w-3 h-3" />收起 AI 解題</>)
-                            : <><Bot className="w-3 h-3" />AI 解題</>}
+                          {solvingKey === qKey ? <><Loader2 className="w-3 h-3 animate-spin" />解題中…</> : aiSolutions[qKey] ? (aiSolutions[`${qKey}_hidden`] ? <><Bot className="w-3 h-3" />顯示 AI 解題</> : <><Bot className="w-3 h-3" />收起 AI 解題</>) : <><Bot className="w-3 h-3" />AI 解題</>}
                         </button>
-                        {q.answerText && (
-                          <button
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                              teacherAnswerShown[qKey] ? 'bg-green-50 text-green-700 border-green-300' : 'border-border text-muted-foreground hover:bg-muted'
-                            }`}
-                            onClick={() => setTeacherAnswerShown(prev => ({ ...prev, [qKey]: !prev[qKey] }))}
-                          >
-                            <FileText className="w-3 h-3" />
-                            {teacherAnswerShown[qKey] ? '收起老師答案' : '老師答案'}
-                          </button>
-                        )}
+                        {/* 加入錯題本 */}
+                        <button
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                            wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
+                          }`}
+                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'real_exam' : 'ai_exam', q.questionText, q.correctAnswer ?? undefined)}
+                          disabled={wrongBookAdded[qKey]}
+                        >
+                          📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
+                        </button>
                       </div>
-
-                      {/* 老師答案內容 */}
-                      {teacherAnswerShown[qKey] && q.answerText && (
-                        <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-sm">
-                          <p className="text-xs font-semibold text-green-700 mb-1">📚 老師答案</p>
-                          <p className="text-green-800 font-medium whitespace-pre-wrap">{q.answerText}</p>
-                          {q.explanation && <p className="text-green-700 mt-2 text-xs leading-relaxed">解析：{q.explanation}</p>}
-                        </div>
-                      )}
 
                       {/* AI 解題內容 */}
                       {aiSolutions[qKey] && !aiSolutions[`${qKey}_hidden`] && (
                         <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
-                          <p className="text-xs font-semibold text-primary mb-2 flex items-center gap-1">
-                            <Bot className="w-3.5 h-3.5" /> AI 解題
-                          </p>
-                          <div className="text-sm text-foreground leading-relaxed">
-                            <Streamdown>{aiSolutions[qKey]}</Streamdown>
-                          </div>
+                          <p className="text-xs font-semibold text-primary mb-2 flex items-center gap-1"><Bot className="w-3.5 h-3.5" /> AI 解題</p>
+                          <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{aiSolutions[qKey].replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1')}</p>
                         </div>
                       )}
                     </div>
@@ -834,12 +829,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                 })}
               </div>
             )}
-            {/* 智能考題分頁 */}
-            {examSetData && examSetData.total > 20 && (
+            {/* 分頁 */}
+            {sourceQData && sourceQData.total > 20 && (
               <div className="flex justify-center gap-2 py-4">
                 <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
                 <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-                <Button variant="outline" size="sm" disabled={!examSetData || examSetData.questions.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
+                <Button variant="outline" size="sm" disabled={sourceQData.questions.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
               </div>
             )}
           </div>
@@ -924,45 +919,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                     </div>
                   )}
 
-                  {/* AI 解題 / 老師答案 按鈕列 */}
+                  {/* 老師答案 + 錯題本 按鈕列 */}
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
-                    {/* AI 解題按鈕 */}
-                    <button
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        solvingKey === qKey
-                          ? 'bg-primary/10 text-primary cursor-wait'
-                          : aiSolutions[qKey]
-                          ? 'bg-primary/5 text-primary border border-primary/30'
-                          : 'bg-primary text-white hover:bg-primary/90'
-                      }`}
-                      onClick={() => {
-                        if (aiSolutions[qKey]) {
-                          // 已有解題，切換顯示/隱藏
-                          setAiSolutions(prev => {
-                            const next = { ...prev };
-                            if (next[`${qKey}_hidden`]) {
-                              delete next[`${qKey}_hidden`];
-                            } else {
-                              next[`${qKey}_hidden`] = '1';
-                            }
-                            return next;
-                          });
-                        } else {
-                          handleSolve(qKey, q);
-                        }
-                      }}
-                      disabled={!!solvingKey && solvingKey !== qKey}
-                    >
-                      {solvingKey === qKey ? (
-                        <><Loader2 className="w-3 h-3 animate-spin" />解題中…</>
-                      ) : aiSolutions[qKey] ? (
-                        aiSolutions[`${qKey}_hidden`] ? <><Bot className="w-3 h-3" />顯示 AI 解題</> : <><Bot className="w-3 h-3" />收起 AI 解題</>
-                      ) : (
-                        <><Bot className="w-3 h-3" />AI 解題</>
-                      )}
-                    </button>
-
-                    {/* 老師答案按鈕：有 correctAnswer 或 answer 時顯示 */}
+                    {/* 老師答案按鈕 */}
                     {(q.correctAnswer || q.answer) && (
                       <button
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
@@ -976,6 +935,16 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         {teacherAnswerShown[qKey] ? '收起老師答案' : '老師答案'}
                       </button>
                     )}
+                    {/* 加入錯題本 */}
+                    <button
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
+                      }`}
+                      onClick={() => handleAddToWrongBook(qKey, q.id, 'exam_set', q.questionText, q.correctAnswer ?? undefined)}
+                      disabled={wrongBookAdded[qKey]}
+                    >
+                      📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
+                    </button>
                   </div>
 
                   {/* 老師答案內容 */}
@@ -991,18 +960,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       {q.explanation && (
                         <p className="text-green-700 mt-2 text-xs leading-relaxed">解析：{q.explanation}</p>
                       )}
-                    </div>
-                  )}
-
-                  {/* AI 解題內容 */}
-                  {aiSolutions[qKey] && !aiSolutions[`${qKey}_hidden`] && (
-                    <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
-                      <p className="text-xs font-semibold text-primary mb-2 flex items-center gap-1">
-                        <Bot className="w-3.5 h-3.5" /> AI 解題
-                      </p>
-                      <div className="text-sm text-foreground leading-relaxed">
-                        <Streamdown>{aiSolutions[qKey]}</Streamdown>
-                      </div>
                     </div>
                   )}
                 </div>
