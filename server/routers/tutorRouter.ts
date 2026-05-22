@@ -293,9 +293,10 @@ export const tutorSubjectExamSourcesAdminRouter = router({
             .from(learningMaterials).where(eq(learningMaterials.id, link.sourceId)).limit(1);
           if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '老師精選題', questionCount: 0, status: 'published' });
         } else if (link.sourceType === 'real_exam') {
-          const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
-            .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
-          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });
+          // 精選模擬題 → aiGeneratedExams
+          const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
+          if (src) result.push({ id: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '精選模擬題', questionCount: src.totalQuestions ?? 0, status: src.status });
         } else if (link.sourceType === 'ai_exam') {
           const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
             .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
@@ -327,9 +328,10 @@ export const tutorSubjectExamSourcesAdminRouter = router({
         if (input.search) q = q.where(like(learningMaterials.title, `%${input.search}%`));
         return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '老師精選題' }));
       } else if (input.sourceType === 'real_exam') {
-        let q = db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status }).from(aiQuestionSources).$dynamic();
-        if (input.search) q = q.where(like(aiQuestionSources.title, `%${input.search}%`));
-        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能題庫' }));
+        // 精選模擬題 → aiGeneratedExams（已發布的 AI 生成題庫）
+        let q = db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status }).from(aiGeneratedExams).where(eq(aiGeneratedExams.status, 'published')).$dynamic();
+        if (input.search) q = q.where(and(eq(aiGeneratedExams.status, 'published'), like(aiGeneratedExams.title, `%${input.search}%`)));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '精選模擬題', questionCount: r.totalQuestions ?? 0 }));
       } else if (input.sourceType === 'ai_exam') {
         let q = db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status }).from(aiGeneratedExams).where(eq(aiGeneratedExams.status, 'published')).$dynamic();
         if (input.search) q = q.where(and(eq(aiGeneratedExams.status, 'published'), like(aiGeneratedExams.title, `%${input.search}%`)));
@@ -514,9 +516,10 @@ export const tutorPublicRouter = router({
             .from(learningMaterials).where(eq(learningMaterials.id, link.sourceId)).limit(1);
           if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '老師精選題', questionCount: 0, status: 'published' });
         } else if (link.sourceType === 'real_exam') {
-          const [src] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
-            .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
-          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '智能考題', questionCount: src.detectedMcCount ?? 0, status: src.status });
+          // 精選模擬題 → aiGeneratedExams（已發布的 AI 生成題庫）
+          const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
+          if (src) result.push({ linkId: link.id, sourceType: link.sourceType, sourceId: link.sourceId, displayName: src.title, typeLabel: '精選模擬題', questionCount: src.totalQuestions ?? 0, status: src.status });
         } else if (link.sourceType === 'ai_exam') {
           const [src] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
             .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
@@ -2034,9 +2037,10 @@ ${aiAnswer.slice(0, 1500)}
             .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, src.sourceId)).limit(1);
           if (exam) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'ai_exam', title: exam.title, description: exam.description, totalQuestions: exam.totalQuestions });
         } else if (src.sourceType === 'real_exam') {
-          const [source] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title })
-            .from(aiQuestionSources).where(eq(aiQuestionSources.id, src.sourceId)).limit(1);
-          if (source) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'real_exam', title: source.title });
+          // 精選模擬題 → aiGeneratedExams
+          const [exam] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, description: aiGeneratedExams.description, totalQuestions: aiGeneratedExams.totalQuestions })
+            .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, src.sourceId)).limit(1);
+          if (exam) result.push({ id: src.id, sourceId: src.sourceId, sourceType: 'real_exam', title: exam.title, description: exam.description, totalQuestions: exam.totalQuestions });
         } else if (src.sourceType === 'past_exam') {
           const [subject] = await db.select({ id: examSubjects.id, title: examSubjects.title })
             .from(examSubjects).where(eq(examSubjects.id, src.sourceId)).limit(1);
@@ -2136,20 +2140,20 @@ ${aiAnswer.slice(0, 1500)}
         return { title: examInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
 
       } else if (input.sourceType === 'real_exam') {
-        // 老師精選考題（真實考古題）：realExamQuestions
-        const [sourceInfo] = await db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title })
-          .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
-        if (!sourceInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '來源不存在' });
+        // 精選模擬題 → aiGeneratedExams / aiGeneratedQuestions
+        const [examInfo] = await db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title })
+          .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.sourceId)).limit(1);
+        if (!examInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
 
         const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` })
-          .from(realExamQuestions)
-          .where(and(eq(realExamQuestions.sourceId, input.sourceId), eq(realExamQuestions.questionType, 'multiple_choice')));
+          .from(aiGeneratedQuestions)
+          .where(and(eq(aiGeneratedQuestions.examId, input.sourceId), eq(aiGeneratedQuestions.questionType, 'multiple_choice')));
         const total = Number(totalRow?.count ?? 0);
 
         const rows = await db.select()
-          .from(realExamQuestions)
-          .where(and(eq(realExamQuestions.sourceId, input.sourceId), eq(realExamQuestions.questionType, 'multiple_choice')))
-          .orderBy(asc(realExamQuestions.sortOrder))
+          .from(aiGeneratedQuestions)
+          .where(and(eq(aiGeneratedQuestions.examId, input.sourceId), eq(aiGeneratedQuestions.questionType, 'multiple_choice')))
+          .orderBy(asc(aiGeneratedQuestions.sortOrder))
           .limit(input.pageSize).offset(offset);
 
         const questions = rows.map(r => {
@@ -2162,9 +2166,9 @@ ${aiAnswer.slice(0, 1500)}
               parsedOptions = raw.map((o: any) => ({ label: o.label ?? o.key ?? '', text: o.text ?? '' }));
             }
           } catch {}
-          return { id: r.id, questionText: r.question, options: parsedOptions, correctAnswer: r.correctAnswer, explanation: r.explanation, year: r.year, examGroup: r.examGroup };
+          return { id: r.id, questionText: r.question, options: parsedOptions, correctAnswer: r.correctAnswer, explanation: r.explanation };
         });
-        return { title: sourceInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
+        return { title: examInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
       }
 
       throw new TRPCError({ code: 'BAD_REQUEST', message: '不支援的來源類型' });

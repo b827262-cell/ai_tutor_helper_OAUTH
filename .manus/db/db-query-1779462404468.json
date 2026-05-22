@@ -1,0 +1,70 @@
+{
+  "query": "SELECT s.title, COUNT(q.id) as cnt FROM real_exam_questions q JOIN ai_question_sources s ON s.id = q.source_id WHERE q.question_type = 'multiple_choice' GROUP BY s.id, s.title ORDER BY cnt DESC LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT s.title, COUNT(q.id) as cnt FROM real_exam_questions q JOIN ai_question_sources s ON s.id = q.source_id WHERE q.question_type = 'multiple_choice' GROUP BY s.id, s.title ORDER BY cnt DESC LIMIT 15;",
+  "rows": [
+    {
+      "title": "98_中油-土木類_土木施工學A卷",
+      "cnt": "80"
+    },
+    {
+      "title": "102_中油-睦鄰-土木類_土木施工學",
+      "cnt": "80"
+    },
+    {
+      "title": "114放射師-放射線器材學",
+      "cnt": "80"
+    },
+    {
+      "title": "102_台糖-土木工程_土木建築概要(含施工規劃及控制概要)",
+      "cnt": "80"
+    },
+    {
+      "title": "102_中油-土木類_土木施工學",
+      "cnt": "80"
+    },
+    {
+      "title": "101_中油-土木類_土木施工學",
+      "cnt": "80"
+    },
+    {
+      "title": "110_普考-商業行政_行政法概要",
+      "cnt": "50"
+    },
+    {
+      "title": "113_普考-戶政_行政法概要",
+      "cnt": "50"
+    },
+    {
+      "title": "114_普考-人事行政_行政法概要",
+      "cnt": "50"
+    },
+    {
+      "title": "111_普考-一般行政_行政法概要",
+      "cnt": "50"
+    },
+    {
+      "title": "113_普考-一般民政_行政法概要",
+      "cnt": "50"
+    },
+    {
+      "title": "113_高考三級-一般行政_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "cnt": "50"
+    },
+    {
+      "title": "110_高考三級-財經廉政_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "cnt": "50"
+    },
+    {
+      "title": "112_高考三級-金融保險_法學知識與英文（包括中華民國憲法、法學緒論、英文）",
+      "cnt": "50"
+    },
+    {
+      "title": "113_普考-金融保險_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "cnt": "50"
+    }
+  ],
+  "messages": [],
+  "stdout": "title\tcnt\n98_中油-土木類_土木施工學A卷\t80\n102_中油-睦鄰-土木類_土木施工學\t80\n114放射師-放射線器材學\t80\n102_台糖-土木工程_土木建築概要(含施工規劃及控制概要)\t80\n102_中油-土木類_土木施工學\t80\n101_中油-土木類_土木施工學\t80\n110_普考-商業行政_行政法概要\t50\n113_普考-戶政_行政法概要\t50\n114_普考-人事行政_行政法概要\t50\n111_普考-一般行政_行政法概要\t50\n113_普考-一般民政_行政法概要\t50\n113_高考三級-一般行政_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t50\n110_高考三級-財經廉政_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t50\n112_高考三級-金融保險_法學知識與英文（包括中華民國憲法、法學緒論、英文）\t50\n113_普考-金融保險_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t50\n",
+  "stderr": "",
+  "execution_time_ms": 1826
+}

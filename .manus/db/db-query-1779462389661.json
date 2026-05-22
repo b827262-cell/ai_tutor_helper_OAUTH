@@ -1,0 +1,45 @@
+{
+  "query": "SELECT s.id, s.title, COUNT(q.id) as cnt FROM ai_question_sources s LEFT JOIN real_exam_questions q ON q.source_id = s.id AND q.question_type = 'multiple_choice' WHERE s.title LIKE '%114%刑法%' GROUP BY s.id, s.title LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT s.id, s.title, COUNT(q.id) as cnt FROM ai_question_sources s LEFT JOIN real_exam_questions q ON q.source_id = s.id AND q.question_type = 'multiple_choice' WHERE s.title LIKE '%114%刑法%' GROUP BY s.id, s.title LIMIT 10;",
+  "rows": [
+    {
+      "id": "270017",
+      "title": "114_特考三等-法務部調查局調查人員（法律實務組）_刑法",
+      "cnt": "0"
+    },
+    {
+      "id": "330069",
+      "title": "114_高考三級-法制_刑法",
+      "cnt": "0"
+    },
+    {
+      "id": "330094",
+      "title": "114_高考三級-法律廉政_刑法與刑事訴訟法",
+      "cnt": "0"
+    },
+    {
+      "id": "330099",
+      "title": "114_普考-法律廉政_刑法與刑事訴訟法概要",
+      "cnt": "0"
+    },
+    {
+      "id": "360098",
+      "title": "114_地方政府特考三等-法律廉政_刑法與刑事訴訟法",
+      "cnt": "0"
+    },
+    {
+      "id": "270018",
+      "title": "114_特考三等-法務部調查局調查人員（調查工作組）_刑法與刑事訴訟法",
+      "cnt": "0"
+    },
+    {
+      "id": "360079",
+      "title": "114_地方政府特考三等-法制_刑法",
+      "cnt": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcnt\n270017\t114_特考三等-法務部調查局調查人員（法律實務組）_刑法\t0\n330069\t114_高考三級-法制_刑法\t0\n330094\t114_高考三級-法律廉政_刑法與刑事訴訟法\t0\n330099\t114_普考-法律廉政_刑法與刑事訴訟法概要\t0\n360098\t114_地方政府特考三等-法律廉政_刑法與刑事訴訟法\t0\n270018\t114_特考三等-法務部調查局調查人員（調查工作組）_刑法與刑事訴訟法\t0\n360079\t114_地方政府特考三等-法制_刑法\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1792
+}

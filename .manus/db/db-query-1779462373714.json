@@ -1,0 +1,18 @@
+{
+  "query": "SELECT question_type, COUNT(*) as cnt FROM real_exam_questions GROUP BY question_type LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT question_type, COUNT(*) as cnt FROM real_exam_questions GROUP BY question_type LIMIT 20;",
+  "rows": [
+    {
+      "question_type": "multiple_choice",
+      "cnt": "11453"
+    },
+    {
+      "question_type": "essay",
+      "cnt": "1656"
+    }
+  ],
+  "messages": [],
+  "stdout": "question_type\tcnt\nmultiple_choice\t11453\nessay\t1656\n",
+  "stderr": "",
+  "execution_time_ms": 1802
+}
