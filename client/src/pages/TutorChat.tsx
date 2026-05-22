@@ -1458,10 +1458,11 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
+function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14 }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
+  fontSize?: number;
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [showSidebar, setShowSidebar] = useState(true);
@@ -1587,9 +1588,9 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
 
       {/* 左側章節列表 */}
       {showSidebar && (
-        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20">
+        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${fontSize}px` }}>
           <div className="p-3">
-            <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">章節目錄</p>
+            <p className="font-semibold text-muted-foreground mb-2 uppercase tracking-wide" style={{ fontSize: `${Math.max(10, fontSize - 4)}px` }}>章節目錄</p>
             {isLoading ? (
               <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
             ) : (
@@ -1597,7 +1598,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
                 {topChapters.map((chapter) => (
                   <div key={chapter.id}>
                     <button
-                      className={`w-full text-left px-2 py-2 rounded-lg text-xs transition-colors hover:bg-primary/10 hover:text-primary ${
+                      className={`w-full text-left px-2 py-2 rounded-lg transition-colors hover:bg-primary/10 hover:text-primary ${
                         currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : 'text-foreground'
                       }`}
                       onClick={() => {
@@ -1614,7 +1615,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
-                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
+                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                         onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
                         <span className="block truncate">▸ {sub.title}</span>
@@ -1685,7 +1686,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
             </div>
 
             {/* 訊息區 */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: `${fontSize}px` }}>
               {chatMessages.length === 0 && (
                 <div className="text-center py-8 text-muted-foreground">
                   <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -2213,7 +2214,7 @@ export default function TutorChat() {
       {/* 章節瀏覽 Tab */}
       {activeTab === "chapters" && (
         <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} />
+          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} />
         </div>
       )}
 
