@@ -1559,6 +1559,67 @@ ${aiAnswer.slice(0, 1500)}
       return chapters;
     }),
 
+  // 取得章節完整文字內容（供同學忍帶書時復習）
+  getChapterContent: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      // 取得章節的頁碼範圍
+      const [chapter] = await db
+        .select({
+          startPage: smartBookChapters.startPage,
+          endPage: smartBookChapters.endPage,
+          title: smartBookChapters.title,
+        })
+        .from(smartBookChapters)
+        .where(and(
+          eq(smartBookChapters.id, input.chapterId),
+          eq(smartBookChapters.bookId, input.bookId),
+        ))
+        .limit(1);
+
+      if (!chapter) throw new TRPCError({ code: 'NOT_FOUND' });
+
+      // 取得書本的 page_index（只取 page_index 欄位，不取 extracted_text）
+      const { smartBooks } = await import('../../drizzle/schema');
+      const [book] = await db
+        .select({ pageIndex: smartBooks.pageIndex })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+
+      if (!book?.pageIndex) {
+        return { title: chapter.title, pages: [], text: '' };
+      }
+
+      // page_index 格式： [{page, startChar, endChar, text}, ...]
+      type PageEntry = { page: number; startChar: number; endChar: number; text: string };
+      const pageIndex = book.pageIndex as PageEntry[];
+
+      // 筛選章節頁碼範圍內的頁面
+      const startPage = chapter.startPage ?? 1;
+      const endPage = chapter.endPage ?? startPage;
+      const pages = pageIndex
+        .filter(p => p.page >= startPage && p.page <= endPage)
+        .sort((a, b) => a.page - b.page);
+
+      // 合併頁面文字
+      const text = pages.map(p => p.text).join('\n');
+
+      return {
+        title: chapter.title,
+        startPage,
+        endPage,
+        pageCount: pages.length,
+        text,
+      };
+    }),
+
   // ==================== 練習題 ====================
   getPracticeQuestions: protectedProcedure
     .input(z.object({

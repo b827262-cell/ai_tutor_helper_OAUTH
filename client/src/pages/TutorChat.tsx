@@ -659,8 +659,39 @@ function PracticeTab({ bookId }: { bookId: number }) {
 }
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
+// 單一章節內容展示元件（懶載入）
+function ChapterContentViewer({ bookId, chapterId }: { bookId: number; chapterId: number }) {
+  const { data, isLoading } = trpc.tutorChat.getChapterContent.useQuery(
+    { bookId, chapterId },
+    { staleTime: 5 * 60 * 1000 } // 快取 5 分鐘
+  );
+
+  if (isLoading) return (
+    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+      <Loader2 className="w-4 h-4 animate-spin" />
+      載入講義內容中...
+    </div>
+  );
+
+  if (!data?.text) return (
+    <div className="py-4 text-sm text-muted-foreground">此章節尚無文字內容</div>
+  );
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs font-medium text-muted-foreground">講義內容（第 {data.startPage}–{data.endPage} 頁，共 {data.pageCount} 頁）</p>
+      </div>
+      <div className="bg-muted/30 rounded-xl p-4 max-h-[60vh] overflow-y-auto">
+        <pre className="text-sm text-foreground leading-relaxed whitespace-pre-wrap font-sans">{data.text}</pre>
+      </div>
+    </div>
+  );
+}
+
 function ChaptersTab({ bookId, onAskAboutChapter }: { bookId: number; onAskAboutChapter: (chapterId: number, chapterTitle: string) => void }) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [contentChapterId, setContentChapterId] = useState<number | null>(null); // 顯示完整內容的章節
 
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
 
@@ -746,6 +777,20 @@ function ChaptersTab({ bookId, onAskAboutChapter }: { bookId: number; onAskAbout
                         ))}
                       </div>
                     </div>
+                  )}
+
+                  {/* 查看完整講義內容 */}
+                  <button
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-muted hover:bg-muted/80 text-foreground text-sm font-medium transition-colors border border-border"
+                    onClick={() => setContentChapterId(contentChapterId === chapter.id ? null : chapter.id)}
+                  >
+                    <FileText className="w-4 h-4" />
+                    {contentChapterId === chapter.id ? '收起講義內容' : '查看完整講義'}
+                  </button>
+
+                  {/* 講義內容展示區 */}
+                  {contentChapterId === chapter.id && (
+                    <ChapterContentViewer bookId={bookId} chapterId={chapter.id} />
                   )}
 
                   {/* 針對此章節提問按鈕 */}

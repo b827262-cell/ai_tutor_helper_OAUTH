@@ -1,0 +1,13 @@
+{
+  "query": "SELECT LEFT(page_index, 500) as page_index_sample FROM smart_books WHERE id = 570001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT LEFT(page_index, 500) as page_index_sample FROM smart_books WHERE id = 570001;\n",
+  "rows": [
+    {
+      "page_index_sample": "[{\"endChar\": 668, \"page\": 1, \"startChar\": 0, \"text\": \"1 \\n \\n緒章  刑法學習重點 \\n一、解題重點 \\n(一)審題：決定作答的內容和規劃答題流程 \\n1.審題方式：約為作答時間的十分之一、建議所有題目審完再開始寫。 \\n2.審題作用：依題目難易度、熟悉程度和複雜程度，區分出主要、次要\\n爭點。並注意爭議問題和實務見解。 \\n(1)大題小作：當題目爭點多時，要注意時間分配，答題時直接切入\\n問題核心，採重點式答題法。 \\n(2)小題大作：當題目爭點少時，要記得深入\"}, {\"endChar\": 1003, \"page\": 2, \"startChar\": 668, \"text\": \"2 \\n \\n(三)內容：作答技巧提醒 \\n1.三段論法 \\n(1)大前提：法律規範和理論基礎。 \\n(2)小前提：本案事實和案例內容。 \\n(3)涵攝：適用法律的過程，須逐一檢驗要件，方能得出本題結論。 \\n \\n2.爭議問題處理：注意實務和學說見解不同之處 \\n(1)指出爭點：點出本題所涉爭點為何。 \\n(2)分陳諸說：扼要寫出所涉爭點的相關學說"
+    }
+  ],
+  "messages": [],
+  "stdout": "page_index_sample\n[{\"endChar\": 668, \"page\": 1, \"startChar\": 0, \"text\": \"1 \\n \\n緒章  刑法學習重點 \\n一、解題重點 \\n(一)審題：決定作答的內容和規劃答題流程 \\n1.審題方式：約為作答時間的十分之一、建議所有題目審完再開始寫。 \\n2.審題作用：依題目難易度、熟悉程度和複雜程度，區分出主要、次要\\n爭點。並注意爭議問題和實務見解。 \\n(1)大題小作：當題目爭點多時，要注意時間分配，答題時直接切入\\n問題核心，採重點式答題法。 \\n(2)小題大作：當題目爭點少時，要記得深入\"}, {\"endChar\": 1003, \"page\": 2, \"startChar\": 668, \"text\": \"2 \\n \\n(三)內容：作答技巧提醒 \\n1.三段論法 \\n(1)大前提：法律規範和理論基礎。 \\n(2)小前提：本案事實和案例內容。 \\n(3)涵攝：適用法律的過程，須逐一檢驗要件，方能得出本題結論。 \\n \\n2.爭議問題處理：注意實務和學說見解不同之處 \\n(1)指出爭點：點出本題所涉爭點為何。 \\n(2)分陳諸說：扼要寫出所涉爭點的相關學說\n",
+  "stderr": "",
+  "execution_time_ms": 1785
+}
