@@ -2088,6 +2088,43 @@ ${aiAnswer.slice(0, 1500)}
         questions,
       };
     }),
+
+  /** 隨機取得 4 個知識點作為首頁推薦問題（直接展示知識點內容，不需 AI） */
+  getRandomLessonPoints: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      const all = await db
+        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, chapterId: lpTable.chapterId })
+        .from(lpTable)
+        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
+        .limit(100);
+      if (all.length === 0) return [];
+      const shuffled = [...all].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, 4).map(lp => ({
+        id: lp.id,
+        question: lp.question,
+        explanation: lp.explanation,
+        chapterId: lp.chapterId,
+      }));
+    }),
+
+  /** 取得單一知識點內容 */
+  getLessonPointById: protectedProcedure
+    .input(z.object({ lessonPointId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      const [lp] = await db
+        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, hint: lpTable.hint, sourcePage: lpTable.sourcePage })
+        .from(lpTable)
+        .where(eq(lpTable.id, input.lessonPointId));
+      if (!lp) throw new TRPCError({ code: "NOT_FOUND" });
+      return lp;
+    }),
 });
 
 // ==================== 後台問答記錄 ====================
@@ -2523,44 +2560,5 @@ export const savedNotesRouter = router({
           eq(practiceWrongBook.sourceType, input.sourceType),
         ));
       return records;
-    }),
-
-  /** 隨機取得 4 個知識點作為首頁推薦問題（直接展示知識點內容，不需 AI） */
-  getRandomLessonPoints: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return [];
-      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
-      // 取已發布的知識點，隨機取 4 個
-      const all = await db
-        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, chapterId: lpTable.chapterId })
-        .from(lpTable)
-        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
-        .limit(100);
-      if (all.length === 0) return [];
-      // Fisher-Yates shuffle 隨機取 4 個
-      const shuffled = [...all].sort(() => Math.random() - 0.5);
-      return shuffled.slice(0, 4).map(lp => ({
-        id: lp.id,
-        question: lp.question,
-        explanation: lp.explanation,
-        chapterId: lp.chapterId,
-      }));
-    }),
-
-  /** 取得單一知識點內容（點擊按鈕後直接回傳，不需 AI） */
-  getLessonPointById: protectedProcedure
-    .input(z.object({ lessonPointId: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
-      const [lp] = await db
-        .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, hint: lpTable.hint, sourcePage: lpTable.sourcePage })
-        .from(lpTable)
-        .where(eq(lpTable.id, input.lessonPointId));
-      if (!lp) throw new TRPCError({ code: "NOT_FOUND" });
-      return lp;
     }),
 });
