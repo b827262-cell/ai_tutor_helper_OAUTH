@@ -12,6 +12,7 @@ import {
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
+  ExternalLink,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -528,12 +529,17 @@ function OcrConfirmDialog({
 }
 
 // ─── 練習題 Tab ───────────────────────────────────────────────────────────────
-function PracticeTab({ bookId }: { bookId: number }) {
+function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [questionType, setQuestionType] = useState<"all" | "unitqa" | "chapterqa" | "exam">("all");
   const [page, setPage] = useState(1);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  // AI 解題：儲存每道題的 AI 解題內容
+  const [aiSolutions, setAiSolutions] = useState<Record<string, string>>({});
+  // 老師答案：儲存每道題的老師答案顯示狀態
+  const [teacherAnswerShown, setTeacherAnswerShown] = useState<Record<string, boolean>>({});
+  const [solvingKey, setSolvingKey] = useState<string | null>(null); // 目前正在 AI 解題的題目
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const { data: questions = [], isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
@@ -543,6 +549,33 @@ function PracticeTab({ bookId }: { bookId: number }) {
     page,
     pageSize: 10,
   });
+
+  const solveQuestionMutation = trpc.tutorChat.solveQuestion.useMutation({
+    onSuccess: (data, variables) => {
+      // variables 是 mutation 的 input，用 questionText 作 key
+      const key = (variables as any)._qKey as string;
+      if (key) setAiSolutions(prev => ({ ...prev, [key]: data.explanation }));
+      setSolvingKey(null);
+    },
+    onError: () => {
+      setSolvingKey(null);
+      toast.error('解題失敗，請稍後再試');
+    },
+  });
+
+  const handleSolve = (qKey: string, q: typeof questions[0]) => {
+    if (solvingKey) return; // 防止重複送出
+    setSolvingKey(qKey);
+    solveQuestionMutation.mutate({
+      _qKey: qKey,
+      questionText: q.questionText,
+      options: q.options ?? undefined,
+      correctAnswer: q.correctAnswer ?? undefined,
+      explanation: q.explanation ?? undefined,
+      bookTitle,
+      subjectName,
+    } as any);
+  };
 
   const typeLabels = { all: "全部", unitqa: "精選考題", chapterqa: "精選簡答", exam: "考古題" };
   const typeColors = {
@@ -665,6 +698,88 @@ function PracticeTab({ bookId }: { bookId: number }) {
                   {isRevealed && q.explanation && (
                     <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 leading-relaxed">
                       <span className="font-medium">解析：</span>{q.explanation}
+                    </div>
+                  )}
+
+                  {/* AI 解題 / 老師答案 按鈕列 */}
+                  <div className="flex flex-wrap gap-2 pt-1 border-t border-border/50">
+                    {/* AI 解題按鈕 */}
+                    <button
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        solvingKey === qKey
+                          ? 'bg-primary/10 text-primary cursor-wait'
+                          : aiSolutions[qKey]
+                          ? 'bg-primary/5 text-primary border border-primary/30'
+                          : 'bg-primary text-white hover:bg-primary/90'
+                      }`}
+                      onClick={() => {
+                        if (aiSolutions[qKey]) {
+                          // 已有解題，切換顯示/隱藏
+                          setAiSolutions(prev => {
+                            const next = { ...prev };
+                            if (next[`${qKey}_hidden`]) {
+                              delete next[`${qKey}_hidden`];
+                            } else {
+                              next[`${qKey}_hidden`] = '1';
+                            }
+                            return next;
+                          });
+                        } else {
+                          handleSolve(qKey, q);
+                        }
+                      }}
+                      disabled={!!solvingKey && solvingKey !== qKey}
+                    >
+                      {solvingKey === qKey ? (
+                        <><Loader2 className="w-3 h-3 animate-spin" />解題中…</>
+                      ) : aiSolutions[qKey] ? (
+                        aiSolutions[`${qKey}_hidden`] ? <><Bot className="w-3 h-3" />顯示 AI 解題</> : <><Bot className="w-3 h-3" />收起 AI 解題</>
+                      ) : (
+                        <><Bot className="w-3 h-3" />AI 解題</>
+                      )}
+                    </button>
+
+                    {/* 老師答案按鈕：有 correctAnswer 或 answer 時顯示 */}
+                    {(q.correctAnswer || q.answer) && (
+                      <button
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                          teacherAnswerShown[qKey]
+                            ? 'bg-green-50 text-green-700 border-green-300'
+                            : 'border-border text-muted-foreground hover:bg-muted'
+                        }`}
+                        onClick={() => setTeacherAnswerShown(prev => ({ ...prev, [qKey]: !prev[qKey] }))}
+                      >
+                        <FileText className="w-3 h-3" />
+                        {teacherAnswerShown[qKey] ? '收起老師答案' : '老師答案'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 老師答案內容 */}
+                  {teacherAnswerShown[qKey] && (q.correctAnswer || q.answer) && (
+                    <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-sm">
+                      <p className="text-xs font-semibold text-green-700 mb-1">📚 老師答案</p>
+                      {q.correctAnswer && (
+                        <p className="text-green-800 font-medium">正確答案：({q.correctAnswer})</p>
+                      )}
+                      {q.answer && (
+                        <p className="text-green-800 mt-1 leading-relaxed">{q.answer}</p>
+                      )}
+                      {q.explanation && (
+                        <p className="text-green-700 mt-2 text-xs leading-relaxed">解析：{q.explanation}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* AI 解題內容 */}
+                  {aiSolutions[qKey] && !aiSolutions[`${qKey}_hidden`] && (
+                    <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
+                      <p className="text-xs font-semibold text-primary mb-2 flex items-center gap-1">
+                        <Bot className="w-3.5 h-3.5" /> AI 解題
+                      </p>
+                      <div className="text-sm text-foreground leading-relaxed">
+                        <Streamdown>{aiSolutions[qKey]}</Streamdown>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1001,13 +1116,19 @@ export default function TutorChat() {
   const [excludeQuestions] = useState<string[]>(() => getShownQuestions());
 
   // 動態預設問題：從書本章節內容生成（每次隨機，session 內不重複）
-  const { data: dynamicSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
+  const {
+    data: dynamicSuggestions,
+    isLoading: suggestionsLoading,
+    isError: suggestionsError,
+  } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
     { bookIds: [bookIdNum], excludeQuestions },
     {
       enabled: !!bookIdNum && !!user,
       staleTime: 0,          // 每次都視為過期，重新取得
       gcTime: 0,             // 不快取結果
       refetchOnMount: true,  // 每次掛載都重新取得
+      retry: 2,              // 最多重試 2 次（避免 HTML 回應時永遠 loading）
+      retryDelay: 1500,
     }
   );
 
@@ -1018,7 +1139,9 @@ export default function TutorChat() {
     }
   }, [dynamicSuggestions]);
 
-  const quickQuestions = dynamicSuggestions ?? null; // null = 載入中，顯示 skeleton
+  // null = 載入中顯示 skeleton；有資料或失敗後顯示真實問題
+  const fallbackQuestions = ['這本書的重點知識點有哪些？', '請整理這本書的核心概念', '歷年考試常考哪些主題？', '請說明這本書最重要的一個概念'];
+  const quickQuestions = suggestionsLoading ? null : (dynamicSuggestions ?? fallbackQuestions);
 
   // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
   if (bookLoading && !displayTitle) {
@@ -1188,7 +1311,7 @@ export default function TutorChat() {
       </div>
 
       {/* 練習題 Tab */}
-      {activeTab === "practice" && <PracticeTab bookId={bookIdNum} />}
+      {activeTab === "practice" && <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />}
 
       {/* 章節瀏覽 Tab */}
       {activeTab === "chapters" && <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} />}

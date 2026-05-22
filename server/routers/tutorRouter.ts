@@ -1767,6 +1767,50 @@ ${aiAnswer.slice(0, 1500)}
 
       return results;
     }),
+
+  // AI 解題：對一道練習題生成詳細解題步驟
+  solveQuestion: protectedProcedure
+    .input(z.object({
+      questionText: z.string(),
+      options: z.array(z.object({
+        label: z.string(),
+        text: z.string(),
+      })).optional(),
+      correctAnswer: z.string().optional().nullable(),
+      explanation: z.string().optional().nullable(),
+      bookTitle: z.string().optional(),
+      subjectName: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      // 組合題目內容
+      let questionBlock = `題目：${input.questionText}`;
+      if (input.options && input.options.length > 0) {
+        questionBlock += '\n\n選項：\n' + input.options.map(o => `(${o.label}) ${o.text}`).join('\n');
+      }
+      if (input.correctAnswer) {
+        questionBlock += `\n\n正確答案：(${input.correctAnswer})`;
+      }
+
+      const systemPrompt = [
+        `你是一位專業的考試輔導老師${input.subjectName ? `，專長科目：${input.subjectName}` : ''}${input.bookTitle ? `，目前教材：${input.bookTitle}` : ''}`,
+        '請针對以下題目提供詳細的 AI 解題，格式要求：',
+        '1. **解題思路**：逐步分析題目考驗的知識點',
+        '2. **選項分析**：逐一說明每個選項為何對或錯（如有選項）',
+        '3. **正確答案**：指出正確答案並說明原因',
+        '4. **考點整理**：整理這道題目相關的重要考點，方便記憑',
+        '請用繁體中文回答，內容詳細且清晰。',
+      ].join('\n');
+
+      const res = await invokeLLM({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: questionBlock },
+        ],
+      });
+
+      const aiExplanation = res.choices[0]?.message?.content ?? '無法生成解題，請稍後再試。';
+      return { explanation: aiExplanation };
+    }),
 });
 
 // ==================== 後台問答記錄 ====================
