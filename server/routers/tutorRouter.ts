@@ -1890,3 +1890,131 @@ export const tutorAdminRecordsRouter = router({
       return { success: true };
     }),
 });
+
+// ==================== 學習筆記本（收藏 AI 回覆）====================
+import { smartBookSavedMessages } from "../../drizzle/schema";
+import { inArray } from "drizzle-orm";
+
+export const savedNotesRouter = router({
+  // 收藏一則 AI 回覆
+  save: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().nullable().optional(),
+      title: z.string().max(255).optional(),
+      question: z.string().optional(),
+      content: z.string(),
+      subjectName: z.string().max(100).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 自動標題：取問題前 30 字
+      const autoTitle = input.title || (input.question ? input.question.slice(0, 30) : "筆記");
+      await db.insert(smartBookSavedMessages).values({
+        userId: ctx.user.id,
+        bookId: input.bookId,
+        chapterId: input.chapterId ?? null,
+        title: autoTitle,
+        question: input.question ?? null,
+        content: input.content,
+        subjectName: input.subjectName ?? null,
+      });
+      return { success: true };
+    }),
+
+  // 取得筆記列表（可按書本/關鍵字篩選）
+  list: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      keyword: z.string().optional(),
+      page: z.number().min(1).default(1),
+      pageSize: z.number().min(1).max(50).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
+      if (input.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
+      if (input.keyword) {
+        const kw = `%${input.keyword}%`;
+        conditions.push(
+          or(
+            like(smartBookSavedMessages.title, kw),
+            like(smartBookSavedMessages.question, kw),
+            like(smartBookSavedMessages.note, kw),
+          )!
+        );
+      }
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db
+        .select({
+          id: smartBookSavedMessages.id,
+          bookId: smartBookSavedMessages.bookId,
+          chapterId: smartBookSavedMessages.chapterId,
+          title: smartBookSavedMessages.title,
+          question: smartBookSavedMessages.question,
+          note: smartBookSavedMessages.note,
+          subjectName: smartBookSavedMessages.subjectName,
+          createdAt: smartBookSavedMessages.createdAt,
+          updatedAt: smartBookSavedMessages.updatedAt,
+        })
+        .from(smartBookSavedMessages)
+        .where(and(...conditions))
+        .orderBy(desc(smartBookSavedMessages.createdAt))
+        .limit(input.pageSize)
+        .offset(offset);
+      return rows;
+    }),
+
+  // 取得單筆筆記完整內容
+  get: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)))
+        .limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND" });
+      return rows[0];
+    }),
+
+  // 更新筆記（標題、個人筆記、螢光筆）
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().max(255).optional(),
+      note: z.string().optional(),
+      highlights: z.string().optional(), // JSON string
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const updateData: Record<string, unknown> = {
+        updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      };
+      if (input.title !== undefined) updateData.title = input.title;
+      if (input.note !== undefined) updateData.note = input.note;
+      if (input.highlights !== undefined) updateData.highlights = input.highlights;
+      await db
+        .update(smartBookSavedMessages)
+        .set(updateData)
+        .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 刪除筆記
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .delete(smartBookSavedMessages)
+        .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)));
+      return { success: true };
+    }),
+});

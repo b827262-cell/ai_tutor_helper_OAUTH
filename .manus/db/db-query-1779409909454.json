@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE smart_book_saved_messages \n  MODIFY COLUMN chapter_id INT NULL,\n  ADD COLUMN IF NOT EXISTS title VARCHAR(255) NULL AFTER user_id,\n  ADD COLUMN IF NOT EXISTS question TEXT NULL AFTER content,\n  ADD COLUMN IF NOT EXISTS subject_name VARCHAR(100) NULL AFTER note;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE smart_book_saved_messages \n  MODIFY COLUMN chapter_id INT NULL,\n  ADD COLUMN IF NOT EXISTS title VARCHAR(255) NULL AFTER user_id,\n  ADD COLUMN IF NOT EXISTS question TEXT NULL AFTER content,\n  ADD COLUMN IF NOT EXISTS subject_name VARCHAR(100) NULL AFTER note;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2247
+}

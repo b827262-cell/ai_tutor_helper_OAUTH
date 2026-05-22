@@ -11,7 +11,7 @@ import {
   Camera, ImagePlus, X, Clipboard, PanelLeftOpen, PanelLeftClose,
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
-  ClipboardList, ListChecks, ChevronDown, ChevronUp,
+  ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -177,8 +177,14 @@ function SourceBadge({ source }: { source: Source }) {
   );
 }
 
-function MessageBubble({ message, onFollowUp }: { message: Message; onFollowUp?: (q: string) => void }) {
+function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: { message: Message; onFollowUp?: (q: string) => void; bookId?: number; question?: string; subjectName?: string }) {
   const isUser = message.role === "user";
+  const [saved, setSaved] = React.useState(false);
+  const utils = trpc.useUtils();
+  const saveMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => { setSaved(true); toast.success("已收藏到學習筆記本！"); utils.savedNotes.list.invalidate(); },
+    onError: () => toast.error("收藏失敗，請稍後再試"),
+  });
   return (
     <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${isUser ? "bg-primary text-primary-foreground" : "bg-muted border border-border"}`}>
@@ -205,6 +211,28 @@ function MessageBubble({ message, onFollowUp }: { message: Message; onFollowUp?:
           <div className="flex flex-wrap gap-1.5 px-1">
             <span className="text-xs text-muted-foreground">參考來源：</span>
             {message.sources.map((source, i) => <ExpandableSourceCard key={i} source={source} />)}
+          </div>
+        )}
+        {!isUser && bookId && (
+          <div className="flex items-center gap-2 px-1">
+            <button
+              onClick={() => {
+                if (saved || saveMutation.isPending) return;
+                saveMutation.mutate({
+                  bookId: bookId,
+                  question: question,
+                  content: message.content,
+                  subjectName: subjectName,
+                });
+              }}
+              className={`flex items-center gap-1 text-xs px-2 py-1 rounded-full border transition-colors ${
+                saved ? "border-amber-400 text-amber-600 bg-amber-50" : "border-muted text-muted-foreground hover:border-primary/40 hover:text-primary bg-transparent"
+              }`}
+              disabled={saveMutation.isPending}
+            >
+              {saved ? <Bookmark className="w-3 h-3 fill-amber-500 text-amber-500" /> : <BookmarkPlus className="w-3 h-3" />}
+              {saved ? "已收藏" : "收藏筆記"}
+            </button>
           </div>
         )}
         {!isUser && message.followUpQuestions && message.followUpQuestions.length > 0 && onFollowUp && (
@@ -660,152 +688,112 @@ function PracticeTab({ bookId }: { bookId: number }) {
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 單一章節內容展示元件（懶載入）
-function ChapterContentViewer({ bookId, chapterId }: { bookId: number; chapterId: number }) {
-  const { data, isLoading } = trpc.tutorChat.getChapterContent.useQuery(
-    { bookId, chapterId },
-    { staleTime: 5 * 60 * 1000 } // 快取 5 分鐘
-  );
-
-  if (isLoading) return (
-    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-      <Loader2 className="w-4 h-4 animate-spin" />
-      載入講義內容中...
-    </div>
-  );
-
-  if (!data?.text) return (
-    <div className="py-4 text-sm text-muted-foreground">此章節尚無文字內容</div>
-  );
-
-  return (
-    <div className="mt-3">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-medium text-muted-foreground">講義內容（第 {data.startPage}–{data.endPage} 頁，共 {data.pageCount} 頁）</p>
-      </div>
-      <div className="bg-muted/30 rounded-xl p-4 max-h-[60vh] overflow-y-auto">
-        <pre className="text-sm text-foreground leading-relaxed whitespace-pre-wrap font-sans">{data.text}</pre>
-      </div>
-    </div>
-  );
-}
-
-function ChaptersTab({ bookId, onAskAboutChapter }: { bookId: number; onAskAboutChapter: (chapterId: number, chapterTitle: string) => void }) {
-  const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [contentChapterId, setContentChapterId] = useState<number | null>(null); // 顯示完整內容的章節
+// PDF 瀏覽 Tab—左側章節跳頁、右側 iframe 嵌入 PDF
+function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
+  bookId: number;
+  pdfUrl?: string | null;
+  onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
+}) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showSidebar, setShowSidebar] = useState(true);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
-
   const topChapters = chapters.filter((c) => !c.parentChapterId);
-  const subChapters = (parentId: number) => chapters.filter((c) => c.parentChapterId === parentId);
 
-  if (isLoading) return <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
+  // 跳到指定頁碼
+  const jumpToPage = (page: number) => {
+    setCurrentPage(page);
+  };
 
-  if (chapters.length === 0) return (
-    <div className="text-center py-12 text-muted-foreground">
-      <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
-      <p>此書尚未建立章節</p>
+  // 沒有 PDF
+  if (!pdfUrl) return (
+    <div className="flex-1 flex items-center justify-center">
+      <div className="text-center text-muted-foreground">
+        <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
+        <p>此書尚未上傳 PDF</p>
+      </div>
     </div>
   );
 
+  const pdfSrc = `${pdfUrl}#page=${currentPage}&toolbar=1&navpanes=0`;
+
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
-        {topChapters.map((chapter) => {
-          const subs = subChapters(chapter.id);
-          const isExpanded = expandedId === chapter.id;
-          const guideQs: string[] = (() => { try { return JSON.parse(chapter.guideQuestions ?? "[]"); } catch { return []; } })();
+    <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
+      {/* 左側章節列表 */}
+      {showSidebar && (
+        <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20">
+          <div className="p-3">
+            <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">章節目錄</p>
+            {isLoading ? (
+              <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
+            ) : (
+              <div className="space-y-0.5">
+                {topChapters.map((chapter) => (
+                  <div key={chapter.id}>
+                    <button
+                      className={`w-full text-left px-2 py-2 rounded-lg text-xs transition-colors hover:bg-primary/10 hover:text-primary ${
+                        currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : 'text-foreground'
+                      }`}
+                      onClick={() => {
+                        if (chapter.startPage) jumpToPage(chapter.startPage);
+                      }}
+                    >
+                      <span className="block truncate">{chapter.title}</span>
+                      {chapter.startPage && (
+                        <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
+                      )}
+                    </button>
+                    {/* 小節 */}
+                    {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
+                      <button
+                        key={sub.id}
+                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
+                        onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); }}
+                      >
+                        <span className="block truncate">▸ {sub.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
-          return (
-            <div key={chapter.id} className="border border-border rounded-2xl overflow-hidden bg-card">
-              {/* 章節標題列 */}
-              <button
-                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
-                onClick={() => setExpandedId(isExpanded ? null : chapter.id)}
-              >
-                <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <BookMarked className="w-4 h-4 text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm truncate">{chapter.title}</p>
-                  {(chapter.startPage || chapter.endPage) && (
-                    <p className="text-xs text-muted-foreground">第 {chapter.startPage}–{chapter.endPage} 頁</p>
-                  )}
-                </div>
-                {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
-              </button>
-
-              {/* 展開內容 */}
-              {isExpanded && (
-                <div className="px-4 pb-4 space-y-3 border-t border-border">
-                  {/* 摘要 */}
-                  {chapter.summary && (
-                    <div className="pt-3">
-                      <p className="text-xs font-medium text-muted-foreground mb-1.5">章節摘要</p>
-                      <p className="text-sm text-foreground leading-relaxed">{chapter.summary}</p>
-                    </div>
-                  )}
-
-                  {/* 導讀問題 */}
-                  {guideQs.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground mb-1.5">導讀問題</p>
-                      <div className="space-y-1.5">
-                        {guideQs.map((q, i) => (
-                          <button
-                            key={i}
-                            className="w-full text-left text-xs px-3 py-2 rounded-lg border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-muted-foreground hover:text-foreground"
-                            onClick={() => onAskAboutChapter(chapter.id, chapter.title ?? "")}
-                          >
-                            💡 {q}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 子章節 */}
-                  {subs.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground mb-1.5">小節</p>
-                      <div className="space-y-1">
-                        {subs.map((sub) => (
-                          <div key={sub.id} className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-muted/50 text-sm">
-                            <span className="text-muted-foreground text-xs">▸</span>
-                            <span className="flex-1 truncate">{sub.title}</span>
-                            {sub.startPage && <span className="text-xs text-muted-foreground">p.{sub.startPage}</span>}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 查看完整講義內容 */}
-                  <button
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-muted hover:bg-muted/80 text-foreground text-sm font-medium transition-colors border border-border"
-                    onClick={() => setContentChapterId(contentChapterId === chapter.id ? null : chapter.id)}
-                  >
-                    <FileText className="w-4 h-4" />
-                    {contentChapterId === chapter.id ? '收起講義內容' : '查看完整講義'}
-                  </button>
-
-                  {/* 講義內容展示區 */}
-                  {contentChapterId === chapter.id && (
-                    <ChapterContentViewer bookId={bookId} chapterId={chapter.id} />
-                  )}
-
-                  {/* 針對此章節提問按鈕 */}
-                  <button
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-sm font-medium transition-colors"
-                    onClick={() => onAskAboutChapter(chapter.id, chapter.title ?? "")}
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    針對「{chapter.title}」提問
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+      {/* 右側 PDF 嵌入區 */}
+      <div className="flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
+        {/* 工具列 */}
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background flex-shrink-0">
+          <button
+            className="p-1.5 rounded-lg hover:bg-muted transition-colors"
+            onClick={() => setShowSidebar(!showSidebar)}
+            title={showSidebar ? '收起目錄' : '展開目錄'}
+          >
+            <BookMarked className="w-4 h-4 text-muted-foreground" />
+          </button>
+          <span className="text-xs text-muted-foreground flex-1">PDF 講義瀏覽器（可從 PDF 複製文字貼到 AI 問答）</span>
+          <a
+            href={pdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 text-xs text-primary hover:underline px-2 py-1 rounded-lg hover:bg-primary/5"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            新視窗開啟
+          </a>
+        </div>
+        {/* PDF iframe */}
+        <div className="flex-1 overflow-hidden">
+          <iframe
+            ref={iframeRef}
+            key={pdfSrc}
+            src={pdfSrc}
+            className="w-full h-full border-0"
+            title="講義 PDF"
+          />
+        </div>
       </div>
     </div>
   );
@@ -1030,12 +1018,7 @@ export default function TutorChat() {
     }
   }, [dynamicSuggestions]);
 
-  const quickQuestions = dynamicSuggestions ?? [
-    "這本書的重點章節有哪些？",
-    "請整理這本書的核心概念",
-    "歷年考試常考哪些主題？",
-    "請推薦學習這本書的順序",
-  ];
+  const quickQuestions = dynamicSuggestions ?? null; // null = 載入中，顯示 skeleton
 
   // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
   if (bookLoading && !displayTitle) {
@@ -1095,6 +1078,10 @@ export default function TutorChat() {
             {!displayTitle && book?.author && <p className="text-xs text-muted-foreground truncate">{book.author}</p>}
           </div>
           {book?.examType && <Badge variant="secondary" className="flex-shrink-0 text-xs">{book.examType}</Badge>}
+          {/* 筆記本按鈕 */}
+          <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={() => navigate("/my-notes")}>
+            <Bookmark className="w-3.5 h-3.5" /> 筆記本
+          </Button>
           {/* 新對話按鈕 */}
           <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={handleNewChat}>
             <Plus className="w-3.5 h-3.5" /> 新對話
@@ -1141,15 +1128,22 @@ export default function TutorChat() {
                 我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
-                {quickQuestions.map((q, i) => (
-                  <button
-                    key={i}
-                    className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
-                    onClick={() => { setInput(q); textareaRef.current?.focus(); }}
-                  >
-                    {q}
-                  </button>
-                ))}
+                {quickQuestions === null ? (
+                  // 載入中：顯示 skeleton
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="h-12 rounded-xl bg-muted animate-pulse" />
+                  ))
+                ) : (
+                  quickQuestions.map((q, i) => (
+                    <button
+                      key={i}
+                      className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
+                      onClick={() => { setInput(q); textareaRef.current?.focus(); }}
+                    >
+                      {q}
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           ) : (
@@ -1157,6 +1151,9 @@ export default function TutorChat() {
               <MessageBubble
                 key={i}
                 message={msg}
+                bookId={bookIdNum || undefined}
+                question={msg.role === "assistant" && i > 0 ? messages[i - 1]?.content : undefined}
+                subjectName={subjectName || undefined}
                 onFollowUp={(q) => {
                   // 小延遲確保 state 更新後再送出
                   setTimeout(() => {
@@ -1194,7 +1191,7 @@ export default function TutorChat() {
       {activeTab === "practice" && <PracticeTab bookId={bookIdNum} />}
 
       {/* 章節瀏覽 Tab */}
-      {activeTab === "chapters" && <ChaptersTab bookId={bookIdNum} onAskAboutChapter={handleAskAboutChapter} />}
+      {activeTab === "chapters" && <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} />}
 
       {/* 輸入區域（僅 chat tab 顯示） */}
       <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>

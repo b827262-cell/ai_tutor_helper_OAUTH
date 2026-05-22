@@ -2707,11 +2707,14 @@ export type InsertSmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferIn
 export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   id: int("id").autoincrement().primaryKey(),
   bookId: int("book_id").notNull(),
-  chapterId: int("chapter_id").notNull(),
+  chapterId: int("chapter_id"),              // 可為 null（不屬於特定章節）
   userId: int("user_id").notNull(),
+  title: varchar("title", { length: 255 }),  // 筆記標題（可自訂，預設取問題前 30 字）
+  question: text("question"),               // 原始問題（方便搜尋）
   content: text("content").notNull(),       // 收藏的 AI 回覆內容
   highlights: text("highlights"),            // 螢光筆標記 JSON：[{ start, end, color }]
   note: text("note"),                        // 學生自己打的筆記
+  subjectName: varchar("subject_name", { length: 100 }), // 科目名稱（方便顯示）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
