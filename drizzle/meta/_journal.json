@@ -813,6 +813,13 @@
       "when": 1779410211844,
       "tag": "0115_strong_prodigy",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "5",
+      "when": 1779413044273,
+      "tag": "0116_overrated_bishop",
+      "breakpoints": true
     }
   ]
 }

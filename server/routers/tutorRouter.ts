@@ -2080,6 +2080,7 @@ export const savedNotesRouter = router({
     .input(z.object({
       bookId: z.number().optional(),
       keyword: z.string().optional(),
+      subjectName: z.string().optional(),
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(50).default(20),
     }))
@@ -2088,6 +2089,7 @@ export const savedNotesRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
       if (input.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
+      if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
       if (input.keyword) {
         const kw = `%${input.keyword}%`;
         conditions.push(
@@ -2141,6 +2143,7 @@ export const savedNotesRouter = router({
       title: z.string().max(255).optional(),
       note: z.string().optional(),
       highlights: z.string().optional(), // JSON string
+      noteImages: z.string().optional(), // JSON string of URL array
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2151,6 +2154,7 @@ export const savedNotesRouter = router({
       if (input.title !== undefined) updateData.title = input.title;
       if (input.note !== undefined) updateData.note = input.note;
       if (input.highlights !== undefined) updateData.highlights = input.highlights;
+      if (input.noteImages !== undefined) updateData.noteImages = input.noteImages;
       await db
         .update(smartBookSavedMessages)
         .set(updateData)
@@ -2168,5 +2172,87 @@ export const savedNotesRouter = router({
         .delete(smartBookSavedMessages)
         .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)));
       return { success: true };
+    }),
+
+  // 批次刪除（多選）
+  batchDelete: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1).max(100) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .delete(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          inArray(smartBookSavedMessages.id, input.ids)
+        ));
+      return { success: true, count: input.ids.length };
+    }),
+
+  // 一鍵全刪（可依科目篩選）
+  deleteAll: protectedProcedure
+    .input(z.object({
+      subjectName: z.string().optional(), // 不傳則刪除全部
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
+      if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
+      await db.delete(smartBookSavedMessages).where(and(...conditions));
+      return { success: true };
+    }),
+
+  // 取得分類列表（科目 + 各科筆記數）
+  getCategories: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          subjectName: smartBookSavedMessages.subjectName,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .groupBy(smartBookSavedMessages.subjectName)
+        .orderBy(desc(sql`COUNT(*)`));
+      return rows;
+    }),
+
+  // 上傳截圖到 S3
+  uploadNoteImage: protectedProcedure
+    .input(z.object({
+      noteId: z.number(),
+      imageBase64: z.string(), // base64 data URL
+      mimeType: z.string().default("image/png"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 驗證筆記所有權
+      const notes = await db
+        .select({ id: smartBookSavedMessages.id, noteImages: smartBookSavedMessages.noteImages })
+        .from(smartBookSavedMessages)
+        .where(and(eq(smartBookSavedMessages.id, input.noteId), eq(smartBookSavedMessages.userId, ctx.user.id)))
+        .limit(1);
+      if (!notes.length) throw new TRPCError({ code: "NOT_FOUND" });
+      // 轉換 base64 → Buffer
+      const base64Data = input.imageBase64.replace(/^data:[^;]+;base64,/, "");
+      const buffer = Buffer.from(base64Data, "base64");
+      if (buffer.length > 5 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "圖片不能超過 5MB" });
+      // 上傳到 S3
+      const { storagePut } = await import("../storage.js");
+      const ext = input.mimeType.split("/")[1] || "png";
+      const key = `note-images/${ctx.user.id}/${input.noteId}/${Date.now()}.${ext}`;
+      const { url } = await storagePut(key, buffer, input.mimeType);
+      // 更新筆記的 noteImages 欄位
+      const existingImages: string[] = JSON.parse(notes[0].noteImages || "[]");
+      const updatedImages = [...existingImages, url];
+      await db
+        .update(smartBookSavedMessages)
+        .set({ noteImages: JSON.stringify(updatedImages), updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
+        .where(eq(smartBookSavedMessages.id, input.noteId));
+      return { url, images: updatedImages };
     }),
 });
