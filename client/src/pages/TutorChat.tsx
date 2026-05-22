@@ -1062,7 +1062,6 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                   >
                     <div>
                       <p className="text-sm font-medium text-foreground">{src.title}</p>
-                      {src.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{src.description}</p>}
                       {src.totalQuestions && <p className="text-xs text-muted-foreground mt-0.5">共 {src.totalQuestions} 題</p>}
                     </div>
                     <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground rotate-[-90deg] transition-transform" />
