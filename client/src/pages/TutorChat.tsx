@@ -226,13 +226,20 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
                   subjectName: subjectName,
                 });
               }}
-              className={`flex items-center gap-1 text-xs px-2 py-1 rounded-full border transition-colors ${
-                saved ? "border-amber-400 text-amber-600 bg-amber-50" : "border-muted text-muted-foreground hover:border-primary/40 hover:text-primary bg-transparent"
+              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm ${
+                saved
+                  ? "bg-amber-100 text-amber-700 border border-amber-300 cursor-default"
+                  : "bg-primary text-primary-foreground hover:bg-primary/90 border border-primary/80"
               }`}
-              disabled={saveMutation.isPending}
+              disabled={saveMutation.isPending || saved}
             >
-              {saved ? <Bookmark className="w-3 h-3 fill-amber-500 text-amber-500" /> : <BookmarkPlus className="w-3 h-3" />}
-              {saved ? "已收藏" : "收藏筆記"}
+              {saveMutation.isPending
+                ? <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                : saved
+                  ? <Bookmark className="w-3.5 h-3.5 fill-amber-600 text-amber-600" />
+                  : <BookmarkPlus className="w-3.5 h-3.5" />
+              }
+              {saved ? "已收藏筆記" : "收藏筆記"}
             </button>
           </div>
         )}
