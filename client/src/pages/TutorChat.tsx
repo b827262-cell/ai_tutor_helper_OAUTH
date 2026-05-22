@@ -1134,7 +1134,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       {/* 答案揭曉後顯示解析 */}
                       {isRevealed && q.explanation && (
                         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
-                          <span className="font-semibold text-amber-700">📝 老師解析：</span>{q.explanation}
+                          <span className="font-semibold text-amber-700">
+                            {sourceMode === 'teacher' ? '📝 老師解析：' : '🧠 智能解析：'}
+                          </span>{q.explanation}
                         </div>
                       )}
 
