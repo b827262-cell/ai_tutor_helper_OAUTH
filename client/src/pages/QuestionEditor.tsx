@@ -17,6 +17,7 @@ import { RichTextRenderer } from "@/components/RichTextRenderer";
 import { LatexPreviewPanel } from "@/components/LatexPreviewPanel";
 import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors, Eye } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -99,12 +100,13 @@ export default function QuestionEditor() {
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [editForm, setEditForm] = useState<{
     question: string;
+    type: "multiple_choice" | "short_answer" | "essay";
     options: any;
     correctAnswer: string;
     explanation: string;
     questionAnalysis: string;
     keyPoints: string;
-  }>({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
+  }>({ question: "", type: "multiple_choice", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
   
   // 預覽對話框
   const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
@@ -249,6 +251,7 @@ export default function QuestionEditor() {
     setEditingQuestion(question.id);
     setEditForm({
       question: question.question,
+      type: (question.type as any) || "multiple_choice",
       options: question.options || {},
       correctAnswer: question.correctAnswer || "",
       explanation: question.explanation || "",
@@ -263,7 +266,7 @@ export default function QuestionEditor() {
 
   const handleCancelEdit = () => {
     setEditingQuestion(null);
-    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
+    setEditForm({ question: "", type: "multiple_choice", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
   };
 
   const handleSaveEdit = () => {
@@ -272,6 +275,7 @@ export default function QuestionEditor() {
     updateQuestionMutation.mutate({
       id: editingQuestion,
       question: editForm.question,
+      type: editForm.type,
       options: editForm.options,
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
@@ -286,6 +290,7 @@ export default function QuestionEditor() {
     updateQuestionMutation.mutate({
       id: editingQuestion,
       question: editForm.question,
+      type: editForm.type,
       options: editForm.options,
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
@@ -581,7 +586,26 @@ export default function QuestionEditor() {
                       <div className="flex-1 space-y-3">
                         {/* 題型和狀態標籤 */}
                         <div className="flex items-center gap-2 flex-wrap">
-                          {getQuestionTypeBadge(question.type)}
+                          {editingQuestion === question.id ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-medium text-gray-600">題型：</span>
+                              <Select
+                                value={editForm.type}
+                                onValueChange={(val) => setEditForm(prev => ({ ...prev, type: val as any, options: val === 'multiple_choice' ? (prev.options && Object.keys(prev.options).length > 0 ? prev.options : {}) : {} }))}
+                              >
+                                <SelectTrigger className="h-7 w-28 text-xs">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="multiple_choice">選擇題</SelectItem>
+                                  <SelectItem value="short_answer">簡答題</SelectItem>
+                                  <SelectItem value="essay">申論題</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          ) : (
+                            getQuestionTypeBadge(question.type)
+                          )}
                           {getValidationBadge(question.validationStatus)}
                           {getReviewStatusBadge(question.status)}
                         </div>
@@ -613,8 +637,8 @@ export default function QuestionEditor() {
                           </div>
                         )}
                         
-                        {/* 選項（單選/複選題默認顯示） */}
-                        {question.type === "multiple_choice" && (
+                        {/* 選項（單選/複選題默認顯示，或編輯時選了選擇題） */}
+                        {(question.type === "multiple_choice" || (editingQuestion === question.id && editForm.type === "multiple_choice")) && (
                           editingQuestion === question.id ? (
                             <div className="space-y-3 mt-3">
                               {["A", "B", "C", "D"].map((key) => (
