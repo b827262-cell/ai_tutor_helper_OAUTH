@@ -2362,6 +2362,20 @@ export default function AdminSmartBookUnitQA() {
                   </div>
                 )}
 
+                {/* 還剩待整理數量提示 */}
+                {!reformatDryRun && (() => {
+                  const remaining = (reformatResult.total ?? 0) - (reformatResult.processed ?? 0);
+                  return remaining > 0 ? (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+                      ⚠️ 還剩 <strong>{remaining}</strong> 個口語化知識點尚未整理，請再次按「繼續整理」。
+                    </div>
+                  ) : (
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-700">
+                      ✅ 全部口語化知識點已整理完成！
+                    </div>
+                  );
+                })()}
+
                 {reformatDryRun && (
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700">
                     ✅ 預覽完成！確認效果後，請取消勾選「預覽模式」再執行一次以實際儲存。
@@ -2389,13 +2403,22 @@ export default function AdminSmartBookUnitQA() {
             ) : (
               <>
                 <Button variant="outline" onClick={() => { setReformatResult(null); setShowReformatDialog(false); }}>關閉</Button>
-                {reformatDryRun && (
+                {reformatDryRun ? (
                   <Button
                     onClick={() => { setReformatResult(null); setReformatDryRun(false); }}
                     className="bg-amber-600 hover:bg-amber-700"
                   >
                     ✏️ 正式執行整理
                   </Button>
+                ) : (
+                  (reformatResult.total ?? 0) - (reformatResult.processed ?? 0) > 0 && (
+                    <Button
+                      onClick={() => { setReformatResult(null); reformatMutation.mutate({ bookId, chapterId: lessonSelectedChapterId, dryRun: false }); }}
+                      className="bg-amber-600 hover:bg-amber-700"
+                    >
+                      <Loader2 className="w-4 h-4 mr-1" />繼續整理下一批
+                    </Button>
+                  )
                 )}
               </>
             )}

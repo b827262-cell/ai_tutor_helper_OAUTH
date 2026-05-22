@@ -145,8 +145,8 @@ ${useAiAutoCount ? `【題數由你決定】
 {
   "points": [
     {
-      "explanation": "家教口吻講解文字",
-      "question": "引導式提問",
+      "explanation": "正式學術語氣的概念說明（2~3句，直接陳述定義與重要性）",
+      "question": "正式學術問法（如：下列何者正確？/ 根據...，何者符合？）",
       "options": ["選項A", "選項B", "選項C"],
       "correctIndex": 0,
       "needsImage": false
@@ -663,11 +663,11 @@ content: `你是一位專業的課程設計師，擅長將教科書內容轉化�
 {
   "points": [
     {
-      "explanation": "家教口吻講解文字",
-      "question": "引導式提問",
+      "explanation": "正式學術語氣的概念說明（2~3句，直接陳述定義與重要性）",
+      "question": "正式學術問法（如：下列何者正確？/ 根據...，何者符合？）",
       "options": ["選項A", "選項B", "選項C"],
       "correctIndex": 0,
-      "hint": "引導學生思考的暗示，不直接說出答案",
+      "hint": "簡潔說明正確方向，不直接說出答案",
       "needsImage": false
     }
   ]
