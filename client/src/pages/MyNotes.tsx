@@ -30,6 +30,18 @@ interface Highlight {
   text: string;         // 被標記的原始文字（用於比對）
 }
 
+// ─── 去除 Markdown 符號，顯示純文字 ───────────────────────
+function stripMd(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/`(.+?)`/g, '$1')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/^#+\s+/gm, '')
+    .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+    .trim();
+}
+
 // ─── 台灣時間格式化 ──────────────────────────────────────
 function formatTW(dateStr: string) {
   const d = new Date(dateStr + "Z");
@@ -359,7 +371,9 @@ function HighlightedContent({
 // ─── 主頁面 ──────────────────────────────────────────────
 export default function MyNotes() {
   const { user } = useAuth();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
+  // 讀取 from 參數，返回來源頁
+  const fromUrl = new URLSearchParams(window.location.search).get("from") ?? "/";
 
   // 搜尋 & 分類
   const [keyword, setKeyword] = useState("");
@@ -487,6 +501,17 @@ export default function MyNotes() {
     },
   });
 
+  const createFolderMutation = trpc.savedNotes.createFolder.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.savedNotes.getFolders.invalidate();
+      setActiveFolder(variables.folderName);
+      setNewFolderName("");
+      setShowNewFolderInput(false);
+      toast.success(`資料夾「${variables.folderName}」已建立`);
+    },
+    onError: () => toast.error("資料夾建立失敗"),
+  });
+
   // ── 螢光筆：自動儲存 ──
   const handleAddHighlight = useCallback((h: Highlight) => {
     setHighlights((prev) => {
@@ -584,7 +609,7 @@ export default function MyNotes() {
     <div className="min-h-screen bg-background flex flex-col">
       {/* ── Header ── */}
       <div className="border-b border-border bg-card px-4 py-3 flex items-center gap-3">
-        <button onClick={() => navigate("/")} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+        <button onClick={() => navigate(fromUrl)} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <NotebookPen className="w-5 h-5 text-primary" />
@@ -678,20 +703,16 @@ export default function MyNotes() {
                   autoFocus
                   onKeyDown={e => {
                     if (e.key === "Enter" && newFolderName.trim()) {
-                      setActiveFolder(newFolderName.trim());
-                      setNewFolderName("");
-                      setShowNewFolderInput(false);
+                      createFolderMutation.mutate({ folderName: newFolderName.trim() });
                     } else if (e.key === "Escape") {
                       setShowNewFolderInput(false);
                       setNewFolderName("");
                     }
                   }}
                 />
-                <Button size="icon" variant="ghost" className="h-7 w-7 flex-shrink-0" onClick={() => {
+                <Button size="icon" variant="ghost" className="h-7 w-7 flex-shrink-0" disabled={createFolderMutation.isPending} onClick={() => {
                   if (newFolderName.trim()) {
-                    setActiveFolder(newFolderName.trim());
-                    setNewFolderName("");
-                    setShowNewFolderInput(false);
+                    createFolderMutation.mutate({ folderName: newFolderName.trim() });
                   }
                 }}><Check className="w-3.5 h-3.5" /></Button>
               </div>
@@ -955,12 +976,12 @@ export default function MyNotes() {
                     </p>
                     <div className="space-y-1.5">
                       {highlights.map((h) => (
-                         <div key={h.id} className="flex items-start gap-2 text-xs">
+                         <div key={h.id} className="flex items-center gap-1.5 text-xs flex-wrap">
                            {/* 標記類型圖示 */}
                            <span className="text-muted-foreground/50 flex-shrink-0">
                              {h.markType === "color" ? "🎨" : h.markType === "underline" ? "̲A" : h.markType === "bold" ? "🇧" : "📌"}
                            </span>
-                           {/* 被標記的文字：不加背景色，用對應樣式顯示 */}
+                           {/* 被標記的文字 */}
                            <span
                              style={{
                                ...(h.markType === "color" ? {
@@ -972,24 +993,25 @@ export default function MyNotes() {
                                } : {
                                  background: h.color, borderRadius: 3, padding: "1px 5px",
                                }),
-                               flexShrink: 0, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                               maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                              }}
                            >
-                             {h.text.slice(0, 30)}{h.text.length > 30 ? "…" : ""}
+                             {(() => { const clean = stripMd(h.text); return clean.slice(0, 30) + (clean.length > 30 ? '…' : ''); })()}
                            </span>
-                           {/* 旁注：純文字，不加任何背景 */}
+                           {/* 旁注 */}
                            {h.annotation && (
-                             <span className="text-muted-foreground flex items-center gap-1 italic">
+                             <span className="text-muted-foreground flex items-center gap-0.5 italic">
                                <MessageSquare className="w-3 h-3 text-blue-400 flex-shrink-0" />
                                {h.annotation}
                              </span>
                            )}
-                          <button
-                            onClick={() => removeHighlight(h.id)}
-                            className="ml-auto text-muted-foreground/50 hover:text-destructive"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
+                           {/* X 緊跟在內容後面 */}
+                           <button
+                             onClick={() => removeHighlight(h.id)}
+                             className="text-muted-foreground/50 hover:text-destructive flex-shrink-0"
+                           >
+                             <X className="w-3 h-3" />
+                           </button>
                         </div>
                       ))}
                     </div>

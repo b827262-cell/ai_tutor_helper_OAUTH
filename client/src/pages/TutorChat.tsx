@@ -1643,7 +1643,7 @@ export default function TutorChat() {
             </Button>
           </div>
           {/* 筆記本按鈕 */}
-          <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={() => navigate("/my-notes")}>
+          <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={() => navigate(`/my-notes?from=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>
             <Bookmark className="w-3.5 h-3.5" /> 筆記本
           </Button>
           {/* 新對話按鈕 */}

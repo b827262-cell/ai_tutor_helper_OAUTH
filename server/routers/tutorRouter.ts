@@ -2632,6 +2632,8 @@ export const savedNotesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
+      // 排除資料夾佔位記錄
+      conditions.push(sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`);
       if (input.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
       if (input.folderName === null) {
@@ -2788,6 +2790,25 @@ export const savedNotesRouter = router({
         .groupBy(smartBookSavedMessages.subjectName, sql`folder_name`)
         .orderBy(smartBookSavedMessages.subjectName, sql`folder_name`);
       return rows;
+    }),
+
+  // 新增資料夾（在 note_folders 表中建立空資料夾）
+  createFolder: protectedProcedure
+    .input(z.object({ folderName: z.string().min(1).max(100) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 建立一筆佔位筆記（空內容）來讓資料夾在 getFolders 查詢中出現
+      await db.insert(smartBookSavedMessages).values({
+        bookId: 0,
+        userId: ctx.user.id,
+        title: `「${input.folderName}」資料夾`,
+        question: null,
+        content: '__folder_placeholder__',
+        subjectName: null,
+        folderName: input.folderName,
+      } as any);
+      return { success: true };
     }),
 
   // 刪除資料夾（筆記移回未分類）
