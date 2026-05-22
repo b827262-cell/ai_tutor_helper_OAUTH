@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
@@ -10,7 +10,7 @@ import {
   ArrowLeft, Search, Bookmark, Trash2, Pencil, Check, X,
   BookOpen, Calendar, FileText, NotebookPen, CheckSquare,
   Square, AlertTriangle, Tag, ImagePlus, MessageSquare,
-  Highlighter, ChevronDown, ChevronUp, Folder, FolderOpen,
+  Highlighter, Folder, FolderOpen,
   FolderPlus, FolderInput,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
@@ -366,9 +366,10 @@ export default function MyNotes() {
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null); // null = 全部
   const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined); // undefined = 全部, null = 未分類, string = 資料夾名
-  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
   const [showFolderInput, setShowFolderInput] = useState<number | null>(null); // 筆記 id
   const [folderInputValue, setFolderInputValue] = useState("");
+  const [showNewFolderInput, setShowNewFolderInput] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
 
   // 多選批次
   const [selectMode, setSelectMode] = useState(false);
@@ -395,17 +396,6 @@ export default function MyNotes() {
   // ── 查詢 ──
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined, { enabled: !!user });
   const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(undefined, { enabled: !!user });
-
-  // 資料夾樹狀結構：科目 > 資料夾
-  const folderTree = useMemo(() => {
-    const tree: Record<string, { folderName: string | null; count: number }[]> = {};
-    for (const row of folderRows) {
-      const subj = row.subjectName ?? "未分類";
-      if (!tree[subj]) tree[subj] = [];
-      tree[subj].push({ folderName: row.folderName, count: Number(row.count) });
-    }
-    return tree;
-  }, [folderRows]);
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
@@ -449,9 +439,11 @@ export default function MyNotes() {
     onSuccess: () => {
       utils.savedNotes.list.invalidate();
       utils.savedNotes.get.invalidate({ id: selectedId! });
+      utils.savedNotes.getFolders.invalidate();
+      utils.savedNotes.getCategories.invalidate();
       setEditingTitle(false);
       setEditingNote(false);
-      toast.success("已儲存");
+      setShowFolderInput(null);
     },
   });
 
@@ -659,79 +651,87 @@ export default function MyNotes() {
             </div>
           </div>
 
-          {/* 資料夾樹狀分類 */}
-          <div className="border-b border-border">
-            {/* 全部 */}
+          {/* 資料夾分類（對話頁風格） */}
+          <div className="flex-1 overflow-y-auto py-1">
+            {/* 全部筆記 */}
             <button
               onClick={() => { setActiveCategory(null); setActiveFolder(undefined); }}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                activeCategory === null && activeFolder === undefined
+              className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors rounded-none ${
+                activeFolder === undefined && activeCategory === null
                   ? "bg-primary/10 text-primary font-medium"
-                  : "text-muted-foreground hover:bg-muted/50"
+                  : "text-foreground hover:bg-muted/50"
               }`}
             >
               <Bookmark className="w-4 h-4" />
-              全部筆記
+              全部對話
               <span className="ml-auto text-xs text-muted-foreground">{categories.reduce((s, c) => s + Number(c.count), 0)}</span>
             </button>
-            {/* 科目資料夾樹 */}
-            {Object.entries(folderTree).map(([subj, folders]) => {
-              const isExpanded = expandedSubjects.has(subj);
-              const isSubjActive = activeCategory === subj && activeFolder === undefined;
-              return (
-                <div key={subj}>
-                  {/* 科目層 */}
-                  <div className="flex items-center">
-                    <button
-                      onClick={() => {
-                        setActiveCategory(subj === "未分類" ? null : subj);
-                        setActiveFolder(undefined);
-                      }}
-                      className={`flex-1 flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                        isSubjActive ? "bg-primary/10 text-primary font-medium" : "text-foreground hover:bg-muted/50"
-                      }`}
-                    >
-                      <Tag className="w-4 h-4 text-muted-foreground" />
-                      <span className="truncate">{subj}</span>
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {folders.reduce((s, f) => s + f.count, 0)}
-                      </span>
-                    </button>
-                    {folders.some(f => f.folderName !== null) && (
-                      <button
-                        onClick={() => setExpandedSubjects(prev => {
-                          const next = new Set(prev);
-                          if (next.has(subj)) next.delete(subj); else next.add(subj);
-                          return next;
-                        })}
-                        className="px-2 py-2 text-muted-foreground hover:text-foreground"
-                      >
-                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      </button>
-                    )}
-                  </div>
-                  {/* 資料夾層 */}
-                  {isExpanded && folders.filter(f => f.folderName !== null).map(f => (
-                    <button
-                      key={f.folderName}
-                      onClick={() => {
-                        setActiveCategory(subj === "未分類" ? null : subj);
-                        setActiveFolder(f.folderName);
-                      }}
-                      className={`w-full flex items-center gap-2 pl-8 pr-3 py-1.5 text-xs transition-colors ${
-                        activeFolder === f.folderName && activeCategory === (subj === "未分類" ? null : subj)
-                          ? "bg-primary/10 text-primary font-medium"
-                          : "text-muted-foreground hover:bg-muted/50"
-                      }`}
-                    >
-                      {activeFolder === f.folderName ? <FolderOpen className="w-3.5 h-3.5" /> : <Folder className="w-3.5 h-3.5" />}
-                      <span className="truncate">{f.folderName}</span>
-                      <span className="ml-auto text-xs">{f.count}</span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
+            {/* 未分類 */}
+            {folderRows.some(r => r.folderName === null) && (
+              <button
+                onClick={() => { setActiveCategory(null); setActiveFolder(null); }}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                  activeFolder === null
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "text-muted-foreground hover:bg-muted/50"
+                }`}
+              >
+                <Folder className="w-4 h-4" />
+                未分類
+                <span className="ml-auto text-xs">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span>
+              </button>
+            )}
+            {/* 自訂資料夾列表 */}
+            {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
+              <button
+                key={folder}
+                onClick={() => { setActiveCategory(null); setActiveFolder(folder); }}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                  activeFolder === folder
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "text-muted-foreground hover:bg-muted/50"
+                }`}
+              >
+                {activeFolder === folder ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4" />}
+                <span className="truncate">{folder}</span>
+                <span className="ml-auto text-xs">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
+              </button>
+            ))}
+            {/* 新增資料夾按鈕 */}
+            <button
+              onClick={() => setShowNewFolderInput(v => !v)}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+            >
+              <FolderPlus className="w-4 h-4" />
+              新增資料夾
+            </button>
+            {showNewFolderInput && (
+              <div className="px-3 pb-2 flex items-center gap-1">
+                <Input
+                  value={newFolderName}
+                  onChange={e => setNewFolderName(e.target.value)}
+                  placeholder="資料夾名稱"
+                  className="h-7 text-xs flex-1"
+                  autoFocus
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && newFolderName.trim()) {
+                      setActiveFolder(newFolderName.trim());
+                      setNewFolderName("");
+                      setShowNewFolderInput(false);
+                    } else if (e.key === "Escape") {
+                      setShowNewFolderInput(false);
+                    }
+                  }}
+                />
+                <button onClick={() => {
+                  if (newFolderName.trim()) {
+                    setActiveFolder(newFolderName.trim());
+                    setNewFolderName("");
+                    setShowNewFolderInput(false);
+                  }
+                }} className="p-1 text-primary"><Check className="w-4 h-4" /></button>
+              </div>
+            )}
           </div>
 
           {/* 筆記列表 */}
