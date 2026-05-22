@@ -2335,6 +2335,8 @@ ${aiAnswer.slice(0, 1500)}
       bookId: z.number().optional(),
       questionText: z.string().optional(),
       correctAnswer: z.string().optional(),
+      userAnswer: z.string().optional(),
+      options: z.array(z.object({ label: z.string(), text: z.string() })).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2350,7 +2352,23 @@ ${aiAnswer.slice(0, 1500)}
         if (existing.isResolved) {
           // 已掌握的重新加回
           await db.update(practiceWrongBook)
-            .set({ isResolved: 0, resolvedAt: null, wrongCount: existing.wrongCount + 1, updatedAt: now })
+            .set({
+              isResolved: 0, resolvedAt: null,
+              wrongCount: existing.wrongCount + 1,
+              userAnswer: input.userAnswer ?? existing.userAnswer,
+              options: input.options ? JSON.stringify(input.options) : existing.options,
+              updatedAt: now,
+            })
+            .where(eq(practiceWrongBook.id, existing.id));
+        } else {
+          // 已存在且未掌握，更新作答和選項
+          await db.update(practiceWrongBook)
+            .set({
+              wrongCount: existing.wrongCount + 1,
+              userAnswer: input.userAnswer ?? existing.userAnswer,
+              options: input.options ? JSON.stringify(input.options) : existing.options,
+              updatedAt: now,
+            })
             .where(eq(practiceWrongBook.id, existing.id));
         }
         return { success: true, alreadyExists: true };
@@ -2362,6 +2380,8 @@ ${aiAnswer.slice(0, 1500)}
         bookId: input.bookId ?? null,
         questionText: input.questionText ?? null,
         correctAnswer: input.correctAnswer ?? null,
+        userAnswer: input.userAnswer ?? null,
+        options: input.options ? JSON.stringify(input.options) : null,
         wrongCount: 1,
         isResolved: 0,
         createdAt: now,
@@ -2627,6 +2647,28 @@ export const savedNotesRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 自動標題：取問題前 30 字
       const autoTitle = input.title || (input.question ? input.question.slice(0, 30) : "筆記");
+      // 若指定了資料夾，自動建立佔位記錄（若不存在）
+      if (input.folderName) {
+        const [existing] = await db.select({ id: smartBookSavedMessages.id })
+          .from(smartBookSavedMessages)
+          .where(and(
+            eq(smartBookSavedMessages.userId, ctx.user.id),
+            eq(smartBookSavedMessages.folderName, input.folderName),
+            eq(smartBookSavedMessages.content, '__folder_placeholder__'),
+          ))
+          .limit(1);
+        if (!existing) {
+          await db.insert(smartBookSavedMessages).values({
+            bookId: 0,
+            userId: ctx.user.id,
+            title: `「${input.folderName}」資料夾`,
+            question: null,
+            content: '__folder_placeholder__',
+            subjectName: null,
+            folderName: input.folderName,
+          } as any);
+        }
+      }
       await db.insert(smartBookSavedMessages).values({
         userId: ctx.user.id,
         bookId: input.bookId,
@@ -2858,7 +2900,27 @@ export const savedNotesRouter = router({
       return { success: true };
     }),
 
-  // 刪除資料夾（筆記移回未分類，並刪除佔位記錄）
+  // 資料夾更名
+  renameFolder: protectedProcedure
+    .input(z.object({
+      oldName: z.string().min(1).max(100),
+      newName: z.string().min(1).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 把該資料夾下所有筆記（含佔位記錄）的 folderName 更新為新名稱
+      await db
+        .update(smartBookSavedMessages)
+        .set({ folderName: input.newName })
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          eq(smartBookSavedMessages.folderName, input.oldName),
+        ));
+      return { success: true };
+    }),
+
+  // 删除資料夾（筆記移回未分類，並删除佔位記錄）
   deleteFolder: protectedProcedure
     .input(z.object({ folderName: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {

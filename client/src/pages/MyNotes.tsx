@@ -391,6 +391,8 @@ export default function MyNotes() {
 
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
+  const [renamingFolder, setRenamingFolder] = useState<string | null>(null); // 正在更名的資料夾
+  const [renameInput, setRenameInput] = useState("");
 
   // 多選批次
   const [selectMode, setSelectMode] = useState(false);
@@ -521,6 +523,19 @@ export default function MyNotes() {
       toast.success(`資料夾「${variables.folderName}」已建立`);
     },
     onError: () => toast.error("資料夾建立失敗"),
+  });
+
+  const renameFolderMutation = trpc.savedNotes.renameFolder.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.savedNotes.getFolders.invalidate();
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.getCategories.invalidate();
+      if (activeFolder === variables.oldName) setActiveFolder(variables.newName);
+      setRenamingFolder(null);
+      setRenameInput("");
+      toast.success(`資料夾已更名為「${variables.newName}」`);
+    },
+    onError: () => toast.error("更名失敗"),
   });
 
   // ── 螢光筆：自動儲存 ──
@@ -756,29 +771,68 @@ export default function MyNotes() {
             </button>
             {/* 自訂資料夾列表 */}
             {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
-              <div key={folder} className="group flex items-center gap-1">
-                <button
-                  onClick={() => { setActiveFolder(folder); }}
-                  className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                    activeFolder === folder
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "hover:bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {activeFolder === folder ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
-                  <span className="truncate">{folder}</span>
-                  <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
-                </button>
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => {
-                    e.stopPropagation();
-                    if (confirm(`刪除資料夾「${folder}」？筆記將移回未分類。`)) {
-                      deleteFolderMutation.mutate({ folderName: folder });
-                    }
-                  }}>
-                    <Trash2 className="w-3 h-3" />
-                  </Button>
-                </div>
+              <div key={folder} className="group">
+                {renamingFolder === folder ? (
+                  /* 更名輸入框 */
+                  <div className="flex items-center gap-1 px-2 py-1">
+                    <Input
+                      autoFocus
+                      value={renameInput}
+                      onChange={e => setRenameInput(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && renameInput.trim() && renameInput.trim() !== folder) {
+                          renameFolderMutation.mutate({ oldName: folder, newName: renameInput.trim() });
+                        } else if (e.key === 'Escape') {
+                          setRenamingFolder(null);
+                          setRenameInput("");
+                        }
+                      }}
+                      className="h-6 text-xs flex-1 px-1.5"
+                      placeholder="新資料夾名稱"
+                    />
+                    <Button size="icon" variant="ghost" className="h-6 w-6 text-primary flex-shrink-0"
+                      disabled={!renameInput.trim() || renameInput.trim() === folder || renameFolderMutation.isPending}
+                      onClick={() => renameFolderMutation.mutate({ oldName: folder, newName: renameInput.trim() })}>
+                      <Check className="w-3 h-3" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-6 w-6 flex-shrink-0"
+                      onClick={() => { setRenamingFolder(null); setRenameInput(""); }}>
+                      <X className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => { setActiveFolder(folder); }}
+                      className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                        activeFolder === folder
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "hover:bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {activeFolder === folder ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
+                      <span className="truncate">{folder}</span>
+                      <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
+                    </button>
+                    <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Button size="icon" variant="ghost" className="h-6 w-6 text-muted-foreground hover:text-primary" onClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingFolder(folder);
+                        setRenameInput(folder);
+                      }}>
+                        <Pencil className="w-3 h-3" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => {
+                        e.stopPropagation();
+                        if (confirm(`刪除資料夾「${folder}」？筆記將移回未分類。`)) {
+                          deleteFolderMutation.mutate({ folderName: folder });
+                        }
+                      }}>
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

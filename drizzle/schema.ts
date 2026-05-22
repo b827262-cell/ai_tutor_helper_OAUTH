@@ -3429,6 +3429,7 @@ export const practiceWrongBook = mysqlTable("practice_wrong_book", {
   wrongCount: int("wrong_count").default(1).notNull(),
   tags: json("tags"),                            // 學生自訂標籤 ['重要', '難題']
   note: text("note"),                            // 學生筆記
+  options: json("options"),                        // 選項列表快照 [{label, text}]
   isResolved: tinyint("is_resolved").default(0).notNull(), // 0=仍在錯題本, 1=已掌握
   resolvedAt: bigint("resolved_at", { mode: "number" }),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),

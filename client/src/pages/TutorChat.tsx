@@ -723,25 +723,39 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 
       {/* 推薦知識點（僅無搜尋時顯示） */}
       {!searchKeyword && recommendedPoints.length > 0 && (
-        <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 space-y-2">
-          <p className="text-xs font-medium text-primary mb-1">✨ 推薦知識點</p>
+        <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 space-y-1">
+          <p className="text-xs font-medium text-primary mb-2">✨ 推薦知識點</p>
           {recommendedPoints.map(lp => (
-            <button
-              key={lp.id}
-              className="w-full text-left text-sm text-foreground hover:text-primary py-1 border-b border-border/50 last:border-0"
-              onClick={() => {
-                // 找到對應章節並展開
-                const group = groups?.find(g => g.points.some(p => p.id === lp.id));
-                if (group) {
-                  const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
-                  setOpenChapters(prev => ({ ...prev, [key]: true }));
-                }
-                setExpandedId(expandedId === lp.id ? null : lp.id);
-              }}
-            >
-              <span className="font-medium">{lp.question}</span>
-              {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">p.{lp.sourcePage}</span>}
-            </button>
+            <div key={lp.id} className="border-b border-border/40 last:border-0 pb-1 last:pb-0">
+              <button
+                className="w-full text-left text-sm text-foreground hover:text-primary py-1.5 flex items-start justify-between gap-2"
+                onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+              >
+                <span className="font-medium flex-1">{lp.question}</span>
+                <span className="flex-shrink-0 text-xs text-muted-foreground mt-0.5">
+                  {lp.sourcePage && <span className="mr-1">p.{lp.sourcePage}</span>}
+                  {expandedId === lp.id ? '▲' : '▼'}
+                </span>
+              </button>
+              {expandedId === lp.id && (
+                <div className="mb-2 bg-background border border-primary/20 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap text-sm">
+                  <p>{lp.explanation}</p>
+                  {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                  <div className="mt-2 flex items-center gap-3">
+                    <button
+                      className="text-xs text-primary hover:underline"
+                      onClick={() => onAskAI(lp.question)}
+                    >🤔 進一步請教 AI</button>
+                    {!savedIds.has(lp.id) && (
+                      <button
+                        className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                        onClick={() => handleSave(lp)}
+                      >📌 加入筆記</button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -935,7 +949,15 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
   const handleReveal = (qKey: string) => setRevealed((prev) => ({ ...prev, [qKey]: true }));
 
-  const handleAddToWrongBook = (qKey: string, questionId: number, srcType: 'exam_set' | 'real_exam' | 'ai_exam', questionText: string, correctAnswer?: string) => {
+  const handleAddToWrongBook = (
+    qKey: string,
+    questionId: number,
+    srcType: 'exam_set' | 'real_exam' | 'ai_exam',
+    questionText: string,
+    correctAnswer?: string,
+    userAnswer?: string,
+    options?: { label: string; text: string }[],
+  ) => {
     if (wrongBookAdded[qKey]) return;
     addToWrongBookMutation.mutate({
       _qKey: qKey,
@@ -944,6 +966,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
       bookId,
       questionText,
       correctAnswer,
+      userAnswer,
+      options,
     } as any);
   };
 
@@ -1129,7 +1153,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                             wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                           }`}
-                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'exam_set' : 'real_exam', q.questionText, q.correctAnswer ?? undefined)}
+                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'exam_set' : 'real_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
                           disabled={wrongBookAdded[qKey]}
                         >
                           📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
@@ -1229,7 +1253,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                       }`}
-                      onClick={() => handleAddToWrongBook(qKey, q.id, 'exam_set', q.questionText, q.correctAnswer ?? undefined)}
+                      onClick={() => handleAddToWrongBook(qKey, q.id, 'exam_set', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
                       disabled={wrongBookAdded[qKey]}
                     >
                       📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
@@ -1305,11 +1329,56 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                         {item.questionText || '（題目內容未記錄）'}
                       </p>
 
-                      {/* 正確答案 */}
-                      {item.correctAnswer && (
+                      {/* 選項（若有存入） */}
+                      {(() => {
+                        let opts: { label: string; text: string }[] | null = null;
+                        try { opts = item.options ? (typeof item.options === 'string' ? JSON.parse(item.options) : item.options as { label: string; text: string }[]) : null; } catch {}
+                        const wbKey = `wb-${item.id}`;
+                        const isWbRevealed = revealed[wbKey];
+                        const selectedWbAns = answers[wbKey];
+                        if (!opts || opts.length === 0) return null;
+                        return (
+                          <div className="space-y-1.5">
+                            {opts.map((opt, optIdx) => {
+                              const isSelected = selectedWbAns === opt.label;
+                              const isCorrect = opt.label === item.correctAnswer;
+                              const wasWrong = opt.label === item.userAnswer && item.userAnswer !== item.correctAnswer;
+                              let btnClass = "w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ";
+                              if (isWbRevealed) {
+                                btnClass += isCorrect ? "bg-green-50 border-green-400 text-green-800 font-medium" : isSelected && !isCorrect ? "bg-red-50 border-red-300 text-red-700" : "border-border text-muted-foreground";
+                              } else {
+                                btnClass += isSelected ? "bg-primary/10 border-primary text-primary" : "border-border hover:bg-muted";
+                              }
+                              return (
+                                <button key={optIdx} className={btnClass}
+                                  onClick={() => { if (!isWbRevealed) { setAnswers(p => ({ ...p, [wbKey]: opt.label })); setRevealed(p => ({ ...p, [wbKey]: true })); } }}
+                                  disabled={isWbRevealed}>
+                                  <span className="font-medium mr-2">{opt.label}.</span>
+                                  {opt.text.replace(/^[A-Da-d][.、．]\s*/, '')}
+                                  {isWbRevealed && isCorrect && <span className="ml-2 text-green-600">✓ 正確</span>}
+                                  {!isWbRevealed && wasWrong && <span className="ml-2 text-xs text-red-400">(上次選此)</span>}
+                                </button>
+                              );
+                            })}
+                            {!isWbRevealed && (
+                              <button className="text-xs text-primary underline mt-1" onClick={() => setRevealed(p => ({ ...p, [wbKey]: true }))}>直接查看答案</button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* 正確答案（無選項時顯示） */}
+                      {item.correctAnswer && !(item.options && (typeof item.options === 'string' ? (() => { try { return JSON.parse(item.options as string); } catch { return []; } })() : item.options as unknown[]).length > 0) && (
                         <div className="flex items-center gap-2 text-xs">
                           <span className="text-muted-foreground">正確答案：</span>
                           <span className="font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded">{item.correctAnswer}</span>
+                        </div>
+                      )}
+                      {/* 上次作答（有選項時顯示） */}
+                      {item.userAnswer && item.userAnswer !== item.correctAnswer && (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-muted-foreground">上次答錯：</span>
+                          <span className="font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded">{item.userAnswer}</span>
                         </div>
                       )}
 
@@ -1365,7 +1434,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 單一章節內容展示元件（懶載入）
-// PDF 瀏覽 Tab—左側章節跳頁、右側 iframe 嵌入 PDF
+// 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答
 function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
   bookId: number;
   pdfUrl?: string | null;
@@ -1373,17 +1442,57 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
 }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [showSidebar, setShowSidebar] = useState(true);
+  const [showChat, setShowChat] = useState(true);
+  const [chatMessages, setChatMessages] = useState<Message[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatSessionId, setChatSessionId] = useState<number | undefined>();
+  const [isAsking, setIsAsking] = useState(false);
+  const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
+  const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
+  const chatEndRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const topChapters = chapters.filter((c) => !c.parentChapterId);
 
-  // 跳到指定頁碼
-  const jumpToPage = (page: number) => {
-    setCurrentPage(page);
+  const splitAskMutation = trpc.tutorChat.ask.useMutation({
+    onSuccess: (data) => {
+      setChatSessionId(data.sessionId);
+      setChatMessages((prev) => prev.filter(m => m.content !== '__loading__').concat({
+        role: 'assistant',
+        content: data.answer,
+        sources: data.sources,
+        createdAt: Date.now(),
+        followUpQuestions: (data as any).followUpQuestions ?? [],
+      }));
+      setIsAsking(false);
+    },
+    onError: (error) => {
+      setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
+      toast.error('提問失敗：' + error.message);
+      setIsAsking(false);
+    },
+  });
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  const handleSplitSend = () => {
+    const q = chatInput.trim();
+    if (!q || isAsking) return;
+    setChatMessages(prev => [...prev,
+      { role: 'user', content: q, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    setChatInput("");
+    setIsAsking(true);
+    const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+    splitAskMutation.mutate({ bookId, question: q, sessionId: chatSessionId, history, chapterId: selectedChapterId });
   };
 
-  // 沒有 PDF
+  const jumpToPage = (page: number) => setCurrentPage(page);
+
   if (!pdfUrl) return (
     <div className="flex-1 flex items-center justify-center">
       <div className="text-center text-muted-foreground">
@@ -1399,7 +1508,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
     <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
       {/* 左側章節列表 */}
       {showSidebar && (
-        <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20">
+        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20">
           <div className="p-3">
             <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">章節目錄</p>
             {isLoading ? (
@@ -1414,6 +1523,8 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
                       }`}
                       onClick={() => {
                         if (chapter.startPage) jumpToPage(chapter.startPage);
+                        setSelectedChapterId(chapter.id);
+                        setSelectedChapterTitle(chapter.title);
                       }}
                     >
                       <span className="block truncate">{chapter.title}</span>
@@ -1421,12 +1532,11 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
                         <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
                       )}
                     </button>
-                    {/* 小節 */}
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
                         className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
-                        onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); }}
+                        onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
                         <span className="block truncate">▸ {sub.title}</span>
                       </button>
@@ -1439,39 +1549,102 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter }: {
         </div>
       )}
 
-      {/* 右側 PDF 嵌入區 */}
+      {/* 中間 PDF 區 */}
       <div className="flex-1 flex flex-col overflow-hidden" style={{ minHeight: 0 }}>
         {/* 工具列 */}
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background flex-shrink-0">
-          <button
-            className="p-1.5 rounded-lg hover:bg-muted transition-colors"
-            onClick={() => setShowSidebar(!showSidebar)}
-            title={showSidebar ? '收起目錄' : '展開目錄'}
-          >
+          <button className="p-1.5 rounded-lg hover:bg-muted transition-colors" onClick={() => setShowSidebar(!showSidebar)} title={showSidebar ? '收起目錄' : '展開目錄'}>
             <BookMarked className="w-4 h-4 text-muted-foreground" />
           </button>
-          <span className="text-xs text-muted-foreground flex-1">PDF 講義瀏覽器（可從 PDF 複製文字貼到 AI 問答）</span>
-          <a
-            href={pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs text-primary hover:underline px-2 py-1 rounded-lg hover:bg-primary/5"
+          <span className="text-xs text-muted-foreground flex-1">PDF 講義瀏覽器</span>
+          <button
+            className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
+              showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
+            }`}
+            onClick={() => setShowChat(!showChat)}
           >
+            <MessageSquare className="w-3.5 h-3.5" />
+            {showChat ? '關閉問答' : '開啟 AI 問答'}
+          </button>
+          <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary px-1.5 py-1 rounded-lg hover:bg-muted" title="新視窗開啟">
             <ExternalLink className="w-3.5 h-3.5" />
-            新視窗開啟
           </a>
         </div>
-        {/* PDF iframe */}
         <div className="flex-1 overflow-hidden">
-          <iframe
-            ref={iframeRef}
-            key={pdfSrc}
-            src={pdfSrc}
-            className="w-full h-full border-0"
-            title="講義 PDF"
-          />
+          <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
         </div>
       </div>
+
+      {/* 右側 AI 問答面板 */}
+      {showChat && (
+        <div className="w-80 flex-shrink-0 border-l border-border flex flex-col bg-background" style={{ minHeight: 0 }}>
+          {/* 問答標頭 */}
+          <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-primary" />
+              <span className="text-xs font-semibold text-foreground">AI 問答</span>
+              {selectedChapterTitle && (
+                <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[120px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
+              )}
+              {chatMessages.length > 0 && (
+                <button className="ml-auto text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
+              )}
+            </div>
+            {!selectedChapterTitle && (
+              <p className="text-[10px] text-muted-foreground mt-1">點擊左側章節可限定提問範圍</p>
+            )}
+          </div>
+
+          {/* 訊息區 */}
+          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            {chatMessages.length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="text-xs">邊看 PDF 邊問 AI</p>
+                <p className="text-[10px] mt-1 text-muted-foreground/70">可從 PDF 複製文字後在此提問</p>
+              </div>
+            )}
+            {chatMessages.map((msg, idx) => (
+              <div key={idx} className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.role === 'assistant' && <Bot className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />}
+                <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                  msg.role === 'user'
+                    ? 'bg-primary text-white rounded-br-sm'
+                    : 'bg-muted text-foreground rounded-bl-sm'
+                }`}>
+                  {msg.content === '__loading__'
+                    ? <Loader2 className="w-4 h-4 animate-spin" />
+                    : <Streamdown>{msg.content}</Streamdown>
+                  }
+                </div>
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* 輸入區 */}
+          <div className="p-3 border-t border-border flex-shrink-0">
+            <div className="flex gap-2">
+              <textarea
+                className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+                rows={2}
+                placeholder="問 AI 問題..."
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSplitSend(); } }}
+                disabled={isAsking}
+              />
+              <button
+                className="flex-shrink-0 w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50 self-end"
+                onClick={handleSplitSend}
+                disabled={isAsking || !chatInput.trim()}
+              >
+                {isAsking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

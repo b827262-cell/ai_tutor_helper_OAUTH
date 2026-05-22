@@ -1,0 +1,1 @@
+ALTER TABLE `practice_wrong_book` ADD `options` json;
