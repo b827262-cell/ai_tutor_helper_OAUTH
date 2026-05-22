@@ -1360,6 +1360,18 @@ export default function TutorChat() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
   const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints">("chat");
+  // 字體大小（14~22px，預設16，從 localStorage 讀取）
+  const [chatFontSize, setChatFontSize] = useState<number>(() => {
+    const saved = localStorage.getItem("tutorChatFontSize");
+    return saved ? Math.min(22, Math.max(14, parseInt(saved))) : 16;
+  });
+  const handleFontSizeChange = (delta: number) => {
+    setChatFontSize(prev => {
+      const next = Math.min(22, Math.max(14, prev + delta));
+      localStorage.setItem("tutorChatFontSize", String(next));
+      return next;
+    });
+  };
   // 章節限制提問
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
@@ -1608,6 +1620,28 @@ export default function TutorChat() {
             {!displayTitle && book?.author && <p className="text-xs text-muted-foreground truncate">{book.author}</p>}
           </div>
           {book?.examType && <Badge variant="secondary" className="flex-shrink-0 text-xs">{book.examType}</Badge>}
+          {/* 字體大小調整 */}
+          <div className="flex items-center gap-0.5 flex-shrink-0">
+            <Button
+              variant="ghost" size="sm"
+              className="h-8 w-8 p-0 text-xs font-bold"
+              onClick={() => handleFontSizeChange(-1)}
+              disabled={chatFontSize <= 14}
+              title="縮小字體"
+            >
+              <span className="text-[11px] font-bold">A-</span>
+            </Button>
+            <span className="text-xs text-muted-foreground w-6 text-center">{chatFontSize}</span>
+            <Button
+              variant="ghost" size="sm"
+              className="h-8 w-8 p-0 text-xs font-bold"
+              onClick={() => handleFontSizeChange(1)}
+              disabled={chatFontSize >= 22}
+              title="放大字體"
+            >
+              <span className="text-[13px] font-bold">A+</span>
+            </Button>
+          </div>
           {/* 筆記本按鈕 */}
           <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={() => navigate("/my-notes")}>
             <Bookmark className="w-3.5 h-3.5" /> 筆記本
@@ -1647,7 +1681,7 @@ export default function TutorChat() {
       </div>
 
       {/* 訊息區域 */}
-      <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column" }}>
+      <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column", fontSize: `${chatFontSize}px` }}>
         <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
           {messages.length === 0 ? (
             <div className="text-center py-12">
