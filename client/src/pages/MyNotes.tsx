@@ -727,9 +727,9 @@ export default function MyNotes() {
             )}
             {/* 全部筆記 */}
             <button
-              onClick={() => { setActiveCategory(null); setActiveFolder(undefined); }}
+              onClick={() => { setActiveFolder(undefined); }}
               className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                activeFolder === undefined && activeCategory === null
+                activeFolder === undefined
                   ? "bg-primary/10 text-primary font-medium"
                   : "hover:bg-muted text-muted-foreground"
               }`}

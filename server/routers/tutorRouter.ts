@@ -2768,7 +2768,10 @@ export const savedNotesRouter = router({
           count: sql<number>`COUNT(*)`,
         })
         .from(smartBookSavedMessages)
-        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+        ))
         .groupBy(smartBookSavedMessages.subjectName)
         .orderBy(desc(sql`COUNT(*)`));
       return rows;
