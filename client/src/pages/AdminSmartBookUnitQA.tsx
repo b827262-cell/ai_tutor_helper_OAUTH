@@ -376,6 +376,22 @@ export default function AdminSmartBookUnitQA() {
     }
   }, [scriptProgressData]);
 
+  const [showReformatDialog, setShowReformatDialog] = useState(false);
+  const [reformatDryRun, setReformatDryRun] = useState(true);
+  const [reformatResult, setReformatResult] = useState<any>(null);
+  const reformatMutation = trpc.lessonPointsAdmin.reformatQuestions.useMutation({
+    onSuccess: (data) => {
+      setReformatResult(data);
+      if (!reformatDryRun) {
+        refetchLessonPoints();
+        toast.success(`已重新整理 ${data.updated} 個知識點格式（去口語化）`);
+      } else {
+        toast.info(`預覽模式：將整理 ${data.total} 個知識點，本次預覽前 ${data.processed} 個`);
+      }
+    },
+    onError: (e) => toast.error('重新整理失敗：' + e.message),
+  });
+
   const batchGenerateMutation = trpc.lessonPointsAdmin.batchGenerateByBook.useMutation({
     onSuccess: (data) => {
       setBatchGenResult(data);
@@ -905,6 +921,19 @@ export default function AdminSmartBookUnitQA() {
                 );
               })()}
               <div className="ml-auto flex gap-2">
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => { setReformatResult(null); setReformatDryRun(true); setShowReformatDialog(true); }}
+                  className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                  disabled={reformatMutation.isPending}
+                  title="將口語化的知識點問題批次改寫為正式學術格式"
+                >
+                  {reformatMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />整理中...</>
+                  ) : (
+                    <>✏️ 重新整理格式</>
+                  )}
+                </Button>
                 <Button
                   variant="outline" size="sm"
                   onClick={() => { setBatchGenResult(null); setShowBatchGenDialog(true); }}
@@ -2232,6 +2261,156 @@ export default function AdminSmartBookUnitQA() {
             >
               {updateScriptMutation.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />儲存中...</> : <>✅ 儲存腳本</>}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 重新整理知識點格式 Dialog */}
+      <Dialog open={showReformatDialog} onOpenChange={(open) => { if (!reformatMutation.isPending) setShowReformatDialog(open); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="text-amber-600">✏️</span>
+              重新整理知識點格式
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {reformatMutation.isPending ? (
+              <div className="py-6 flex flex-col items-center gap-4">
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full border-4 border-amber-100 border-t-amber-600 animate-spin" />
+                  <span className="absolute inset-0 flex items-center justify-center text-xl">✏️</span>
+                </div>
+                <div className="text-center">
+                  <p className="font-semibold text-gray-800">AI 正在改寫知識點問題格式</p>
+                  <p className="text-sm text-gray-500 mt-1">將口語化問法改為正式學術語氣...</p>
+                  <p className="text-xs text-amber-600 mt-2">請勿關閉此視窗</p>
+                </div>
+              </div>
+            ) : !reformatResult ? (
+              <>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
+                  <p className="font-semibold mb-1">📋 功能說明</p>
+                  <p>此功能會使用 AI 將現有知識點中口語化的問題（例如「你覺得...」、「那你想想看...」、「書中提到...」）批次改寫為正式學術語氣。</p>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    <div>
+                      <p className="text-sm font-medium text-gray-700">範圍</p>
+                      <p className="text-xs text-gray-500">
+                        {lessonSelectedChapterId
+                          ? `目前章節（${(chapters || []).find((c: any) => c.id === lessonSelectedChapterId)?.title || '已選章節'}）`
+                          : `整本書（${lessonPointsList.length} 個知識點）`}
+                      </p>
+                    </div>
+                    <span className="text-2xl font-bold text-amber-600">{lessonPointsList.length}</span>
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg">
+                    <input
+                      type="checkbox"
+                      id="reformatDryRun"
+                      checked={reformatDryRun}
+                      onChange={e => setReformatDryRun(e.target.checked)}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <label htmlFor="reformatDryRun" className="flex-1 cursor-pointer">
+                      <p className="text-sm font-medium text-gray-700">預覽模式（乾跑）</p>
+                      <p className="text-xs text-gray-500">僅預覽改寫結果，不實際儲存到資料庫</p>
+                    </label>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-400">⚠️ 實際執行時將逐一呼叫 AI 改寫，知識點越多耗時越長。建議先用預覽模式確認效果。</p>
+              </>
+            ) : (
+              /* 整理結果 */
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="bg-amber-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-amber-600">{reformatResult.total ?? reformatResult.updated ?? 0}</div>
+                    <div className="text-xs text-amber-700">{reformatDryRun ? '待整理' : '已整理'}</div>
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-green-600">{reformatResult.processed ?? 0}</div>
+                    <div className="text-xs text-green-700">本次處理</div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-gray-500">{reformatResult.skipped ?? 0}</div>
+                    <div className="text-xs text-gray-600">跳過（已正式）</div>
+                  </div>
+                </div>
+
+                {reformatResult.previews && reformatResult.previews.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold text-gray-700">📝 改寫預覽（前 {reformatResult.previews.length} 個）</p>
+                    <div className="max-h-64 overflow-y-auto space-y-2">
+                      {reformatResult.previews.map((item: any, idx: number) => (
+                        <div key={idx} className="bg-gray-50 rounded-lg p-3 text-xs space-y-1">
+                          <div className="flex items-start gap-1">
+                            <span className="text-red-400 font-medium shrink-0">問原：</span>
+                            <span className="text-gray-600 line-through">{item.oldQuestion}</span>
+                          </div>
+                          <div className="flex items-start gap-1">
+                            <span className="text-green-600 font-medium shrink-0">問新：</span>
+                            <span className="text-gray-800">{item.newQuestion}</span>
+                          </div>
+                          {item.oldExplanation !== item.newExplanation && (
+                            <>
+                              <div className="flex items-start gap-1 mt-1 pt-1 border-t border-gray-200">
+                                <span className="text-red-400 font-medium shrink-0">說原：</span>
+                                <span className="text-gray-500 line-through">{item.oldExplanation?.slice(0, 60)}{item.oldExplanation?.length > 60 ? '...' : ''}</span>
+                              </div>
+                              <div className="flex items-start gap-1">
+                                <span className="text-green-600 font-medium shrink-0">說新：</span>
+                                <span className="text-gray-700">{item.newExplanation?.slice(0, 60)}{item.newExplanation?.length > 60 ? '...' : ''}</span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {reformatDryRun && (
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700">
+                    ✅ 預覽完成！確認效果後，請取消勾選「預覽模式」再執行一次以實際儲存。
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            {!reformatResult ? (
+              <>
+                <Button variant="outline" onClick={() => setShowReformatDialog(false)} disabled={reformatMutation.isPending}>取消</Button>
+                <Button
+                  onClick={() => reformatMutation.mutate({ bookId, chapterId: lessonSelectedChapterId, dryRun: reformatDryRun })}
+                  disabled={reformatMutation.isPending}
+                  className="bg-amber-600 hover:bg-amber-700"
+                >
+                  {reformatMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />整理中...</>
+                  ) : (
+                    reformatDryRun ? <>✏️ 預覽改寫結果</> : <>✏️ 執行整理格式</>
+                  )}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => { setReformatResult(null); setShowReformatDialog(false); }}>關閉</Button>
+                {reformatDryRun && (
+                  <Button
+                    onClick={() => { setReformatResult(null); setReformatDryRun(false); }}
+                    className="bg-amber-600 hover:bg-amber-700"
+                  >
+                    ✏️ 正式執行整理
+                  </Button>
+                )}
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

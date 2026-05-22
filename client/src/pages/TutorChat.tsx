@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -530,13 +530,55 @@ function OcrConfirmDialog({
 }
 
 // ─── 知識點 Tab ────────────────────────────────────────────────────────────────────────────────
-function LessonPointsTab({ bookId, onAskAI }: { bookId: number; onAskAI: (q: string) => void }) {
+function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; subjectName?: string; onAskAI: (q: string) => void }) {
   const { data: groups, isLoading } = trpc.tutorChat.getLessonPointsByBook.useQuery(
     { bookId },
     { enabled: !!bookId, staleTime: 5 * 60 * 1000 }
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [openChapters, setOpenChapters] = useState<Record<string, boolean>>({});
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [fontSize, setFontSize] = useState(14); // px
+  const saveMutation = trpc.savedNotes.save.useMutation();
+  const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+
+  // 推薦知識點：從所有知識點中隨機抽 4 則
+  const allPoints = useMemo(() => groups?.flatMap(g => g.points) ?? [], [groups]);
+  const [recommended] = useState<number[]>(() => {
+    // 在元件初始化時隨機選 4 個 index，等資料載入後再取
+    return [];
+  });
+  const recommendedPoints = useMemo(() => {
+    if (allPoints.length === 0) return [];
+    const shuffled = [...allPoints].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 4);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups]); // 只在 groups 載入時計算一次
+
+  // 搜尋篩選
+  const filteredGroups = useMemo(() => {
+    if (!groups) return [];
+    if (!searchKeyword.trim()) return groups;
+    const kw = searchKeyword.trim().toLowerCase();
+    return groups.map(g => ({
+      ...g,
+      points: g.points.filter(p =>
+        p.question.toLowerCase().includes(kw) ||
+        (p.explanation ?? '').toLowerCase().includes(kw)
+      ),
+    })).filter(g => g.points.length > 0);
+  }, [groups, searchKeyword]);
+
+  const toggleChapter = (key: string) =>
+    setOpenChapters(prev => ({ ...prev, [key]: !prev[key] }));
+
+  const handleSave = (lp: { id: number; question: string; explanation?: string | null; hint?: string | null }) => {
+    const content = [lp.explanation, lp.hint ? `💡 ${lp.hint}` : ''].filter(Boolean).join('\n\n');
+    saveMutation.mutate(
+      { bookId, question: lp.question, content, subjectName },
+      { onSuccess: () => setSavedIds(prev => new Set([...prev, lp.id])) }
+    );
+  };
 
   if (isLoading) {
     return (
@@ -557,15 +599,70 @@ function LessonPointsTab({ bookId, onAskAI }: { bookId: number; onAskAI: (q: str
     );
   }
 
-  const toggleChapter = (key: string) =>
-    setOpenChapters(prev => ({ ...prev, [key]: !prev[key] }));
+  const totalCount = groups.reduce((s, g) => s + g.points.length, 0);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-4 space-y-3">
-      <p className="text-xs text-muted-foreground mb-2">共 {groups.reduce((s, g) => s + g.points.length, 0)} 個知識點，點擊展開說明</p>
-      {groups.map((group, gi) => {
+    <div className="max-w-2xl mx-auto px-4 py-4 space-y-3" style={{ fontSize: `${fontSize}px` }}>
+      {/* 工具列：搜尋 + 字體大小 */}
+      <div className="flex items-center gap-2">
+        <div className="flex-1 relative">
+          <input
+            type="text"
+            value={searchKeyword}
+            onChange={e => setSearchKeyword(e.target.value)}
+            placeholder="搜尋知識點關鍵字..."
+            className="w-full pl-8 pr-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">🔍</span>
+        </div>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <button
+            onClick={() => setFontSize(s => Math.max(11, s - 1))}
+            className="px-2 py-1 text-xs border border-border rounded hover:bg-muted"
+          >A-</button>
+          <button
+            onClick={() => setFontSize(s => Math.min(20, s + 1))}
+            className="px-2 py-1 text-xs border border-border rounded hover:bg-muted"
+          >A+</button>
+        </div>
+      </div>
+
+      {/* 推薦知識點（僅無搜尋時顯示） */}
+      {!searchKeyword && recommendedPoints.length > 0 && (
+        <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 space-y-2">
+          <p className="text-xs font-medium text-primary mb-1">✨ 推薦知識點</p>
+          {recommendedPoints.map(lp => (
+            <button
+              key={lp.id}
+              className="w-full text-left text-sm text-foreground hover:text-primary py-1 border-b border-border/50 last:border-0"
+              onClick={() => {
+                // 找到對應章節並展開
+                const group = groups?.find(g => g.points.some(p => p.id === lp.id));
+                if (group) {
+                  const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
+                  setOpenChapters(prev => ({ ...prev, [key]: true }));
+                }
+                setExpandedId(expandedId === lp.id ? null : lp.id);
+              }}
+            >
+              <span className="font-medium">{lp.question}</span>
+              {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">p.{lp.sourcePage}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <p className="text-xs text-muted-foreground">
+        {searchKeyword
+          ? `搜尋「${searchKeyword}」：找到 ${filteredGroups.reduce((s, g) => s + g.points.length, 0)} 個知識點`
+          : `共 ${totalCount} 個知識點，預設摺疊，點擊章節展開`
+        }
+      </p>
+
+      {/* 章節列表（預設摺疊） */}
+      {filteredGroups.map((group) => {
         const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
-        const isOpen = openChapters[key] !== false; // 預設展開
+        const isOpen = openChapters[key] === true; // 預設摺疊
         return (
           <div key={key} className="border border-border rounded-xl overflow-hidden">
             {/* 章節標題 */}
@@ -575,7 +672,7 @@ function LessonPointsTab({ bookId, onAskAI }: { bookId: number; onAskAI: (q: str
             >
               <span className="truncate">{group.chapterTitle}</span>
               <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
-                {group.points.length} 點 {isOpen ? '▲' : '▼'}
+                {group.points.length} 個知識點 {isOpen ? '▲' : '▼'}
               </span>
             </button>
             {/* 知識點列表 */}
@@ -583,21 +680,43 @@ function LessonPointsTab({ bookId, onAskAI }: { bookId: number; onAskAI: (q: str
               <div className="divide-y divide-border">
                 {group.points.map((lp) => (
                   <div key={lp.id} className="px-4 py-2">
-                    <button
-                      className="w-full text-left text-sm text-foreground hover:text-primary py-1"
-                      onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
-                    >
-                      <span className="font-medium">{lp.question}</span>
-                      {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
-                    </button>
+                    <div className="flex items-start gap-2">
+                      <button
+                        className="flex-1 text-left text-foreground hover:text-primary py-1"
+                        onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+                      >
+                        <span className="font-medium">{lp.question}</span>
+                        {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
+                      </button>
+                      {/* 收藏按鈕 */}
+                      <button
+                        className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
+                          savedIds.has(lp.id)
+                            ? 'border-primary/30 text-primary bg-primary/10'
+                            : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+                        }`}
+                        onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
+                        disabled={saveMutation.isPending}
+                      >
+                        {savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}
+                      </button>
+                    </div>
                     {expandedId === lp.id && (
-                      <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                      <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
                         <p>{lp.explanation}</p>
                         {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
-                        <button
-                          className="mt-2 text-xs text-primary hover:underline"
-                          onClick={() => onAskAI(lp.question)}
-                        >🤔 進一步請教 AI</button>
+                        <div className="mt-2 flex items-center gap-3">
+                          <button
+                            className="text-xs text-primary hover:underline"
+                            onClick={() => onAskAI(lp.question)}
+                          >🤔 進一步請教 AI</button>
+                          {!savedIds.has(lp.id) && (
+                            <button
+                              className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                              onClick={() => handleSave(lp)}
+                            >📌 加入筆記</button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1579,7 +1698,7 @@ export default function TutorChat() {
       {/* 知識點 Tab */}
       {activeTab === "lessonpoints" && (
         <div className="flex-1 overflow-y-auto min-h-0">
-          <LessonPointsTab bookId={bookIdNum} onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }} />
+          <LessonPointsTab bookId={bookIdNum} subjectName={subjectName || undefined} onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }} />
         </div>
       )}
 

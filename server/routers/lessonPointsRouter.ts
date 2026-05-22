@@ -121,15 +121,15 @@ ${useAiAutoCount ? `【題數由你決定】
 5. 跳過：過於細節的數字、次要的舉例、重複的說明
 
 每個知識點包含：
-1. 家教口吻的講解（2～3句，口語化、有溫度，點出「為什麼重要」）
-2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
+1. 正式簡潔的概念說明（2～3句，學術語氣，說明概念定義與重要性，不使用口語或家教語氣）
+2. 精準的測驗問題（直接問概念、定義或應用，使用「下列何者...」、「根據...，何者正確」等正式問法）
 3. 3個選項（其中1個正確，干擾選項要合理但明顯錯誤）
 4. 正確答案索引（0-based）
 5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 
 重要規則：
 - 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
-- 問題語氣要像家教在引導，不要像考試出題
+- 問題語氣要正式、學術，不使用「那你想想看」、「你覺得」、「書中提到」等口語或引導語
 - 知識點要按照課本的邏輯順序排列
 - 寧可少不要多：${useAiAutoCount ? '12 題是上限，依章節重點決定實際題數' : `${finalCount} 個是上限，如果章節內容不足，可以生成更少`}
 
@@ -454,6 +454,102 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     return { success: true, cleared: existing.length };
   }),
 
+  /** 批次重新整理知識點格式（去口語化，改為正式學術問答） */
+  reformatQuestions: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(), // 若不指定，整本書重新整理
+    dryRun: z.boolean().default(false), // 測試模式，只回傳預覽不寫入
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    // 取得需要整理的知識點
+    const conditions: any[] = [eq(lessonPoints.bookId, input.bookId)];
+    if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
+    const points = await db2.select().from(lessonPoints)
+      .where(and(...conditions))
+      .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+
+    if (!points.length) return { success: true, updated: 0, total: 0, previews: [] };
+
+    const REFORMAT_PROMPT = `你是一位專業的課程編輯，負責將口語化的知識點問題改寫為正式學術格式。
+
+改寫規則：
+1. explanation（概念說明）：改為正式學術語氣，去掉「那你想想看」、「書中提到」、「你知道嗎」等口語開頭，直接陳述概念定義與重要性
+2. question（測驗問題）：改為正式問法，使用「下列何者正確？」、「根據...，何者符合？」、「...的定義為何？」等正式句型，去掉「你覺得...呢？」、「那...是什麼？」等口語
+3. 保持原有的 options、correctIndex、hint 不變
+4. 不要改變知識點的核心內容，只改語氣和格式
+
+請以 JSON 格式回覆：
+{
+  "explanation": "改寫後的概念說明",
+  "question": "改寫後的測驗問題"
+}`;
+
+    const results: Array<{ id: number; oldQuestion: string; newQuestion: string; oldExplanation: string; newExplanation: string; updated: boolean }> = [];
+    let updatedCount = 0;
+
+    // 批次處理（每次最多 20 個，避免超時）
+    const BATCH_SIZE = 20;
+    const batch = points.slice(0, BATCH_SIZE);
+
+    for (const point of batch) {
+      try {
+        const response = await invokeLLM({
+          messages: [
+            { role: 'system', content: REFORMAT_PROMPT },
+            { role: 'user', content: `原始 explanation：${point.explanation}\n原始 question：${point.question}` }
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'reformat_result',
+              strict: true,
+              schema: {
+                type: 'object',
+                properties: {
+                  explanation: { type: 'string' },
+                  question: { type: 'string' }
+                },
+                required: ['explanation', 'question'],
+                additionalProperties: false
+              }
+            }
+          }
+        });
+        const content = response.choices[0]?.message?.content;
+        if (!content) continue;
+        const parsed = JSON.parse(content) as { explanation: string; question: string };
+        results.push({
+          id: point.id,
+          oldQuestion: point.question,
+          newQuestion: parsed.question,
+          oldExplanation: point.explanation,
+          newExplanation: parsed.explanation,
+          updated: true
+        });
+        if (!input.dryRun) {
+          await db2.update(lessonPoints)
+            .set({ explanation: parsed.explanation, question: parsed.question })
+            .where(eq(lessonPoints.id, point.id));
+          updatedCount++;
+        }
+      } catch {
+        results.push({ id: point.id, oldQuestion: point.question, newQuestion: point.question, oldExplanation: point.explanation, newExplanation: point.explanation, updated: false });
+      }
+    }
+
+    return {
+      success: true,
+      updated: input.dryRun ? 0 : updatedCount,
+      total: points.length,
+      processed: batch.length,
+      previews: results.slice(0, 5), // 只回傳前 5 個預覽
+      note: points.length > BATCH_SIZE ? `共 ${points.length} 個知識點，本次處理前 ${BATCH_SIZE} 個，請多次執行以完成全部整理` : undefined
+    };
+  }),
+
   /** 重新排序知識點 */
   reorder: protectedProcedure.input(z.object({
     chapterId: z.number(),
@@ -532,17 +628,17 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
             role: "system",
 content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
 你的任務是從提供的章節內容中，提取 ${chapterCount} 個核心知識點，每個知識點包含：
-1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
-2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
+1. 正式簡潔的概念說明（2～3句，學術語氣，說明概念定義與重要性，不使用口語或家教語氣）
+2. 精準的測驗問題（直接問概念、定義或應用，使用「下列何者...」、「根據...，何者正確」等正式問法）
 3. 3個選項（其中1個正確）
 4. 正確答案索引（0-based）
-5. 提示（hint）：當學生答錯時給的暗示，不能直接說出答案，而是引導學生往正確方向思考（例：「想想看，折舊是資產會減少還是增加？」）
+5. 提示（hint）：當學生答錯時提供引導，說明正確方向但不直接給出答案（例：「折舊是資產價值的減少，非增加」）
 6. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 重要規則：
 - 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
-- 問題語氣要像家教在引導，不要像考試出題
+- 問題語氣要正式、學術，不使用「那你想想看」、「你覺得」、「書中提到」等口語或引導語
 - 選項要有一定干擾性，讓學生真的需要思考
-- hint 要像家教在旁邊輕聲提醒，不能直接說出答案
+- hint 要簡潔說明正確方向，不能直接說出答案
 - 知識點要按照課本的邏輯順序排列
 
 【保護購書者權益 - 最重要規則】
