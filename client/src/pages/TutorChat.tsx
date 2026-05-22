@@ -529,12 +529,94 @@ function OcrConfirmDialog({
   );
 }
 
-// ─── 練習題 Tab ───────────────────────────────────────────────────────────────
+// ─── 知識點 Tab ────────────────────────────────────────────────────────────────────────────────
+function LessonPointsTab({ bookId, onAskAI }: { bookId: number; onAskAI: (q: string) => void }) {
+  const { data: groups, isLoading } = trpc.tutorChat.getLessonPointsByBook.useQuery(
+    { bookId },
+    { enabled: !!bookId, staleTime: 5 * 60 * 1000 }
+  );
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [openChapters, setOpenChapters] = useState<Record<string, boolean>>({});
+
+  if (isLoading) {
+    return (
+      <div className="p-4 space-y-3">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />
+        ))}
+      </div>
+    );
+  }
+
+  if (!groups || groups.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
+        <BookOpen className="w-10 h-10 mb-3 opacity-30" />
+        <p className="text-sm">目前尚未生成知識點</p>
+      </div>
+    );
+  }
+
+  const toggleChapter = (key: string) =>
+    setOpenChapters(prev => ({ ...prev, [key]: !prev[key] }));
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-4 space-y-3">
+      <p className="text-xs text-muted-foreground mb-2">共 {groups.reduce((s, g) => s + g.points.length, 0)} 個知識點，點擊展開說明</p>
+      {groups.map((group, gi) => {
+        const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
+        const isOpen = openChapters[key] !== false; // 預設展開
+        return (
+          <div key={key} className="border border-border rounded-xl overflow-hidden">
+            {/* 章節標題 */}
+            <button
+              className="w-full flex items-center justify-between px-4 py-3 bg-muted/50 hover:bg-muted text-sm font-medium text-left"
+              onClick={() => toggleChapter(key)}
+            >
+              <span className="truncate">{group.chapterTitle}</span>
+              <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
+                {group.points.length} 點 {isOpen ? '▲' : '▼'}
+              </span>
+            </button>
+            {/* 知識點列表 */}
+            {isOpen && (
+              <div className="divide-y divide-border">
+                {group.points.map((lp) => (
+                  <div key={lp.id} className="px-4 py-2">
+                    <button
+                      className="w-full text-left text-sm text-foreground hover:text-primary py-1"
+                      onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+                    >
+                      <span className="font-medium">{lp.question}</span>
+                      {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
+                    </button>
+                    {expandedId === lp.id && (
+                      <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                        <p>{lp.explanation}</p>
+                        {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                        <button
+                          className="mt-2 text-xs text-primary hover:underline"
+                          onClick={() => onAskAI(lp.question)}
+                        >🤔 進一步請教 AI</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
   // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題
   const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation'>('book');
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
-  const [selectedSourceType, setSelectedSourceType] = useState<'real_exam' | 'ai_exam'>('real_exam');
+  const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam'>('exam_set');
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [questionType, setQuestionType] = useState<"all" | "unitqa" | "chapterqa" | "exam">("all");
   const [page, setPage] = useState(1);
@@ -557,13 +639,14 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     pageSize: 10,
   }, { enabled: sourceMode === 'book' });
 
-  // 老師精選題 / 精選模擬題：來源列表
+  // 老師精選題：來自智能解題（exam_set）
   const { data: teacherSources = [], isLoading: teacherSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
-    { bookId, sourceType: 'real_exam' },
+    { bookId, sourceType: 'exam_set' },
     { enabled: sourceMode === 'teacher' }
   );
+  // 精選模擬題：來自智能題庫（real_exam）
   const { data: simSources = [], isLoading: simSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
-    { bookId, sourceType: 'ai_exam' },
+    { bookId, sourceType: 'real_exam' },
     { enabled: sourceMode === 'simulation' }
   );
 
@@ -636,7 +719,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             📚 書本練習題
           </button>
           <button
-            onClick={() => { setSourceMode('teacher'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('real_exam'); }}
+            onClick={() => { setSourceMode('teacher'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('exam_set'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
               sourceMode === 'teacher' ? 'bg-green-600 text-white border-green-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
@@ -644,7 +727,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             🎓 老師精選題
           </button>
           <button
-            onClick={() => { setSourceMode('simulation'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('ai_exam'); }}
+            onClick={() => { setSourceMode('simulation'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('real_exam'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
               sourceMode === 'simulation' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
@@ -700,7 +783,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                 {(sourceMode === 'teacher' ? teacherSources : simSources).map(src => (
                   <button
                     key={src.id}
-                    onClick={() => { setSelectedSourceId(src.sourceId); setSelectedSourceType(sourceMode === 'teacher' ? 'real_exam' : 'ai_exam'); setPage(1); setAnswers({}); setRevealed({}); }}
+                    onClick={() => { setSelectedSourceId(src.sourceId); setSelectedSourceType(sourceMode === 'teacher' ? 'exam_set' : 'real_exam'); setPage(1); setAnswers({}); setRevealed({}); }}
                     className="w-full text-left px-4 py-3 border border-border rounded-xl hover:bg-muted/60 transition-colors flex items-center justify-between group"
                   >
                     <div>
@@ -811,7 +894,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                             wrongBookAdded[qKey] ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                           }`}
-                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'real_exam' : 'ai_exam', q.questionText, q.correctAnswer ?? undefined)}
+                          onClick={() => handleAddToWrongBook(qKey, q.id, sourceMode === 'teacher' ? 'exam_set' : 'real_exam', q.questionText, q.correctAnswer ?? undefined)}
                           disabled={wrongBookAdded[qKey]}
                         >
                           📌 {wrongBookAdded[qKey] ? '已入錯題本' : '加入錯題本'}
@@ -1119,7 +1202,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints">("chat");
   // 章節限制提問
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
@@ -1280,17 +1363,17 @@ export default function TutorChat() {
     toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
-  // 知識點按鈕用（不再需要 sessionStorage 去重）
+  // 推薦問題：從 QA 動態生成
+  const sessionKey = typeof window !== 'undefined' ? `shown_q_${bookIdNum}` : '';
+  const getShownQuestions = () => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } };
+  const addShownQuestions = (qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} };
+  const excludeQuestions = getShownQuestions();
 
-  // 知識點按鈕展開狀態：{ id: lessonPointId, explanation: string } | null
-  const [expandedLessonPoint, setExpandedLessonPoint] = useState<{ id: number; question: string; explanation: string } | null>(null);
-
-  // 隨機知識點：直接從 lessonPoints 取得，不需 AI
   const {
-    data: randomLessonPoints,
+    data: dynamicSuggestions,
     isLoading: suggestionsLoading,
-  } = trpc.tutorChat.getRandomLessonPoints.useQuery(
-    { bookId: bookIdNum },
+  } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
+    { bookIds: bookIdNum ? [bookIdNum] : [], excludeQuestions },
     {
       enabled: !!bookIdNum && !authLoading && !!user,
       staleTime: 0,
@@ -1300,8 +1383,15 @@ export default function TutorChat() {
     }
   );
 
+  // 記錄已顯示的推薦問題
+  React.useEffect(() => {
+    if (dynamicSuggestions && dynamicSuggestions.length > 0) {
+      addShownQuestions(dynamicSuggestions.map((s: any) => s.question ?? s));
+    }
+  }, [dynamicSuggestions]);
+
   // null = 載入中顯示 skeleton
-  const quickLessonPoints = (authLoading || suggestionsLoading) ? null : (randomLessonPoints ?? []);
+  const quickSuggestions = (authLoading || suggestionsLoading) ? null : (dynamicSuggestions ?? []);
 
   // 若有 displayTitle（從 URL 來的類科+老師名稱），不需等待書本載入
   if (bookLoading && !displayTitle) {
@@ -1379,6 +1469,7 @@ export default function TutorChat() {
             {([
               { key: "chat", label: "AI 問答", icon: MessageSquare },
               { key: "practice", label: "練習題", icon: ListChecks },
+              { key: "lessonpoints", label: "知識點", icon: BookOpen },
               { key: "chapters", label: "章節瀏覽", icon: BookMarked },
             ] as const).map(({ key, label, icon: Icon }) => (
               <button
@@ -1410,52 +1501,32 @@ export default function TutorChat() {
               <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                 我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
               </p>
-              {/* 知識點按鈕區 */}
+              {/* 推薦問題區 */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
-                {quickLessonPoints === null ? (
+                {quickSuggestions === null ? (
                   Array.from({ length: 4 }).map((_, i) => (
                     <div key={i} className="h-12 rounded-xl bg-muted animate-pulse" />
                   ))
-                ) : quickLessonPoints.length > 0 ? (
-                  quickLessonPoints.map((lp) => (
+                ) : quickSuggestions.length > 0 ? (
+                  quickSuggestions.map((s: any, i: number) => (
                     <button
-                      key={lp.id}
+                      key={i}
                       className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
-                      onClick={() => setExpandedLessonPoint(expandedLessonPoint?.id === lp.id ? null : { id: lp.id, question: lp.question, explanation: lp.explanation })}
+                      onClick={() => {
+                        const q = typeof s === 'string' ? s : (s.question ?? s);
+                        setInput(q);
+                        textareaRef.current?.focus();
+                      }}
                     >
-                      {lp.question}
+                      {typeof s === 'string' ? s : (s.question ?? s)}
                     </button>
                   ))
                 ) : (
-                  // 書本尚未有知識點時，顯示預設提示
                   <div className="col-span-2 text-sm text-muted-foreground text-center py-4">
                     直接輸入問題開始學習
                   </div>
                 )}
               </div>
-              {/* 知識點展開內容區 */}
-              {expandedLessonPoint && (
-                <div className="mt-4 max-w-lg mx-auto w-full text-left bg-primary/5 border border-primary/20 rounded-2xl p-4">
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-xs font-medium text-primary">📌 知識點說明</span>
-                    <button
-                      className="text-muted-foreground hover:text-foreground text-xs"
-                      onClick={() => setExpandedLessonPoint(null)}
-                    >收起</button>
-                  </div>
-                  <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{expandedLessonPoint.explanation}</p>
-                  <div className="mt-3 pt-3 border-t border-primary/10 flex gap-2">
-                    <button
-                      className="text-xs text-primary hover:underline"
-                      onClick={() => {
-                        setInput(expandedLessonPoint.question);
-                        setExpandedLessonPoint(null);
-                        textareaRef.current?.focus();
-                      }}
-                    >🤔 進一步請教 AI</button>
-                  </div>
-                </div>
-              )}
             </div>
           ) : (
             messages.map((msg, i) => (
@@ -1502,6 +1573,13 @@ export default function TutorChat() {
       {activeTab === "practice" && (
         <div className="flex-1 overflow-hidden min-h-0">
           <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
+        </div>
+      )}
+
+      {/* 知識點 Tab */}
+      {activeTab === "lessonpoints" && (
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <LessonPointsTab bookId={bookIdNum} onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }} />
         </div>
       )}
 

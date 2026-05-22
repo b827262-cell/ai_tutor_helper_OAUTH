@@ -307,7 +307,7 @@ export const tutorSubjectExamSourcesAdminRouter = router({
   // 搜尋可關聯的考題來源
   searchSources: protectedProcedure
     .input(z.object({
-      sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'past_exam']),
       search: z.string().optional(),
       limit: z.number().default(20),
     }))
@@ -315,10 +315,16 @@ export const tutorSubjectExamSourcesAdminRouter = router({
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      if (input.sourceType === 'real_exam') {
+      if (input.sourceType === 'exam_set') {
+        // 智能解題題庫（examSets）
+        const { examSets: examSetsTable } = await import('../../drizzle/schema');
+        let q = db.select({ id: examSetsTable.id, title: examSetsTable.title, isPublished: examSetsTable.isPublished }).from(examSetsTable).$dynamic();
+        if (input.search) q = q.where(like(examSetsTable.title, `%${input.search}%`));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能解題' }));
+      } else if (input.sourceType === 'real_exam') {
         let q = db.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status }).from(aiQuestionSources).$dynamic();
         if (input.search) q = q.where(like(aiQuestionSources.title, `%${input.search}%`));
-        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能考題' }));
+        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能題庫' }));
       } else if (input.sourceType === 'ai_exam') {
         let q = db.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status }).from(aiGeneratedExams).where(eq(aiGeneratedExams.status, 'published')).$dynamic();
         if (input.search) q = q.where(and(eq(aiGeneratedExams.status, 'published'), like(aiGeneratedExams.title, `%${input.search}%`)));
@@ -335,7 +341,7 @@ export const tutorSubjectExamSourcesAdminRouter = router({
     .input(z.object({
       subjectId: z.number(),
       sourceId: z.number(),
-      sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
+      sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam', 'past_exam']),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -2117,13 +2123,48 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      const { lessonPoints: lpTable } = await import('../../drizzle/schema');
       const [lp] = await db
         .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, hint: lpTable.hint, sourcePage: lpTable.sourcePage })
         .from(lpTable)
         .where(eq(lpTable.id, input.lessonPointId));
-      if (!lp) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!lp) throw new TRPCError({ code: 'NOT_FOUND' });
       return lp;
+    }),
+
+  /** 取得書本全部知識點，按章節分組 */
+  getLessonPointsByBook: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const { lessonPoints: lpTable, smartBookChapters } = await import('../../drizzle/schema');
+      const rows = await db
+        .select({
+          id: lpTable.id,
+          question: lpTable.question,
+          explanation: lpTable.explanation,
+          hint: lpTable.hint,
+          sourcePage: lpTable.sourcePage,
+          chapterId: lpTable.chapterId,
+          chapterTitle: smartBookChapters.title,
+          sortOrder: lpTable.sortOrder,
+        })
+        .from(lpTable)
+        .leftJoin(smartBookChapters, eq(lpTable.chapterId, smartBookChapters.id))
+        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
+        .orderBy(asc(smartBookChapters.sortOrder), asc(lpTable.sortOrder));
+
+      // 按章節分組
+      const grouped: Record<string, { chapterId: number | null; chapterTitle: string; points: typeof rows }> = {};
+      for (const row of rows) {
+        const key = row.chapterId != null ? String(row.chapterId) : '__no_chapter__';
+        if (!grouped[key]) {
+          grouped[key] = { chapterId: row.chapterId, chapterTitle: row.chapterTitle ?? '其他知識點', points: [] };
+        }
+        grouped[key].points.push(row);
+      }
+      return Object.values(grouped);
     }),
 });
 
