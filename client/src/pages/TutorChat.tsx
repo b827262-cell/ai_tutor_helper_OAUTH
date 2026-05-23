@@ -1819,7 +1819,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange }: {
+function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
@@ -1829,6 +1829,16 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14, externa
   externalSessionId?: number;
   onSessionIdChange?: (id: number | undefined) => void;
 }) {
+  // 書本選擇器：取得所有公開書本
+  const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery();
+  // 目前選中的書本（預設為父層傳入的 bookId）
+  const [selectedBookId, setSelectedBookId] = useState<number>(initialBookId);
+  const [showBookPicker, setShowBookPicker] = useState(false);
+  // 取得選中書本的詳細資料（pdfUrl）
+  const selectedBook = allBooks.find(b => b.id === selectedBookId);
+  const bookId = selectedBookId;
+  const pdfUrl = selectedBook?.pdfUrl ?? initialPdfUrl;
+
   const [currentPage, setCurrentPage] = useState(1);
   const [showSidebar, setShowSidebar] = useState(true);
   const [showChat, setShowChat] = useState(true);
@@ -1929,12 +1939,69 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14, externa
 
   const jumpToPage = (page: number) => setCurrentPage(page);
 
+  // 書本選擇器 UI
+  const bookPickerUI = (
+    <div className="relative">
+      <button
+        onClick={() => setShowBookPicker(!showBookPicker)}
+        className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors max-w-[200px]"
+        title="切換書本"
+      >
+        <BookOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+        <span className="truncate text-foreground font-medium">
+          {booksLoading ? '載入中...' : (selectedBook?.title ?? '選擇書本')}
+        </span>
+        <ChevronDown className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+      </button>
+      {showBookPicker && (
+        <div className="absolute top-full left-0 mt-1 w-72 bg-background border border-border rounded-xl shadow-lg z-50 overflow-hidden">
+          <div className="p-2 border-b border-border">
+            <p className="text-xs font-semibold text-muted-foreground px-1">選擇要閱讀的書本</p>
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            {booksLoading ? (
+              <div className="flex justify-center py-6"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
+            ) : allBooks.length === 0 ? (
+              <div className="text-center py-6 text-xs text-muted-foreground">目前沒有公開的書本</div>
+            ) : (
+              allBooks.map(b => (
+                <button
+                  key={b.id}
+                  onClick={() => { setSelectedBookId(b.id); setShowBookPicker(false); setCurrentPage(1); }}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/60 transition-colors ${
+                    b.id === selectedBookId ? 'bg-primary/10' : ''
+                  }`}
+                >
+                  {b.coverImageUrl ? (
+                    <img src={b.coverImageUrl} alt="" className="w-8 h-10 object-cover rounded flex-shrink-0 border border-border" />
+                  ) : (
+                    <div className="w-8 h-10 rounded flex-shrink-0 border border-border bg-muted flex items-center justify-center">
+                      <BookOpen className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-xs font-medium truncate ${b.id === selectedBookId ? 'text-primary' : 'text-foreground'}`}>{b.title}</p>
+                    {b.author && <p className="text-[10px] text-muted-foreground truncate">{b.author}</p>}
+                    <p className="text-[10px] text-muted-foreground">{b.totalPages} 頁</p>
+                  </div>
+                  {b.id === selectedBookId && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   if (!pdfUrl) return (
-    <div className="flex-1 flex items-center justify-center">
+    <div className="flex-1 flex flex-col items-center justify-center gap-4">
       <div className="text-center text-muted-foreground">
         <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
         <p>此書尚未上傳 PDF</p>
+        <p className="text-xs mt-1">請選擇其他書本</p>
       </div>
+      {bookPickerUI}
     </div>
   );
 
@@ -1995,7 +2062,7 @@ function ChaptersTab({ bookId, pdfUrl, onAskAboutChapter, fontSize = 14, externa
           <button className="p-1.5 rounded-lg hover:bg-muted transition-colors" onClick={() => setShowSidebar(!showSidebar)} title={showSidebar ? '收起目錄' : '展開目錄'}>
             <BookMarked className="w-4 h-4 text-muted-foreground" />
           </button>
-          <span className="text-xs text-muted-foreground">PDF 講義瀏覽器</span>
+          {bookPickerUI}
           {/* 分割比例按鈕 */}
           {showChat && (
             <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-1">

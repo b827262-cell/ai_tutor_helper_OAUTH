@@ -788,6 +788,29 @@ export const tutorPublicRouter = router({
       // 用 AI 精簡超長問題（超過 30 字的）
       return await shortenLongQuestions(top4);
     }),
+  // 取得所有公開書本（含 pdfUrl，給智能書本 Tab 選擇切換用）
+  getAllPublicBooks: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const { smartBooks } = await import('../../drizzle/schema');
+    const isAdmin = ctx.user.role === 'admin';
+    const books = await db
+      .select({
+        id: smartBooks.id,
+        title: smartBooks.title,
+        author: smartBooks.author,
+        coverImageUrl: smartBooks.coverImageUrl,
+        pdfUrl: smartBooks.pdfUrl,
+        totalPages: smartBooks.totalPages,
+        pageOffset: smartBooks.pageOffset,
+        examType: smartBooks.examType,
+        processingStatus: smartBooks.processingStatus,
+      })
+      .from(smartBooks)
+      .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
+      .orderBy(asc(smartBooks.createdAt));
+    return books.filter(b => b.processingStatus === 'ready');
+  }),
 });
 
 // ==================== 精準搜尋 + 聊天 ====================
