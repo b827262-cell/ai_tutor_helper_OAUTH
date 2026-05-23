@@ -2796,6 +2796,7 @@ type ConversationItem = {
   role: "teacher" | "student";
   content: string;
   isCorrect?: boolean | null;
+  kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
 };
 
 function AIClassroomTab({ bookId }: { bookId: number }) {
@@ -2827,7 +2828,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     onSuccess: (data) => {
       // 加入 AI 開場白 + 知識點講解
       const kpMsg = `${data.intro}\n\n**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】${data.knowledgePoint.title}**\n${data.knowledgePoint.content}`;
-      setConversation([{ role: "teacher", content: kpMsg }]);
+      setConversation([{ role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
       setCurrentQuiz(data.quiz);
       setCurrentKP(data.knowledgePoint);
       setKnowledgePointIndex(data.knowledgePointIndex);
@@ -2858,7 +2859,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
         // 繼續下一個知識點
         if (data.knowledgePoint) {
           const kpMsg = `**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】${data.knowledgePoint.title}**\n${data.knowledgePoint.content}`;
-          setConversation(prev => [...prev, { role: "teacher", content: kpMsg }]);
+          setConversation(prev => [...prev, { role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
           setCurrentKP(data.knowledgePoint);
         }
         setCurrentQuiz(data.quiz);
@@ -3096,11 +3097,11 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                   {item.role === "teacher" ? (
                     <div>
                       <Streamdown>{item.content}</Streamdown>
-                      {/* 知識點訊息：顯示「儲存到智能筆記」按鈕 */}
-                      {currentKP && item.content.includes(`【知識點`) && item.content.includes(currentKP.title) && (
+                      {/* 知識點訊息：顯示「儲存到智能筆記」按鈕（用 item.kp 避免依賴全域 currentKP） */}
+                      {item.kp && item.content.includes(`【知識點`) && (
                         <div className="mt-2 pt-2 border-t border-border/50">
                           <button
-                            onClick={() => handleSaveKPToNotes(currentKP)}
+                            onClick={() => handleSaveKPToNotes(item.kp!)}
                             disabled={saveNotesMutation.isPending}
                             className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
                           >
