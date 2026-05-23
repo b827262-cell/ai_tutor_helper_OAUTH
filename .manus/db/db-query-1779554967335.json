@@ -1,0 +1,21 @@
+{
+  "query": "SELECT id, title, LEFT(content, 200) as content_preview FROM smart_book_saved_messages WHERE title LIKE '%犯罪後%' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, LEFT(content, 200) as content_preview FROM smart_book_saved_messages WHERE title LIKE '%犯罪後%' LIMIT 3;",
+  "rows": [
+    {
+      "id": "210001",
+      "title": "犯罪後法律變更不罰，影響為何？",
+      "content_preview": "同學您好，"
+    }
+  ],
+  "messages": [
+    "您提出的問題是關於**犯罪後法律變更不罰**的影響。",
+    "根據您提供的講義內容，我搜尋了相關關鍵字，但目前講義中並**沒有直接提及**「犯罪後法律變更不罰」此一法律原則及其影響。講義內容主要聚焦於：",
+    "*   強盜結合犯與強制性交結合犯的構成要件（例如是否需既遂、犯意形成時點、時空關聯性等）。",
+    "*   共同正犯的脫離與中止未遂的認定。",
+    "*   特定犯罪構成要件的解釋（如「逃生通道」的定"
+  ],
+  "stdout": "id\ttitle\tcontent_preview\n210001\t犯罪後法律變更不罰，影響為何？\t同學您好，\n\n您提出的問題是關於**犯罪後法律變更不罰**的影響。\n\n根據您提供的講義內容，我搜尋了相關關鍵字，但目前講義中並**沒有直接提及**「犯罪後法律變更不罰」此一法律原則及其影響。講義內容主要聚焦於：\n\n*   強盜結合犯與強制性交結合犯的構成要件（例如是否需既遂、犯意形成時點、時空關聯性等）。\n*   共同正犯的脫離與中止未遂的認定。\n*   特定犯罪構成要件的解釋（如「逃生通道」的定\n",
+  "stderr": "",
+  "execution_time_ms": 2556
+}

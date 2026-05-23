@@ -3699,6 +3699,55 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   const selectAll = () => setSelectedIds(new Set(notes.map((n) => n.id)));
   const clearSelect = () => setSelectedIds(new Set());
 
+  // ── 把 Markdown 轉成「純文字 + 行樣式」，保持字元 offset 不變 ──
+  // 回傳：{ plainText: string（用於 offset 計算）, lines: { text: string; style: 'h1'|'h2'|'h3'|'bold-line'|'normal'; startOffset: number }[] }
+  function parseMarkdownToLines(raw: string): { plainText: string; lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[] }[] } {
+    // 先把 \r\n 統一成 \n
+    const normalized = raw.replace(/\r\n/g, '\n');
+    const rawLines = normalized.split('\n');
+    const lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[] }[] = [];
+    let offset = 0;
+    for (const rawLine of rawLines) {
+      let text = rawLine;
+      let style = 'normal';
+      // 標題
+      if (/^###\s+/.test(text)) { text = text.replace(/^###\s+/, ''); style = 'h3'; }
+      else if (/^##\s+/.test(text)) { text = text.replace(/^##\s+/, ''); style = 'h2'; }
+      else if (/^#\s+/.test(text)) { text = text.replace(/^#\s+/, ''); style = 'h1'; }
+      // 列表符號（保留文字，移除 * / - 前綴）
+      else if (/^[\*\-]\s+/.test(text)) { text = text.replace(/^[\*\-]\s+/, '• '); style = 'list'; }
+      else if (/^\d+\.\s+/.test(text)) { style = 'list'; }
+      // 計算 inline bold 位置（基於去掉標題符號後的 text）
+      const inlineBolds: { start: number; end: number }[] = [];
+      let plainText = text;
+      // 找出所有 **...** 的位置，記錄 plain offset（去掉 ** 符號後的位置）
+      let searchText = text;
+      let plainOffset = 0;
+      let searchOffset = 0;
+      while (true) {
+        const startIdx = searchText.indexOf('**', searchOffset);
+        if (startIdx === -1) break;
+        const endIdx = searchText.indexOf('**', startIdx + 2);
+        if (endIdx === -1) break;
+        // 在 plainText 中，startIdx 之前有幾個 ** 對已被移除
+        const boldText = searchText.slice(startIdx + 2, endIdx);
+        // 計算到目前為止已移除的 ** 符號數量
+        const removedBefore = (searchText.slice(0, startIdx).match(/\*\*/g) || []).length;
+        const plainStart = startIdx - removedBefore * 2;
+        inlineBolds.push({ start: plainStart, end: plainStart + boldText.length });
+        searchOffset = endIdx + 2;
+      }
+      // 移除所有 ** 符號得到純文字
+      plainText = text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+      // 移除行內 code backtick
+      plainText = plainText.replace(/`([^`]+)`/g, '$1');
+      lines.push({ text: plainText, style, startOffset: offset, inlineBolds });
+      offset += plainText.length + 1; // +1 for \n
+    }
+    const plainText = lines.map(l => l.text).join('\n');
+    return { plainText, lines };
+  }
+
   // ── 螢光筆子元件（inline） ──
   function NoteHighlightedContent({ content, noteHighlights, onAddH }: { content: string; noteHighlights: NoteHighlight[]; onAddH: (h: NoteHighlight) => void }) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -3713,18 +3762,24 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !containerRef.current) return;
       const range = sel.getRangeAt(0);
-      const containerText = containerRef.current.innerText;
+      // 用 preRange.toString() 計算 offset，但這會包含 block 元素的換行
+      // 所以我們用 plainText 來模擬：先用 preRange.toString() 得到選取前的文字，
+      // 再對比 plainText 找到對應位置
       const preRange = range.cloneRange();
       preRange.selectNodeContents(containerRef.current);
       preRange.setEnd(range.startContainer, range.startOffset);
-      const start = preRange.toString().length;
-      const end = start + range.toString().length;
+      const preText = preRange.toString();
+      const selText = range.toString();
+      // innerText 包含 block 換行，我們要對比 plainText
+      // 简單做法：用 preText.length 作為 offset 起點，因為 block 元素會加換行而讓 preText 和 plainText 對齊
+      // 實際上兩者大致相同（我們的 plainText 也用 \n 分隔）
+      const start = preText.length;
+      const end = start + selText.length;
       if (end <= start) return;
       const rect = range.getBoundingClientRect();
-      // 使用 fixed 定位，跟隨選取文字位置，顯示在文字下方
       const toolbarX = Math.min(Math.max(rect.left + rect.width / 2 - 120, 8), window.innerWidth - 260);
       const toolbarY = rect.bottom + 8;
-      setToolbar({ x: toolbarX, y: toolbarY, selectedText: containerText.slice(start, end), startOffset: start, endOffset: end });
+      setToolbar({ x: toolbarX, y: toolbarY, selectedText: selText, startOffset: start, endOffset: end });
       setAnnotationInput(""); setShowAnnotation(false);
     }, []);
 
@@ -3734,23 +3789,68 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
       onAddH(h); setToolbar(null); setBoldToggle(false); window.getSelection()?.removeAllRanges();
     };
 
-    const renderSegments = () => {
-      if (!noteHighlights.length) return <span>{content}</span>;
+    // 解析 Markdown，純文字用於 offset 計算
+    const parsed = parseMarkdownToLines(content);
+    const plainText = parsed.plainText;
+
+    // 在純文字中渲染一段文字，套用螢光筆樣式
+    const renderTextSegment = (text: string, globalStart: number, keyPrefix: string): React.JSX.Element[] => {
+      if (!noteHighlights.length) return [<span key={keyPrefix}>{text}</span>];
       const sorted = [...noteHighlights].sort((a, b) => a.start - b.start);
-      const segments: React.JSX.Element[] = [];
-      let cursor = 0;
+      const segs: React.JSX.Element[] = [];
+      let cursor = globalStart;
+      const globalEnd = globalStart + text.length;
       sorted.forEach((h) => {
-        const s = Math.max(h.start, cursor); const e = h.end;
-        if (s >= e) return;
-        if (cursor < s) segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
+        const s = Math.max(h.start, cursor);
+        const e = Math.min(h.end, globalEnd);
+        if (s >= e || s >= globalEnd || e <= globalStart) return;
+        if (cursor < s) segs.push(<span key={`${keyPrefix}-plain-${cursor}`}>{plainText.slice(cursor, s)}</span>);
         const mt = h.markType || "highlight";
         const co = HIGHLIGHT_COLORS_NOTE.find(c => c.value === h.color) || HIGHLIGHT_COLORS_NOTE[0];
         const ms: React.CSSProperties = { borderRadius: "2px", padding: "0 1px", cursor: h.annotation ? "pointer" : "default", fontWeight: h.bold ? "bold" : undefined, ...(mt === "highlight" ? { backgroundColor: h.color, color: co.text } : mt === "color" ? { color: h.color } : mt === "underline" ? { textDecoration: "underline", textDecorationColor: h.color, color: "inherit" } : { fontWeight: "bold", color: "inherit" }) };
-        segments.push(<span key={h.id} style={{ position: "relative", display: "inline" }}><mark style={ms} onClick={(e) => { if (!h.annotation) return; setActiveAnnotation(activeAnnotation?.id === h.id ? null : h); }}>{content.slice(s, e)}{h.annotation && <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />}</mark>{activeAnnotation?.id === h.id && <span style={{ position: "absolute", left: 0, top: "100%", zIndex: 50, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", marginTop: 6 }}>💬 {h.annotation}</span>}</span>);
+        segs.push(<span key={`${keyPrefix}-h-${h.id}`} style={{ position: "relative", display: "inline" }}><mark style={ms} onClick={() => { if (!h.annotation) return; setActiveAnnotation(activeAnnotation?.id === h.id ? null : h); }}>{plainText.slice(s, e)}{h.annotation && <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />}</mark>{activeAnnotation?.id === h.id && <span style={{ position: "absolute", left: 0, top: "100%", zIndex: 50, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", marginTop: 6 }}>💬 {h.annotation}</span>}</span>);
         cursor = e;
       });
-      if (cursor < content.length) segments.push(<span key="plain-end">{content.slice(cursor)}</span>);
-      return <>{segments}</>;
+      if (cursor < globalEnd) segs.push(<span key={`${keyPrefix}-tail`}>{plainText.slice(cursor, globalEnd)}</span>);
+      return segs;
+    };
+
+    // 套用 inline bold 樣式到文字段
+    const applyInlineBolds = (text: string, inlineBolds: { start: number; end: number }[], lineStart: number, keyPrefix: string): React.JSX.Element[] => {
+      if (!inlineBolds.length) return renderTextSegment(text, lineStart, keyPrefix);
+      const result: React.JSX.Element[] = [];
+      let pos = 0;
+      inlineBolds.forEach((b, bi) => {
+        if (pos < b.start) {
+          const seg = renderTextSegment(text.slice(pos, b.start), lineStart + pos, `${keyPrefix}-pre${bi}`);
+          result.push(...seg);
+        }
+        const boldSeg = renderTextSegment(text.slice(b.start, b.end), lineStart + b.start, `${keyPrefix}-bold${bi}`);
+        result.push(<strong key={`${keyPrefix}-bw${bi}`} style={{ fontWeight: 700 }}>{boldSeg}</strong>);
+        pos = b.end;
+      });
+      if (pos < text.length) {
+        const seg = renderTextSegment(text.slice(pos), lineStart + pos, `${keyPrefix}-post`);
+        result.push(...seg);
+      }
+      return result;
+    };
+
+    const renderSegments = () => {
+      return (
+        <div style={{ lineHeight: 1.9 }}>
+          {parsed.lines.map((line, li) => {
+            const { text, style, startOffset, inlineBolds } = line;
+            const children = applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
+            if (style === 'h1') return <h2 key={li} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
+            if (style === 'h2') return <h3 key={li} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
+            if (style === 'h3') return <h4 key={li} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
+            if (style === 'list') return <div key={li} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}></span><span>{children}</span></div>;
+            if (!text.trim()) return <div key={li} style={{ height: 8 }} />; // 空行
+            return <p key={li} style={{ marginBottom: 4 }}>{children}</p>;
+          })}
+        </div>
+      );
     };
 
     return (

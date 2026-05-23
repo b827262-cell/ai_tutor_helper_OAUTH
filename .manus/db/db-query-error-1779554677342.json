@@ -1,0 +1,32 @@
+{
+  "query": "SHOW TABLES LIKE '%smart%'; SELECT DISTINCT book_id, COUNT(*) as cnt FROM exam_notes GROUP BY book_id LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%smart%'; SELECT DISTINCT book_id, COUNT(*) as cnt FROM exam_notes GROUP BY book_id LIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart%)",
+    "smart_book_categories",
+    "smart_book_category_exam_sources",
+    "smart_book_chapter_completions",
+    "smart_book_chapter_daily_verifications",
+    "smart_book_chapter_qa",
+    "smart_book_chapter_quizzes",
+    "smart_book_chapters",
+    "smart_book_conversations",
+    "smart_book_credit_transactions",
+    "smart_book_credits",
+    "smart_book_learning_sessions",
+    "smart_book_progress",
+    "smart_book_qa_viewed",
+    "smart_book_question_shown",
+    "smart_book_quiz_sessions",
+    "smart_book_review_questions",
+    "smart_book_saved_messages",
+    "smart_book_settings",
+    "smart_book_unit_qa",
+    "smart_book_unit_qa_answers",
+    "smart_book_verifications",
+    "smart_book_wrong_answers",
+    "smart_books",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'book_id' in 'group statement'"
+  ]
+}
