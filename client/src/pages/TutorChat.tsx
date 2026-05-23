@@ -2927,8 +2927,14 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   };
 
   const saveNotesMutation = trpc.savedNotes.save.useMutation({
-    onSuccess: () => toast.success("知識點已儲存到智能筆記！"),
-    onError: () => toast.error("儲存失敗，請稍後再試"),
+    onSuccess: () => {
+      toast.success("知識點已儲存到智能筆記！");
+      // 讓智能筆記頁面切過去時資料是最新的
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.getFolders.invalidate();
+      utils.savedNotes.getCategories.invalidate();
+    },
+    onError: (err) => toast.error("儲存失敗：" + err.message),
   });
 
   const handleSaveKPToNotes = (kp: KnowledgePointData) => {

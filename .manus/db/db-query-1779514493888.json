@@ -1,0 +1,59 @@
+{
+  "query": "SELECT id, title, folder_name, subject_name, created_at FROM smart_book_saved_messages WHERE folder_name = '智能課堂' OR title LIKE '【知識點】%' ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, folder_name, subject_name, created_at FROM smart_book_saved_messages WHERE folder_name = '智能課堂' OR title LIKE '【知識點】%' ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "420007",
+      "title": "【知識點】刑法解題重點與技巧",
+      "folder_name": "智能課堂",
+      "subject_name": "緒章 刑法學習重點",
+      "created_at": "2026-05-23 05:33:51"
+    },
+    {
+      "id": "420006",
+      "title": "「智能課堂」資料夾",
+      "folder_name": "智能課堂",
+      "subject_name": "NULL",
+      "created_at": "2026-05-23 05:33:51"
+    },
+    {
+      "id": "420005",
+      "title": "【知識點】刑法解題重點與技巧",
+      "folder_name": "智能課堂",
+      "subject_name": "緒章 刑法學習重點",
+      "created_at": "2026-05-23 05:28:15"
+    },
+    {
+      "id": "420004",
+      "title": "【知識點】刑法解題重點與技巧",
+      "folder_name": "智能課堂",
+      "subject_name": "緒章 刑法學習重點",
+      "created_at": "2026-05-23 05:27:42"
+    },
+    {
+      "id": "420003",
+      "title": "【知識點】刑法的意義與目的",
+      "folder_name": "智能課堂",
+      "subject_name": "導論",
+      "created_at": "2026-05-23 05:25:47"
+    },
+    {
+      "id": "420002",
+      "title": "【知識點】客觀構成要件的基本概念與要素",
+      "folder_name": "智能課堂",
+      "subject_name": "客觀構成要件",
+      "created_at": "2026-05-23 05:22:10"
+    },
+    {
+      "id": "420001",
+      "title": "【知識點】不溯及既往原則（從舊從輕原則）",
+      "folder_name": "智能課堂",
+      "subject_name": "刑法之基本原則和解釋",
+      "created_at": "2026-05-23 05:20:51"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tfolder_name\tsubject_name\tcreated_at\n420007\t【知識點】刑法解題重點與技巧\t智能課堂\t緒章 刑法學習重點\t2026-05-23 05:33:51\n420006\t「智能課堂」資料夾\t智能課堂\tNULL\t2026-05-23 05:33:51\n420005\t【知識點】刑法解題重點與技巧\t智能課堂\t緒章 刑法學習重點\t2026-05-23 05:28:15\n420004\t【知識點】刑法解題重點與技巧\t智能課堂\t緒章 刑法學習重點\t2026-05-23 05:27:42\n420003\t【知識點】刑法的意義與目的\t智能課堂\t導論\t2026-05-23 05:25:47\n420002\t【知識點】客觀構成要件的基本概念與要素\t智能課堂\t客觀構成要件\t2026-05-23 05:22:10\n420001\t【知識點】不溯及既往原則（從舊從輕原則）\t智能課堂\t刑法之基本原則和解釋\t2026-05-23 05:20:51\n",
+  "stderr": "",
+  "execution_time_ms": 1787
+}
