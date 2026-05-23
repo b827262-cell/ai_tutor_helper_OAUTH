@@ -1004,30 +1004,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             📚 書本練習題
           </button>
-          <button
-            onClick={() => { setSourceMode('teacher'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('exam_set'); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'teacher' ? 'bg-green-600 text-white border-green-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            🎓 老師精選題
-          </button>
-          <button
-            onClick={() => { setSourceMode('simulation'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('real_exam'); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'simulation' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            🧠 精選模擬題
-          </button>
-          <button
-            onClick={() => { setSourceMode('past'); setPage(1); setSelectedSourceId(null); setSelectedSourceType('past_exam'); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'past' ? 'bg-amber-600 text-white border-amber-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            📜 歷屆考古題
-          </button>
+          {/* 老師精選題、精選模擬題、歷屆考古題 暫時隱藏 */}
           <button
             onClick={() => { setSourceMode('wrongbook'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
