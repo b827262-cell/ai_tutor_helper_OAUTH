@@ -2811,6 +2811,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   const [lessonSummary, setLessonSummary] = useState("");
   const [userInput, setUserInput] = useState("");
   const [showExplanations, setShowExplanations] = useState(false);
+  const [answeredQuiz, setAnsweredQuiz] = useState<QuizData | null>(null); // 保存已答題的選擇題，feedback 階段用
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -2861,6 +2862,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           setCurrentKP(data.knowledgePoint);
         }
         setCurrentQuiz(data.quiz);
+        setAnsweredQuiz(null); // 清除已答題的快照
         setSelectedAnswer(null);
         setShowExplanations(false);
         setPhase("quiz");
@@ -2904,6 +2906,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     if (selectedAnswer || !selectedChapterId || !currentQuiz) return;
     setSelectedAnswer(label);
     setShowExplanations(true);
+    setAnsweredQuiz(currentQuiz); // 保存當前題目，避免 submitAnswer 回來後被新 quiz 覆蓋
     const isCorrect = label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
     const answerText = currentQuiz.options.find(o => o.label === label)?.text ?? label;
     setConversation(prev => [...prev, { role: "student", content: `我選 ${label}. ${answerText}`, isCorrect }]);
@@ -2957,6 +2960,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setSelectedChapterId(null);
     setSelectedChapterTitle("");
     setCurrentQuiz(null);
+    setAnsweredQuiz(null);
     setCurrentKP(null);
     setSelectedAnswer(null);
     setShowExplanations(false);
@@ -3134,81 +3138,87 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             )}
           </div>
 
-          {/* AI 主動出題：選擇題選項區（quiz 和 feedback 階段都顯示） */}
-          {(phase === "quiz" || (phase === "feedback" && currentQuiz)) && !isLoading && currentQuiz && (
-            <div className="mt-4 p-4 rounded-2xl border-2 border-violet-200 bg-violet-500/5">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-6 h-6 rounded-lg bg-violet-500 flex items-center justify-center">
-                  <span className="text-white text-xs font-bold">❓</span>
+          {/* AI 主動出題：選擇題選項區 */}
+          {/* feedback 階段用 answeredQuiz（已答題快照），避免 submitAnswer 回來後被新 quiz 覆蓋選項 */}
+          {(phase === "quiz" || phase === "feedback") && (() => {
+            const displayQuiz = phase === "feedback" ? (answeredQuiz ?? currentQuiz) : currentQuiz;
+            if (!displayQuiz) return null;
+            if (phase === "quiz" && isLoading) return null;
+            const hasAnswered = !!selectedAnswer;
+            return (
+              <div className="mt-4 p-4 rounded-2xl border-2 border-violet-200 bg-violet-500/5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-6 h-6 rounded-lg bg-violet-500 flex items-center justify-center">
+                    <span className="text-white text-xs font-bold">❓</span>
+                  </div>
+                  <p className="text-sm font-semibold text-violet-700">📝 考考你</p>
                 </div>
-                <p className="text-sm font-semibold text-violet-700">📝 考考你</p>
-              </div>
-              <p className="text-sm font-medium mb-4 leading-relaxed">{currentQuiz.question}</p>
-              <div className="grid grid-cols-1 gap-2">
-                {currentQuiz.options.map((opt) => {
-                  const isSelected = selectedAnswer === opt.label;
-                  const isCorrectOpt = opt.label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
-                  const hasAnswered = !!selectedAnswer;
-                  return (
-                    <div key={opt.label}>
-                      <button
-                        onClick={() => handleSelectAnswer(opt.label)}
-                        disabled={hasAnswered}
-                        className={`w-full text-left px-4 py-3 rounded-xl border-2 transition-all text-sm flex items-center gap-3 ${
-                          hasAnswered
-                            ? isCorrectOpt
-                              ? "border-green-500 bg-green-500/10 text-green-800"
-                              : isSelected
-                              ? "border-red-400 bg-red-500/10 text-red-800"
-                              : "border-border opacity-60"
-                            : "border-border hover:border-violet-400 hover:bg-violet-500/5"
-                        }`}
-                      >
-                        <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
-                          hasAnswered
-                            ? isCorrectOpt
-                              ? "bg-green-500 text-white"
-                              : isSelected
-                              ? "bg-red-400 text-white"
+                <p className="text-sm font-medium mb-4 leading-relaxed">{displayQuiz.question}</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {displayQuiz.options.map((opt) => {
+                    const isSelected = selectedAnswer === opt.label;
+                    const isCorrectOpt = opt.label.toUpperCase() === displayQuiz.correctAnswer.toUpperCase();
+                    return (
+                      <div key={opt.label}>
+                        <button
+                          onClick={() => handleSelectAnswer(opt.label)}
+                          disabled={hasAnswered}
+                          className={`w-full text-left px-4 py-3 rounded-xl border-2 transition-all text-sm flex items-center gap-3 ${
+                            hasAnswered
+                              ? isCorrectOpt
+                                ? "border-green-500 bg-green-500/10 text-green-800"
+                                : isSelected
+                                ? "border-red-400 bg-red-500/10 text-red-800"
+                                : "border-border opacity-60"
+                              : "border-border hover:border-violet-400 hover:bg-violet-500/5"
+                          }`}
+                        >
+                          <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                            hasAnswered
+                              ? isCorrectOpt
+                                ? "bg-green-500 text-white"
+                                : isSelected
+                                ? "bg-red-400 text-white"
+                                : "bg-muted text-muted-foreground"
                               : "bg-muted text-muted-foreground"
-                            : "bg-muted text-muted-foreground"
-                        }`}>{opt.label}</span>
-                        <span className="flex-1">{opt.text}</span>
-                        {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-green-600 flex-shrink-0" />}
-                        {hasAnswered && isSelected && !isCorrectOpt && <span className="text-red-500 text-xs flex-shrink-0">✗</span>}
-                      </button>
-                      {/* 選項解釋：選完後顯示 */}
-                      {showExplanations && hasAnswered && opt.explanation && (
-                        <div className={`mt-1 mx-1 px-3 py-2 rounded-lg text-xs leading-relaxed ${
-                          isCorrectOpt
-                            ? "bg-green-50 border border-green-200 text-green-800"
-                            : "bg-red-50 border border-red-200 text-red-800"
-                        }`}>
-                          <span className="font-semibold mr-1">{isCorrectOpt ? "✅ 正確：" : "❌ 錯誤："}</span>
-                          {opt.explanation}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {/* 自由提問 */}
-              {phase === "quiz" && (
-                <div className="mt-3 flex gap-2">
-                  <Input
-                    placeholder="有問題可以問老師..."
-                    value={userInput}
-                    onChange={(e) => setUserInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
-                    className="flex-1 h-9 text-sm"
-                  />
-                  <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
-                    <Send className="w-3.5 h-3.5" />
-                  </Button>
+                          }`}>{opt.label}</span>
+                          <span className="flex-1">{opt.text}</span>
+                          {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-green-600 flex-shrink-0" />}
+                          {hasAnswered && isSelected && !isCorrectOpt && <span className="text-red-500 text-xs flex-shrink-0">✗</span>}
+                        </button>
+                        {/* 選項解釋：選完後顯示 */}
+                        {showExplanations && hasAnswered && opt.explanation && (
+                          <div className={`mt-1 mx-1 px-3 py-2 rounded-lg text-xs leading-relaxed ${
+                            isCorrectOpt
+                              ? "bg-green-50 border border-green-200 text-green-800"
+                              : "bg-red-50 border border-red-200 text-red-800"
+                          }`}>
+                            <span className="font-semibold mr-1">{isCorrectOpt ? "✅ 正確：" : "❌ 錯誤："}</span>
+                            {opt.explanation}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-          )}
+                {/* 自由提問 */}
+                {phase === "quiz" && (
+                  <div className="mt-3 flex gap-2">
+                    <Input
+                      placeholder="有問題可以問老師..."
+                      value={userInput}
+                      onChange={(e) => setUserInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
+                      className="flex-1 h-9 text-sm"
+                    />
+                    <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
+                      <Send className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 課程結束 */}
           {phase === "summary" && !isLoading && (
