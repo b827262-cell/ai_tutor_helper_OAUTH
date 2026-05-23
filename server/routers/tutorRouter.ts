@@ -242,6 +242,44 @@ export const tutorSubjectBooksAdminRouter = router({
       return { success: true };
     }),
 
+  // 更新書本對應類科的排序（sortOrder）
+  updateBookSortOrder: protectedProcedure
+    .input(z.object({
+      subjectId: z.number(),
+      // 將書本對應的 tutorSubjectBooks.id 下移或上移
+      bookLinkId: z.number(),
+      direction: z.enum(['up', 'down']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得該類科所有書本，依 sortOrder 排序
+      const allLinks = await db
+        .select({ id: tutorSubjectBooks.id, sortOrder: tutorSubjectBooks.sortOrder })
+        .from(tutorSubjectBooks)
+        .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectBooks.sortOrder), asc(tutorSubjectBooks.id));
+      const idx = allLinks.findIndex(l => l.id === input.bookLinkId);
+      if (idx === -1) throw new TRPCError({ code: 'NOT_FOUND' });
+      const swapIdx = input.direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= allLinks.length) return { success: true }; // 已在首尾
+      // 交換 sortOrder
+      const a = allLinks[idx];
+      const b = allLinks[swapIdx];
+      const newSortA = b.sortOrder;
+      const newSortB = a.sortOrder;
+      // 若兩者 sortOrder 相同，用 index 區分
+      if (newSortA === newSortB) {
+        await db.update(tutorSubjectBooks).set({ sortOrder: idx * 10 }).where(eq(tutorSubjectBooks.id, a.id));
+        await db.update(tutorSubjectBooks).set({ sortOrder: swapIdx * 10 }).where(eq(tutorSubjectBooks.id, b.id));
+      } else {
+        await db.update(tutorSubjectBooks).set({ sortOrder: newSortA }).where(eq(tutorSubjectBooks.id, a.id));
+        await db.update(tutorSubjectBooks).set({ sortOrder: newSortB }).where(eq(tutorSubjectBooks.id, b.id));
+      }
+      return { success: true };
+    }),
+
   // 取得所有智能書本（供後台選擇關聯用）
   getAllSmartBooks: protectedProcedure
     .input(z.object({ keyword: z.string().optional() }))

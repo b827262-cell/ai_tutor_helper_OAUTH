@@ -92,6 +92,13 @@ function SubjectCard({ subject }: { subject: Subject }) {
     onError: (e) => toast.error("移除失敗：" + e.message),
   });
 
+  const updateSortMutation = trpc.tutorSubjectBooksAdmin.updateBookSortOrder.useMutation({
+    onSuccess: () => {
+      utils.tutorSubjectBooksAdmin.getBySubject.invalidate({ subjectId: subject.id });
+    },
+    onError: (e) => toast.error("排序失敗：" + e.message),
+  });
+
   const updateMutation = trpc.tutorSubjectsAdmin.update.useMutation({
     onSuccess: () => {
       toast.success("已更新");
@@ -288,6 +295,25 @@ function SubjectCard({ subject }: { subject: Subject }) {
                     <p className="text-xs text-muted-foreground truncate">
                       {b.bookAuthor} · ID: {b.smartBookId}
                     </p>
+                  </div>
+                  {/* 上移/下移按鈕 */}
+                  <div className="flex flex-col gap-0.5 flex-shrink-0">
+                    <button
+                      className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
+                      title="上移"
+                      disabled={updateSortMutation.isPending || (linkedBooks as BookRow[]).indexOf(b) === 0}
+                      onClick={() => b.id && updateSortMutation.mutate({ subjectId: subject.id, bookLinkId: b.id, direction: 'up' })}
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
+                      title="下移"
+                      disabled={updateSortMutation.isPending || (linkedBooks as BookRow[]).indexOf(b) === (linkedBooks as BookRow[]).length - 1}
+                      onClick={() => b.id && updateSortMutation.mutate({ subjectId: subject.id, bookLinkId: b.id, direction: 'down' })}
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <Button
                     variant="ghost"
