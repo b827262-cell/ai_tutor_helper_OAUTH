@@ -1729,12 +1729,13 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { examSetQuestions, examSets, smartBookReviewQuestions } = await import("../../drizzle/schema");
+      const { examSetQuestions, examSets, smartBookReviewQuestions, smartBookChapters: sbChapters } = await import("../../drizzle/schema");
       const offset = (input.page - 1) * input.pageSize;
       const results: Array<{
         id: number;
         type: "unitqa" | "chapterqa" | "exam" | "review";
         chapterId?: number | null;
+        chapterTitle?: string | null;
         questionText: string;
         options?: Array<{ label: string; text: string; isCorrect?: boolean }> | null;
         correctAnswer?: string | null;
@@ -1761,12 +1762,14 @@ ${aiAnswer.slice(0, 1500)}
             .select({
               id: smartBookReviewQuestions.id,
               chapterId: smartBookReviewQuestions.chapterId,
+              chapterTitle: sbChapters.title,
               question: smartBookReviewQuestions.question,
               options: smartBookReviewQuestions.options,
               correctIndex: smartBookReviewQuestions.correctIndex,
               hint: smartBookReviewQuestions.hint,
             })
             .from(smartBookReviewQuestions)
+            .leftJoin(sbChapters, eq(smartBookReviewQuestions.chapterId, sbChapters.id))
             .where(and(...reviewConditions))
             .orderBy(asc(smartBookReviewQuestions.id))
             .limit(input.pageSize)
@@ -1788,6 +1791,7 @@ ${aiAnswer.slice(0, 1500)}
               id: r.id,
               type: "review" as const,
               chapterId: r.chapterId,
+              chapterTitle: r.chapterTitle ?? undefined,
               questionText: r.question,
               options: parsedOptions,
               correctAnswer: correctLabel,
@@ -2378,6 +2382,7 @@ ${aiAnswer.slice(0, 1500)}
       sourceType: z.enum(['exam_set', 'real_exam', 'ai_exam']),
       bookId: z.number().optional(),
       questionText: z.string().optional(),
+      chapterName: z.string().optional(),
       correctAnswer: z.string().optional(),
       userAnswer: z.string().optional(),
       options: z.array(z.object({ label: z.string(), text: z.string() })).optional(),
@@ -2423,6 +2428,7 @@ ${aiAnswer.slice(0, 1500)}
         sourceType: input.sourceType,
         bookId: input.bookId ?? null,
         questionText: input.questionText ?? null,
+        chapterName: input.chapterName ?? null,
         correctAnswer: input.correctAnswer ?? null,
         userAnswer: input.userAnswer ?? null,
         options: input.options ? JSON.stringify(input.options) : null,
@@ -2508,6 +2514,74 @@ ${aiAnswer.slice(0, 1500)}
           eq(practiceWrongBook.sourceType, input.sourceType),
         ));
       return records;
+    }),
+
+  /** 模擬考試：隨機取題（支援章節篩選、指定題數） */
+  getMockExamQuestions: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().optional(), // null = 全部章節
+      count: z.number().min(1).max(100).default(10),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { smartBookReviewQuestions, smartBookChapters } = await import('../../drizzle/schema');
+
+      // 建立查詢條件
+      const conditions: any[] = [eq(smartBookReviewQuestions.bookId, input.bookId)];
+      if (input.chapterId) {
+        conditions.push(eq(smartBookReviewQuestions.chapterId, input.chapterId));
+      }
+
+      // 取得所有符合條件的題目（含章節名稱）
+      const allRows = await db
+        .select({
+          id: smartBookReviewQuestions.id,
+          chapterId: smartBookReviewQuestions.chapterId,
+          chapterTitle: smartBookChapters.title,
+          question: smartBookReviewQuestions.question,
+          options: smartBookReviewQuestions.options,
+          correctIndex: smartBookReviewQuestions.correctIndex,
+          hint: smartBookReviewQuestions.hint,
+          difficulty: smartBookReviewQuestions.difficulty,
+        })
+        .from(smartBookReviewQuestions)
+        .leftJoin(smartBookChapters, eq(smartBookReviewQuestions.chapterId, smartBookChapters.id))
+        .where(and(...conditions));
+
+      if (allRows.length === 0) return { questions: [], total: 0 };
+
+      // 隨機打亂並取指定題數
+      const shuffled = [...allRows].sort(() => Math.random() - 0.5);
+      const selected = shuffled.slice(0, Math.min(input.count, shuffled.length));
+
+      const questions = selected.map(r => {
+        let parsedOptions: Array<{ label: string; text: string }> = [];
+        try {
+          const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+          if (Array.isArray(raw)) {
+            parsedOptions = raw.map((o: any, idx: number) => ({
+              label: String.fromCharCode(65 + idx),
+              text: typeof o === 'string' ? o : (o.text ?? o.label ?? String(o)),
+            }));
+          }
+        } catch {}
+        const correctLabel = parsedOptions[r.correctIndex]?.label ?? String.fromCharCode(65 + r.correctIndex);
+        return {
+          id: r.id,
+          chapterId: r.chapterId,
+          chapterTitle: r.chapterTitle ?? '未分類',
+          question: r.question,
+          options: parsedOptions,
+          correctAnswer: correctLabel,
+          correctIndex: r.correctIndex,
+          hint: r.hint ?? null,
+          difficulty: r.difficulty ?? 'medium',
+        };
+      });
+
+      return { questions, total: allRows.length };
     }),
 });
 

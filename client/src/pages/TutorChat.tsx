@@ -847,8 +847,25 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
-  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook'>('book');
+  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock'>('book');
+  // 模擬考試 state
+  const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
+  const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
+  const [mockCount, setMockCount] = useState(10);
+  const [mockSecondsPerQ, setMockSecondsPerQ] = useState(10);
+  const [mockQuestions, setMockQuestions] = useState<any[]>([]);
+  const [mockCurrentIdx, setMockCurrentIdx] = useState(0);
+  const [mockAnswers, setMockAnswers] = useState<Record<number, string>>({}); // questionId -> selected label
+  const [mockQTimer, setMockQTimer] = useState(0); // 單題剩餘秒數
+  const [mockTotalTimer, setMockTotalTimer] = useState(0); // 總剩餘秒數
+  const [mockEnabled, setMockEnabled] = useState(false); // 控制 query 觸發
+  const [mockQueryKey, setMockQueryKey] = useState(0); // 強制重新取題
+  const mockQueryInput = useMemo(() => ({ bookId, chapterId: mockChapterId, count: mockCount }), [bookId, mockChapterId, mockCount, mockQueryKey]);
+  const { data: mockExamData, isLoading: mockLoading } = trpc.tutorChat.getMockExamQuestions.useQuery(
+    mockQueryInput,
+    { enabled: mockEnabled, staleTime: 0 }
+  );
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
   const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam' | 'past_exam'>('exam_set');
   // 簡答題作答區
@@ -877,6 +894,55 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   }, { enabled: sourceMode === 'book' });
   const questions = practiceData?.items ?? [];
   const practiceTotal = practiceData?.total ?? 0;
+
+  // 模擬考試：當 data 回來後，啟動考試
+  useEffect(() => {
+    if (mockEnabled && mockExamData && mockExamData.questions.length > 0) {
+      setMockQuestions(mockExamData.questions);
+      setMockCurrentIdx(0);
+      setMockAnswers({});
+      setMockQTimer(mockSecondsPerQ);
+      setMockTotalTimer(mockExamData.questions.length * mockSecondsPerQ);
+      setMockPhase('exam');
+      setMockEnabled(false);
+    }
+  }, [mockEnabled, mockExamData]);
+
+  // 模擬考試：單題倒數計時
+  useEffect(() => {
+    if (mockPhase !== 'exam') return;
+    if (mockCurrentIdx >= mockQuestions.length) { setMockPhase('result'); return; }
+    setMockQTimer(mockSecondsPerQ);
+    const qInterval = setInterval(() => {
+      setMockQTimer(prev => {
+        if (prev <= 1) { clearInterval(qInterval); return 0; }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(qInterval);
+  }, [mockPhase, mockCurrentIdx, mockQuestions.length, mockSecondsPerQ]);
+
+  // 單題時間到自動跳下一題
+  useEffect(() => {
+    if (mockPhase !== 'exam' || mockQTimer > 0) return;
+    if (mockCurrentIdx < mockQuestions.length - 1) {
+      setMockCurrentIdx(prev => prev + 1);
+    } else {
+      setMockPhase('result');
+    }
+  }, [mockQTimer, mockPhase, mockCurrentIdx, mockQuestions.length]);
+
+  // 模擬考試：總倒數計時
+  useEffect(() => {
+    if (mockPhase !== 'exam') return;
+    const totalInterval = setInterval(() => {
+      setMockTotalTimer(prev => {
+        if (prev <= 1) { clearInterval(totalInterval); setMockPhase('result'); return 0; }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(totalInterval);
+  }, [mockPhase]);
 
   // 老師精選題：來自智能解題（exam_set）
   const { data: teacherSources = [], isLoading: teacherSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
@@ -977,6 +1043,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     correctAnswer?: string,
     userAnswer?: string,
     options?: { label: string; text: string }[],
+    chapterName?: string,
   ) => {
     if (wrongBookAdded[qKey]) return;
     addToWrongBookMutation.mutate({
@@ -985,6 +1052,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
       sourceType: srcType,
       bookId,
       questionText,
+      chapterName,
       correctAnswer,
       userAnswer,
       options,
@@ -1006,6 +1074,14 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           </button>
           {/* 老師精選題、精選模擬題、歷屆考古題 暫時隱藏 */}
           <button
+            onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'mock' ? 'bg-violet-600 text-white border-violet-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            ⏱️ 模擬考試
+          </button>
+          <button
             onClick={() => { setSourceMode('wrongbook'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
               sourceMode === 'wrongbook' ? 'bg-red-600 text-white border-red-600' : 'border-border text-muted-foreground hover:bg-muted'
@@ -1014,6 +1090,203 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             📌 我的錯題本
           </button>
         </div>
+
+        {/* 模擬考試 */}
+        {sourceMode === 'mock' && (
+          <div className="space-y-4">
+            {/* 設定頁 */}
+            {mockPhase === 'setup' && (
+              <div className="max-w-lg mx-auto space-y-5 pt-4">
+                <h3 className="text-lg font-semibold text-foreground">⚙️ 模擬考試設定</h3>
+                {/* 章節選擇 */}
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-foreground">考試範圍</label>
+                  <select
+                    className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
+                    value={mockChapterId ?? ""}
+                    onChange={e => setMockChapterId(e.target.value ? parseInt(e.target.value) : undefined)}
+                  >
+                    <option value="">全部章節</option>
+                    {chapters.filter(c => !c.parentChapterId).map(c => (
+                      <option key={c.id} value={c.id}>{c.title}</option>
+                    ))}
+                  </select>
+                </div>
+                {/* 題數 */}
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-foreground">題數</label>
+                  <input
+                    type="number" min={1} max={100}
+                    className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
+                    value={mockCount}
+                    onChange={e => setMockCount(Math.max(1, Math.min(100, parseInt(e.target.value) || 10)))}
+                  />
+                </div>
+                {/* 每題秒數 */}
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-foreground">每題思考時間（秒）</label>
+                  <input
+                    type="number" min={5} max={300}
+                    className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
+                    value={mockSecondsPerQ}
+                    onChange={e => setMockSecondsPerQ(Math.max(5, Math.min(300, parseInt(e.target.value) || 10)))}
+                  />
+                  <p className="text-xs text-muted-foreground">預計總考試時間：{Math.floor(mockCount * mockSecondsPerQ / 60)} 分 {mockCount * mockSecondsPerQ % 60} 秒</p>
+                </div>
+                <button
+                  className="w-full py-2.5 bg-violet-600 text-white rounded-xl font-medium hover:bg-violet-700 transition-colors disabled:opacity-50"
+                  disabled={mockLoading}
+                  onClick={() => { setMockQueryKey(k => k + 1); setMockEnabled(true); }}
+                >
+                  {mockLoading ? '取題中...' : '開始考試'}
+                </button>
+                {mockExamData && mockExamData.questions.length === 0 && (
+                  <p className="text-center text-sm text-red-500">此範圍尚無練習題目，請先在書本練習題中答題。</p>
+                )}
+              </div>
+            )}
+
+            {/* 作答頁 */}
+            {mockPhase === 'exam' && mockQuestions.length > 0 && (() => {
+              const q = mockQuestions[mockCurrentIdx];
+              const totalSecs = mockQuestions.length * mockSecondsPerQ;
+              const totalMins = Math.floor(mockTotalTimer / 60);
+              const totalSec2 = mockTotalTimer % 60;
+              const qPct = (mockQTimer / mockSecondsPerQ) * 100;
+              const totalPct = (mockTotalTimer / totalSecs) * 100;
+              return (
+                <div className="space-y-4">
+                  {/* 頂部狀態列 */}
+                  <div className="flex items-center justify-between gap-4 bg-muted/40 rounded-xl px-4 py-2.5">
+                    <span className="text-sm font-medium text-foreground">{mockCurrentIdx + 1} / {mockQuestions.length} 題</span>
+                    <div className="flex items-center gap-3">
+                      {/* 單題倒數 */}
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-20 h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className="h-full bg-violet-500 transition-all" style={{ width: `${qPct}%` }} />
+                        </div>
+                        <span className={`text-xs font-mono font-semibold ${mockQTimer <= 3 ? 'text-red-500' : 'text-violet-600'}`}>{mockQTimer}s</span>
+                      </div>
+                      {/* 總倒數 */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-muted-foreground">總剩：</span>
+                        <div className="w-24 h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className="h-full bg-amber-400 transition-all" style={{ width: `${totalPct}%` }} />
+                        </div>
+                        <span className={`text-xs font-mono font-semibold ${mockTotalTimer <= 30 ? 'text-red-500' : 'text-amber-600'}`}>{totalMins}:{String(totalSec2).padStart(2,'0')}</span>
+                      </div>
+                    </div>
+                    <button
+                      className="text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-2 py-1"
+                      onClick={() => setMockPhase('result')}
+                    >交卷</button>
+                  </div>
+
+                  {/* 題目內容 */}
+                  <div className="border border-border rounded-2xl p-5 bg-card space-y-4">
+                    <div className="flex items-start gap-2">
+                      <span className="text-xs bg-violet-100 text-violet-700 px-2 py-0.5 rounded-full font-medium shrink-0 mt-0.5">Q{mockCurrentIdx + 1}</span>
+                      <span className="text-xs text-muted-foreground shrink-0 mt-0.5">{q.chapterTitle}</span>
+                    </div>
+                    <p className="text-sm font-medium text-foreground leading-relaxed">{q.question}</p>
+                    <div className="space-y-2">
+                      {q.options.map((opt: { label: string; text: string }) => {
+                        const isSelected = mockAnswers[q.id] === opt.label;
+                        return (
+                          <button
+                            key={opt.label}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl border text-sm transition-colors ${
+                              isSelected ? 'bg-violet-100 border-violet-400 text-violet-800 font-medium' : 'border-border hover:bg-muted'
+                            }`}
+                            onClick={() => {
+                              setMockAnswers(prev => ({ ...prev, [q.id]: opt.label }));
+                              // 選完自動跳下一題
+                              setTimeout(() => {
+                                if (mockCurrentIdx < mockQuestions.length - 1) setMockCurrentIdx(prev => prev + 1);
+                                else setMockPhase('result');
+                              }, 300);
+                            }}
+                          >
+                            <span className="font-semibold mr-2">{opt.label}.</span>{opt.text.replace(/^[A-Da-d][.、．]\s*/, '')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {/* 跳過按鈕 */}
+                    <button
+                      className="text-xs text-muted-foreground underline"
+                      onClick={() => {
+                        if (mockCurrentIdx < mockQuestions.length - 1) setMockCurrentIdx(prev => prev + 1);
+                        else setMockPhase('result');
+                      }}
+                    >跳過此題</button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* 結果頁 */}
+            {mockPhase === 'result' && (() => {
+              const correct = mockQuestions.filter(q => mockAnswers[q.id] === q.correctAnswer).length;
+              const total = mockQuestions.length;
+              const rate = total > 0 ? Math.round((correct / total) * 100) : 0;
+              const timeUsed = mockQuestions.length * mockSecondsPerQ - mockTotalTimer;
+              const minsUsed = Math.floor(timeUsed / 60);
+              const secsUsed = timeUsed % 60;
+              return (
+                <div className="space-y-4">
+                  {/* 結果摘要 */}
+                  <div className="bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-200 rounded-2xl p-5 text-center space-y-2">
+                    <p className="text-4xl font-bold text-violet-700">{rate}%</p>
+                    <p className="text-sm text-muted-foreground">答對 {correct} / {total} 題</p>
+                    {timeUsed > 0 && <p className="text-xs text-muted-foreground">用時 {minsUsed > 0 ? `${minsUsed}分` : ''}{secsUsed}秒</p>}
+                    <div className="flex justify-center gap-3 pt-2">
+                      <button
+                        className="px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-medium hover:bg-violet-700 transition-colors"
+                        onClick={() => { setMockPhase('setup'); setMockQuestions([]); setMockAnswers({}); }}
+                      >再考一次</button>
+                      <button
+                        className="px-4 py-2 border border-border rounded-xl text-sm text-muted-foreground hover:bg-muted transition-colors"
+                        onClick={() => setSourceMode('book')}
+                      >返回練習題</button>
+                    </div>
+                  </div>
+
+                  {/* 錯題明細 */}
+                  {mockQuestions.some(q => mockAnswers[q.id] !== q.correctAnswer) && (
+                    <div className="space-y-3">
+                      <h4 className="text-sm font-semibold text-foreground">錯題明細</h4>
+                      {mockQuestions.map((q, idx) => {
+                        const userAns = mockAnswers[q.id];
+                        const isCorrect = userAns === q.correctAnswer;
+                        if (isCorrect) return null;
+                        return (
+                          <div key={q.id} className="border border-red-200 bg-red-50/50 rounded-xl p-4 space-y-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">Q{idx + 1}</span>
+                              <span className="text-xs text-muted-foreground">{q.chapterTitle}</span>
+                            </div>
+                            <p className="text-sm text-foreground leading-relaxed">{q.question}</p>
+                            <div className="flex gap-3 text-xs">
+                              <span className="text-red-600">我的答案：{userAns ?? '未作答'}</span>
+                              <span className="text-green-700">正確答案：{q.correctAnswer}</span>
+                            </div>
+                            {q.hint && <p className="text-xs text-muted-foreground bg-white rounded-lg p-2 border border-border">💡 {q.hint}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* 全對提示 */}
+                  {mockQuestions.every(q => mockAnswers[q.id] === q.correctAnswer) && (
+                    <div className="text-center py-4 text-emerald-600 font-medium">🎉 全部答對！小筆記與有餘。</div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {/* 書本練習題篩選列 */}
         {sourceMode === 'book' && (
@@ -1317,7 +1590,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         (wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
                       }`}
-                      onClick={() => handleAddToWrongBook(qKey, q.id, 'ai_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined)}
+                      onClick={() => handleAddToWrongBook(qKey, q.id, 'ai_exam', q.questionText, q.correctAnswer ?? undefined, answers[qKey], q.options as { label: string; text: string }[] | undefined, (q as any).chapterTitle ?? undefined)}
                       disabled={wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)}
                     >
                       📌 {(wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) ? '已入錯題本' : '加入錯題本'}
@@ -1372,8 +1645,10 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
               <div className="space-y-4">
                 {wrongBookItems.map((item, idx) => {
                   const isResolved = item.isResolved === 1 || wrongBookResolved[item.questionId];
-                  const srcLabel = item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : '書本練習題';
-                  const srcColor = item.sourceType === 'exam_set' ? 'bg-green-100 text-green-700' : item.sourceType === 'real_exam' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700';
+                  const srcLabel = (item as any).chapterName ?? (
+                    item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : '書本練習題'
+                  );
+                  const srcColor = 'bg-indigo-100 text-indigo-700';
                   return (
                     <div key={item.id} className={`border rounded-2xl p-4 space-y-3 transition-opacity ${
                       isResolved ? 'border-border/40 opacity-60 bg-muted/30' : 'border-border bg-card'

@@ -3424,6 +3424,7 @@ export const practiceWrongBook = mysqlTable("practice_wrong_book", {
   sourceType: mysqlEnum("source_type", ['exam_set', 'real_exam', 'ai_exam']).notNull(), // 題目來源類型
   bookId: int("book_id"),                        // 關聯的書本 ID（方便查詢）
   questionText: text("question_text"),           // 題目內容快照（方便顯示）
+  chapterName: varchar("chapter_name", { length: 255 }), // 章節名稱快照
   correctAnswer: varchar("correct_answer", { length: 50 }), // 正確答案
   userAnswer: varchar("user_answer", { length: 50 }),       // 最後一次作答
   wrongCount: int("wrong_count").default(1).notNull(),
