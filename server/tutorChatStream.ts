@@ -1,0 +1,356 @@
+/**
+ * 智能問答 Streaming SSE 端點
+ * 複用 tutorRouter ask 的搜尋邏輯，但改用 invokeLLMStream 串流輸出
+ * 讓 AI 回答邊生成邊傳給前端，體感等待時間從 15 秒縮短到 1-2 秒
+ */
+import { Request, Response } from "express";
+import { eq, and, like, asc, sql } from "drizzle-orm";
+import { getDb } from "./db";
+import { invokeLLMStream } from "./_core/llm-providers";
+import {
+  smartBookChapters,
+  smartBookUnitQA,
+  smartBookSavedMessages,
+  tutorChatSessions,
+  tutorChatMessages,
+} from "../drizzle/schema";
+
+// 從書本 pageIndex 提取頁面內容
+function extractPageContent(
+  extractedText: string,
+  pageIndex: Array<{ page: number; startChar: number; endChar: number }>,
+  pages: number[]
+): { content: string; pages: number[] } {
+  let content = "";
+  const foundPages: number[] = [];
+  for (const p of pages) {
+    const pi = pageIndex.find((x) => x.page === p);
+    if (pi) {
+      const text = extractedText.slice(pi.startChar, pi.endChar).trim();
+      if (text) {
+        content += `\n\n【第 ${p} 頁】\n${text.slice(0, 1500)}`;
+        foundPages.push(p);
+      }
+    }
+  }
+  return { content, pages: foundPages };
+}
+
+export async function handleTutorChatStream(req: Request, res: Response) {
+  // SSE headers
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+
+  const send = (data: object) => {
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const user = (req as any).user;
+    if (!user) {
+      send({ error: "Unauthorized" });
+      res.end();
+      return;
+    }
+
+    const { bookId, question, sessionId: inputSessionId, subjectId, imageUrls, history, chapterId, isFollowUp } = req.body;
+
+    if (!bookId || !question) {
+      send({ error: "缺少必要欄位" });
+      res.end();
+      return;
+    }
+
+    const db = await getDb();
+    if (!db) {
+      send({ error: "資料庫連線失敗" });
+      res.end();
+      return;
+    }
+
+    const { smartBooks, examSetQuestions, examSets } = await import("../drizzle/schema");
+
+    // 1. 取得書本資訊
+    const [book] = await db.select().from(smartBooks).where(eq(smartBooks.id, bookId));
+    if (!book) {
+      send({ error: "書本不存在" });
+      res.end();
+      return;
+    }
+
+    const now = Date.now();
+
+    // 2. 建立或取得 session
+    let sessionId = inputSessionId;
+    if (!sessionId) {
+      const [newSession] = await db
+        .insert(tutorChatSessions)
+        .values({
+          userId: user.id,
+          subjectId: subjectId ?? null,
+          smartBookId: bookId,
+          title: question.slice(0, 100),
+          messageCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .$returningId();
+      sessionId = newSession.id;
+    }
+
+    // 3. 儲存使用者訊息
+    await db.insert(tutorChatMessages).values({
+      sessionId,
+      userId: user.id,
+      role: "user",
+      content: question,
+      sources: null,
+      imageUrls: imageUrls ?? null,
+      createdAt: now,
+    });
+
+    // 先回傳 sessionId（讓前端知道 session）
+    send({ type: "session", sessionId });
+
+    // 4. 判斷是否為日常問候
+    const casualPatterns = [
+      /^(老師|你好|您好|hi|hello|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|bye)/i,
+      /^(老師好|你好嗎|最近好嗎|辛苦了|謝謝你|謝謝老師|感謝老師)/,
+      /^[\u4e00-\u9fa5a-zA-Z]{1,6}[好嗎啊呢吧！!？?。.]*$/,
+    ];
+    const isCasual = casualPatterns.some((p) => p.test(question.trim()));
+
+    // 5. 精準搜尋書本內容
+    let bookContent = "";
+    const foundSources: Array<{
+      bookId: number; bookTitle: string; page: number; snippet: string;
+      type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
+      questionText?: string; options?: Array<{ label: string; text: string; isCorrect?: boolean }>;
+      correctAnswer?: string; explanation?: string; answer?: string;
+    }> = [];
+
+    if (!isCasual && book.extractedText && book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const extractedText = book.extractedText;
+
+      // 本地斷詞提取關鍵字
+      const q = question;
+      const pageHintMatches = q.match(/第\s*(\d+)\s*[頁p]|p\.?\s*(\d+)/gi) || [];
+      const pageHints: number[] = pageHintMatches
+        .map((m: string) => parseInt(m.replace(/[^\d]/g, "")))
+        .filter((n: number) => !isNaN(n) && n > 0);
+      const rawTokens = q.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10);
+      const keywords: string[] = [...new Set(rawTokens)].slice(0, 6);
+
+      if (pageHints.length > 0) {
+        const { content, pages } = extractPageContent(extractedText, pageIndex, pageHints);
+        if (content) {
+          bookContent += content;
+          for (const p of pages) {
+            foundSources.push({
+              bookId: book.id, bookTitle: book.title, page: p,
+              snippet: extractedText.slice(
+                pageIndex.find((pi) => pi.page === p)?.startChar ?? 0,
+                Math.min((pageIndex.find((pi) => pi.page === p)?.startChar ?? 0) + 200, pageIndex.find((pi) => pi.page === p)?.endChar ?? 0)
+              ).trim(),
+              type: "book",
+            });
+          }
+        }
+      }
+
+      if (keywords.length > 0 && pageIndex.length > 0) {
+        const matchedPages: Array<{ page: number; score: number; snippet: string }> = [];
+        for (const pageInfo of pageIndex) {
+          const pageText = extractedText.slice(pageInfo.startChar, pageInfo.endChar);
+          let score = 0;
+          for (const kw of keywords) {
+            if (pageText.includes(kw)) score++;
+          }
+          if (score > 0) {
+            matchedPages.push({ page: pageInfo.page, score, snippet: pageText.slice(0, 300).trim() });
+          }
+        }
+        matchedPages.sort((a, b) => b.score - a.score);
+        const topPages = matchedPages.slice(0, 3);
+        for (const mp of topPages) {
+          if (!foundSources.find((s) => s.page === mp.page && s.type === "book")) {
+            const { content } = extractPageContent(extractedText, pageIndex, [mp.page]);
+            if (content) {
+              bookContent += "\n\n" + content;
+              foundSources.push({ bookId: book.id, bookTitle: book.title, page: mp.page, snippet: mp.snippet, type: "book" });
+            }
+          }
+        }
+      }
+    }
+
+    // 6. 搜尋相關章節
+    let chapterContent = "";
+    if (!isCasual) try {
+      const chapters = await db
+        .select({ id: smartBookChapters.id, title: smartBookChapters.title, summary: smartBookChapters.summary, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage, chapterNumber: smartBookChapters.chapterNumber })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.isEnabled, 1)))
+        .orderBy(asc(smartBookChapters.sortOrder));
+
+      const kw = question.slice(0, 50);
+      const matchedChapters = chapterId
+        ? chapters.filter((ch: any) => ch.id === chapterId)
+        : chapters.filter((ch: any) => {
+            const text = (ch.title + " " + (ch.summary ?? "")).toLowerCase();
+            return kw.split(/[\s，。？！、]/).some((k: string) => k.length >= 2 && text.includes(k));
+          }).slice(0, 3);
+
+      if (matchedChapters.length > 0) {
+        chapterContent = "\n\n【相關章節】\n";
+        for (const ch of matchedChapters) {
+          chapterContent += `\n📚 第${ch.chapterNumber}章「${ch.title}」（第${ch.startPage}-${ch.endPage}頁）`;
+          if (ch.summary) chapterContent += `\n   摘要：${ch.summary.slice(0, 200)}`;
+        }
+      }
+    } catch { /* 章節搜尋失敗不影響主要回答 */ }
+
+    // 7. 搜尋精選考題
+    let unitQAContent = "";
+    if (!isCasual) try {
+      const kw = question.slice(0, 50);
+      const relatedUnitQA = await db
+        .select({ questionText: smartBookUnitQA.questionText, correctAnswer: smartBookUnitQA.correctAnswer, explanation: smartBookUnitQA.explanation, pageRef: smartBookUnitQA.pageRef })
+        .from(smartBookUnitQA)
+        .where(and(
+          eq(smartBookUnitQA.bookId, bookId),
+          eq(smartBookUnitQA.qaType, "question"),
+          eq(smartBookUnitQA.isActive, 1),
+          ...(chapterId ? [eq(smartBookUnitQA.chapterId, chapterId)] : []),
+          like(smartBookUnitQA.questionText, `%${kw.slice(0, 20)}%`)
+        ))
+        .limit(3);
+
+      if (relatedUnitQA.length > 0) {
+        unitQAContent = "\n\n【精選考題】\n";
+        for (const q of relatedUnitQA) {
+          unitQAContent += `\n📝 ${q.questionText?.slice(0, 300) ?? ""}`;
+          if (q.correctAnswer) unitQAContent += `\n   正確答案：${q.correctAnswer}`;
+          if (q.explanation) unitQAContent += `\n   解析：${q.explanation.slice(0, 300)}`;
+          if (q.pageRef) unitQAContent += `\n   參考頁碼：第${q.pageRef}頁`;
+          unitQAContent += "\n";
+        }
+      }
+    } catch { /* 精選考題搜尋失敗不影響主要回答 */ }
+
+    // 8. 搜尋考古題
+    let examContent = "";
+    if (!isCasual) try {
+      const relatedExamSets = await db
+        .select({ id: examSets.id, title: examSets.title })
+        .from(examSets)
+        .where(eq(examSets.smartBookId, bookId));
+
+      if (relatedExamSets.length > 0) {
+        const examSetIds = relatedExamSets.map((e: any) => e.id);
+        const kw = question.slice(0, 50);
+        const relatedQuestions = await db
+          .select({ id: examSetQuestions.id, questionText: examSetQuestions.questionText, answerText: examSetQuestions.answerText, referencePages: examSetQuestions.referencePages, examYear: examSetQuestions.examYear })
+          .from(examSetQuestions)
+          .where(and(
+            sql`${examSetQuestions.examSetId} IN (${examSetIds.join(",")})`,
+            like(examSetQuestions.questionText, `%${kw.slice(0, 20)}%`)
+          ))
+          .limit(3);
+
+        if (relatedQuestions.length > 0) {
+          examContent = "\n\n【相關考古題】\n";
+          for (const q of relatedQuestions) {
+            examContent += `\n📝 ${q.examYear ?? ""}年考題：${q.questionText?.slice(0, 200) ?? ""}\n`;
+            if (q.answerText) examContent += `   標準答案：${q.answerText.slice(0, 300)}\n`;
+            if (q.referencePages) examContent += `   參考頁碼：${q.referencePages}\n`;
+          }
+        }
+      }
+    } catch { /* 考古題搜尋失敗不影響主要回答 */ }
+
+    // 9. 組合 system prompt
+    const systemPrompt = isCasual
+      ? `你是「iBrain 智匯」AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
+      : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
+
+書本資訊：
+- 書名：${book.title}
+- 作者：${book.author ?? "未知"}
+- 類科：${book.examType ?? "未知"}
+
+回答規則：
+1. 優先根據提供的講義內容回答，並在回答中標注『📖 第 X 頁』
+2. 如果有『精選考題』，補充說明『📝 精選考題中曾考過...』
+3. 如果有『考古題』，補充說明『📝 歷年考題中曾考過...』
+4. 適時舉一反三，補充相關知識點
+5. 如果講義內容不足以完整回答，誠實說明並給予方向
+6. 回答使用繁體中文，格式清晰，重點用**粗體**標示
+7. 結尾可以提示學生『可以進一步問...』來引導深入學習
+8. 嚴格限制：只回答與本書主題相關的問題${isFollowUp ? `\n\n❗【重要：這是根據本書知識點預先生成的延伸問題，書中一定有相關內容可以回答。】` : ""}`;
+
+    const historyMessages = (history ?? []).map((h: { role: string; content: string }) => ({
+      role: h.role as "user" | "assistant",
+      content: h.content,
+    }));
+
+    const baseUserText = isCasual
+      ? question
+      : `學生問題：${question}\n\n${
+          bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
+        }${chapterContent}${unitQAContent}${examContent}`;
+
+    const userMsgContent = (imageUrls && imageUrls.length > 0 && !isCasual)
+      ? [
+          { type: "text", text: baseUserText },
+          ...imageUrls.map((url: string) => ({ type: "image_url", image_url: { url, detail: "high" } })),
+        ]
+      : baseUserText;
+
+    // 10. 先回傳 sources（讓前端立即顯示來源）
+    if (foundSources.length > 0) {
+      send({ type: "sources", sources: foundSources });
+    }
+
+    // 11. Streaming LLM 回答
+    let fullAnswer = "";
+    const streamGen = invokeLLMStream({
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...historyMessages,
+        { role: "user", content: userMsgContent as string },
+      ],
+    });
+
+    for await (const chunk of streamGen) {
+      fullAnswer += chunk;
+      send({ type: "chunk", text: chunk });
+    }
+
+    // 12. 儲存完整 AI 回答
+    const aiNow = Date.now();
+    await db.insert(tutorChatMessages).values({
+      sessionId,
+      userId: user.id,
+      role: "assistant",
+      content: fullAnswer,
+      sources: foundSources.length > 0 ? foundSources : null,
+      createdAt: aiNow,
+    });
+
+    await db.update(tutorChatSessions)
+      .set({ messageCount: sql`message_count + 2`, updatedAt: aiNow })
+      .where(eq(tutorChatSessions.id, sessionId));
+
+    // 13. 回傳完成信號
+    send({ type: "done", sessionId });
+    res.end();
+  } catch (err: any) {
+    console.error("[tutorChatStream] Error:", err);
+    send({ error: err?.message || "伺服器錯誤" });
+    res.end();
+  }
+}

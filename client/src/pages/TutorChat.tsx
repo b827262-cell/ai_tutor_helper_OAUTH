@@ -41,6 +41,7 @@ interface Message {
   sources?: Source[];
   createdAt?: number;
   followUpQuestions?: string[]; // AI 回答後的進一步思考問題
+  isStreaming?: boolean; // 是否正在流式輸出中
 }
 
 // 可展開的題目卡片
@@ -2296,6 +2297,80 @@ export default function TutorChat() {
     },
   });
 
+  // Streaming 提問：SSE 將 AI 回答邊生成邊顯示
+  const handleStreamAsk = async (q: string, images: string[]) => {
+    const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
+    // 先加入一個空的 assistant 訊息（展示流式內容）
+    const streamMsgId = Date.now();
+    setMessages((prev) => [...prev, { role: "assistant", content: "", sources: [], createdAt: streamMsgId, isStreaming: true }]);
+
+    try {
+      const resp = await fetch("/api/stream/tutor-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookId: bookIdNum,
+          question: q,
+          sessionId,
+          subjectId: subjectIdFromUrl,
+          imageUrls: images.length > 0 ? images : undefined,
+          history,
+          chapterId: selectedChapterId,
+          isFollowUp: false,
+        }),
+      });
+
+      if (!resp.ok || !resp.body) {
+        throw new Error("伺服器錯誤");
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fullText = "";
+      let streamSources: any[] = [];
+      let newSessionId: number | undefined;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const parsed = JSON.parse(line.slice(6));
+            if (parsed.error) {
+              toast.error("提問失敗：" + parsed.error);
+              setMessages((prev) => prev.filter((m) => m.createdAt !== streamMsgId));
+              setIsAsking(false);
+              return;
+            }
+            if (parsed.type === "session") {
+              newSessionId = parsed.sessionId;
+              setSessionId(parsed.sessionId);
+            } else if (parsed.type === "sources") {
+              streamSources = parsed.sources;
+              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, sources: parsed.sources } : m));
+            } else if (parsed.type === "chunk") {
+              fullText += parsed.text;
+              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, content: fullText } : m));
+            } else if (parsed.type === "done") {
+              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, isStreaming: false } : m));
+              utils.tutorChat.getSessions.invalidate();
+            }
+          } catch { /* 解析失敗跳過 */ }
+        }
+      }
+    } catch (err: any) {
+      toast.error("提問失敗：" + (err?.message || "未知錯誤"));
+      setMessages((prev) => prev.filter((m) => m.createdAt !== streamMsgId));
+    } finally {
+      setIsAsking(false);
+    }
+  };
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -2383,12 +2458,12 @@ export default function TutorChat() {
     const q = input.trim();
     if ((!q && pendingImages.length === 0) || isAsking) return;
     const displayContent = q || "（圖片提問）";
-    setMessages((prev) => [...prev, { role: "user", content: displayContent, imageUrls: pendingImages.length > 0 ? [...pendingImages] : undefined, createdAt: Date.now() }]);
+    const imgs = [...pendingImages];
+    setMessages((prev) => [...prev, { role: "user", content: displayContent, imageUrls: imgs.length > 0 ? imgs : undefined, createdAt: Date.now() }]);
     setInput("");
-    setIsAsking(true);
-    const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
-    askMutation.mutate({ bookId: bookIdNum, question: displayContent, sessionId, imageUrls: pendingImages.length > 0 ? [...pendingImages] : undefined, history, chapterId: selectedChapterId });
     setPendingImages([]);
+    setIsAsking(true);
+    handleStreamAsk(displayContent, imgs);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
