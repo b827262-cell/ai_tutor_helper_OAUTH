@@ -2966,8 +2966,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 
   const submitAnswerMutation = trpc.aiClassroom.submitAnswer.useMutation({
     onSuccess: (data) => {
-      // 加入 AI 評語
-      setConversation(prev => [...prev, { role: "teacher", content: data.feedback, isCorrect: data.isCorrect }]);
+      // 不加入 AI 評語，選項解析已足夠
       setKnowledgePointIndex(data.knowledgePointIndex);
       setTotalKPs(data.totalKnowledgePoints);
 
@@ -3050,11 +3049,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setAnsweredQuiz(currentQuiz); // 保存當前題目，避免 submitAnswer 回來後被新 quiz 覆蓋
     const isCorrect = label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
     const answerText = currentQuiz.options.find(o => o.label === label)?.text ?? label;
-    // 把學生選擇加入對話記錄
-    setConversation(prev => [
-      ...prev,
-      { role: "student", content: `我選 ${label}. ${answerText}`, isCorrect },
-    ]);
+    // 不加入「我選 X」對話泡泡，選項區塊本身已清楚顯示
     setPhase("feedback");
     scrollToBottom();
 
@@ -3170,7 +3165,8 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
               {mainChapters.map((ch) => {
                 const rec = recordMap.get(ch.id);
                 const accuracy = rec && rec.totalQuestions > 0 ? Math.round((rec.correctCount / rec.totalQuestions) * 100) : null;
-                const hasProgress = rec && !rec.isCompleted;
+                // 有真實進度（lastKnowledgePointIndex > 0）且未完成，才顯示「繼續上次」
+                const hasProgress = rec && !rec.isCompleted && (rec.lastKnowledgePointIndex ?? 0) > 0;
                 return (
                   <div key={ch.id} className="rounded-xl border border-border hover:border-blue-400 hover:bg-blue-500/5 transition-all group">
                     <div className="px-4 py-3.5 flex items-center gap-3">
@@ -3194,29 +3190,41 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                         </div>
                       )}
                     </div>
-                    {/* 有進度時顯示「繼續上次」和「從頭開始」按鈕 */}
+                    {/* 按鈕區塊 */}
                     {hasProgress ? (
+                      // 有進度：繼續上次 + 從頭開始，兩個等寬並排
                       <div className="px-4 pb-3 flex gap-2">
                         <button
                           onClick={() => handleStartLesson(ch.id, ch.title, false)}
-                          className="flex-1 text-xs py-1.5 rounded-lg bg-blue-500 text-white font-medium hover:bg-blue-600 transition-colors"
+                          className="flex-1 text-xs py-1.5 rounded-lg border border-blue-400 text-blue-600 font-medium hover:bg-blue-50 transition-colors"
                         >
-                          ▶ 繼續上次（第 {rec!.lastKnowledgePointIndex ?? 1} 題）
+                          ▶ 繼續上次（第 {rec!.lastKnowledgePointIndex} 題）
                         </button>
                         <button
                           onClick={() => handleStartLesson(ch.id, ch.title, true)}
-                          className="px-3 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+                          className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
                         >
                           從頭開始
                         </button>
                       </div>
+                    ) : rec?.isCompleted ? (
+                      // 已完成：重新學習單一按鈕
+                      <div className="px-4 pb-3">
+                        <button
+                          onClick={() => handleStartLesson(ch.id, ch.title, true)}
+                          className="w-full text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1"
+                        >
+                          🔁 重新學習 <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
                     ) : (
+                      // 尚未開始：開始學習
                       <div className="px-4 pb-3">
                         <button
                           onClick={() => handleStartLesson(ch.id, ch.title, false)}
-                          className="w-full text-xs py-1.5 rounded-lg bg-blue-500/10 text-blue-600 font-medium hover:bg-blue-500/20 transition-colors flex items-center justify-center gap-1"
+                          className="w-full text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1"
                         >
-                          {rec?.isCompleted ? '🔁 重新學習' : '開始學習'} <ChevronRight className="w-3 h-3" />
+                          開始學習 <ChevronRight className="w-3 h-3" />
                         </button>
                       </div>
                     )}
@@ -3336,8 +3344,8 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
               );
             })}
 
-            {/* 載入中 */}
-            {isLoading && (
+            {/* 載入中：feedback 階段 submitAnswer 在背景執行，不顯示 loading 避免干擾解析閱讀 */}
+            {isLoading && phase !== "feedback" && (
               <div className="flex gap-3">
                 <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-200 flex items-center justify-center flex-shrink-0">
                   <Bot className="w-4 h-4 text-violet-600" />
