@@ -2773,7 +2773,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   };
 
   const handleSelectOption = (option: string) => {
-    if (currentAnswer) return;
+    if (currentAnswer || !selectedChapterId) return;
     setCurrentAnswer(option);
     setShowOptions(false);
     const studentMsg: ConversationItem = { role: "student", content: `我選 ${option}` };

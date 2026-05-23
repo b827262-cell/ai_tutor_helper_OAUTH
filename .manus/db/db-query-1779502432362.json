@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `ai_classroom_lessons` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `knowledge_points` json NOT NULL,\n  `intro` text,\n  `lesson_summary` text,\n  `status` varchar(20) NOT NULL DEFAULT 'pending',\n  `is_edited` tinyint NOT NULL DEFAULT 0,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `ai_classroom_lessons_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `ai_classroom_lessons` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `knowledge_points` json NOT NULL,\n  `intro` text,\n  `lesson_summary` text,\n  `status` varchar(20) NOT NULL DEFAULT 'pending',\n  `is_edited` tinyint NOT NULL DEFAULT 0,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `ai_classroom_lessons_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1859
+}

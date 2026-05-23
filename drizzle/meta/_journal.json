@@ -869,6 +869,13 @@
       "when": 1779496983343,
       "tag": "0123_demonic_scarlet_witch",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "5",
+      "when": 1779502420461,
+      "tag": "0124_daffy_outlaw_kid",
+      "breakpoints": true
     }
   ]
 }

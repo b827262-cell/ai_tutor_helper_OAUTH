@@ -69,7 +69,7 @@ import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
 import { convertChineseRouter } from "./routers/convertChineseRouter";
 import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRouter";
 import { checklistRouter } from "./routers/checklistRouter";
-import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter } from "./routers/tutorRouter";
+import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -237,6 +237,7 @@ export const appRouter = router({
   tutorAdminRecords: tutorAdminRecordsRouter,
   savedNotes: savedNotesRouter,
   aiClassroom: aiClassroomRouter,
+  aiClassroomAdmin: aiClassroomAdminRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

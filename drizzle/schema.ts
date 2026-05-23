@@ -3443,3 +3443,31 @@ export const practiceWrongBook = mysqlTable("practice_wrong_book", {
 ]);
 export type PracticeWrongBook = typeof practiceWrongBook.$inferSelect;
 export type InsertPracticeWrongBook = typeof practiceWrongBook.$inferInsert;
+
+// ============================
+// AI 智能課堂 - 章節課堂內容快取
+// ============================
+export const aiClassroomLessons = mysqlTable("ai_classroom_lessons", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  /** 知識點講解內容（JSON 陣列）：[{ title, content, summary }] */
+  knowledgePoints: json("knowledge_points").notNull(),
+  /** 課堂開場白 */
+  intro: text("intro"),
+  /** 課堂總結 */
+  lessonSummary: text("lesson_summary"),
+  /** 生成狀態：pending=生成中, ready=已完成, failed=失敗 */
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  /** 管理員是否手動編輯過 */
+  isEdited: tinyint("is_edited").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("acl_bookId_idx").on(table.bookId),
+  index("acl_chapterId_idx").on(table.chapterId),
+  index("acl_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+]);
+export type AiClassroomLesson = typeof aiClassroomLessons.$inferSelect;
+export type InsertAiClassroomLesson = typeof aiClassroomLessons.$inferInsert;

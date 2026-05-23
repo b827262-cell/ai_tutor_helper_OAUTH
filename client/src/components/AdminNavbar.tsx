@@ -83,6 +83,7 @@ const ALL_NAV_ITEMS = [
   // ==================== AI 助教系統 ====================
   { path: "/admin/tutor-subjects", label: "AI助教類科管理", icon: GraduationCap, permission: "view_dashboard" },
   { path: "/admin/tutor-chat-records", label: "AI助教問答記錄", icon: MessageSquare, permission: "view_dashboard" },
+  { path: "/admin/ai-classroom", label: "AI課堂內容管理", icon: GraduationCap, permission: "view_dashboard" },
 ];
 
 // 單一可排序的側欄項目

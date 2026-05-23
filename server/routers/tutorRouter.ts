@@ -3336,19 +3336,42 @@ export const savedNotesRouter = router({
 });
 
 // ==================== AI 智能課堂 ====================
+
+// 輔助函數：從題庫隨機抽取一道選擇題
+async function getRandomQuizQuestion(db: any, bookId: number, chapterId: number) {
+  const { smartBookChapterQA, smartBookUnitQA } = await import("../../drizzle/schema");
+  // 先嘗試從 chapterQA 取得
+  const chapterQAs = await db
+    .select({ id: smartBookChapterQA.id, question: smartBookChapterQA.question, answer: smartBookChapterQA.answer })
+    .from(smartBookChapterQA)
+    .where(and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.chapterId, chapterId)))
+    .limit(20);
+  // 再嘗試從 unitQA 取得
+  const unitQAs = await db
+    .select({ id: smartBookUnitQA.id, question: smartBookUnitQA.question, answer: smartBookUnitQA.answer })
+    .from(smartBookUnitQA)
+    .where(and(eq(smartBookUnitQA.bookId, bookId), eq(smartBookUnitQA.chapterId, chapterId)))
+    .limit(20);
+  const allQAs = [...chapterQAs, ...unitQAs];
+  if (allQAs.length === 0) return null;
+  // 隨機選一題
+  return allQAs[Math.floor(Math.random() * allQAs.length)];
+}
+
 export const aiClassroomRouter = router({
   /**
-   * 開始一堂課：AI 根據章節內容生成「開場白 + 第一個知識點講解 + 第一道測驗題」
+   * 開始一堂課：先查 DB 快取，有則直接回傳；無則 AI 生成後存入 DB
    */
   startLesson: protectedProcedure
     .input(z.object({
       bookId: z.number(),
       chapterId: z.number(),
+      forceRegenerate: z.boolean().optional().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { smartBooks } = await import("../../drizzle/schema");
+      const { smartBooks, aiClassroomLessons } = await import("../../drizzle/schema");
 
       // 取得章節資訊
       const [chapter] = await db
@@ -3365,6 +3388,56 @@ export const aiClassroomRouter = router({
         .limit(1);
 
       if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
+
+      // 查詢 DB 快取（非強制重新生成時）
+      if (!input.forceRegenerate) {
+        const [cached] = await db
+          .select()
+          .from(aiClassroomLessons)
+          .where(and(
+            eq(aiClassroomLessons.bookId, input.bookId),
+            eq(aiClassroomLessons.chapterId, input.chapterId),
+            eq(aiClassroomLessons.status, "ready"),
+          ))
+          .limit(1);
+
+        if (cached) {
+          // 從題庫隨機抽一題
+          const quizQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
+          const kps = cached.knowledgePoints as Array<{ title: string; content: string }>;
+          const firstKP = kps[0];
+          let content = `${cached.intro ?? ""}
+
+【知識點一】${firstKP?.title ?? ""}
+${firstKP?.content ?? ""}`;
+
+          let correctAnswer: string | null = null;
+          if (quizQ) {
+            // 用 LLM 將問答題轉為選擇題格式（僅在有題目時）
+            const quizResponse = await invokeLLM({
+              messages: [
+                { role: "system", content: "你是一位出題老師，請將以下問答題改成四選一選擇題格式（A/B/C/D），並在最後一行標記正確答案，格式：（正確答案：X）" },
+                { role: "user", content: `問題：${quizQ.question}\n答案：${quizQ.answer}` },
+              ],
+            });
+            const quizContent = quizResponse.choices[0]?.message?.content ?? "";
+            const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
+            correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
+            const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+            content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
+          }
+
+          return {
+            chapterTitle: chapter.title,
+            content,
+            correctAnswer,
+            lessonPhase: "teaching" as const,
+            knowledgePointIndex: 1,
+            totalKnowledgePoints: kps.length,
+            fromCache: true,
+          };
+        }
+      }
 
       // 取得章節文字內容
       const [book] = await db
@@ -3383,59 +3456,129 @@ export const aiClassroomRouter = router({
         chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
       }
 
-      const systemPrompt = `你是一位專業的補習班老師，正在進行一對一線上教學。
-你的教學風格：
-- 用親切、有活力的口吻，像真正的老師在上課
-- 先簡短開場，說明這堂課要學什麼
-- 把重要概念分成 2-3 個知識點，逐步講解
-- 每講完一個知識點，立刻出一道測驗題（選擇題，4個選項 A/B/C/D）
-- 根據學生回答給予鼓勵或糾正，再繼續下一個知識點
-- 最後做課程總結
-
-現在開始第一個知識點的教學。`;
-
-      const userPrompt = `書本：${book?.title ?? ""}
-章節：${chapter.title}
-章節摘要：${chapter.summary ?? "（無摘要）"}
-章節內容（節錄）：
-${chapterText || "（無文字內容，請根據章節標題和摘要進行教學）"}
-
-請開始這堂課！先用 2-3 句話開場，然後講解第一個重要知識點（100-150字），最後出一道選擇題測驗學生。
-
-格式要求：
-1. 開場白（1-2句）
-2. 【知識點一】標題
-   講解內容
-3. 📝 測驗時間！
-   題目：...
-   A. ...
-   B. ...
-   C. ...
-   D. ...
-   （正確答案：X，請勿顯示）`;
-
-      const response = await invokeLLM({
+      // AI 生成課堂內容（結構化 JSON）
+      const genResponse = await invokeLLM({
         messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
+          {
+            role: "system",
+            content: "你是一位專業的補習班老師，請根據章節內容生成結構化的課堂教材，以 JSON 格式回傳。",
+          },
+          {
+            role: "user",
+            content: `書本：${book?.title ?? ""}\n章節：${chapter.title}\n章節摘要：${chapter.summary ?? "（無摘要）"}\n章節內容（節錄）：\n${chapterText || "（無文字內容）"}\n\n請生成：\n1. intro：2-3句開場白，說明這堂課要學什麼\n2. knowledgePoints：3個知識點陣列，每個包含 title（標題）和 content（100-150字講解）\n3. lessonSummary：課程結束時的總結（條列式3-5點重點）\n\n回傳純 JSON，不要 markdown code block：\n{"intro":"...","knowledgePoints":[{"title":"...","content":"..."},...],"lessonSummary":"..."}`,
+          },
         ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "classroom_lesson",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                intro: { type: "string" },
+                knowledgePoints: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      title: { type: "string" },
+                      content: { type: "string" },
+                    },
+                    required: ["title", "content"],
+                    additionalProperties: false,
+                  },
+                },
+                lessonSummary: { type: "string" },
+              },
+              required: ["intro", "knowledgePoints", "lessonSummary"],
+              additionalProperties: false,
+            },
+          },
+        },
       });
 
-      const content = response.choices[0]?.message?.content ?? "";
+      let lessonData: { intro: string; knowledgePoints: Array<{ title: string; content: string }>; lessonSummary: string };
+      try {
+        lessonData = JSON.parse(genResponse.choices[0]?.message?.content ?? "{}");
+      } catch {
+        lessonData = { intro: "讓我們開始今天的課程！", knowledgePoints: [{ title: chapter.title, content: chapterText.slice(0, 300) || "請參考教材內容。" }], lessonSummary: "課程完成！" };
+      }
 
-      // 解析選擇題答案（隱藏在括號中）
-      const answerMatch = content.match(/正確答案[：:]\s*([A-D])/i);
-      const correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
-      // 移除答案提示文字
-      const cleanContent = content.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+      // 存入 DB
+      const now = Date.now();
+      const existingLesson = await db.select({ id: aiClassroomLessons.id })
+        .from(aiClassroomLessons)
+        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
+        .limit(1);
+
+      if (existingLesson.length > 0) {
+        await db.update(aiClassroomLessons)
+          .set({
+            knowledgePoints: lessonData.knowledgePoints,
+            intro: lessonData.intro,
+            lessonSummary: lessonData.lessonSummary,
+            status: "ready",
+            isEdited: 0,
+            updatedAt: now,
+          })
+          .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)));
+      } else {
+        await db.insert(aiClassroomLessons).values({
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          knowledgePoints: lessonData.knowledgePoints,
+          intro: lessonData.intro,
+          lessonSummary: lessonData.lessonSummary,
+          status: "ready",
+          isEdited: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      // 從題庫隨機抽一題
+      const quizQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
+      const firstKP = lessonData.knowledgePoints[0];
+      let content = `${lessonData.intro}\n\n【知識點一】${firstKP?.title ?? ""}\n${firstKP?.content ?? ""}`;
+      let correctAnswer: string | null = null;
+
+      if (quizQ) {
+        const quizResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一位出題老師，請將以下問答題改成四選一選擇題格式（A/B/C/D），並在最後一行標記正確答案，格式：（正確答案：X）" },
+            { role: "user", content: `問題：${quizQ.question}\n答案：${quizQ.answer}` },
+          ],
+        });
+        const quizContent = quizResponse.choices[0]?.message?.content ?? "";
+        const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
+        correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
+        const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+        content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
+      } else {
+        // 無題庫時 AI 出題
+        const systemPrompt = `你是一位專業的補習班老師，請根據知識點出一道選擇題（A/B/C/D），並在最後標記（正確答案：X）`;
+        const quizResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `章節：${chapter.title}\n知識點：${firstKP?.title}\n${firstKP?.content}\n\n請出一道選擇題測驗學生。` },
+          ],
+        });
+        const quizContent = quizResponse.choices[0]?.message?.content ?? "";
+        const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
+        correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
+        const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+        content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
+      }
 
       return {
         chapterTitle: chapter.title,
-        content: cleanContent,
+        content,
         correctAnswer,
         lessonPhase: "teaching" as const,
         knowledgePointIndex: 1,
-        totalKnowledgePoints: 3,
+        totalKnowledgePoints: lessonData.knowledgePoints.length,
+        fromCache: false,
       };
     }),
 
@@ -3625,5 +3768,189 @@ D. ...
         content: response.choices[0]?.message?.content ?? "",
         lessonPhase: "question" as const,
       };
+    }),
+});
+
+// ==================== AI 課堂後台管理 ====================
+export const aiClassroomAdminRouter = router({
+  /**
+   * 取得所有書本的課堂內容列表（含章節資訊）
+   */
+  getLessons: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      page: z.number().min(1).default(1),
+      pageSize: z.number().min(1).max(50).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomLessons, smartBooks } = await import("../../drizzle/schema");
+
+      const conditions = [];
+      if (input.bookId) conditions.push(eq(aiClassroomLessons.bookId, input.bookId));
+
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db
+        .select({
+          id: aiClassroomLessons.id,
+          bookId: aiClassroomLessons.bookId,
+          chapterId: aiClassroomLessons.chapterId,
+          knowledgePoints: aiClassroomLessons.knowledgePoints,
+          intro: aiClassroomLessons.intro,
+          lessonSummary: aiClassroomLessons.lessonSummary,
+          status: aiClassroomLessons.status,
+          isEdited: aiClassroomLessons.isEdited,
+          createdAt: aiClassroomLessons.createdAt,
+          updatedAt: aiClassroomLessons.updatedAt,
+          chapterTitle: smartBookChapters.title,
+          bookTitle: smartBooks.title,
+        })
+        .from(aiClassroomLessons)
+        .leftJoin(smartBookChapters, eq(aiClassroomLessons.chapterId, smartBookChapters.id))
+        .leftJoin(smartBooks, eq(aiClassroomLessons.bookId, smartBooks.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(aiClassroomLessons.updatedAt))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(aiClassroomLessons)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      return { rows, total };
+    }),
+
+  /**
+   * 取得所有書本章節（含是否已有課堂內容）
+   */
+  getChaptersWithStatus: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomLessons } = await import("../../drizzle/schema");
+
+      const chapters = await db
+        .select({
+          id: smartBookChapters.id,
+          chapterNumber: smartBookChapters.chapterNumber,
+          title: smartBookChapters.title,
+          parentChapterId: smartBookChapters.parentChapterId,
+          sortOrder: smartBookChapters.sortOrder,
+        })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
+        .orderBy(asc(smartBookChapters.sortOrder));
+
+      const lessons = await db
+        .select({
+          chapterId: aiClassroomLessons.chapterId,
+          status: aiClassroomLessons.status,
+          isEdited: aiClassroomLessons.isEdited,
+          updatedAt: aiClassroomLessons.updatedAt,
+        })
+        .from(aiClassroomLessons)
+        .where(eq(aiClassroomLessons.bookId, input.bookId));
+
+      const lessonMap = new Map(lessons.map(l => [l.chapterId, l]));
+
+      return chapters.map(ch => ({
+        ...ch,
+        lesson: lessonMap.get(ch.id) ?? null,
+      }));
+    }),
+
+  /**
+   * 取得單一章節的課堂內容
+   */
+  getLesson: protectedProcedure
+    .input(z.object({ bookId: z.number(), chapterId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomLessons } = await import("../../drizzle/schema");
+
+      const [lesson] = await db
+        .select()
+        .from(aiClassroomLessons)
+        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
+        .limit(1);
+
+      return lesson ?? null;
+    }),
+
+  /**
+   * 更新課堂內容（管理員手動編輯）
+   */
+  updateLesson: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      intro: z.string().optional(),
+      knowledgePoints: z.array(z.object({
+        title: z.string(),
+        content: z.string(),
+      })),
+      lessonSummary: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomLessons } = await import("../../drizzle/schema");
+
+      const now = Date.now();
+      const [existing] = await db
+        .select({ id: aiClassroomLessons.id })
+        .from(aiClassroomLessons)
+        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
+        .limit(1);
+
+      if (existing) {
+        await db.update(aiClassroomLessons)
+          .set({
+            intro: input.intro,
+            knowledgePoints: input.knowledgePoints,
+            lessonSummary: input.lessonSummary,
+            status: "ready",
+            isEdited: 1,
+            updatedAt: now,
+          })
+          .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)));
+      } else {
+        await db.insert(aiClassroomLessons).values({
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          intro: input.intro,
+          knowledgePoints: input.knowledgePoints,
+          lessonSummary: input.lessonSummary ?? "",
+          status: "ready",
+          isEdited: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
+  /**
+   * 刪除課堂內容（讓下次上課重新生成）
+   */
+  deleteLesson: protectedProcedure
+    .input(z.object({ bookId: z.number(), chapterId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomLessons } = await import("../../drizzle/schema");
+
+      await db.delete(aiClassroomLessons)
+        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)));
+      return { success: true };
     }),
 });
