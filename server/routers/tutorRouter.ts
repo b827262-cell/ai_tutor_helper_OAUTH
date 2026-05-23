@@ -2597,6 +2597,8 @@ export const tutorAdminRecordsRouter = router({
         subjectId: z.number().optional(),
         search: z.string().optional(), // email 或暱稱
         bookSearch: z.string().optional(), // 書本名稱
+        dateFrom: z.number().optional(), // Unix ms
+        dateTo: z.number().optional(), // Unix ms
       })
     )
     .query(async ({ ctx, input }) => {
@@ -2623,6 +2625,12 @@ export const tutorAdminRecordsRouter = router({
       if (input.bookSearch && input.bookSearch.trim()) {
         const bookKeyword = `%${input.bookSearch.trim()}%`;
         conditions.push(sql`${smartBooks.title} LIKE ${bookKeyword}`);
+      }
+      if (input.dateFrom) {
+        conditions.push(sql`${tutorChatMessages.createdAt} >= ${input.dateFrom}`);
+      }
+      if (input.dateTo) {
+        conditions.push(sql`${tutorChatMessages.createdAt} <= ${input.dateTo}`);
       }
 
       const rows = await db
@@ -2763,6 +2771,8 @@ export const tutorAdminRecordsRouter = router({
       search: z.string().optional(),
       bookSearch: z.string().optional(),
       sampleSize: z.number().default(200),
+      dateFrom: z.number().optional(),
+      dateTo: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
@@ -2783,6 +2793,12 @@ export const tutorAdminRecordsRouter = router({
       if (input.bookSearch?.trim()) {
         const bkw = `%${input.bookSearch.trim()}%`;
         conditions.push(sql`${smartBooks.title} LIKE ${bkw}`);
+      }
+      if (input.dateFrom) {
+        conditions.push(sql`${tutorChatMessages.createdAt} >= ${input.dateFrom}`);
+      }
+      if (input.dateTo) {
+        conditions.push(sql`${tutorChatMessages.createdAt} <= ${input.dateTo}`);
       }
 
       const rows = await db
@@ -2830,6 +2846,8 @@ export const tutorAdminRecordsRouter = router({
       bookId: z.number().optional(),
       search: z.string().optional(),
       bookSearch: z.string().optional(),
+      dateFrom: z.number().optional(),
+      dateTo: z.number().optional(),
     }))
     .query(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
@@ -2848,6 +2866,12 @@ export const tutorAdminRecordsRouter = router({
       if (input.bookSearch?.trim()) {
         const bkw = `%${input.bookSearch.trim()}%`;
         conditions.push(sql`${smartBooks.title} LIKE ${bkw}`);
+      }
+      if (input.dateFrom) {
+        conditions.push(sql`${tutorChatMessages.createdAt} >= ${input.dateFrom}`);
+      }
+      if (input.dateTo) {
+        conditions.push(sql`${tutorChatMessages.createdAt} <= ${input.dateTo}`);
       }
 
       return db
@@ -2868,6 +2892,89 @@ export const tutorAdminRecordsRouter = router({
         .where(and(...conditions))
         .orderBy(desc(tutorChatMessages.createdAt))
         .limit(5000);
+    }),
+
+  // 個人學生提問統計
+  getUserStats: protectedProcedure
+    .input(z.object({
+      userId: z.number(),
+      dateFrom: z.number().optional(),
+      dateTo: z.number().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { users, smartBooks } = await import("../../drizzle/schema");
+      const { invokeLLM } = await import("../_core/llm");
+
+      const conditions: any[] = [
+        eq(tutorChatMessages.role, "user"),
+        eq(tutorChatMessages.userId, input.userId),
+      ];
+      if (input.dateFrom) conditions.push(sql`${tutorChatMessages.createdAt} >= ${input.dateFrom}`);
+      if (input.dateTo) conditions.push(sql`${tutorChatMessages.createdAt} <= ${input.dateTo}`);
+
+      const [userInfo] = await db.select({ name: users.name, email: users.email })
+        .from(users).where(eq(users.id, input.userId)).limit(1);
+
+      const allQuestions = await db
+        .select({
+          question: tutorChatMessages.content,
+          createdAt: tutorChatMessages.createdAt,
+          bookTitle: smartBooks.title,
+        })
+        .from(tutorChatMessages)
+        .leftJoin(tutorChatSessions, eq(tutorChatMessages.sessionId, tutorChatSessions.id))
+        .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
+        .where(and(...conditions))
+        .orderBy(desc(tutorChatMessages.createdAt))
+        .limit(300);
+
+      if (allQuestions.length === 0) {
+        return { userInfo, totalQuestions: 0, recentActiveAt: null, bookStats: [], categories: [] };
+      }
+
+      // 最近活躍時間
+      const recentActiveAt = allQuestions[0]?.createdAt ?? null;
+
+      // 書本使用統計
+      const bookMap = new Map<string, number>();
+      for (const q of allQuestions) {
+        const title = q.bookTitle ?? "未知書本";
+        bookMap.set(title, (bookMap.get(title) ?? 0) + 1);
+      }
+      const bookStats = Array.from(bookMap.entries())
+        .map(([title, count]) => ({ title, count }))
+        .sort((a, b) => b.count - a.count);
+
+      // AI 分類（取前 100 筆）
+      const sample = allQuestions.slice(0, 100);
+      const questionList = sample.map((r, i) => `${i + 1}. ${(r.question ?? "").slice(0, 80)}`).join("\n");
+      let categories: { name: string; count: number }[] = [];
+      try {
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是教育分析師。請將以下學生提問分類成 3-6 個主題類別。
+回傳 JSON：{"categories": [{"name": "類別", "count": 數量}]}。只回傳 JSON。`,
+            },
+            { role: "user", content: `以下是 ${sample.length} 筆提問：\n\n${questionList}` },
+          ],
+          response_format: { type: "json_object" },
+        });
+        const parsed = JSON.parse(response.choices[0]?.message?.content ?? "{}");
+        categories = parsed.categories ?? [];
+      } catch { /* ignore */ }
+
+      return {
+        userInfo,
+        totalQuestions: allQuestions.length,
+        recentActiveAt,
+        bookStats,
+        categories,
+      };
     }),
 });
 
