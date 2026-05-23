@@ -3441,6 +3441,13 @@ export default function AdminSmartBooks() {
       toast.success("書本已刪除");
     },
   });
+  const togglePublicMutation = trpc.smartBookAdmin.update.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success(variables.isPublic ? "書本已公開，學生可見" : "書本已關閉，學生不可見");
+    },
+    onError: (err) => toast.error("切換失敗：" + err.message),
+  });
   const reprocessBook = trpc.smartBookAdmin.reprocess.useMutation({
     onSuccess: () => {
       toast.success("已重新處理，請稍後重新整理");
@@ -3602,12 +3609,23 @@ export default function AdminSmartBooks() {
                 <div className={`absolute top-2 right-2 text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(book.processingStatus)}`}>
                   {statusLabel(book.processingStatus)}
                 </div>
-                {/* 公開/私有 */}
-                <div className="absolute top-2 left-2">
-                  {book.isPublic ? (
-                    <Badge className="bg-green-500 text-white text-xs">公開</Badge>
+                {/* 公開/私有 快速開關 */}
+                <div
+                  className="absolute top-2 left-2"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePublicMutation.mutate({ id: book.id, isPublic: !book.isPublic });
+                  }}
+                  title={book.isPublic ? '點擊關閉（學生不可見）' : '點擊公開（學生可見）'}
+                >
+                  {togglePublicMutation.isPending && (togglePublicMutation.variables as any)?.id === book.id ? (
+                    <Badge className="bg-gray-400 text-white text-xs cursor-wait gap-1">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />處理中
+                    </Badge>
+                  ) : book.isPublic ? (
+                    <Badge className="bg-green-500 text-white text-xs cursor-pointer hover:bg-green-600 transition-colors">公開 ●</Badge>
                   ) : (
-                    <Badge variant="secondary" className="text-xs">未公開</Badge>
+                    <Badge variant="secondary" className="text-xs cursor-pointer hover:bg-gray-300 transition-colors">未公開 ○</Badge>
                   )}
                 </div>
               </div>

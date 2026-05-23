@@ -53,8 +53,8 @@ export default function AdminAIClassroom() {
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
 
   // 取得書本列表
-  const { data: booksData } = trpc.smartBookAdmin.getBooks.useQuery({ page: 1, pageSize: 100 });
-  const books = booksData?.books ?? [];
+  const { data: booksData } = trpc.smartBookAdmin.list.useQuery();
+  const books = Array.isArray(booksData) ? booksData : [];
 
   // 取得章節列表（含課堂內容狀態）
   const { data: chaptersWithStatus, refetch: refetchChapters } = trpc.aiClassroomAdmin.getChaptersWithStatus.useQuery(
@@ -313,7 +313,7 @@ export default function AdminAIClassroom() {
                           className="h-7 px-2 text-gray-500 hover:text-red-500"
                           onClick={() => {
                             if (confirm("確定要刪除此章節的課堂內容嗎？下次上課將重新生成。")) {
-                              deleteLessonMutation.mutate({ bookId: selectedBookId, chapterId: ch.id });
+                              if (selectedBookId) deleteLessonMutation.mutate({ bookId: selectedBookId, chapterId: ch.id });
                             }
                           }}
                         >
