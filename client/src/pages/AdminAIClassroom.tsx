@@ -336,7 +336,7 @@ export default function AdminAIClassroom() {
                     <div className="mb-3">
                       <p className="text-xs font-semibold text-gray-500 mb-1">知識點</p>
                       <div className="space-y-1">
-                        {(lesson.knowledgePoints as KnowledgePoint[]).map((kp, i) => (
+                        {((lesson.knowledgePoints ?? []) as KnowledgePoint[]).map((kp, i) => (
                           <div key={i} className="text-sm">
                             <span className="font-medium text-gray-700">【{i + 1}】{kp.title}</span>
                             <span className="text-gray-500 ml-2 text-xs">{kp.content.slice(0, 60)}...</span>
@@ -407,7 +407,7 @@ function EditLessonDialog({
 }) {
   const [intro, setIntro] = useState(lesson.intro ?? "");
   const [kps, setKps] = useState<KnowledgePoint[]>(
-    (lesson.knowledgePoints as KnowledgePoint[]).length > 0
+    ((lesson.knowledgePoints as KnowledgePoint[]) ?? []).length > 0
       ? lesson.knowledgePoints as KnowledgePoint[]
       : [{ title: "", content: "" }]
   );
@@ -520,7 +520,7 @@ function ViewLessonDialog({
             </div>
           )}
 
-          {(lesson.knowledgePoints as KnowledgePoint[]).map((kp, i) => (
+          {((lesson.knowledgePoints ?? []) as KnowledgePoint[]).map((kp, i) => (
             <div key={i} className="border border-gray-200 rounded-lg p-3">
               <p className="font-semibold text-gray-800 mb-1">【知識點 {i + 1}】{kp.title}</p>
               <p className="text-gray-600 leading-relaxed">{kp.content}</p>

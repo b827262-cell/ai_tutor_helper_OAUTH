@@ -4055,6 +4055,9 @@ export const aiClassroomAdminRouter = router({
           status: aiClassroomLessons.status,
           isEdited: aiClassroomLessons.isEdited,
           updatedAt: aiClassroomLessons.updatedAt,
+          knowledgePoints: aiClassroomLessons.knowledgePoints,
+          intro: aiClassroomLessons.intro,
+          lessonSummary: aiClassroomLessons.lessonSummary,
         })
         .from(aiClassroomLessons)
         .where(eq(aiClassroomLessons.bookId, input.bookId));

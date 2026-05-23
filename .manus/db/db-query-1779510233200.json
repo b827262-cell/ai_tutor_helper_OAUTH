@@ -1,0 +1,90 @@
+{
+  "query": "SELECT id, book_id, chapter_id, status, knowledge_points IS NULL as kp_is_null, CHAR_LENGTH(CAST(knowledge_points AS CHAR)) as kp_len FROM ai_classroom_lessons LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, chapter_id, status, knowledge_points IS NULL as kp_is_null, CHAR_LENGTH(CAST(knowledge_points AS CHAR)) as kp_len FROM ai_classroom_lessons LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "book_id": "570001",
+      "chapter_id": "810002",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "533"
+    },
+    {
+      "id": "2",
+      "book_id": "570001",
+      "chapter_id": "810001",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "617"
+    },
+    {
+      "id": "30001",
+      "book_id": "570001",
+      "chapter_id": "810003",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "599"
+    },
+    {
+      "id": "30002",
+      "book_id": "570001",
+      "chapter_id": "810004",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "729"
+    },
+    {
+      "id": "30003",
+      "book_id": "570001",
+      "chapter_id": "810005",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "545"
+    },
+    {
+      "id": "30004",
+      "book_id": "570001",
+      "chapter_id": "810006",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "483"
+    },
+    {
+      "id": "30005",
+      "book_id": "570001",
+      "chapter_id": "810007",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "572"
+    },
+    {
+      "id": "30006",
+      "book_id": "570001",
+      "chapter_id": "810008",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "548"
+    },
+    {
+      "id": "30007",
+      "book_id": "570001",
+      "chapter_id": "810009",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "722"
+    },
+    {
+      "id": "30008",
+      "book_id": "570001",
+      "chapter_id": "810010",
+      "status": "ready",
+      "kp_is_null": "0",
+      "kp_len": "525"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tchapter_id\tstatus\tkp_is_null\tkp_len\n1\t570001\t810002\tready\t0\t533\n2\t570001\t810001\tready\t0\t617\n30001\t570001\t810003\tready\t0\t599\n30002\t570001\t810004\tready\t0\t729\n30003\t570001\t810005\tready\t0\t545\n30004\t570001\t810006\tready\t0\t483\n30005\t570001\t810007\tready\t0\t572\n30006\t570001\t810008\tready\t0\t548\n30007\t570001\t810009\tready\t0\t722\n30008\t570001\t810010\tready\t0\t525\n",
+  "stderr": "",
+  "execution_time_ms": 1745
+}

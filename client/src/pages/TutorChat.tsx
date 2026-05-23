@@ -2861,7 +2861,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setSelectedChapterId(chapterId);
     setSelectedChapterTitle(chapterTitle);
     setConversation([]);
-    setPhase("teaching");
+    setPhase("teaching"); // 顯示 loading 狀態
     startLessonMutation.mutate({ bookId, chapterId });
   };
 
@@ -2999,7 +2999,18 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
       )}
 
       {/* 課堂進行中 */}
-      {(phase === "teaching" || phase === "answering" || phase === "summary") && (
+      {phase === "teaching" && startLessonMutation.isPending && (
+        <div className="flex flex-col items-center justify-center py-20 gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-violet-500/10 flex items-center justify-center">
+            <Loader2 className="w-8 h-8 text-violet-500 animate-spin" />
+          </div>
+          <div className="text-center">
+            <p className="font-semibold text-sm">AI 老師正在備課中...</p>
+            <p className="text-xs text-muted-foreground mt-1">正在準備「{selectedChapterTitle}」的課堂內容</p>
+          </div>
+        </div>
+      )}
+      {(phase === "answering" || phase === "summary" || (phase === "teaching" && !startLessonMutation.isPending)) && (
         <div className="space-y-4">
           {/* 課堂標題列 */}
           <div className="flex items-center justify-between sticky top-0 bg-background/95 backdrop-blur py-2 z-10">
