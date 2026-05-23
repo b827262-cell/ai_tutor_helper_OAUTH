@@ -1830,29 +1830,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   onSessionIdChange?: (id: number | undefined) => void;
   subjectId?: number;
 }) {
-  // 書本選擇器：若有 subjectId 則取得該類科的書本，否則取得所有公開書本
-  const { data: subjectBooks = [], isLoading: subjectBooksLoading } = trpc.tutorPublic.getBooksBySubject.useQuery(
-    { subjectId: subjectId! },
-    { enabled: !!subjectId }
+  // 書本選擇器：若有 subjectId 則只取該類科的公開書本，否則取得所有公開書本
+  const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery(
+    subjectId ? { subjectId } : undefined
   );
-  const { data: allPublicBooks = [], isLoading: allBooksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery(
-    undefined,
-    { enabled: !subjectId }
-  );
-  // 如果有 subjectId，用類科書本；否則用所有公開書本
-  // subjectBooks 只有 id/title/author/coverImageUrl，需要從 allPublicBooks 對映到 pdfUrl
-  const { data: allPublicBooksForSubject = [] } = trpc.tutorPublic.getAllPublicBooks.useQuery(
-    undefined,
-    { enabled: !!subjectId }
-  );
-  const booksLoading = subjectId ? subjectBooksLoading : allBooksLoading;
-  // 對映書本資料（含 pdfUrl）
-  const allBooks = subjectId
-    ? subjectBooks
-        .filter(b => b.id !== null)
-        .map(sb => allPublicBooksForSubject.find(pb => pb.id === sb.id))
-        .filter((b): b is NonNullable<typeof b> => !!b)
-    : allPublicBooks;
   // 目前選中的書本（預設為父層傳入的 bookId）
   const [selectedBookId, setSelectedBookId] = useState<number>(initialBookId);
   const [showBookPicker, setShowBookPicker] = useState(false);

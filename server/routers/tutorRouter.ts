@@ -788,12 +788,39 @@ export const tutorPublicRouter = router({
       // 用 AI 精簡超長問題（超過 30 字的）
       return await shortenLongQuestions(top4);
     }),
-  // 取得所有公開書本（含 pdfUrl，給智能書本 Tab 選擇切換用）
-  getAllPublicBooks: protectedProcedure.query(async ({ ctx }) => {
+  // 取得公開書本（含 pdfUrl，給智能書本 Tab 選擇切換用）
+  // 若傳入 subjectId 則只回傳該類科的書本
+  getAllPublicBooks: protectedProcedure
+    .input(z.object({ subjectId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    const { smartBooks } = await import('../../drizzle/schema');
+    const { smartBooks, tutorSubjectBooks } = await import('../../drizzle/schema');
     const isAdmin = ctx.user.role === 'admin';
+    const publicCondition = isAdmin ? undefined : eq(smartBooks.isPublic, 1);
+    if (input?.subjectId) {
+      // 只取該類科的書本（透過 tutorSubjectBooks JOIN）
+      const rows = await db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+          pdfUrl: smartBooks.pdfUrl,
+          totalPages: smartBooks.totalPages,
+          pageOffset: smartBooks.pageOffset,
+          examType: smartBooks.examType,
+          processingStatus: smartBooks.processingStatus,
+        })
+        .from(tutorSubjectBooks)
+        .innerJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(and(
+          eq(tutorSubjectBooks.subjectId, input.subjectId),
+          publicCondition ?? sql`1=1`,
+        ))
+        .orderBy(asc(tutorSubjectBooks.sortOrder));
+      return rows.filter(b => b.processingStatus === 'ready');
+    }
     const books = await db
       .select({
         id: smartBooks.id,
@@ -807,7 +834,7 @@ export const tutorPublicRouter = router({
         processingStatus: smartBooks.processingStatus,
       })
       .from(smartBooks)
-      .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
+      .where(publicCondition)
       .orderBy(asc(smartBooks.createdAt));
     return books.filter(b => b.processingStatus === 'ready');
   }),
