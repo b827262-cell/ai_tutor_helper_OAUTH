@@ -1819,7 +1819,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange }: {
+function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
@@ -1828,9 +1828,31 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   onMessagesChange?: (msgs: Message[] | ((prev: Message[]) => Message[])) => void;
   externalSessionId?: number;
   onSessionIdChange?: (id: number | undefined) => void;
+  subjectId?: number;
 }) {
-  // 書本選擇器：取得所有公開書本
-  const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery();
+  // 書本選擇器：若有 subjectId 則取得該類科的書本，否則取得所有公開書本
+  const { data: subjectBooks = [], isLoading: subjectBooksLoading } = trpc.tutorPublic.getBooksBySubject.useQuery(
+    { subjectId: subjectId! },
+    { enabled: !!subjectId }
+  );
+  const { data: allPublicBooks = [], isLoading: allBooksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery(
+    undefined,
+    { enabled: !subjectId }
+  );
+  // 如果有 subjectId，用類科書本；否則用所有公開書本
+  // subjectBooks 只有 id/title/author/coverImageUrl，需要從 allPublicBooks 對映到 pdfUrl
+  const { data: allPublicBooksForSubject = [] } = trpc.tutorPublic.getAllPublicBooks.useQuery(
+    undefined,
+    { enabled: !!subjectId }
+  );
+  const booksLoading = subjectId ? subjectBooksLoading : allBooksLoading;
+  // 對映書本資料（含 pdfUrl）
+  const allBooks = subjectId
+    ? subjectBooks
+        .filter(b => b.id !== null)
+        .map(sb => allPublicBooksForSubject.find(pb => pb.id === sb.id))
+        .filter((b): b is NonNullable<typeof b> => !!b)
+    : allPublicBooks;
   // 目前選中的書本（預設為父層傳入的 bookId）
   const [selectedBookId, setSelectedBookId] = useState<number>(initialBookId);
   const [showBookPicker, setShowBookPicker] = useState(false);
@@ -2257,10 +2279,11 @@ export default function TutorChat() {
 
   const bookIdNum = parseInt(bookId ?? "0");
 
-  // 從 URL 讀取類科名稱和老師名稱
+  // 從 URL 讀取類科名稱、老師名稱和類科 ID
   const urlParams = new URLSearchParams(window.location.search);
   const subjectName = urlParams.get("subjectName") ?? "";
   const teacherLabel = urlParams.get("label") ?? "";
+  const subjectIdFromUrl = urlParams.get("subjectId") ? parseInt(urlParams.get("subjectId")!) : undefined;
   // 顯示標題：「類科 · 老師」或退回書本標題
   const displayTitle = subjectName
     ? (teacherLabel ? `${subjectName} · ${teacherLabel}` : subjectName)
@@ -2658,7 +2681,7 @@ export default function TutorChat() {
       {/* 章節瀏覽 Tab */}
       {activeTab === "chapters" && (
         <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} />
+          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} />
         </div>
       )}
 

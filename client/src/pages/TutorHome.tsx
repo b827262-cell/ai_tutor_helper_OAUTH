@@ -202,6 +202,7 @@ function TeacherList({
                     const params = new URLSearchParams({
                       subjectName: subject.name,
                       label: teacher.name,
+                      subjectId: String(subject.id),
                     });
                     if (bookIds.length > 1) {
                       params.set('multiIds', bookIds.join(','));
@@ -234,7 +235,7 @@ function TeacherList({
                   <button
                     onClick={() => {
                       const allBookIds = teachers.flatMap((t: any) => t.books.map((b: any) => b.id));
-                      navigate(`/tutor/chat/${allBookIds[0]}?multiIds=${allBookIds.join(',')}&label=${encodeURIComponent(subject.name + ' 綜合問答')}&subjectName=${encodeURIComponent(subject.name)}`);
+                      navigate(`/tutor/chat/${allBookIds[0]}?multiIds=${allBookIds.join(',')}&label=${encodeURIComponent(subject.name + ' 綜合問答')}&subjectName=${encodeURIComponent(subject.name)}&subjectId=${subject.id}`);
                     }}
                     className="group flex flex-col items-center"
                   >
