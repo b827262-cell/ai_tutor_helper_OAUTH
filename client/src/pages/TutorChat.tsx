@@ -2368,6 +2368,7 @@ export default function TutorChat() {
                 sources: streamSources,
                 createdAt: Date.now(),
                 isStreaming: false,
+                followUpQuestions: parsed.followUpQuestions ?? [],
               }]);
               utils.tutorChat.getSessions.invalidate();
             }

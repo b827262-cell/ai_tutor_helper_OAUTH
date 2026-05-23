@@ -354,8 +354,43 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       .set({ messageCount: sql`message_count + 2`, updatedAt: aiNow })
       .where(eq(tutorChatSessions.id, sessionId));
 
-    // 13. 回傳完成信號
-    send({ type: "done", sessionId });
+    // 13. 生成延伸問題（簡答和詳解模式都會生成）
+    let followUpQuestions: string[] = [];
+    if (!isCasual) {
+      try {
+        const fuResult = await invokeLLM({
+          messages: [
+            { role: "system", content: `你是一位法律考試老師。根據學生的問題和 AI 的回答，生成 2 個延伸思考問題。
+要求：
+- 問題要短（不超過 20 字）
+- 要與原問題相關但進一步深入
+- 使用繁體中文
+- 回傳 JSON 格式：{"questions": ["...", "..."]}，不要其他內容` },
+            { role: "user", content: `學生問：${question}\nAI 回答：${fullAnswer}` },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "follow_up_questions",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: { type: "array", items: { type: "string" } },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        const parsed = JSON.parse(fuResult.choices[0].message.content as string);
+        followUpQuestions = parsed.questions?.slice(0, 2) ?? [];
+      } catch { /* 延伸問題生成失敗不影響主要回答 */ }
+    }
+
+    // 14. 回傳完成信號
+    send({ type: "done", sessionId, followUpQuestions });
     res.end();
   } catch (err: any) {
     console.error("[tutorChatStream] Error:", err);
