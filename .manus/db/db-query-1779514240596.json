@@ -1,0 +1,33 @@
+{
+  "query": "SELECT folder_name, COUNT(*) as count, GROUP_CONCAT(title ORDER BY id DESC SEPARATOR ' | ') as titles FROM smart_book_saved_messages WHERE content != '__folder_placeholder__' GROUP BY folder_name ORDER BY count DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT folder_name, COUNT(*) as count, GROUP_CONCAT(title ORDER BY id DESC SEPARATOR ' | ') as titles FROM smart_book_saved_messages WHERE content != '__folder_placeholder__' GROUP BY folder_name ORDER BY count DESC LIMIT 20;",
+  "rows": [
+    {
+      "folder_name": "NULL",
+      "count": "7",
+      "titles": "【知識點】刑法解題重點與技巧 | 【知識點】刑法解題重點與技巧 | 【知識點】刑法的意義與目的 | 【知識點】客觀構成要件的基本概念與要素 | 【知識點】不溯及既往原則（從舊從輕原則） | 一、複利及單利:"
+    },
+    {
+      "folder_name": "知識點",
+      "count": "3",
+      "titles": "根據刑法第1條規定，下列何者適用罪刑法定原則中關於行為之處罰 | 根據緒章「刑法學習重點」中關於審題作用的說明，下列何者為審題 | 犯罪後法律變更不罰，影響為何？"
+    },
+    {
+      "folder_name": "錯題本",
+      "count": "1",
+      "titles": "刑法的基本原則中，哪一項強調「法無明文規定者不為罪，法無明文"
+    },
+    {
+      "folder_name": "刑法",
+      "count": "1",
+      "titles": "根據書中對《例2》的分析，針對小甲在韓國毀損座椅的行為，我國"
+    }
+  ],
+  "messages": [
+    "(一)單利:利息不滾入本金再生利息。",
+    "(二 | 書中提到的『文義解釋』是指什麼？"
+  ],
+  "stdout": "folder_name\tcount\ttitles\nNULL\t7\t【知識點】刑法解題重點與技巧 | 【知識點】刑法解題重點與技巧 | 【知識點】刑法的意義與目的 | 【知識點】客觀構成要件的基本概念與要素 | 【知識點】不溯及既往原則（從舊從輕原則） | 一、複利及單利:\n(一)單利:利息不滾入本金再生利息。\n(二 | 書中提到的『文義解釋』是指什麼？\n知識點\t3\t根據刑法第1條規定，下列何者適用罪刑法定原則中關於行為之處罰 | 根據緒章「刑法學習重點」中關於審題作用的說明，下列何者為審題 | 犯罪後法律變更不罰，影響為何？\n錯題本\t1\t刑法的基本原則中，哪一項強調「法無明文規定者不為罪，法無明文\n刑法\t1\t根據書中對《例2》的分析，針對小甲在韓國毀損座椅的行為，我國\n",
+  "stderr": "",
+  "execution_time_ms": 1823
+}

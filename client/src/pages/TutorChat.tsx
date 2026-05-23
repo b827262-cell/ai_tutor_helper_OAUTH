@@ -2938,6 +2938,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
       title: `【知識點】${kp.title}`,
       content: `## ${kp.title}\n\n${kp.content}`,
       subjectName: selectedChapterTitle || undefined,
+      folderName: "智能課堂", // 自動歸類到「智能課堂」資料夾
     });
   };
 
