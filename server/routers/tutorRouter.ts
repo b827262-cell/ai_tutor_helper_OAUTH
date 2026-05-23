@@ -25,7 +25,7 @@ import {
   examSubjects,
   practiceWrongBook,
 } from "../../drizzle/schema";
-import { eq, desc, asc, and, like, or, sql, count } from "drizzle-orm";
+import { eq, desc, asc, and, like, or, sql, count, type SQL } from "drizzle-orm";
 
 // ==================== 類科管理（後台）====================
 export const tutorSubjectsAdminRouter = router({
@@ -3263,19 +3263,22 @@ export const savedNotesRouter = router({
 
   // 取得分類列表（科目 + 各科筆記數）
   getCategories: protectedProcedure
-    .query(async ({ ctx }) => {
+    .input(z.object({ bookId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [
+        eq(smartBookSavedMessages.userId, ctx.user.id),
+        sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+      ];
+      if (input?.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       const rows = await db
         .select({
           subjectName: smartBookSavedMessages.subjectName,
           count: sql<number>`COUNT(*)`,
         })
         .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.userId, ctx.user.id),
-          sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
-        ))
+        .where(and(...conditions))
         .groupBy(smartBookSavedMessages.subjectName)
         .orderBy(desc(sql`COUNT(*)`));
       return rows;
@@ -3283,24 +3286,27 @@ export const savedNotesRouter = router({
 
   // 取得資料夾列表（科目內的資料夾 + 各資料夾筆記數）
   getFolders: protectedProcedure
-    .input(z.object({ subjectName: z.string().optional() }).optional())
+    .input(z.object({ subjectName: z.string().optional(), bookId: z.number().optional() }).optional())
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
+      const folderConditions: SQL[] = [
+        eq(smartBookSavedMessages.userId, ctx.user.id),
+        sql`folder_name IS NOT NULL`,
+      ];
+      if (input?.bookId) folderConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       const allFolderNames = await db
         .selectDistinct({ folderName: sql<string>`folder_name` })
         .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.userId, ctx.user.id),
-          sql`folder_name IS NOT NULL`,
-        ));
-      // 取真實筆記的資料夾計數（排除佔位記錄，可按科目篩選）
-      const countConditions = [
+        .where(and(...folderConditions));
+      // 取真實筆記的資料夾計數（排除佔位記錄，可按科目/書本篩選）
+      const countConditions: SQL[] = [
         eq(smartBookSavedMessages.userId, ctx.user.id),
         sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
       ];
       if (input?.subjectName) countConditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
+      if (input?.bookId) countConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       const rows = await db
         .select({
           subjectName: smartBookSavedMessages.subjectName,

@@ -3311,12 +3311,15 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   const utils = trpc.useUtils();
 
   // ── Queries ──
-  const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined);
+  const bookId = _bookId; // 當前書本 ID，用於篩選科目和資料夾
+  const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(
+    bookId > 0 ? { bookId } : undefined
+  );
   const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
-    activeCategory ? { subjectName: activeCategory } : undefined
+    { ...(activeCategory ? { subjectName: activeCategory } : {}), ...(bookId > 0 ? { bookId } : {}) }
   );
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
-    { keyword: keyword || undefined, subjectName: activeCategory || undefined, folderName: activeFolder, pageSize: 50 }
+    { keyword: keyword || undefined, subjectName: activeCategory || undefined, folderName: activeFolder, pageSize: 50, bookId: bookId > 0 ? bookId : undefined }
   );
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
