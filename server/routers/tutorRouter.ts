@@ -3457,23 +3457,18 @@ ${note.content || "（無）"}
 
 // 輔助函數：從題庫隨機抽取一道選擇題
 async function getRandomQuizQuestion(db: any, bookId: number, chapterId: number) {
-  const { smartBookChapterQA, smartBookUnitQA } = await import("../../drizzle/schema");
-  // 先嘗試從 chapterQA 取得
+  const { smartBookChapterQA } = await import("../../drizzle/schema");
+  // 只從 chapterQA 取得（有 question 和 answer 欄位）
   const chapterQAs = await db
     .select({ id: smartBookChapterQA.id, question: smartBookChapterQA.question, answer: smartBookChapterQA.answer })
     .from(smartBookChapterQA)
     .where(and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.chapterId, chapterId)))
     .limit(20);
-  // 再嘗試從 unitQA 取得
-  const unitQAs = await db
-    .select({ id: smartBookUnitQA.id, question: smartBookUnitQA.question, answer: smartBookUnitQA.answer })
-    .from(smartBookUnitQA)
-    .where(and(eq(smartBookUnitQA.bookId, bookId), eq(smartBookUnitQA.chapterId, chapterId)))
-    .limit(20);
-  const allQAs = [...chapterQAs, ...unitQAs];
-  if (allQAs.length === 0) return null;
+  // 過濾掉 question 或 answer 為空的題目
+  const validQAs = chapterQAs.filter((q: any) => q.question && q.answer);
+  if (validQAs.length === 0) return null;
   // 隨機選一題
-  return allQAs[Math.floor(Math.random() * allQAs.length)];
+  return validQAs[Math.floor(Math.random() * validQAs.length)];
 }
 
 export const aiClassroomRouter = router({
