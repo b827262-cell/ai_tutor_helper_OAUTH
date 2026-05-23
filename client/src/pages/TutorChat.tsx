@@ -2255,6 +2255,8 @@ export default function TutorChat() {
   // 章節限制提問
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
+  // 簡答 / 詳解模式切換
+  const [answerMode, setAnswerMode] = useState<"brief" | "detail">("detail");
   // 章節瀏覽分割畫面的 AI 對話紀錄（提升到父層，切換 Tab 不清空）
   const [chapterChatMessages, setChapterChatMessages] = useState<Message[]>([]);
   const [chapterSessionId, setChapterSessionId] = useState<number | undefined>();
@@ -2298,7 +2300,7 @@ export default function TutorChat() {
   });
 
   // Streaming 提問：SSE 收集完整回答後一次呼現示（不邊生成邊跳動）
-  const handleStreamAsk = async (q: string, images: string[]) => {
+  const handleStreamAsk = async (q: string, images: string[], mode: "brief" | "detail" = "detail") => {
     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
 
     try {
@@ -2314,6 +2316,7 @@ export default function TutorChat() {
           history,
           chapterId: selectedChapterId,
           isFollowUp: false,
+          answerMode: mode,
         }),
       });
 
@@ -2464,7 +2467,7 @@ export default function TutorChat() {
     setInput("");
     setPendingImages([]);
     setIsAsking(true);
-    handleStreamAsk(displayContent, imgs);
+    handleStreamAsk(displayContent, imgs, answerMode);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -2799,6 +2802,31 @@ export default function TutorChat() {
               )}
             </div>
           )}
+
+          {/* 簡答 / 詳解切換 */}
+          <div className="flex items-center gap-1 mb-1">
+            <span className="text-xs text-muted-foreground mr-1">回答模式：</span>
+            <button
+              onClick={() => setAnswerMode("brief")}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                answerMode === "brief"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              ⚡ 簡答（快）
+            </button>
+            <button
+              onClick={() => setAnswerMode("detail")}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                answerMode === "detail"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              📚 詳解（完整）
+            </button>
+          </div>
 
           <div className="flex gap-2 items-end">
             <div className="flex gap-1 flex-shrink-0">

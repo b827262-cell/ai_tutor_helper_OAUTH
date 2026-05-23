@@ -55,7 +55,8 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       return;
     }
 
-    const { bookId, question, sessionId: inputSessionId, subjectId, imageUrls, history, chapterId, isFollowUp } = req.body;
+    const { bookId, question, sessionId: inputSessionId, subjectId, imageUrls, history, chapterId, isFollowUp, answerMode } = req.body;
+    const isBriefMode = answerMode === "brief";
 
     if (!bookId || !question) {
       send({ error: "缺少必要欄位" });
@@ -274,7 +275,15 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
     // 9. 組合 system prompt
     const systemPrompt = isCasual
-      ? `你是「iBrain 智匯」AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
+      ? `你是『iBrain 智匯』 AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
+      : isBriefMode
+      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。
+
+《簡答模式》：用 2-4 句精準回答學生問題。
+- 直接給答案，不要序言、不要複述問題
+- 如有書本頁碼可以簡短標注（如：見第 10 頁）
+- 回答不超過 100 字
+- 使用繁體中文`
       : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
