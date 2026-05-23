@@ -1255,16 +1255,49 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                   {/* 錯題明細 */}
                   {mockQuestions.some(q => mockAnswers[q.id] !== q.correctAnswer) && (
                     <div className="space-y-3">
-                      <h4 className="text-sm font-semibold text-foreground">錯題明細</h4>
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-semibold text-foreground">錯題明細</h4>
+                        <button
+                          className="text-xs px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                          onClick={() => {
+                            mockQuestions.forEach(q => {
+                              const userAns = mockAnswers[q.id];
+                              if (userAns === q.correctAnswer) return;
+                              const qKey = `mock-${q.id}`;
+                              if (wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id)) return;
+                              handleAddToWrongBook(
+                                qKey, q.id, 'ai_exam', q.question,
+                                q.correctAnswer, userAns,
+                                q.options, q.chapterTitle
+                              );
+                            });
+                          }}
+                        >📌 全部加入錯題本</button>
+                      </div>
                       {mockQuestions.map((q, idx) => {
                         const userAns = mockAnswers[q.id];
                         const isCorrect = userAns === q.correctAnswer;
                         if (isCorrect) return null;
+                        const qKey = `mock-${q.id}`;
+                        const alreadyAdded = wrongBookAdded[qKey] || wrongBookQuestionIds.has(q.id);
                         return (
                           <div key={q.id} className="border border-red-200 bg-red-50/50 rounded-xl p-4 space-y-2">
                             <div className="flex items-center gap-2">
                               <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">Q{idx + 1}</span>
                               <span className="text-xs text-muted-foreground">{q.chapterTitle}</span>
+                              <button
+                                className={`ml-auto text-xs px-2.5 py-1 rounded-lg border transition-colors ${
+                                  alreadyAdded ? 'bg-red-50 text-red-600 border-red-300' : 'border-border text-muted-foreground hover:bg-muted'
+                                }`}
+                                disabled={alreadyAdded}
+                                onClick={() => handleAddToWrongBook(
+                                  qKey, q.id, 'ai_exam', q.question,
+                                  q.correctAnswer, userAns,
+                                  q.options, q.chapterTitle
+                                )}
+                              >
+                                📌 {alreadyAdded ? '已入錯題本' : '加入錯題本'}
+                              </button>
                             </div>
                             <p className="text-sm text-foreground leading-relaxed">{q.question}</p>
                             <div className="flex gap-3 text-xs">
