@@ -2096,14 +2096,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <MessageSquare className="w-3.5 h-3.5" />
             {showChat ? '關閉問答' : '開啟 AI 問答'}
           </button>
-          <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary px-1.5 py-1 rounded-lg hover:bg-muted" title="新視窗開啟">
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+
         </div>
-        <div className="flex-1 overflow-hidden relative">
+        <div
+          className="flex-1 overflow-hidden relative"
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
           {/* 覆蓋 PDF 工具列下載/列印按鈕 */}
           <div style={{ position: 'absolute', top: 0, right: 0, width: '120px', height: '36px', background: '#fff', zIndex: 10, pointerEvents: 'none' }} />
+          {/* 透明覆蓋層：攔截右鍵選單（防止另存新檔/列印） */}
+          <div
+            style={{ position: 'absolute', inset: 0, zIndex: 5, cursor: 'default' }}
+            onContextMenu={(e) => e.preventDefault()}
+          />
         </div>
       </div>
 
