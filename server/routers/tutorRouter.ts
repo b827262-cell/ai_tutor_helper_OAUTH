@@ -3455,25 +3455,101 @@ ${note.content || "（無）"}
 
 // ==================== AI 智能課堂 ====================
 
-// 輔助函數：從題庫隨機抽取一道選擇題
+// 輔助函數：從題庫隨機抽取一道問答題
 async function getRandomQuizQuestion(db: any, bookId: number, chapterId: number) {
   const { smartBookChapterQA } = await import("../../drizzle/schema");
-  // 只從 chapterQA 取得（有 question 和 answer 欄位）
   const chapterQAs = await db
     .select({ id: smartBookChapterQA.id, question: smartBookChapterQA.question, answer: smartBookChapterQA.answer })
     .from(smartBookChapterQA)
     .where(and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.chapterId, chapterId)))
     .limit(20);
-  // 過濾掉 question 或 answer 為空的題目
   const validQAs = chapterQAs.filter((q: any) => q.question && q.answer);
   if (validQAs.length === 0) return null;
-  // 隨機選一題
   return validQAs[Math.floor(Math.random() * validQAs.length)];
+}
+
+// 輔助函數：用 LLM 生成結構化選擇題（回傳 question, options, correctAnswer）
+async function generateStructuredQuiz(
+  chapterTitle: string,
+  kpTitle: string,
+  kpContent: string,
+  sourceQ?: { question: string; answer: string } | null
+): Promise<{ question: string; options: { label: string; text: string }[]; correctAnswer: string }> {
+  let userContent = "";
+  if (sourceQ) {
+    userContent = `請將以下問答題改成四選一選擇題，要有一個正確答案和三個合理的干擾選項。\n問題：${sourceQ.question}\n答案：${sourceQ.answer}`;
+  } else {
+    userContent = `章節：${chapterTitle}\n知識點：${kpTitle}\n${kpContent}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。`;
+  }
+
+  const response = await invokeLLM({
+    messages: [
+      {
+        role: "system",
+        content: "你是一位專業的出題老師，請生成結構化的選擇題，以 JSON 格式回傳。",
+      },
+      { role: "user", content: userContent },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "quiz_question",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: {
+            question: { type: "string", description: "題目文字" },
+            options: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  label: { type: "string", description: "選項標籤，如 A B C D" },
+                  text: { type: "string", description: "選項文字" },
+                },
+                required: ["label", "text"],
+                additionalProperties: false,
+              },
+            },
+            correctAnswer: { type: "string", description: "正確答案標籤，如 A" },
+          },
+          required: ["question", "options", "correctAnswer"],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+
+  try {
+    const parsed = JSON.parse(response.choices[0]?.message?.content ?? "{}");
+    return {
+      question: parsed.question ?? "請問以下何者正確？",
+      options: parsed.options ?? [
+        { label: "A", text: "選項 A" },
+        { label: "B", text: "選項 B" },
+        { label: "C", text: "選項 C" },
+        { label: "D", text: "選項 D" },
+      ],
+      correctAnswer: parsed.correctAnswer ?? "A",
+    };
+  } catch {
+    return {
+      question: "請問以下何者正確？",
+      options: [
+        { label: "A", text: "選項 A" },
+        { label: "B", text: "選項 B" },
+        { label: "C", text: "選項 C" },
+        { label: "D", text: "選項 D" },
+      ],
+      correctAnswer: "A",
+    };
+  }
 }
 
 export const aiClassroomRouter = router({
   /**
    * 開始一堂課：先查 DB 快取，有則直接回傳；無則 AI 生成後存入 DB
+   * 新版：回傳結構化選擇題（question + options + correctAnswer），AI 主動出題
    */
   startLesson: protectedProcedure
     .input(z.object({
@@ -3502,7 +3578,9 @@ export const aiClassroomRouter = router({
 
       if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
 
-      // 查詢 DB 快取（非強制重新生成時）
+      // 取得課堂快取
+      let lessonData: { intro: string; knowledgePoints: Array<{ title: string; content: string }>; lessonSummary: string } | null = null;
+
       if (!input.forceRegenerate) {
         const [cached] = await db
           .select()
@@ -3515,309 +3593,189 @@ export const aiClassroomRouter = router({
           .limit(1);
 
         if (cached) {
-          // 從題庫隨機抽一題
-          const quizQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
-          const kps = cached.knowledgePoints as Array<{ title: string; content: string }>;
-          const firstKP = kps[0];
-          let content = `${cached.intro ?? ""}
-
-【知識點一】${firstKP?.title ?? ""}
-${firstKP?.content ?? ""}`;
-
-          let correctAnswer: string | null = null;
-          if (quizQ) {
-            // 用 LLM 將問答題轉為選擇題格式（僅在有題目時）
-            const quizResponse = await invokeLLM({
-              messages: [
-                { role: "system", content: "你是一位出題老師，請將以下問答題改成四選一選擇題格式（A/B/C/D），並在最後一行標記正確答案，格式：（正確答案：X）" },
-                { role: "user", content: `問題：${quizQ.question}\n答案：${quizQ.answer}` },
-              ],
-            });
-            const quizContent = quizResponse.choices[0]?.message?.content ?? "";
-            const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
-            correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
-            const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
-            content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
-          }
-
-          return {
-            chapterTitle: chapter.title,
-            content,
-            correctAnswer,
-            lessonPhase: "teaching" as const,
-            knowledgePointIndex: 1,
-            totalKnowledgePoints: kps.length,
-            fromCache: true,
+          lessonData = {
+            intro: cached.intro ?? "",
+            knowledgePoints: (cached.knowledgePoints as Array<{ title: string; content: string }>) ?? [],
+            lessonSummary: cached.lessonSummary ?? "",
           };
         }
       }
 
-      // 取得章節文字內容
-      const [book] = await db
-        .select({ pageIndex: smartBooks.pageIndex, title: smartBooks.title })
-        .from(smartBooks)
-        .where(eq(smartBooks.id, input.bookId))
-        .limit(1);
+      // 若無快取，AI 生成
+      if (!lessonData) {
+        const [book] = await db
+          .select({ pageIndex: smartBooks.pageIndex, title: smartBooks.title })
+          .from(smartBooks)
+          .where(eq(smartBooks.id, input.bookId))
+          .limit(1);
 
-      let chapterText = "";
-      if (book?.pageIndex) {
-        type PageEntry = { page: number; startChar: number; endChar: number; text: string };
-        const pageIndex = book.pageIndex as PageEntry[];
-        const pages = pageIndex
-          .filter(p => p.page >= chapter.startPage && p.page <= Math.min(chapter.endPage, chapter.startPage + 5))
-          .sort((a, b) => a.page - b.page);
-        chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
-      }
+        let chapterText = "";
+        if (book?.pageIndex) {
+          type PageEntry = { page: number; startChar: number; endChar: number; text: string };
+          const pageIndex = book.pageIndex as PageEntry[];
+          const pages = pageIndex
+            .filter(p => p.page >= chapter.startPage && p.page <= Math.min(chapter.endPage, chapter.startPage + 5))
+            .sort((a, b) => a.page - b.page);
+          chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
+        }
 
-      // AI 生成課堂內容（結構化 JSON）
-      const genResponse = await invokeLLM({
-        messages: [
-          {
-            role: "system",
-            content: "你是一位專業的補習班老師，請根據章節內容生成結構化的課堂教材，以 JSON 格式回傳。",
-          },
-          {
-            role: "user",
-            content: `書本：${book?.title ?? ""}\n章節：${chapter.title}\n章節摘要：${chapter.summary ?? "（無摘要）"}\n章節內容（節錄）：\n${chapterText || "（無文字內容）"}\n\n請生成：\n1. intro：2-3句開場白，說明這堂課要學什麼\n2. knowledgePoints：3個知識點陣列，每個包含 title（標題）和 content（100-150字講解）\n3. lessonSummary：課程結束時的總結（條列式3-5點重點）\n\n回傳純 JSON，不要 markdown code block：\n{"intro":"...","knowledgePoints":[{"title":"...","content":"..."},...],"lessonSummary":"..."}`,
-          },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "classroom_lesson",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                intro: { type: "string" },
-                knowledgePoints: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      title: { type: "string" },
-                      content: { type: "string" },
+        const genResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一位專業的補習班老師，請根據章節內容生成結構化的課堂教材，以 JSON 格式回傳。" },
+            {
+              role: "user",
+              content: `書本：${book?.title ?? ""}\n章節：${chapter.title}\n章節摘要：${chapter.summary ?? "（無摘要）"}\n章節內容（節錄）：\n${chapterText || "（無文字內容）"}\n\n請生成：\n1. intro：2-3句開場白，說明這堂課要學什麼\n2. knowledgePoints：3個知識點陣列，每個包含 title（標題）和 content（100-150字講解）\n3. lessonSummary：課程結束時的總結（條列式3-5點重點）\n\n回傳純 JSON，不要 markdown code block。`,
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "classroom_lesson",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  intro: { type: "string" },
+                  knowledgePoints: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        title: { type: "string" },
+                        content: { type: "string" },
+                      },
+                      required: ["title", "content"],
+                      additionalProperties: false,
                     },
-                    required: ["title", "content"],
-                    additionalProperties: false,
                   },
+                  lessonSummary: { type: "string" },
                 },
-                lessonSummary: { type: "string" },
+                required: ["intro", "knowledgePoints", "lessonSummary"],
+                additionalProperties: false,
               },
-              required: ["intro", "knowledgePoints", "lessonSummary"],
-              additionalProperties: false,
             },
           },
-        },
-      });
+        });
 
-      let lessonData: { intro: string; knowledgePoints: Array<{ title: string; content: string }>; lessonSummary: string };
-      try {
-        lessonData = JSON.parse(genResponse.choices[0]?.message?.content ?? "{}");
-      } catch {
-        lessonData = { intro: "讓我們開始今天的課程！", knowledgePoints: [{ title: chapter.title, content: chapterText.slice(0, 300) || "請參考教材內容。" }], lessonSummary: "課程完成！" };
+        try {
+          lessonData = JSON.parse(genResponse.choices[0]?.message?.content ?? "{}");
+        } catch {
+          lessonData = { intro: "讓我們開始今天的課程！", knowledgePoints: [{ title: chapter.title, content: chapter.summary || "請參考教材內容。" }], lessonSummary: "課程完成！" };
+        }
+
+        // 存入 DB
+        const now = Date.now();
+        const existingLesson = await db.select({ id: aiClassroomLessons.id })
+          .from(aiClassroomLessons)
+          .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
+          .limit(1);
+
+        if (existingLesson.length > 0) {
+          await db.update(aiClassroomLessons)
+            .set({ knowledgePoints: lessonData!.knowledgePoints, intro: lessonData!.intro, lessonSummary: lessonData!.lessonSummary, status: "ready", isEdited: 0, updatedAt: now })
+            .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)));
+        } else {
+          await db.insert(aiClassroomLessons).values({
+            bookId: input.bookId, chapterId: input.chapterId,
+            knowledgePoints: lessonData!.knowledgePoints, intro: lessonData!.intro, lessonSummary: lessonData!.lessonSummary,
+            status: "ready", isEdited: 0, createdAt: now, updatedAt: now,
+          });
+        }
       }
 
-      // 存入 DB
-      const now = Date.now();
-      const existingLesson = await db.select({ id: aiClassroomLessons.id })
-        .from(aiClassroomLessons)
-        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
-        .limit(1);
-
-      if (existingLesson.length > 0) {
-        await db.update(aiClassroomLessons)
-          .set({
-            knowledgePoints: lessonData.knowledgePoints,
-            intro: lessonData.intro,
-            lessonSummary: lessonData.lessonSummary,
-            status: "ready",
-            isEdited: 0,
-            updatedAt: now,
-          })
-          .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)));
-      } else {
-        await db.insert(aiClassroomLessons).values({
-          bookId: input.bookId,
-          chapterId: input.chapterId,
-          knowledgePoints: lessonData.knowledgePoints,
-          intro: lessonData.intro,
-          lessonSummary: lessonData.lessonSummary,
-          status: "ready",
-          isEdited: 0,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-
-      // 從題庫隨機抽一題
-      const quizQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
-      const firstKP = lessonData.knowledgePoints[0];
-      let content = `${lessonData.intro}\n\n【知識點一】${firstKP?.title ?? ""}\n${firstKP?.content ?? ""}`;
-      let correctAnswer: string | null = null;
-
-      if (quizQ) {
-        const quizResponse = await invokeLLM({
-          messages: [
-            { role: "system", content: "你是一位出題老師，請將以下問答題改成四選一選擇題格式（A/B/C/D），並在最後一行標記正確答案，格式：（正確答案：X）" },
-            { role: "user", content: `問題：${quizQ.question}\n答案：${quizQ.answer}` },
-          ],
-        });
-        const quizContent = quizResponse.choices[0]?.message?.content ?? "";
-        const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
-        correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
-        const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
-        content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
-      } else {
-        // 無題庫時 AI 出題
-        const systemPrompt = `你是一位專業的補習班老師，請根據知識點出一道選擇題（A/B/C/D），並在最後標記（正確答案：X）`;
-        const quizResponse = await invokeLLM({
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: `章節：${chapter.title}\n知識點：${firstKP?.title}\n${firstKP?.content}\n\n請出一道選擇題測驗學生。` },
-          ],
-        });
-        const quizContent = quizResponse.choices[0]?.message?.content ?? "";
-        const answerMatch = quizContent.match(/正確答案[：:]\s*([A-D])/i);
-        correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
-        const cleanQuiz = quizContent.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
-        content += `\n\n📝 測驗時間！\n${cleanQuiz}`;
-      }
+      // 生成第一個知識點的選擇題
+      const firstKP = lessonData!.knowledgePoints[0];
+      const sourceQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
+      const quiz = await generateStructuredQuiz(chapter.title, firstKP?.title ?? "", firstKP?.content ?? "", sourceQ);
 
       return {
         chapterTitle: chapter.title,
-        content,
-        correctAnswer,
+        intro: lessonData!.intro,
+        knowledgePoint: firstKP ?? { title: chapter.title, content: "" },
+        quiz,
         lessonPhase: "teaching" as const,
         knowledgePointIndex: 1,
-        totalKnowledgePoints: lessonData.knowledgePoints.length,
-        fromCache: false,
+        totalKnowledgePoints: lessonData!.knowledgePoints.length,
       };
     }),
 
   /**
-   * 學生回答後，AI 評分並繼續下一個知識點
+   * 學生回答後，AI 評分並繼續下一個知識點（新版：回傳結構化選擇題）
    */
   submitAnswer: protectedProcedure
     .input(z.object({
       bookId: z.number(),
       chapterId: z.number(),
       userAnswer: z.string(),
-      correctAnswer: z.string().nullable(),
-      conversationHistory: z.array(z.object({
-        role: z.enum(["teacher", "student"]),
-        content: z.string(),
-      })),
+      correctAnswer: z.string(),
       knowledgePointIndex: z.number().default(1),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { smartBooks } = await import("../../drizzle/schema");
+      const { aiClassroomLessons } = await import("../../drizzle/schema");
 
       const [chapter] = await db
-        .select({ title: smartBookChapters.title, summary: smartBookChapters.summary, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
+        .select({ title: smartBookChapters.title })
         .from(smartBookChapters)
         .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
         .limit(1);
 
-      const [book] = await db
-        .select({ pageIndex: smartBooks.pageIndex, title: smartBooks.title })
-        .from(smartBooks)
-        .where(eq(smartBooks.id, input.bookId))
+      const isCorrect = input.userAnswer.trim().toUpperCase() === input.correctAnswer.toUpperCase();
+      const nextKPIndex = input.knowledgePointIndex + 1;
+
+      // 取得課堂快取，找下一個知識點
+      const [cached] = await db
+        .select({ knowledgePoints: aiClassroomLessons.knowledgePoints, lessonSummary: aiClassroomLessons.lessonSummary })
+        .from(aiClassroomLessons)
+        .where(and(eq(aiClassroomLessons.bookId, input.bookId), eq(aiClassroomLessons.chapterId, input.chapterId)))
         .limit(1);
 
-      let chapterText = "";
-      if (book?.pageIndex && chapter) {
-        type PageEntry = { page: number; startChar: number; endChar: number; text: string };
-        const pageIndex = book.pageIndex as PageEntry[];
-        const pages = pageIndex
-          .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
-          .sort((a, b) => a.page - b.page);
-        chapterText = pages.map(p => p.text).join("\n").slice(0, 4000);
-      }
+      const kps = (cached?.knowledgePoints as Array<{ title: string; content: string }>) ?? [];
+      const totalKPs = kps.length || 3;
+      const isLastKP = nextKPIndex > totalKPs;
 
-      const isCorrect = input.correctAnswer
-        ? input.userAnswer.trim().toUpperCase() === input.correctAnswer.toUpperCase()
-        : null;
-
-      const nextPhase = input.knowledgePointIndex >= 3 ? "summary" : "teaching";
-
-      const historyText = input.conversationHistory
-        .map(m => `${m.role === "teacher" ? "老師" : "學生"}：${m.content}`)
-        .join("\n");
-
-      const systemPrompt = `你是一位專業的補習班老師，正在進行一對一線上教學。
-教學風格：親切有活力，給予鼓勵，糾正時要溫和且說明原因。`;
-
-      let userPrompt = "";
-      if (nextPhase === "summary") {
-        userPrompt = `章節：${chapter?.title ?? ""}
-對話記錄：
-${historyText}
-
-學生剛才回答：「${input.userAnswer}」
-${isCorrect !== null ? (isCorrect ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${input.correctAnswer}`) : ""}
-
-請：
-1. 評論學生的回答（1-2句，鼓勵或糾正）
-2. 做整堂課的總結（重點整理，條列式，3-5點）
-3. 給學生一句激勵的話
-
-格式：
-評論：...
-📚 課程總結：
-• 重點一
-• 重點二
-• 重點三
-💪 ...（激勵語）`;
-      } else {
-        userPrompt = `章節：${chapter?.title ?? ""}
-章節內容（節錄）：
-${chapterText.slice(0, 2000) || "（請根據章節標題繼續教學）"}
-
-對話記錄：
-${historyText}
-
-學生剛才回答：「${input.userAnswer}」
-${isCorrect !== null ? (isCorrect ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${input.correctAnswer}`) : ""}
-
-請：
-1. 評論學生的回答（1-2句）
-2. 講解第 ${input.knowledgePointIndex + 1} 個知識點（100-150字）
-3. 出一道新的選擇題
-
-格式：
-評論：...
-【知識點${input.knowledgePointIndex + 1}】標題
-講解內容...
-📝 測驗時間！
-題目：...
-A. ...
-B. ...
-C. ...
-D. ...
-（正確答案：X，請勿顯示）`;
-      }
-
-      const response = await invokeLLM({
+      // 生成 AI 評語
+      const feedbackResponse = await invokeLLM({
         messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
+          { role: "system", content: "你是一位親切的補習班老師，請給學生簡短的答題評語（1-2句），鼓勵為主，答錯時溫和糾正。" },
+          {
+            role: "user",
+            content: `章節：${chapter?.title ?? ""}\n學生回答：${input.userAnswer}\n正確答案：${input.correctAnswer}\n結果：${isCorrect ? "答對了！" : "答錯了。"}\n\n請給一句評語。`,
+          },
         ],
       });
+      const feedback = feedbackResponse.choices[0]?.message?.content ?? (isCorrect ? "答對了！太棒了！" : `答錯了，正確答案是 ${input.correctAnswer}，繼續加油！`);
 
-      const content = response.choices[0]?.message?.content ?? "";
-      const answerMatch = content.match(/正確答案[：:]\s*([A-D])/i);
-      const correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
-      const cleanContent = content.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+      if (isLastKP) {
+        // 課程結束，回傳總結
+        const summary = cached?.lessonSummary ?? "課程完成！你學到了很多重要知識。";
+        return {
+          feedback,
+          isCorrect,
+          lessonPhase: "summary" as const,
+          knowledgePointIndex: nextKPIndex,
+          totalKnowledgePoints: totalKPs,
+          knowledgePoint: null,
+          quiz: null,
+          lessonSummary: summary,
+        };
+      }
+
+      // 繼續下一個知識點
+      const nextKP = kps[nextKPIndex - 1] ?? { title: chapter?.title ?? "", content: "" };
+      const sourceQ = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
+      const quiz = await generateStructuredQuiz(chapter?.title ?? "", nextKP.title, nextKP.content, sourceQ);
 
       return {
-        content: cleanContent,
+        feedback,
         isCorrect,
-        correctAnswer,
-        lessonPhase: nextPhase as "teaching" | "summary",
-        knowledgePointIndex: input.knowledgePointIndex + 1,
+        lessonPhase: "teaching" as const,
+        knowledgePointIndex: nextKPIndex,
+        totalKnowledgePoints: totalKPs,
+        knowledgePoint: nextKP,
+        quiz,
+        lessonSummary: null,
       };
     }),
 
