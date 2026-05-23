@@ -2595,6 +2595,8 @@ export const tutorAdminRecordsRouter = router({
         pageSize: z.number().default(20),
         bookId: z.number().optional(),
         subjectId: z.number().optional(),
+        search: z.string().optional(), // email 或暱稱
+        bookSearch: z.string().optional(), // 書本名稱
       })
     )
     .query(async ({ ctx, input }) => {
@@ -2612,6 +2614,16 @@ export const tutorAdminRecordsRouter = router({
           )`
         );
       }
+      if (input.search && input.search.trim()) {
+        const keyword = `%${input.search.trim()}%`;
+        conditions.push(
+          sql`(${users.name} LIKE ${keyword} OR ${users.email} LIKE ${keyword})`
+        );
+      }
+      if (input.bookSearch && input.bookSearch.trim()) {
+        const bookKeyword = `%${input.bookSearch.trim()}%`;
+        conditions.push(sql`${smartBooks.title} LIKE ${bookKeyword}`);
+      }
 
       const rows = await db
         .select({
@@ -2621,6 +2633,7 @@ export const tutorAdminRecordsRouter = router({
           createdAt: tutorChatMessages.createdAt,
           userId: tutorChatMessages.userId,
           userName: users.name,
+          userEmail: users.email,
           bookId: tutorChatSessions.smartBookId,
           bookTitle: smartBooks.title,
           isHidden: tutorChatSessions.isHiddenByUser, // 學生是否已隱藏
@@ -2741,6 +2754,120 @@ export const tutorAdminRecordsRouter = router({
         })
         .where(eq(tutorChatMessages.id, input.messageId));
       return { success: true };
+    }),
+
+  // AI 問題分類統計
+  getQuestionStats: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      search: z.string().optional(),
+      bookSearch: z.string().optional(),
+      sampleSize: z.number().default(200),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { users, smartBooks } = await import("../../drizzle/schema");
+      const { invokeLLM } = await import("../_core/llm");
+
+      // 取得最近的問題樣本
+      const conditions: any[] = [eq(tutorChatMessages.role, "user")];
+      if (input.bookId) {
+        conditions.push(sql`${tutorChatMessages.sessionId} IN (SELECT id FROM tutor_chat_sessions WHERE smart_book_id = ${input.bookId})`);
+      }
+      if (input.search?.trim()) {
+        const kw = `%${input.search.trim()}%`;
+        conditions.push(sql`(${users.name} LIKE ${kw} OR ${users.email} LIKE ${kw})`);
+      }
+      if (input.bookSearch?.trim()) {
+        const bkw = `%${input.bookSearch.trim()}%`;
+        conditions.push(sql`${smartBooks.title} LIKE ${bkw}`);
+      }
+
+      const rows = await db
+        .select({ question: tutorChatMessages.content, bookTitle: smartBooks.title })
+        .from(tutorChatMessages)
+        .leftJoin(tutorChatSessions, eq(tutorChatMessages.sessionId, tutorChatSessions.id))
+        .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
+        .leftJoin(users, eq(tutorChatMessages.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(tutorChatMessages.createdAt))
+        .limit(input.sampleSize);
+
+      if (rows.length === 0) return { categories: [], total: 0 };
+
+      const questionList = rows.map((r, i) => `${i + 1}. ${(r.question ?? "").slice(0, 100)}`).join("\n");
+
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: `你是一個教育數據分析師。請將以下學生提問分類成 5-8 個有意義的主題類別（例如：概念理解、解題技巧、考試準備、記憶方法、實務應用等）。
+請以 JSON 格式回傳，格式為：{"categories": [{"name": "類別名稱", "count": 數量, "examples": ["例題1", "例題2"]}]}
+只回傳 JSON，不要其他說明。`,
+          },
+          {
+            role: "user",
+            content: `以下是 ${rows.length} 筆學生提問，請分析並分類：\n\n${questionList}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      try {
+        const content = response.choices[0]?.message?.content ?? "{}";
+        const parsed = JSON.parse(content);
+        return { categories: parsed.categories ?? [], total: rows.length };
+      } catch {
+        return { categories: [], total: rows.length };
+      }
+    }),
+
+  // 全量匯出（依篩選條件，最多 5000 筆）
+  exportAll: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      search: z.string().optional(),
+      bookSearch: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { users, smartBooks } = await import("../../drizzle/schema");
+
+      const conditions: any[] = [eq(tutorChatMessages.role, "user")];
+      if (input.bookId) {
+        conditions.push(sql`${tutorChatMessages.sessionId} IN (SELECT id FROM tutor_chat_sessions WHERE smart_book_id = ${input.bookId})`);
+      }
+      if (input.search?.trim()) {
+        const kw = `%${input.search.trim()}%`;
+        conditions.push(sql`(${users.name} LIKE ${kw} OR ${users.email} LIKE ${kw})`);
+      }
+      if (input.bookSearch?.trim()) {
+        const bkw = `%${input.bookSearch.trim()}%`;
+        conditions.push(sql`${smartBooks.title} LIKE ${bkw}`);
+      }
+
+      return db
+        .select({
+          messageId: tutorChatMessages.id,
+          sessionId: tutorChatMessages.sessionId,
+          question: tutorChatMessages.content,
+          createdAt: tutorChatMessages.createdAt,
+          userName: users.name,
+          userEmail: users.email,
+          bookTitle: smartBooks.title,
+          isHidden: tutorChatSessions.isHiddenByUser,
+        })
+        .from(tutorChatMessages)
+        .leftJoin(tutorChatSessions, eq(tutorChatMessages.sessionId, tutorChatSessions.id))
+        .leftJoin(smartBooks, eq(tutorChatSessions.smartBookId, smartBooks.id))
+        .leftJoin(users, eq(tutorChatMessages.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(tutorChatMessages.createdAt))
+        .limit(5000);
     }),
 });
 
