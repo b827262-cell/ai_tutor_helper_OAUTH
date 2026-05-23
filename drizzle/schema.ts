@@ -3487,6 +3487,8 @@ export const aiClassroomRecords = mysqlTable("ai_classroom_records", {
   totalQuestions: int("total_questions").default(0).notNull(),
   /** 答對題數 */
   correctCount: int("correct_count").default(0).notNull(),
+  /** 上次學到第幾個知識點（1-based） */
+  lastKnowledgePointIndex: int("last_knowledge_point_index").default(0).notNull(),
   /** 是否完成整堂課（到達總結頁） */
   isCompleted: tinyint("is_completed").default(0).notNull(),
   /** 完成時間（毫秒 timestamp） */

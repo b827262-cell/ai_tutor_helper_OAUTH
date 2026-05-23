@@ -3535,6 +3535,7 @@ export const aiClassroomRouter = router({
       bookId: z.number(),
       chapterId: z.number(),
       forceRegenerate: z.boolean().optional().default(false),
+      startFromIndex: z.number().optional().default(1), // 從第幾個知識點開始（1-based）
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -3556,7 +3557,7 @@ export const aiClassroomRouter = router({
 
       if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
 
-      // 從 lesson_points 讀取知識點（已發布的，依排序）
+      // 從 lesson_points 讀取知識點（已發佈的，依排序）
       const points = await db
         .select()
         .from(lessonPoints)
@@ -3581,32 +3582,40 @@ export const aiClassroomRouter = router({
         };
       }
 
-      const firstLP = points[0];
-      const quiz = firstLP.classroomQuiz as { question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null;
+      // 決定從第幾個知識點開始（startFromIndex 不能超出範圍）
+      const startIdx = Math.min(Math.max((input.startFromIndex ?? 1) - 1, 0), points.length - 1);
+      const startLP = points[startIdx];
+      const quiz = startLP.classroomQuiz as { question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null;
 
-      // 若第一個知識點無 classroomQuiz，回傳 noQuiz
+      // 若起始知識點無 classroomQuiz，回傳 noQuiz
       if (!quiz) {
         return {
           chapterTitle: chapter.title,
           intro: "",
-          knowledgePoint: { title: firstLP.explanation.slice(0, 30), content: firstLP.explanation },
+          knowledgePoint: { title: startLP.explanation.slice(0, 30), content: startLP.explanation },
           quiz: null,
           lessonPhase: "noData" as const,
-          knowledgePointIndex: 1,
+          knowledgePointIndex: startIdx + 1,
           totalKnowledgePoints: points.length,
           noDataReason: "noQuiz" as const,
         };
       }
 
+      const isResume = startIdx > 0;
+      const introMsg = isResume
+        ? `歡迎回來「${chapter.title}」的課堂！上次學到第 ${startIdx + 1} 個知識點，繼續加油！`
+        : `歡迎來到「${chapter.title}」的課堂！我們一起來學習這章節的重點知識。`;
+
       return {
         chapterTitle: chapter.title,
-        intro: `歡迎來到「${chapter.title}」的課堂！我們一起來學習這章節的重點知識。`,
-        knowledgePoint: { title: firstLP.explanation.slice(0, 40), content: firstLP.explanation },
+        intro: introMsg,
+        knowledgePoint: { title: startLP.explanation.slice(0, 40), content: startLP.explanation },
         quiz,
         lessonPhase: "teaching" as const,
-        knowledgePointIndex: 1,
+        knowledgePointIndex: startIdx + 1,
         totalKnowledgePoints: points.length,
-        lessonPointId: firstLP.id,
+        lessonPointId: startLP.id,
+        isResume,
       };
     }),
 
@@ -3700,6 +3709,7 @@ export const aiClassroomRouter = router({
       chapterId: z.number(),
       isCorrect: z.boolean().nullable(),
       isCompleted: z.boolean().optional().default(false),
+      knowledgePointIndex: z.number().optional(), // 目前學到第幾個知識點
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -3727,6 +3737,10 @@ export const aiClassroomRouter = router({
           updateData.isCompleted = 1;
           updateData.completedAt = now;
         }
+        // 更新上次學到第幾個知識點（只往前更新，不往回記）
+        if (input.knowledgePointIndex !== undefined && input.knowledgePointIndex > (existing.lastKnowledgePointIndex ?? 0)) {
+          updateData.lastKnowledgePointIndex = input.knowledgePointIndex;
+        }
         await db.update(aiClassroomRecords).set(updateData).where(eq(aiClassroomRecords.id, existing.id));
       } else {
         await db.insert(aiClassroomRecords).values({
@@ -3737,11 +3751,40 @@ export const aiClassroomRouter = router({
           correctCount: input.isCorrect === true ? 1 : 0,
           isCompleted: input.isCompleted ? 1 : 0,
           completedAt: input.isCompleted ? now : null,
+          lastKnowledgePointIndex: input.knowledgePointIndex ?? 0,
           createdAt: now,
           updatedAt: now,
         });
       }
       return { success: true };
+    }),
+
+  /**
+   * 取得學生上次學習進度（用於繼續上次進度）
+   */
+  getLastProgress: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { aiClassroomRecords } = await import("../../drizzle/schema");
+      const [record] = await db
+        .select()
+        .from(aiClassroomRecords)
+        .where(and(
+          eq(aiClassroomRecords.userId, ctx.user.id),
+          eq(aiClassroomRecords.bookId, input.bookId),
+          eq(aiClassroomRecords.chapterId, input.chapterId),
+        ))
+        .limit(1);
+      if (!record) return { lastKnowledgePointIndex: 0, isCompleted: false };
+      return {
+        lastKnowledgePointIndex: record.lastKnowledgePointIndex ?? 0,
+        isCompleted: record.isCompleted === 1,
+      };
     }),
 
   /**
@@ -3766,6 +3809,7 @@ export const aiClassroomRouter = router({
           correctCount: aiClassroomRecords.correctCount,
           isCompleted: aiClassroomRecords.isCompleted,
           completedAt: aiClassroomRecords.completedAt,
+          lastKnowledgePointIndex: aiClassroomRecords.lastKnowledgePointIndex,
           chapterTitle: smartBookChapters.title,
         })
         .from(aiClassroomRecords)

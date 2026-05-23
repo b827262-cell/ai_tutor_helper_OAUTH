@@ -2904,72 +2904,13 @@ interface KnowledgePointData {
 }
 
 type ConversationItem = {
-  role: "teacher" | "student" | "quiz_result";
+  role: "teacher" | "student";
   content: string;
   isCorrect?: boolean | null;
   kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
-  quiz?: QuizData; // 已答題的選擇題（用於折疊顯示）
-  selectedAnswer?: string; // 學生選的答案
 };
 
-// 已答題的選擇題折疊元件
-function QuizResultCollapsible({ quiz, selectedAnswer, isCorrect }: { quiz: QuizData; selectedAnswer: string; isCorrect: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className={`rounded-xl border-2 text-sm overflow-hidden ${
-      isCorrect ? "border-green-300 bg-green-500/5" : "border-red-300 bg-red-500/5"
-    }`}>
-      <button
-        className="w-full flex items-center justify-between px-4 py-2.5 text-left"
-        onClick={() => setExpanded(v => !v)}
-      >
-        <div className="flex items-center gap-2">
-          <span className={`text-base ${isCorrect ? "text-green-600" : "text-red-500"}`}>{isCorrect ? "✅" : "❌"}</span>
-          <span className={`font-medium text-xs ${isCorrect ? "text-green-700" : "text-red-700"}`}>
-            {isCorrect ? "答對了！" : "答錯了"} — 選 {selectedAnswer}
-          </span>
-          <span className="text-xs text-muted-foreground truncate max-w-[180px]">{quiz.question.slice(0, 30)}{quiz.question.length > 30 ? "..." : ""}</span>
-        </div>
-        <span className="text-xs text-muted-foreground flex-shrink-0 ml-2">{expanded ? "▲ 收起" : "▼ 查看解析"}</span>
-      </button>
-      {expanded && (
-        <div className="px-4 pb-3 space-y-2 border-t border-border/40">
-          <p className="text-xs font-medium text-foreground/80 pt-2 leading-relaxed">{quiz.question}</p>
-          {quiz.options.map((opt) => {
-            const isCorrectOpt = opt.label.toUpperCase() === quiz.correctAnswer.toUpperCase();
-            const isSelected = opt.label === selectedAnswer;
-            return (
-              <div key={opt.label}>
-                <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs ${
-                  isCorrectOpt
-                    ? "bg-green-100 border border-green-300 text-green-800"
-                    : isSelected
-                    ? "bg-red-100 border border-red-300 text-red-800"
-                    : "bg-muted/50 border border-border text-muted-foreground"
-                }`}>
-                  <span className={`w-5 h-5 rounded flex items-center justify-center font-bold flex-shrink-0 ${
-                    isCorrectOpt ? "bg-green-500 text-white" : isSelected ? "bg-red-400 text-white" : "bg-muted text-muted-foreground"
-                  }`}>{opt.label}</span>
-                  <span className="flex-1">{opt.text}</span>
-                  {isCorrectOpt && <span className="text-green-600">✓</span>}
-                  {isSelected && !isCorrectOpt && <span className="text-red-500">✗</span>}
-                </div>
-                {opt.explanation && (
-                  <div className={`mt-0.5 mx-1 px-2 py-1.5 rounded text-xs leading-relaxed ${
-                    isCorrectOpt ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"
-                  }`}>
-                    <span className="font-semibold mr-1">{isCorrectOpt ? "✅ 正確：" : "❌ 錯誤："}</span>
-                    {opt.explanation}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+
 
 function AIClassroomTab({ bookId }: { bookId: number }) {
   const [phase, setPhase] = useState<ClassroomPhase>("select");
@@ -3059,7 +3000,11 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     },
   });
 
-  const recordProgressMutation = trpc.aiClassroom.recordProgress.useMutation();
+  const recordProgressMutation = trpc.aiClassroom.recordProgress.useMutation({
+    onSuccess: () => {
+      utils.aiClassroom.getMyRecords.invalidate({ bookId });
+    },
+  });
 
   const { data: myRecords } = trpc.aiClassroom.getMyRecords.useQuery(
     { bookId },
@@ -3067,17 +3012,35 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   );
   const recordMap = new Map(myRecords?.map(r => [r.chapterId, r]) ?? []);
 
-  const handleStartLesson = (chapterId: number, chapterTitle: string) => {
+  const handleStartLesson = async (chapterId: number, chapterTitle: string, forceFromStart = false) => {
     setSelectedChapterId(chapterId);
     setSelectedChapterTitle(chapterTitle);
     setConversation([]);
     setCurrentQuiz(null);
     setCurrentKP(null);
     setSelectedAnswer(null);
+    setAnsweredQuiz(null);
+    setShowExplanations(false);
     setKnowledgePointIndex(1);
     setLessonSummary("");
+    setPendingNextKP(null);
     setPhase("loading");
-    startLessonMutation.mutate({ bookId, chapterId });
+
+    // 查詢上次進度
+    let startFromIndex = 1;
+    if (!forceFromStart) {
+      try {
+        const progress = await utils.aiClassroom.getLastProgress.fetch({ bookId, chapterId });
+        if (progress && progress.lastKnowledgePointIndex > 0 && !progress.isCompleted) {
+          startFromIndex = progress.lastKnowledgePointIndex;
+        }
+      } catch {
+        // 如果查詢失敗，從第 1 個開始
+        startFromIndex = 1;
+      }
+    }
+
+    startLessonMutation.mutate({ bookId, chapterId, startFromIndex });
   };
 
   const handleSelectAnswer = (label: string) => {
@@ -3087,17 +3050,16 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setAnsweredQuiz(currentQuiz); // 保存當前題目，避免 submitAnswer 回來後被新 quiz 覆蓋
     const isCorrect = label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
     const answerText = currentQuiz.options.find(o => o.label === label)?.text ?? label;
-    // 把已答題的選擇題存入對話記錄（quiz_result），讓它在對話中以折疊方式保留
+    // 把學生選擇加入對話記錄
     setConversation(prev => [
       ...prev,
       { role: "student", content: `我選 ${label}. ${answerText}`, isCorrect },
-      { role: "quiz_result", content: currentQuiz.question, quiz: currentQuiz, selectedAnswer: label, isCorrect },
     ]);
     setPhase("feedback");
     scrollToBottom();
 
-    // 記錄進度
-    recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect });
+    // 記錄進度（包含當前知識點索引）
+    recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect, knowledgePointIndex });
 
     submitAnswerMutation.mutate({
       bookId,
@@ -3208,31 +3170,57 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
               {mainChapters.map((ch) => {
                 const rec = recordMap.get(ch.id);
                 const accuracy = rec && rec.totalQuestions > 0 ? Math.round((rec.correctCount / rec.totalQuestions) * 100) : null;
+                const hasProgress = rec && !rec.isCompleted && (rec.lastKnowledgePointIndex ?? 0) > 0;
                 return (
-                  <button
-                    key={ch.id}
-                    onClick={() => handleStartLesson(ch.id, ch.title)}
-                    className="w-full text-left px-4 py-3.5 rounded-xl border border-border hover:border-violet-400 hover:bg-violet-500/5 transition-all group flex items-center gap-3"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0 group-hover:bg-violet-500/20 transition-colors">
-                      <span className="text-xs font-bold text-violet-600">{ch.chapterNumber}</span>
+                  <div key={ch.id} className="rounded-xl border border-border hover:border-blue-400 hover:bg-blue-500/5 transition-all group">
+                    <div className="px-4 py-3.5 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center flex-shrink-0 group-hover:bg-blue-500/20 transition-colors">
+                        <span className="text-xs font-bold text-blue-600">{ch.chapterNumber}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{ch.title}</p>
+                        {ch.summary && <p className="text-xs text-muted-foreground truncate mt-0.5">{ch.summary}</p>}
+                      </div>
+                      {rec && (
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          {rec.isCompleted ? (
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
+                          ) : hasProgress ? (
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {rec.lastKnowledgePointIndex}</span>
+                          ) : (
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
+                          )}
+                          {accuracy !== null && <span className="text-xs text-muted-foreground">{accuracy}%</span>}
+                        </div>
+                      )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{ch.title}</p>
-                      {ch.summary && <p className="text-xs text-muted-foreground truncate mt-0.5">{ch.summary}</p>}
-                    </div>
-                    {rec && (
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
-                        {rec.isCompleted ? (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
-                        ) : (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
-                        )}
-                        {accuracy !== null && <span className="text-xs text-muted-foreground">{accuracy}%</span>}
+                    {/* 有進度時顯示「繼續上次」和「從頭開始」按鈕 */}
+                    {hasProgress ? (
+                      <div className="px-4 pb-3 flex gap-2">
+                        <button
+                          onClick={() => handleStartLesson(ch.id, ch.title, false)}
+                          className="flex-1 text-xs py-1.5 rounded-lg bg-blue-500 text-white font-medium hover:bg-blue-600 transition-colors"
+                        >
+                          ▶ 繼續上次（第 {rec!.lastKnowledgePointIndex} 題）
+                        </button>
+                        <button
+                          onClick={() => handleStartLesson(ch.id, ch.title, true)}
+                          className="px-3 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+                        >
+                          從頭開始
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="px-4 pb-3">
+                        <button
+                          onClick={() => handleStartLesson(ch.id, ch.title, false)}
+                          className="w-full text-xs py-1.5 rounded-lg bg-blue-500/10 text-blue-600 font-medium hover:bg-blue-500/20 transition-colors flex items-center justify-center gap-1"
+                        >
+                          {rec?.isCompleted ? '🔁 重新學習' : '開始學習'} <ChevronRight className="w-3 h-3" />
+                        </button>
                       </div>
                     )}
-                    <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-violet-500 transition-colors flex-shrink-0" />
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -3301,15 +3289,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           {/* 對話記錄 */}
           <div className="space-y-4">
             {conversation.map((item, i) => {
-              // quiz_result：折疊顯示已答題的選擇題
-              if (item.role === "quiz_result" && item.quiz) {
-                const quiz = item.quiz;
-                const answered = item.selectedAnswer ?? "";
-                const isCorrect = item.isCorrect;
-                return (
-                  <QuizResultCollapsible key={i} quiz={quiz} selectedAnswer={answered} isCorrect={isCorrect ?? false} />
-                );
-              }
+
               return (
                 <div key={i} className={`flex gap-3 ${item.role === "student" ? "justify-end" : "justify-start"}`}>
                   {item.role === "teacher" && (
@@ -3381,15 +3361,15 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             if (phase === "quiz" && isLoading) return null;
             const hasAnswered = !!selectedAnswer;
             return (
-              <div className="mt-4 p-4 rounded-2xl border-2 border-violet-200 bg-violet-500/5">
+              <div className="mt-4 p-4 rounded-2xl border border-blue-200 bg-blue-50/40">
                 <div className="flex items-center gap-2 mb-3">
-                  <div className="w-6 h-6 rounded-lg bg-violet-500 flex items-center justify-center">
+                  <div className="w-6 h-6 rounded-lg bg-blue-500 flex items-center justify-center">
                     <span className="text-white text-xs font-bold">❓</span>
                   </div>
-                  <p className="text-sm font-semibold text-violet-700">📝 考考你</p>
+                  <p className="text-sm font-semibold text-blue-700">📝 考考你</p>
                 </div>
-                <p className="text-sm font-medium mb-4 leading-relaxed">{displayQuiz.question}</p>
-                <div className="grid grid-cols-1 gap-2">
+                <p className="text-base font-semibold mb-4 leading-relaxed text-foreground">{displayQuiz.question}</p>
+                <div className="grid grid-cols-1 gap-2 max-w-[95%]">
                   {displayQuiz.options.map((opt) => {
                     const isSelected = selectedAnswer === opt.label;
                     const isCorrectOpt = opt.label.toUpperCase() === displayQuiz.correctAnswer.toUpperCase();
@@ -3398,37 +3378,39 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                         <button
                           onClick={() => handleSelectAnswer(opt.label)}
                           disabled={hasAnswered}
-                          className={`w-full text-left px-4 py-3 rounded-xl border-2 transition-all text-sm flex items-center gap-3 ${
+                          className={`w-full text-left px-3 py-2.5 rounded-xl border-2 transition-all text-sm flex items-center gap-3 ${
                             hasAnswered
                               ? isCorrectOpt
-                                ? "border-green-500 bg-green-500/10 text-green-800"
+                                ? "border-emerald-400 bg-emerald-50 text-emerald-900"
                                 : isSelected
-                                ? "border-red-400 bg-red-500/10 text-red-800"
-                                : "border-border opacity-60"
-                              : "border-border hover:border-violet-400 hover:bg-violet-500/5"
+                                ? "border-amber-400 bg-amber-50 text-amber-900"
+                                : "border-border/40 bg-muted/20 text-muted-foreground"
+                              : "border-blue-100 bg-white hover:border-blue-400 hover:bg-blue-50 cursor-pointer"
                           }`}
                         >
-                          <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                          <span className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                             hasAnswered
                               ? isCorrectOpt
-                                ? "bg-green-500 text-white"
+                                ? "bg-emerald-500 text-white"
                                 : isSelected
-                                ? "bg-red-400 text-white"
-                                : "bg-muted text-muted-foreground"
-                              : "bg-muted text-muted-foreground"
+                                ? "bg-amber-400 text-white"
+                                : "bg-muted/50 text-muted-foreground"
+                              : "bg-blue-100 text-blue-700"
                           }`}>{opt.label}</span>
                           <span className="flex-1">{opt.text}</span>
-                          {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-green-600 flex-shrink-0" />}
-                          {hasAnswered && isSelected && !isCorrectOpt && <span className="text-red-500 text-xs flex-shrink-0">✗</span>}
+                          {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
+                          {hasAnswered && isSelected && !isCorrectOpt && <span className="text-amber-500 text-sm flex-shrink-0">✗</span>}
                         </button>
                         {/* 選項解釋：選完後顯示 */}
                         {showExplanations && hasAnswered && opt.explanation && (
-                          <div className={`mt-1 mx-1 px-3 py-2 rounded-lg text-xs leading-relaxed ${
+                          <div className={`mt-1 ml-9 px-3 py-2 rounded-lg text-xs leading-relaxed border ${
                             isCorrectOpt
-                              ? "bg-green-50 border border-green-200 text-green-800"
-                              : "bg-red-50 border border-red-200 text-red-800"
+                              ? "bg-emerald-50 border-emerald-100 text-emerald-800"
+                              : isSelected
+                              ? "bg-amber-50 border-amber-100 text-amber-800"
+                              : "bg-muted/30 border-border/20 text-muted-foreground"
                           }`}>
-                            <span className="font-semibold mr-1">{isCorrectOpt ? "✅ 正確：" : "❌ 錯誤："}</span>
+                            <span className="font-semibold mr-1">{isCorrectOpt ? "✓ 正確：" : isSelected ? "✗ 提示：" : "提示："}</span>
                             {opt.explanation}
                           </div>
                         )}
@@ -3456,7 +3438,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                   <div className="mt-3 flex justify-end">
                     <Button
                       size="sm"
-                      className="bg-violet-600 hover:bg-violet-700 text-white gap-1.5"
+                      className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
                       onClick={handleNextQuestion}
                     >
                       下一題 <ArrowRight className="w-3.5 h-3.5" />
