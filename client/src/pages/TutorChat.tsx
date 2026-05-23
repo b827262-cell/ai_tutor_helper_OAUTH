@@ -1006,8 +1006,9 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const addToWrongBookMutation = trpc.tutorChat.addToWrongBook.useMutation({
     onSuccess: (data, variables) => {
       const key = (variables as any)._qKey as string;
+      // 無論是新加入還是重複，都標記為已加入
       if (key) setWrongBookAdded(prev => ({ ...prev, [key]: true }));
-      if (data.alreadyExists) toast.info('已在錯題本中');
+      if (data.alreadyExists) toast.info('此題已在錯題本中，不重複加入');
       else {
         toast.success('已加入錯題本');
         // 若目前在錯題本頁面，立即更新
@@ -2166,7 +2167,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes">("chat");
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -2453,10 +2454,6 @@ export default function TutorChat() {
               <span className="text-[13px] font-bold">A+</span>
             </Button>
           </div>
-          {/* 筆記本按鈕 */}
-          <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={() => navigate(`/my-notes?from=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>
-            <Bookmark className="w-3.5 h-3.5" /> 筆記本
-          </Button>
           {/* 新對話按鈕 */}
           <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={handleNewChat}>
             <Plus className="w-3.5 h-3.5" /> 新對話
@@ -2469,11 +2466,12 @@ export default function TutorChat() {
         <div className="max-w-4xl mx-auto px-4">
           <div className="flex">
             {([
-              { key: "chat", label: "AI 問答", icon: MessageSquare },
-              { key: "practice", label: "練習題", icon: ListChecks },
-              { key: "lessonpoints", label: "知識點", icon: BookOpen },
-              { key: "chapters", label: "章節瀏覽", icon: BookMarked },
-              { key: "classroom", label: "AI 課堂", icon: ClipboardList },
+              { key: "chat", label: "智能問答", icon: MessageSquare },
+              { key: "classroom", label: "智能課堂", icon: ClipboardList },
+              { key: "lessonpoints", label: "智能知識", icon: BookOpen },
+              { key: "chapters", label: "智能書本", icon: BookMarked },
+              { key: "practice", label: "智能練題", icon: ListChecks },
+              { key: "notes", label: "智能筆記", icon: Bookmark },
             ] as const).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -2597,6 +2595,13 @@ export default function TutorChat() {
       {activeTab === "classroom" && (
         <div className="flex-1 overflow-y-auto min-h-0">
           <AIClassroomTab bookId={bookIdNum} />
+        </div>
+      )}
+
+      {/* 智能筆記 Tab */}
+      {activeTab === "notes" && (
+        <div className="flex-1 overflow-hidden min-h-0">
+          <InlineNotesTab bookId={bookIdNum} subjectName={subjectName || undefined} />
         </div>
       )}
 
@@ -2745,6 +2750,10 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
       setKnowledgePointIndex(data.knowledgePointIndex);
       if (data.lessonPhase === "summary") {
         setPhase("summary");
+        // 標記課程完成
+        if (selectedChapterId) {
+          recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
+        }
       } else {
         setPhase("answering");
         setShowOptions(true);
@@ -2764,6 +2773,15 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     },
   });
 
+  const recordProgressMutation = trpc.aiClassroom.recordProgress.useMutation();
+
+  // 取得此書本的學習紀錄
+  const { data: myRecords } = trpc.aiClassroom.getMyRecords.useQuery(
+    { bookId },
+    { enabled: bookId > 0 }
+  );
+  const recordMap = new Map(myRecords?.map(r => [r.chapterId, r]) ?? []);
+
   const handleStartLesson = (chapterId: number, chapterTitle: string) => {
     setSelectedChapterId(chapterId);
     setSelectedChapterTitle(chapterTitle);
@@ -2779,6 +2797,12 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     const studentMsg: ConversationItem = { role: "student", content: `我選 ${option}` };
     setConversation(prev => [...prev, studentMsg]);
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+
+    // 記錄答題進度
+    const isCorrect = correctAnswer ? option.toUpperCase() === correctAnswer.toUpperCase() : null;
+    if (selectedChapterId) {
+      recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect });
+    }
 
     submitAnswerMutation.mutate({
       bookId,
@@ -2860,7 +2884,10 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             </div>
           ) : (
             <div className="space-y-2">
-              {mainChapters.map((ch) => (
+              {mainChapters.map((ch) => {
+                const rec = recordMap.get(ch.id);
+                const accuracy = rec && rec.totalQuestions > 0 ? Math.round((rec.correctCount / rec.totalQuestions) * 100) : null;
+                return (
                 <button
                   key={ch.id}
                   onClick={() => handleStartLesson(ch.id, ch.title)}
@@ -2875,9 +2902,22 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                       <p className="text-xs text-muted-foreground truncate mt-0.5">{ch.summary}</p>
                     )}
                   </div>
+                  {rec && (
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {rec.isCompleted ? (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
+                      ) : (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
+                      )}
+                      {accuracy !== null && (
+                        <span className="text-xs text-muted-foreground">{accuracy}%</span>
+                      )}
+                    </div>
+                  )}
                   <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-violet-500 transition-colors flex-shrink-0" />
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -3021,6 +3061,260 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           <div ref={bottomRef} />
         </div>
       )}
+    </div>
+  );
+}
+
+// =====================================================
+// InlineNotesTab：智能筆記（內嵌版，不需跳頁）
+// =====================================================
+function InlineNotesTab({ bookId, subjectName }: { bookId: number; subjectName?: string }) {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [keyword, setKeyword] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [aiQuestion, setAiQuestion] = useState("");
+  const [aiHistory, setAiHistory] = useState<Array<{ role: "user" | "ai"; content: string }>>([]);
+  const aiBottomRef = useRef<HTMLDivElement>(null);
+  const utils = trpc.useUtils();
+
+  const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
+    { keyword: keyword || undefined, subjectName: subjectName || undefined, pageSize: 50 },
+    { enabled: true }
+  );
+
+  const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
+    { id: selectedId! },
+    { enabled: !!selectedId }
+  );
+
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteInput, setNoteInput] = useState("");
+
+  const updateMutation = trpc.savedNotes.update.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.get.invalidate({ id: selectedId! });
+      setEditingNote(false);
+      toast.success("筆記已儲存");
+    },
+  });
+
+  const deleteMutation = trpc.savedNotes.delete.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate();
+      setSelectedId(null);
+      toast.success("已刪除");
+    },
+  });
+
+  const askAiMutation = trpc.savedNotes.askAI.useMutation({
+    onSuccess: (data) => {
+      setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]);
+      setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    },
+    onError: (err) => toast.error("失敗：" + err.message),
+  });
+
+  const handleAskAi = () => {
+    if (!aiQuestion.trim() || !selectedNote) return;
+    const q = aiQuestion.trim();
+    setAiHistory(prev => [...prev, { role: "user", content: q }]);
+    setAiQuestion("");
+    setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    askAiMutation.mutate({ noteId: selectedNote.id, question: q });
+  };
+
+  // 切換筆記時清除 AI 對話
+  const handleSelectNote = (id: number) => {
+    setSelectedId(id);
+    setAiHistory([]);
+    setEditingNote(false);
+  };
+
+  return (
+    <div className="flex h-full min-h-[500px]">
+      {/* 左側：筆記列表 */}
+      <div className="w-64 flex-shrink-0 border-r border-border flex flex-col">
+        {/* 搜尋框 */}
+        <div className="p-3 border-b border-border">
+          <div className="flex gap-1.5">
+            <input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") setKeyword(searchInput); }}
+              placeholder="搜尋筆記..."
+              className="flex-1 text-sm px-3 py-1.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <button
+              onClick={() => setKeyword(searchInput)}
+              className="px-2 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs"
+            >
+              搜
+            </button>
+          </div>
+        </div>
+
+        {/* 筆記列表 */}
+        <div className="flex-1 overflow-y-auto">
+          {isLoading ? (
+            <div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>
+          ) : notes.length === 0 ? (
+            <div className="p-4 text-center text-sm text-muted-foreground">
+              <Bookmark className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p>尚無筆記</p>
+              <p className="text-xs mt-1">在 AI 問答中點擊「收藏」即可儲存筆記</p>
+            </div>
+          ) : (
+            notes.map((note) => (
+              <button
+                key={note.id}
+                onClick={() => handleSelectNote(note.id)}
+                className={`w-full text-left px-3 py-2.5 border-b border-border/50 hover:bg-muted/50 transition-colors ${selectedId === note.id ? "bg-primary/10 border-l-2 border-l-primary" : ""}`}
+              >
+                <p className="text-sm font-medium truncate">{note.title || "（無標題）"}</p>
+                <p className="text-xs text-muted-foreground truncate mt-0.5">{note.subjectName || "未分類"}</p>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* 右側：筆記詳情 */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {!selectedId ? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center text-muted-foreground">
+              <Bookmark className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">選擇左側筆記查看內容</p>
+            </div>
+          </div>
+        ) : noteLoading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-sm text-muted-foreground">載入中...</div>
+          </div>
+        ) : selectedNote ? (
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {/* 標題和操作 */}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold">{selectedNote.title || "（無標題）"}</h3>
+                {selectedNote.subjectName && (
+                  <span className="text-xs text-muted-foreground">{selectedNote.subjectName}</span>
+                )}
+              </div>
+              <button
+                onClick={() => { if (confirm("確定刪除此筆記？")) deleteMutation.mutate({ id: selectedNote.id }); }}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors flex-shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* AI 回覆內容 */}
+            {selectedNote.content && (
+              <div className="bg-muted/30 rounded-xl p-4">
+                <p className="text-xs text-muted-foreground mb-2 font-medium">AI 回覆</p>
+                <div className="text-sm prose prose-sm max-w-none">
+                  <Streamdown>{selectedNote.content}</Streamdown>
+                </div>
+              </div>
+            )}
+
+            {/* 個人筆記 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted-foreground">個人筆記</p>
+                {!editingNote && (
+                  <button
+                    onClick={() => { setNoteInput(selectedNote.note || ""); setEditingNote(true); }}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    {selectedNote.note ? "編輯" : "新增"}
+                  </button>
+                )}
+              </div>
+              {editingNote ? (
+                <div className="space-y-2">
+                  <textarea
+                    value={noteInput}
+                    onChange={(e) => setNoteInput(e.target.value)}
+                    placeholder="寫下你的筆記..."
+                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-none min-h-[80px]"
+                    autoFocus
+                  />
+                  <div className="flex gap-2 justify-end">
+                    <button onClick={() => setEditingNote(false)} className="text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-muted">取消</button>
+                    <button
+                      onClick={() => updateMutation.mutate({ id: selectedNote.id, note: noteInput })}
+                      disabled={updateMutation.isPending}
+                      className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    >
+                      {updateMutation.isPending ? "儲存中..." : "儲存"}
+                    </button>
+                  </div>
+                </div>
+              ) : selectedNote.note ? (
+                <p className="text-sm whitespace-pre-wrap">{selectedNote.note}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
+              )}
+            </div>
+
+            {/* AI 問答區 */}
+            <div className="border-t border-border pt-4 space-y-3">
+              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <Bot className="w-3.5 h-3.5" />
+                針對此筆記提問 AI
+              </p>
+
+              {/* 對話歷史 */}
+              {aiHistory.length > 0 && (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {aiHistory.map((msg, i) => (
+                    <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                      <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                        {msg.role === "ai" ? (
+                          <Streamdown>{msg.content}</Streamdown>
+                        ) : (
+                          <p>{msg.content}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {askAiMutation.isPending && (
+                    <div className="flex gap-2">
+                      <div className="bg-muted rounded-xl px-3 py-2 text-sm text-muted-foreground flex items-center gap-1.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        思考中...
+                      </div>
+                    </div>
+                  )}
+                  <div ref={aiBottomRef} />
+                </div>
+              )}
+
+              {/* 輸入框 */}
+              <div className="flex gap-2">
+                <input
+                  value={aiQuestion}
+                  onChange={(e) => setAiQuestion(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAskAi(); } }}
+                  placeholder="針對這篇筆記問 AI..."
+                  disabled={askAiMutation.isPending}
+                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                />
+                <button
+                  onClick={handleAskAi}
+                  disabled={!aiQuestion.trim() || askAiMutation.isPending}
+                  className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 flex-shrink-0"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `ai_classroom_records` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `total_questions` int NOT NULL DEFAULT 0,\n  `correct_count` int NOT NULL DEFAULT 0,\n  `is_completed` tinyint NOT NULL DEFAULT 0,\n  `completed_at` bigint DEFAULT NULL,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `acr_userId_idx` (`user_id`),\n  KEY `acr_bookId_idx` (`book_id`),\n  KEY `acr_userId_bookId_idx` (`user_id`, `book_id`)\n);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nCREATE TABLE IF NOT EXISTS `ai_classroom_records` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `total_questions` int NOT NULL DEFAULT 0,\n  `correct_count` int NOT NULL DEFAULT 0,\n  `is_completed` tinyint NOT NULL DEFAULT 0,\n  `completed_at` bigint DEFAULT NULL,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `acr_userId_idx` (`user_id`),\n  KEY `acr_bookId_idx` (`book_id`),\n  KEY `acr_userId_bookId_idx` (`user_id`, `book_id`)\n);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1905
+}

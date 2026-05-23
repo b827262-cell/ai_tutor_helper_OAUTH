@@ -50,6 +50,7 @@ export default function AdminAIClassroom() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState<number | null>(null); // chapterId
+  const [isBatchGenerating, setIsBatchGenerating] = useState(false);
 
   // 取得書本列表
   const { data: booksData } = trpc.smartBookAdmin.getBooks.useQuery({ page: 1, pageSize: 100 });
@@ -83,6 +84,25 @@ export default function AdminAIClassroom() {
       toast.error("❌ 刪除失敗：" + err.message);
     },
   });
+
+  // 批次生成
+  const batchGenerateMutation = trpc.aiClassroomAdmin.batchGenerate.useMutation({
+    onSuccess: (data) => {
+      toast.success(`✅ 批次生成完成：共生成 ${data.generated} 個章節，跳過 ${data.skipped} 個已有內容`);
+      setIsBatchGenerating(false);
+      refetchChapters();
+    },
+    onError: (err) => {
+      toast.error("❌ 批次生成失敗：" + err.message);
+      setIsBatchGenerating(false);
+    },
+  });
+
+  const handleBatchGenerate = (forceAll = false) => {
+    if (!selectedBookId) return;
+    setIsBatchGenerating(true);
+    batchGenerateMutation.mutate({ bookId: selectedBookId, forceAll });
+  };
 
   // 強制重新生成（呼叫 startLesson 並傳 forceRegenerate=true）
   const startLessonMutation = trpc.aiClassroom.startLesson.useMutation({
@@ -161,19 +181,45 @@ export default function AdminAIClassroom() {
         </Select>
 
         {selectedBookId && (
-          <div className="flex items-center gap-3 text-sm text-gray-600">
-            <span className="flex items-center gap-1">
-              <BookOpen className="w-4 h-4" />
-              共 {totalChapters} 章節
-            </span>
-            <span className="flex items-center gap-1 text-green-600">
-              <CheckCircle2 className="w-4 h-4" />
-              {readyCount} 已生成
-            </span>
-            <span className="flex items-center gap-1 text-blue-600">
-              <Edit2 className="w-4 h-4" />
-              {editedCount} 已編輯
-            </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-3 text-sm text-gray-600">
+              <span className="flex items-center gap-1">
+                <BookOpen className="w-4 h-4" />
+                共 {totalChapters} 章節
+              </span>
+              <span className="flex items-center gap-1 text-green-600">
+                <CheckCircle2 className="w-4 h-4" />
+                {readyCount} 已生成
+              </span>
+              <span className="flex items-center gap-1 text-blue-600">
+                <Edit2 className="w-4 h-4" />
+                {editedCount} 已編輯
+              </span>
+            </div>
+            <div className="flex gap-2 ml-auto">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isBatchGenerating}
+                onClick={() => handleBatchGenerate(false)}
+                className="gap-1.5 text-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isBatchGenerating ? 'animate-spin' : ''}`} />
+                {isBatchGenerating ? '生成中...' : '批次生成未生成章節'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isBatchGenerating}
+                onClick={() => {
+                  if (confirm(`確定要重新生成所有 ${totalChapters} 個章節的課堂內容？已編輯的內容也會被覆蓋。`)) handleBatchGenerate(true);
+                }}
+                className="gap-1.5 text-xs text-orange-600 border-orange-300 hover:bg-orange-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                全部重新生成
+              </Button>
+            </div>
           </div>
         )}
       </div>

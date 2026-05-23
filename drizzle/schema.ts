@@ -3471,3 +3471,30 @@ export const aiClassroomLessons = mysqlTable("ai_classroom_lessons", {
 ]);
 export type AiClassroomLesson = typeof aiClassroomLessons.$inferSelect;
 export type InsertAiClassroomLesson = typeof aiClassroomLessons.$inferInsert;
+
+// ============================
+// AI 智能課堂 - 學生學習紀錄
+// ============================
+export const aiClassroomRecords = mysqlTable("ai_classroom_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  /** 總題數 */
+  totalQuestions: int("total_questions").default(0).notNull(),
+  /** 答對題數 */
+  correctCount: int("correct_count").default(0).notNull(),
+  /** 是否完成整堂課（到達總結頁） */
+  isCompleted: tinyint("is_completed").default(0).notNull(),
+  /** 完成時間（毫秒 timestamp） */
+  completedAt: bigint("completed_at", { mode: "number" }),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("acr_userId_idx").on(table.userId),
+  index("acr_bookId_idx").on(table.bookId),
+  index("acr_userId_bookId_idx").on(table.userId, table.bookId),
+]);
+export type AiClassroomRecord = typeof aiClassroomRecords.$inferSelect;
+export type InsertAiClassroomRecord = typeof aiClassroomRecords.$inferInsert;

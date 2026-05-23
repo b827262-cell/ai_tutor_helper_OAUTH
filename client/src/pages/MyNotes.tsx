@@ -563,6 +563,35 @@ export default function MyNotes() {
   };
 
   // ── 上傳截圖到 S3 ──
+  // AI 問答相關 state
+  const [aiQuestion, setAiQuestion] = useState("");
+  const [aiAnswer, setAiAnswer] = useState("");
+  const [aiHistory, setAiHistory] = useState<Array<{ role: "user" | "ai"; content: string }>>([]);
+  const aiBottomRef = useRef<HTMLDivElement>(null);
+
+  const askAiMutation = trpc.savedNotes.askAI.useMutation({
+    onSuccess: (data) => {
+      setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]);
+      setAiAnswer("");
+      setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    },
+    onError: (err) => toast.error("失敗：" + err.message),
+  });
+
+  const handleAskAi = () => {
+    if (!aiQuestion.trim() || !selectedNote) return;
+    const q = aiQuestion.trim();
+    setAiHistory(prev => [...prev, { role: "user", content: q }]);
+    setAiQuestion("");
+    setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    askAiMutation.mutate({
+      noteId: selectedNote.id,
+      question: q,
+      noteContent: selectedNote.content || "",
+      noteTitle: selectedNote.title || "",
+    });
+  };
+
   const uploadNoteImageMutation = trpc.savedNotes.uploadNoteImage.useMutation({
     onSuccess: (data) => {
       setNoteImages(data.images);
