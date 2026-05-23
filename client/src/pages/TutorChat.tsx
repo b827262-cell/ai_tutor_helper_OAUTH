@@ -205,9 +205,9 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
-            <p className="whitespace-pre-wrap leading-relaxed">
-              {message.content.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1')}
-            </p>
+            <div className="prose prose-sm max-w-none dark:prose-invert leading-relaxed">
+              <Streamdown>{message.content}</Streamdown>
+            </div>
           )}
         </div>
         {!isUser && message.sources && message.sources.length > 0 && (
