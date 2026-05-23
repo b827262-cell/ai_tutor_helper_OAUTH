@@ -1027,45 +1027,17 @@ export const tutorChatRouter = router({
         const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
         const extractedText = book.extractedText;
 
-        // Step 1: AI 提取關鍵字
-        const keywordResponse = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content: `你是一個關鍵字提取助手。從使用者的問題中提取最重要的搜尋關鍵字（繁體中文），用於在書本中搜尋相關內容。
-請回傳 JSON 格式：{"keywords": ["關鍵字1", "關鍵字2", "關鍵字3"], "pageHints": [10, 11]}
-- keywords：3-5個最重要的關鍵字
-- pageHints：如果問題中有提到頁碼或章節，提取頁碼數字；否則為空陣列`,
-            },
-            { role: "user", content: input.question },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "keywords",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  keywords: { type: "array", items: { type: "string" } },
-                  pageHints: { type: "array", items: { type: "number" } },
-                },
-                required: ["keywords", "pageHints"],
-                additionalProperties: false,
-              },
-            },
-          },
-        });
-
-        let keywords: string[] = [];
-        let pageHints: number[] = [];
-        try {
-          const parsed = JSON.parse(keywordResponse.choices[0].message.content as string);
-          keywords = parsed.keywords || [];
-          pageHints = parsed.pageHints || [];
-        } catch {
-          keywords = [input.question.slice(0, 20)];
-        }
+        // Step 1: 本地斷詞提取關鍵字（省掉 LLM 呼叫，大幅縮短回應時間）
+        const q = input.question;
+        // 從問題中提取頁碼提示（如「第10頁」「p.10」）
+        const pageHintMatches = q.match(/第\s*(\d+)\s*[頁p]|p\.?\s*(\d+)/gi) || [];
+        const pageHints: number[] = pageHintMatches
+          .map(m => parseInt(m.replace(/[^\d]/g, "")))
+          .filter(n => !isNaN(n) && n > 0);
+        // 本地斷詞：按標點/空格切詞，取長度 2-10 的詞
+        const rawTokens = q.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter(k => k.length >= 2 && k.length <= 10);
+        // 去重並取前 6 個
+        const keywords: string[] = [...new Set(rawTokens)].slice(0, 6);
 
         // Step 2: 如果有頁碼提示，直接提取對應頁面
         if (pageHints.length > 0) {
