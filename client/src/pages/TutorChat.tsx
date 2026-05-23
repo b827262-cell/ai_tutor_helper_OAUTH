@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  ArrowLeft, Send, Loader2, BookOpen, FileText, User, Bot,
+  ArrowLeft, ArrowRight, Send, Loader2, BookOpen, FileText, User, Bot,
   Camera, ImagePlus, X, Clipboard, PanelLeftOpen, PanelLeftClose,
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
@@ -2890,7 +2890,7 @@ export default function TutorChat() {
 }
 
 // ==================== AI 智能課堂 ====================
-type ClassroomPhase = "select" | "loading" | "teaching" | "quiz" | "feedback" | "summary";
+type ClassroomPhase = "select" | "loading" | "teaching" | "quiz" | "feedback" | "summary" | "noData";
 
 interface QuizData {
   question: string;
@@ -2985,6 +2985,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   const [userInput, setUserInput] = useState("");
   const [showExplanations, setShowExplanations] = useState(false);
   const [answeredQuiz, setAnsweredQuiz] = useState<QuizData | null>(null); // 保存已答題的選擇題，feedback 階段用
+  const [pendingNextKP, setPendingNextKP] = useState<{ kp: KnowledgePointData; quiz: QuizData | null; index: number; total: number } | null>(null); // 等同學按「下一題」才顯示的下一個知識點
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -2998,13 +2999,22 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 
   const startLessonMutation = trpc.aiClassroom.startLesson.useMutation({
     onSuccess: (data) => {
-      // 加入 AI 開場白 + 知識點講解
-      const kpMsg = `${data.intro}\n\n**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】${data.knowledgePoint.title}**\n${data.knowledgePoint.content}`;
-      setConversation([{ role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
-      setCurrentQuiz(data.quiz);
-      setCurrentKP(data.knowledgePoint);
       setKnowledgePointIndex(data.knowledgePointIndex);
       setTotalKPs(data.totalKnowledgePoints);
+
+      // 老師尚未備課
+      if (data.lessonPhase === "noData") {
+        setPhase("noData");
+        return;
+      }
+
+      // 正常開始課堂
+      if (data.knowledgePoint) {
+        const kpMsg = `${data.intro}\n\n**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】**\n${data.knowledgePoint.content}`;
+        setConversation([{ role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
+        setCurrentKP(data.knowledgePoint);
+      }
+      setCurrentQuiz(data.quiz);
       setPhase("quiz");
       scrollToBottom();
     },
@@ -3028,17 +3038,12 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
         }
       } else {
-        // 繼續下一個知識點
+        // 繼續下一個知識點：存入 pendingNextKP，等同學按「下一題」才顯示
         if (data.knowledgePoint) {
-          const kpMsg = `**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】${data.knowledgePoint.title}**\n${data.knowledgePoint.content}`;
-          setConversation(prev => [...prev, { role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
-          setCurrentKP(data.knowledgePoint);
+          setPendingNextKP({ kp: data.knowledgePoint, quiz: data.quiz, index: data.knowledgePointIndex, total: data.totalKnowledgePoints });
         }
-        setCurrentQuiz(data.quiz);
-        setAnsweredQuiz(null); // 清除已答題的快照
-        setSelectedAnswer(null);
-        setShowExplanations(false);
-        setPhase("quiz");
+        // 保持 feedback 階段，等同學按「下一題」
+        setPhase("feedback");
       }
       scrollToBottom();
     },
@@ -3151,6 +3156,23 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setShowExplanations(false);
     setKnowledgePointIndex(1);
     setLessonSummary("");
+    setPendingNextKP(null);
+  };
+
+  // 同學按「下一題」按鈕：顯示下一個知識點
+  const handleNextQuestion = () => {
+    if (!pendingNextKP) return;
+    const { kp, quiz, index, total } = pendingNextKP;
+    const kpMsg = `**【知識點 ${index}/${total}】**\n${kp.content}`;
+    setConversation(prev => [...prev, { role: "teacher", content: kpMsg, kp }]);
+    setCurrentKP(kp);
+    setCurrentQuiz(quiz);
+    setAnsweredQuiz(null);
+    setSelectedAnswer(null);
+    setShowExplanations(false);
+    setPendingNextKP(null);
+    setPhase("quiz");
+    scrollToBottom();
   };
 
   const isLoading = startLessonMutation.isPending || submitAnswerMutation.isPending || askQuestionMutation.isPending;
@@ -3228,6 +3250,22 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             <p className="font-semibold text-sm">AI 老師正在備課中...</p>
             <p className="text-xs text-muted-foreground mt-1">正在準備「{selectedChapterTitle}」的課堂內容</p>
           </div>
+        </div>
+      )}
+
+      {/* 老師尚未備課 */}
+      {phase === "noData" && (
+        <div className="flex flex-col items-center justify-center py-20 gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 flex items-center justify-center">
+            <BookOpen className="w-8 h-8 text-amber-500" />
+          </div>
+          <div className="text-center">
+            <p className="font-semibold text-sm">老師尚未備課</p>
+            <p className="text-xs text-muted-foreground mt-1">「{selectedChapterTitle}」還沒有備課資料，請老師先到後台備課。</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleRestart}>
+            <ArrowLeft className="w-3.5 h-3.5 mr-1" />選擇其他章節
+          </Button>
         </div>
       )}
 
@@ -3335,9 +3373,10 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           </div>
 
           {/* AI 主動出題：選擇題選項區 */}
-          {/* feedback 階段用 answeredQuiz（已答題快照），避免 submitAnswer 回來後被新 quiz 覆蓋選項 */}
+          {/* feedback 階段用 answeredQuiz（已答題快照），不再顯示新題 */}
           {(phase === "quiz" || phase === "feedback") && (() => {
-            const displayQuiz = phase === "feedback" ? (answeredQuiz ?? currentQuiz) : currentQuiz;
+            // feedback 階段：只顯示已答題的快照（answeredQuiz），不顯示新題
+            const displayQuiz = phase === "feedback" ? answeredQuiz : currentQuiz;
             if (!displayQuiz) return null;
             if (phase === "quiz" && isLoading) return null;
             const hasAnswered = !!selectedAnswer;
@@ -3409,6 +3448,18 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                     />
                     <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
                       <Send className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
+                {/* 下一題按鈕：feedback 階段且 AI 評語已回來且有下一題 */}
+                {phase === "feedback" && !isLoading && pendingNextKP && (
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      className="bg-violet-600 hover:bg-violet-700 text-white gap-1.5"
+                      onClick={handleNextQuestion}
+                    >
+                      下一題 <ArrowRight className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 )}

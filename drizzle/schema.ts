@@ -2756,6 +2756,9 @@ export const lessonPoints = mysqlTable("lesson_points", {
   scriptWrong: text("script_wrong"),                         // 學生答錯時的提示引導（引導再試，不直接給答案）
   scriptStatus: varchar("script_status", { length: 20 }).default("none"), // none / generating / done
   scriptGeneratedAt: timestamp("script_generated_at", { mode: 'string' }), // 腳本生成時間
+  // AI 智能課堂選擇題（預生成，格式：{question, options:[{label,text,explanation}], correctAnswer}）
+  classroomQuiz: json("classroom_quiz"),
+  classroomQuizGeneratedAt: timestamp("classroom_quiz_generated_at", { mode: 'string' }),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

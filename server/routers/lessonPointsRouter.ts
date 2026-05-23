@@ -54,6 +54,7 @@ export const lessonPointsAdminRouter = router({
     return { lessonPoints: points.map(p => ({
       ...p,
       options: (() => { try { return JSON.parse(p.options as string); } catch { return []; } })(),
+      classroomQuiz: p.classroomQuiz ?? null,
     })) };
   }),
 
@@ -782,6 +783,155 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     const totalSkipped = results.filter(r => r.skipped).length;
     const totalErrors = results.filter(r => r.error).length;
     return { results, totalGenerated, totalSkipped, totalErrors, totalChapters: chapters.length };
+  }),
+
+  /** 為單一知識點 AI 生成選擇題（存入 classroom_quiz 欄位） */
+  generateClassroomQuiz: protectedProcedure.input(z.object({
+    id: z.number(), // lessonPoint id
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    const [lp] = await db2.select().from(lessonPoints).where(eq(lessonPoints.id, input.id)).limit(1);
+    if (!lp) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到知識點' });
+
+    const [chapter] = await db2.select({ title: smartBookChapters.title })
+      .from(smartBookChapters).where(eq(smartBookChapters.id, lp.chapterId)).limit(1);
+
+    const response = await invokeLLM({
+      messages: [
+        { role: 'system', content: '你是一位專業的出題老師，請根據知識點內容生成結構化的四選一選擇題，以 JSON 格式回傳。每個選項都必須包含解釋。' },
+        { role: 'user', content: `章節：${chapter?.title ?? ''}\n知識點標題：${lp.explanation?.slice(0, 50) ?? ''}\n知識點內容：${lp.explanation ?? ''}\n問題：${lp.question ?? ''}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。每個選項都需要附上解釋（正確選項說明為何正確並補充知識，錯誤選項說明為何錯誤）。` },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'classroom_quiz',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              question: { type: 'string', description: '題目文字' },
+              options: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string', description: '選項標籤 A B C D' },
+                    text: { type: 'string', description: '選項文字' },
+                    explanation: { type: 'string', description: '選項解釋' },
+                  },
+                  required: ['label', 'text', 'explanation'],
+                  additionalProperties: false,
+                },
+              },
+              correctAnswer: { type: 'string', description: '正確答案標籤 A/B/C/D' },
+            },
+            required: ['question', 'options', 'correctAnswer'],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+
+    let quiz: { question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string };
+    try {
+      quiz = JSON.parse(response.choices[0]?.message?.content ?? '{}');
+    } catch {
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成選擇題失敗' });
+    }
+
+    const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await db2.update(lessonPoints)
+      .set({ classroomQuiz: quiz, classroomQuizGeneratedAt: nowUtc } as any)
+      .where(eq(lessonPoints.id, input.id));
+
+    return { success: true, quiz };
+  }),
+
+  /** 批次為章節所有知識點 AI 生成選擇題 */
+  batchGenerateClassroomQuiz: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(), // 若不指定，整本書
+    overwrite: z.boolean().default(false), // 是否覆蓋已有選擇題
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    const conditions: any[] = [eq(lessonPoints.bookId, input.bookId)];
+    if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
+    const points = await db2.select().from(lessonPoints).where(and(...conditions)).orderBy(asc(lessonPoints.sortOrder));
+
+    const toGenerate = input.overwrite ? points : points.filter(p => !(p as any).classroomQuiz);
+    let generated = 0;
+    let skipped = 0;
+
+    for (const lp of toGenerate) {
+      try {
+        const [chapter] = await db2.select({ title: smartBookChapters.title })
+          .from(smartBookChapters).where(eq(smartBookChapters.id, lp.chapterId)).limit(1);
+
+        const response = await invokeLLM({
+          messages: [
+            { role: 'system', content: '你是一位專業的出題老師，請根據知識點內容生成結構化的四選一選擇題，以 JSON 格式回傳。每個選項都必須包含解釋。' },
+            { role: 'user', content: `章節：${chapter?.title ?? ''}\n知識點：${lp.explanation ?? ''}\n問題：${lp.question ?? ''}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。每個選項都需要附上解釋。` },
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'classroom_quiz',
+              strict: true,
+              schema: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, text: { type: 'string' }, explanation: { type: 'string' } }, required: ['label', 'text', 'explanation'], additionalProperties: false } },
+                  correctAnswer: { type: 'string' },
+                },
+                required: ['question', 'options', 'correctAnswer'],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const quiz = JSON.parse(response.choices[0]?.message?.content ?? '{}');
+        const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        await db2.update(lessonPoints)
+          .set({ classroomQuiz: quiz, classroomQuizGeneratedAt: nowUtc } as any)
+          .where(eq(lessonPoints.id, lp.id));
+        generated++;
+      } catch {
+        skipped++;
+      }
+    }
+
+    return { success: true, generated, skipped, total: toGenerate.length };
+  }),
+
+  /** 手動儲存/更新選擇題 */
+  saveClassroomQuiz: protectedProcedure.input(z.object({
+    id: z.number(),
+    quiz: z.object({
+      question: z.string(),
+      options: z.array(z.object({
+        label: z.string(),
+        text: z.string(),
+        explanation: z.string(),
+      })),
+      correctAnswer: z.string(),
+    }),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await db2.update(lessonPoints)
+      .set({ classroomQuiz: input.quiz, classroomQuizGeneratedAt: nowUtc } as any)
+      .where(eq(lessonPoints.id, input.id));
+    return { success: true };
   }),
 });
 

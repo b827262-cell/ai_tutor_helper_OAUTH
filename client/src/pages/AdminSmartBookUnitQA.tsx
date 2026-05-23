@@ -331,6 +331,12 @@ export default function AdminSmartBookUnitQA() {
   // 預生成引導學習腳本相關 state
   const [expandedScriptId, setExpandedScriptId] = useState<number | null>(null); // 展開腳本的知識點 ID
   const [filterNoScript, setFilterNoScript] = useState(false); // 篩選未生成腳本
+  // AI 課堂選擇題相關 state
+  const [expandedQuizId, setExpandedQuizId] = useState<number | null>(null); // 展開選擇題的知識點 ID
+  const [editingQuizId, setEditingQuizId] = useState<number | null>(null); // 正在編輯選擇題的知識點 ID
+  const [quizEditForm, setQuizEditForm] = useState<{ question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null>(null);
+  const [generatingQuizId, setGeneratingQuizId] = useState<number | null>(null); // 正在 AI 生成選擇題的知識點 ID
+  const [isBatchGeneratingQuiz, setIsBatchGeneratingQuiz] = useState(false);
   // 腳本編輯相關 state
   const [editingScriptLp, setEditingScriptLp] = useState<any | null>(null); // 目前編輯腳本的知識點
   const [scriptEditForm, setScriptEditForm] = useState({ scriptIntro: '', scriptIntroAfterCorrect: '', scriptCorrect: '', scriptWrong: '' });
@@ -341,6 +347,23 @@ export default function AdminSmartBookUnitQA() {
       refetchLessonPoints();
     },
     onError: (e) => toast.error('腳本更新失敗：' + e.message),
+  });
+  // AI 課堂選擇題 mutations
+  const generateClassroomQuizMutation = trpc.lessonPointsAdmin.generateClassroomQuiz.useMutation({
+    onSuccess: () => { toast.success('選擇題已生成！'); refetchLessonPoints(); setGeneratingQuizId(null); },
+    onError: (e) => { toast.error('生成失敗：' + e.message); setGeneratingQuizId(null); },
+  });
+  const saveClassroomQuizMutation = trpc.lessonPointsAdmin.saveClassroomQuiz.useMutation({
+    onSuccess: () => { toast.success('選擇題已儲存！'); refetchLessonPoints(); setEditingQuizId(null); setQuizEditForm(null); },
+    onError: (e) => toast.error('儲存失敗：' + e.message),
+  });
+  const batchGenerateClassroomQuizMutation = trpc.lessonPointsAdmin.batchGenerateClassroomQuiz.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`批次生成完成！成功 ${data.generated} 個，跳過 ${data.skipped} 個`);
+      setIsBatchGeneratingQuiz(false);
+      refetchLessonPoints();
+    },
+    onError: (e) => { toast.error('批次生成失敗：' + e.message); setIsBatchGeneratingQuiz(false); },
   });
   const [showScriptGenDialog, setShowScriptGenDialog] = useState(false);
   const [scriptGenForce, setScriptGenForce] = useState(false);
@@ -970,6 +993,31 @@ export default function AdminSmartBookUnitQA() {
                     <><Sparkles className="w-4 h-4 mr-1" />預生成對話腳本</>
                   )}
                 </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => {
+                    const noQuizCount = lessonPointsList.filter((lp: any) => !(lp as any).classroomQuiz).length;
+                    const msg = noQuizCount > 0
+                      ? `確定要為 ${noQuizCount} 個未生成選擇題的知識點 AI 生成選擇題？`
+                      : `所有知識點已有選擇題，確定要全部重新生成？`;
+                    if (confirm(msg)) {
+                      setIsBatchGeneratingQuiz(true);
+                      batchGenerateClassroomQuizMutation.mutate({
+                        bookId,
+                        chapterId: lessonSelectedChapterId,
+                        overwrite: noQuizCount === 0,
+                      });
+                    }
+                  }}
+                  className="border-purple-300 text-purple-700 hover:bg-purple-50"
+                  disabled={isBatchGeneratingQuiz}
+                >
+                  {isBatchGeneratingQuiz ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成選擇題中...</>
+                  ) : (
+                    <>🎯 批次生成選擇題</>
+                  )}
+                </Button>
                 <Button size="sm" onClick={() => {
                   setScreenshotBase64("");
                   setScreenshotHint("");
@@ -1138,6 +1186,24 @@ export default function AdminSmartBookUnitQA() {
                           ) : (
                             <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">未生成腳本</span>
                           )}
+                          {/* AI 課堂選擇題 badge */}
+                          {(lp as any).classroomQuiz ? (
+                            <button
+                              onClick={() => setExpandedQuizId(expandedQuizId === lp.id ? null : lp.id)}
+                              className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full hover:bg-purple-200 transition-colors flex items-center gap-1"
+                              title="點擊查看 AI 課堂選擇題"
+                            >
+                              🎯選擇題已備課 {expandedQuizId === lp.id ? '▲' : '▼'}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setExpandedQuizId(expandedQuizId === lp.id ? null : lp.id)}
+                              className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full hover:bg-purple-100 hover:text-purple-600 transition-colors"
+                              title="點擊生成 AI 課堂選擇題"
+                            >
+                              🎯未生成選擇題
+                            </button>
+                          )}
                         </div>
                         <p className="text-gray-600 text-sm line-clamp-2">{lp.explanation}</p>
                         {lp.question && (
@@ -1185,6 +1251,109 @@ export default function AdminSmartBookUnitQA() {
                                 <p className="text-xs leading-relaxed">{(lp as any)[key] || <span className="italic opacity-50">（未生成）</span>}</p>
                               </div>
                             ))}
+                          </div>
+                        )}
+                        {/* AI 課堂選擇題區塊 */}
+                        {expandedQuizId === lp.id && (
+                          <div className="mt-3 border-t border-purple-100 pt-3">
+                            {editingQuizId === lp.id && quizEditForm ? (
+                              <div className="space-y-2">
+                                <p className="text-xs font-semibold text-purple-700 mb-2">✏️ 編輯選擇題</p>
+                                <div>
+                                  <label className="text-xs text-gray-500 mb-1 block">題目</label>
+                                  <Textarea
+                                    value={quizEditForm.question}
+                                    onChange={e => setQuizEditForm(f => f ? { ...f, question: e.target.value } : f)}
+                                    className="text-sm min-h-[60px]"
+                                  />
+                                </div>
+                                {quizEditForm.options.map((opt, oi) => (
+                                  <div key={opt.label} className="border rounded-lg p-2 space-y-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className={`text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${
+                                        quizEditForm.correctAnswer === opt.label ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-600'
+                                      }`}>{opt.label}</span>
+                                      <input
+                                        type="text"
+                                        value={opt.text}
+                                        onChange={e => setQuizEditForm(f => f ? { ...f, options: f.options.map((o, i) => i === oi ? { ...o, text: e.target.value } : o) } : f)}
+                                        className="flex-1 text-xs border rounded px-2 py-1"
+                                        placeholder="選項文字"
+                                      />
+                                      <button
+                                        onClick={() => setQuizEditForm(f => f ? { ...f, correctAnswer: opt.label } : f)}
+                                        className={`text-xs px-2 py-0.5 rounded border transition-colors ${
+                                          quizEditForm.correctAnswer === opt.label
+                                            ? 'bg-green-100 text-green-700 border-green-300'
+                                            : 'bg-gray-50 text-gray-400 border-gray-200 hover:border-green-300'
+                                        }`}
+                                      >
+                                        {quizEditForm.correctAnswer === opt.label ? '✓ 正確' : '設為正確'}
+                                      </button>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={opt.explanation}
+                                      onChange={e => setQuizEditForm(f => f ? { ...f, options: f.options.map((o, i) => i === oi ? { ...o, explanation: e.target.value } : o) } : f)}
+                                      className="w-full text-xs border rounded px-2 py-1 text-gray-500"
+                                      placeholder="選項解釋"
+                                    />
+                                  </div>
+                                ))}
+                                <div className="flex gap-2 pt-1">
+                                  <Button size="sm" className="text-xs h-7" onClick={() => saveClassroomQuizMutation.mutate({ id: lp.id, quiz: quizEditForm })} disabled={saveClassroomQuizMutation.isPending}>
+                                    {saveClassroomQuizMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '儲存'}
+                                  </Button>
+                                  <Button size="sm" variant="ghost" className="text-xs h-7" onClick={() => { setEditingQuizId(null); setQuizEditForm(null); }}>取消</Button>
+                                </div>
+                              </div>
+                            ) : (lp as any).classroomQuiz ? (
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between mb-1">
+                                  <p className="text-xs font-semibold text-purple-700">🎯 AI 課堂選擇題</p>
+                                  <button
+                                    onClick={() => { setEditingQuizId(lp.id); setQuizEditForm((lp as any).classroomQuiz); }}
+                                    className="text-xs text-purple-600 hover:text-purple-800 underline flex items-center gap-1"
+                                  >
+                                    <Pencil className="w-3 h-3" />編輯
+                                  </button>
+                                </div>
+                                <p className="text-sm font-medium text-gray-800">{(lp as any).classroomQuiz.question}</p>
+                                <div className="space-y-1">
+                                  {((lp as any).classroomQuiz.options as { label: string; text: string; explanation: string }[]).map(opt => (
+                                    <div key={opt.label} className={`rounded-lg border p-2 ${
+                                      (lp as any).classroomQuiz.correctAnswer === opt.label
+                                        ? 'bg-green-50 border-green-300'
+                                        : 'bg-gray-50 border-gray-200'
+                                    }`}>
+                                      <div className="flex items-start gap-2">
+                                        <span className={`text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                                          (lp as any).classroomQuiz.correctAnswer === opt.label ? 'bg-green-500 text-white' : 'bg-gray-300 text-gray-600'
+                                        }`}>{opt.label}</span>
+                                        <div>
+                                          <p className="text-xs font-medium text-gray-800">{opt.text}</p>
+                                          <p className="text-xs text-gray-500 mt-0.5">{opt.explanation}</p>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                                {(lp as any).classroomQuizGeneratedAt && (
+                                  <p className="text-xs text-gray-400">生成時間：{new Date((lp as any).classroomQuizGeneratedAt + 'Z').toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-center py-4">
+                                <p className="text-xs text-gray-400 mb-2">尚未生成 AI 課堂選擇題</p>
+                                <Button
+                                  size="sm" className="text-xs h-7 bg-purple-600 hover:bg-purple-700 text-white"
+                                  onClick={() => { setGeneratingQuizId(lp.id); generateClassroomQuizMutation.mutate({ id: lp.id }); }}
+                                  disabled={generatingQuizId === lp.id}
+                                >
+                                  {generatingQuizId === lp.id ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />生成中...</> : <><Sparkles className="w-3 h-3 mr-1" />AI 生成選擇題</>}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
