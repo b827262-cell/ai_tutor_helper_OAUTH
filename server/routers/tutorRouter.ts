@@ -3474,19 +3474,19 @@ async function generateStructuredQuiz(
   kpTitle: string,
   kpContent: string,
   sourceQ?: { question: string; answer: string } | null
-): Promise<{ question: string; options: { label: string; text: string }[]; correctAnswer: string }> {
+): Promise<{ question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string }> {
   let userContent = "";
   if (sourceQ) {
-    userContent = `請將以下問答題改成四選一選擇題，要有一個正確答案和三個合理的干擾選項。\n問題：${sourceQ.question}\n答案：${sourceQ.answer}`;
+    userContent = `請將以下問答題改成四選一選擇題，要有一個正確答案和三個合理的干擾選項。每個選項都需要附上解釋（正確選項說明為何正確並補充知識，錯誤選項說明為何錯誤）。\n問題：${sourceQ.question}\n答案：${sourceQ.answer}`;
   } else {
-    userContent = `章節：${chapterTitle}\n知識點：${kpTitle}\n${kpContent}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。`;
+    userContent = `章節：${chapterTitle}\n知識點：${kpTitle}\n${kpContent}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。每個選項都需要附上解釋（正確選項說明為何正確並補充知識，錯誤選項說明為何錯誤）。`;
   }
 
   const response = await invokeLLM({
     messages: [
       {
         role: "system",
-        content: "你是一位專業的出題老師，請生成結構化的選擇題，以 JSON 格式回傳。",
+        content: "你是一位專業的出題老師，請生成結構化的選擇題，以 JSON 格式回傳。每個選項都必須包含解釋。",
       },
       { role: "user", content: userContent },
     ],
@@ -3506,8 +3506,9 @@ async function generateStructuredQuiz(
                 properties: {
                   label: { type: "string", description: "選項標籤，如 A B C D" },
                   text: { type: "string", description: "選項文字" },
+                  explanation: { type: "string", description: "選項解釋：正確選項說明為何正確並補充知識；錯誤選項說明為何錯誤" },
                 },
-                required: ["label", "text"],
+                required: ["label", "text", "explanation"],
                 additionalProperties: false,
               },
             },
@@ -3525,10 +3526,10 @@ async function generateStructuredQuiz(
     return {
       question: parsed.question ?? "請問以下何者正確？",
       options: parsed.options ?? [
-        { label: "A", text: "選項 A" },
-        { label: "B", text: "選項 B" },
-        { label: "C", text: "選項 C" },
-        { label: "D", text: "選項 D" },
+        { label: "A", text: "選項 A", explanation: "" },
+        { label: "B", text: "選項 B", explanation: "" },
+        { label: "C", text: "選項 C", explanation: "" },
+        { label: "D", text: "選項 D", explanation: "" },
       ],
       correctAnswer: parsed.correctAnswer ?? "A",
     };
@@ -3536,10 +3537,10 @@ async function generateStructuredQuiz(
     return {
       question: "請問以下何者正確？",
       options: [
-        { label: "A", text: "選項 A" },
-        { label: "B", text: "選項 B" },
-        { label: "C", text: "選項 C" },
-        { label: "D", text: "選項 D" },
+        { label: "A", text: "選項 A", explanation: "" },
+        { label: "B", text: "選項 B", explanation: "" },
+        { label: "C", text: "選項 C", explanation: "" },
+        { label: "D", text: "選項 D", explanation: "" },
       ],
       correctAnswer: "A",
     };
