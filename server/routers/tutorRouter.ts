@@ -3334,3 +3334,296 @@ export const savedNotesRouter = router({
       return { url, images: updatedImages };
     }),
 });
+
+// ==================== AI 智能課堂 ====================
+export const aiClassroomRouter = router({
+  /**
+   * 開始一堂課：AI 根據章節內容生成「開場白 + 第一個知識點講解 + 第一道測驗題」
+   */
+  startLesson: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+
+      // 取得章節資訊
+      const [chapter] = await db
+        .select({
+          id: smartBookChapters.id,
+          title: smartBookChapters.title,
+          startPage: smartBookChapters.startPage,
+          endPage: smartBookChapters.endPage,
+          summary: smartBookChapters.summary,
+          guideQuestions: smartBookChapters.guideQuestions,
+        })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
+        .limit(1);
+
+      if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
+
+      // 取得章節文字內容
+      const [book] = await db
+        .select({ pageIndex: smartBooks.pageIndex, title: smartBooks.title })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+
+      let chapterText = "";
+      if (book?.pageIndex) {
+        type PageEntry = { page: number; startChar: number; endChar: number; text: string };
+        const pageIndex = book.pageIndex as PageEntry[];
+        const pages = pageIndex
+          .filter(p => p.page >= chapter.startPage && p.page <= Math.min(chapter.endPage, chapter.startPage + 5))
+          .sort((a, b) => a.page - b.page);
+        chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
+      }
+
+      const systemPrompt = `你是一位專業的補習班老師，正在進行一對一線上教學。
+你的教學風格：
+- 用親切、有活力的口吻，像真正的老師在上課
+- 先簡短開場，說明這堂課要學什麼
+- 把重要概念分成 2-3 個知識點，逐步講解
+- 每講完一個知識點，立刻出一道測驗題（選擇題，4個選項 A/B/C/D）
+- 根據學生回答給予鼓勵或糾正，再繼續下一個知識點
+- 最後做課程總結
+
+現在開始第一個知識點的教學。`;
+
+      const userPrompt = `書本：${book?.title ?? ""}
+章節：${chapter.title}
+章節摘要：${chapter.summary ?? "（無摘要）"}
+章節內容（節錄）：
+${chapterText || "（無文字內容，請根據章節標題和摘要進行教學）"}
+
+請開始這堂課！先用 2-3 句話開場，然後講解第一個重要知識點（100-150字），最後出一道選擇題測驗學生。
+
+格式要求：
+1. 開場白（1-2句）
+2. 【知識點一】標題
+   講解內容
+3. 📝 測驗時間！
+   題目：...
+   A. ...
+   B. ...
+   C. ...
+   D. ...
+   （正確答案：X，請勿顯示）`;
+
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      });
+
+      const content = response.choices[0]?.message?.content ?? "";
+
+      // 解析選擇題答案（隱藏在括號中）
+      const answerMatch = content.match(/正確答案[：:]\s*([A-D])/i);
+      const correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
+      // 移除答案提示文字
+      const cleanContent = content.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+
+      return {
+        chapterTitle: chapter.title,
+        content: cleanContent,
+        correctAnswer,
+        lessonPhase: "teaching" as const,
+        knowledgePointIndex: 1,
+        totalKnowledgePoints: 3,
+      };
+    }),
+
+  /**
+   * 學生回答後，AI 評分並繼續下一個知識點
+   */
+  submitAnswer: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      userAnswer: z.string(),
+      correctAnswer: z.string().nullable(),
+      conversationHistory: z.array(z.object({
+        role: z.enum(["teacher", "student"]),
+        content: z.string(),
+      })),
+      knowledgePointIndex: z.number().default(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+
+      const [chapter] = await db
+        .select({ title: smartBookChapters.title, summary: smartBookChapters.summary, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
+        .limit(1);
+
+      const [book] = await db
+        .select({ pageIndex: smartBooks.pageIndex, title: smartBooks.title })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+
+      let chapterText = "";
+      if (book?.pageIndex && chapter) {
+        type PageEntry = { page: number; startChar: number; endChar: number; text: string };
+        const pageIndex = book.pageIndex as PageEntry[];
+        const pages = pageIndex
+          .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
+          .sort((a, b) => a.page - b.page);
+        chapterText = pages.map(p => p.text).join("\n").slice(0, 4000);
+      }
+
+      const isCorrect = input.correctAnswer
+        ? input.userAnswer.trim().toUpperCase() === input.correctAnswer.toUpperCase()
+        : null;
+
+      const nextPhase = input.knowledgePointIndex >= 3 ? "summary" : "teaching";
+
+      const historyText = input.conversationHistory
+        .map(m => `${m.role === "teacher" ? "老師" : "學生"}：${m.content}`)
+        .join("\n");
+
+      const systemPrompt = `你是一位專業的補習班老師，正在進行一對一線上教學。
+教學風格：親切有活力，給予鼓勵，糾正時要溫和且說明原因。`;
+
+      let userPrompt = "";
+      if (nextPhase === "summary") {
+        userPrompt = `章節：${chapter?.title ?? ""}
+對話記錄：
+${historyText}
+
+學生剛才回答：「${input.userAnswer}」
+${isCorrect !== null ? (isCorrect ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${input.correctAnswer}`) : ""}
+
+請：
+1. 評論學生的回答（1-2句，鼓勵或糾正）
+2. 做整堂課的總結（重點整理，條列式，3-5點）
+3. 給學生一句激勵的話
+
+格式：
+評論：...
+📚 課程總結：
+• 重點一
+• 重點二
+• 重點三
+💪 ...（激勵語）`;
+      } else {
+        userPrompt = `章節：${chapter?.title ?? ""}
+章節內容（節錄）：
+${chapterText.slice(0, 2000) || "（請根據章節標題繼續教學）"}
+
+對話記錄：
+${historyText}
+
+學生剛才回答：「${input.userAnswer}」
+${isCorrect !== null ? (isCorrect ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${input.correctAnswer}`) : ""}
+
+請：
+1. 評論學生的回答（1-2句）
+2. 講解第 ${input.knowledgePointIndex + 1} 個知識點（100-150字）
+3. 出一道新的選擇題
+
+格式：
+評論：...
+【知識點${input.knowledgePointIndex + 1}】標題
+講解內容...
+📝 測驗時間！
+題目：...
+A. ...
+B. ...
+C. ...
+D. ...
+（正確答案：X，請勿顯示）`;
+      }
+
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      });
+
+      const content = response.choices[0]?.message?.content ?? "";
+      const answerMatch = content.match(/正確答案[：:]\s*([A-D])/i);
+      const correctAnswer = answerMatch?.[1]?.toUpperCase() ?? null;
+      const cleanContent = content.replace(/（正確答案[：:][^）]*）/g, "").replace(/\(正確答案[：:][^)]*\)/g, "");
+
+      return {
+        content: cleanContent,
+        isCorrect,
+        correctAnswer,
+        lessonPhase: nextPhase as "teaching" | "summary",
+        knowledgePointIndex: input.knowledgePointIndex + 1,
+      };
+    }),
+
+  /**
+   * 學生自由提問（課堂中隨時可問）
+   */
+  askQuestion: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      question: z.string().max(500),
+      conversationHistory: z.array(z.object({
+        role: z.enum(["teacher", "student"]),
+        content: z.string(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+
+      const [chapter] = await db
+        .select({ title: smartBookChapters.title, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.id, input.chapterId))
+        .limit(1);
+
+      const [book] = await db
+        .select({ pageIndex: smartBooks.pageIndex })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+
+      let chapterText = "";
+      if (book?.pageIndex && chapter) {
+        type PageEntry = { page: number; startChar: number; endChar: number; text: string };
+        const pageIndex = book.pageIndex as PageEntry[];
+        const pages = pageIndex
+          .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
+          .sort((a, b) => a.page - b.page);
+        chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
+      }
+
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: `你是一位專業的補習班老師，正在上課中。學生提出了一個問題，請簡潔地回答（100-200字），然後說「好，我們繼續上課！」`,
+          },
+          {
+            role: "user",
+            content: `章節：${chapter?.title ?? ""}
+章節內容：${chapterText.slice(0, 1500) || "（無內容）"}
+
+學生問：${input.question}`,
+          },
+        ],
+      });
+
+      return {
+        content: response.choices[0]?.message?.content ?? "",
+        lessonPhase: "question" as const,
+      };
+    }),
+});

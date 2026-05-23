@@ -2166,7 +2166,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom">("chat");
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -2473,6 +2473,7 @@ export default function TutorChat() {
               { key: "practice", label: "練習題", icon: ListChecks },
               { key: "lessonpoints", label: "知識點", icon: BookOpen },
               { key: "chapters", label: "章節瀏覽", icon: BookMarked },
+              { key: "classroom", label: "AI 課堂", icon: ClipboardList },
             ] as const).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -2592,6 +2593,13 @@ export default function TutorChat() {
         </div>
       )}
 
+      {/* AI 課堂 Tab */}
+      {activeTab === "classroom" && (
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <AIClassroomTab bookId={bookIdNum} />
+        </div>
+      )}
+
       {/* 輸入區域（僅 chat tab 顯示） */}
       <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
         <div className="max-w-4xl mx-auto px-4 py-3 space-y-2">
@@ -2686,6 +2694,333 @@ export default function TutorChat() {
           <p className="text-xs text-muted-foreground text-center">AI 回答基於書本講義內容，僅供學習參考</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ==================== AI 智能課堂 ====================
+type ClassroomPhase = "select" | "teaching" | "answering" | "summary";
+
+type ConversationItem = {
+  role: "teacher" | "student";
+  content: string;
+  isCorrect?: boolean | null;
+};
+
+function AIClassroomTab({ bookId }: { bookId: number }) {
+  const [phase, setPhase] = useState<ClassroomPhase>("select");
+  const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
+  const [selectedChapterTitle, setSelectedChapterTitle] = useState("");
+  const [conversation, setConversation] = useState<ConversationItem[]>([]);
+  const [currentAnswer, setCurrentAnswer] = useState<string | null>(null);
+  const [correctAnswer, setCorrectAnswer] = useState<string | null>(null);
+  const [knowledgePointIndex, setKnowledgePointIndex] = useState(1);
+  const [userInput, setUserInput] = useState("");
+  const [showOptions, setShowOptions] = useState(true);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const { data: chapters, isLoading: chaptersLoading } = trpc.tutorChat.getChapters.useQuery(
+    { bookId },
+    { enabled: bookId > 0 }
+  );
+
+  const startLessonMutation = trpc.aiClassroom.startLesson.useMutation({
+    onSuccess: (data) => {
+      setConversation([{ role: "teacher", content: data.content }]);
+      setCorrectAnswer(data.correctAnswer);
+      setKnowledgePointIndex(data.knowledgePointIndex);
+      setPhase("answering");
+      setShowOptions(true);
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    },
+  });
+
+  const submitAnswerMutation = trpc.aiClassroom.submitAnswer.useMutation({
+    onSuccess: (data) => {
+      const newItems: ConversationItem[] = [
+        { role: "teacher", content: data.content, isCorrect: data.isCorrect },
+      ];
+      setConversation(prev => [...prev, ...newItems]);
+      setCorrectAnswer(data.correctAnswer);
+      setKnowledgePointIndex(data.knowledgePointIndex);
+      if (data.lessonPhase === "summary") {
+        setPhase("summary");
+      } else {
+        setPhase("answering");
+        setShowOptions(true);
+      }
+      setCurrentAnswer(null);
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    },
+  });
+
+  const askQuestionMutation = trpc.aiClassroom.askQuestion.useMutation({
+    onSuccess: (data) => {
+      setConversation(prev => [...prev, { role: "teacher", content: data.content }]);
+      setPhase("answering");
+      setShowOptions(true);
+      setUserInput("");
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    },
+  });
+
+  const handleStartLesson = (chapterId: number, chapterTitle: string) => {
+    setSelectedChapterId(chapterId);
+    setSelectedChapterTitle(chapterTitle);
+    setConversation([]);
+    setPhase("teaching");
+    startLessonMutation.mutate({ bookId, chapterId });
+  };
+
+  const handleSelectOption = (option: string) => {
+    if (currentAnswer) return;
+    setCurrentAnswer(option);
+    setShowOptions(false);
+    const studentMsg: ConversationItem = { role: "student", content: `我選 ${option}` };
+    setConversation(prev => [...prev, studentMsg]);
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+
+    submitAnswerMutation.mutate({
+      bookId,
+      chapterId: selectedChapterId!,
+      userAnswer: option,
+      correctAnswer,
+      conversationHistory: [...conversation, studentMsg].map(m => ({ role: m.role, content: m.content })),
+      knowledgePointIndex,
+    });
+  };
+
+  const handleAskFreeQuestion = () => {
+    if (!userInput.trim() || !selectedChapterId) return;
+    const studentMsg: ConversationItem = { role: "student", content: userInput.trim() };
+    setConversation(prev => [...prev, studentMsg]);
+    setPhase("teaching");
+    askQuestionMutation.mutate({
+      bookId,
+      chapterId: selectedChapterId,
+      question: userInput.trim(),
+      conversationHistory: [...conversation, studentMsg].map(m => ({ role: m.role, content: m.content })),
+    });
+    setUserInput("");
+  };
+
+  const handleRestart = () => {
+    setPhase("select");
+    setConversation([]);
+    setSelectedChapterId(null);
+    setSelectedChapterTitle("");
+    setCorrectAnswer(null);
+    setCurrentAnswer(null);
+    setKnowledgePointIndex(1);
+  };
+
+  // 從 AI 回覆中解析選擇題選項
+  const parseOptions = (content: string) => {
+    const lines = content.split("\n");
+    const options: { label: string; text: string }[] = [];
+    for (const line of lines) {
+      const m = line.match(/^([A-D])[.．、\s]\s*(.+)/);
+      if (m) options.push({ label: m[1], text: m[2].trim() });
+    }
+    return options.length === 4 ? options : null;
+  };
+
+  const lastTeacherMsg = [...conversation].reverse().find(m => m.role === "teacher");
+  const currentOptions = showOptions && lastTeacherMsg ? parseOptions(lastTeacherMsg.content) : null;
+
+  const isLoading = startLessonMutation.isPending || submitAnswerMutation.isPending || askQuestionMutation.isPending;
+
+  // 主要章節（無 parentChapterId）
+  const mainChapters = chapters?.filter(c => !c.parentChapterId) ?? [];
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+      {/* 選擇章節 */}
+      {phase === "select" && (
+        <div>
+          <div className="text-center mb-8">
+            <div className="w-16 h-16 rounded-2xl bg-violet-500/10 flex items-center justify-center mx-auto mb-4">
+              <ClipboardList className="w-8 h-8 text-violet-500" />
+            </div>
+            <h2 className="text-xl font-bold mb-2">AI 智能課堂</h2>
+            <p className="text-muted-foreground text-sm max-w-md mx-auto">
+              選擇一個章節，AI 老師將依序講解重點知識，並透過測驗確認你的理解程度
+            </p>
+          </div>
+
+          {chaptersLoading ? (
+            <div className="space-y-2">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-14 rounded-xl bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : mainChapters.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>此書本尚無可用章節</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {mainChapters.map((ch) => (
+                <button
+                  key={ch.id}
+                  onClick={() => handleStartLesson(ch.id, ch.title)}
+                  className="w-full text-left px-4 py-3.5 rounded-xl border border-border hover:border-violet-400 hover:bg-violet-500/5 transition-all group flex items-center gap-3"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0 group-hover:bg-violet-500/20 transition-colors">
+                    <span className="text-xs font-bold text-violet-600">{ch.chapterNumber}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{ch.title}</p>
+                    {ch.summary && (
+                      <p className="text-xs text-muted-foreground truncate mt-0.5">{ch.summary}</p>
+                    )}
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-violet-500 transition-colors flex-shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 課堂進行中 */}
+      {(phase === "teaching" || phase === "answering" || phase === "summary") && (
+        <div className="space-y-4">
+          {/* 課堂標題列 */}
+          <div className="flex items-center justify-between sticky top-0 bg-background/95 backdrop-blur py-2 z-10">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <ClipboardList className="w-4 h-4 text-violet-500" />
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">AI 課堂</p>
+                <p className="text-sm font-semibold truncate max-w-[200px]">{selectedChapterTitle}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {phase !== "summary" && (
+                <div className="flex gap-1">
+                  {[1, 2, 3].map(i => (
+                    <div key={i} className={`w-2 h-2 rounded-full transition-colors ${i <= knowledgePointIndex ? "bg-violet-500" : "bg-muted"}`} />
+                  ))}
+                </div>
+              )}
+              <Button variant="ghost" size="sm" className="text-xs gap-1" onClick={handleRestart}>
+                <ArrowLeft className="w-3.5 h-3.5" />換章節
+              </Button>
+            </div>
+          </div>
+
+          {/* 對話記錄 */}
+          <div className="space-y-4">
+            {conversation.map((item, i) => (
+              <div key={i} className={`flex gap-3 ${item.role === "student" ? "justify-end" : "justify-start"}`}>
+                {item.role === "teacher" && (
+                  <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-200 flex items-center justify-center flex-shrink-0 mt-1">
+                    <Bot className="w-4 h-4 text-violet-600" />
+                  </div>
+                )}
+                <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                  item.role === "teacher"
+                    ? "bg-card border border-border rounded-tl-sm"
+                    : item.isCorrect === true
+                    ? "bg-green-500/10 border border-green-300 rounded-tr-sm"
+                    : item.isCorrect === false
+                    ? "bg-red-500/10 border border-red-300 rounded-tr-sm"
+                    : "bg-primary text-primary-foreground rounded-tr-sm"
+                }`}>
+                  {item.role === "teacher" ? (
+                    <Streamdown>{item.content}</Streamdown>
+                  ) : (
+                    <p>{item.content}</p>
+                  )}
+                </div>
+                {item.role === "student" && (
+                  <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 mt-1">
+                    <User className="w-4 h-4 text-primary" />
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {/* 載入中 */}
+            {isLoading && (
+              <div className="flex gap-3">
+                <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-200 flex items-center justify-center flex-shrink-0">
+                  <Bot className="w-4 h-4 text-violet-600" />
+                </div>
+                <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin text-violet-500" />
+                    <span>老師正在準備中...</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 選擇題選項 */}
+          {phase === "answering" && currentOptions && !isLoading && (
+            <div className="space-y-2 pt-2">
+              <p className="text-xs text-muted-foreground font-medium px-1">請選擇你的答案：</p>
+              <div className="grid grid-cols-1 gap-2">
+                {currentOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    onClick={() => handleSelectOption(opt.label)}
+                    disabled={!!currentAnswer}
+                    className={`w-full text-left px-4 py-3 rounded-xl border-2 transition-all text-sm font-medium flex items-center gap-3 ${
+                      currentAnswer === opt.label
+                        ? "border-violet-500 bg-violet-500/10 text-violet-700"
+                        : "border-border hover:border-violet-400 hover:bg-violet-500/5"
+                    }`}
+                  >
+                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                      currentAnswer === opt.label ? "bg-violet-500 text-white" : "bg-muted text-muted-foreground"
+                    }`}>{opt.label}</span>
+                    {opt.text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 自由提問輸入框 */}
+          {phase === "answering" && !currentOptions && !isLoading && (
+            <div className="flex gap-2 pt-2">
+              <Input
+                placeholder="有問題隨時問老師..."
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
+                className="flex-1"
+              />
+              <Button size="sm" onClick={handleAskFreeQuestion} disabled={!userInput.trim()}>
+                <Send className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
+
+          {/* 課程結束 */}
+          {phase === "summary" && !isLoading && (
+            <div className="text-center pt-4 pb-8">
+              <div className="w-14 h-14 rounded-2xl bg-green-500/10 flex items-center justify-center mx-auto mb-3">
+                <Check className="w-7 h-7 text-green-600" />
+              </div>
+              <p className="font-bold text-lg mb-1">🎉 課程完成！</p>
+              <p className="text-sm text-muted-foreground mb-4">你已完成「{selectedChapterTitle}」的學習</p>
+              <div className="flex gap-2 justify-center">
+                <Button variant="outline" onClick={handleRestart}>選擇其他章節</Button>
+                <Button onClick={() => handleStartLesson(selectedChapterId!, selectedChapterTitle)}>
+                  再上一次
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+      )}
     </div>
   );
 }
