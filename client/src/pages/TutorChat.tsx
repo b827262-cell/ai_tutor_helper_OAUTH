@@ -13,7 +13,7 @@ import {
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
-  NotebookPen, Highlighter, AlertTriangle, Calendar,
+  NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -2232,6 +2232,9 @@ export default function TutorChat() {
   // 貼上圖片（Ctrl+V）
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
+      // 如果貼上目標是筆記 Textarea（data-note-paste 屬性），跳過全域處理
+      const target = e.target as HTMLElement;
+      if (target && (target.getAttribute('data-note-paste') === 'true' || target.closest('[data-note-paste="true"]'))) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of Array.from(items)) {
@@ -3112,6 +3115,9 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   const [aiQuestion, setAiQuestion] = useState("");
   const [aiHistory, setAiHistory] = useState<Array<{ role: "user" | "ai"; content: string }>>([])
   const aiBottomRef = useRef<HTMLDivElement>(null);
+  // OCR 辨識相關
+  const [ocrResult, setOcrResult] = useState<{ text: string; imageBase64: string } | null>(null);
+  const [isOcrLoading, setIsOcrLoading] = useState(false);
   const utils = trpc.useUtils();
 
   // ── Queries ──
@@ -3185,6 +3191,10 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     onSuccess: (data) => { setNoteImages(data.images); setUploadingImage(false); utils.savedNotes.get.invalidate({ id: selectedId! }); toast.success("截圖已儲存"); },
     onError: () => { setUploadingImage(false); toast.error("截圖上傳失敗"); },
   });
+  const noteOcrMutation = trpc.tutorChat.ocrImage.useMutation({
+    onSuccess: (data) => { setIsOcrLoading(false); if (data.text) setOcrResult(prev => prev ? { ...prev, text: data.text } : null); },
+    onError: () => { setIsOcrLoading(false); },
+  });
   const askAiMutation = trpc.savedNotes.askAI.useMutation({
     onSuccess: (data) => { setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]); setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100); },
     onError: (err) => toast.error("失敗：" + err.message),
@@ -3211,22 +3221,29 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     });
   };
 
-  const uploadImageBase64 = (base64: string, mimeType: string) => {
+  const uploadImageBase64 = (base64: string, mimeType: string, triggerOcr = false) => {
     if (!selectedId) return;
     setUploadingImage(true);
     uploadNoteImageMutation.mutate({ noteId: selectedId, imageBase64: base64, mimeType });
+    if (triggerOcr) {
+      setIsOcrLoading(true);
+      setOcrResult({ text: "", imageBase64: base64 });
+      noteOcrMutation.mutate({ imageBase64: base64, bookTitle: "" });
+    }
   };
 
   const handleImagePaste = (e: React.ClipboardEvent) => {
+    e.stopPropagation(); // 阻止事件冒泡到外層全域監聽器
     const items = Array.from(e.clipboardData.items);
     const imgItem = items.find((i) => i.type.startsWith("image/"));
     if (!imgItem) return;
+    e.preventDefault();
     const blob = imgItem.getAsFile();
     if (!blob) return;
     const reader = new FileReader();
-    reader.onload = () => uploadImageBase64(reader.result as string, imgItem.type);
+    reader.onload = () => uploadImageBase64(reader.result as string, imgItem.type, true);
     reader.readAsDataURL(blob);
-    toast.info("截圖上傳中...");
+    toast.info("截圖上傳中，AI 辨識文字...");
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3264,6 +3281,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   function NoteHighlightedContent({ content, noteHighlights, onAddH }: { content: string; noteHighlights: NoteHighlight[]; onAddH: (h: NoteHighlight) => void }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [toolbar, setToolbar] = useState<{ x: number; y: number; selectedText: string; startOffset: number; endOffset: number } | null>(null);
+    const toolbarRef = useRef<HTMLDivElement>(null);
     const [annotationInput, setAnnotationInput] = useState("");
     const [showAnnotation, setShowAnnotation] = useState(false);
     const [activeAnnotation, setActiveAnnotation] = useState<NoteHighlight | null>(null);
@@ -3281,8 +3299,10 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
       const end = start + range.toString().length;
       if (end <= start) return;
       const rect = range.getBoundingClientRect();
-      const containerRect = containerRef.current.getBoundingClientRect();
-      setToolbar({ x: rect.left - containerRect.left + rect.width / 2, y: rect.top - containerRect.top - 8, selectedText: containerText.slice(start, end), startOffset: start, endOffset: end });
+      // 使用 fixed 定位，跟隨選取文字位置，顯示在文字下方
+      const toolbarX = Math.min(Math.max(rect.left + rect.width / 2 - 120, 8), window.innerWidth - 260);
+      const toolbarY = rect.bottom + 8;
+      setToolbar({ x: toolbarX, y: toolbarY, selectedText: containerText.slice(start, end), startOffset: start, endOffset: end });
       setAnnotationInput(""); setShowAnnotation(false);
     }, []);
 
@@ -3314,7 +3334,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     return (
       <div style={{ position: "relative" }}>
         {toolbar && (
-          <div style={{ position: "absolute", left: toolbar.x - 120, top: toolbar.y - 80, zIndex: 100, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 240 }}>
+          <div ref={toolbarRef} style={{ position: "fixed", left: toolbar.x, top: toolbar.y, zIndex: 9999, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 240 }}>
             <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
               <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
               {HIGHLIGHT_COLORS_NOTE.map((c) => (<button key={c.value} onClick={() => applyMark("highlight", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`螢光筆—${c.label}`} />))}
@@ -3543,9 +3563,34 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                   {uploadingImage && <div className="w-24 h-24 rounded-lg border border-border flex items-center justify-center bg-muted"><span className="text-xs text-muted-foreground">上傳中...</span></div>}
                 </div>
               )}
+              {/* OCR 辨識結果 */}
+              {ocrResult && (
+                <div className="mb-3 p-3 rounded-lg border border-primary/30 bg-primary/5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-primary flex items-center gap-1.5">
+                      {isOcrLoading ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />AI 辨識文字中...</> : <><Sparkles className="w-3.5 h-3.5" />AI 辨識結果</>}
+                    </span>
+                    <button onClick={() => setOcrResult(null)} className="text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>
+                  </div>
+                  {!isOcrLoading && ocrResult.text && (
+                    <>
+                      <p className="text-xs text-foreground whitespace-pre-wrap bg-background rounded p-2 border border-border max-h-32 overflow-y-auto">{ocrResult.text}</p>
+                      <div className="flex gap-2 justify-end">
+                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setOcrResult(null)}>忽略</Button>
+                        <Button size="sm" className="h-7 text-xs" onClick={() => {
+                          const newNote = selectedNote?.note ? selectedNote.note + "\n\n" + ocrResult.text : ocrResult.text;
+                          if (selectedId) updateMutation.mutate({ id: selectedId, note: newNote });
+                          setOcrResult(null);
+                          toast.success("辨識文字已加入筆記");
+                        }}>加入筆記文字</Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               {editingNote ? (
                 <div className="space-y-2">
-                  <Textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="在這裡寫下你的筆記...（也可直接 Ctrl+V 貼上截圖）" className="min-h-[100px] text-sm resize-none" autoFocus onPaste={handleImagePaste} />
+                  <Textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="在這裡寫下你的筆記...（也可直接 Ctrl+V 貼上截圖）" className="min-h-[100px] text-sm resize-none" autoFocus onPaste={handleImagePaste} data-note-paste="true" />
                   <div className="flex gap-2 justify-end">
                     <Button size="sm" variant="ghost" onClick={() => setEditingNote(false)}>取消</Button>
                     <Button size="sm" onClick={() => updateMutation.mutate({ id: selectedNote.id, note: noteInput })} disabled={updateMutation.isPending}>{updateMutation.isPending ? "儲存中..." : "儲存"}</Button>
