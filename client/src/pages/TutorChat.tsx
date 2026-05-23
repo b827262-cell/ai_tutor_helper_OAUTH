@@ -2904,11 +2904,72 @@ interface KnowledgePointData {
 }
 
 type ConversationItem = {
-  role: "teacher" | "student";
+  role: "teacher" | "student" | "quiz_result";
   content: string;
   isCorrect?: boolean | null;
   kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
+  quiz?: QuizData; // 已答題的選擇題（用於折疊顯示）
+  selectedAnswer?: string; // 學生選的答案
 };
+
+// 已答題的選擇題折疊元件
+function QuizResultCollapsible({ quiz, selectedAnswer, isCorrect }: { quiz: QuizData; selectedAnswer: string; isCorrect: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className={`rounded-xl border-2 text-sm overflow-hidden ${
+      isCorrect ? "border-green-300 bg-green-500/5" : "border-red-300 bg-red-500/5"
+    }`}>
+      <button
+        className="w-full flex items-center justify-between px-4 py-2.5 text-left"
+        onClick={() => setExpanded(v => !v)}
+      >
+        <div className="flex items-center gap-2">
+          <span className={`text-base ${isCorrect ? "text-green-600" : "text-red-500"}`}>{isCorrect ? "✅" : "❌"}</span>
+          <span className={`font-medium text-xs ${isCorrect ? "text-green-700" : "text-red-700"}`}>
+            {isCorrect ? "答對了！" : "答錯了"} — 選 {selectedAnswer}
+          </span>
+          <span className="text-xs text-muted-foreground truncate max-w-[180px]">{quiz.question.slice(0, 30)}{quiz.question.length > 30 ? "..." : ""}</span>
+        </div>
+        <span className="text-xs text-muted-foreground flex-shrink-0 ml-2">{expanded ? "▲ 收起" : "▼ 查看解析"}</span>
+      </button>
+      {expanded && (
+        <div className="px-4 pb-3 space-y-2 border-t border-border/40">
+          <p className="text-xs font-medium text-foreground/80 pt-2 leading-relaxed">{quiz.question}</p>
+          {quiz.options.map((opt) => {
+            const isCorrectOpt = opt.label.toUpperCase() === quiz.correctAnswer.toUpperCase();
+            const isSelected = opt.label === selectedAnswer;
+            return (
+              <div key={opt.label}>
+                <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs ${
+                  isCorrectOpt
+                    ? "bg-green-100 border border-green-300 text-green-800"
+                    : isSelected
+                    ? "bg-red-100 border border-red-300 text-red-800"
+                    : "bg-muted/50 border border-border text-muted-foreground"
+                }`}>
+                  <span className={`w-5 h-5 rounded flex items-center justify-center font-bold flex-shrink-0 ${
+                    isCorrectOpt ? "bg-green-500 text-white" : isSelected ? "bg-red-400 text-white" : "bg-muted text-muted-foreground"
+                  }`}>{opt.label}</span>
+                  <span className="flex-1">{opt.text}</span>
+                  {isCorrectOpt && <span className="text-green-600">✓</span>}
+                  {isSelected && !isCorrectOpt && <span className="text-red-500">✗</span>}
+                </div>
+                {opt.explanation && (
+                  <div className={`mt-0.5 mx-1 px-2 py-1.5 rounded text-xs leading-relaxed ${
+                    isCorrectOpt ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"
+                  }`}>
+                    <span className="font-semibold mr-1">{isCorrectOpt ? "✅ 正確：" : "❌ 錯誤："}</span>
+                    {opt.explanation}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AIClassroomTab({ bookId }: { bookId: number }) {
   const [phase, setPhase] = useState<ClassroomPhase>("select");
@@ -3021,7 +3082,12 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     setAnsweredQuiz(currentQuiz); // 保存當前題目，避免 submitAnswer 回來後被新 quiz 覆蓋
     const isCorrect = label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
     const answerText = currentQuiz.options.find(o => o.label === label)?.text ?? label;
-    setConversation(prev => [...prev, { role: "student", content: `我選 ${label}. ${answerText}`, isCorrect }]);
+    // 把已答題的選擇題存入對話記錄（quiz_result），讓它在對話中以折疊方式保留
+    setConversation(prev => [
+      ...prev,
+      { role: "student", content: `我選 ${label}. ${answerText}`, isCorrect },
+      { role: "quiz_result", content: currentQuiz.question, quiz: currentQuiz, selectedAnswer: label, isCorrect },
+    ]);
     setPhase("feedback");
     scrollToBottom();
 
@@ -3196,50 +3262,61 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 
           {/* 對話記錄 */}
           <div className="space-y-4">
-            {conversation.map((item, i) => (
-              <div key={i} className={`flex gap-3 ${item.role === "student" ? "justify-end" : "justify-start"}`}>
-                {item.role === "teacher" && (
-                  <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-200 flex items-center justify-center flex-shrink-0 mt-1">
-                    <Bot className="w-4 h-4 text-violet-600" />
-                  </div>
-                )}
-                <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
-                  item.role === "teacher"
-                    ? "bg-card border border-border rounded-tl-sm"
-                    : item.isCorrect === true
-                    ? "bg-green-500/10 border border-green-300 text-green-800 rounded-tr-sm"
-                    : item.isCorrect === false
-                    ? "bg-red-500/10 border border-red-300 text-red-800 rounded-tr-sm"
-                    : "bg-primary text-primary-foreground rounded-tr-sm"
-                }`}>
-                  {item.role === "teacher" ? (
-                    <div>
-                      <Streamdown>{item.content}</Streamdown>
-                      {/* 知識點訊息：顯示「儲存到智能筆記」按鈕（用 item.kp 避免依賴全域 currentKP） */}
-                      {item.kp && item.content.includes(`【知識點`) && (
-                        <div className="mt-2 pt-2 border-t border-border/50">
-                          <button
-                            onClick={() => handleSaveKPToNotes(item.kp!)}
-                            disabled={saveNotesMutation.isPending}
-                            className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
-                          >
-                            <BookMarked className="w-3.5 h-3.5" />
-                            {saveNotesMutation.isPending ? "儲存中..." : "儲存到智能筆記"}
-                          </button>
-                        </div>
-                      )}
+            {conversation.map((item, i) => {
+              // quiz_result：折疊顯示已答題的選擇題
+              if (item.role === "quiz_result" && item.quiz) {
+                const quiz = item.quiz;
+                const answered = item.selectedAnswer ?? "";
+                const isCorrect = item.isCorrect;
+                return (
+                  <QuizResultCollapsible key={i} quiz={quiz} selectedAnswer={answered} isCorrect={isCorrect ?? false} />
+                );
+              }
+              return (
+                <div key={i} className={`flex gap-3 ${item.role === "student" ? "justify-end" : "justify-start"}`}>
+                  {item.role === "teacher" && (
+                    <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-200 flex items-center justify-center flex-shrink-0 mt-1">
+                      <Bot className="w-4 h-4 text-violet-600" />
                     </div>
-                  ) : (
-                    <p>{item.content}</p>
+                  )}
+                  <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                    item.role === "teacher"
+                      ? "bg-card border border-border rounded-tl-sm"
+                      : item.isCorrect === true
+                      ? "bg-green-500/10 border border-green-300 text-green-800 rounded-tr-sm"
+                      : item.isCorrect === false
+                      ? "bg-red-500/10 border border-red-300 text-red-800 rounded-tr-sm"
+                      : "bg-primary text-primary-foreground rounded-tr-sm"
+                  }`}>
+                    {item.role === "teacher" ? (
+                      <div>
+                        <Streamdown>{item.content}</Streamdown>
+                        {/* 知識點訊息：顯示「儲存到智能筆記」按鈕（用 item.kp 避免依賴全域 currentKP） */}
+                        {item.kp && item.content.includes(`【知識點`) && (
+                          <div className="mt-2 pt-2 border-t border-border/50">
+                            <button
+                              onClick={() => handleSaveKPToNotes(item.kp!)}
+                              disabled={saveNotesMutation.isPending}
+                              className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
+                            >
+                              <BookMarked className="w-3.5 h-3.5" />
+                              {saveNotesMutation.isPending ? "儲存中..." : "儲存到智能筆記"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p>{item.content}</p>
+                    )}
+                  </div>
+                  {item.role === "student" && (
+                    <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 mt-1">
+                      <User className="w-4 h-4 text-primary" />
+                    </div>
                   )}
                 </div>
-                {item.role === "student" && (
-                  <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 mt-1">
-                    <User className="w-4 h-4 text-primary" />
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
 
             {/* 載入中 */}
             {isLoading && (
