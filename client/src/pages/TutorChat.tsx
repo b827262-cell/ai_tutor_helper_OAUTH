@@ -2297,12 +2297,9 @@ export default function TutorChat() {
     },
   });
 
-  // Streaming 提問：SSE 將 AI 回答邊生成邊顯示
+  // Streaming 提問：SSE 收集完整回答後一次呼現示（不邊生成邊跳動）
   const handleStreamAsk = async (q: string, images: string[]) => {
     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
-    // 先加入一個空的 assistant 訊息（展示流式內容）
-    const streamMsgId = Date.now();
-    setMessages((prev) => [...prev, { role: "assistant", content: "", sources: [], createdAt: streamMsgId, isStreaming: true }]);
 
     try {
       const resp = await fetch("/api/stream/tutor-chat", {
@@ -2331,6 +2328,7 @@ export default function TutorChat() {
       let streamSources: any[] = [];
       let newSessionId: number | undefined;
 
+      // 收集完整回答，不即時更新畫面
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -2343,7 +2341,6 @@ export default function TutorChat() {
             const parsed = JSON.parse(line.slice(6));
             if (parsed.error) {
               toast.error("提問失敗：" + parsed.error);
-              setMessages((prev) => prev.filter((m) => m.createdAt !== streamMsgId));
               setIsAsking(false);
               return;
             }
@@ -2352,12 +2349,17 @@ export default function TutorChat() {
               setSessionId(parsed.sessionId);
             } else if (parsed.type === "sources") {
               streamSources = parsed.sources;
-              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, sources: parsed.sources } : m));
             } else if (parsed.type === "chunk") {
               fullText += parsed.text;
-              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, content: fullText } : m));
             } else if (parsed.type === "done") {
-              setMessages((prev) => prev.map((m) => m.createdAt === streamMsgId ? { ...m, isStreaming: false } : m));
+              // 全部收完後一次呼現示
+              setMessages((prev) => [...prev, {
+                role: "assistant",
+                content: fullText,
+                sources: streamSources,
+                createdAt: Date.now(),
+                isStreaming: false,
+              }]);
               utils.tutorChat.getSessions.invalidate();
             }
           } catch { /* 解析失敗跳過 */ }
@@ -2365,7 +2367,6 @@ export default function TutorChat() {
       }
     } catch (err: any) {
       toast.error("提問失敗：" + (err?.message || "未知錯誤"));
-      setMessages((prev) => prev.filter((m) => m.createdAt !== streamMsgId));
     } finally {
       setIsAsking(false);
     }
