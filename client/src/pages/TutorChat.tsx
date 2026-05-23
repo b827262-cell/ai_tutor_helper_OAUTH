@@ -3170,7 +3170,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
               {mainChapters.map((ch) => {
                 const rec = recordMap.get(ch.id);
                 const accuracy = rec && rec.totalQuestions > 0 ? Math.round((rec.correctCount / rec.totalQuestions) * 100) : null;
-                const hasProgress = rec && !rec.isCompleted && (rec.lastKnowledgePointIndex ?? 0) > 0;
+                const hasProgress = rec && !rec.isCompleted;
                 return (
                   <div key={ch.id} className="rounded-xl border border-border hover:border-blue-400 hover:bg-blue-500/5 transition-all group">
                     <div className="px-4 py-3.5 flex items-center gap-3">
@@ -3185,7 +3185,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                         <div className="flex items-center gap-1.5 flex-shrink-0">
                           {rec.isCompleted ? (
                             <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
-                          ) : hasProgress ? (
+                          ) : (rec.lastKnowledgePointIndex ?? 0) > 0 ? (
                             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {rec.lastKnowledgePointIndex}</span>
                           ) : (
                             <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
@@ -3201,7 +3201,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                           onClick={() => handleStartLesson(ch.id, ch.title, false)}
                           className="flex-1 text-xs py-1.5 rounded-lg bg-blue-500 text-white font-medium hover:bg-blue-600 transition-colors"
                         >
-                          ▶ 繼續上次（第 {rec!.lastKnowledgePointIndex} 題）
+                          ▶ 繼續上次（第 {rec!.lastKnowledgePointIndex ?? 1} 題）
                         </button>
                         <button
                           onClick={() => handleStartLesson(ch.id, ch.title, true)}
