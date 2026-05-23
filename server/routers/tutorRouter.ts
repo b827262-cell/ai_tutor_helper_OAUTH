@@ -3394,6 +3394,24 @@ ${note.content || "（無）"}
       return { answer: response.choices[0]?.message?.content ?? "" };
     }),
 
+  // 取得筆記總數（不帶 subjectName/folderName 篩選，只帶 bookId）
+  totalCount: protectedProcedure
+    .input(z.object({ bookId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [
+        eq(smartBookSavedMessages.userId, ctx.user.id),
+        sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+      ];
+      if (input?.bookId) conditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
+      const [result] = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(smartBookSavedMessages)
+        .where(and(...conditions));
+      return { count: Number(result?.count ?? 0) };
+    }),
+
   // 上傳截圖到 S3
   uploadNoteImage: protectedProcedure
     .input(z.object({

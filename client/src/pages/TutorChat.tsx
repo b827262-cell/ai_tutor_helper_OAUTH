@@ -185,7 +185,7 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
   const [saved, setSaved] = React.useState(false);
   const utils = trpc.useUtils();
   const saveMutation = trpc.savedNotes.save.useMutation({
-    onSuccess: () => { setSaved(true); toast.success("已收藏到學習筆記本！"); utils.savedNotes.list.invalidate(); },
+    onSuccess: () => { setSaved(true); toast.success("已收藏到學習筆記本！"); utils.savedNotes.list.invalidate(); utils.savedNotes.totalCount.invalidate(); },
     onError: () => toast.error("收藏失敗，請稍後再試"),
   });
   return (
@@ -3072,6 +3072,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
       utils.savedNotes.list.invalidate();
       utils.savedNotes.getFolders.invalidate();
       utils.savedNotes.getCategories.invalidate();
+      utils.savedNotes.totalCount.invalidate();
     },
     onError: (err) => toast.error("儲存失敗：" + err.message),
   });
@@ -3545,7 +3546,10 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     bookId > 0 ? { bookId } : undefined
   );
   const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
-    { ...(activeCategory ? { subjectName: activeCategory } : {}), ...(bookId > 0 ? { bookId } : {}) }
+    bookId > 0 ? { bookId } : undefined
+  );
+  const { data: totalCountData } = trpc.savedNotes.totalCount.useQuery(
+    bookId > 0 ? { bookId } : undefined
   );
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     { keyword: keyword || undefined, subjectName: activeCategory || undefined, folderName: activeFolder, pageSize: 50, bookId: bookId > 0 ? bookId : undefined }
@@ -3572,11 +3576,11 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     },
   });
   const deleteMutation = trpc.savedNotes.delete.useMutation({
-    onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); setSelectedId(null); toast.success("已刪除"); },
+    onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate(); setSelectedId(null); toast.success("已刪除"); },
   });
   const batchDeleteMutation = trpc.savedNotes.batchDelete.useMutation({
     onSuccess: (data) => {
-      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate();
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate();
       setSelectedIds(new Set()); setSelectMode(false);
       if (selectedIds.has(selectedId!)) setSelectedId(null);
       toast.success(`已刪除 ${data.count} 則筆記`);
@@ -3584,13 +3588,13 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   });
   const deleteAllMutation = trpc.savedNotes.deleteAll.useMutation({
     onSuccess: () => {
-      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate();
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate();
       setSelectedId(null); setSelectedIds(new Set()); setSelectMode(false); toast.success("已清空");
     },
   });
   const deleteFolderMutation = trpc.savedNotes.deleteFolder.useMutation({
     onSuccess: () => {
-      utils.savedNotes.list.invalidate(); utils.savedNotes.getFolders.invalidate(); utils.savedNotes.getCategories.invalidate();
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getFolders.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate();
       if (activeFolder !== null) setActiveFolder(null); toast.success("資料夾已刪除，筆記已移回未分類");
     },
   });
@@ -3893,7 +3897,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
         <div className="px-3 py-2 border-b border-border flex items-center gap-2">
           <NotebookPen className="w-4 h-4 text-primary" />
           <span className="text-sm font-medium flex-1">智能筆記</span>
-          <Badge variant="secondary" className="text-xs">{notes.length}</Badge>
+          <Badge variant="secondary" className="text-xs">{totalCountData?.count ?? notes.length}</Badge>
           {!selectMode ? (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSelectMode(true)}><CheckSquare className="w-3.5 h-3.5" /></Button>
           ) : (
@@ -3932,7 +3936,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
               <Button size="icon" variant="ghost" className="h-6 w-6 flex-shrink-0" disabled={createFolderMutation.isPending} onClick={() => { if (newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim() }); }}><Check className="w-3 h-3" /></Button>
             </div>
           )}
-          <button onClick={() => setActiveFolder(undefined)} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{categories.reduce((s, c) => s + Number(c.count), 0)}</span></button>
+          <button onClick={() => setActiveFolder(undefined)} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
           <button onClick={() => setActiveFolder(null)} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === null ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Folder className="w-3 h-3" />未分類<span className="ml-auto">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span></button>
           {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
             <div key={folder} className="group">
