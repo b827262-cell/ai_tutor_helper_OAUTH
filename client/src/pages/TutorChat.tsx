@@ -13,6 +13,7 @@ import {
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
+  NotebookPen, Highlighter, AlertTriangle, Calendar,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -3068,52 +3069,182 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId, subjectName }: { bookId: number; subjectName?: string }) {
+function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subjectName?: string }) {
+  // ── 型別 ──
+  type MarkType = "highlight" | "color" | "underline" | "bold";
+  interface NoteHighlight {
+    id: string; start: number; end: number; color: string;
+    markType?: MarkType; bold?: boolean; annotation?: string; text: string;
+  }
+  const HIGHLIGHT_COLORS_NOTE = [
+    { label: "黃色", value: "#fef08a", text: "#713f12" },
+    { label: "綠色", value: "#bbf7d0", text: "#14532d" },
+    { label: "藍色", value: "#bfdbfe", text: "#1e3a8a" },
+    { label: "粉色", value: "#fbcfe8", text: "#831843" },
+    { label: "橘色", value: "#fed7aa", text: "#7c2d12" },
+  ];
+  const TEXT_COLORS_NOTE = [
+    { label: "紅色", value: "#dc2626" }, { label: "藍色", value: "#2563eb" },
+    { label: "綠色", value: "#16a34a" }, { label: "橘色", value: "#ea580c" }, { label: "紫色", value: "#9333ea" },
+  ];
+
+  // ── State ──
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [keyword, setKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [activeCategory, setActiveCategory] = useState<string | null>(subjectName || null);
+  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined);
+  const [showNewFolderInput, setShowNewFolderInput] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState("");
+  const [noteInput, setNoteInput] = useState("");
+  const [editingNote, setEditingNote] = useState(false);
+  const [highlights, setHighlights] = useState<NoteHighlight[]>([]);
+  const highlightSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [noteImages, setNoteImages] = useState<string[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [aiQuestion, setAiQuestion] = useState("");
-  const [aiHistory, setAiHistory] = useState<Array<{ role: "user" | "ai"; content: string }>>([]);
+  const [aiHistory, setAiHistory] = useState<Array<{ role: "user" | "ai"; content: string }>>([])
   const aiBottomRef = useRef<HTMLDivElement>(null);
   const utils = trpc.useUtils();
 
+  // ── Queries ──
+  const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined);
+  const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
+    activeCategory ? { subjectName: activeCategory } : undefined
+  );
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
-    { keyword: keyword || undefined, subjectName: subjectName || undefined, pageSize: 50 },
-    { enabled: true }
+    { keyword: keyword || undefined, subjectName: activeCategory || undefined, folderName: activeFolder, pageSize: 50 }
   );
-
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
-    { id: selectedId! },
-    { enabled: !!selectedId }
+    { id: selectedId! }, { enabled: !!selectedId }
   );
 
-  const [editingNote, setEditingNote] = useState(false);
-  const [noteInput, setNoteInput] = useState("");
+  useEffect(() => {
+    if (selectedNote?.highlights) {
+      try { setHighlights(JSON.parse(selectedNote.highlights)); } catch { setHighlights([]); }
+    } else { setHighlights([]); }
+    if (selectedNote?.noteImages) {
+      try { setNoteImages(JSON.parse(selectedNote.noteImages)); } catch { setNoteImages([]); }
+    } else { setNoteImages([]); }
+  }, [selectedNote?.id]);
 
+  // ── Mutations ──
   const updateMutation = trpc.savedNotes.update.useMutation({
     onSuccess: () => {
-      utils.savedNotes.list.invalidate();
-      utils.savedNotes.get.invalidate({ id: selectedId! });
-      setEditingNote(false);
-      toast.success("筆記已儲存");
+      utils.savedNotes.list.invalidate(); utils.savedNotes.get.invalidate({ id: selectedId! });
+      utils.savedNotes.getFolders.invalidate(); utils.savedNotes.getCategories.invalidate();
+      setEditingTitle(false); setEditingNote(false);
     },
   });
-
   const deleteMutation = trpc.savedNotes.delete.useMutation({
-    onSuccess: () => {
-      utils.savedNotes.list.invalidate();
-      setSelectedId(null);
-      toast.success("已刪除");
+    onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); setSelectedId(null); toast.success("已刪除"); },
+  });
+  const batchDeleteMutation = trpc.savedNotes.batchDelete.useMutation({
+    onSuccess: (data) => {
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate();
+      setSelectedIds(new Set()); setSelectMode(false);
+      if (selectedIds.has(selectedId!)) setSelectedId(null);
+      toast.success(`已刪除 ${data.count} 則筆記`);
     },
   });
-
-  const askAiMutation = trpc.savedNotes.askAI.useMutation({
-    onSuccess: (data) => {
-      setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]);
-      setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+  const deleteAllMutation = trpc.savedNotes.deleteAll.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate();
+      setSelectedId(null); setSelectedIds(new Set()); setSelectMode(false); toast.success("已清空");
     },
+  });
+  const deleteFolderMutation = trpc.savedNotes.deleteFolder.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate(); utils.savedNotes.getFolders.invalidate(); utils.savedNotes.getCategories.invalidate();
+      if (activeFolder !== null) setActiveFolder(null); toast.success("資料夾已刪除，筆記已移回未分類");
+    },
+  });
+  const createFolderMutation = trpc.savedNotes.createFolder.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.savedNotes.getFolders.invalidate(); setActiveFolder(variables.folderName);
+      setNewFolderName(""); setShowNewFolderInput(false); toast.success(`資料夾「${variables.folderName}」已建立`);
+    },
+    onError: () => toast.error("資料夾建立失敗"),
+  });
+  const renameFolderMutation = trpc.savedNotes.renameFolder.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.savedNotes.getFolders.invalidate(); utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate();
+      if (activeFolder === variables.oldName) setActiveFolder(variables.newName);
+      setRenamingFolder(null); setRenameInput(""); toast.success(`資料夾已更名為「${variables.newName}」`);
+    },
+    onError: () => toast.error("更名失敗"),
+  });
+  const uploadNoteImageMutation = trpc.savedNotes.uploadNoteImage.useMutation({
+    onSuccess: (data) => { setNoteImages(data.images); setUploadingImage(false); utils.savedNotes.get.invalidate({ id: selectedId! }); toast.success("截圖已儲存"); },
+    onError: () => { setUploadingImage(false); toast.error("截圖上傳失敗"); },
+  });
+  const askAiMutation = trpc.savedNotes.askAI.useMutation({
+    onSuccess: (data) => { setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]); setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100); },
     onError: (err) => toast.error("失敗：" + err.message),
   });
+
+  // ── Handlers ──
+  const handleAddHighlight = useCallback((h: NoteHighlight) => {
+    setHighlights((prev) => {
+      const next = [...prev, h];
+      if (highlightSaveTimer.current) clearTimeout(highlightSaveTimer.current);
+      highlightSaveTimer.current = setTimeout(() => {
+        if (selectedId) updateMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
+      }, 800);
+      return next;
+    });
+    toast.success("標記已儲存", { duration: 1200 });
+  }, [selectedId]);
+
+  const removeHighlight = (id: string) => {
+    setHighlights((prev) => {
+      const next = prev.filter((h) => h.id !== id);
+      if (selectedId) updateMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
+      return next;
+    });
+  };
+
+  const uploadImageBase64 = (base64: string, mimeType: string) => {
+    if (!selectedId) return;
+    setUploadingImage(true);
+    uploadNoteImageMutation.mutate({ noteId: selectedId, imageBase64: base64, mimeType });
+  };
+
+  const handleImagePaste = (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData.items);
+    const imgItem = items.find((i) => i.type.startsWith("image/"));
+    if (!imgItem) return;
+    const blob = imgItem.getAsFile();
+    if (!blob) return;
+    const reader = new FileReader();
+    reader.onload = () => uploadImageBase64(reader.result as string, imgItem.type);
+    reader.readAsDataURL(blob);
+    toast.info("截圖上傳中...");
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach((f) => {
+      const reader = new FileReader();
+      reader.onload = () => uploadImageBase64(reader.result as string, f.type);
+      reader.readAsDataURL(f);
+    });
+    e.target.value = "";
+  };
+
+  const removeNoteImage = (url: string) => {
+    if (!selectedId) return;
+    const updated = noteImages.filter((u) => u !== url);
+    setNoteImages(updated);
+    updateMutation.mutate({ id: selectedId, noteImages: JSON.stringify(updated) });
+  };
 
   const handleAskAi = () => {
     if (!aiQuestion.trim() || !selectedNote) return;
@@ -3124,137 +3255,304 @@ function InlineNotesTab({ bookId, subjectName }: { bookId: number; subjectName?:
     askAiMutation.mutate({ noteId: selectedNote.id, question: q });
   };
 
-  // 切換筆記時清除 AI 對話
-  const handleSelectNote = (id: number) => {
-    setSelectedId(id);
-    setAiHistory([]);
-    setEditingNote(false);
-  };
+  const handleSelectNote = (id: number) => { setSelectedId(id); setAiHistory([]); setEditingNote(false); setEditingTitle(false); };
+  const toggleSelect = (id: number) => { setSelectedIds((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; }); };
+  const selectAll = () => setSelectedIds(new Set(notes.map((n) => n.id)));
+  const clearSelect = () => setSelectedIds(new Set());
+
+  // ── 螢光筆子元件（inline） ──
+  function NoteHighlightedContent({ content, noteHighlights, onAddH }: { content: string; noteHighlights: NoteHighlight[]; onAddH: (h: NoteHighlight) => void }) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [toolbar, setToolbar] = useState<{ x: number; y: number; selectedText: string; startOffset: number; endOffset: number } | null>(null);
+    const [annotationInput, setAnnotationInput] = useState("");
+    const [showAnnotation, setShowAnnotation] = useState(false);
+    const [activeAnnotation, setActiveAnnotation] = useState<NoteHighlight | null>(null);
+    const [boldToggle, setBoldToggle] = useState(false);
+
+    const handleMouseUp = useCallback(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !containerRef.current) return;
+      const range = sel.getRangeAt(0);
+      const containerText = containerRef.current.innerText;
+      const preRange = range.cloneRange();
+      preRange.selectNodeContents(containerRef.current);
+      preRange.setEnd(range.startContainer, range.startOffset);
+      const start = preRange.toString().length;
+      const end = start + range.toString().length;
+      if (end <= start) return;
+      const rect = range.getBoundingClientRect();
+      const containerRect = containerRef.current.getBoundingClientRect();
+      setToolbar({ x: rect.left - containerRect.left + rect.width / 2, y: rect.top - containerRect.top - 8, selectedText: containerText.slice(start, end), startOffset: start, endOffset: end });
+      setAnnotationInput(""); setShowAnnotation(false);
+    }, []);
+
+    const applyMark = (markType: MarkType, color: string) => {
+      if (!toolbar) return;
+      const h: NoteHighlight = { id: Date.now().toString(), start: toolbar.startOffset, end: toolbar.endOffset, color, markType, bold: boldToggle || undefined, text: toolbar.selectedText, annotation: annotationInput.trim() || undefined };
+      onAddH(h); setToolbar(null); setBoldToggle(false); window.getSelection()?.removeAllRanges();
+    };
+
+    const renderSegments = () => {
+      if (!noteHighlights.length) return <span>{content}</span>;
+      const sorted = [...noteHighlights].sort((a, b) => a.start - b.start);
+      const segments: React.JSX.Element[] = [];
+      let cursor = 0;
+      sorted.forEach((h) => {
+        const s = Math.max(h.start, cursor); const e = h.end;
+        if (s >= e) return;
+        if (cursor < s) segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
+        const mt = h.markType || "highlight";
+        const co = HIGHLIGHT_COLORS_NOTE.find(c => c.value === h.color) || HIGHLIGHT_COLORS_NOTE[0];
+        const ms: React.CSSProperties = { borderRadius: "2px", padding: "0 1px", cursor: h.annotation ? "pointer" : "default", fontWeight: h.bold ? "bold" : undefined, ...(mt === "highlight" ? { backgroundColor: h.color, color: co.text } : mt === "color" ? { color: h.color } : mt === "underline" ? { textDecoration: "underline", textDecorationColor: h.color, color: "inherit" } : { fontWeight: "bold", color: "inherit" }) };
+        segments.push(<span key={h.id} style={{ position: "relative", display: "inline" }}><mark style={ms} onClick={(e) => { if (!h.annotation) return; setActiveAnnotation(activeAnnotation?.id === h.id ? null : h); }}>{content.slice(s, e)}{h.annotation && <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />}</mark>{activeAnnotation?.id === h.id && <span style={{ position: "absolute", left: 0, top: "100%", zIndex: 50, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", marginTop: 6 }}>💬 {h.annotation}</span>}</span>);
+        cursor = e;
+      });
+      if (cursor < content.length) segments.push(<span key="plain-end">{content.slice(cursor)}</span>);
+      return <>{segments}</>;
+    };
+
+    return (
+      <div style={{ position: "relative" }}>
+        {toolbar && (
+          <div style={{ position: "absolute", left: toolbar.x - 120, top: toolbar.y - 80, zIndex: 100, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 240 }}>
+            <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
+              <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
+              {HIGHLIGHT_COLORS_NOTE.map((c) => (<button key={c.value} onClick={() => applyMark("highlight", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`螢光筆—${c.label}`} />))}
+              <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+              <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>變色</span>
+              {TEXT_COLORS_NOTE.map((c) => (<button key={c.value} onClick={() => applyMark("color", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`文字變色—${c.label}`} />))}
+              <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+              <button onClick={() => applyMark("underline", "#60a5fa")} style={{ color: "#94a3b8", background: "none", border: "1px solid #475569", borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", textDecoration: "underline", fontWeight: 600 }} title="底線">U</button>
+              <button onClick={() => setBoldToggle(b => !b)} style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }} title="加粗">B</button>
+              <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+              <button onClick={() => setShowAnnotation(!showAnnotation)} style={{ color: showAnnotation ? "#60a5fa" : "#94a3b8", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2 }} title="加旁注"><MessageSquare size={13} /><span style={{ fontSize: 10 }}>旁注</span></button>
+              <button onClick={() => setToolbar(null)} style={{ marginLeft: "auto", color: "#94a3b8", background: "none", border: "none", cursor: "pointer" }}><X size={14} /></button>
+            </div>
+            {showAnnotation && (
+              <div style={{ display: "flex", gap: 6 }}>
+                <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)} placeholder="輸入補充說明..." style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }} onKeyDown={(e) => { if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS_NOTE[0].value); if (e.key === "Escape") setToolbar(null); }} />
+                <button onClick={() => applyMark("highlight", HIGHLIGHT_COLORS_NOTE[0].value)} style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
+              </div>
+            )}
+          </div>
+        )}
+        <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
+          {renderSegments()}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-[500px]">
-      {/* 左側：筆記列表 */}
-      <div className="w-64 flex-shrink-0 border-r border-border flex flex-col">
-        {/* 搜尋框 */}
-        <div className="p-3 border-b border-border">
-          <div className="flex gap-1.5">
-            <input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") setKeyword(searchInput); }}
-              placeholder="搜尋筆記..."
-              className="flex-1 text-sm px-3 py-1.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-            />
-            <button
-              onClick={() => setKeyword(searchInput)}
-              className="px-2 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs"
-            >
-              搜
-            </button>
-          </div>
-        </div>
-
-        {/* 筆記列表 */}
-        <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
-            <div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>
-          ) : notes.length === 0 ? (
-            <div className="p-4 text-center text-sm text-muted-foreground">
-              <Bookmark className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              <p>尚無筆記</p>
-              <p className="text-xs mt-1">在 AI 問答中點擊「收藏」即可儲存筆記</p>
-            </div>
+      {/* ── 左側 ── */}
+      <div className="w-72 flex-shrink-0 border-r border-border flex flex-col bg-card">
+        {/* 頂部：批次管理 */}
+        <div className="px-3 py-2 border-b border-border flex items-center gap-2">
+          <NotebookPen className="w-4 h-4 text-primary" />
+          <span className="text-sm font-medium flex-1">智能筆記</span>
+          <Badge variant="secondary" className="text-xs">{notes.length}</Badge>
+          {!selectMode ? (
+            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSelectMode(true)}><CheckSquare className="w-3.5 h-3.5" /></Button>
           ) : (
-            notes.map((note) => (
-              <button
-                key={note.id}
-                onClick={() => handleSelectNote(note.id)}
-                className={`w-full text-left px-3 py-2.5 border-b border-border/50 hover:bg-muted/50 transition-colors ${selectedId === note.id ? "bg-primary/10 border-l-2 border-l-primary" : ""}`}
-              >
-                <p className="text-sm font-medium truncate">{note.title || "（無標題）"}</p>
-                <p className="text-xs text-muted-foreground truncate mt-0.5">{note.subjectName || "未分類"}</p>
-              </button>
-            ))
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">{selectedIds.size}</span>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={selectAll}>全選</Button>
+              <Button size="sm" variant="destructive" className="h-7 px-2 text-xs" disabled={selectedIds.size === 0 || batchDeleteMutation.isPending} onClick={() => { if (confirm(`確定刪除 ${selectedIds.size} 則？`)) batchDeleteMutation.mutate({ ids: Array.from(selectedIds) }); }}><Trash2 className="w-3 h-3" /></Button>
+              <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setSelectMode(false); clearSelect(); }}><X className="w-3.5 h-3.5" /></Button>
+            </div>
           )}
         </div>
+        {/* 搜尋 */}
+        <div className="p-2 border-b border-border">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+            <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setKeyword(searchInput); }} placeholder="搜尋標題、問題..." className="pl-8 text-xs h-8" />
+            {keyword && <button onClick={() => { setKeyword(""); setSearchInput(""); }} className="absolute right-2 top-1/2 -translate-y-1/2"><X className="w-3.5 h-3.5 text-muted-foreground" /></button>}
+          </div>
+        </div>
+        {/* 科目篩選 */}
+        {categories.length > 0 && (
+          <div className="px-2 py-1.5 border-b border-border flex gap-1 flex-wrap">
+            <button onClick={() => setActiveCategory(null)} className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${activeCategory === null ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:bg-muted"}`}>全部</button>
+            {categories.map((c) => (<button key={c.subjectName} onClick={() => setActiveCategory(c.subjectName)} className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${activeCategory === c.subjectName ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:bg-muted"}`}>{c.subjectName}</button>))}
+          </div>
+        )}
+        {/* 資料夾 */}
+        <div className="px-2 py-1.5 border-b border-border">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-muted-foreground font-medium">資料夾</span>
+            <Button size="icon" variant="ghost" className="h-5 w-5" onClick={() => setShowNewFolderInput(v => !v)}><FolderPlus className="w-3 h-3" /></Button>
+          </div>
+          {showNewFolderInput && (
+            <div className="flex gap-1 mb-1">
+              <Input value={newFolderName} onChange={e => setNewFolderName(e.target.value)} placeholder="資料夾名稱" className="h-6 text-xs flex-1" autoFocus onKeyDown={e => { if (e.key === "Enter" && newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim() }); else if (e.key === "Escape") { setShowNewFolderInput(false); setNewFolderName(""); } }} />
+              <Button size="icon" variant="ghost" className="h-6 w-6 flex-shrink-0" disabled={createFolderMutation.isPending} onClick={() => { if (newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim() }); }}><Check className="w-3 h-3" /></Button>
+            </div>
+          )}
+          <button onClick={() => setActiveFolder(undefined)} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{categories.reduce((s, c) => s + Number(c.count), 0)}</span></button>
+          <button onClick={() => setActiveFolder(null)} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === null ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Folder className="w-3 h-3" />未分類<span className="ml-auto">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span></button>
+          {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
+            <div key={folder} className="group">
+              {renamingFolder === folder ? (
+                <div className="flex items-center gap-1 px-1">
+                  <Input autoFocus value={renameInput} onChange={e => setRenameInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && renameInput.trim() && renameInput.trim() !== folder) renameFolderMutation.mutate({ oldName: folder, newName: renameInput.trim() }); else if (e.key === "Escape") { setRenamingFolder(null); setRenameInput(""); } }} className="h-6 text-xs flex-1 px-1.5" placeholder="新資料夾名稱" />
+                  <Button size="icon" variant="ghost" className="h-5 w-5 text-primary flex-shrink-0" disabled={!renameInput.trim() || renameInput.trim() === folder || renameFolderMutation.isPending} onClick={() => renameFolderMutation.mutate({ oldName: folder, newName: renameInput.trim() })}><Check className="w-3 h-3" /></Button>
+                  <Button size="icon" variant="ghost" className="h-5 w-5 flex-shrink-0" onClick={() => { setRenamingFolder(null); setRenameInput(""); }}><X className="w-3 h-3" /></Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-0.5">
+                  <button onClick={() => setActiveFolder(folder)} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>{activeFolder === folder ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}<span className="truncate">{folder}</span><span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span></button>
+                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Button size="icon" variant="ghost" className="h-5 w-5 text-muted-foreground hover:text-primary" onClick={(e) => { e.stopPropagation(); setRenamingFolder(folder); setRenameInput(folder); }}><Pencil className="w-2.5 h-2.5" /></Button>
+                    <Button size="icon" variant="ghost" className="h-5 w-5 text-destructive" onClick={(e) => { e.stopPropagation(); if (confirm(`刪除資料夾「${folder}」？`)) deleteFolderMutation.mutate({ folderName: folder }); }}><Trash2 className="w-2.5 h-2.5" /></Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {/* 筆記列表 */}
+        <div className="flex-1 overflow-y-auto">
+          {isLoading ? (<div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>) : notes.length === 0 ? (
+            <div className="p-6 text-center">
+              <Bookmark className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+              <p className="text-xs text-muted-foreground">{keyword ? "找不到符合的筆記" : "還沒有收藏的筆記"}</p>
+            </div>
+          ) : notes.map((note) => (
+            <div key={note.id} className={`flex items-start gap-2 px-2.5 py-2.5 border-b border-border hover:bg-muted/50 transition-colors cursor-pointer ${selectedId === note.id && !selectMode ? "bg-primary/5 border-l-2 border-l-primary" : ""} ${selectedIds.has(note.id) ? "bg-blue-500/10" : ""}`} onClick={() => { if (selectMode) toggleSelect(note.id); else handleSelectNote(note.id); }}>
+              {selectMode && <div className="mt-0.5 flex-shrink-0">{selectedIds.has(note.id) ? <CheckSquare className="w-4 h-4 text-primary" /> : <Square className="w-4 h-4 text-muted-foreground" />}</div>}
+              <Bookmark className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${selectedId === note.id ? "text-primary fill-primary/20" : "text-amber-500"}`} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium truncate">{note.title || "（無標題）"}</p>
+                <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                  {note.subjectName && <span className="text-xs text-primary/70">{note.subjectName}</span>}
+                  {(note as { folderName?: string | null }).folderName && <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400"><Folder className="w-2.5 h-2.5" />{(note as { folderName?: string | null }).folderName}</span>}
+                </div>
+                <div className="flex items-center gap-1 mt-0.5">
+                  <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />
+                  <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })}</span>
+                </div>
+              </div>
+              {!selectMode && (
+                <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
+                  <select className="text-[9px] border border-border rounded px-0.5 py-0.5 bg-background cursor-pointer text-muted-foreground" value={(note as { folderName?: string | null }).folderName ?? ""} onChange={(e) => { const val = e.target.value; updateMutation.mutate({ id: note.id, folderName: val === "" ? null : val }); }}>
+                    <option value="">未分類</option>
+                    {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(f => (<option key={f} value={f}>{f}</option>))}
+                  </select>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {/* 底部：一鍵全刪 */}
+        {selectMode && notes.length > 0 && (
+          <div className="p-2 border-t border-border">
+            <Button size="sm" variant="outline" className="w-full text-xs text-destructive border-destructive/40 h-7" disabled={deleteAllMutation.isPending} onClick={() => { if (confirm(`確定要刪除${activeCategory ? `「${activeCategory}」分類下的` : "全部"}${notes.length} 則筆記嗎？`)) deleteAllMutation.mutate({ subjectName: activeCategory || undefined }); }}><AlertTriangle className="w-3 h-3 mr-1" />一鍵全刪</Button>
+          </div>
+        )}
       </div>
 
-      {/* 右側：筆記詳情 */}
+      {/* ── 右側詳情 ── */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {!selectedId ? (
           <div className="flex-1 flex items-center justify-center">
-            <div className="text-center text-muted-foreground">
-              <Bookmark className="w-10 h-10 mx-auto mb-3 opacity-30" />
-              <p className="text-sm">選擇左側筆記查看內容</p>
-            </div>
+            <div className="text-center"><FileText className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" /><p className="text-muted-foreground text-sm">選擇左側筆記查看內容</p></div>
           </div>
         ) : noteLoading ? (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-sm text-muted-foreground">載入中...</div>
-          </div>
+          <div className="flex-1 flex items-center justify-center"><div className="text-muted-foreground text-sm">載入中...</div></div>
         ) : selectedNote ? (
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* 標題和操作 */}
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold">{selectedNote.title || "（無標題）"}</h3>
-                {selectedNote.subjectName && (
-                  <span className="text-xs text-muted-foreground">{selectedNote.subjectName}</span>
+          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {/* 標題列 */}
+            <div className="flex items-start gap-3">
+              <div className="flex-1">
+                {editingTitle ? (
+                  <div className="flex gap-2">
+                    <Input value={titleInput} onChange={(e) => setTitleInput(e.target.value)} className="text-lg font-semibold" autoFocus onKeyDown={(e) => { if (e.key === "Enter") updateMutation.mutate({ id: selectedNote.id, title: titleInput }); if (e.key === "Escape") setEditingTitle(false); }} />
+                    <Button size="sm" onClick={() => updateMutation.mutate({ id: selectedNote.id, title: titleInput })}><Check className="w-4 h-4" /></Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingTitle(false)}><X className="w-4 h-4" /></Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-semibold">{selectedNote.title || "（無標題）"}</h2>
+                    <button onClick={() => { setTitleInput(selectedNote.title || ""); setEditingTitle(true); }} className="p-1 rounded hover:bg-muted text-muted-foreground"><Pencil className="w-3.5 h-3.5" /></button>
+                  </div>
                 )}
+                <div className="flex items-center gap-3 mt-1">
+                  {selectedNote.subjectName && <Badge variant="secondary" className="text-xs"><BookOpen className="w-3 h-3 mr-1" />{selectedNote.subjectName}</Badge>}
+                  <span className="text-xs text-muted-foreground">{new Date(selectedNote.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}</span>
+                </div>
               </div>
-              <button
-                onClick={() => { if (confirm("確定刪除此筆記？")) deleteMutation.mutate({ id: selectedNote.id }); }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors flex-shrink-0"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => { if (confirm("確定要刪除這則筆記嗎？")) deleteMutation.mutate({ id: selectedNote.id }); }}><Trash2 className="w-4 h-4" /></Button>
             </div>
 
-            {/* AI 回覆內容 */}
-            {selectedNote.content && (
-              <div className="bg-muted/30 rounded-xl p-4">
-                <p className="text-xs text-muted-foreground mb-2 font-medium">AI 回覆</p>
-                <div className="text-sm prose prose-sm max-w-none">
-                  <Streamdown>{selectedNote.content}</Streamdown>
-                </div>
+            {/* 原始問題 */}
+            {selectedNote.question && (
+              <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
+                <p className="text-xs font-medium text-primary mb-1">原始問題</p>
+                <p className="text-sm">{selectedNote.question}</p>
               </div>
             )}
 
-            {/* 個人筆記 */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-muted-foreground">個人筆記</p>
-                {!editingNote && (
-                  <button
-                    onClick={() => { setNoteInput(selectedNote.note || ""); setEditingNote(true); }}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    {selectedNote.note ? "編輯" : "新增"}
-                  </button>
-                )}
+            {/* AI 回覆內容（螢光筆區） */}
+            <div className="bg-card border border-border rounded-xl p-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />AI 回覆內容</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>
+                  {highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
+                </div>
               </div>
+              <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />
+              </div>
+              {highlights.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-border">
+                  <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Highlighter className="w-3.5 h-3.5" />標記彙整</p>
+                  <div className="space-y-1.5">
+                    {highlights.map((h) => (
+                      <div key={h.id} className="flex items-center gap-1.5 text-xs flex-wrap">
+                        <span className="text-muted-foreground/50 flex-shrink-0">{h.markType === "color" ? "🎨" : h.markType === "underline" ? "̲A" : h.markType === "bold" ? "🇧" : "📌"}</span>
+                        <span style={{ ...(h.markType === "color" ? { color: h.color, fontWeight: 600 } : h.markType === "underline" ? { textDecoration: "underline", textDecorationColor: h.color } : h.markType === "bold" ? { fontWeight: 700 } : { background: h.color, borderRadius: 3, padding: "1px 5px" }), maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.text.slice(0, 30) + (h.text.length > 30 ? "…" : "")}</span>
+                        {h.annotation && <span className="text-muted-foreground flex items-center gap-0.5 italic"><MessageSquare className="w-3 h-3 text-blue-400 flex-shrink-0" />{h.annotation}</span>}
+                        <button onClick={() => removeHighlight(h.id)} className="text-muted-foreground/50 hover:text-destructive flex-shrink-0"><X className="w-3 h-3" /></button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 個人筆記（含截圖） */}
+            <div className="border border-border rounded-xl p-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><NotebookPen className="w-3.5 h-3.5" />我的筆記</p>
+                <div className="flex items-center gap-2">
+                  <button onClick={async () => { try { const items = await navigator.clipboard.read(); let found = false; for (const item of items) { for (const type of item.types) { if (type.startsWith("image/")) { const blob = await item.getType(type); const reader = new FileReader(); reader.onload = () => uploadImageBase64(reader.result as string, type); reader.readAsDataURL(blob); found = true; break; } } if (found) break; } if (!found) toast.info("剪貼簿中沒有圖片，請先截圖再點此按鈕"); } catch { toast.info("請點擊下方筆記框，再按 Ctrl+V 貼上截圖"); } }} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="貼上剪貼簿截圖">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                    貼上截圖
+                  </button>
+                  <button onClick={() => imageInputRef.current?.click()} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="上傳圖片"><ImagePlus className="w-3.5 h-3.5" />上傳圖片</button>
+                  <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageUpload} />
+                  {!editingNote && <button onClick={() => { setNoteInput(selectedNote.note || ""); setEditingNote(true); }} className="text-xs text-primary hover:underline flex items-center gap-1"><Pencil className="w-3 h-3" />{selectedNote.note ? "編輯" : "新增筆記"}</button>}
+                </div>
+              </div>
+              {(noteImages.length > 0 || uploadingImage) && (
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {noteImages.map((src, i) => (<div key={i} className="relative"><img src={src} alt={`截圖 ${i + 1}`} className="max-h-48 rounded-lg border border-border object-contain cursor-pointer" onClick={() => window.open(src, "_blank")} /><button onClick={() => removeNoteImage(src)} className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5"><X className="w-3 h-3" /></button></div>))}
+                  {uploadingImage && <div className="w-24 h-24 rounded-lg border border-border flex items-center justify-center bg-muted"><span className="text-xs text-muted-foreground">上傳中...</span></div>}
+                </div>
+              )}
               {editingNote ? (
                 <div className="space-y-2">
-                  <textarea
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="寫下你的筆記..."
-                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-none min-h-[80px]"
-                    autoFocus
-                  />
+                  <Textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="在這裡寫下你的筆記...（也可直接 Ctrl+V 貼上截圖）" className="min-h-[100px] text-sm resize-none" autoFocus onPaste={handleImagePaste} />
                   <div className="flex gap-2 justify-end">
-                    <button onClick={() => setEditingNote(false)} className="text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-muted">取消</button>
-                    <button
-                      onClick={() => updateMutation.mutate({ id: selectedNote.id, note: noteInput })}
-                      disabled={updateMutation.isPending}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                    >
-                      {updateMutation.isPending ? "儲存中..." : "儲存"}
-                    </button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingNote(false)}>取消</Button>
+                    <Button size="sm" onClick={() => updateMutation.mutate({ id: selectedNote.id, note: noteInput })} disabled={updateMutation.isPending}>{updateMutation.isPending ? "儲存中..." : "儲存"}</Button>
                   </div>
                 </div>
               ) : selectedNote.note ? (
-                <p className="text-sm whitespace-pre-wrap">{selectedNote.note}</p>
+                <p className="text-sm text-foreground whitespace-pre-wrap">{selectedNote.note}</p>
               ) : (
                 <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
               )}
@@ -3262,54 +3560,23 @@ function InlineNotesTab({ bookId, subjectName }: { bookId: number; subjectName?:
 
             {/* AI 問答區 */}
             <div className="border-t border-border pt-4 space-y-3">
-              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                <Bot className="w-3.5 h-3.5" />
-                針對此筆記提問 AI
-              </p>
-
-              {/* 對話歷史 */}
+              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Bot className="w-3.5 h-3.5" />針對此筆記提問 AI</p>
               {aiHistory.length > 0 && (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
                   {aiHistory.map((msg, i) => (
                     <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                       <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-                        {msg.role === "ai" ? (
-                          <Streamdown>{msg.content}</Streamdown>
-                        ) : (
-                          <p>{msg.content}</p>
-                        )}
+                        {msg.role === "ai" ? <Streamdown>{msg.content}</Streamdown> : <p>{msg.content}</p>}
                       </div>
                     </div>
                   ))}
-                  {askAiMutation.isPending && (
-                    <div className="flex gap-2">
-                      <div className="bg-muted rounded-xl px-3 py-2 text-sm text-muted-foreground flex items-center gap-1.5">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        思考中...
-                      </div>
-                    </div>
-                  )}
+                  {askAiMutation.isPending && <div className="flex gap-2"><div className="bg-muted rounded-xl px-3 py-2 text-sm text-muted-foreground flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />思考中...</div></div>}
                   <div ref={aiBottomRef} />
                 </div>
               )}
-
-              {/* 輸入框 */}
               <div className="flex gap-2">
-                <input
-                  value={aiQuestion}
-                  onChange={(e) => setAiQuestion(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAskAi(); } }}
-                  placeholder="針對這篇筆記問 AI..."
-                  disabled={askAiMutation.isPending}
-                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-                />
-                <button
-                  onClick={handleAskAi}
-                  disabled={!aiQuestion.trim() || askAiMutation.isPending}
-                  className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 flex-shrink-0"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
+                <input value={aiQuestion} onChange={(e) => setAiQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAskAi(); } }} placeholder="針對這篇筆記問 AI..." disabled={askAiMutation.isPending} className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50" />
+                <button onClick={handleAskAi} disabled={!aiQuestion.trim() || askAiMutation.isPending} className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 flex-shrink-0"><Send className="w-4 h-4" /></button>
               </div>
             </div>
           </div>
