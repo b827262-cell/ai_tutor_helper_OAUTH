@@ -1,0 +1,49 @@
+{
+  "query": "SHOW TABLES LIKE '%subject%';\nSELECT id, name FROM tutor_subjects LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%subject%';\nSELECT id, name FROM tutor_subjects LIMIT 10;",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "exam_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "lecture_teacher_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "subject_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subject_books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subject_exam_sources"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subject_video_courses"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "id\tname"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "1\t刑法"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "30001\t資通安全管理"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "30002\t中級會計學"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "60001\t資料庫應用"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)\nexam_subjects\nlecture_teacher_subjects\nsubject_categories\nsubjects\ntutor_subject_books\ntutor_subject_exam_sources\ntutor_subject_video_courses\ntutor_subjects\nid\tname\n1\t刑法\n30001\t資通安全管理\n30002\t中級會計學\n60001\t資料庫應用\n",
+  "stderr": "",
+  "execution_time_ms": 2560
+}

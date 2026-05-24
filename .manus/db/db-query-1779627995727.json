@@ -1,0 +1,90 @@
+{
+  "query": "SELECT sq.id, sq.unit_id, sq.question_text, vu.id as video_unit_id, vc.id as video_course_id, vc.subject_id\nFROM saved_qa sq\nLEFT JOIN video_units vu ON sq.unit_id = vu.id\nLEFT JOIN video_courses vc ON vu.course_id = vc.id\nWHERE sq.user_id = 1\nORDER BY sq.created_at DESC\nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT sq.id, sq.unit_id, sq.question_text, vu.id as video_unit_id, vc.id as video_course_id, vc.subject_id\nFROM saved_qa sq\nLEFT JOIN video_units vu ON sq.unit_id = vu.id\nLEFT JOIN video_courses vc ON vu.course_id = vc.id\nWHERE sq.user_id = 1\nORDER BY sq.created_at DESC\nLIMIT 10;",
+  "rows": [
+    {
+      "id": "330001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "300001",
+      "unit_id": "60001",
+      "question_text": "這是甚麼",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "270001",
+      "unit_id": "60006",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60006",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "240001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "210001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "180001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "150001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "120001",
+      "unit_id": "60003",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60003",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "90001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "30003",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "video_unit_id": "60001",
+      "video_course_id": "30001",
+      "subject_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tunit_id\tquestion_text\tvideo_unit_id\tvideo_course_id\tsubject_id\n330001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n300001\t60001\t這是甚麼\t60001\t30001\tNULL\n270001\t60006\t請看這張截圖，幫我解釋圖中的內容\t60006\t30001\tNULL\n240001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n210001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n180001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n150001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n120001\t60003\t請看這張截圖，幫我解釋圖中的內容\t60003\t30001\tNULL\n90001\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n30003\t60001\t請看這張截圖，幫我解釋圖中的內容\t60001\t30001\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1759
+}

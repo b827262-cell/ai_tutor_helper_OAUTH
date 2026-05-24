@@ -1,0 +1,17 @@
+{
+  "query": "SELECT * FROM tutor_subject_video_courses WHERE subject_id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM tutor_subject_video_courses WHERE subject_id = 30001;",
+  "rows": [
+    {
+      "id": "1",
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "sort_order": "0",
+      "created_at": "1779588693462"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tsubject_id\tvideo_course_id\tsort_order\tcreated_at\n1\t30001\t30001\t0\t1779588693462\n",
+  "stderr": "",
+  "execution_time_ms": 1956
+}

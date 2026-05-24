@@ -1,0 +1,25 @@
+{
+  "query": "SELECT id, title, subject_id FROM video_courses LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, subject_id FROM video_courses LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "title": "密碼學概論",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "30001",
+      "title": "資安管理01-1",
+      "subject_id": "NULL"
+    },
+    {
+      "id": "60001",
+      "title": "資安管理01-2",
+      "subject_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsubject_id\n1\t密碼學概論\tNULL\n30001\t資安管理01-1\tNULL\n60001\t資安管理01-2\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1798
+}

@@ -882,6 +882,7 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
           style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh', maxWidth: '100vw', maxHeight: '100vh', transform: 'none', translate: 'none' }}
           onPaste={handlePaste}
         >
+          <DialogTitle className="sr-only">{questionMode === "screenshot" ? "截圖發問" : "我有問題"}</DialogTitle>
           {/* 全螢幕標題列 */}
           <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
             <div className="flex items-center gap-2">

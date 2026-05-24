@@ -1,0 +1,25 @@
+{
+  "query": "SHOW TABLES LIKE 'video%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE 'video%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)": "video_courses"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)": "video_knowledge_points"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)": "video_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)": "video_unit_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)": "video_units"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (video%)\nvideo_courses\nvideo_knowledge_points\nvideo_progress\nvideo_unit_questions\nvideo_units\n",
+  "stderr": "",
+  "execution_time_ms": 1748
+}

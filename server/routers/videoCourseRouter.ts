@@ -1286,16 +1286,16 @@ export const videoCourseStudentRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       const typedInput = input as { unitId?: number; subjectId?: number };
-      const { videoUnits, videoCorses } = await import('../../drizzle/schema');
+      const { videoUnits, tutorSubjectVideoCourses } = await import('../../drizzle/schema');
       if (typedInput.subjectId) {
-        // 有 subjectId：JOIN videoUnits → videoCorses 篩選科目
+        // 有 subjectId：透過 tutor_subject_video_courses 中間表找到對應的 video_course_id，再 JOIN video_units
         const rows = await db
           .select({ savedQa })
           .from(savedQa)
           .innerJoin(videoUnits, eq(savedQa.unitId, videoUnits.id))
-          .innerJoin(videoCorses, and(
-            eq(videoUnits.courseId, videoCorses.id),
-            eq(videoCorses.subjectId, typedInput.subjectId)
+          .innerJoin(tutorSubjectVideoCourses, and(
+            eq(videoUnits.courseId, tutorSubjectVideoCourses.videoCourseId),
+            eq(tutorSubjectVideoCourses.subjectId, typedInput.subjectId)
           ))
           .where(eq(savedQa.userId, ctx.user.id))
           .orderBy(desc(savedQa.createdAt));

@@ -1,0 +1,8 @@
+{
+  "query": "SELECT * FROM tutor_subject_video_courses WHERE tutor_subject_id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM tutor_subject_video_courses WHERE tutor_subject_id = 30001;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'tutor_subject_id' in 'where clause'"
+  ]
+}
