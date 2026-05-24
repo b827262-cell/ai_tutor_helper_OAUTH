@@ -65,6 +65,7 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showEventDetail, setShowEventDetail] = useState<any | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [showDayEvents, setShowDayEvents] = useState<{ dateStr: string; events: any[] } | null>(null);
 
   // 新增/編輯事件表單
   const [form, setForm] = useState({
@@ -338,7 +339,12 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
                       );
                     })}
                     {dayEvents.length > 2 && (
-                      <div className="text-[10px] text-muted-foreground px-1">+{dayEvents.length - 2} 更多</div>
+                      <div
+                        className="text-[10px] text-primary font-medium px-1 cursor-pointer hover:underline"
+                        onClick={(e) => { e.stopPropagation(); setShowDayEvents({ dateStr, events: dayEvents }); }}
+                      >
+                        +{dayEvents.length - 2} 更多
+                      </div>
                     )}
                   </div>
                 </div>
@@ -455,6 +461,56 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
         )}
 
       </div>
+
+      {/* ── 當日事件清單 Dialog ── */}
+      {showDayEvents && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowDayEvents(null)}>
+          <div className="bg-background rounded-t-2xl sm:rounded-2xl w-full max-w-md p-5 shadow-xl max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-semibold">{showDayEvents.dateStr}</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">共 {showDayEvents.events.length} 個事件</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => { setShowDayEvents(null); openAddDialog(showDayEvents.dateStr); }}
+                  className="text-xs text-primary border border-primary/30 rounded-lg px-2.5 py-1 hover:bg-primary/5 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> 新增
+                </button>
+                <button onClick={() => setShowDayEvents(null)} className="p-1 rounded-lg hover:bg-muted">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {showDayEvents.events.map((ev) => {
+                const ti = EVENT_TYPE_LABELS[ev.eventType] || EVENT_TYPE_LABELS.personal;
+                const cc = colorConfig(ev.color || "blue");
+                return (
+                  <div
+                    key={ev.id}
+                    className={`rounded-xl border p-3 cursor-pointer hover:opacity-80 transition-opacity ${cc.light}`}
+                    onClick={() => { setShowDayEvents(null); setShowEventDetail(ev); }}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      {ev.isPinned && <Pin className="w-3 h-3 text-primary" />}
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${ti.color}`}>{ti.label}</span>
+                      {ev.startTime && (
+                        <span className="text-[10px] text-muted-foreground ml-auto">{ev.startTime}{ev.endTime ? ` ~ ${ev.endTime}` : ""}</span>
+                      )}
+                    </div>
+                    <p className={`text-sm font-medium ${cc.text}`}>{ev.title}</p>
+                    {ev.description && (
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{ev.description}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── 新增事件 Dialog ── */}
       {showAddDialog && (
