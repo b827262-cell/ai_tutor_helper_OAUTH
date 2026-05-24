@@ -184,6 +184,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
         });
         // 用 canplay 事件確保影片可播放後再執行 pending seek
         video.addEventListener('canplay', () => {
+          console.log('[DEBUG] VideoPlayer HLS canplay, pendingSeek:', pendingSeekRef.current);
           if (pendingSeekRef.current !== undefined) {
             video.currentTime = pendingSeekRef.current;
             pendingSeekRef.current = undefined;
@@ -213,6 +214,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
       }, { once: true });
       // 用 canplay 事件確保影片可播放後再執行 pending seek
       video.addEventListener('canplay', () => {
+        console.log('[DEBUG] VideoPlayer MP4 canplay, pendingSeek:', pendingSeekRef.current);
         if (pendingSeekRef.current !== undefined) {
           video.currentTime = pendingSeekRef.current;
           video.play().catch(() => {});
@@ -237,6 +239,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
   useEffect(() => {
     if (!seekTo) return;
     const sec = seekTo.sec;
+    console.log('[DEBUG] VideoPlayer seekTo useEffect:', { sec, ts: seekTo.ts, effectiveType, readyState: videoRef.current?.readyState });
 
     if (effectiveType === "youtube") {
       iframeRef.current?.contentWindow?.postMessage(
@@ -362,6 +365,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
         }}
         onCanPlay={() => {
           const video = videoRef.current;
+          console.log('[DEBUG] VideoPlayer JSX onCanPlay, pendingSeek:', pendingSeekRef.current);
           if (video && pendingSeekRef.current !== undefined) {
             video.currentTime = pendingSeekRef.current;
             video.play().catch(() => {});

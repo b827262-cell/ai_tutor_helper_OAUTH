@@ -378,9 +378,13 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
 
   // 初始跳轉（從智能筆記點擊時間點跳轉過來）
   useEffect(() => {
+    console.log('[DEBUG] UnitPlayer initialTimeSec useEffect:', { initialTimeSec, unitId: unit?.id });
     if (initialTimeSec !== undefined && unit) {
-      // 縮短延遲，VideoPlayer 內部已有 pendingSeekRef 處理影片尚未載入的情況
-      const timer = setTimeout(() => seekTo(initialTimeSec), 100);
+      console.log('[DEBUG] UnitPlayer will seekTo:', initialTimeSec, 'in 100ms');
+      const timer = setTimeout(() => {
+        console.log('[DEBUG] UnitPlayer calling seekTo:', initialTimeSec);
+        seekTo(initialTimeSec);
+      }, 100);
       return () => clearTimeout(timer);
     }
   }, [unit?.id, initialTimeSec]);
@@ -1419,7 +1423,9 @@ export function VideoCourseEmbedded({ subjectId, jumpTo, onJumpConsumed }: { sub
 
   // 當 jumpTo 改變時，自動切換到播放 view
   useEffect(() => {
+    console.log('[DEBUG] VideoCourseEmbedded jumpTo useEffect:', jumpTo);
     if (jumpTo) {
+      console.log('[DEBUG] Setting selectedUnitId:', jumpTo.unitId, 'jumpTimeSec:', jumpTo.timeSec);
       setSelectedUnitId(jumpTo.unitId);
       setJumpTimeSec(jumpTo.timeSec);
       setView('unit-player');
@@ -1450,8 +1456,9 @@ export function VideoCourseEmbedded({ subjectId, jumpTo, onJumpConsumed }: { sub
     return (
       <UnitPlayer
         unitId={selectedUnitId}
-        onBack={() => { setView("course-detail"); }}
+        onBack={() => { setView("course-detail"); setJumpTimeSec(undefined); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
+        initialTimeSec={jumpTimeSec}
       />
     );
   }
