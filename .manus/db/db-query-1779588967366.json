@@ -1,0 +1,52 @@
+{
+  "query": "SHOW TABLES LIKE '%video%'; SHOW TABLES LIKE '%favorite%'; SHOW TABLES LIKE '%collect%'; SHOW TABLES LIKE '%bookmark%'; SHOW TABLES LIKE '%saved%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%video%'; SHOW TABLES LIKE '%favorite%'; SHOW TABLES LIKE '%collect%'; SHOW TABLES LIKE '%bookmark%'; SHOW TABLES LIKE '%saved%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "tutor_subject_video_courses"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "video_courses"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "video_knowledge_points"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "video_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "video_unit_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "video_units"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%favorite%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "graduate_school_favorites"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%bookmark%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "law_bookmarks"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%saved%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "saved_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "saved_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)": "smart_book_saved_messages"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%video%)\ntutor_subject_video_courses\nvideo_courses\nvideo_knowledge_points\nvideo_progress\nvideo_unit_questions\nvideo_units\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%favorite%)\ngraduate_school_favorites\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%bookmark%)\nlaw_bookmarks\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%saved%)\nsaved_answers\nsaved_qa\nsmart_book_saved_messages\n",
+  "stderr": "",
+  "execution_time_ms": 2719
+}
