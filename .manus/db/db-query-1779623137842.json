@@ -1,0 +1,9 @@
+{
+  "query": "DELETE FROM book_suggestion_cache WHERE question LIKE '%學習重點%' OR question LIKE '%課程大綱%' OR question LIKE '%章節目錄%' OR question LIKE '%本章重點%' OR question LIKE '%本節重點%' OR question REGEXP '^請用簡單的方式說明「[一二三四五六七八九十]' OR question REGEXP '：」' OR question REGEXP '：$';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DELETE FROM book_suggestion_cache WHERE question LIKE '%學習重點%' OR question LIKE '%課程大綱%' OR question LIKE '%章節目錄%' OR question LIKE '%本章重點%' OR question LIKE '%本節重點%' OR question REGEXP '^請用簡單的方式說明「[一二三四五六七八九十]' OR question REGEXP '：」' OR question REGEXP '：$';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1945
+}

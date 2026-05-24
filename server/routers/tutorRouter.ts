@@ -760,8 +760,14 @@ export const tutorPublicRouter = router({
         // 過濾不完整的問題：以連接詞/副詞開頭（表示是句子的後半段）
         if (/^[，。、；：！？]/.test(clean)) return null;
         if (/^(但|而|且|又|或|以及|因此|所以|然而|不過|另外|此外|其中|其次|再者|同時|若|如|當|在|對於|關於|依據|根據|按照|由於|基於|為了|雖然|即使|縱使|除非|只要|只有|不論|無論|不管|不論|甲|乙|丙|丁|A|B|C|D)/.test(clean)) return null;
-        // 過濾結尾是連接詞的不完整句子
-        if (/[，、；：的地得之以及或與和]$/.test(clean.replace(/[？?]$/, ''))) return null;
+        // 過濾結尾是連接詞或冒號的不完整句子
+        if (/[，、；：的地得之以及或與和：]$/.test(clean.replace(/[？?]$/, ''))) return null;
+        // 過濾大綱標題格式（如「一、學習重點」「1. 概念」「（一）說明」）
+        if (/^[一二三四五六七八九十百千]+[、。]/.test(clean)) return null;
+        if (/^[（(][一二三四五六七八九十\d]+[）)]/.test(clean)) return null;
+        if (/^\d+[.、]\s*[^？?]{0,20}$/.test(clean)) return null;
+        // 過濾含「學習重點」「課程大綱」「章節」等大綱性詞彙的標題
+        if (/學習重點|課程大綱|章節目錄|本章重點|本節重點|學習目標|課程目標/.test(clean) && clean.length < 20) return null;
         // 過濾太短（去除問號後少於 8 字）的問題
         if (clean.replace(/[？?]$/, '').length < 8) return null;
         // 問題必須包含至少一個動詞或疑問詞，確保是完整問句
@@ -900,11 +906,17 @@ export const tutorPublicRouter = router({
           .orderBy(sql`RAND()`)
           .limit(4);
         const chapTemplates = [
-          (t: string) => `請解釋「${t}」的核心概念`,
+          (t: string) => `請解釋「${t}」的核心概念？`,
           (t: string) => `「${t}」常見的考試題型有哪些？`,
-          (t: string) => `請用簡單的方式說明「${t}」`,
+          (t: string) => `「${t}」的最重要知識點是什麼？`,
         ];
         for (const c of chaps.filter(c => c.title)) {
+          // 過濾大綱標題格式（如「一、學習重點」「1. 概念」）
+          if (/^[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+[\u3001\u3002]/.test(c.title)) continue;
+          if (/^[\uff08(][\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]+[\uff09)]/.test(c.title)) continue;
+          if (/^\d+[.\u3001]/.test(c.title)) continue;
+          if (/[\uff1a:]$/.test(c.title)) continue;
+          if (/\u5b78\u7fd2\u91cd\u9ede|\u8ab2\u7a0b\u5927\u7db1|\u7ae0\u7bc0\u76ee\u9304|\u672c\u7ae0\u91cd\u9ede|\u672c\u7bc0\u91cd\u9ede|\u5b78\u7fd2\u76ee\u6a19|\u8ab2\u7a0b\u76ee\u6a19/.test(c.title)) continue;
           const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
           const q = tmpl(c.title);
           if (!excludeSet.has(q)) chapTitleQs.push(q);
