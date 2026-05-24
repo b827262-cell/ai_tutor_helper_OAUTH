@@ -309,6 +309,7 @@ export const calendarRouter = router({
       const events = await db
         .select()
         .from(calendarEvents)
+        .where(eq(calendarEvents.visibility, "all"))
         .orderBy(desc(calendarEvents.eventDate))
         .limit(input.limit)
         .offset(input.offset);

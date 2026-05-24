@@ -45,9 +45,9 @@ export function AdminCalendarManagement() {
   // 取得所有事件
   const { data: events = [], refetch } = trpc.calendar.getAllEventsAdmin.useQuery({ limit: 200, offset: 0 });
 
-  // 取得科目列表
-  const { data: subjectsData } = trpc.subjects.list.useQuery();
-  const subjects = Array.isArray(subjectsData) ? subjectsData : [];
+  // 取得書本列表（用於目標書本選擇）
+  const { data: booksData } = trpc.tutorPublic.getAllPublicBooks.useQuery();
+  const books = Array.isArray(booksData) ? booksData : [];
 
   // 新增事件
   const createEvent = trpc.calendar.createEvent.useMutation({
@@ -200,21 +200,21 @@ export function AdminCalendarManagement() {
               </div>
             )}
 
-            {/* 目標科目 */}
+            {/* 目標書本 */}
             {editingId === null && (
               <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">目標科目（不選 = 全部科目可見）</label>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">目標書本（不選 = 全部書本可見）</label>
                 <Select
-                  value={form.subjectId ? String(form.subjectId) : "all"}
-                  onValueChange={(v) => setForm((f) => ({ ...f, subjectId: v === "all" ? undefined : Number(v) }))}
+                  value={form.bookId ? String(form.bookId) : "all"}
+                  onValueChange={(v) => setForm((f) => ({ ...f, bookId: v === "all" ? undefined : Number(v) }))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="全部科目" />
+                    <SelectValue placeholder="全部書本" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">全部科目</SelectItem>
-                    {subjects.map((s: any) => (
-                      <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                    <SelectItem value="all">全部書本（所有學員可見）</SelectItem>
+                    {books.map((b: any) => (
+                      <SelectItem key={b.id} value={String(b.id)}>{b.title}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -331,13 +331,16 @@ export function AdminCalendarManagement() {
                     <div className="flex items-center gap-2 mb-1">
                       {ev.isPinned ? <Pin className="w-3.5 h-3.5 text-primary" /> : null}
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${ti.color}`}>{ti.label}</span>
-                      {ev.subjectId && (
+                      {ev.bookId && (
                         <span className="text-xs text-muted-foreground">
-                          {subjects.find((s: any) => s.id === ev.subjectId)?.name || `科目 #${ev.subjectId}`}
+                          📖 {books.find((b: any) => b.id === ev.bookId)?.title || `書本 #${ev.bookId}`}
                         </span>
                       )}
+                      {ev.subjectId && !ev.bookId && (
+                        <span className="text-xs text-muted-foreground">科目 #{ev.subjectId}</span>
+                      )}
                       {!ev.subjectId && !ev.bookId && (
-                        <span className="text-xs text-muted-foreground">全部科目</span>
+                        <span className="text-xs text-muted-foreground">全部書本</span>
                       )}
                     </div>
                     <p className="font-semibold text-sm">{ev.title}</p>
