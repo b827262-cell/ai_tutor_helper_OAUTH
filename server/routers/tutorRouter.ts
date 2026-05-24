@@ -732,9 +732,20 @@ export const tutorPublicRouter = router({
       function cleanQ(raw: string): string | null {
         // 去除問題前置的 [標籤] 或 (標籤) 標記
         let clean = raw.replace(/^[\[\(][^\]\)]{1,20}[\]\)]\s*/, '').replace(/\s+/g, ' ').trim();
-        if (clean.length < 5) return null;
+        if (clean.length < 8) return null;
         // 僅過濾含大量程式符號的問題（= + - * / \ ），不過濾中文對話常用的 [] ()
         if ((clean.match(/[\=\+\-\*\/\\]/g) ?? []).length > 5) return null;
+        // 過濾不完整的問題：以連接詞/副詞開頭（表示是句子的後半段）
+        if (/^[，。、；：！？]/.test(clean)) return null;
+        if (/^(但|而|且|又|或|以及|因此|所以|然而|不過|另外|此外|其中|其次|再者|同時|若|如|當|在|對於|關於|依據|根據|按照|由於|基於|為了|雖然|即使|縱使|除非|只要|只有|不論|無論|不管|不論|甲|乙|丙|丁|A|B|C|D)/.test(clean)) return null;
+        // 過濾結尾是連接詞的不完整句子
+        if (/[，、；：的地得之以及或與和]$/.test(clean.replace(/[？?]$/, ''))) return null;
+        // 過濾太短（去除問號後少於 8 字）的問題
+        if (clean.replace(/[？?]$/, '').length < 8) return null;
+        // 問題必須包含至少一個動詞或疑問詞，確保是完整問句
+        const hasQuestionWord = /[是什麼哪如何為何為什麼怎麼能否可以有沒有請說明請解釋請問]/.test(clean);
+        const hasVerb = /[是有做說明解釋分析比較討論判斷認定構成成立適用]/.test(clean);
+        if (!hasQuestionWord && !hasVerb) return null;
         return clean.endsWith('？') || clean.endsWith('?') ? clean : clean + '？';
       }
 
