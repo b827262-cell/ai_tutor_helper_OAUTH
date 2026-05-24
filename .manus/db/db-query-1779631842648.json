@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, book_id, folder_name, title, created_at FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能練題' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, folder_name, title, created_at FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能練題' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "870018",
+      "book_id": "180001",
+      "folder_name": "智能練題",
+      "title": "資通安全管理的核心目標通常包含哪三個要素？",
+      "created_at": "2026-05-24 14:09:59"
+    },
+    {
+      "id": "660001",
+      "book_id": "570001",
+      "folder_name": "智能練題",
+      "title": "甲在公園散步時，突然心臟病發倒地，導致乙被絆倒受傷。甲的倒地",
+      "created_at": "2026-05-24 08:37:51"
+    },
+    {
+      "id": "390003",
+      "book_id": "570001",
+      "folder_name": "智能練題",
+      "title": "刑法的基本原則中，哪一項強調「法無明文規定者不為罪，法無明文",
+      "created_at": "2026-05-22 14:58:40"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tfolder_name\ttitle\tcreated_at\n870018\t180001\t智能練題\t資通安全管理的核心目標通常包含哪三個要素？\t2026-05-24 14:09:59\n660001\t570001\t智能練題\t甲在公園散步時，突然心臟病發倒地，導致乙被絆倒受傷。甲的倒地\t2026-05-24 08:37:51\n390003\t570001\t智能練題\t刑法的基本原則中，哪一項強調「法無明文規定者不為罪，法無明文\t2026-05-22 14:58:40\n",
+  "stderr": "",
+  "execution_time_ms": 1746
+}

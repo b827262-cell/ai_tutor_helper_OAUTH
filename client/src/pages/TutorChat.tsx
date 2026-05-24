@@ -4784,7 +4784,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <div className="flex items-center gap-0.5">
                   {folder === '智能函授' ? (
                     <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
-                      <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto">{(videoSavedQAList as any[]).length > 0 ? (videoSavedQAList as any[]).length : ''}</span>
+                      <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto">{(videoSavedQAList as any[]).length}</span>
                     </button>
                   ) : (
                   <button onClick={() => { setActiveFolder(folder); setShowVideoSavedQA(false); }} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>{activeFolder === folder && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}<span className="truncate">{folder}</span><span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span></button>
