@@ -1,0 +1,13 @@
+{
+  "query": "SELECT COUNT(*) as cnt FROM smart_book_saved_messages WHERE book_id = 570001 AND folder_name = '智能課堂' AND (content IS NULL OR content != '__folder_placeholder__');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as cnt FROM smart_book_saved_messages WHERE book_id = 570001 AND folder_name = '智能課堂' AND (content IS NULL OR content != '__folder_placeholder__');",
+  "rows": [
+    {
+      "cnt": "9"
+    }
+  ],
+  "messages": [],
+  "stdout": "cnt\n9\n",
+  "stderr": "",
+  "execution_time_ms": 1792
+}

@@ -3551,8 +3551,9 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   const { data: totalCountData } = trpc.savedNotes.totalCount.useQuery(
     bookId > 0 ? { bookId } : undefined
   );
+  // 有 folderName 時不傳 subjectName，因為智能課堂等資料夾的筆記 subjectName 是章節名稱而非科目名稱
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
-    { keyword: keyword || undefined, subjectName: activeCategory || undefined, folderName: activeFolder, pageSize: 50, bookId: bookId > 0 ? bookId : undefined }
+    { keyword: keyword || undefined, subjectName: (activeFolder === undefined || activeFolder === null) ? (activeCategory || undefined) : undefined, folderName: activeFolder, pageSize: 50, bookId: bookId > 0 ? bookId : undefined }
   );
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
