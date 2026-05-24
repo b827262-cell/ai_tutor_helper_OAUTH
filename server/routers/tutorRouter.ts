@@ -27,7 +27,8 @@ import {
   practiceWrongBook,
   pageTextCache,
 } from "../../drizzle/schema";
-import { eq, desc, asc, and, like, or, sql, count, notInArray, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
+import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
 // ==================== 類科管理（後台）====================
 export const tutorSubjectsAdminRouter = router({
@@ -3397,8 +3398,6 @@ export const tutorAdminRecordsRouter = router({
 
 // ==================== 學習筆記本（收藏 AI 回覆）====================
 import { smartBookSavedMessages } from "../../drizzle/schema";
-import { inArray } from "drizzle-orm";
-
 export const savedNotesRouter = router({
   // 收藏一則 AI 回覆
   save: protectedProcedure
@@ -4668,5 +4667,137 @@ ${chapterText || "（無文字內容）"}
       }
 
       return { success: true, generated, skipped, total: chapters.length };
+    }),
+
+  // ==================== 建議問題快取管理 ====================
+
+  /**
+   * 取得建議問題快取列表
+   */
+  getSuggestionCache: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      page: z.number().min(1).default(1),
+      pageSize: z.number().min(1).max(100).default(50),
+      search: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+
+      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
+        id: integer("id").primaryKey({ autoIncrement: true }),
+        bookId: integer("book_id").notNull(),
+        question: text("question").notNull(),
+        createdAt: integer("created_at").notNull(),
+      });
+
+      const conditions: SQL[] = [];
+      if (input.bookId) conditions.push(eq(bookSuggestionCache.bookId, input.bookId));
+      if (input.search) conditions.push(like(bookSuggestionCache.question, `%${input.search}%`));
+
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db
+        .select({
+          id: bookSuggestionCache.id,
+          bookId: bookSuggestionCache.bookId,
+          question: bookSuggestionCache.question,
+          createdAt: bookSuggestionCache.createdAt,
+          bookTitle: smartBooks.title,
+        })
+        .from(bookSuggestionCache)
+        .leftJoin(smartBooks, eq(bookSuggestionCache.bookId, smartBooks.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(bookSuggestionCache.createdAt))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(bookSuggestionCache)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      // 取得所有書本的建議問題數量
+      const bookStats = await db
+        .select({
+          bookId: bookSuggestionCache.bookId,
+          bookTitle: smartBooks.title,
+          cnt: count(),
+        })
+        .from(bookSuggestionCache)
+        .leftJoin(smartBooks, eq(bookSuggestionCache.bookId, smartBooks.id))
+        .groupBy(bookSuggestionCache.bookId, smartBooks.title);
+
+      return { rows, total, bookStats };
+    }),
+
+  /**
+   * 刪除指定建議問題
+   */
+  deleteSuggestion: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
+        id: integer("id").primaryKey({ autoIncrement: true }),
+        bookId: integer("book_id").notNull(),
+        question: text("question").notNull(),
+        createdAt: integer("created_at").notNull(),
+      });
+
+      await db.delete(bookSuggestionCache).where(eq(bookSuggestionCache.id, input.id));
+      return { success: true };
+    }),
+
+  /**
+   * 批次刪除建議問題
+   */
+  deleteSuggestionBatch: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
+        id: integer("id").primaryKey({ autoIncrement: true }),
+        bookId: integer("book_id").notNull(),
+        question: text("question").notNull(),
+        createdAt: integer("created_at").notNull(),
+      });
+
+      if (input.ids.length === 0) return { success: true, deleted: 0 };
+      await db.delete(bookSuggestionCache).where(inArrayDrizzle(bookSuggestionCache.id, input.ids));
+      return { success: true, deleted: input.ids.length };
+    }),
+
+  /**
+   * 清除指定書本的建議問題快取（重新生成）
+   */
+  clearSuggestionCache: protectedProcedure
+    .input(z.object({ bookId: z.number().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
+        id: integer("id").primaryKey({ autoIncrement: true }),
+        bookId: integer("book_id").notNull(),
+        question: text("question").notNull(),
+        createdAt: integer("created_at").notNull(),
+      });
+
+      if (input.bookId) {
+        await db.delete(bookSuggestionCache).where(eq(bookSuggestionCache.bookId, input.bookId));
+      } else {
+        await db.delete(bookSuggestionCache);
+      }
+      return { success: true };
     }),
 });
