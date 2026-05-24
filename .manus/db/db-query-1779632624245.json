@@ -1,0 +1,70 @@
+{
+  "query": "\nSELECT id, title, \n  CASE WHEN srt_content IS NULL OR srt_content = '' THEN 'NO SRT' ELSE CONCAT('HAS SRT (', CHAR_LENGTH(srt_content), ' chars)') END as srt_status,\n  CASE WHEN corrected_srt IS NULL OR corrected_srt = '' THEN 'NO CORRECTED' ELSE CONCAT('HAS CORRECTED (', CHAR_LENGTH(corrected_srt), ' chars)') END as corrected_status\nFROM video_units\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, \n  CASE WHEN srt_content IS NULL OR srt_content = '' THEN 'NO SRT' ELSE CONCAT('HAS SRT (', CHAR_LENGTH(srt_content), ' chars)') END as srt_status,\n  CASE WHEN corrected_srt IS NULL OR corrected_srt = '' THEN 'NO CORRECTED' ELSE CONCAT('HAS CORRECTED (', CHAR_LENGTH(corrected_srt), ' chars)') END as corrected_status\nFROM video_units\nLIMIT 10;\n",
+  "rows": [
+    {
+      "id": "1",
+      "title": "密碼分析攻擊防護",
+      "srt_status": "HAS SRT (49187 chars)",
+      "corrected_status": "HAS CORRECTED (46327 chars)"
+    },
+    {
+      "id": "30009",
+      "title": "密碼分析攻擊防禦",
+      "srt_status": "HAS SRT (5462 chars)",
+      "corrected_status": "HAS CORRECTED (5616 chars)"
+    },
+    {
+      "id": "30010",
+      "title": "密碼雜湊攻擊與防禦",
+      "srt_status": "HAS SRT (5007 chars)",
+      "corrected_status": "HAS CORRECTED (5072 chars)"
+    },
+    {
+      "id": "30011",
+      "title": "密碼攻擊類型解析",
+      "srt_status": "HAS SRT (4102 chars)",
+      "corrected_status": "HAS CORRECTED (3848 chars)"
+    },
+    {
+      "id": "30012",
+      "title": "密碼學攻擊與防禦策略",
+      "srt_status": "HAS SRT (4033 chars)",
+      "corrected_status": "HAS CORRECTED (4133 chars)"
+    },
+    {
+      "id": "30013",
+      "title": "側通道攻擊與硬體安全模組（HSM）",
+      "srt_status": "HAS SRT (5511 chars)",
+      "corrected_status": "NO CORRECTED"
+    },
+    {
+      "id": "30014",
+      "title": "量子計算對傳統密碼學的威脅",
+      "srt_status": "HAS SRT (6055 chars)",
+      "corrected_status": "NO CORRECTED"
+    },
+    {
+      "id": "30015",
+      "title": "量子密碼學：量子金鑰分發（QKD）原理",
+      "srt_status": "HAS SRT (7070 chars)",
+      "corrected_status": "NO CORRECTED"
+    },
+    {
+      "id": "30016",
+      "title": "後量子密碼學（PQC）與未來展望",
+      "srt_status": "HAS SRT (6571 chars)",
+      "corrected_status": "NO CORRECTED"
+    },
+    {
+      "id": "60001",
+      "title": "資安專職人員職責與證照要求",
+      "srt_status": "HAS SRT (5069 chars)",
+      "corrected_status": "HAS CORRECTED (4657 chars)"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsrt_status\tcorrected_status\n1\t密碼分析攻擊防護\tHAS SRT (49187 chars)\tHAS CORRECTED (46327 chars)\n30009\t密碼分析攻擊防禦\tHAS SRT (5462 chars)\tHAS CORRECTED (5616 chars)\n30010\t密碼雜湊攻擊與防禦\tHAS SRT (5007 chars)\tHAS CORRECTED (5072 chars)\n30011\t密碼攻擊類型解析\tHAS SRT (4102 chars)\tHAS CORRECTED (3848 chars)\n30012\t密碼學攻擊與防禦策略\tHAS SRT (4033 chars)\tHAS CORRECTED (4133 chars)\n30013\t側通道攻擊與硬體安全模組（HSM）\tHAS SRT (5511 chars)\tNO CORRECTED\n30014\t量子計算對傳統密碼學的威脅\tHAS SRT (6055 chars)\tNO CORRECTED\n30015\t量子密碼學：量子金鑰分發（QKD）原理\tHAS SRT (7070 chars)\tNO CORRECTED\n30016\t後量子密碼學（PQC）與未來展望\tHAS SRT (6571 chars)\tNO CORRECTED\n60001\t資安專職人員職責與證照要求\tHAS SRT (5069 chars)\tHAS CORRECTED (4657 chars)\n",
+  "stderr": "",
+  "execution_time_ms": 1728
+}

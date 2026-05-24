@@ -3714,6 +3714,11 @@ export const savedNotesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 系統資料夾不可重新命名
+      const SYSTEM_FOLDERS_PROTECT = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+      if (SYSTEM_FOLDERS_PROTECT.includes(input.oldName)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "系統資料夾不可重新命名" });
+      }
       // 把該資料夾下所有筆記（含佔位記錄）的 folderName 更新為新名稱
       await db
         .update(smartBookSavedMessages)
@@ -3731,6 +3736,11 @@ export const savedNotesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 系統資料夾不可刪除
+      const SYSTEM_FOLDERS_PROTECT = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+      if (SYSTEM_FOLDERS_PROTECT.includes(input.folderName)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "系統資料夾不可刪除" });
+      }
       // 把該資料夾的真實筆記移回未分類
       await db
         .update(smartBookSavedMessages)
