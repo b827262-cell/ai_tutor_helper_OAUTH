@@ -1,0 +1,24 @@
+{
+  "query": "\nSELECT sq.id, sq.unit_id, sq.question_text, vu.course_id, tsvc.subject_id\nFROM saved_qa sq\nLEFT JOIN video_units vu ON sq.unit_id = vu.id\nLEFT JOIN tutor_subject_video_courses tsvc ON vu.course_id = tsvc.video_course_id\nWHERE sq.user_id = 1\nORDER BY sq.created_at DESC\nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT sq.id, sq.unit_id, sq.question_text, vu.course_id, tsvc.subject_id\nFROM saved_qa sq\nLEFT JOIN video_units vu ON sq.unit_id = vu.id\nLEFT JOIN tutor_subject_video_courses tsvc ON vu.course_id = tsvc.video_course_id\nWHERE sq.user_id = 1\nORDER BY sq.created_at DESC\nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "360001",
+      "unit_id": "60001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "course_id": "30001",
+      "subject_id": "30001"
+    },
+    {
+      "id": "1",
+      "unit_id": "1",
+      "question_text": "雜湊是甚麼",
+      "course_id": "1",
+      "subject_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tunit_id\tquestion_text\tcourse_id\tsubject_id\n360001\t60001\t請看這張截圖，幫我解釋圖中的內容\t30001\t30001\n1\t1\t雜湊是甚麼\t1\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1755
+}

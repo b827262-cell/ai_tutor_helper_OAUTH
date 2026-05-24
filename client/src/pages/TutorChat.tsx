@@ -4248,10 +4248,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(
     bookId > 0 ? { bookId } : undefined
   );
-  const videoQAInput = useMemo(() => subjectId ? { subjectId } : {} as { subjectId?: number }, [subjectId]);
+  const videoQAInput = useMemo(() => subjectId ? { subjectId } : undefined, [subjectId]);
   const { data: videoSavedQAList = [], isLoading: videoQALoading, refetch: refetchVideoQA } = trpc.videoCourseStudent.listSavedQA.useQuery(
-    videoQAInput,
-    { enabled: true }
+    videoQAInput ?? {} as { subjectId?: number },
+    { enabled: !!subjectId }
   );
   const deleteVideoQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation({
     onSuccess: () => { toast.success('已刪除'); utils.videoCourseStudent.listSavedQA.invalidate(); },

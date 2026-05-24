@@ -1,0 +1,58 @@
+{
+  "query": "\nSELECT tsvc.subject_id, tsvc.video_course_id, vu.id as unit_id, sq.id as saved_qa_id\nFROM tutor_subject_video_courses tsvc\nLEFT JOIN video_units vu ON vu.course_id = tsvc.video_course_id\nLEFT JOIN saved_qa sq ON sq.unit_id = vu.id AND sq.user_id = 1\nWHERE tsvc.subject_id = 30001\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT tsvc.subject_id, tsvc.video_course_id, vu.id as unit_id, sq.id as saved_qa_id\nFROM tutor_subject_video_courses tsvc\nLEFT JOIN video_units vu ON vu.course_id = tsvc.video_course_id\nLEFT JOIN saved_qa sq ON sq.unit_id = vu.id AND sq.user_id = 1\nWHERE tsvc.subject_id = 30001\nLIMIT 10;\n",
+  "rows": [
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60001",
+      "saved_qa_id": "360001"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60002",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60003",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60004",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60005",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60006",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60007",
+      "saved_qa_id": "NULL"
+    },
+    {
+      "subject_id": "30001",
+      "video_course_id": "30001",
+      "unit_id": "60008",
+      "saved_qa_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "subject_id\tvideo_course_id\tunit_id\tsaved_qa_id\n30001\t30001\t60001\t360001\n30001\t30001\t60002\tNULL\n30001\t30001\t60003\tNULL\n30001\t30001\t60004\tNULL\n30001\t30001\t60005\tNULL\n30001\t30001\t60006\tNULL\n30001\t30001\t60007\tNULL\n30001\t30001\t60008\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1808
+}
