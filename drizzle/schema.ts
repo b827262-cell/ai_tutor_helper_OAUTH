@@ -3577,3 +3577,20 @@ export const pageTextCache = mysqlTable("page_text_cache", {
 ]);
 export type PageTextCache = typeof pageTextCache.$inferSelect;
 export type InsertPageTextCache = typeof pageTextCache.$inferInsert;
+
+// AI 快捷按鈕回覆快取（整理重點、考點、用例子解釋等）
+export const pageAiResponseCache = mysqlTable("page_ai_response_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  page: int("page").notNull(),
+  questionType: varchar("question_type", { length: 100 }).notNull(), // e.g. 'summary', 'exam_points', 'example'
+  response: longtext("response").notNull(),   // AI 回覆內容
+  hitCount: int("hit_count").default(1).notNull(), // 被呼叫次數
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("parc_bookId_page_type_idx").on(table.bookId, table.page, table.questionType),
+]);
+export type PageAiResponseCache = typeof pageAiResponseCache.$inferSelect;
+export type InsertPageAiResponseCache = typeof pageAiResponseCache.$inferInsert;

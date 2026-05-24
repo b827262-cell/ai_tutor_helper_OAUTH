@@ -1892,6 +1892,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const utils = trpc.useUtils();
   const [savedBookMsgIds, setSavedBookMsgIds] = React.useState<Set<number>>(new Set());
+  const [expandedMsgs, setExpandedMsgs] = React.useState<Set<number>>(new Set());
   const saveBookNoteMutation = trpc.savedNotes.save.useMutation({
     onSuccess: (_data, variables) => {
       const idx = (variables as any)._msgIdx ?? -1;
@@ -2259,16 +2260,42 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     }`}>
                       {msg.content === '__loading__'
                         ? <Loader2 className="w-4 h-4 animate-spin" />
-                        : <>
-                            {msg.imageUrls && msg.imageUrls.length > 0 && (
-                              <div className="flex gap-1 mb-1 flex-wrap">
-                                {msg.imageUrls.map((url, i) => (
-                                  <img key={i} src={url} alt="" className="h-16 rounded-lg object-contain border border-white/20" />
-                                ))}
-                              </div>
-                            )}
-                            <Streamdown>{msg.content}</Streamdown>
-                          </>
+                        : msg.role === 'assistant'
+                          ? (() => {
+                              // 簡答/詳解切換：計算简答（前 3 行或 200 字）
+                              const lines = msg.content.split('\n');
+                              const shortLines = lines.slice(0, 3);
+                              const shortText = shortLines.join('\n');
+                              const isLong = msg.content.length > 200 || lines.length > 3;
+                              const isExpanded = expandedMsgs.has(idx);
+                              return (
+                                <>
+                                  <Streamdown>{isLong && !isExpanded ? shortText + '...' : msg.content}</Streamdown>
+                                  {isLong && (
+                                    <button
+                                      className="mt-1 text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                                      onClick={() => setExpandedMsgs(prev => {
+                                        const next = new Set(prev);
+                                        if (next.has(idx)) next.delete(idx); else next.add(idx);
+                                        return next;
+                                      })}
+                                    >
+                                      {isExpanded ? '▲ 收起詳解' : '▼ 展開詳解'}
+                                    </button>
+                                  )}
+                                </>
+                              );
+                            })()
+                          : <>
+                              {msg.imageUrls && msg.imageUrls.length > 0 && (
+                                <div className="flex gap-1 mb-1 flex-wrap">
+                                  {msg.imageUrls.map((url, i) => (
+                                    <img key={i} src={url} alt="" className="h-16 rounded-lg object-contain border border-white/20" />
+                                  ))}
+                                </div>
+                              )}
+                              <Streamdown>{msg.content}</Streamdown>
+                            </>
                       }
                     </div>
                     {msg.role === 'assistant' && msg.content !== '__loading__' && (
@@ -2319,10 +2346,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
-                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容` },
-                { label: '這頁考點是什麼', q: `第 ${currentPage} 頁有哪些常考的考點？` },
-                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容` },
-              ].map(({ label, q }) => (
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary' },
+                { label: '這頁考點是什麼', q: `第 ${currentPage} 頁有哪些常考的考點？`, quickType: 'exam_points' },
+                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example' },
+              ].map(({ label, q, quickType }) => (
                 <button
                   key={label}
                   className="text-[10px] px-2 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap"
@@ -2336,12 +2363,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     ]);
                     setIsAsking(true);
                     const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-                    // 静默預擷取前後頁快取（不顯示結果，就存資料庫）
+                    // 靜默預擷取前後頁快取（不顯示結果，就存資料庫）
                     const pagesToPrefetch = [currentPage - 1, currentPage, currentPage + 1].filter(p => p > 0);
                     pagesToPrefetch.forEach(p => {
                       getPageFullTextMutation.mutate({ bookId, page: p });
                     });
-                    splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                    splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage, quickType });
                   }}
                 >{label}</button>
               ))}
@@ -3698,8 +3725,8 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
               {mainChapters.map((ch) => {
                 const rec = recordMap.get(ch.id);
                 const accuracy = rec && rec.totalQuestions > 0 ? Math.round((rec.correctCount / rec.totalQuestions) * 100) : null;
-                // 有真實進度（lastKnowledgePointIndex > 0）且未完成，才顯示「繼續上次」
-                const hasProgress = rec && !rec.isCompleted && (rec.lastKnowledgePointIndex ?? 0) > 0;
+                // 有真實進度（lastKnowledgePointIndex > 0），不論是否完成，都顯示「繼續上次」+「從頭開始」
+                const hasProgress = rec && (rec.lastKnowledgePointIndex ?? 0) > 0;
                 return (
                   <div key={ch.id} className="rounded-xl border border-border hover:border-blue-400 hover:bg-blue-500/5 transition-all group">
                     <div className="px-4 py-3.5 flex items-center gap-3">
@@ -3738,16 +3765,6 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                           className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
                         >
                           從頭開始
-                        </button>
-                      </div>
-                    ) : rec?.isCompleted ? (
-                      // 已完成：重新學習單一按鈕
-                      <div className="px-4 pb-3">
-                        <button
-                          onClick={() => handleStartLesson(ch.id, ch.title, true)}
-                          className="w-full text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1"
-                        >
-                          🔁 重新學習 <ChevronRight className="w-3 h-3" />
                         </button>
                       </div>
                     ) : (

@@ -1113,12 +1113,49 @@ export const tutorChatRouter = router({
         chapterId: z.number().optional(),
         isFollowUp: z.boolean().default(false), // 是否為預先生成的延伸問題按鈕點擊
         currentPage: z.number().optional(), // 目前 PDF 顯示的頁碼
+        quickType: z.string().optional(), // 快捷按鈕類型：'summary' | 'exam_points' | 'example' | 'explain'
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { smartBooks, examSetQuestions, examSets } = await import("../../drizzle/schema");
+      const { smartBooks, examSetQuestions, examSets, pageAiResponseCache } = await import("../../drizzle/schema");
+
+      // 0. 如果是快捷按鈕問題，先查詢 AI 回覆快取
+      if (input.quickType && input.currentPage && input.currentPage > 0) {
+        try {
+          const [cached] = await db
+            .select({ response: pageAiResponseCache.response, hitCount: pageAiResponseCache.hitCount, id: pageAiResponseCache.id })
+            .from(pageAiResponseCache)
+            .where(and(
+              eq(pageAiResponseCache.bookId, input.bookId),
+              eq(pageAiResponseCache.page, input.currentPage),
+              eq(pageAiResponseCache.questionType, input.quickType),
+            ))
+            .limit(1);
+          if (cached) {
+            // 更新 hitCount
+            await db.update(pageAiResponseCache)
+              .set({ hitCount: cached.hitCount + 1, updatedAt: Date.now() })
+              .where(eq(pageAiResponseCache.id, cached.id));
+            // 建立 session 和儲存訊息
+            const now = Date.now();
+            const [book] = await db.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+            if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+            let sessionId = input.sessionId;
+            if (!sessionId) {
+              const [newSession] = await db.insert(tutorChatSessions).values({
+                userId: ctx.user.id, subjectId: input.subjectId ?? null, smartBookId: input.bookId,
+                title: input.question.slice(0, 100), messageCount: 0, createdAt: now, updatedAt: now,
+              }).$returningId();
+              sessionId = newSession.id;
+            }
+            await db.insert(tutorChatMessages).values({ sessionId, userId: ctx.user.id, role: "user", content: input.question, sources: null, imageUrls: null, createdAt: now });
+            await db.insert(tutorChatMessages).values({ sessionId, userId: ctx.user.id, role: "assistant", content: cached.response, sources: null, createdAt: now + 1 });
+            return { answer: cached.response, sources: [], sessionId, fromCache: true };
+          }
+        } catch { /* 快取查詢失敗不影響主要回答 */ }
+      }
 
       // 1. 取得書本資訊
       const [book] = await db
@@ -1704,6 +1741,23 @@ ${aiAnswer.slice(0, 1500)}
         } catch {
           // 提取失敗不影響主要回答
         }
+      }
+
+      // 9b. 如果是快捷按鈕問題，將 AI 回覆存入快取
+      if (input.quickType && input.currentPage && input.currentPage > 0 && !isCasual) {
+        try {
+          const { pageAiResponseCache: parcTable } = await import("../../drizzle/schema");
+          const now2 = Date.now();
+          await db.insert(parcTable).values({
+            bookId: input.bookId,
+            page: input.currentPage,
+            questionType: input.quickType,
+            response: aiAnswer,
+            hitCount: 1,
+            createdAt: now2,
+            updatedAt: now2,
+          }).onDuplicateKeyUpdate({ set: { response: aiAnswer, updatedAt: now2, hitCount: sql`hit_count + 1` } });
+        } catch { /* 存入快取失敗不影響回答 */ }
       }
 
       return {
