@@ -4459,13 +4459,20 @@ function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { b
               </div>
             ) : (
               <div className="flex flex-col h-full">
-              {qaManageMode && selectedQAIds.size > 0 && (
-                <div className="p-2 border-b border-border flex items-center gap-2 bg-destructive/5">
-                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setSelectedQAIds(new Set((videoSavedQAList as any[]).filter(qa => !qaSearchQuery || qa.questionText?.includes(qaSearchQuery) || qa.aiAnswer?.includes(qaSearchQuery) || qa.unitTitle?.includes(qaSearchQuery)).map((qa: any) => qa.id)))}>
-                    全選
+              {qaManageMode && (
+                <div className="p-2 border-b border-border flex items-center gap-2 bg-muted/30">
+                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => {
+                    const filtered = (videoSavedQAList as any[]).filter((qa: any) => !qaSearchQuery || qa.questionText?.includes(qaSearchQuery) || qa.aiAnswer?.includes(qaSearchQuery) || qa.unitTitle?.includes(qaSearchQuery));
+                    if (selectedQAIds.size === filtered.length) {
+                      setSelectedQAIds(new Set());
+                    } else {
+                      setSelectedQAIds(new Set(filtered.map((qa: any) => qa.id)));
+                    }
+                  }}>
+                    {selectedQAIds.size > 0 ? '取消全選' : '全選'}
                   </Button>
-                  <span className="text-xs text-muted-foreground flex-1">已選 {selectedQAIds.size} 則</span>
-                  <Button variant="destructive" size="sm" className="h-6 text-xs px-2" onClick={() => {
+                  <span className="text-xs text-muted-foreground flex-1">{selectedQAIds.size > 0 ? `已選 ${selectedQAIds.size} 則` : '請勾選要刪除的項目'}</span>
+                  <Button variant="destructive" size="sm" className="h-6 text-xs px-2" disabled={selectedQAIds.size === 0 || batchDeleteVideoQAMutation.isPending} onClick={() => {
                     if (confirm(`確定刪除選取的 ${selectedQAIds.size} 則收藏？`)) {
                       Array.from(selectedQAIds).forEach(id => batchDeleteVideoQAMutation.mutate({ id }));
                     }
@@ -4482,31 +4489,43 @@ function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { b
                   const isFollowLoading = qaFollowLoading[qa.id] || false;
                   const extraImages: string[] = qa.extraImages ? JSON.parse(qa.extraImages) : [];
                   return (
-                  <div key={qa.id} className="p-4 space-y-3">
+                  <div key={qa.id} className={`p-4 space-y-3 ${qaManageMode && selectedQAIds.has(qa.id) ? 'bg-primary/5' : ''}`}
+                    onClick={qaManageMode ? () => setSelectedQAIds(prev => { const next = new Set(prev); next.has(qa.id) ? next.delete(qa.id) : next.add(qa.id); return next; }) : undefined}
+                    style={qaManageMode ? { cursor: 'pointer' } : undefined}>
                     {/* 影片資訊列 */}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <button
-                          className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0 hover:bg-blue-200 dark:hover:bg-blue-800/50 transition-colors cursor-pointer"
-                          title="點擊跳轉到函授影片此時間點"
-                          onClick={() => {
-                            if (qa.unitId && onSwitchToLecture) {
-                              onSwitchToLecture(qa.unitId, qa.videoTimeSec);
-                            }
-                          }}
-                        >▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</button>
+                        {qaManageMode && (
+                          <input type="checkbox" className="w-4 h-4 flex-shrink-0 accent-primary" checked={selectedQAIds.has(qa.id)}
+                            onChange={() => setSelectedQAIds(prev => { const next = new Set(prev); next.has(qa.id) ? next.delete(qa.id) : next.add(qa.id); return next; })}
+                            onClick={e => e.stopPropagation()} />
+                        )}
+                        {!qaManageMode && (
+                          <button
+                            className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0 hover:bg-blue-200 dark:hover:bg-blue-800/50 transition-colors cursor-pointer"
+                            title="點擊跳轉到函授影片此時間點"
+                            onClick={() => { if (qa.unitId && onSwitchToLecture) onSwitchToLecture(qa.unitId, qa.videoTimeSec); }}
+                          >▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</button>
+                        )}
+                        {qaManageMode && (
+                          <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
+                            ▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒
+                          </span>
+                        )}
                         {qa.unitTitle && <span className="text-xs text-muted-foreground truncate">{qa.unitTitle}</span>}
                       </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button variant="ghost" size="icon" className="h-6 w-6" title="展開/收合互動功能"
-                          onClick={() => setExpandedQAIds(prev => { const next = new Set(prev); isExpanded ? next.delete(qa.id) : next.add(qa.id); return next; })}>
-                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive"
-                          onClick={() => { if (confirm('確定刪除這則收藏？')) deleteVideoQAMutation.mutate({ id: qa.id }); }}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
+                      {!qaManageMode && (
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <Button variant="ghost" size="icon" className="h-6 w-6" title="展開/收合互動功能"
+                            onClick={() => setExpandedQAIds(prev => { const next = new Set(prev); isExpanded ? next.delete(qa.id) : next.add(qa.id); return next; })}>
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive"
+                            onClick={() => { if (confirm('確定刪除這則收藏？')) deleteVideoQAMutation.mutate({ id: qa.id }); }}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                     {/* 展開內容：截圖、問題、AI回答、互動功能 */}
                     {isExpanded && (
