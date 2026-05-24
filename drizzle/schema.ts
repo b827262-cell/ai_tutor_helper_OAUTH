@@ -3561,3 +3561,19 @@ export const calendarEvents = mysqlTable("calendar_events", {
 
 export type CalendarEvent = typeof calendarEvents.$inferSelect;
 export type InsertCalendarEvent = typeof calendarEvents.$inferInsert;
+
+// 書本頁面全文快取表（擷取這頁全文功能）
+export const pageTextCache = mysqlTable("page_text_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  page: int("page").notNull(),
+  text: longtext("text").notNull(),       // 該頁完整文字
+  fetchCount: int("fetch_count").default(1).notNull(), // 被擷取次數
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ptc_bookId_page_idx").on(table.bookId, table.page),
+]);
+export type PageTextCache = typeof pageTextCache.$inferSelect;
+export type InsertPageTextCache = typeof pageTextCache.$inferInsert;

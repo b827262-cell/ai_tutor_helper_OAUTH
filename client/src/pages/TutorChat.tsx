@@ -1876,6 +1876,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
   const [splitPendingImages, setSplitPendingImages] = useState<string[]>([]);
+  const [pageFullText, setPageFullText] = useState<string | null>(null);
+  const [isFetchingPageText, setIsFetchingPageText] = useState(false);
+  const [showPageTextDialog, setShowPageTextDialog] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
@@ -1899,6 +1902,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     },
     onError: () => toast.error('收藏失敗，請稍後再試'),
   });
+
+  const getPageFullTextMutation = trpc.tutorPublic.getPageFullText.useMutation({
+    onSuccess: (data) => {
+      setPageFullText(data.text);
+      setShowPageTextDialog(true);
+      setIsFetchingPageText(false);
+    },
+    onError: () => {
+      toast.error('擷取失敗，請稍後再試');
+      setIsFetchingPageText(false);
+    },
+  });
+
+  const handleFetchPageFullText = () => {
+    if (!bookId || !currentPage) return;
+    setIsFetchingPageText(true);
+    setPageFullText(null);
+    getPageFullTextMutation.mutate({ bookId, page: currentPage });
+  };
 
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
@@ -1936,7 +1958,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     const imgs = [...splitPendingImages];
     setSplitPendingImages([]);
     const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-    splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, imageUrls: imgs.length > 0 ? imgs : undefined });
+    splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, imageUrls: imgs.length > 0 ? imgs : undefined, currentPage });
   };
 
   const readFileAsBase64Split = (file: File, cb: (b64: string) => void) => {
@@ -2230,6 +2252,38 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 ))}
               </div>
             )}
+
+            {/* 快捷按鈕 */}
+            <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
+              {/* 擷取這頁全文：直接從資料庫取原文，不走 AI 問答 */}
+              <button
+                className="text-[10px] px-2 py-1 rounded-lg bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20 transition-colors disabled:opacity-40 whitespace-nowrap"
+                disabled={isFetchingPageText || isAsking}
+                onClick={handleFetchPageFullText}
+              >{isFetchingPageText ? '擷取中...' : '擷取這頁全文'}</button>
+              {[
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容` },
+                { label: '這頁考點是什麼', q: `第 ${currentPage} 頁有哪些常考的考點？` },
+                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容` },
+              ].map(({ label, q }) => (
+                <button
+                  key={label}
+                  className="text-[10px] px-2 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap"
+                  disabled={isAsking}
+                  onClick={() => {
+                    setChatInput("");
+                    const displayContent = q;
+                    setChatMessages(prev => [...prev,
+                      { role: 'user', content: displayContent, createdAt: Date.now() },
+                      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                    ]);
+                    setIsAsking(true);
+                    const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                    splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                  }}
+                >{label}</button>
+              ))}
+            </div>
 
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
@@ -2624,6 +2678,49 @@ export default function TutorChat() {
           onConfirm={handleOcrConfirm}
           onCancel={() => setOcrPendingImage(null)}
         />
+      )}
+
+      {/* 擷取這頁全文 Dialog */}
+      {showPageTextDialog && pageFullText && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
+          <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <h3 className="font-semibold text-base">第 {currentPage} 頁全文</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{book?.title ?? ''}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center gap-1.5"
+                  onClick={() => {
+                    if (!pageFullText) return;
+                    const title = `第 ${currentPage} 頁全文 — ${book?.title ?? ''}`;
+                    saveBookNoteMutation.mutate({
+                      title,
+                      content: pageFullText,
+                      category: '智能書本',
+                      bookId,
+                      chapterId: selectedChapterId,
+                    } as any);
+                  }}
+                  disabled={saveBookNoteMutation.isPending}
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  存到筆記
+                </button>
+                <button
+                  className="w-8 h-8 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground"
+                  onClick={() => setShowPageTextDialog(false)}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="overflow-y-auto p-5 flex-1">
+              <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans text-foreground">{pageFullText}</pre>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 左側歷史抽屜 */}

@@ -25,6 +25,7 @@ import {
   aiGeneratedExams,
   examSubjects,
   practiceWrongBook,
+  pageTextCache,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, type SQL } from "drizzle-orm";
 
@@ -955,6 +956,85 @@ export const tutorPublicRouter = router({
       .orderBy(asc(smartBooks.createdAt));
     return books.filter(b => b.processingStatus === 'ready');
   }),
+
+  // 擷取書本某頁全文（有快取直接回傳+計數，無快取則用 AI 辨識後存入）
+  getPageFullText: protectedProcedure
+    .input(z.object({ bookId: z.number(), page: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      const now = Date.now();
+
+      // 1. 查快取
+      const cached = await db
+        .select()
+        .from(pageTextCache)
+        .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.page)))
+        .limit(1);
+
+      if (cached.length > 0) {
+        // 有快取：計數 +1 後直接回傳
+        await db
+          .update(pageTextCache)
+          .set({ fetchCount: cached[0].fetchCount + 1, updatedAt: now })
+          .where(eq(pageTextCache.id, cached[0].id));
+        return { text: cached[0].text, fromCache: true, fetchCount: cached[0].fetchCount + 1 };
+      }
+
+      // 2. 無快取：從 extractedText + pageIndex 擷取
+      const book = await db
+        .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, pdfUrl: smartBooks.pdfUrl, pageOffset: smartBooks.pageOffset })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+      if (!book.length) throw new TRPCError({ code: "NOT_FOUND" });
+
+      let pageText = "";
+
+      // 先嘗試從 pageIndex 擷取
+      if (book[0].extractedText && book[0].pageIndex) {
+        const pageIndex = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+        const pageInfo = pageIndex.find(p => p.page === input.page);
+        if (pageInfo) {
+          pageText = book[0].extractedText.slice(pageInfo.startChar, pageInfo.endChar).trim();
+        }
+      }
+
+      // 若 pageIndex 沒有或文字太短，用 AI 視覺辨識 PDF 截圖
+      if (pageText.length < 50 && book[0].pdfUrl) {
+        try {
+          const pdfPageUrl = `${book[0].pdfUrl}#page=${input.page}`;
+          const aiResp = await invokeLLM({
+            messages: [
+              { role: "system", content: "你是一個 OCR 助手，請完整擷取圖片或 PDF 頁面中的所有文字，保留原始格式（包含標題、段落、表格），不要添加任何解說或摘要，只輸出原文。" },
+              { role: "user", content: [
+                { type: "text", text: `請完整擷取第 ${input.page} 頁的所有文字內容，保留原始格式。` },
+                { type: "file_url", file_url: { url: book[0].pdfUrl, mime_type: "application/pdf" } },
+              ]},
+            ],
+          });
+          pageText = aiResp.choices?.[0]?.message?.content ?? "";
+        } catch (e) {
+          // AI 辨識失敗，回傳空字串
+          pageText = pageText || "（此頁無法擷取文字，請嘗試截圖後提問）";
+        }
+      }
+
+      if (!pageText) pageText = "（此頁無法擷取文字）";
+
+      // 3. 存入快取
+      await db.insert(pageTextCache).values({
+        bookId: input.bookId,
+        page: input.page,
+        text: pageText,
+        fetchCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      return { text: pageText, fromCache: false, fetchCount: 1 };
+    }),
 });
 
 // ==================== 精準搜尋 + 聊天 ====================
@@ -1032,6 +1112,7 @@ export const tutorChatRouter = router({
         history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).max(10).optional(),
         chapterId: z.number().optional(),
         isFollowUp: z.boolean().default(false), // 是否為預先生成的延伸問題按鈕點擊
+        currentPage: z.number().optional(), // 目前 PDF 顯示的頁碼
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1113,6 +1194,10 @@ export const tutorChatRouter = router({
         const pageHints: number[] = pageHintMatches
           .map(m => parseInt(m.replace(/[^\d]/g, "")))
           .filter(n => !isNaN(n) && n > 0);
+        // 如果問題沒有頁碼提示，但前端傳了目前頁碼，自動將其加入提示
+        if (pageHints.length === 0 && input.currentPage && input.currentPage > 0) {
+          pageHints.push(input.currentPage);
+        }
         // 本地斷詞：按標點/空格切詞，取長度 2-10 的詞
         const rawTokens = q.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter(k => k.length >= 2 && k.length <= 10);
         // 去重並取前 6 個
@@ -1442,10 +1527,14 @@ export const tutorChatRouter = router({
 如果提供的內容片段不夠完整，請根據書本主題和知識點的脈絡，用你的知識補充完整回答。`
         : "";
 
+      const currentPageNote = input.currentPage && input.currentPage > 0
+        ? `\n\n《目前學生正在看第 ${input.currentPage} 頁》如果學生詢問「這頁」、「這裡」、「這個內容」等指示性詞，請以第 ${input.currentPage} 頁的講義內容為主要參考來回答。`
+        : "";
+
       const systemPrompt = isCasual
-        ? `你是「iBrain 智匯」AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
+        ? `你是「iBrain 智匯」 AI 助教，性格親切、有耳心。現在對話的書本是「${book.title}」。
 對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
-        : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
+        : `你是「iBrain 智匯」 AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
 - 書名：${book.title}
@@ -1454,14 +1543,14 @@ export const tutorChatRouter = router({
 
 回答規則：
 1. 優先根據提供的講義內容回答，並在回答中標注『📖 第 X 頁』
-2. 如果有『精選簡答知識點』，用於補充知識點說明
-3. 如果有『精選考題』，補充說明『📝 精選考題中曾考過...』
-4. 如果有『考古題』，補充說明『📝 歷年考題中曾考過...』
+2. 如果有「精選簡答知識點」，用於補充知識點說明
+3. 如果有「精選考題」，補充說明『📝 精選考題中曾考過...』
+4. 如果有「考古題」，補充說明『📝 歷年考題中曾考過...』
 5. 適時舉一反三，補充相關知識點
 6. 如果講義內容不足以完整回答，誠實說明並給予方向
 7. 回答使用繁體中文，格式清晰，重點用**粗體**標示
-8. 結尾可以提示學生『可以進一步問...』來引導深入學習
-9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明${followUpSystemNote}`;
+8. 結尾可以提示學生「可以進一步問...」來引導深入學習
+9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明${followUpSystemNote}${currentPageNote}`;
       // 組合歷史對話訊息（對話記憶）
       const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
 
