@@ -2430,6 +2430,8 @@ export default function TutorChat() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
   const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar">("chat");
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
@@ -2575,6 +2577,8 @@ export default function TutorChat() {
   // 貼上圖片（Ctrl+V）
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
+      // 只有在「智能問答」 Tab（chat）才觸發截圖編輯器
+      if (activeTabRef.current !== "chat") return;
       // 如果貼上目標是筆記 Textarea（data-note-paste 屬性），跳過全域處理
       const target = e.target as HTMLElement;
       if (target && (target.getAttribute('data-note-paste') === 'true' || target.closest('[data-note-paste="true"]'))) return;
