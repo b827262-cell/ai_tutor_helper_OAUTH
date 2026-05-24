@@ -1905,12 +1905,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const getPageFullTextMutation = trpc.tutorPublic.getPageFullText.useMutation({
     onSuccess: (data) => {
+      // 静默儲存快取，不顯示全文給學生
       setPageFullText(data.text);
-      setShowPageTextDialog(true);
       setIsFetchingPageText(false);
     },
     onError: () => {
-      toast.error('擷取失敗，請稍後再試');
       setIsFetchingPageText(false);
     },
   });
@@ -2300,12 +2299,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
-              {/* 擷取這頁全文：直接從資料庫取原文，不走 AI 問答 */}
-              <button
-                className="text-[10px] px-2 py-1 rounded-lg bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20 transition-colors disabled:opacity-40 whitespace-nowrap"
-                disabled={isFetchingPageText || isAsking}
-                onClick={handleFetchPageFullText}
-              >{isFetchingPageText ? '擷取中...' : '擷取這頁全文'}</button>
               {[
                 { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容` },
                 { label: '這頁考點是什麼', q: `第 ${currentPage} 頁有哪些常考的考點？` },
@@ -2324,6 +2317,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     ]);
                     setIsAsking(true);
                     const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                    // 静默預擷取前後頁快取（不顯示結果，就存資料庫）
+                    const pagesToPrefetch = [currentPage - 1, currentPage, currentPage + 1].filter(p => p > 0);
+                    pagesToPrefetch.forEach(p => {
+                      getPageFullTextMutation.mutate({ bookId, page: p });
+                    });
                     splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
                   }}
                 >{label}</button>
@@ -2364,48 +2362,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </>
       )}
 
-      {/* 擷取這頁全文 Dialog */}
-      {showPageTextDialog && pageFullText && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
-          <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-              <div>
-                <h3 className="font-semibold text-base">第 {currentPage} 頁全文</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">{selectedBook?.title ?? ''}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center gap-1.5"
-                  onClick={() => {
-                    if (!pageFullText) return;
-                    const title = `第 ${currentPage} 頁全文 — ${selectedBook?.title ?? ''}`;
-                    saveBookNoteMutation.mutate({
-                      title,
-                      content: pageFullText,
-                      folderName: '智能書本',
-                      bookId,
-                      chapterId: selectedChapterId ?? null,
-                    });
-                  }}
-                  disabled={saveBookNoteMutation.isPending}
-                >
-                  <BookmarkPlus className="w-3.5 h-3.5" />
-                  存到筆記
-                </button>
-                <button
-                  className="w-8 h-8 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground"
-                  onClick={() => setShowPageTextDialog(false)}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div className="overflow-y-auto p-5 flex-1">
-              <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans text-foreground">{pageFullText}</pre>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 擷取全文快取已静默存入資料庫，不顯示給學生 */}
     </div>
   );
 }

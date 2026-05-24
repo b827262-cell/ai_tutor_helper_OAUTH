@@ -1515,19 +1515,34 @@ export const tutorChatRouter = router({
         }
       } catch { /* 筆記 RAG 搜尋失敗不影響主要回答 */ }
 
-      // 5b-3. 擷取全文快取 context（若學員曾擷取過當前頁面，自動帶入原文）
+      // 5b-3. 擷取全文快取 context（當前頁 ± 1 頁，支援跨頁內容）
       let cachedPageContent = "";
       if (!isCasual && input.currentPage && input.currentPage > 0) try {
-        const cached = await db
-          .select({ text: pageTextCache.text })
+        const pagesToFetch = [
+          input.currentPage - 1,
+          input.currentPage,
+          input.currentPage + 1,
+        ].filter(p => p > 0);
+        const cachedPages = await db
+          .select({ page: pageTextCache.page, text: pageTextCache.text })
           .from(pageTextCache)
-          .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.currentPage)))
-          .limit(1);
-        if (cached.length > 0 && cached[0].text) {
-          // 只有在書本搜尋沒有找到當前頁面時才補充（避免重複）
-          const alreadyHasCurrentPage = foundSources.some(s => s.page === input.currentPage && s.type === 'book');
-          if (!alreadyHasCurrentPage) {
-            cachedPageContent = `\n\n【第 ${input.currentPage} 頁完整原文（已擷取快取）】\n${cached[0].text.slice(0, 2000)}`;
+          .where(and(
+            eq(pageTextCache.bookId, input.bookId),
+            sql`${pageTextCache.page} IN (${sql.join(pagesToFetch.map(p => sql`${p}`), sql`, `)})`
+          ))
+          .orderBy(asc(pageTextCache.page));
+        if (cachedPages.length > 0) {
+          const parts: string[] = [];
+          for (const cp of cachedPages) {
+            const alreadyHas = foundSources.some(s => s.page === cp.page && s.type === 'book');
+            if (!alreadyHas && cp.text) {
+              const label = cp.page === input.currentPage ? `第 ${cp.page} 頁（目前頁）` :
+                cp.page === input.currentPage - 1 ? `第 ${cp.page} 頁（上一頁）` : `第 ${cp.page} 頁（下一頁）`;
+              parts.push(`【${label}完整原文】\n${cp.text.slice(0, 1500)}`);
+            }
+          }
+          if (parts.length > 0) {
+            cachedPageContent = `\n\n` + parts.join(`\n\n---\n\n`);
           }
         }
       } catch { /* 快取查詢失敗不影響主要回答 */ }
