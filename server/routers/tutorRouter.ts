@@ -834,12 +834,10 @@ export const tutorPublicRouter = router({
         }
       }
 
-      // 各來源的問題池
+      // 各來源的問題池（只保留 QA 和知識點）
       const recommendedQs: string[] = [];  // 老師標記推薦（最優先）
       const chapterQs: string[] = [];      // 章節 QA
-      const unitQs: string[] = [];         // 精選考題
-      const examQs: string[] = [];         // 考古題
-      const chapTitleQs: string[] = [];    // 章節標題（備用）
+      const unitQs: string[] = [];         // 精選考題（知識點）
 
       for (const bookId of input.bookIds.slice(0, 3)) {
         // 1.【最優先】老師標記為推薦的章節 QA
@@ -889,58 +887,13 @@ export const tutorPublicRouter = router({
           if (c && !excludeSet.has(c)) unitQs.push(c);
         }
 
-        // 4.【新加】考古題（選擇題才加入）
-        const examRows = await db
-          .select({ questionText: examSetQuestions.questionText })
-          .from(examSetQuestions)
-          .innerJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
-          .where(and(
-            eq(examSets.smartBookId, bookId),
-            eq(examSetQuestions.questionType, 'choice'),
-          ))
-          .orderBy(sql`RAND()`)
-          .limit(6);
-        for (const q of examRows) {
-          if (!q.questionText) continue;
-          const c = cleanQ(q.questionText);
-          if (c && !excludeSet.has(c)) examQs.push(c);
-        }
-
-        // 5.【備用】章節標題
-        const chaps = await db
-          .select({ title: smartBookChapters.title })
-          .from(smartBookChapters)
-          .where(and(
-            eq(smartBookChapters.bookId, bookId),
-            eq(smartBookChapters.isEnabled, 1),
-          ))
-          .orderBy(sql`RAND()`)
-          .limit(4);
-        const chapTemplates = [
-          (t: string) => `請解釋「${t}」的核心概念？`,
-          (t: string) => `「${t}」常見的考試題型有哪些？`,
-          (t: string) => `「${t}」的最重要知識點是什麼？`,
-        ];
-        for (const c of chaps.filter(c => c.title)) {
-          // 過濾大綱標題格式（如「一、學習重點」「1. 概念」）
-          if (/^[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+[\u3001\u3002]/.test(c.title)) continue;
-          if (/^[\uff08(][\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]+[\uff09)]/.test(c.title)) continue;
-          if (/^\d+[.\u3001]/.test(c.title)) continue;
-          if (/[\uff1a:]$/.test(c.title)) continue;
-          if (/\u5b78\u7fd2\u91cd\u9ede|\u8ab2\u7a0b\u5927\u7db1|\u7ae0\u7bc0\u76ee\u9304|\u672c\u7ae0\u91cd\u9ede|\u672c\u7bc0\u91cd\u9ede|\u5b78\u7fd2\u76ee\u6a19|\u8ab2\u7a0b\u76ee\u6a19/.test(c.title)) continue;
-          const tmpl = chapTemplates[Math.floor(Math.random() * chapTemplates.length)];
-          const q = tmpl(c.title);
-          if (!excludeSet.has(q)) chapTitleQs.push(q);
-        }
       }
 
-      // 按優先順序合併：推薦 > 章節QA > 精選考題 > 考古題 > 章節標題
+      // 按優先順序合併：推薦 > 章節QA > 精選考題（知識點）
       const combined = [
         ...shuffle(recommendedQs),
         ...shuffle(chapterQs),
         ...shuffle(unitQs),
-        ...shuffle(examQs),
-        ...shuffle(chapTitleQs),
       ];
       // 去重（同文字只保留一個）
       const seen = new Set<string>();
