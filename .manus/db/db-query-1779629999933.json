@@ -1,0 +1,9 @@
+{
+  "query": "\nINSERT INTO smart_book_saved_messages (user_id, book_id, folder_name, title, content, subject_name, question, created_at)\nVALUES \n  (1, 570001, '智能問答', '「智能問答」資料夾', '__folder_placeholder__', NULL, NULL, NOW()),\n  (1, 510001, '智能問答', '「智能問答」資料夾', '__folder_placeholder__', NULL, NULL, NOW());\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nINSERT INTO smart_book_saved_messages (user_id, book_id, folder_name, title, content, subject_name, question, created_at)\nVALUES \n  (1, 570001, '智能問答', '「智能問答」資料夾', '__folder_placeholder__', NULL, NULL, NOW()),\n  (1, 510001, '智能問答', '「智能問答」資料夾', '__folder_placeholder__', NULL, NULL, NOW());\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2829
+}

@@ -4763,11 +4763,6 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           )}
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
 
-          {/* 函授收藏入口 */}
-          <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
-            <Video className="w-3 h-3" />函授收藏<span className="ml-auto">{(videoSavedQAList as any[]).length > 0 ? (videoSavedQAList as any[]).length : ''}</span>
-          </button>
-
           {(() => {
             const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
@@ -4784,7 +4779,13 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 </div>
               ) : (
                 <div className="flex items-center gap-0.5">
-                  <button onClick={() => setActiveFolder(folder)} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>{activeFolder === folder ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}<span className="truncate">{folder}</span><span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span></button>
+                  {folder === '智能函授' ? (
+                    <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                      <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto">{(videoSavedQAList as any[]).length > 0 ? (videoSavedQAList as any[]).length : ''}</span>
+                    </button>
+                  ) : (
+                  <button onClick={() => { setActiveFolder(folder); setShowVideoSavedQA(false); }} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>{activeFolder === folder && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}<span className="truncate">{folder}</span><span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span></button>
+                  )}
                   <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Button size="icon" variant="ghost" className="h-5 w-5 text-muted-foreground hover:text-primary" onClick={(e) => { e.stopPropagation(); setRenamingFolder(folder); setRenameInput(folder); }}><Pencil className="w-2.5 h-2.5" /></Button>
                     <Button size="icon" variant="ghost" className="h-5 w-5 text-destructive" onClick={(e) => { e.stopPropagation(); if (confirm(`刪除資料夾「${folder}」？`)) deleteFolderMutation.mutate({ folderName: folder }); }}><Trash2 className="w-2.5 h-2.5" /></Button>
