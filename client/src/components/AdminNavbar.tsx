@@ -10,7 +10,7 @@ import {
   GraduationCap, FileEdit, Library, FileQuestion, FileText,
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
-  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network,
+  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network, CalendarDays,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -56,6 +56,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },
   { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_dashboard" },
   { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
+  { path: "/admin/calendar", label: "考情管理", icon: CalendarDays, permission: "manage_announcements" },
   { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
   { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
   { path: "/admin/credit-rules", label: "扣點規則設定", icon: Settings, permission: "view_dashboard" },

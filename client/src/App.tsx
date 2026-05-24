@@ -37,6 +37,7 @@ import { FeedbackManagement } from "./pages/FeedbackManagement";
 import QuestionEditor from "./pages/QuestionEditor";
 import StudentPortal from "./pages/StudentPortal";
 import { AnnouncementManagement } from "./pages/AnnouncementManagement";
+import { AdminCalendarManagement } from "./pages/AdminCalendarManagement";
 import { CrawlerManagement } from "./pages/CrawlerManagement";
 import BannerManagement from "./pages/BannerManagement";
 import ExamDownloader from "./pages/ExamDownloader";
@@ -180,6 +181,7 @@ function Router() {
       <Route path="/student/quiz-history" component={QuizHistory} />
       <Route path="/student/knowledge-learning/:categoryId" component={KnowledgeLearningChat} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
+      <Route path="/admin/calendar" component={AdminCalendarManagement} />
       <Route path="/admin/banners" component={BannerManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />
       <Route path="/admin/exam-downloader" component={ExamDownloader} />

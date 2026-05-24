@@ -290,4 +290,29 @@ export const calendarRouter = router({
 
       return filtered.slice(0, input.limit);
     }),
+
+  /**
+   * 管理員取得所有事件（不限月份）
+   */
+  getAllEventsAdmin: protectedProcedure
+    .input(
+      z.object({
+        limit: z.number().default(100),
+        offset: z.number().default(0),
+      })
+    )
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "僅管理員可存取" });
+
+      const events = await db
+        .select()
+        .from(calendarEvents)
+        .orderBy(desc(calendarEvents.eventDate))
+        .limit(input.limit)
+        .offset(input.offset);
+
+      return events;
+    }),
 });

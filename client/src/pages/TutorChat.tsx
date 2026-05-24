@@ -2700,15 +2700,23 @@ export default function TutorChat() {
                 )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {quickSuggestions === null ? (
+                {(quickSuggestions === null || suggestionsLoading) ? (
                   Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="h-12 rounded-xl bg-muted animate-pulse" />
+                    <div
+                      key={i}
+                      className="h-16 rounded-xl bg-gradient-to-r from-muted via-muted/60 to-muted animate-pulse"
+                      style={{ animationDelay: `${i * 120}ms` }}
+                    >
+                      <div className="h-2.5 bg-muted-foreground/10 rounded-full m-4 w-3/4" />
+                      <div className="h-2 bg-muted-foreground/10 rounded-full mx-4 w-1/2" />
+                    </div>
                   ))
                 ) : quickSuggestions.length > 0 ? (
                   quickSuggestions.map((s: any, i: number) => (
                     <button
                       key={i}
                       className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
+                      style={{ animation: `fadeIn 0.3s ease ${i * 80}ms both` }}
                       onClick={() => {
                         const q = typeof s === 'string' ? s : (s.question ?? s);
                         if (isAsking) return;
@@ -2765,8 +2773,15 @@ export default function TutorChat() {
               </div>
               <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>正在搜尋講義內容...</span>
+                  <span className="text-base" style={{ animation: 'thinkingBounce 1.2s ease-in-out infinite', display: 'inline-block' }}>📖</span>
+                  <span className="flex gap-1 items-center">
+                    <span>正在搜尋講義內容</span>
+                    <span className="flex gap-0.5">
+                      {[0, 1, 2].map(i => (
+                        <span key={i} className="w-1 h-1 rounded-full bg-primary/60 inline-block" style={{ animation: `thinkingBounce 1.2s ease-in-out ${i * 0.2}s infinite` }} />
+                      ))}
+                    </span>
+                  </span>
                 </div>
               </div>
             </div>

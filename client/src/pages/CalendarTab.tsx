@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
-  ChevronLeft, ChevronRight, Plus, X, Trash2, Download,
+  ChevronLeft, ChevronRight, Plus, X, Trash2,
   CalendarDays, Clock, MapPin, Flag, ExternalLink, Pin,
   BookOpen, AlertCircle, Bell, Megaphone,
 } from "lucide-react";
@@ -115,11 +115,6 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
     onError: (e) => toast.error(e.message),
   });
 
-  const { data: icsData } = trpc.calendar.generateIcs.useQuery(
-    { id: showEventDetail?.id ?? 0 },
-    { enabled: !!showEventDetail?.id }
-  );
-
   // 月曆計算
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
   const firstDay = getFirstDayOfMonth(currentYear, currentMonth);
@@ -167,16 +162,27 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
     });
   }
 
-  function downloadIcs() {
-    if (!icsData) return;
-    const blob = new Blob([icsData.icsContent], { type: "text/calendar;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = icsData.filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("已下載 .ics 檔案，可匯入 Google/Apple 行事曆");
+  function openGoogleCalendar() {
+    if (!showEventDetail) return;
+    const ev = showEventDetail;
+    // 組合 Google Calendar 跳轉 URL
+    const dateStr = ev.eventDate.replace(/-/g, "");
+    let dates = "";
+    if (ev.startTime && ev.endTime) {
+      const start = `${dateStr}T${ev.startTime.replace(":", "")}00`;
+      const end = `${dateStr}T${ev.endTime.replace(":", "")}00`;
+      dates = `${start}/${end}`;
+    } else {
+      // 全天事件
+      dates = `${dateStr}/${dateStr}`;
+    }
+    const params = new URLSearchParams({
+      action: "TEMPLATE",
+      text: ev.title,
+      dates,
+      ...(ev.description ? { details: ev.description } : {}),
+    });
+    window.open(`https://calendar.google.com/calendar/render?${params.toString()}`, "_blank");
   }
 
   function prevMonth() {
@@ -306,52 +312,69 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
         </Button>
 
         {/* 公告牆 */}
-        {events.filter((e) => e.visibility === "all").length > 0 && (
-          <div className="space-y-2">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
               <Megaphone className="w-4 h-4 text-primary" />
               本月公告
             </h3>
-            {events
-              .filter((e) => e.visibility === "all")
-              .sort((a, b) => (b.isPinned || 0) - (a.isPinned || 0))
-              .map((ev) => {
-                const typeInfo = EVENT_TYPE_LABELS[ev.eventType] || EVENT_TYPE_LABELS.class;
-                return (
-                  <div
-                    key={ev.id}
-                    className={`rounded-xl border p-3 cursor-pointer hover:shadow-sm transition-all ${typeInfo.color}`}
-                    onClick={() => setShowEventDetail(ev)}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 mb-1">
-                          {ev.isPinned ? <Pin className="w-3 h-3" /> : typeInfo.icon}
-                          <span className="text-xs font-medium">{typeInfo.label}</span>
-                          <span className="text-xs text-muted-foreground ml-auto">{ev.eventDate}</span>
+            {isAdmin && (
+              <span className="text-xs text-muted-foreground">管理員可新增班級公告</span>
+            )}
+          </div>
+          {events.filter((e) => e.visibility === "all").length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-6 text-center">
+              <Megaphone className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">本月尚無公告</p>
+              {isAdmin ? (
+                <p className="text-xs text-muted-foreground mt-1">點擊「新增事件」→ 選擇「班級公告」或「考試」即可發布</p>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1">管理員發布的考試資訊和班級公告將顯示在這裡</p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {events
+                .filter((e) => e.visibility === "all")
+                .sort((a, b) => (b.isPinned || 0) - (a.isPinned || 0))
+                .map((ev) => {
+                  const typeInfo = EVENT_TYPE_LABELS[ev.eventType] || EVENT_TYPE_LABELS.class;
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`rounded-xl border p-3 cursor-pointer hover:shadow-sm transition-all ${typeInfo.color}`}
+                      onClick={() => setShowEventDetail(ev)}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            {ev.isPinned ? <Pin className="w-3 h-3" /> : typeInfo.icon}
+                            <span className="text-xs font-medium">{typeInfo.label}</span>
+                            <span className="text-xs text-muted-foreground ml-auto">{ev.eventDate}</span>
+                          </div>
+                          <p className="text-sm font-semibold truncate">{ev.title}</p>
+                          {ev.description && (
+                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{ev.description}</p>
+                          )}
+                          {ev.externalUrl && (
+                            <a
+                              href={ev.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-xs mt-1 underline"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ExternalLink className="w-3 h-3" /> 查看連結
+                            </a>
+                          )}
                         </div>
-                        <p className="text-sm font-semibold truncate">{ev.title}</p>
-                        {ev.description && (
-                          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{ev.description}</p>
-                        )}
-                        {ev.externalUrl && (
-                          <a
-                            href={ev.externalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1 text-xs mt-1 underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <ExternalLink className="w-3 h-3" /> 查看連結
-                          </a>
-                        )}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-          </div>
-        )}
+                  );
+                })}
+            </div>
+          )}
+        </div>
 
         {/* 本月個人事件列表 */}
         {events.filter((e) => e.visibility === "personal").length > 0 && (
@@ -577,10 +600,10 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
             </div>
 
             <div className="flex gap-2">
-              {/* 下載 .ics */}
-              <Button variant="outline" size="sm" onClick={downloadIcs} className="flex-1">
-                <Download className="w-3.5 h-3.5 mr-1.5" />
-                加入行事曆
+              {/* Google Calendar 跳轉 */}
+              <Button variant="outline" size="sm" onClick={openGoogleCalendar} className="flex-1">
+                <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                加入 Google 行事曆
               </Button>
 
               {/* 刪除（自己的或管理員） */}

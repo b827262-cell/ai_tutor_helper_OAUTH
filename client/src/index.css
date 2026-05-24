@@ -185,6 +185,12 @@
     }
   }
 }
+/* 建議問題卡片淡入動畫 */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* AI 思考動畫 */
 @keyframes thinkingBounce {
   0%, 60%, 100% {
