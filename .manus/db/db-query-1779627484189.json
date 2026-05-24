@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, question_text, LEFT(screenshot_url, 100) as screenshot_preview, created_at FROM saved_qa ORDER BY created_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question_text, LEFT(screenshot_url, 100) as screenshot_preview, created_at FROM saved_qa ORDER BY created_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "300001",
+      "question_text": "這是甚麼",
+      "screenshot_preview": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA0MAAAIRCAYAAACI8WanAAAQAElEQVR4Aey9B4AsR3W2fc7MxpuVrn",
+      "created_at": "2026-05-24 12:36:47"
+    },
+    {
+      "id": "270001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "screenshot_preview": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAdoAAALgCAYAAAAz7bb5AAAQAElEQVR4Aey9B7gsSXUm+J/Mqrr+mX",
+      "created_at": "2026-05-24 05:10:43"
+    },
+    {
+      "id": "240001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "screenshot_preview": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA5AAAAIXCAYAAADqjrHwAAAQAElEQVR4Aez9B4BsV3XnC69V3X2DpC",
+      "created_at": "2026-05-23 06:18:32"
+    },
+    {
+      "id": "210001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "screenshot_preview": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAApcAAAKHCAYAAADUumMKAAAQAElEQVR4Aez9958j15UniJ4TSCBt+S",
+      "created_at": "2026-05-23 05:54:00"
+    },
+    {
+      "id": "180001",
+      "question_text": "請看這張截圖，幫我解釋圖中的內容",
+      "screenshot_preview": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAJVCAYAAABAjof9AAAQAElEQVR4Aez9C7Q8W17XCf5+keec//",
+      "created_at": "2026-05-20 03:32:06"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_text\tscreenshot_preview\tcreated_at\n300001\t這是甚麼\tdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA0MAAAIRCAYAAACI8WanAAAQAElEQVR4Aey9B4AsR3W2fc7MxpuVrn\t2026-05-24 12:36:47\n270001\t請看這張截圖，幫我解釋圖中的內容\tdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAdoAAALgCAYAAAAz7bb5AAAQAElEQVR4Aey9B7gsSXUm+J/Mqrr+mX\t2026-05-24 05:10:43\n240001\t請看這張截圖，幫我解釋圖中的內容\tdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA5AAAAIXCAYAAADqjrHwAAAQAElEQVR4Aez9B4BsV3XnC69V3X2DpC\t2026-05-23 06:18:32\n210001\t請看這張截圖，幫我解釋圖中的內容\tdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAApcAAAKHCAYAAADUumMKAAAQAElEQVR4Aez9958j15UniJ4TSCBt+S\t2026-05-23 05:54:00\n180001\t請看這張截圖，幫我解釋圖中的內容\tdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAJVCAYAAABAjof9AAAQAElEQVR4Aez9C7Q8W17XCf5+keec//\t2026-05-20 03:32:06\n",
+  "stderr": "",
+  "execution_time_ms": 1873
+}

@@ -1250,6 +1250,22 @@ export const videoCourseStudentRouter = router({
     })
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      // 若 screenshotUrl 是 base64，自動上傳到 S3 取得真正 URL
+      let finalScreenshotUrl = input.screenshotUrl ?? null;
+      if (finalScreenshotUrl && finalScreenshotUrl.startsWith('data:')) {
+        try {
+          const { storagePut } = await import('../storage');
+          const base64Data = finalScreenshotUrl.replace(/^data:\w+\/\w+;base64,/, '');
+          const ext = finalScreenshotUrl.match(/data:image\/(\w+);/)?.[1] || 'jpg';
+          const buffer = Buffer.from(base64Data, 'base64');
+          const fileKey = `qa-images/${ctx.user.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
+          const { url } = await storagePut(fileKey, buffer, `image/${ext}`);
+          finalScreenshotUrl = url;
+        } catch (e) {
+          // 上傳失敗就不存截圖 URL
+          finalScreenshotUrl = null;
+        }
+      }
       await db.insert(savedQa).values({
         userId: ctx.user.id,
         unitId: input.unitId,
@@ -1257,7 +1273,7 @@ export const videoCourseStudentRouter = router({
         videoTimeSec: input.videoTimeSec,
         questionText: input.questionText,
         aiAnswer: input.aiAnswer,
-        screenshotUrl: input.screenshotUrl ?? null,
+        screenshotUrl: finalScreenshotUrl,
       });
       return { success: true };
     }),
