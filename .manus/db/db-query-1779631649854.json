@@ -1,0 +1,52 @@
+{
+  "query": "SELECT id, book_id, folder_name, title, created_at FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能書本' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, folder_name, title, created_at FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能書本' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "870017",
+      "book_id": "180001",
+      "folder_name": "智能書本",
+      "title": "第 4 頁有哪些常考的考點？",
+      "created_at": "2026-05-24 14:06:43"
+    },
+    {
+      "id": "870012",
+      "book_id": "180001",
+      "folder_name": "智能書本",
+      "title": "請幫我整理第 4 頁的重點內容",
+      "created_at": "2026-05-24 13:55:50"
+    },
+    {
+      "id": "720001",
+      "book_id": "570001",
+      "folder_name": "智能書本",
+      "title": "請幫我整理第 3 頁的重點內容",
+      "created_at": "2026-05-24 09:11:13"
+    },
+    {
+      "id": "690003",
+      "book_id": "570001",
+      "folder_name": "智能書本",
+      "title": "請幫我整理第 1 頁的重點內容",
+      "created_at": "2026-05-24 08:51:04"
+    },
+    {
+      "id": "690002",
+      "book_id": "570001",
+      "folder_name": "智能書本",
+      "title": "第 1 頁全文 — 刑法",
+      "created_at": "2026-05-24 08:50:08"
+    },
+    {
+      "id": "630002",
+      "book_id": "570001",
+      "folder_name": "智能書本",
+      "title": "第 26 頁有哪些常考的考點？",
+      "created_at": "2026-05-24 08:19:53"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tfolder_name\ttitle\tcreated_at\n870017\t180001\t智能書本\t第 4 頁有哪些常考的考點？\t2026-05-24 14:06:43\n870012\t180001\t智能書本\t請幫我整理第 4 頁的重點內容\t2026-05-24 13:55:50\n720001\t570001\t智能書本\t請幫我整理第 3 頁的重點內容\t2026-05-24 09:11:13\n690003\t570001\t智能書本\t請幫我整理第 1 頁的重點內容\t2026-05-24 08:51:04\n690002\t570001\t智能書本\t第 1 頁全文 — 刑法\t2026-05-24 08:50:08\n630002\t570001\t智能書本\t第 26 頁有哪些常考的考點？\t2026-05-24 08:19:53\n",
+  "stderr": "",
+  "execution_time_ms": 1774
+}

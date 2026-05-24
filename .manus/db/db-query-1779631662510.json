@@ -1,0 +1,24 @@
+{
+  "query": "SELECT id, book_id, subject_name, folder_name, title FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能書本' AND book_id = 180001 AND content != '__folder_placeholder__';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, subject_name, folder_name, title FROM smart_book_saved_messages WHERE user_id = 1 AND folder_name = '智能書本' AND book_id = 180001 AND content != '__folder_placeholder__';",
+  "rows": [
+    {
+      "id": "870012",
+      "book_id": "180001",
+      "subject_name": "NULL",
+      "folder_name": "智能書本",
+      "title": "請幫我整理第 4 頁的重點內容"
+    },
+    {
+      "id": "870017",
+      "book_id": "180001",
+      "subject_name": "NULL",
+      "folder_name": "智能書本",
+      "title": "第 4 頁有哪些常考的考點？"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tsubject_name\tfolder_name\ttitle\n870012\t180001\tNULL\t智能書本\t請幫我整理第 4 頁的重點內容\n870017\t180001\tNULL\t智能書本\t第 4 頁有哪些常考的考點？\n",
+  "stderr": "",
+  "execution_time_ms": 1747
+}

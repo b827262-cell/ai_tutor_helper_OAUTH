@@ -4801,8 +4801,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             );
           })}
         </div>
-        {/* 筆記列表 */}
-        <div className="flex-1 overflow-y-auto">
+        {/* 筆記列表（智能函授模式時隱藏） */}
+        <div className="flex-1 overflow-y-auto" style={{ display: showVideoSavedQA ? 'none' : undefined }}>
           {isLoading ? (<div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>) : notes.length === 0 ? (
             <div className="p-6 text-center">
               <Bookmark className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
@@ -4823,18 +4823,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
                 </div>
               </div>
-              {!selectMode && (
-                <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
-                  <select className="text-[9px] border border-border rounded px-0.5 py-0.5 bg-background cursor-pointer text-muted-foreground" value={(note as { folderName?: string | null }).folderName ?? ""} onChange={(e) => { const val = e.target.value; updateMutation.mutate({ id: note.id, folderName: val === "" ? null : val }); }}>
-                    <option value="">移到資料夾...</option>
-                    {(() => {
-                      const SYS = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
-                      const all = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
-                      return [...SYS.filter(f => all.includes(f)), ...all.filter(f => !SYS.includes(f)).sort()];
-                    })().map(f => (<option key={f} value={f}>{f}</option>))}
-                  </select>
-                </div>
-              )}
+
             </div>
           ))}
         </div>

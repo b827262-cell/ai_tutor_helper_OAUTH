@@ -1,0 +1,30 @@
+{
+  "query": "SELECT subject_name, folder_name, COUNT(*) as cnt FROM smart_book_saved_messages WHERE user_id = 1 AND (content IS NULL OR content != '__folder_placeholder__') AND book_id = 180001 GROUP BY subject_name, folder_name ORDER BY folder_name;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT subject_name, folder_name, COUNT(*) as cnt FROM smart_book_saved_messages WHERE user_id = 1 AND (content IS NULL OR content != '__folder_placeholder__') AND book_id = 180001 GROUP BY subject_name, folder_name ORDER BY folder_name;",
+  "rows": [
+    {
+      "subject_name": "資通安全管理",
+      "folder_name": "智能問答",
+      "cnt": "1"
+    },
+    {
+      "subject_name": "NULL",
+      "folder_name": "智能書本",
+      "cnt": "1"
+    },
+    {
+      "subject_name": "資通安全管理",
+      "folder_name": "智能知識",
+      "cnt": "1"
+    },
+    {
+      "subject_name": "資通安全管理",
+      "folder_name": "智能課堂",
+      "cnt": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "subject_name\tfolder_name\tcnt\n資通安全管理\t智能問答\t1\nNULL\t智能書本\t1\n資通安全管理\t智能知識\t1\n資通安全管理\t智能課堂\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1740
+}

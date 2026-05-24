@@ -3668,19 +3668,18 @@ export const savedNotesRouter = router({
       if (input?.bookId) countConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       const rows = await db
         .select({
-          subjectName: smartBookSavedMessages.subjectName,
           folderName: sql<string | null>`folder_name`,
           count: sql<number>`COUNT(*)`,
         })
         .from(smartBookSavedMessages)
         .where(and(...countConditions))
-        .groupBy(smartBookSavedMessages.subjectName, sql`folder_name`)
-        .orderBy(smartBookSavedMessages.subjectName, sql`folder_name`);
+        .groupBy(sql`folder_name`)
+        .orderBy(sql`folder_name`);
       // 將不在 rows 裡的資料夾名稱加入（空資料夾）
       const existingFolders = new Set(rows.map(r => r.folderName).filter(Boolean));
       for (const { folderName } of allFolderNames) {
         if (folderName && !existingFolders.has(folderName)) {
-          rows.push({ subjectName: null, folderName, count: 0 });
+          rows.push({ folderName, count: 0 });
         }
       }
       return rows;

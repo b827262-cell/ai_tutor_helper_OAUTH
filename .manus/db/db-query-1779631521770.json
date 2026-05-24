@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, book_id, folder_name, title, LEFT(content, 30) as content_preview, created_at FROM smart_book_saved_messages WHERE folder_name = '智能問答' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, folder_name, title, LEFT(content, 30) as content_preview, created_at FROM smart_book_saved_messages WHERE folder_name = '智能問答' AND content != '__folder_placeholder__' ORDER BY created_at DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "870014",
+      "book_id": "180001",
+      "folder_name": "智能問答",
+      "title": "「加解密安全協定」的最重要知識點是什麼？",
+      "content_preview": "「加解密安全協定」的核心在於確保傳輸層資料的機密性、完整性，",
+      "created_at": "2026-05-24 14:04:04"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tfolder_name\ttitle\tcontent_preview\tcreated_at\n870014\t180001\t智能問答\t「加解密安全協定」的最重要知識點是什麼？\t「加解密安全協定」的核心在於確保傳輸層資料的機密性、完整性，\t2026-05-24 14:04:04\n",
+  "stderr": "",
+  "execution_time_ms": 1800
+}
