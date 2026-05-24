@@ -1990,6 +1990,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const jumpToPage = (page: number) => setCurrentPage(page);
 
+  // 頁碼變化時自動靈默預擷取前後頁快取
+  useEffect(() => {
+    if (!bookId || !currentPage) return;
+    // 延遲 300ms 避免快速翻頁時連續觸發大量請求
+    const timer = setTimeout(() => {
+      const pagesToPrefetch = [currentPage - 1, currentPage, currentPage + 1].filter(p => p > 0);
+      pagesToPrefetch.forEach(p => {
+        getPageFullTextMutation.mutate({ bookId, page: p });
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, bookId]);
+
   // 鍵盤左右方向鍵翻頁
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
