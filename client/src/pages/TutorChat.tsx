@@ -2691,8 +2691,12 @@ export default function TutorChat() {
                       className="text-left px-4 py-3 rounded-xl border border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-sm text-muted-foreground hover:text-foreground"
                       onClick={() => {
                         const q = typeof s === 'string' ? s : (s.question ?? s);
-                        setInput(q);
-                        textareaRef.current?.focus();
+                        if (isAsking) return;
+                        setMessages((prev) => [...prev, { role: 'user', content: q, createdAt: Date.now() }]);
+                        setInput('');
+                        setIsAsking(true);
+                        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                        handleStreamAsk(q, [], answerMode);
                       }}
                     >
                       {typeof s === 'string' ? s : (s.question ?? s)}
