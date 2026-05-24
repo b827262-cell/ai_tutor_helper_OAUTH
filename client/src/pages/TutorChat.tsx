@@ -2318,11 +2318,54 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           </div>
         </>
       )}
+
+      {/* 擷取這頁全文 Dialog */}
+      {showPageTextDialog && pageFullText && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
+          <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <h3 className="font-semibold text-base">第 {currentPage} 頁全文</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{selectedBook?.title ?? ''}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center gap-1.5"
+                  onClick={() => {
+                    if (!pageFullText) return;
+                    const title = `第 ${currentPage} 頁全文 — ${selectedBook?.title ?? ''}`;
+                    saveBookNoteMutation.mutate({
+                      title,
+                      content: pageFullText,
+                      category: '智能書本',
+                      bookId,
+                      chapterId: selectedChapterId,
+                    } as any);
+                  }}
+                  disabled={saveBookNoteMutation.isPending}
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  存到筆記
+                </button>
+                <button
+                  className="w-8 h-8 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground"
+                  onClick={() => setShowPageTextDialog(false)}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="overflow-y-auto p-5 flex-1">
+              <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans text-foreground">{pageFullText}</pre>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── 主元件 ───────────────────────────────────────────────────────────────────
+// ─── 主元件 ─────────────────────────────────────────────────────────────────────────────────
 export default function TutorChat() {
   const { bookId } = useParams<{ bookId: string }>();
   const [, navigate] = useLocation();
@@ -2680,48 +2723,6 @@ export default function TutorChat() {
         />
       )}
 
-      {/* 擷取這頁全文 Dialog */}
-      {showPageTextDialog && pageFullText && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
-          <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-              <div>
-                <h3 className="font-semibold text-base">第 {currentPage} 頁全文</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">{book?.title ?? ''}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center gap-1.5"
-                  onClick={() => {
-                    if (!pageFullText) return;
-                    const title = `第 ${currentPage} 頁全文 — ${book?.title ?? ''}`;
-                    saveBookNoteMutation.mutate({
-                      title,
-                      content: pageFullText,
-                      category: '智能書本',
-                      bookId,
-                      chapterId: selectedChapterId,
-                    } as any);
-                  }}
-                  disabled={saveBookNoteMutation.isPending}
-                >
-                  <BookmarkPlus className="w-3.5 h-3.5" />
-                  存到筆記
-                </button>
-                <button
-                  className="w-8 h-8 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground"
-                  onClick={() => setShowPageTextDialog(false)}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div className="overflow-y-auto p-5 flex-1">
-              <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans text-foreground">{pageFullText}</pre>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 左側歷史抽屜 */}
       <HistorySidebar
