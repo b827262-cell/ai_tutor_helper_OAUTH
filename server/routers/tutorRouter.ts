@@ -3618,6 +3618,35 @@ export const savedNotesRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // 若有指定書本，自動建立六個系統資料夾（若尚未存在）
+      const SYSTEM_FOLDERS = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+      if (input?.bookId) {
+        const existingPlaceholders = await db
+          .select({ folderName: sql<string>`folder_name` })
+          .from(smartBookSavedMessages)
+          .where(and(
+            eq(smartBookSavedMessages.userId, ctx.user.id),
+            eq(smartBookSavedMessages.bookId, input.bookId),
+            sql`${smartBookSavedMessages.content} = '__folder_placeholder__'`,
+          ));
+        const existingNames = new Set(existingPlaceholders.map(r => r.folderName));
+        const missingFolders = SYSTEM_FOLDERS.filter(f => !existingNames.has(f));
+        if (missingFolders.length > 0) {
+          await db.insert(smartBookSavedMessages).values(
+            missingFolders.map(f => ({
+              bookId: input.bookId!,
+              userId: ctx.user.id,
+              title: `「${f}」資料夾`,
+              question: null,
+              content: '__folder_placeholder__',
+              subjectName: null,
+              folderName: f,
+            } as any))
+          );
+        }
+      }
+
       // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
       // 佔位記錄的 bookId 現在跟著書本走，可以直接用 bookId 過濾
       const folderConditions: SQL[] = [

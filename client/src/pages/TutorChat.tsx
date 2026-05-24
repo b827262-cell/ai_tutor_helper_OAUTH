@@ -4769,7 +4769,9 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             const systemFolders = SYSTEM_FOLDER_ORDER.filter(f => allFolders.includes(f));
             const customFolders = allFolders.filter(f => !SYSTEM_FOLDER_ORDER.includes(f)).sort();
             return [...systemFolders, ...customFolders];
-          })().map(folder => (
+          })().map(folder => {
+            const isSystemFolder = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'].includes(folder);
+            return (
             <div key={folder} className="group">
               {renamingFolder === folder ? (
                 <div className="flex items-center gap-1 px-1">
@@ -4786,14 +4788,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   ) : (
                   <button onClick={() => { setActiveFolder(folder); setShowVideoSavedQA(false); }} className={`flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>{activeFolder === folder && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}<span className="truncate">{folder}</span><span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span></button>
                   )}
+                  {!isSystemFolder && (
                   <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Button size="icon" variant="ghost" className="h-5 w-5 text-muted-foreground hover:text-primary" onClick={(e) => { e.stopPropagation(); setRenamingFolder(folder); setRenameInput(folder); }}><Pencil className="w-2.5 h-2.5" /></Button>
                     <Button size="icon" variant="ghost" className="h-5 w-5 text-destructive" onClick={(e) => { e.stopPropagation(); if (confirm(`刪除資料夾「${folder}」？`)) deleteFolderMutation.mutate({ folderName: folder }); }}><Trash2 className="w-2.5 h-2.5" /></Button>
                   </div>
+                  )}
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
         {/* 筆記列表 */}
         <div className="flex-1 overflow-y-auto">
