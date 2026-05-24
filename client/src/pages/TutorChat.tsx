@@ -2337,10 +2337,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     saveBookNoteMutation.mutate({
                       title,
                       content: pageFullText,
-                      category: '智能書本',
+                      folderName: '智能書本',
                       bookId,
-                      chapterId: selectedChapterId,
-                    } as any);
+                      chapterId: selectedChapterId ?? null,
+                    });
                   }}
                   disabled={saveBookNoteMutation.isPending}
                 >
@@ -4630,7 +4630,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               {!selectMode && (
                 <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
                   <select className="text-[9px] border border-border rounded px-0.5 py-0.5 bg-background cursor-pointer text-muted-foreground" value={(note as { folderName?: string | null }).folderName ?? ""} onChange={(e) => { const val = e.target.value; updateMutation.mutate({ id: note.id, folderName: val === "" ? null : val }); }}>
-                    <option value="">未分類</option>
+                    <option value="">移到資料夾...</option>
                     {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(f => (<option key={f} value={f}>{f}</option>))}
                   </select>
                 </div>

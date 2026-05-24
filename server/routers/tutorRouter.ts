@@ -1488,6 +1488,50 @@ export const tutorChatRouter = router({
         } catch { /* 解析失敗繼續正常回答 */ }
       }
 
+      // 5b-2. 搜尋學員個人筆記（RAG）
+      let notesContent = "";
+      if (!isCasual) try {
+        const { savedNotes } = await import("../../drizzle/schema");
+        // 取該學員在此書本的所有筆記
+        const userNotes = await db
+          .select({ title: savedNotes.title, content: savedNotes.content, note: savedNotes.note, category: savedNotes.folderName })
+          .from(savedNotes)
+          .where(and(eq(savedNotes.userId, ctx.user.id), eq(savedNotes.bookId, input.bookId)))
+          .limit(100);
+        if (userNotes.length > 0) {
+          const kwTokens = input.question.split(/[\s，。？！、：；,\.?!;（）「」【】]/).filter(k => k.length >= 2 && k.length <= 10);
+          const matchedNotes = userNotes.filter(n => {
+            const text = `${n.title ?? ''} ${n.content ?? ''} ${n.note ?? ''}`;
+            return kwTokens.some(k => text.includes(k));
+          }).slice(0, 3);
+          if (matchedNotes.length > 0) {
+            notesContent = "\n\n【學員個人筆記（與問題相關）】\n";
+            for (const n of matchedNotes) {
+              notesContent += `\n📝 ${n.title ?? '（無標題）'}\n`;
+              if (n.content) notesContent += `   內容：${n.content.slice(0, 400)}\n`;
+              if (n.note) notesContent += `   個人筆記：${n.note.slice(0, 200)}\n`;
+            }
+          }
+        }
+      } catch { /* 筆記 RAG 搜尋失敗不影響主要回答 */ }
+
+      // 5b-3. 擷取全文快取 context（若學員曾擷取過當前頁面，自動帶入原文）
+      let cachedPageContent = "";
+      if (!isCasual && input.currentPage && input.currentPage > 0) try {
+        const cached = await db
+          .select({ text: pageTextCache.text })
+          .from(pageTextCache)
+          .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.currentPage)))
+          .limit(1);
+        if (cached.length > 0 && cached[0].text) {
+          // 只有在書本搜尋沒有找到當前頁面時才補充（避免重複）
+          const alreadyHasCurrentPage = foundSources.some(s => s.page === input.currentPage && s.type === 'book');
+          if (!alreadyHasCurrentPage) {
+            cachedPageContent = `\n\n【第 ${input.currentPage} 頁完整原文（已擷取快取）】\n${cached[0].text.slice(0, 2000)}`;
+          }
+        }
+      } catch { /* 快取查詢失敗不影響主要回答 */ }
+
       // 5c. isFollowUp：從書本知識點（lessonPoints）搜尋相關內容，確保能回答
       let lessonPointContent = "";
       if (!isCasual && input.isFollowUp) {
@@ -1559,7 +1603,7 @@ export const tutorChatRouter = router({
         ? input.question
         : `學生問題：${input.question}\n\n${
             bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
-          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}`;
+          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
 
       const userMsgContent: string | Array<{type: string; text?: string; image_url?: {url: string; detail: string}}> =
         (input.imageUrls && input.imageUrls.length > 0 && !isCasual)
