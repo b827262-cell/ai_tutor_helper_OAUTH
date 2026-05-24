@@ -2165,10 +2165,26 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <Bot className="w-4 h-4 text-primary" />
                 <span className="text-xs font-semibold text-foreground">AI 問答</span>
                 {selectedChapterTitle && (
-                  <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[120px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[100px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
+                {/* 頁碼顯示與手動輸入 */}
+                <div className="flex items-center gap-1 ml-auto">
+                  <span className="text-[10px] text-muted-foreground">第</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={currentPage}
+                    onChange={e => {
+                      const v = parseInt(e.target.value);
+                      if (!isNaN(v) && v >= 1) setCurrentPage(v);
+                    }}
+                    className="w-10 h-5 text-[10px] text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    title="目前解析頁碼（可手動修改）"
+                  />
+                  <span className="text-[10px] text-muted-foreground">頁</span>
+                </div>
                 {chatMessages.length > 0 && (
-                  <button className="ml-auto text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
+                  <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
                 )}
               </div>
               {!selectedChapterTitle && (
