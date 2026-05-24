@@ -15,6 +15,7 @@ import {
   tutorSubjects,
   tutorSubjectBooks,
   tutorSubjectExamSources,
+  tutorSubjectVideoCourses,
   tutorChatSessions,
   tutorChatMessages,
   smartBookChapters,
@@ -418,6 +419,77 @@ export const tutorSubjectExamSourcesAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       await db.delete(tutorSubjectExamSources).where(eq(tutorSubjectExamSources.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 類科關聯影音函授課程（後台）====================
+export const tutorSubjectVideoCoursesAdminRouter = router({
+  // 取得某類科的關聯影音課程
+  getBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 直接用 SQL JOIN
+      const rows = await db.execute(
+        sql`SELECT tsvc.id, tsvc.video_course_id, tsvc.sort_order, vc.title, vc.description, vc.is_published
+            FROM tutor_subject_video_courses tsvc
+            JOIN video_courses vc ON vc.id = tsvc.video_course_id
+            WHERE tsvc.subject_id = ${input.subjectId}
+            ORDER BY tsvc.sort_order ASC, tsvc.id ASC`
+      );
+      return (rows as any[])[0] as Array<{ id: number; video_course_id: number; sort_order: number; title: string; description: string | null; is_published: number }>;
+    }),
+
+  // 搜尋可關聯的影音課程
+  searchCourses: protectedProcedure
+    .input(z.object({ search: z.string().optional(), limit: z.number().default(20) }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const searchWhere = input.search
+        ? sql`WHERE title LIKE ${`%${input.search}%`}`
+        : sql``;
+      const rows = await db.execute(
+        sql`SELECT id, title, description, is_published FROM video_courses ${searchWhere} ORDER BY sort_order ASC, id ASC LIMIT ${input.limit}`
+      );
+      return (rows as any[])[0] as Array<{ id: number; title: string; description: string | null; is_published: number }>;
+    }),
+
+  // 新增關聯
+  addCourse: protectedProcedure
+    .input(z.object({ subjectId: z.number(), videoCourseId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const existing = await db.select({ id: tutorSubjectVideoCourses.id })
+        .from(tutorSubjectVideoCourses)
+        .where(and(
+          eq(tutorSubjectVideoCourses.subjectId, input.subjectId),
+          eq(tutorSubjectVideoCourses.videoCourseId, input.videoCourseId),
+        )).limit(1);
+      if (existing.length > 0) return { success: true, id: existing[0].id };
+      const [result] = await db.insert(tutorSubjectVideoCourses).values({
+        subjectId: input.subjectId,
+        videoCourseId: input.videoCourseId,
+        sortOrder: 0,
+        createdAt: Date.now(),
+      });
+      return { success: true, id: (result as any).insertId };
+    }),
+
+  // 移除關聯
+  removeCourse: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(tutorSubjectVideoCourses).where(eq(tutorSubjectVideoCourses.id, input.id));
       return { success: true };
     }),
 });

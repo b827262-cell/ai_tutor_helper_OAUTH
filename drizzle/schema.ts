@@ -3504,3 +3504,20 @@ export const aiClassroomRecords = mysqlTable("ai_classroom_records", {
 ]);
 export type AiClassroomRecord = typeof aiClassroomRecords.$inferSelect;
 export type InsertAiClassroomRecord = typeof aiClassroomRecords.$inferInsert;
+
+// ==================== 類科 × 影音函授課程 多對多關聯 ====================
+// 管理員在類科管理頁面指定哪些影音課程屬於該類科
+export const tutorSubjectVideoCourses = mysqlTable("tutor_subject_video_courses", {
+  id: int("id").autoincrement().primaryKey(),
+  subjectId: int("subject_id").notNull(),         // 對應 tutorSubjects.id
+  videoCourseId: int("video_course_id").notNull(), // 對應 video_courses.id
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("tsvc_subjectId_idx").on(table.subjectId),
+  index("tsvc_videoCourseId_idx").on(table.videoCourseId),
+  index("tsvc_subjectId_videoCourseId_idx").on(table.subjectId, table.videoCourseId),
+]);
+export type TutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferSelect;
+export type InsertTutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferInsert;

@@ -24,6 +24,7 @@ import {
   Brain,
   History,
   ClipboardList,
+  Video,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -60,6 +61,11 @@ function SubjectCard({ subject }: { subject: Subject }) {
   const [examSearch, setExamSearch] = useState('');
   const [selectedExamIds, setSelectedExamIds] = useState<Set<number>>(new Set());
   const [addingExams, setAddingExams] = useState(false);
+  // 關聯函授狀態
+  const [showAddCourse, setShowAddCourse] = useState(false);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [selectedCourseIds, setSelectedCourseIds] = useState<Set<number>>(new Set());
+  const [addingCourses, setAddingCourses] = useState(false);
   const utils = trpc.useUtils();
 
   const { data: allSmartBooks = [] } = trpc.tutorSubjectBooksAdmin.getAllSmartBooks.useQuery(
@@ -111,6 +117,47 @@ function SubjectCard({ subject }: { subject: Subject }) {
       { subjectId: subject.id },
       { enabled: expanded }
     );
+
+  const { data: linkedCourses = [], isLoading: coursesLoading } =
+    trpc.tutorSubjectVideoCoursesAdmin.getBySubject.useQuery(
+      { subjectId: subject.id },
+      { enabled: expanded }
+    );
+
+  const { data: searchedCourses = [] } =
+    trpc.tutorSubjectVideoCoursesAdmin.searchCourses.useQuery(
+      { search: courseSearch, limit: 20 },
+      { enabled: showAddCourse }
+    );
+
+  const addCourseMutation = trpc.tutorSubjectVideoCoursesAdmin.addCourse.useMutation();
+  const removeCourseMutation = trpc.tutorSubjectVideoCoursesAdmin.removeCourse.useMutation({
+    onSuccess: () => {
+      toast.success('已移除關聯');
+      utils.tutorSubjectVideoCoursesAdmin.getBySubject.invalidate({ subjectId: subject.id });
+    },
+    onError: (e) => toast.error('移除失敗：' + e.message),
+  });
+
+  const handleAddCourses = async () => {
+    if (selectedCourseIds.size === 0) return;
+    setAddingCourses(true);
+    let added = 0;
+    for (const videoCourseId of selectedCourseIds) {
+      try {
+        await addCourseMutation.mutateAsync({ subjectId: subject.id, videoCourseId });
+        added++;
+      } catch (e: any) {
+        toast.error('新增失敗：' + (e?.message ?? ''));
+      }
+    }
+    setAddingCourses(false);
+    if (added > 0) toast.success(`已新增 ${added} 筆關聯函授`);
+    setShowAddCourse(false);
+    setCourseSearch('');
+    setSelectedCourseIds(new Set());
+    utils.tutorSubjectVideoCoursesAdmin.getBySubject.invalidate({ subjectId: subject.id });
+  };
 
   const { data: searchedExams = [] } =
     trpc.tutorSubjectExamSourcesAdmin.searchSources.useQuery(
@@ -408,6 +455,85 @@ function SubjectCard({ subject }: { subject: Subject }) {
                     </div>
                     <Button variant="ghost" size="icon" className="flex-shrink-0 text-destructive hover:text-destructive"
                       onClick={() => removeExamMutation.mutate({ id: exam.id })}>
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 關聯函授區塊 */}
+          <div className="mt-5 pt-4 border-t border-border">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-medium text-muted-foreground">關聯函授</h4>
+              <Button size="sm" variant="outline" onClick={() => setShowAddCourse(!showAddCourse)}>
+                <Plus className="w-3 h-3 mr-1" />新增函授
+              </Button>
+            </div>
+
+            {showAddCourse && (
+              <div className="space-y-2 mb-3 p-3 bg-muted/30 rounded-lg">
+                <Input
+                  placeholder="搜尋課程名稱..."
+                  value={courseSearch}
+                  onChange={(e) => { setCourseSearch(e.target.value); setSelectedCourseIds(new Set()); }}
+                  className="h-8 text-xs"
+                />
+                {(searchedCourses as any[]).length > 0 && (
+                  <div className="border border-border rounded-lg max-h-48 overflow-y-auto bg-background">
+                    {(searchedCourses as any[]).map((course) => (
+                      <label key={course.id} className={`flex items-center gap-2 p-2 cursor-pointer hover:bg-muted/50 ${selectedCourseIds.has(course.id) ? 'bg-primary/10' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={selectedCourseIds.has(course.id)}
+                          onChange={(e) => {
+                            setSelectedCourseIds(prev => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(course.id);
+                              else next.delete(course.id);
+                              return next;
+                            });
+                          }}
+                          className="accent-primary"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium truncate">{course.title}</p>
+                          <p className="text-xs text-muted-foreground">{course.is_published ? '已發布' : '草稿'}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {(searchedCourses as any[]).length === 0 && courseSearch && (
+                  <p className="text-xs text-muted-foreground py-1">未找到相關課程</p>
+                )}
+                <div className="flex gap-2 items-center">
+                  <Button size="sm" disabled={selectedCourseIds.size === 0 || addingCourses} onClick={handleAddCourses}>
+                    {addingCourses ? <Loader2 className="w-4 h-4 animate-spin" /> : `確認新增${selectedCourseIds.size > 0 ? ` (${selectedCourseIds.size})` : ''}`}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setShowAddCourse(false); setCourseSearch(''); setSelectedCourseIds(new Set()); }}>取消</Button>
+                </div>
+              </div>
+            )}
+
+            {coursesLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-2"><Loader2 className="w-4 h-4 animate-spin" />載入中...</div>
+            ) : (linkedCourses as any[]).length === 0 ? (
+              <p className="text-sm text-muted-foreground py-2">尚未關聯任何函授課程</p>
+            ) : (
+              <div className="space-y-2">
+                {(linkedCourses as any[]).map((course) => (
+                  <div key={course.id} className="flex items-center gap-3 p-2 rounded-lg bg-muted/50">
+                    <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center flex-shrink-0">
+                      <Video className="w-4 h-4 text-blue-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{course.title}</p>
+                      <p className="text-xs text-muted-foreground">{course.is_published ? '已發布' : '草稿'}</p>
+                    </div>
+                    <Button variant="ghost" size="icon" className="flex-shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => removeCourseMutation.mutate({ id: course.id })}>
                       <X className="w-4 h-4" />
                     </Button>
                   </div>

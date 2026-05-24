@@ -1046,19 +1046,25 @@ export const videoCourseStudentRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
-    // 如果傳入 subjectId，則顯示該類科的課程 + 全科目通用課程（subjectId IS NULL）
-    const whereConditions = input?.subjectId
-      ? and(
-          eq(videoCorses.isPublished, 1),
-          sql`(${videoCorses.subjectId} = ${input.subjectId} OR ${videoCorses.subjectId} IS NULL)`
-        )
-      : eq(videoCorses.isPublished, 1);
+    let courses: any[];
 
-    const courses = await db2
-      .select()
-      .from(videoCorses)
-      .where(whereConditions)
-      .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
+    if (input?.subjectId) {
+      // 有 subjectId：查詢 tutor_subject_video_courses 關聯表，只顯示管理員已關聯的課程
+      const rows = await db2.execute(
+        sql`SELECT vc.* FROM video_courses vc
+            INNER JOIN tutor_subject_video_courses tsvc ON tsvc.video_course_id = vc.id
+            WHERE tsvc.subject_id = ${input.subjectId} AND vc.is_published = 1
+            ORDER BY tsvc.sort_order ASC, vc.sort_order ASC, vc.id ASC`
+      );
+      courses = (rows as any[])[0] as any[];
+    } else {
+      // 沒有 subjectId：顯示所有已發布課程（/video-course 頁面用）
+      courses = await db2
+        .select()
+        .from(videoCorses)
+        .where(eq(videoCorses.isPublished, 1))
+        .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
+    }
 
     // 附加每個課程的單元數量
     const coursesWithCount = await Promise.all(courses.map(async (course) => {

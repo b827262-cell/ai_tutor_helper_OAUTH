@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS tutor_subject_video_courses (\n  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  subject_id INT NOT NULL,\n  video_course_id INT NOT NULL,\n  sort_order INT NOT NULL DEFAULT 0,\n  created_at BIGINT NOT NULL,\n  UNIQUE KEY uq_subject_course (subject_id, video_course_id)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS tutor_subject_video_courses (\n  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  subject_id INT NOT NULL,\n  video_course_id INT NOT NULL,\n  sort_order INT NOT NULL DEFAULT 0,\n  created_at BIGINT NOT NULL,\n  UNIQUE KEY uq_subject_course (subject_id, video_course_id)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1896
+}

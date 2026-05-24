@@ -69,7 +69,7 @@ import { ollamaRegionRouter } from "./routers/ollamaRegionRouter";
 import { convertChineseRouter } from "./routers/convertChineseRouter";
 import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRouter";
 import { checklistRouter } from "./routers/checklistRouter";
-import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
+import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorSubjectVideoCoursesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -232,6 +232,7 @@ export const appRouter = router({
   tutorSubjectsAdmin: tutorSubjectsAdminRouter,
   tutorSubjectBooksAdmin: tutorSubjectBooksAdminRouter,
   tutorSubjectExamSourcesAdmin: tutorSubjectExamSourcesAdminRouter,
+  tutorSubjectVideoCoursesAdmin: tutorSubjectVideoCoursesAdminRouter,
   tutorPublic: tutorPublicRouter,
   tutorChat: tutorChatRouter,
   tutorAdminRecords: tutorAdminRecordsRouter,
