@@ -3952,6 +3952,11 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
           {/* 對話記錄 */}
           <div className="space-y-4">
             {conversation.map((item, i) => {
+              // 判斷是否為最後一個 teacher 訊息（用來嵌入選擇題）
+              const isLastTeacher = item.role === "teacher" && i === conversation.map((c, idx) => c.role === "teacher" ? idx : -1).filter(x => x >= 0).at(-1);
+              const showInlineQuiz = isLastTeacher && (phase === "quiz" || phase === "feedback");
+              const displayQuiz = phase === "feedback" ? answeredQuiz : currentQuiz;
+              const hasAnswered = !!selectedAnswer;
 
               return (
                 <div key={i} className={`flex gap-3 ${item.role === "student" ? "justify-end" : "justify-start"}`}>
@@ -3998,6 +4003,95 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                               </button>
                             )}
                             <Streamdown>{item.content}</Streamdown>
+                            {/* 嵌入式選擇題：只在最後一個 teacher 訊息且 quiz/feedback 階段顯示 */}
+                            {showInlineQuiz && displayQuiz && !(phase === "quiz" && isLoading) && (
+                              <div className="mt-3 pt-3 border-t border-border/50">
+                                <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/40">
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <div className="w-5 h-5 rounded-md bg-blue-500 flex items-center justify-center">
+                                      <span className="text-white text-xs font-bold">❓</span>
+                                    </div>
+                                    <p className="text-xs font-semibold text-blue-700">📝 考考你</p>
+                                  </div>
+                                  <p className="text-sm font-semibold mb-3 leading-relaxed text-foreground">{displayQuiz.question}</p>
+                                  <div className="grid grid-cols-1 gap-1.5">
+                                    {displayQuiz.options.map((opt) => {
+                                      const isSelected = selectedAnswer === opt.label;
+                                      const isCorrectOpt = opt.label.toUpperCase() === displayQuiz.correctAnswer.toUpperCase();
+                                      return (
+                                        <div key={opt.label}>
+                                          <button
+                                            onClick={() => handleSelectAnswer(opt.label)}
+                                            disabled={hasAnswered}
+                                            className={`w-full text-left px-3 py-2 rounded-xl border-2 transition-all text-xs flex items-center gap-3 ${
+                                              hasAnswered
+                                                ? isCorrectOpt
+                                                  ? "border-emerald-400 bg-emerald-50 text-emerald-900"
+                                                  : isSelected
+                                                  ? "border-amber-400 bg-amber-50 text-amber-900"
+                                                  : "border-border/40 bg-muted/20 text-muted-foreground"
+                                                : "border-blue-100 bg-white hover:border-blue-400 hover:bg-blue-50 cursor-pointer"
+                                            }`}
+                                          >
+                                            <span className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                                              hasAnswered
+                                                ? isCorrectOpt
+                                                  ? "bg-emerald-500 text-white"
+                                                  : isSelected
+                                                  ? "bg-amber-400 text-white"
+                                                  : "bg-muted/50 text-muted-foreground"
+                                                : "bg-blue-100 text-blue-700"
+                                            }`}>{opt.label}</span>
+                                            <span className="flex-1">{opt.text}</span>
+                                            {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
+                                            {hasAnswered && isSelected && !isCorrectOpt && <span className="text-amber-500 text-sm flex-shrink-0">✗</span>}
+                                          </button>
+                                          {showExplanations && hasAnswered && opt.explanation && (
+                                            <div className={`mt-1 ml-9 px-3 py-2 rounded-lg text-xs leading-relaxed border ${
+                                              isCorrectOpt
+                                                ? "bg-emerald-50 border-emerald-100 text-emerald-800"
+                                                : isSelected
+                                                ? "bg-amber-50 border-amber-100 text-amber-800"
+                                                : "bg-muted/30 border-border/20 text-muted-foreground"
+                                            }`}>
+                                              <span className="font-semibold mr-1">{isCorrectOpt ? "✓ 正確：" : isSelected ? "✗ 提示：" : "提示："}</span>
+                                              {opt.explanation}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                  {/* 自由提問 */}
+                                  {phase === "quiz" && (
+                                    <div className="mt-3 flex gap-2">
+                                      <Input
+                                        placeholder="有問題可以問老師..."
+                                        value={userInput}
+                                        onChange={(e) => setUserInput(e.target.value)}
+                                        onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
+                                        className="flex-1 h-9 text-sm"
+                                      />
+                                      <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
+                                        <Send className="w-3.5 h-3.5" />
+                                      </Button>
+                                    </div>
+                                  )}
+                                  {/* 下一題按鈕 */}
+                                  {phase === "feedback" && !isLoading && pendingNextKP && (
+                                    <div className="mt-3 flex justify-end">
+                                      <Button
+                                        size="sm"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                                        onClick={handleNextQuestion}
+                                      >
+                                        下一題 <ArrowRight className="w-3.5 h-3.5" />
+                                      </Button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             {/* 知識點訊息：顯示已答題收合卡片 + 儲存筆記按鈕 */}
                             {item.kp && item.content.includes(`【知識點`) && (
                               <div className="mt-2 pt-2 border-t border-border/50 space-y-2">
@@ -4094,102 +4188,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             )}
           </div>
 
-          {/* AI 主動出題：選擇題選項區 */}
-          {/* feedback 階段用 answeredQuiz（已答題快照），不再顯示新題 */}
-          {(phase === "quiz" || phase === "feedback") && (() => {
-            // feedback 階段：只顯示已答題的快照（answeredQuiz），不顯示新題
-            const displayQuiz = phase === "feedback" ? answeredQuiz : currentQuiz;
-            if (!displayQuiz) return null;
-            if (phase === "quiz" && isLoading) return null;
-            const hasAnswered = !!selectedAnswer;
-            return (
-              <div className="mt-4 p-4 rounded-2xl border border-blue-200 bg-blue-50/40 max-w-[96%] mx-auto">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-6 h-6 rounded-lg bg-blue-500 flex items-center justify-center">
-                    <span className="text-white text-xs font-bold">❓</span>
-                  </div>
-                  <p className="text-sm font-semibold text-blue-700">📝 考考你</p>
-                </div>
-                <p className="text-sm font-semibold mb-4 leading-relaxed text-foreground">{displayQuiz.question}</p>
-                <div className="grid grid-cols-1 gap-2 max-w-[95%]">
-                  {displayQuiz.options.map((opt) => {
-                    const isSelected = selectedAnswer === opt.label;
-                    const isCorrectOpt = opt.label.toUpperCase() === displayQuiz.correctAnswer.toUpperCase();
-                    return (
-                      <div key={opt.label}>
-                        <button
-                          onClick={() => handleSelectAnswer(opt.label)}
-                          disabled={hasAnswered}
-                          className={`w-full text-left px-3 py-2 rounded-xl border-2 transition-all text-xs flex items-center gap-3 ${
-                            hasAnswered
-                              ? isCorrectOpt
-                                ? "border-emerald-400 bg-emerald-50 text-emerald-900"
-                                : isSelected
-                                ? "border-amber-400 bg-amber-50 text-amber-900"
-                                : "border-border/40 bg-muted/20 text-muted-foreground"
-                              : "border-blue-100 bg-white hover:border-blue-400 hover:bg-blue-50 cursor-pointer"
-                          }`}
-                        >
-                          <span className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0 ${
-                            hasAnswered
-                              ? isCorrectOpt
-                                ? "bg-emerald-500 text-white"
-                                : isSelected
-                                ? "bg-amber-400 text-white"
-                                : "bg-muted/50 text-muted-foreground"
-                              : "bg-blue-100 text-blue-700"
-                          }`}>{opt.label}</span>
-                          <span className="flex-1">{opt.text}</span>
-                          {hasAnswered && isCorrectOpt && <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
-                          {hasAnswered && isSelected && !isCorrectOpt && <span className="text-amber-500 text-sm flex-shrink-0">✗</span>}
-                        </button>
-                        {/* 選項解釋：選完後顯示 */}
-                        {showExplanations && hasAnswered && opt.explanation && (
-                          <div className={`mt-1 ml-9 px-3 py-2 rounded-lg text-xs leading-relaxed border ${
-                            isCorrectOpt
-                              ? "bg-emerald-50 border-emerald-100 text-emerald-800"
-                              : isSelected
-                              ? "bg-amber-50 border-amber-100 text-amber-800"
-                              : "bg-muted/30 border-border/20 text-muted-foreground"
-                          }`}>
-                            <span className="font-semibold mr-1">{isCorrectOpt ? "✓ 正確：" : isSelected ? "✗ 提示：" : "提示："}</span>
-                            {opt.explanation}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {/* 自由提問 */}
-                {phase === "quiz" && (
-                  <div className="mt-3 flex gap-2">
-                    <Input
-                      placeholder="有問題可以問老師..."
-                      value={userInput}
-                      onChange={(e) => setUserInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
-                      className="flex-1 h-9 text-sm"
-                    />
-                    <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
-                      <Send className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                )}
-                {/* 下一題按鈕：feedback 階段且 AI 評語已回來且有下一題 */}
-                {phase === "feedback" && !isLoading && pendingNextKP && (
-                  <div className="mt-3 flex justify-end">
-                    <Button
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
-                      onClick={handleNextQuestion}
-                    >
-                      下一題 <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {/* 選擇題已移入最後一個 teacher 訊息卡片內部 */}
 
           {/* 課程結束 */}
           {phase === "summary" && !isLoading && (
