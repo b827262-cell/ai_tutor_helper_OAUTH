@@ -2186,8 +2186,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             style={{ position: 'absolute', inset: 0, zIndex: 5, background: 'transparent', pointerEvents: 'all', userSelect: 'none' }}
             onContextMenu={e => e.preventDefault()}
           />
-          {/* 遠蓋工具列右側的下載/列印/儲存按鈕區域 */}
-          <div style={{ position: 'absolute', top: 0, right: 0, width: '130px', height: '36px', background: 'var(--background, #fff)', zIndex: 10, pointerEvents: 'all' }} />
+          {/* 遠蓋工具列右側的下載/列印/儲存按鈕區域（配合 PDF.js 工具列背景色 #f9f9f9） */}
+          <div style={{ position: 'absolute', top: 0, right: 0, width: '130px', height: '36px', background: '#f9f9f9', zIndex: 10, pointerEvents: 'all' }} />
         </div>
       </div>
 
