@@ -27,7 +27,7 @@ import {
   practiceWrongBook,
   pageTextCache,
 } from "../../drizzle/schema";
-import { eq, desc, asc, and, like, or, sql, count, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, like, or, sql, count, notInArray, type SQL } from "drizzle-orm";
 
 // ==================== 類科管理（後台）====================
 export const tutorSubjectsAdminRouter = router({
@@ -714,8 +714,30 @@ export const tutorPublicRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA, examSetQuestions, examSets } = await import('../../drizzle/schema');
+      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA, examSetQuestions, examSets, bookSuggestionCache } = await import('../../drizzle/schema');
       const excludeSet = new Set(input.excludeQuestions ?? []);
+
+      // 【快取優先】若每本書快取已達 100 個，直接從快取隨機取 4 個
+      const bookId0 = input.bookIds[0];
+      if (bookId0) {
+        const cacheCount = await db
+          .select({ cnt: sql<number>`COUNT(*)` })
+          .from(bookSuggestionCache)
+          .where(eq(bookSuggestionCache.bookId, bookId0));
+        const total = Number(cacheCount[0]?.cnt ?? 0);
+        if (total >= 100) {
+          const cached = await db
+            .select({ question: bookSuggestionCache.question })
+            .from(bookSuggestionCache)
+            .where(and(
+              eq(bookSuggestionCache.bookId, bookId0),
+              notInArray(bookSuggestionCache.question, input.excludeQuestions?.length ? input.excludeQuestions : ['__none__']),
+            ))
+            .orderBy(sql`RAND()`)
+            .limit(4);
+          if (cached.length >= 4) return cached.map(r => r.question);
+        }
+      }
 
       // 隨機洗牌函數
       function shuffle<T>(arr: T[]): T[] {
@@ -915,7 +937,38 @@ export const tutorPublicRouter = router({
       }
       const top4 = deduped.slice(0, 4);
       // 用 AI 精簡超長問題（超過 30 字的）
-      return await shortenLongQuestions(top4);
+      const finalQuestions = await shortenLongQuestions(top4);
+
+      // 【存入快取】將本次撈到的所有問題存入快取（最多 100 個，超過後不再新增）
+      if (bookId0) {
+        try {
+          const cacheCountNow = await db
+            .select({ cnt: sql<number>`COUNT(*)` })
+            .from(bookSuggestionCache)
+            .where(eq(bookSuggestionCache.bookId, bookId0));
+          const currentTotal = Number(cacheCountNow[0]?.cnt ?? 0);
+          if (currentTotal < 100) {
+            const remaining = 100 - currentTotal;
+            const toInsert = deduped.slice(0, remaining).map(q => ({
+              bookId: bookId0,
+              question: q,
+              createdAt: Date.now(),
+            }));
+            if (toInsert.length > 0) {
+              // INSERT IGNORE 避免重複衝突
+              for (const item of toInsert) {
+                await db.execute(
+                  sql`INSERT IGNORE INTO book_suggestion_cache (book_id, question, created_at) VALUES (${item.bookId}, ${item.question}, ${item.createdAt})`
+                );
+              }
+            }
+          }
+        } catch {
+          // 快取存入失敗不影響正常回傳
+        }
+      }
+
+      return finalQuestions;
     }),
   // 取得公開書本（含 pdfUrl，給智能書本 Tab 選擇切換用）
   // 若傳入 subjectId 則只回傳該類科的書本

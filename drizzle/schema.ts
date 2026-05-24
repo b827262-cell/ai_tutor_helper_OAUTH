@@ -3594,3 +3594,17 @@ export const pageAiResponseCache = mysqlTable("page_ai_response_cache", {
 ]);
 export type PageAiResponseCache = typeof pageAiResponseCache.$inferSelect;
 export type InsertPageAiResponseCache = typeof pageAiResponseCache.$inferInsert;
+
+// 首頁建議問題快取（每本書最多 100 個，累積後固定隨機取用）
+export const bookSuggestionCache = mysqlTable("book_suggestion_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  question: varchar("question", { length: 200 }).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("bsc_bookId_idx").on(table.bookId),
+  unique("bsc_bookId_question_uniq").on(table.bookId, table.question),
+]);
+export type BookSuggestionCache = typeof bookSuggestionCache.$inferSelect;
+export type InsertBookSuggestionCache = typeof bookSuggestionCache.$inferInsert;
