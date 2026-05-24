@@ -304,6 +304,7 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const saveQAMutation = trpc.videoCourseStudent.saveQA.useMutation();
+  const uploadQAImageMutation = trpc.videoCourseStudent.uploadQAImage.useMutation();
   const { data: savedQAList, refetch: refetchSavedQA } = trpc.videoCourseStudent.listSavedQA.useQuery({ unitId }, { enabled: !!unitId });
   const deleteSavedQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation();
   const { data: randomQuizData, refetch: refetchQuiz } = trpc.videoCourseQuestion.getRandomQuiz.useQuery(
@@ -992,13 +993,30 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
                             <button
                               onClick={async () => {
                                 if (isSaved) return;
+                                // 若截圖是 base64 dataUrl，先上傳到 S3 取得真正 URL
+                                let finalScreenshotUrl = lastImageUrl;
+                                if (lastImageUrl && lastImageUrl.startsWith('data:')) {
+                                  try {
+                                    const base64Data = lastImageUrl.replace(/^data:\w+\/\w+;base64,/, '');
+                                    const ext = lastImageUrl.match(/data:image\/(\w+);/)?.[1] || 'jpg';
+                                    const uploadResult = await uploadQAImageMutation.mutateAsync({
+                                      filename: `screenshot.${ext}`,
+                                      contentType: `image/${ext}`,
+                                      base64Data,
+                                    });
+                                    finalScreenshotUrl = uploadResult.url;
+                                  } catch (e) {
+                                    // 上傳失敗就不存截圖 URL
+                                    finalScreenshotUrl = undefined;
+                                  }
+                                }
                                 await saveQAMutation.mutateAsync({
                                   unitId,
                                   unitTitle: unit?.title ?? "",
                                   videoTimeSec: currentSec,
                                   questionText: lastQuestion || "截圖問答",
                                   aiAnswer: answer,
-                                  screenshotUrl: lastImageUrl,
+                                  screenshotUrl: finalScreenshotUrl,
                                 });
                                 setIsSaved(true);
                                 refetchSavedQA();
@@ -1056,13 +1074,29 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
                       <button
                         onClick={async () => {
                           if (isSaved) return;
+                          // 若截圖是 base64 dataUrl，先上傳到 S3 取得真正 URL
+                          let finalScreenshotUrl2 = lastImageUrl;
+                          if (lastImageUrl && lastImageUrl.startsWith('data:')) {
+                            try {
+                              const base64Data2 = lastImageUrl.replace(/^data:\w+\/\w+;base64,/, '');
+                              const ext2 = lastImageUrl.match(/data:image\/(\w+);/)?.[1] || 'jpg';
+                              const uploadResult2 = await uploadQAImageMutation.mutateAsync({
+                                filename: `screenshot.${ext2}`,
+                                contentType: `image/${ext2}`,
+                                base64Data: base64Data2,
+                              });
+                              finalScreenshotUrl2 = uploadResult2.url;
+                            } catch (e) {
+                              finalScreenshotUrl2 = undefined;
+                            }
+                          }
                           await saveQAMutation.mutateAsync({
                             unitId,
                             unitTitle: unit?.title ?? "",
                             videoTimeSec: currentSec,
                             questionText: lastQuestion || question || "問答記錄",
                             aiAnswer: answer,
-                            screenshotUrl: lastImageUrl,
+                            screenshotUrl: finalScreenshotUrl2,
                           });
                           setIsSaved(true);
                           refetchSavedQA();

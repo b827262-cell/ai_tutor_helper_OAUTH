@@ -4188,7 +4188,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
+function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
@@ -4235,7 +4235,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [ocrResult, setOcrResult] = useState<{ text: string; imageBase64: string } | null>(null);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
   // 函授收藏
-  const [showVideoSavedQA, setShowVideoSavedQA] = useState(false);
+  const [showVideoSavedQA, setShowVideoSavedQA] = useState(initialShowVideoQA ?? true);
   // AI 回覆內容收合
   const [aiContentCollapsed, setAiContentCollapsed] = useState(false);
 
