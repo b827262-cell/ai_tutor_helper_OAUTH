@@ -4051,6 +4051,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [isOcrLoading, setIsOcrLoading] = useState(false);
   // 函授收藏
   const [showVideoSavedQA, setShowVideoSavedQA] = useState(false);
+  // AI 回覆內容收合
+  const [aiContentCollapsed, setAiContentCollapsed] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -4915,14 +4917,16 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 
             {/* AI 回覆內容（螢光筆區） */}
             <div className="bg-card border border-border rounded-xl p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => setAiContentCollapsed(v => !v)}>
                 <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />AI 回覆內容</p>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>
-                  {highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
+                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                  {!aiContentCollapsed && <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>}
+                  {!aiContentCollapsed && highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
+                  <button onClick={e => { e.stopPropagation(); setAiContentCollapsed(v => !v); }} className="text-muted-foreground hover:text-foreground">{aiContentCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>
                 </div>
               </div>
-              <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+              {!aiContentCollapsed && <>
+              <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed mt-3">
                 <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />
               </div>
               {highlights.length > 0 && (
@@ -4940,6 +4944,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   </div>
                 </div>
               )}
+              </>}
             </div>
 
             {/* 個人筆記（含截圖） */}
