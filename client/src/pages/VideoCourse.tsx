@@ -874,7 +874,11 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
           videoPlayerRef.current?.play();
         }
       }}>
-        <DialogContent className="w-screen h-screen max-w-none max-h-none rounded-none p-0 flex flex-col" onPaste={handlePaste}>
+        <DialogContent
+          className="rounded-none p-0 flex flex-col border-0"
+          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh', maxWidth: '100vw', maxHeight: '100vh', transform: 'none', translate: 'none' }}
+          onPaste={handlePaste}
+        >
           {/* 全螢幕標題列 */}
           <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
             <div className="flex items-center gap-2">
