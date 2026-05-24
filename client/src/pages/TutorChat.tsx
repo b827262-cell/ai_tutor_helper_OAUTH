@@ -2985,7 +2985,7 @@ export default function TutorChat() {
       {/* AI 課堂 Tab */}
       {activeTab === "classroom" && (
         <div className="flex-1 overflow-y-auto min-h-0">
-          <AIClassroomTab bookId={bookIdNum} />
+          <AIClassroomTab bookId={bookIdNum} subjectId={subjectIdFromUrl} />
         </div>
       )}
 
@@ -3441,7 +3441,7 @@ function _LectureCourseTabOld({ subjectId }: { subjectId?: number }) {
   );
 }
 
-function AIClassroomTab({ bookId }: { bookId: number }) {
+function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: number }) {
   const [phase, setPhase] = useState<ClassroomPhase>("select");
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState("");
@@ -3456,6 +3456,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   const [showExplanations, setShowExplanations] = useState(false);
   const [answeredQuiz, setAnsweredQuiz] = useState<QuizData | null>(null); // 保存已答題的選擇題，feedback 階段用
   const [pendingNextKP, setPendingNextKP] = useState<{ kp: KnowledgePointData; quiz: QuizData | null; index: number; total: number } | null>(null); // 等同學按「下一題」才顯示的下一個知識點
+  const [selectedPdfBookId, setSelectedPdfBookId] = useState<number | null>(null); // 選擇的 PDF 書本
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -3466,6 +3467,13 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     { bookId },
     { enabled: bookId > 0 }
   );
+
+  // 取得同類科的所有書本（含 pdfUrl）
+  const { data: subjectBooks } = trpc.tutorChat.getBooksBySubject.useQuery(
+    { subjectId },
+    { enabled: !!subjectId }
+  );
+  const selectedPdfBook = subjectBooks?.find(b => b.id === selectedPdfBookId);
 
   const startLessonMutation = trpc.aiClassroom.startLesson.useMutation({
     onSuccess: (data) => {
@@ -3730,6 +3738,39 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             </p>
           </div>
 
+          {/* PDF 書本下拉選單（同類科有多本書時顯示） */}
+          {subjectBooks && subjectBooks.length > 1 && (
+            <div className="mb-5 p-4 rounded-xl border border-border bg-muted/30">
+              <div className="flex items-center gap-2 mb-2">
+                <FileText className="w-4 h-4 text-violet-500" />
+                <span className="text-sm font-medium">搜配 PDF 書本學習</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedPdfBookId ?? ""}
+                  onChange={(e) => setSelectedPdfBookId(e.target.value ? Number(e.target.value) : null)}
+                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-violet-500"
+                >
+                  <option value="">不搭配書本</option>
+                  {subjectBooks.map(b => (
+                    <option key={b.id} value={b.id!}>{b.title}</option>
+                  ))}
+                </select>
+                {selectedPdfBook?.pdfUrl && (
+                  <a
+                    href={selectedPdfBook.pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-xs text-violet-600 hover:text-violet-800 px-3 py-2 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 transition-colors whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    開啟 PDF
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
           {chaptersLoading ? (
             <div className="space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -3907,6 +3948,17 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                   ))}
                   <span className="text-xs text-muted-foreground ml-1">{knowledgePointIndex}/{totalKPs}</span>
                 </div>
+              )}
+              {selectedPdfBook?.pdfUrl && (
+                <a
+                  href={selectedPdfBook.pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-xs text-violet-600 hover:text-violet-800 px-2 py-1 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  書本
+                </a>
               )}
               <Button variant="ghost" size="sm" className="text-xs gap-1" onClick={handleRestart}>
                 <ArrowLeft className="w-3.5 h-3.5" />換章節

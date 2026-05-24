@@ -526,6 +526,7 @@ export const tutorPublicRouter = router({
             author: smartBooks.author,
             coverImageUrl: smartBooks.coverImageUrl,
             examType: smartBooks.examType,
+            pdfUrl: smartBooks.pdfUrl,
             subjectId: tutorSubjectBooks.subjectId,
           })
           .from(tutorSubjectBooks)
@@ -542,6 +543,7 @@ export const tutorPublicRouter = router({
             author: smartBooks.author,
             coverImageUrl: smartBooks.coverImageUrl,
             examType: smartBooks.examType,
+            pdfUrl: smartBooks.pdfUrl,
             subjectId: tutorSubjectBooks.subjectId,
           })
           .from(tutorSubjectBooks)
