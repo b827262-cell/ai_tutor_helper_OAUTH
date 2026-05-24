@@ -17,8 +17,8 @@ import { trpc } from "@/lib/trpc";
 interface VideoPlayerProps {
   /** 影片 URL：YouTube 連結、ibrain 網頁連結、.m3u8 HLS URL 或 .mp4 直連 */
   url: string;
-  /** 跳轉到指定秒數（改變此值即觸發跳轉） */
-  seekTo?: number;
+  /** 跳轉到指定秒數（改變此値即觸發跳轉）。用 { sec, ts } 結構確保重複跳轉同一秒數時也能觸發 */
+  seekTo?: { sec: number; ts: number };
   /** 播放時間更新回呼（秒） */
   onTimeUpdate?: (sec: number) => void;
   /** 影片播放完成回呼 */
@@ -118,7 +118,8 @@ const VideoPlayer = forwardRef(function VideoPlayer(
   }));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const prevSeekRef = useRef<number | undefined>(undefined);
+  // 待執行的跳轉秒數（影片尚未載入完成時先存起來）
+  const pendingSeekRef = useRef<number | undefined>(undefined);
 
   // ibrain URL 解析（後端解析網頁取得 HLS URL）
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
@@ -181,6 +182,13 @@ const VideoPlayer = forwardRef(function VideoPlayer(
           setLoading(false);
           video.play().catch(() => {});
         });
+        // 用 canplay 事件確保影片可播放後再執行 pending seek
+        video.addEventListener('canplay', () => {
+          if (pendingSeekRef.current !== undefined) {
+            video.currentTime = pendingSeekRef.current;
+            pendingSeekRef.current = undefined;
+          }
+        }, { once: true });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (data.fatal) {
             setError(`HLS 串流錯誤：${data.details}`);
@@ -200,7 +208,17 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     } else {
       // MP4 直連
       video.src = effectiveUrl;
-      video.addEventListener("loadedmetadata", () => setLoading(false), { once: true });
+      video.addEventListener("loadedmetadata", () => {
+        setLoading(false);
+      }, { once: true });
+      // 用 canplay 事件確保影片可播放後再執行 pending seek
+      video.addEventListener('canplay', () => {
+        if (pendingSeekRef.current !== undefined) {
+          video.currentTime = pendingSeekRef.current;
+          video.play().catch(() => {});
+          pendingSeekRef.current = undefined;
+        }
+      }, { once: true });
       video.addEventListener("error", () => {
         setError("影片載入失敗，請確認連結是否正確");
         setLoading(false);
@@ -215,24 +233,31 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     };
   }, [effectiveUrl, effectiveType]);
 
-  // ---- 時間跳轉（seekTo 改變時觸發） ----
+  // ---- 時間跳轉（seekTo.ts 改變時觸發） ----
   useEffect(() => {
-    if (seekTo === undefined || seekTo === prevSeekRef.current) return;
-    prevSeekRef.current = seekTo;
+    if (!seekTo) return;
+    const sec = seekTo.sec;
 
     if (effectiveType === "youtube") {
       iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func: "seekTo", args: [seekTo, true] }),
+        JSON.stringify({ event: "command", func: "seekTo", args: [sec, true] }),
         "*"
       );
     } else {
       const video = videoRef.current;
       if (video) {
-        video.currentTime = seekTo;
-        video.play().catch(() => {});
+        if (video.readyState >= 1) {
+          // 影片已載入元資料，可以直接跳轉
+          video.currentTime = sec;
+          video.play().catch(() => {});
+        } else {
+          // 影片尚未載入，先存起來，等 canplay 後再跳轉
+          pendingSeekRef.current = sec;
+        }
       }
     }
-  }, [seekTo, effectiveType]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seekTo?.ts, effectiveType]);
 
   // ---- 時間更新回呼 ----
   useEffect(() => {
@@ -332,8 +357,15 @@ const VideoPlayer = forwardRef(function VideoPlayer(
         }}
         onLoadedMetadata={() => {
           setLoading(false);
-          if (playbackRate && videoRef.current) {
-            videoRef.current.playbackRate = playbackRate;
+          const video = videoRef.current;
+          if (video && playbackRate) video.playbackRate = playbackRate;
+        }}
+        onCanPlay={() => {
+          const video = videoRef.current;
+          if (video && pendingSeekRef.current !== undefined) {
+            video.currentTime = pendingSeekRef.current;
+            video.play().catch(() => {});
+            pendingSeekRef.current = undefined;
           }
         }}
         onEnded={() => onEnded?.()}

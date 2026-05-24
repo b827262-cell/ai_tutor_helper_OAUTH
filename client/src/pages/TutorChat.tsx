@@ -3877,12 +3877,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { b
   // 初始化函授收藏的螢光筆和補充資料（用 useEffect 避免 render 期間呼叫 setState）
   useEffect(() => {
     if (!videoSavedQAList || (videoSavedQAList as any[]).length === 0) return;
-    // 預設展開所有新載入的收藏
-    setExpandedQAIds(prev => {
-      const next = new Set(prev);
-      (videoSavedQAList as any[]).forEach((qa: any) => next.add(qa.id));
-      return next;
-    });
+    // 預設折疊（不自動展開），使用者可手動點擊展開每則收藏
     setQaHighlights(prev => {
       const next = { ...prev };
       (videoSavedQAList as any[]).forEach((qa: any) => {

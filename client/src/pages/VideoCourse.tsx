@@ -336,8 +336,8 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
   const rightPanelRef = useRef<HTMLDivElement>(null);
   const progressSaved = useRef(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // VideoPlayer seekTo state
-  const [videoSeekTo, setVideoSeekTo] = useState<number | undefined>(undefined);
+  // VideoPlayer seekTo state（用 { sec, ts } 確保重複跳轉同一秒數時也能觸發）
+  const [videoSeekTo, setVideoSeekTo] = useState<{ sec: number; ts: number } | undefined>(undefined);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(
     () => parseFloat(localStorage.getItem('videoCourse_playbackRate') || '1')
@@ -373,13 +373,14 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
 
   // 跳轉到知識點時間（通用，支援 YouTube / HLS / MP4）
   const seekTo = useCallback((sec: number) => {
-    setVideoSeekTo(sec);
+    setVideoSeekTo({ sec, ts: Date.now() });
   }, []);
 
   // 初始跳轉（從智能筆記點擊時間點跳轉過來）
   useEffect(() => {
     if (initialTimeSec !== undefined && unit) {
-      const timer = setTimeout(() => seekTo(initialTimeSec), 800);
+      // 縮短延遲，VideoPlayer 內部已有 pendingSeekRef 處理影片尚未載入的情況
+      const timer = setTimeout(() => seekTo(initialTimeSec), 100);
       return () => clearTimeout(timer);
     }
   }, [unit?.id, initialTimeSec]);
