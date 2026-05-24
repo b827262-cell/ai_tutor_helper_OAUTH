@@ -230,6 +230,7 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onD
                   question: question,
                   content: message.content,
                   subjectName: subjectName,
+                  folderName: '智能問答',
                 });
               }}
               className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm ${
@@ -691,7 +692,7 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
   const handleSave = (lp: { id: number; question: string; explanation?: string | null; hint?: string | null }) => {
     const content = [lp.explanation, lp.hint ? `💡 ${lp.hint}` : ''].filter(Boolean).join('\n\n');
     saveMutation.mutate(
-      { bookId, question: lp.question, content, subjectName },
+      { bookId, question: lp.question, content, subjectName, folderName: '智能知識' },
       { onSuccess: () => setSavedIds(prev => new Set([...prev, lp.id])) }
     );
   };

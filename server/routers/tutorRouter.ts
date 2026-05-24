@@ -3427,7 +3427,7 @@ export const savedNotesRouter = router({
           .limit(1);
         if (!existing) {
           await db.insert(smartBookSavedMessages).values({
-            bookId: 0,
+            bookId: input.bookId,
             userId: ctx.user.id,
             title: `「${input.folderName}」資料夾`,
             question: null,
