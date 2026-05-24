@@ -2181,7 +2181,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           className="flex-1 overflow-hidden relative"
         >
           <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
-          {/* 只遮蓋工具列右側的下載/列印/儲存按鈕區域 */}
+          {/* 全面透明遠罩：殔用右鍵選單（另存新檔、列印），鍵盤翻頁仍可正常使用 */}
+          <div
+            style={{ position: 'absolute', inset: 0, zIndex: 5, background: 'transparent', pointerEvents: 'all', userSelect: 'none' }}
+            onContextMenu={e => e.preventDefault()}
+          />
+          {/* 遠蓋工具列右側的下載/列印/儲存按鈕區域 */}
           <div style={{ position: 'absolute', top: 0, right: 0, width: '130px', height: '36px', background: 'var(--background, #fff)', zIndex: 10, pointerEvents: 'all' }} />
         </div>
       </div>
