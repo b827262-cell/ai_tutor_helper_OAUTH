@@ -1991,6 +1991,24 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const jumpToPage = (page: number) => setCurrentPage(page);
 
+  // 鍵盤左右方向鍵翻頁
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 若目前 focus 在輸入框（textarea, input）內則不觸發
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'textarea' || tag === 'input') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentPage(p => Math.max(1, p - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCurrentPage(p => p + 1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // 書本選擇器 UI
   const bookPickerUI = (
     <div className="relative">
