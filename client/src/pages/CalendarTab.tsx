@@ -64,8 +64,9 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showEventDetail, setShowEventDetail] = useState<any | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
-  // 新增事件表單
+  // 新增/編輯事件表單
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -106,6 +107,17 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
     onError: (e) => toast.error(e.message),
   });
 
+  const updateEvent = trpc.calendar.updateEvent.useMutation({
+    onSuccess: () => {
+      toast.success("事件已更新");
+      refetchEvents();
+      setShowAddDialog(false);
+      setEditingId(null);
+      resetForm();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const deleteEvent = trpc.calendar.deleteEvent.useMutation({
     onSuccess: () => {
       toast.success("事件已刪除");
@@ -139,13 +151,47 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
   }
 
   function openAddDialog(dateStr?: string) {
+    setEditingId(null);
+    resetForm();
     setForm((f) => ({ ...f, eventDate: dateStr || todayStr }));
+    setShowAddDialog(true);
+  }
+
+  function openEditDialog(ev: any) {
+    setEditingId(ev.id);
+    setForm({
+      title: ev.title,
+      description: ev.description || "",
+      eventDate: ev.eventDate,
+      startTime: ev.startTime || "",
+      endTime: ev.endTime || "",
+      eventType: ev.eventType,
+      visibility: ev.visibility,
+      externalUrl: ev.externalUrl || "",
+      color: ev.color || "blue",
+      isPinned: !!ev.isPinned,
+    });
+    setShowEventDetail(null);
     setShowAddDialog(true);
   }
 
   function handleSubmit() {
     if (!form.title.trim()) { toast.error("請輸入標題"); return; }
     if (!form.eventDate) { toast.error("請選擇日期"); return; }
+    if (editingId !== null) {
+      updateEvent.mutate({
+        id: editingId,
+        title: form.title.trim(),
+        description: form.description || undefined,
+        eventDate: form.eventDate,
+        startTime: form.startTime || undefined,
+        endTime: form.endTime || undefined,
+        color: form.color,
+        isPinned: form.isPinned,
+        externalUrl: form.externalUrl || undefined,
+      });
+      return;
+    }
     createEvent.mutate({
       title: form.title.trim(),
       description: form.description || undefined,
@@ -415,7 +461,7 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowAddDialog(false)}>
           <div className="bg-background rounded-t-2xl sm:rounded-2xl w-full max-w-md p-5 shadow-xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold">新增事件</h3>
+              <h3 className="text-base font-semibold">{editingId !== null ? "編輯事件" : "新增事件"}</h3>
               <button onClick={() => setShowAddDialog(false)} className="p-1 rounded-lg hover:bg-muted">
                 <X className="w-4 h-4" />
               </button>
@@ -537,10 +583,10 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
 
               <Button
                 onClick={handleSubmit}
-                disabled={createEvent.isPending}
+                disabled={createEvent.isPending || updateEvent.isPending}
                 className="w-full"
               >
-                {createEvent.isPending ? "新增中..." : "確認新增"}
+                {(createEvent.isPending || updateEvent.isPending) ? "儲存中..." : (editingId !== null ? "確認更新" : "確認新增")}
               </Button>
             </div>
           </div>
@@ -605,6 +651,18 @@ export function CalendarTab({ bookId, subjectId, subjectName }: CalendarTabProps
                 <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
                 加入 Google 行事曆
               </Button>
+
+              {/* 編輯（自己的個人事件或管理員） */}
+              {(isAdmin || showEventDetail.createdBy === user?.id) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                  onClick={() => openEditDialog(showEventDetail)}
+                >
+                  ✏️
+                </Button>
+              )}
 
               {/* 刪除（自己的或管理員） */}
               {(isAdmin || showEventDetail.createdBy === user?.id) && (
