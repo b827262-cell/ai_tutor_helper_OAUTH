@@ -46,7 +46,7 @@ export function AdminCalendarManagement() {
   const { data: events = [], refetch } = trpc.calendar.getAllEventsAdmin.useQuery({ limit: 200, offset: 0 });
 
   // 取得科目列表
-  const { data: subjectsData } = trpc.subjects.getSubjects.useQuery();
+  const { data: subjectsData } = trpc.subjects.list.useQuery();
   const subjects = Array.isArray(subjectsData) ? subjectsData : [];
 
   // 新增事件
