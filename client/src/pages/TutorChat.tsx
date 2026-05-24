@@ -3521,7 +3521,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
         setCurrentQuiz(null);
         setPhase("summary");
         if (selectedChapterId) {
-          recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
+          recordProgressMutation.mutate({ bookId: selectedBookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
         }
       } else if (data.knowledgePoint) {
         // 繼續下一個知識點：存入 pendingNextKP，等同學按「下一題」才顯示
@@ -3534,7 +3534,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
         setCurrentQuiz(null);
         setPhase("summary");
         if (selectedChapterId) {
-          recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
+          recordProgressMutation.mutate({ bookId: selectedBookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
         }
       }
       scrollToBottom();
@@ -3557,13 +3557,13 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
 
   const recordProgressMutation = trpc.aiClassroom.recordProgress.useMutation({
     onSuccess: () => {
-      utils.aiClassroom.getMyRecords.invalidate({ bookId });
+      utils.aiClassroom.getMyRecords.invalidate({ bookId: selectedBookId });
     },
   });
 
   const { data: myRecords } = trpc.aiClassroom.getMyRecords.useQuery(
-    { bookId },
-    { enabled: bookId > 0 }
+    { bookId: selectedBookId },
+    { enabled: selectedBookId > 0 }
   );
   const recordMap = new Map(myRecords?.map(r => [r.chapterId, r]) ?? []);
 
@@ -3585,7 +3585,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     let startFromIndex = 1;
     if (!forceFromStart) {
       try {
-        const progress = await utils.aiClassroom.getLastProgress.fetch({ bookId, chapterId });
+        const progress = await utils.aiClassroom.getLastProgress.fetch({ bookId: selectedBookId, chapterId });
         if (progress && progress.lastKnowledgePointIndex > 0 && !progress.isCompleted) {
           startFromIndex = progress.lastKnowledgePointIndex;
         }
@@ -3595,7 +3595,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
       }
     }
 
-    startLessonMutation.mutate({ bookId, chapterId, startFromIndex });
+    startLessonMutation.mutate({ bookId: selectedBookId, chapterId, startFromIndex });
   };
 
   const handleSelectAnswer = (label: string) => {
@@ -3610,10 +3610,10 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     scrollToBottom();
 
     // 記錄進度（包含當前知識點索引）
-    recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect, knowledgePointIndex });
+        recordProgressMutation.mutate({ bookId: selectedBookId, chapterId: selectedChapterId, isCorrect, knowledgePointIndex });
 
     submitAnswerMutation.mutate({
-      bookId,
+      bookId: selectedBookId,
       chapterId: selectedChapterId,
       userAnswer: label,
       correctAnswer: currentQuiz.correctAnswer,
@@ -3650,7 +3650,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
       quizContent += `\n**正確答案：${quiz.correctAnswer}**`;
     }
     saveNotesMutation.mutate({
-      bookId,
+      bookId: selectedBookId,
       chapterId: selectedChapterId ?? undefined,
       title: `【知識點】${kp.title}`,
       content: `## ${kp.title}\n\n${kp.content}${quizContent}`,
@@ -3665,7 +3665,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     setConversation(prev => [...prev, studentMsg]);
     setPhase("feedback"); // 等待老師回答
     askQuestionMutation.mutate({
-      bookId,
+      bookId: selectedBookId,
       chapterId: selectedChapterId,
       question: userInput.trim(),
       conversationHistory: [...conversation, studentMsg].map(m => ({ role: m.role, content: m.content })),
