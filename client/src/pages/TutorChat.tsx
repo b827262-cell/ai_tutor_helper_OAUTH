@@ -3848,7 +3848,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     onError: (e) => toast.error('刪除失敗：' + e.message),
   });
   // 函授收藏互動功能 state
-  const [expandedQAId, setExpandedQAId] = useState<number | null>(null); // 展開的收藏 ID
+  const [expandedQAIds, setExpandedQAIds] = useState<Set<number>>(new Set()); // 展開的收藏 IDs（支援多則同時展開）
   const [qaHighlights, setQaHighlights] = useState<Record<number, NoteHighlight[]>>({}); // 螢光筆 key=qaId
   const [qaNotes, setQaNotes] = useState<Record<number, string>>({}); // 補充文字 key=qaId
   const [qaFollowUps, setQaFollowUps] = useState<Record<number, Array<{question: string; answer: string; screenshotUrl?: string; createdAt?: string}>>>({}); // 追問記錄
@@ -4427,7 +4427,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                 {(videoSavedQAList as any[]).map((qa: any) => {
                   // 初始化資料
                   if (!(qa.id in qaHighlights)) initQaData(qa);
-                  const isExpanded = expandedQAId === qa.id;
+                  const isExpanded = expandedQAIds.has(qa.id);
                   const highlights = qaHighlights[qa.id] || [];
                   const followUps = qaFollowUps[qa.id] || [];
                   const noteText = qaNotes[qa.id] ?? (qa.notes || '');
@@ -4444,7 +4444,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
                         <Button variant="ghost" size="icon" className="h-6 w-6" title="展開/收合互動功能"
-                          onClick={() => setExpandedQAId(isExpanded ? null : qa.id)}>
+                          onClick={() => setExpandedQAIds(prev => { const next = new Set(prev); isExpanded ? next.delete(qa.id) : next.add(qa.id); return next; })}>
                           {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                         </Button>
                         <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive"
