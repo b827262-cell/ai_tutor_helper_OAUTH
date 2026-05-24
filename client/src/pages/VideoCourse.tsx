@@ -296,7 +296,7 @@ function KnowledgePointCard({
 }
 
 // ==================== 影片播放器元件 ====================
-function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: () => void; onNextUnit?: () => void }) {
+function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number }) {
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
@@ -375,6 +375,14 @@ function UnitPlayer({ unitId, onBack, onNextUnit }: { unitId: number; onBack: ()
   const seekTo = useCallback((sec: number) => {
     setVideoSeekTo(sec);
   }, []);
+
+  // 初始跳轉（從智能筆記點擊時間點跳轉過來）
+  useEffect(() => {
+    if (initialTimeSec !== undefined && unit) {
+      const timer = setTimeout(() => seekTo(initialTimeSec), 800);
+      return () => clearTimeout(timer);
+    }
+  }, [unit?.id, initialTimeSec]);
 
   // 暫停影片
   const pauseVideo = useCallback(() => {
@@ -1398,7 +1406,7 @@ function CourseDetail({
 }
 
 // ==================== 可嵌入版本（用於 TutorChat 分頁）====================
-export function VideoCourseEmbedded({ subjectId }: { subjectId?: number }) {
+export function VideoCourseEmbedded({ subjectId, jumpTo, onJumpConsumed }: { subjectId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery(
     subjectId ? { subjectId } : undefined
   );
@@ -1406,6 +1414,18 @@ export function VideoCourseEmbedded({ subjectId }: { subjectId?: number }) {
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
   const [courseUnitIds, setCourseUnitIds] = useState<number[]>([]);
+  const [jumpTimeSec, setJumpTimeSec] = useState<number | undefined>(undefined);
+
+  // 當 jumpTo 改變時，自動切換到播放 view
+  useEffect(() => {
+    if (jumpTo) {
+      setSelectedUnitId(jumpTo.unitId);
+      setJumpTimeSec(jumpTo.timeSec);
+      setView('unit-player');
+      // 跳轉完成後通知父元件清除 jumpTo
+      if (onJumpConsumed) onJumpConsumed();
+    }
+  }, [jumpTo?.unitId, jumpTo?.timeSec]);
 
   const handleSelectUnit = (unitId: number, unitIds: number[]) => {
     setSelectedUnitId(unitId);
@@ -1519,8 +1539,9 @@ export default function VideoCourse() {
     return (
       <UnitPlayer
         unitId={selectedUnitId}
-        onBack={() => { setView("course-detail"); }}
+        onBack={() => { setView("course-detail"); setJumpTimeSec(undefined); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
+        initialTimeSec={jumpTimeSec}
       />
     );
   }

@@ -2249,6 +2249,8 @@ export default function TutorChat() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
   const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture">("chat");
+  // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
+  const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -2766,14 +2768,14 @@ export default function TutorChat() {
       {/* 智能函授 Tab */}
       {activeTab === "lecture" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <LectureCourseTab subjectId={subjectIdFromUrl} />
+          <LectureCourseTab subjectId={subjectIdFromUrl} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
         </div>
       )}
 
       {/* 智能筆記 Tab */}
       {activeTab === "notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <InlineNotesTab bookId={bookIdNum} subjectName={subjectName || undefined} />
+          <InlineNotesTab bookId={bookIdNum} subjectName={subjectName || undefined} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
         </div>
       )}
 
@@ -2924,10 +2926,11 @@ type ConversationItem = {
 // =====================================================
 // LectureCourseTab：智能函授（內嵌版，使用影音課程）
 // =====================================================
-function LectureCourseTab({ subjectId }: { subjectId?: number }) {
+function LectureCourseTab({ subjectId, jumpTo, onJumpConsumed }: { subjectId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
+  // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <VideoCourseEmbedded subjectId={subjectId} />
+      <VideoCourseEmbedded subjectId={subjectId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} />
     </div>
   );
 }
@@ -3784,7 +3787,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subjectName?: string }) {
+function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { bookId: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
@@ -3849,6 +3852,14 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   });
   // 函授收藏互動功能 state
   const [expandedQAIds, setExpandedQAIds] = useState<Set<number>>(new Set()); // 展開的收藏 IDs（支援多則同時展開）
+  const [qaSearchQuery, setQaSearchQuery] = useState(''); // 搜尋關鍵字
+  // lectureJumpTo 已移到父元件 TutorChat，透過 onSwitchToLecture prop 觸發
+  const [qaManageMode, setQaManageMode] = useState(false); // 批次管理模式
+  const [selectedQAIds, setSelectedQAIds] = useState<Set<number>>(new Set()); // 已勾選的 IDs
+  const batchDeleteVideoQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation({
+    onSuccess: () => { toast.success('已刪除選取的收藏'); utils.videoCourseStudent.listSavedQA.invalidate(); setSelectedQAIds(new Set()); },
+    onError: (e) => toast.error('刪除失敗：' + e.message),
+  });
   const [qaHighlights, setQaHighlights] = useState<Record<number, NoteHighlight[]>>({}); // 螢光筆 key=qaId
   const [qaNotes, setQaNotes] = useState<Record<number, string>>({}); // 補充文字 key=qaId
   const [qaFollowUps, setQaFollowUps] = useState<Record<number, Array<{question: string; answer: string; screenshotUrl?: string; createdAt?: string}>>>({}); // 追問記錄
@@ -4428,10 +4439,20 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
         {/* 函授收藏模式 */}
         {showVideoSavedQA ? (
           <div className="flex-1 overflow-y-auto">
-            <div className="p-4 border-b border-border flex items-center gap-2">
-              <Video className="w-4 h-4 text-blue-500" />
-              <span className="font-medium text-sm">函授收藏</span>
-              <span className="text-xs text-muted-foreground ml-1">影片截圖問答收藏</span>
+            <div className="p-3 border-b border-border space-y-2">
+              <div className="flex items-center gap-2">
+                <Video className="w-4 h-4 text-blue-500 flex-shrink-0" />
+                <span className="font-medium text-sm">函授收藏</span>
+                <span className="text-xs text-muted-foreground">({(videoSavedQAList as any[]).length})</span>
+                <div className="flex-1" />
+                <Button variant={qaManageMode ? 'default' : 'ghost'} size="sm" className="h-6 text-xs px-2" onClick={() => { setQaManageMode(m => !m); setSelectedQAIds(new Set()); }}>
+                  {qaManageMode ? '完成' : '管理'}
+                </Button>
+              </div>
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                <Input value={qaSearchQuery} onChange={e => setQaSearchQuery(e.target.value)} placeholder="搜尋問題、回答、單元..." className="h-7 pl-7 text-xs" />
+              </div>
             </div>
             {videoQALoading ? (
               <div className="p-8 text-center text-sm text-muted-foreground">載入中...</div>
@@ -4442,8 +4463,22 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                 <p className="text-xs text-muted-foreground mt-1">在影片播放時截圖發問即可收藏</p>
               </div>
             ) : (
-              <div className="divide-y divide-border">
-                {(videoSavedQAList as any[]).map((qa: any) => {
+              <div className="flex flex-col h-full">
+              {qaManageMode && selectedQAIds.size > 0 && (
+                <div className="p-2 border-b border-border flex items-center gap-2 bg-destructive/5">
+                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setSelectedQAIds(new Set((videoSavedQAList as any[]).filter(qa => !qaSearchQuery || qa.questionText?.includes(qaSearchQuery) || qa.aiAnswer?.includes(qaSearchQuery) || qa.unitTitle?.includes(qaSearchQuery)).map((qa: any) => qa.id)))}>
+                    全選
+                  </Button>
+                  <span className="text-xs text-muted-foreground flex-1">已選 {selectedQAIds.size} 則</span>
+                  <Button variant="destructive" size="sm" className="h-6 text-xs px-2" onClick={() => {
+                    if (confirm(`確定刪除選取的 ${selectedQAIds.size} 則收藏？`)) {
+                      Array.from(selectedQAIds).forEach(id => batchDeleteVideoQAMutation.mutate({ id }));
+                    }
+                  }}>刪除選取</Button>
+                </div>
+              )}
+              <div className="divide-y divide-border overflow-y-auto flex-1">
+                {((videoSavedQAList as any[]).filter((qa: any) => !qaSearchQuery || qa.questionText?.includes(qaSearchQuery) || qa.aiAnswer?.includes(qaSearchQuery) || qa.unitTitle?.includes(qaSearchQuery))).map((qa: any) => {
                   const isExpanded = expandedQAIds.has(qa.id);
                   const highlights = qaHighlights[qa.id] || [];
                   const followUps = qaFollowUps[qa.id] || [];
@@ -4456,7 +4491,15 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                     {/* 影片資訊列 */}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0">▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</span>
+                        <button
+                          className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0 hover:bg-blue-200 dark:hover:bg-blue-800/50 transition-colors cursor-pointer"
+                          title="點擊跳轉到函授影片此時間點"
+                          onClick={() => {
+                            if (qa.unitId && onSwitchToLecture) {
+                              onSwitchToLecture(qa.unitId, qa.videoTimeSec);
+                            }
+                          }}
+                        >▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</button>
                         {qa.unitTitle && <span className="text-xs text-muted-foreground truncate">{qa.unitTitle}</span>}
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
@@ -4591,6 +4634,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                   </div>
                   );
                 })}
+              </div>
               </div>
             )}
           </div>
