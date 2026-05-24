@@ -3863,18 +3863,31 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     onError: (e) => toast.error('追問失敗：' + e.message),
   // dummy to avoid lint
   });
-  // 初始化函授收藏的螢光筆和補充資料
-  const initQaData = (qa: any) => {
-    if (!(qa.id in qaHighlights)) {
-      setQaHighlights(prev => ({ ...prev, [qa.id]: qa.highlights ? JSON.parse(qa.highlights) : [] }));
-    }
-    if (!(qa.id in qaNotes)) {
-      setQaNotes(prev => ({ ...prev, [qa.id]: qa.notes || '' }));
-    }
-    if (!(qa.id in qaFollowUps)) {
-      setQaFollowUps(prev => ({ ...prev, [qa.id]: qa.followUpQa ? JSON.parse(qa.followUpQa) : [] }));
-    }
-  };
+  // 初始化函授收藏的螢光筆和補充資料（用 useEffect 避免 render 期間呼叫 setState）
+  useEffect(() => {
+    if (!videoSavedQAList || (videoSavedQAList as any[]).length === 0) return;
+    setQaHighlights(prev => {
+      const next = { ...prev };
+      (videoSavedQAList as any[]).forEach((qa: any) => {
+        if (!(qa.id in next)) next[qa.id] = qa.highlights ? JSON.parse(qa.highlights) : [];
+      });
+      return next;
+    });
+    setQaNotes(prev => {
+      const next = { ...prev };
+      (videoSavedQAList as any[]).forEach((qa: any) => {
+        if (!(qa.id in next)) next[qa.id] = qa.notes || '';
+      });
+      return next;
+    });
+    setQaFollowUps(prev => {
+      const next = { ...prev };
+      (videoSavedQAList as any[]).forEach((qa: any) => {
+        if (!(qa.id in next)) next[qa.id] = qa.followUpQa ? JSON.parse(qa.followUpQa) : [];
+      });
+      return next;
+    });
+  }, [videoSavedQAList]);
   const handleQaFollowUp = async (qaId: number) => {
     const question = qaFollowInput[qaId]?.trim();
     if (!question) return;
@@ -4425,8 +4438,6 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
             ) : (
               <div className="divide-y divide-border">
                 {(videoSavedQAList as any[]).map((qa: any) => {
-                  // 初始化資料
-                  if (!(qa.id in qaHighlights)) initQaData(qa);
                   const isExpanded = expandedQAIds.has(qa.id);
                   const highlights = qaHighlights[qa.id] || [];
                   const followUps = qaFollowUps[qa.id] || [];
