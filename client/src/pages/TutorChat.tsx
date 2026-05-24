@@ -3866,6 +3866,12 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
   // 初始化函授收藏的螢光筆和補充資料（用 useEffect 避免 render 期間呼叫 setState）
   useEffect(() => {
     if (!videoSavedQAList || (videoSavedQAList as any[]).length === 0) return;
+    // 預設展開所有新載入的收藏
+    setExpandedQAIds(prev => {
+      const next = new Set(prev);
+      (videoSavedQAList as any[]).forEach((qa: any) => next.add(qa.id));
+      return next;
+    });
     setQaHighlights(prev => {
       const next = { ...prev };
       (videoSavedQAList as any[]).forEach((qa: any) => {
@@ -4464,6 +4470,9 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                         </Button>
                       </div>
                     </div>
+                    {/* 展開內容：截圖、問題、AI回答、互動功能 */}
+                    {isExpanded && (
+                      <div className="space-y-3">
                     {/* 截圖 */}
                     {qa.screenshotUrl && (
                       <div className="rounded-lg overflow-hidden border border-border">
@@ -4482,9 +4491,8 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                         <NoteHighlightedContent content={qa.aiAnswer} noteHighlights={highlights} onAddH={(h) => handleQaHighlight(qa.id, h)} />
                       </div>
                     </div>
-                    {/* 展開的互動功能 */}
-                    {isExpanded && (
-                      <div className="space-y-3 pt-1">
+                        {/* 互動功能區塊 */}
+                      <div className="space-y-3 pt-1 border-t border-dashed border-border">
                         {/* 追問記錄 */}
                         {followUps.length > 0 && (
                           <div className="space-y-2">
@@ -4576,9 +4584,10 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                           </label>
                         </div>
                       </div>
-                    )}
                     {/* 時間 */}
                     <p className="text-xs text-muted-foreground">{new Date(qa.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                      </div>
+                    )}
                   </div>
                   );
                 })}
