@@ -183,7 +183,7 @@ function SourceBadge({ source }: { source: Source }) {
   );
 }
 
-function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: { message: Message; onFollowUp?: (q: string) => void; bookId?: number; question?: string; subjectName?: string }) {
+function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onDetailAsk }: { message: Message; onFollowUp?: (q: string) => void; bookId?: number; question?: string; subjectName?: string; onDetailAsk?: (q: string) => void }) {
   const isUser = message.role === "user";
   const [saved, setSaved] = React.useState(false);
   const utils = trpc.useUtils();
@@ -245,6 +245,17 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName }: {
                   : <BookmarkPlus className="w-3.5 h-3.5" />
               }
               {saved ? "已收藏筆記" : "收藏筆記"}
+            </button>
+          </div>
+        )}
+        {!isUser && bookId && question && onDetailAsk && (
+          <div className="flex items-center gap-2 px-1">
+            <button
+              onClick={() => onDetailAsk(question)}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800"
+            >
+              <span className="text-sm">📚</span>
+              詳細解析
             </button>
           </div>
         )}
@@ -2704,6 +2715,14 @@ export default function TutorChat() {
                 bookId={bookIdNum || undefined}
                 question={msg.role === "assistant" && i > 0 ? messages[i - 1]?.content : undefined}
                 subjectName={subjectName || undefined}
+                onDetailAsk={(q) => {
+                  if (isAsking) return;
+                  setMessages((prev) => [...prev, { role: "user", content: q, createdAt: Date.now() }]);
+                  setInput("");
+                  setIsAsking(true);
+                  setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+                  handleStreamAsk(q, [], "detail");
+                }}
                 onFollowUp={(q) => {
                   // 小延遲確保 state 更新後再送出
                   setTimeout(() => {
