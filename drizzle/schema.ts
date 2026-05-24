@@ -3525,3 +3525,39 @@ export const tutorSubjectVideoCourses = mysqlTable("tutor_subject_video_courses"
 ]);
 export type TutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferSelect;
 export type InsertTutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferInsert;
+
+// ==================== 智能行事曆 ====================
+
+export const calendarEvents = mysqlTable("calendar_events", {
+  id: int().autoincrement().notNull().primaryKey(),
+  title: varchar({ length: 255 }).notNull(),
+  description: text(),
+  eventDate: varchar("event_date", { length: 20 }).notNull(), // YYYY-MM-DD
+  startTime: varchar("start_time", { length: 10 }),           // HH:MM (optional)
+  endTime: varchar("end_time", { length: 10 }),               // HH:MM (optional)
+  // 事件類型：exam=考試, class=班級公告, personal=個人, reminder=提醒, edm=廣告連結
+  eventType: mysqlEnum("event_type", ['exam','class','personal','reminder','edm']).notNull().default('personal'),
+  // 可見範圍：all=全班, personal=個人
+  visibility: mysqlEnum(['all','personal']).notNull().default('personal'),
+  // 關聯科目（可選）
+  subjectId: int("subject_id"),
+  // 外部連結（EDM廣告用）
+  externalUrl: text("external_url"),
+  // 顏色標記
+  color: varchar({ length: 20 }).default('blue'),
+  // 建立者
+  createdBy: int("created_by").notNull(),
+  // 是否置頂
+  isPinned: tinyint("is_pinned").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ce_eventDate_idx").on(table.eventDate),
+  index("ce_eventType_idx").on(table.eventType),
+  index("ce_createdBy_idx").on(table.createdBy),
+  index("ce_visibility_idx").on(table.visibility),
+]);
+
+export type CalendarEvent = typeof calendarEvents.$inferSelect;
+export type InsertCalendarEvent = typeof calendarEvents.$inferInsert;

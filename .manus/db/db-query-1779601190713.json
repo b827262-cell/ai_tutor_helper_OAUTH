@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `calendar_events` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `title` varchar(255) NOT NULL,\n  `description` text,\n  `event_date` varchar(20) NOT NULL,\n  `start_time` varchar(10),\n  `end_time` varchar(10),\n  `event_type` enum('exam','class','personal','reminder','edm') NOT NULL DEFAULT 'personal',\n  `visibility` enum('all','personal') NOT NULL DEFAULT 'personal',\n  `subject_id` int,\n  `book_id` int,\n  `external_url` text,\n  `color` varchar(20) DEFAULT 'blue',\n  `created_by` int NOT NULL,\n  `is_pinned` tinyint NOT NULL DEFAULT 0,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `calendar_events_id` PRIMARY KEY(`id`)\n)",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `calendar_events` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `title` varchar(255) NOT NULL,\n  `description` text,\n  `event_date` varchar(20) NOT NULL,\n  `start_time` varchar(10),\n  `end_time` varchar(10),\n  `event_type` enum('exam','class','personal','reminder','edm') NOT NULL DEFAULT 'personal',\n  `visibility` enum('all','personal') NOT NULL DEFAULT 'personal',\n  `subject_id` int,\n  `book_id` int,\n  `external_url` text,\n  `color` varchar(20) DEFAULT 'blue',\n  `created_by` int NOT NULL,\n  `is_pinned` tinyint NOT NULL DEFAULT 0,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `calendar_events_id` PRIMARY KEY(`id`)\n)",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1741
+}

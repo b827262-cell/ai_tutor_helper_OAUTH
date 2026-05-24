@@ -34,6 +34,7 @@ import {
   searchKnowledgeInputSchema,
 } from "./knowledge-base-api";
 import { announcementRouter } from "./routers/announcement";
+import { calendarRouter } from "./routers/calendarRouter";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
 import { getAuthUrl, getTokenFromCode, listFolders, listPdfFiles, downloadFile } from "./googleDrive";
@@ -7807,6 +7808,9 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 公告欄系統 ====================
   announcement: announcementRouter,
+
+  // ==================== 智能考情（行事曆）====================
+  calendar: calendarRouter,
   
   // ==================== Banner 廣告系統 ====================
   banner: bannerRouter,

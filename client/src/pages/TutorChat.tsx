@@ -21,6 +21,7 @@ import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import { VideoCourseEmbedded } from "@/pages/VideoCourse";
+import { CalendarTab } from "@/pages/CalendarTab";
 
 interface Source {
   bookId: number;
@@ -2257,7 +2258,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar">("chat");
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
@@ -2649,6 +2650,7 @@ export default function TutorChat() {
               { key: "lecture", label: "智能函授", icon: GraduationCap },
               { key: "practice", label: "智能練題", icon: ListChecks },
               { key: "notes", label: "智能筆記", icon: Bookmark },
+              { key: "calendar", label: "智能考情", icon: Calendar },
             ] as const).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -2805,6 +2807,13 @@ export default function TutorChat() {
       {activeTab === "lecture" && (
         <div className="flex-1 overflow-hidden min-h-0">
           <LectureCourseTab subjectId={subjectIdFromUrl} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
+        </div>
+      )}
+
+      {/* 智能考情 Tab */}
+      {activeTab === "calendar" && (
+        <div className="flex-1 overflow-hidden min-h-0">
+          <CalendarTab bookId={bookIdNum} subjectId={subjectIdFromUrl} subjectName={subjectName || undefined} />
         </div>
       )}
 
