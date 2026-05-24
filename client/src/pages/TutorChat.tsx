@@ -4103,7 +4103,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
             if (phase === "quiz" && isLoading) return null;
             const hasAnswered = !!selectedAnswer;
             return (
-              <div className="mt-4 p-4 rounded-2xl border border-blue-200 bg-blue-50/40 max-w-[78%] ml-auto">
+              <div className="mt-4 p-4 rounded-2xl border border-blue-200 bg-blue-50/40 max-w-[96%] mx-auto">
                 <div className="flex items-center gap-2 mb-3">
                   <div className="w-6 h-6 rounded-lg bg-blue-500 flex items-center justify-center">
                     <span className="text-white text-xs font-bold">❓</span>
