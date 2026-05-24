@@ -1,0 +1,24 @@
+{
+  "query": "DESCRIBE smart_book_chapters;\nSELECT id, title, parent_id, start_page, end_page, level FROM smart_book_chapters WHERE book_id = 570001 ORDER BY start_page, sort_order LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DESCRIBE smart_book_chapters;\nSELECT id, title, parent_id, start_page, end_page, level FROM smart_book_chapters WHERE book_id = 570001 ORDER BY start_page, sort_order LIMIT 30;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "book_id\tint\tNO\tMUL\tNULL\t",
+    "chapter_number\tint\tNO\t\tNULL\t",
+    "title\tvarchar(500)\tNO\t\tNULL\t",
+    "start_page\tint\tNO\t\tNULL\t",
+    "end_page\tint\tNO\t\tNULL\t",
+    "summary\ttext\tYES\t\tNULL\t",
+    "guide_questions\tjson\tYES\t\tNULL\t",
+    "sort_order\tint\tNO\t\t0\t",
+    "created_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "parent_chapter_id\tint\tYES\t\tNULL\t",
+    "split_status\tvarchar(20)\tYES\t\tnone\t",
+    "is_enabled\ttinyint\tNO\t\t1\t",
+    "embedding\tmediumtext\tYES\t\tNULL",
+    "ERROR 1054 (42S22) at line 2: Unknown column 'parent_id' in 'field list'"
+  ]
+}

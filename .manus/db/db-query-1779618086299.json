@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, book_id, chapter_id, qa_type, case_label, LEFT(display_text, 150) as display_text FROM smart_book_unit_qa WHERE book_id = 570001 ORDER BY sort_order LIMIT 30;\nSELECT id, title FROM smart_book_chapters WHERE book_id = 570001 LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, chapter_id, qa_type, case_label, LEFT(display_text, 150) as display_text FROM smart_book_unit_qa WHERE book_id = 570001 ORDER BY sort_order LIMIT 30;\nSELECT id, title FROM smart_book_chapters WHERE book_id = 570001 LIMIT 10;",
+  "rows": [
+    {
+      "id": "810001",
+      "title": "緒章 刑法學習重點"
+    },
+    {
+      "id": "810002",
+      "title": "導論"
+    },
+    {
+      "id": "810003",
+      "title": "刑法之基本原則和解釋"
+    },
+    {
+      "id": "810004",
+      "title": "行為論"
+    },
+    {
+      "id": "810005",
+      "title": "客觀構成要件"
+    },
+    {
+      "id": "810006",
+      "title": "答題技巧與格式"
+    },
+    {
+      "id": "810007",
+      "title": "命題趨勢與架構"
+    },
+    {
+      "id": "810008",
+      "title": "案例解題示範"
+    },
+    {
+      "id": "810009",
+      "title": "刑法基本原則概覽"
+    },
+    {
+      "id": "810010",
+      "title": "罪刑法定原則"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\n810001\t緒章 刑法學習重點\n810002\t導論\n810003\t刑法之基本原則和解釋\n810004\t行為論\n810005\t客觀構成要件\n810006\t答題技巧與格式\n810007\t命題趨勢與架構\n810008\t案例解題示範\n810009\t刑法基本原則概覽\n810010\t罪刑法定原則\n",
+  "stderr": "",
+  "execution_time_ms": 2026
+}

@@ -1,0 +1,10 @@
+{
+  "query": "SELECT COUNT(*) as cnt FROM smart_book_unit_qa WHERE book_id = 570001;\nSELECT id, book_id FROM smart_books WHERE id = 570001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as cnt FROM smart_book_unit_qa WHERE book_id = 570001;\nSELECT id, book_id FROM smart_books WHERE id = 570001;",
+  "returncode": 1,
+  "logs": [
+    "cnt",
+    "0",
+    "ERROR 1054 (42S22) at line 2: Unknown column 'book_id' in 'field list'"
+  ]
+}

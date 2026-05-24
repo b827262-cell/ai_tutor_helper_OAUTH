@@ -1,0 +1,19 @@
+{
+  "query": "SELECT DISTINCT qa_type FROM smart_book_unit_qa LIMIT 20;\nSELECT id, book_id, chapter_id, qa_type, case_label, display_text, question_text FROM smart_book_unit_qa WHERE book_id = 570001 LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT qa_type FROM smart_book_unit_qa LIMIT 20;\nSELECT id, book_id, chapter_id, qa_type, case_label, display_text, question_text FROM smart_book_unit_qa WHERE book_id = 570001 LIMIT 30;",
+  "rows": [
+    {
+      "qa_type": "case_study"
+    },
+    {
+      "qa_type": "notice"
+    },
+    {
+      "qa_type": "question"
+    }
+  ],
+  "messages": [],
+  "stdout": "qa_type\ncase_study\nnotice\nquestion\n",
+  "stderr": "",
+  "execution_time_ms": 2042
+}

@@ -3891,7 +3891,7 @@ async function generateStructuredQuiz(
 export const aiClassroomRouter = router({
   /**
    * 開始一堂課：從 lesson_points 讀取知識點和 classroomQuiz
-   * 若無知識點則回傳 noData，若知識點存在但無 classroomQuiz 則回傳 noQuiz
+   * 若無知識點則 fallback 到 smart_book_chapter_qa，動態生成選擇題
    */
   startLesson: protectedProcedure
     .input(z.object({
@@ -3931,17 +3931,61 @@ export const aiClassroomRouter = router({
         ))
         .orderBy(asc(lessonPoints.sortOrder));
 
-      // 若無知識點，回傳 noData
+      // 若無 lesson_points，fallback 到 smart_book_chapter_qa
       if (points.length === 0) {
+        const chapterQAs = await db
+          .select({
+            id: smartBookChapterQA.id,
+            question: smartBookChapterQA.question,
+            answer: smartBookChapterQA.answer,
+          })
+          .from(smartBookChapterQA)
+          .where(and(
+            eq(smartBookChapterQA.bookId, input.bookId),
+            eq(smartBookChapterQA.chapterId, input.chapterId),
+          ))
+          .orderBy(asc(smartBookChapterQA.sortOrder));
+
+        if (chapterQAs.length === 0) {
+          return {
+            chapterTitle: chapter.title,
+            intro: "",
+            knowledgePoint: null,
+            quiz: null,
+            lessonPhase: "noData" as const,
+            knowledgePointIndex: 0,
+            totalKnowledgePoints: 0,
+            noDataReason: "noLessonPoints" as const,
+            qaSource: "chapterQA" as const,
+          };
+        }
+
+        // 從 chapterQA 取起始知識點
+        const startIdx = Math.min(Math.max((input.startFromIndex ?? 1) - 1, 0), chapterQAs.length - 1);
+        const startQA = chapterQAs[startIdx];
+        const isResume = startIdx > 0;
+        const introMsg = isResume
+          ? `歡迎回來「${chapter.title}」的課堂！上次學到第 ${startIdx + 1} 個知識點，繼續加油！`
+          : `歡迎來到「${chapter.title}」的課堂！我們一起來學習這章節的重點知識。`;
+
+        // 動態生成選擇題
+        const quiz = await generateStructuredQuiz(
+          chapter.title,
+          startQA.question.slice(0, 40),
+          `問題：${startQA.question}\n答案：${startQA.answer}`,
+          { question: startQA.question, answer: startQA.answer }
+        );
+
         return {
           chapterTitle: chapter.title,
-          intro: "",
-          knowledgePoint: null,
-          quiz: null,
-          lessonPhase: "noData" as const,
-          knowledgePointIndex: 0,
-          totalKnowledgePoints: 0,
-          noDataReason: "noLessonPoints" as const,
+          intro: introMsg,
+          knowledgePoint: { title: startQA.question.slice(0, 40), content: `**${startQA.question}**\n\n${startQA.answer}` },
+          quiz,
+          lessonPhase: "teaching" as const,
+          knowledgePointIndex: startIdx + 1,
+          totalKnowledgePoints: chapterQAs.length,
+          qaSource: "chapterQA" as const,
+          isResume,
         };
       }
 
@@ -3950,8 +3994,32 @@ export const aiClassroomRouter = router({
       const startLP = points[startIdx];
       const quiz = startLP.classroomQuiz as { question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null;
 
-      // 若起始知識點無 classroomQuiz，回傳 noQuiz
+      // 若起始知識點無 classroomQuiz，嘗試用 chapterQA fallback 生成
       if (!quiz) {
+        // 先嘗試用 chapterQA 生成選擇題
+        const fallbackQA = await getRandomQuizQuestion(db, input.bookId, input.chapterId);
+        if (fallbackQA) {
+          const generatedQuiz = await generateStructuredQuiz(
+            chapter.title,
+            startLP.explanation.slice(0, 40),
+            startLP.explanation,
+            fallbackQA
+          );
+          const isResume = startIdx > 0;
+          return {
+            chapterTitle: chapter.title,
+            intro: isResume
+              ? `歡迎回來「${chapter.title}」的課堂！上次學到第 ${startIdx + 1} 個知識點，繼續加油！`
+              : `歡迎來到「${chapter.title}」的課堂！我們一起來學習這章節的重點知識。`,
+            knowledgePoint: { title: startLP.explanation.slice(0, 40), content: startLP.explanation },
+            quiz: generatedQuiz,
+            lessonPhase: "teaching" as const,
+            knowledgePointIndex: startIdx + 1,
+            totalKnowledgePoints: points.length,
+            lessonPointId: startLP.id,
+            isResume,
+          };
+        }
         return {
           chapterTitle: chapter.title,
           intro: "",

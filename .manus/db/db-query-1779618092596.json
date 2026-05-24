@@ -1,0 +1,9 @@
+{
+  "query": "SELECT id, chapter_id, qa_type, case_label, LEFT(display_text, 200) as display_text, LEFT(question_text, 100) as question_text FROM smart_book_unit_qa WHERE book_id = 570001 ORDER BY chapter_id, sort_order LIMIT 40;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, chapter_id, qa_type, case_label, LEFT(display_text, 200) as display_text, LEFT(question_text, 100) as question_text FROM smart_book_unit_qa WHERE book_id = 570001 ORDER BY chapter_id, sort_order LIMIT 40;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1809
+}

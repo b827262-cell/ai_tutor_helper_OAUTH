@@ -31,6 +31,7 @@ import {
   examSubjects,
   examCategories,
   examQuestions,
+  bookSuggestionCache,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -2657,6 +2658,9 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   .replace(/（第\d+頁）/g, '').replace(/第\d+頁/g, '').replace(/\[第\d+頁\]/g, '');
               }
             }
+            // 依內容長度動態決定生成知識點數量
+            const textLen = chapterText.length;
+            const lpCount = textLen < 800 ? 4 : textLen < 2000 ? 6 : textLen < 4000 ? 8 : textLen < 6000 ? 10 : 12;
             if (chapterText.length > 0) {
               const lpResp = await invokeLLM({
                 messages: [
@@ -2685,7 +2689,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
 - exampleSentence：正確答案的英文句子（即 options[correctIndex]）
 - exampleTranslation：中文句子（即 question 的中文內容）
 
-請生成 3~6 個知識點，若章節有英文單字和例句，則題型 A 和 B 交替出現；若章節為純中文內容，則使用一般中文知識點（questionType設為"zh"，不需要 exampleSentence）。
+請生成 ${lpCount} 個知識點，若章節有英文單字和例句，則題型 A 和 B 交替出現；若章節為純中文內容，則使用一般中文知識點（questionType設為"zh"，不需要 exampleSentence）。
 
 每個知識點包含：
 1. explanation：家教口吻的中文講解（2～3句）
@@ -2814,6 +2818,16 @@ ${chapterText}`
                     }))
                   );
                   successQA++;
+                  // 同步把 QA 問題填入 book_suggestion_cache（優先填入，品質更高）
+                  try {
+                    for (const item of qaData.qa) {
+                      if (item.question && item.question.length >= 8) {
+                        await db2.execute(
+                          sql`INSERT IGNORE INTO book_suggestion_cache (book_id, question, created_at) VALUES (${input.bookId}, ${item.question}, ${Date.now()})`
+                        );
+                      }
+                    }
+                  } catch { /* 快取填入失敗不影響主流程 */ }
                 }
               }
             }
