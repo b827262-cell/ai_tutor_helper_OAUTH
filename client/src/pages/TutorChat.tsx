@@ -220,7 +220,7 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onD
           </div>
         )}
         {!isUser && bookId && (
-          <div className="flex items-center gap-2 px-1">
+          <div className="flex items-center gap-2 px-1 flex-wrap">
             <button
               onClick={() => {
                 if (saved || saveMutation.isPending) return;
@@ -246,17 +246,15 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onD
               }
               {saved ? "已收藏筆記" : "收藏筆記"}
             </button>
-          </div>
-        )}
-        {!isUser && bookId && question && onDetailAsk && (
-          <div className="flex items-center gap-2 px-1">
-            <button
-              onClick={() => onDetailAsk(question)}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800"
-            >
-              <span className="text-sm">📚</span>
-              詳細解析
-            </button>
+            {question && onDetailAsk && (
+              <button
+                onClick={() => onDetailAsk(question)}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800"
+              >
+                <span className="text-sm">📚</span>
+                詳細解析
+              </button>
+            )}
           </div>
         )}
         {!isUser && message.followUpQuestions && message.followUpQuestions.length > 0 && onFollowUp && (
@@ -2278,7 +2276,7 @@ export default function TutorChat() {
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>(undefined);
   // 簡答 / 詳解模式切換
-  const [answerMode, setAnswerMode] = useState<"brief" | "detail">("detail");
+  const [answerMode, setAnswerMode] = useState<"brief" | "detail">("brief");
   // 章節瀏覽分割畫面的 AI 對話紀錄（提升到父層，切換 Tab 不清空）
   const [chapterChatMessages, setChapterChatMessages] = useState<Message[]>([]);
   const [chapterSessionId, setChapterSessionId] = useState<number | undefined>();
