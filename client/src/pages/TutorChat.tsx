@@ -4585,7 +4585,13 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             <Video className="w-3 h-3" />函授收藏<span className="ml-auto">{(videoSavedQAList as any[]).length > 0 ? (videoSavedQAList as any[]).length : ''}</span>
           </button>
 
-          {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(folder => (
+          {(() => {
+            const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+            const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
+            const systemFolders = SYSTEM_FOLDER_ORDER.filter(f => allFolders.includes(f));
+            const customFolders = allFolders.filter(f => !SYSTEM_FOLDER_ORDER.includes(f)).sort();
+            return [...systemFolders, ...customFolders];
+          })().map(folder => (
             <div key={folder} className="group">
               {renamingFolder === folder ? (
                 <div className="flex items-center gap-1 px-1">
@@ -4624,14 +4630,18 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 </div>
                 <div className="flex items-center gap-1 mt-0.5">
                   <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />
-                  <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })}</span>
+                  <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
                 </div>
               </div>
               {!selectMode && (
                 <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
                   <select className="text-[9px] border border-border rounded px-0.5 py-0.5 bg-background cursor-pointer text-muted-foreground" value={(note as { folderName?: string | null }).folderName ?? ""} onChange={(e) => { const val = e.target.value; updateMutation.mutate({ id: note.id, folderName: val === "" ? null : val }); }}>
                     <option value="">移到資料夾...</option>
-                    {[...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))].map(f => (<option key={f} value={f}>{f}</option>))}
+                    {(() => {
+                      const SYS = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+                      const all = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
+                      return [...SYS.filter(f => all.includes(f)), ...all.filter(f => !SYS.includes(f)).sort()];
+                    })().map(f => (<option key={f} value={f}>{f}</option>))}
                   </select>
                 </div>
               )}
