@@ -23,9 +23,9 @@ export const calendarRouter = router({
       })
     )
     .query(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) return [];
       const userId = ctx.user.id;
-      const isAdmin = ctx.user.role === "admin";
 
       const startDate = `${input.yearMonth}-01`;
       const endDate = `${input.yearMonth}-31`;
@@ -45,8 +45,7 @@ export const calendarRouter = router({
         .orderBy(asc(calendarEvents.eventDate));
 
       // 取得公開事件（全班 visibility=all）
-      // 依科目篩選：subjectId 為 null 表示全站公告，或符合指定科目
-      let publicQuery = db
+      const publicEvents = await db
         .select()
         .from(calendarEvents)
         .where(
@@ -55,20 +54,13 @@ export const calendarRouter = router({
             gte(calendarEvents.eventDate, startDate),
             lte(calendarEvents.eventDate, endDate)
           )
-        );
-
-      const publicEvents = await publicQuery.orderBy(
-        desc(calendarEvents.isPinned),
-        asc(calendarEvents.eventDate)
-      );
+        )
+        .orderBy(desc(calendarEvents.isPinned), asc(calendarEvents.eventDate));
 
       // 篩選符合科目的公開事件
       const filteredPublic = publicEvents.filter((ev) => {
-        // 沒有指定科目的事件（全站公告）
         if (!ev.subjectId && !ev.bookId) return true;
-        // 符合指定科目
         if (input.subjectId && ev.subjectId === input.subjectId) return true;
-        // 符合指定書本
         if (input.bookId && ev.bookId === input.bookId) return true;
         return false;
       });
@@ -80,8 +72,6 @@ export const calendarRouter = router({
 
   /**
    * 新增事件
-   * - 一般學員只能新增個人事件
-   * - 管理員可新增班級/考試/EDM 事件
    */
   createEvent: protectedProcedure
     .input(
@@ -95,17 +85,17 @@ export const calendarRouter = router({
         visibility: z.enum(["all", "personal"]).default("personal"),
         subjectId: z.number().optional(),
         bookId: z.number().optional(),
-        externalUrl: z.string().url().optional().or(z.literal("")),
+        externalUrl: z.string().optional(),
         color: z.string().default("blue"),
         isPinned: z.boolean().default(false),
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const isAdmin = ctx.user.role === "admin";
 
-      // 非管理員只能建立個人事件
-      if (!isAdmin && (input.visibility === "all" || input.eventType !== "personal")) {
+      if (!isAdmin && (input.visibility === "all" || input.eventType !== "personal" && input.eventType !== "reminder")) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "只有管理員可以建立班級公告或考試資訊",
@@ -152,25 +142,22 @@ export const calendarRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const isAdmin = ctx.user.role === "admin";
 
-      // 確認事件存在且有權限
       const [event] = await db
         .select()
         .from(calendarEvents)
         .where(eq(calendarEvents.id, input.id))
         .limit(1);
 
-      if (!event) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
-      }
-
+      if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
       if (!isAdmin && event.createdBy !== ctx.user.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "無權限修改此事件" });
       }
 
-      const updates: Partial<typeof event> = { updatedAt: Date.now() };
+      const updates: Record<string, any> = { updatedAt: Date.now() };
       if (input.title !== undefined) updates.title = input.title;
       if (input.description !== undefined) updates.description = input.description;
       if (input.eventDate !== undefined) updates.eventDate = input.eventDate;
@@ -191,7 +178,8 @@ export const calendarRouter = router({
   deleteEvent: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const isAdmin = ctx.user.role === "admin";
 
       const [event] = await db
@@ -200,16 +188,12 @@ export const calendarRouter = router({
         .where(eq(calendarEvents.id, input.id))
         .limit(1);
 
-      if (!event) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
-      }
-
+      if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
       if (!isAdmin && event.createdBy !== ctx.user.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "無權限刪除此事件" });
       }
 
       await db.delete(calendarEvents).where(eq(calendarEvents.id, input.id));
-
       return { success: true };
     }),
 
@@ -219,7 +203,8 @@ export const calendarRouter = router({
   generateIcs: protectedProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
       const [event] = await db
         .select()
@@ -227,20 +212,15 @@ export const calendarRouter = router({
         .where(eq(calendarEvents.id, input.id))
         .limit(1);
 
-      if (!event) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
-      }
+      if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "事件不存在" });
 
-      // 產生 .ics 格式
       const dateStr = event.eventDate.replace(/-/g, "");
       const startDateTime = event.startTime
         ? `${dateStr}T${event.startTime.replace(":", "")}00`
         : dateStr;
       const endDateTime = event.endTime
         ? `${dateStr}T${event.endTime.replace(":", "")}00`
-        : event.startTime
-        ? `${dateStr}T${event.startTime.replace(":", "")}00`
-        : dateStr;
+        : startDateTime;
 
       const isAllDay = !event.startTime;
       const dtStart = isAllDay ? `DTSTART;VALUE=DATE:${dateStr}` : `DTSTART:${startDateTime}`;
@@ -280,7 +260,8 @@ export const calendarRouter = router({
       })
     )
     .query(async ({ input, ctx }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) return [];
       const userId = ctx.user.id;
       const today = new Date().toISOString().split("T")[0];
 
@@ -299,7 +280,6 @@ export const calendarRouter = router({
         .orderBy(asc(calendarEvents.eventDate))
         .limit(50);
 
-      // 篩選科目
       const filtered = events.filter((ev) => {
         if (ev.visibility === "personal") return ev.createdBy === userId;
         if (!ev.subjectId && !ev.bookId) return true;
