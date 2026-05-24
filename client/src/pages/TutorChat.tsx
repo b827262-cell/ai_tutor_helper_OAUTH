@@ -3469,7 +3469,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   );
 
   // 取得同類科的所有書本（含 pdfUrl）
-  const { data: subjectBooks } = trpc.tutorChat.getBooksBySubject.useQuery(
+  const { data: subjectBooks } = trpc.tutorPublic.getBooksBySubject.useQuery(
     { subjectId },
     { enabled: !!subjectId }
   );
