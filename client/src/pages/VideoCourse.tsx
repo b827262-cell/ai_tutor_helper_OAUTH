@@ -1398,8 +1398,10 @@ function CourseDetail({
 }
 
 // ==================== 可嵌入版本（用於 TutorChat 分頁）====================
-export function VideoCourseEmbedded() {
-  const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();
+export function VideoCourseEmbedded({ subjectId }: { subjectId?: number }) {
+  const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery(
+    subjectId ? { subjectId } : undefined
+  );
   const [view, setView] = useState<View>("courses");
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);

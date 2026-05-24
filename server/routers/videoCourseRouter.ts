@@ -65,6 +65,7 @@ export const videoCourseAdminRouter = router({
     .input(z.object({
       title: z.string().min(1),
       description: z.string().optional(),
+      subjectId: z.number().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -73,6 +74,7 @@ export const videoCourseAdminRouter = router({
       const [result] = await db2.insert(videoCorses).values({
         title: input.title,
         description: input.description ?? null,
+        subjectId: input.subjectId ?? null,
         sortOrder: 0,
         isPublished: 0,
         createdAt: now,
@@ -88,6 +90,7 @@ export const videoCourseAdminRouter = router({
       title: z.string().min(1).optional(),
       description: z.string().optional(),
       isPublished: z.number().optional(),
+      subjectId: z.number().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1036,14 +1039,25 @@ ${sample}
 // ==================== 學生 Router ====================
 
 export const videoCourseStudentRouter = router({
-  // 取得已發布的課程列表
-  listCourses: protectedProcedure.query(async () => {
+  // 取得已發布的課程列表（支援按 subjectId 過濾）
+  listCourses: protectedProcedure
+    .input(z.object({ subjectId: z.number().optional() }).optional())
+    .query(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+    // 如果傳入 subjectId，則顯示該類科的課程 + 全科目通用課程（subjectId IS NULL）
+    const whereConditions = input?.subjectId
+      ? and(
+          eq(videoCorses.isPublished, 1),
+          sql`(${videoCorses.subjectId} = ${input.subjectId} OR ${videoCorses.subjectId} IS NULL)`
+        )
+      : eq(videoCorses.isPublished, 1);
+
     const courses = await db2
       .select()
       .from(videoCorses)
-      .where(eq(videoCorses.isPublished, 1))
+      .where(whereConditions)
       .orderBy(asc(videoCorses.sortOrder), asc(videoCorses.id));
 
     // 附加每個課程的單元數量

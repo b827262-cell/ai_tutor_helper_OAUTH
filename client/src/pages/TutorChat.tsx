@@ -2923,10 +2923,10 @@ type ConversationItem = {
 // =====================================================
 // LectureCourseTab：智能函授（內嵌版，使用影音課程）
 // =====================================================
-function LectureCourseTab({ subjectId: _subjectId }: { subjectId?: number }) {
+function LectureCourseTab({ subjectId }: { subjectId?: number }) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <VideoCourseEmbedded />
+      <VideoCourseEmbedded subjectId={subjectId} />
     </div>
   );
 }

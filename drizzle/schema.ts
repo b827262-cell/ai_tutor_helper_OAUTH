@@ -2903,6 +2903,7 @@ export const videoCorses = mysqlTable("video_courses", {
   title: varchar("title", { length: 255 }).notNull(),
   description: text("description"),
   coverImage: text("cover_image"),
+  subjectId: int("subject_id"), // 類科 ID（null = 全科目通用）
   sortOrder: int("sort_order").default(0).notNull(),
   isPublished: tinyint("is_published").default(0).notNull(), // 0=草稿, 1=發布
   createdAt: bigint("created_at", { mode: "number" }).notNull(),

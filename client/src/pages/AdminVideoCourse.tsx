@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
@@ -381,7 +382,8 @@ export default function AdminVideoCourse() {
   });
 
   const [showCourseDialog, setShowCourseDialog] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string } | null>(null);
+  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string; subjectId?: number | null } | null>(null);
+  const { data: allSubjects } = trpc.tutorSubjectsAdmin.getAll.useQuery();
   const [deleteCourseId, setDeleteCourseId] = useState<number | null>(null);
 
   // ---- SRT 分段工具 ----
@@ -726,11 +728,18 @@ export default function AdminVideoCourse() {
             {courses.map(course => (
               <div key={course.id} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-4 hover:shadow-sm transition-shadow">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-semibold text-gray-900 truncate">{course.title}</h3>
                     <Badge variant={course.isPublished ? "default" : "secondary"}>
                       {course.isPublished ? "已發布" : "草稿"}
                     </Badge>
+                    {course.subjectId != null ? (
+                      <Badge variant="outline" className="text-blue-600 border-blue-300">
+                        {allSubjects?.find(s => s.id === course.subjectId)?.iconEmoji ?? ""} {allSubjects?.find(s => s.id === course.subjectId)?.name ?? `類科${course.subjectId}`}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-gray-400">全科目</Badge>
+                    )}
                   </div>
                   {course.description && <p className="text-sm text-gray-500 mt-1 truncate">{course.description}</p>}
                 </div>
@@ -741,7 +750,7 @@ export default function AdminVideoCourse() {
                     {course.isPublished ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => {
-                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "" });
+                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "", subjectId: course.subjectId ?? null });
                     setShowCourseDialog(true);
                   }}>
                     <Edit2 className="w-4 h-4" />
@@ -782,15 +791,32 @@ export default function AdminVideoCourse() {
                   rows={3}
                 />
               </div>
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">類科（選填）</label>
+                <Select
+                  value={editingCourse?.subjectId != null ? String(editingCourse.subjectId) : "all"}
+                  onValueChange={v => setEditingCourse(prev => prev ? { ...prev, subjectId: v === "all" ? null : Number(v) } : prev)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇類科" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全科目通用</SelectItem>
+                    {allSubjects?.map(s => (
+                      <SelectItem key={s.id} value={String(s.id)}>{s.iconEmoji} {s.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCourseDialog(false)}>取消</Button>
               <Button onClick={() => {
                 if (!editingCourse?.title.trim()) return;
                 if (editingCourse.id) {
-                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description });
+                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null });
                 } else {
-                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description });
+                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null });
                 }
               }} disabled={createCourse.isPending || updateCourse.isPending}>
                 {(createCourse.isPending || updateCourse.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}

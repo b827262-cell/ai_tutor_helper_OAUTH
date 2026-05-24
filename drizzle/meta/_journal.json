@@ -897,6 +897,13 @@
       "when": 1779553384595,
       "tag": "0127_magical_champions",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "5",
+      "when": 1779587004368,
+      "tag": "0128_old_emma_frost",
+      "breakpoints": true
     }
   ]
 }
