@@ -1,0 +1,21 @@
+{
+  "query": "DESCRIBE smart_book_settings; SELECT id, book_id, subject_id FROM smart_book_settings WHERE book_id = 570001 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DESCRIBE smart_book_settings; SELECT id, book_id, subject_id FROM smart_book_settings WHERE book_id = 570001 LIMIT 5;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "book_id\tint\tNO\tUNI\tNULL\t",
+    "initial_credits\tint\tNO\t\t30\t",
+    "verify_bonus_credits\tint\tNO\t\t1\t",
+    "question_cost\tint\tNO\t\t1\t",
+    "challenge_enabled\ttinyint\tNO\t\t1\t",
+    "challenge_question_count\tint\tNO\t\t5\t",
+    "challenge_reward_credits\tint\tNO\t\t3\t",
+    "chapter_verify_enabled\ttinyint\tNO\t\t1\t",
+    "updated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "unlock_credits\tint\tYES\t\tNULL\t",
+    "unlock_valid_days\tint\tYES\t\tNULL",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'subject_id' in 'field list'"
+  ]
+}

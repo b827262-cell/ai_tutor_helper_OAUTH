@@ -14,10 +14,12 @@ import {
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
+  GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import ImageEditorModal from "@/components/ImageEditorModal";
+import { VideoCourseEmbedded } from "@/pages/VideoCourse";
 
 interface Source {
   bookId: number;
@@ -2245,7 +2247,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture">("chat");
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -2631,6 +2633,7 @@ export default function TutorChat() {
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
               { key: "lessonpoints", label: "智能知識", icon: BookOpen },
               { key: "chapters", label: "智能書本", icon: BookMarked },
+              { key: "lecture", label: "智能函授", icon: GraduationCap },
               { key: "practice", label: "智能練題", icon: ListChecks },
               { key: "notes", label: "智能筆記", icon: Bookmark },
             ] as const).map(({ key, label, icon: Icon }) => (
@@ -2756,6 +2759,13 @@ export default function TutorChat() {
       {activeTab === "classroom" && (
         <div className="flex-1 overflow-y-auto min-h-0">
           <AIClassroomTab bookId={bookIdNum} />
+        </div>
+      )}
+
+      {/* 智能函授 Tab */}
+      {activeTab === "lecture" && (
+        <div className="flex-1 overflow-hidden min-h-0">
+          <LectureCourseTab subjectId={subjectIdFromUrl} />
         </div>
       )}
 
@@ -2910,7 +2920,288 @@ type ConversationItem = {
   kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
 };
 
+// =====================================================
+// LectureCourseTab：智能函授（內嵌版，使用影音課程）
+// =====================================================
+function LectureCourseTab({ subjectId: _subjectId }: { subjectId?: number }) {
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      <VideoCourseEmbedded />
+    </div>
+  );
+}
 
+// =====================================================
+// LectureCourseTabOld（已棄用，保留備用）
+// =====================================================
+function _LectureCourseTabOld({ subjectId }: { subjectId?: number }) {
+  const [selectedCourse, setSelectedCourse] = React.useState<null | {
+    courseId: number;
+    courseName: string;
+    teacherName: string;
+    lectureTeacherId: number;
+    description?: string;
+    pointCost: number;
+    isUnlocked: boolean;
+    accessMode: string;
+  }>(null);
+  const [messages, setMessages] = React.useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [input, setInput] = React.useState("");
+  const [isAsking, setIsAsking] = React.useState(false);
+  const [selectedMaterialIds, setSelectedMaterialIds] = React.useState<number[]>([]);
+  const bottomRef = React.useRef<HTMLDivElement>(null);
+
+  // 取得課程清單
+  const { data: courses = [], isLoading: coursesLoading } = trpc.lectureCourses.getBySubject.useQuery(
+    subjectId ? { subjectId } : undefined,
+    { enabled: true }
+  );
+
+  // 取得課程大綱（講義列表）
+  const { data: outline } = trpc.lectureCourses.getCourseOutline.useQuery(
+    { courseId: selectedCourse?.courseId ?? 0 },
+    { enabled: !!selectedCourse?.courseId && selectedCourse.isUnlocked }
+  );
+
+  // 解鎖課程
+  const unlockMutation = trpc.lectureCourses.unlockCourse.useMutation({
+    onSuccess: () => {
+      toast.success("課程已解鎖！");
+    },
+    onError: (err) => toast.error("解鎖失敗：" + err.message),
+  });
+
+  // AI 問答
+  const chatMutation = trpc.teacherMaterials.chat.useMutation({
+    onSuccess: (data) => {
+      setMessages(prev => [...prev, { role: "assistant", content: data.answer }]);
+      setIsAsking(false);
+    },
+    onError: (err) => {
+      toast.error("提問失敗：" + err.message);
+      setIsAsking(false);
+    },
+  });
+
+  React.useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isAsking]);
+
+  const handleSend = () => {
+    const q = input.trim();
+    if (!q || isAsking || !selectedCourse) return;
+    setMessages(prev => [...prev, { role: "user", content: q }]);
+    setInput("");
+    setIsAsking(true);
+    chatMutation.mutate({
+      teacherId: selectedCourse.lectureTeacherId,
+      materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
+      message: q,
+      conversationHistory: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
+    });
+  };
+
+  // 課程列表畫面
+  if (!selectedCourse) {
+    return (
+      <div className="flex flex-col h-full">
+        <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+          <GraduationCap className="w-4 h-4 text-primary" />
+          <span className="text-sm font-medium">智能函授</span>
+          {subjectId && <Badge variant="outline" className="text-xs ml-auto">類科相關課程</Badge>}
+        </div>
+        {coursesLoading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          </div>
+        ) : courses.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground p-8">
+            <GraduationCap className="w-12 h-12 opacity-30" />
+            <p className="text-sm text-center">目前沒有可用的函授課程</p>
+            {!subjectId && <p className="text-xs text-center opacity-70">請先選擇類科進入書本頁面</p>}
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {courses.map((course: any) => (
+              <div
+                key={course.courseId}
+                className="border border-border rounded-xl p-4 hover:border-primary/40 hover:bg-primary/5 transition-all cursor-pointer"
+                onClick={() => setSelectedCourse(course)}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="text-sm font-semibold text-foreground truncate">{course.courseName}</h3>
+                      {course.isUnlocked ? (
+                        <Badge className="text-xs bg-green-100 text-green-700 border-green-200 flex-shrink-0"><Unlock className="w-3 h-3 mr-1" />已解鎖</Badge>
+                      ) : course.pointCost > 0 ? (
+                        <Badge variant="outline" className="text-xs flex-shrink-0"><Lock className="w-3 h-3 mr-1" />{course.pointCost}點</Badge>
+                      ) : (
+                        <Badge className="text-xs bg-blue-100 text-blue-700 border-blue-200 flex-shrink-0">免費</Badge>
+                      )}
+                    </div>
+                    {course.teacherName && <p className="text-xs text-muted-foreground">講師：{course.teacherName}</p>}
+                    {course.description && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{course.description}</p>}
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 課程詳情 + AI 問答畫面
+  return (
+    <div className="flex flex-col h-full">
+      {/* 頂部列 */}
+      <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+        <button onClick={() => { setSelectedCourse(null); setMessages([]); }} className="text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <GraduationCap className="w-4 h-4 text-primary" />
+        <div className="flex-1 min-w-0">
+          <span className="text-sm font-medium truncate block">{selectedCourse.courseName}</span>
+          {selectedCourse.teacherName && <span className="text-xs text-muted-foreground">{selectedCourse.teacherName} 講師</span>}
+        </div>
+        {!selectedCourse.isUnlocked && selectedCourse.pointCost > 0 && (
+          <Button size="sm" variant="outline" className="text-xs flex-shrink-0"
+            onClick={() => unlockMutation.mutate({ courseId: selectedCourse.courseId })}
+            disabled={unlockMutation.isPending}
+          >
+            {unlockMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Unlock className="w-3 h-3" />}
+            解鎖 {selectedCourse.pointCost}點
+          </Button>
+        )}
+      </div>
+
+      {/* 課程內容區 */}
+      {!selectedCourse.isUnlocked && selectedCourse.pointCost > 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8">
+          <Lock className="w-12 h-12 text-muted-foreground opacity-40" />
+          <p className="text-sm text-muted-foreground text-center">此課程需要 {selectedCourse.pointCost} 點解鎖</p>
+          <Button onClick={() => unlockMutation.mutate({ courseId: selectedCourse.courseId })} disabled={unlockMutation.isPending}>
+            {unlockMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Unlock className="w-4 h-4 mr-2" />}
+            立即解鎖
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-1 overflow-hidden min-h-0">
+          {/* 左側：講義列表 */}
+          {outline && outline.materials.length > 0 && (
+            <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto">
+              <div className="px-3 py-2 border-b border-border">
+                <p className="text-xs font-medium text-muted-foreground">講義列表</p>
+              </div>
+              <div className="p-2 space-y-1">
+                {outline.materials.map((m: any) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setSelectedMaterialIds(prev => prev.includes(m.id) ? prev.filter(id => id !== m.id) : [...prev, m.id])}
+                    className={`w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                      selectedMaterialIds.includes(m.id)
+                        ? "bg-primary/10 text-primary font-medium"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <PlayCircle className="w-3 h-3 flex-shrink-0" />
+                      <span className="truncate">{m.title}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 右側：AI 問答 */}
+          <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {messages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
+                  <Bot className="w-10 h-10 opacity-30" />
+                  <p className="text-sm text-center">可以针對講義內容提問</p>
+                  {outline && outline.materials.length > 0 && (
+                    <p className="text-xs text-center opacity-70">左側可選擇特定講義限定範圍</p>
+                  )}
+                </div>
+              ) : (
+                messages.map((msg, i) => (
+                  <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                    {msg.role === "assistant" && (
+                      <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                        <Bot className="w-4 h-4 text-primary" />
+                      </div>
+                    )}
+                    <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                      msg.role === "user"
+                        ? "bg-primary text-primary-foreground rounded-tr-sm"
+                        : "bg-card border border-border rounded-tl-sm"
+                    }`}>
+                      {msg.role === "assistant"
+                        ? <div className="prose prose-sm max-w-none dark:prose-invert"><Streamdown>{msg.content}</Streamdown></div>
+                        : <p className="whitespace-pre-wrap">{msg.content}</p>
+                      }
+                    </div>
+                  </div>
+                ))
+              )}
+              {isAsking && (
+                <div className="flex gap-2 justify-start">
+                  <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <Bot className="w-4 h-4 text-primary" />
+                  </div>
+                  <div className="bg-card border border-border rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-muted-foreground flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />思考中...
+                  </div>
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
+
+            {/* 輸入區 */}
+            <div className="border-t border-border p-3">
+              {selectedMaterialIds.length > 0 && (
+                <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+                  <span className="text-xs text-muted-foreground">限定範圍：</span>
+                  {selectedMaterialIds.map(id => {
+                    const m = outline?.materials.find((mat: any) => mat.id === id);
+                    return m ? (
+                      <Badge key={id} variant="secondary" className="text-xs flex items-center gap-1">
+                        {m.title.slice(0, 12)}{m.title.length > 12 ? '...' : ''}
+                        <button onClick={() => setSelectedMaterialIds(prev => prev.filter(mid => mid !== id))}><X className="w-3 h-3" /></button>
+                      </Badge>
+                    ) : null;
+                  })}
+                  <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSelectedMaterialIds([])}>清除</button>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                  placeholder="针對講義內容提問..."
+                  disabled={isAsking}
+                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                />
+                <button
+                  onClick={handleSend}
+                  disabled={!input.trim() || isAsking}
+                  className="w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-50 flex-shrink-0"
+                >
+                  {isAsking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AIClassroomTab({ bookId }: { bookId: number }) {
   const [phase, setPhase] = useState<ClassroomPhase>("select");
@@ -3494,7 +3785,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 // =====================================================
 function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subjectName?: string }) {
   // ── 型別 ──
-  type MarkType = "highlight" | "color" | "underline" | "bold";
+  type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
     id: string; start: number; end: number; color: string;
     markType?: MarkType; bold?: boolean; annotation?: string; text: string;
@@ -3763,22 +4054,46 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     const [activeAnnotation, setActiveAnnotation] = useState<NoteHighlight | null>(null);
     const [boldToggle, setBoldToggle] = useState(false);
 
+    // 從 DOM 節點往上找到帶有 data-line-start 屬性的行容器，取得行的起始 offset
+    const getLineStartOffset = (node: Node): number => {
+      let el: Node | null = node;
+      while (el && el !== containerRef.current) {
+        if (el instanceof HTMLElement && el.dataset.lineStart !== undefined) {
+          return parseInt(el.dataset.lineStart, 10);
+        }
+        el = el.parentNode;
+      }
+      return 0;
+    };
+
     const handleMouseUp = useCallback(() => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !containerRef.current) return;
       const range = sel.getRangeAt(0);
-      // 用 preRange.toString() 計算 offset，但這會包含 block 元素的換行
-      // 所以我們用 plainText 來模擬：先用 preRange.toString() 得到選取前的文字，
-      // 再對比 plainText 找到對應位置
-      const preRange = range.cloneRange();
-      preRange.selectNodeContents(containerRef.current);
-      preRange.setEnd(range.startContainer, range.startOffset);
-      const preText = preRange.toString();
       const selText = range.toString();
-      // innerText 包含 block 換行，我們要對比 plainText
-      // 简單做法：用 preText.length 作為 offset 起點，因為 block 元素會加換行而讓 preText 和 plainText 對齊
-      // 實際上兩者大致相同（我們的 plainText 也用 \n 分隔）
-      const start = preText.length;
+      if (!selText.trim()) return;
+
+      // 計算 start offset：找到選取起點所在的行，加上行內的字元偏移
+      // 用 preRange 計算從行首到選取起點的字元數
+      const startLineOffset = getLineStartOffset(range.startContainer);
+      const startPreRange = range.cloneRange();
+      // 找到選取起點所在的行元素
+      let startLineEl: HTMLElement | null = range.startContainer instanceof HTMLElement ? range.startContainer : range.startContainer.parentElement;
+      while (startLineEl && startLineEl !== containerRef.current && !startLineEl.dataset.lineStart) {
+        startLineEl = startLineEl.parentElement;
+      }
+      let start: number;
+      if (startLineEl && startLineEl.dataset.lineStart !== undefined) {
+        startPreRange.selectNodeContents(startLineEl);
+        startPreRange.setEnd(range.startContainer, range.startOffset);
+        start = startLineOffset + startPreRange.toString().length;
+      } else {
+        // fallback：用整個 container 的 preRange
+        const preRange = range.cloneRange();
+        preRange.selectNodeContents(containerRef.current);
+        preRange.setEnd(range.startContainer, range.startOffset);
+        start = preRange.toString().length;
+      }
       const end = start + selText.length;
       if (end <= start) return;
       const rect = range.getBoundingClientRect();
@@ -3812,7 +4127,7 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
         if (cursor < s) segs.push(<span key={`${keyPrefix}-plain-${cursor}`}>{plainText.slice(cursor, s)}</span>);
         const mt = h.markType || "highlight";
         const co = HIGHLIGHT_COLORS_NOTE.find(c => c.value === h.color) || HIGHLIGHT_COLORS_NOTE[0];
-        const ms: React.CSSProperties = { borderRadius: "2px", padding: "0 1px", cursor: h.annotation ? "pointer" : "default", fontWeight: h.bold ? "bold" : undefined, ...(mt === "highlight" ? { backgroundColor: h.color, color: co.text } : mt === "color" ? { color: h.color } : mt === "underline" ? { textDecoration: "underline", textDecorationColor: h.color, color: "inherit" } : { fontWeight: "bold", color: "inherit" }) };
+        const ms: React.CSSProperties = { borderRadius: "2px", padding: "0 1px", cursor: h.annotation ? "pointer" : "default", fontWeight: h.bold ? "bold" : undefined, backgroundColor: "transparent", ...(mt === "highlight" ? { backgroundColor: h.color, color: co.text } : mt === "color" ? { color: h.color } : mt === "underline" ? { textDecoration: "underline", textDecorationColor: h.color, color: "inherit" } : mt === "bold" ? { fontWeight: "bold", color: "inherit" } : mt === "annotation" ? { borderBottom: "2px dotted #60a5fa", color: "inherit" } : { fontWeight: "bold", color: "inherit" }) };
         segs.push(<span key={`${keyPrefix}-h-${h.id}`} style={{ position: "relative", display: "inline" }}><mark style={ms} onClick={() => { if (!h.annotation) return; setActiveAnnotation(activeAnnotation?.id === h.id ? null : h); }}>{plainText.slice(s, e)}{h.annotation && <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />}</mark>{activeAnnotation?.id === h.id && <span style={{ position: "absolute", left: 0, top: "100%", zIndex: 50, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", marginTop: 6 }}>💬 {h.annotation}</span>}</span>);
         cursor = e;
       });
@@ -3847,12 +4162,13 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
           {parsed.lines.map((line, li) => {
             const { text, style, startOffset, inlineBolds } = line;
             const children = applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
-            if (style === 'h1') return <h2 key={li} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
-            if (style === 'h2') return <h3 key={li} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
-            if (style === 'h3') return <h4 key={li} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
-            if (style === 'list') return <div key={li} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}></span><span>{children}</span></div>;
-            if (!text.trim()) return <div key={li} style={{ height: 8 }} />; // 空行
-            return <p key={li} style={{ marginBottom: 4 }}>{children}</p>;
+            // data-line-start 用於精確計算 offset
+            if (style === 'h1') return <h2 key={li} data-line-start={startOffset} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
+            if (style === 'h2') return <h3 key={li} data-line-start={startOffset} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
+            if (style === 'h3') return <h4 key={li} data-line-start={startOffset} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
+            if (style === 'list') return <div key={li} data-line-start={startOffset} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}></span><span>{children}</span></div>;
+            if (!text.trim()) return <div key={li} data-line-start={startOffset} style={{ height: 8 }} />; // 空行
+            return <p key={li} data-line-start={startOffset} style={{ marginBottom: 4 }}>{children}</p>;
           })}
         </div>
       );
@@ -3870,15 +4186,15 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
               {TEXT_COLORS_NOTE.map((c) => (<button key={c.value} onClick={() => applyMark("color", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`文字變色—${c.label}`} />))}
               <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
               <button onClick={() => applyMark("underline", "#60a5fa")} style={{ color: "#94a3b8", background: "none", border: "1px solid #475569", borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", textDecoration: "underline", fontWeight: 600 }} title="底線">U</button>
-              <button onClick={() => setBoldToggle(b => !b)} style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }} title="加粗">B</button>
+              <button onClick={() => { if (boldToggle) { applyMark("bold", "inherit"); } else { setBoldToggle(true); } }} style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }} title={boldToggle ? "點擊套用加粗" : "加粗（點兩下套用）"}>B</button>
               <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
               <button onClick={() => setShowAnnotation(!showAnnotation)} style={{ color: showAnnotation ? "#60a5fa" : "#94a3b8", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2 }} title="加旁注"><MessageSquare size={13} /><span style={{ fontSize: 10 }}>旁注</span></button>
               <button onClick={() => setToolbar(null)} style={{ marginLeft: "auto", color: "#94a3b8", background: "none", border: "none", cursor: "pointer" }}><X size={14} /></button>
             </div>
             {showAnnotation && (
               <div style={{ display: "flex", gap: 6 }}>
-                <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)} placeholder="輸入補充說明..." style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }} onKeyDown={(e) => { if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS_NOTE[0].value); if (e.key === "Escape") setToolbar(null); }} />
-                <button onClick={() => applyMark("highlight", HIGHLIGHT_COLORS_NOTE[0].value)} style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
+                <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)} placeholder="輸入補充說明..." style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }} onKeyDown={(e) => { if (e.key === "Enter") applyMark("annotation", ""); if (e.key === "Escape") setToolbar(null); }} />
+                <button onClick={() => applyMark("annotation", "")} style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
               </div>
             )}
           </div>

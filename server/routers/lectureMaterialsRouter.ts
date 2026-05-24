@@ -336,6 +336,42 @@ export const lectureCourseRouter = router({
       return { success: true };
     }),
 
+  // 查詢某類科的公開課程（學生用，可選 subjectId 過濾）
+  getBySubject: protectedProcedure
+    .input(z.object({ subjectId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.execute(sql`
+        SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
+               lt.name as teacher_name, s.name as subject_name, lc.point_cost,
+               COALESCE(lc.access_mode, 'public') as access_mode,
+               CASE WHEN (
+                 lc.point_cost = 0
+                 OR EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
+                 OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.user_id = ${ctx.user.id} AND ce.course_id = lc.id AND ce.is_active = 1)
+               ) THEN 1 ELSE 0 END as is_unlocked
+        FROM lecture_courses lc
+        LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
+        LEFT JOIN subjects s ON s.id = lc.subject_id
+        WHERE lc.is_active = 1 AND lc.is_public = 1
+        ${input?.subjectId ? sql`AND lc.subject_id = ${input.subjectId}` : sql``}
+        ORDER BY lc.sort_order ASC, lc.created_at ASC
+      `);
+      return (rows[0] as any[]).map((r: any) => ({
+        courseId: r.course_id,
+        courseName: r.course_name,
+        description: r.description,
+        lectureTeacherId: r.lecture_teacher_id,
+        subjectId: r.subject_id,
+        teacherName: r.teacher_name,
+        subjectName: r.subject_name,
+        pointCost: r.point_cost ?? 0,
+        accessMode: r.access_mode ?? 'public',
+        isUnlocked: r.is_unlocked === 1,
+      }));
+    }),
+
   // 查詢某學生已購課的課程清單
   getMyEnrollments: protectedProcedure
     .query(async ({ ctx }) => {

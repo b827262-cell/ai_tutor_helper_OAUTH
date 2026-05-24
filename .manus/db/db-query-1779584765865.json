@@ -1,0 +1,31 @@
+{
+  "query": "SHOW TABLES LIKE '%subject%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%subject%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "exam_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "lecture_teacher_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "subject_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subject_books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subject_exam_sources"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)": "tutor_subjects"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%subject%)\nexam_subjects\nlecture_teacher_subjects\nsubject_categories\nsubjects\ntutor_subject_books\ntutor_subject_exam_sources\ntutor_subjects\n",
+  "stderr": "",
+  "execution_time_ms": 1795
+}

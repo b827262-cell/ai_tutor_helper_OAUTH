@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, title, category FROM books LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category FROM books LIMIT 5;",
+  "rows": [
+    {
+      "id": "_FCAPkigJd_4aCsqhKtdU",
+      "title": "透明的刑法解題書",
+      "category": "刑法"
+    },
+    {
+      "id": "6KCMBZwwpaepLSgvJu71L",
+      "title": "審計學測驗題實戰解析",
+      "category": "審計學"
+    },
+    {
+      "id": "8ArE0u9z51L6BxSWVFo3-",
+      "title": "憲法爭點解題",
+      "category": "書籍"
+    },
+    {
+      "id": "8yIzvvOHhYRYonyVanCLv",
+      "title": "護理師全科歷屆試題詳解（114～112年）",
+      "category": "書籍"
+    },
+    {
+      "id": "E_p2kgHy9AFklnAmRH3wA",
+      "title": "後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)",
+      "category": "國文"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\n_FCAPkigJd_4aCsqhKtdU\t透明的刑法解題書\t刑法\n6KCMBZwwpaepLSgvJu71L\t審計學測驗題實戰解析\t審計學\n8ArE0u9z51L6BxSWVFo3-\t憲法爭點解題\t書籍\n8yIzvvOHhYRYonyVanCLv\t護理師全科歷屆試題詳解（114～112年）\t書籍\nE_p2kgHy9AFklnAmRH3wA\t後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)\t國文\n",
+  "stderr": "",
+  "execution_time_ms": 1712
+}

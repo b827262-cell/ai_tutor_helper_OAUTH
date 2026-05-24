@@ -582,7 +582,14 @@ export const tutorPublicRouter = router({
         .select()
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId));
-      return book ?? null;
+      if (!book) return null;
+      // 查詢書本對應的 subjectId
+      const [subjectLink] = await db
+        .select({ subjectId: tutorSubjectBooks.subjectId })
+        .from(tutorSubjectBooks)
+        .where(eq(tutorSubjectBooks.smartBookId, input.bookId))
+        .limit(1);
+      return { ...book, subjectId: subjectLink?.subjectId ?? null };
     }),
 
   // 取得類科下按老師分組的書本（第二層老師選擇）

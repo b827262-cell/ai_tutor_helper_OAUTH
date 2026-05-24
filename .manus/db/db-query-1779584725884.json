@@ -1,0 +1,58 @@
+{
+  "query": "SELECT lc.id, lc.name, lc.subject_id, lt.name as teacher_name FROM lecture_courses lc LEFT JOIN lecture_teachers lt ON lc.lecture_teacher_id = lt.id WHERE lc.is_active = 1 LIMIT 10; SELECT vc.id, vc.title, vc.is_published, COUNT(vu.id) as unit_count FROM video_courses vc LEFT JOIN video_units vu ON vu.course_id = vc.id GROUP BY vc.id LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lc.id, lc.name, lc.subject_id, lt.name as teacher_name FROM lecture_courses lc LEFT JOIN lecture_teachers lt ON lc.lecture_teacher_id = lt.id WHERE lc.is_active = 1 LIMIT 10; SELECT vc.id, vc.title, vc.is_published, COUNT(vu.id) as unit_count FROM video_courses vc LEFT JOIN video_units vu ON vu.course_id = vc.id GROUP BY vc.id LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "陳聰富台大開放課程",
+      "subject_id": "30001",
+      "teacher_name": "陳聰富"
+    },
+    {
+      "id": "30001",
+      "name": "陳聰富台大開放課程(試閱)",
+      "subject_id": "30001",
+      "teacher_name": "陳聰富"
+    },
+    {
+      "id": "30002",
+      "name": "管理學",
+      "subject_id": "1",
+      "teacher_name": "蘇威泰"
+    },
+    {
+      "id": "30003",
+      "name": "第五章 權利變動－法律行為總論",
+      "subject_id": "30001",
+      "teacher_name": "陳聰富"
+    },
+    {
+      "id": "id",
+      "name": "title",
+      "subject_id": "is_published",
+      "teacher_name": "unit_count"
+    },
+    {
+      "id": "1",
+      "name": "密碼學概論",
+      "subject_id": "0",
+      "teacher_name": "9"
+    },
+    {
+      "id": "30001",
+      "name": "資安管理01-1",
+      "subject_id": "1",
+      "teacher_name": "8"
+    },
+    {
+      "id": "60001",
+      "name": "資安管理01-2",
+      "subject_id": "0",
+      "teacher_name": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tsubject_id\tteacher_name\n1\t陳聰富台大開放課程\t30001\t陳聰富\n30001\t陳聰富台大開放課程(試閱)\t30001\t陳聰富\n30002\t管理學\t1\t蘇威泰\n30003\t第五章 權利變動－法律行為總論\t30001\t陳聰富\nid\ttitle\tis_published\tunit_count\n1\t密碼學概論\t0\t9\n30001\t資安管理01-1\t1\t8\n60001\t資安管理01-2\t0\t0\n",
+  "stderr": "",
+  "execution_time_ms": 2058
+}

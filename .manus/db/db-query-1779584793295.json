@@ -1,0 +1,166 @@
+{
+  "query": "SHOW TABLES LIKE '%smart_book%'; DESCRIBE smart_books;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%smart_book%'; DESCRIBE smart_books;",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_category_exam_sources"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_chapter_completions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_chapter_daily_verifications"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_chapter_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_chapter_quizzes"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_chapters"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_credit_transactions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_credits"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_qa_viewed"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_question_shown"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_quiz_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_review_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_saved_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_settings"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_unit_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_unit_qa_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_verifications"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_book_wrong_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "smart_books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "Field\tType\tNull\tKey\tDefault\tExtra"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "id\tint\tNO\tPRI\tNULL\tauto_increment"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "title\tvarchar(300)\tNO\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "author\tvarchar(200)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "description\ttext\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "cover_image_url\tvarchar(1000)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "pdf_url\tvarchar(1000)\tNO\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "pdf_key\tvarchar(500)\tNO\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "total_pages\tint\tNO\t\t0\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "is_public\ttinyint\tNO\t\t0\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "require_verification\ttinyint\tNO\t\t1\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "verification_mode\tenum('ai_quiz','purchase_link','both')\tNO\t\tboth\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "purchase_url\tvarchar(1000)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "verification_valid_days\tint\tNO\t\t30\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "processing_status\tenum('pending','processing','ready','failed')\tNO\t\tpending\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "processing_step\tvarchar(500)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "extracted_text\tlongtext\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "page_index\tjson\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "created_by\tint\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "created_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "updated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "page_offset\tint\tNO\t\t0\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "pdf_toc\tjson\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "batch_qa_progress\tjson\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "has_page_numbers\ttinyint\tNO\t\t1\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "bypass_password\tvarchar(100)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "exam_type\tvarchar(200)\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "category_id\tint\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)": "language\tenum('zh','en')\tNO\t\tzh\t"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%smart_book%)\nsmart_book_categories\nsmart_book_category_exam_sources\nsmart_book_chapter_completions\nsmart_book_chapter_daily_verifications\nsmart_book_chapter_qa\nsmart_book_chapter_quizzes\nsmart_book_chapters\nsmart_book_conversations\nsmart_book_credit_transactions\nsmart_book_credits\nsmart_book_learning_sessions\nsmart_book_progress\nsmart_book_qa_viewed\nsmart_book_question_shown\nsmart_book_quiz_sessions\nsmart_book_review_questions\nsmart_book_saved_messages\nsmart_book_settings\nsmart_book_unit_qa\nsmart_book_unit_qa_answers\nsmart_book_verifications\nsmart_book_wrong_answers\nsmart_books\nField\tType\tNull\tKey\tDefault\tExtra\nid\tint\tNO\tPRI\tNULL\tauto_increment\ntitle\tvarchar(300)\tNO\t\tNULL\t\nauthor\tvarchar(200)\tYES\t\tNULL\t\ndescription\ttext\tYES\t\tNULL\t\ncover_image_url\tvarchar(1000)\tYES\t\tNULL\t\npdf_url\tvarchar(1000)\tNO\t\tNULL\t\npdf_key\tvarchar(500)\tNO\t\tNULL\t\ntotal_pages\tint\tNO\t\t0\t\nis_public\ttinyint\tNO\t\t0\t\nrequire_verification\ttinyint\tNO\t\t1\t\nverification_mode\tenum('ai_quiz','purchase_link','both')\tNO\t\tboth\t\npurchase_url\tvarchar(1000)\tYES\t\tNULL\t\nverification_valid_days\tint\tNO\t\t30\t\nprocessing_status\tenum('pending','processing','ready','failed')\tNO\t\tpending\t\nprocessing_step\tvarchar(500)\tYES\t\tNULL\t\nextracted_text\tlongtext\tYES\t\tNULL\t\npage_index\tjson\tYES\t\tNULL\t\ncreated_by\tint\tYES\t\tNULL\t\ncreated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\npage_offset\tint\tNO\t\t0\t\npdf_toc\tjson\tYES\t\tNULL\t\nbatch_qa_progress\tjson\tYES\t\tNULL\t\nhas_page_numbers\ttinyint\tNO\t\t1\t\nbypass_password\tvarchar(100)\tYES\t\tNULL\t\nexam_type\tvarchar(200)\tYES\t\tNULL\t\ncategory_id\tint\tYES\t\tNULL\t\nlanguage\tenum('zh','en')\tNO\t\tzh\t\n",
+  "stderr": "",
+  "execution_time_ms": 1975
+}

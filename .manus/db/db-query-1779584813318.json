@@ -1,0 +1,16 @@
+{
+  "query": "SELECT lc.id, lc.name, lc.subject_id, lt.name as teacher_name FROM lecture_courses lc LEFT JOIN lecture_teachers lt ON lc.lecture_teacher_id = lt.id WHERE lc.subject_id = 1 AND lc.is_active = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lc.id, lc.name, lc.subject_id, lt.name as teacher_name FROM lecture_courses lc LEFT JOIN lecture_teachers lt ON lc.lecture_teacher_id = lt.id WHERE lc.subject_id = 1 AND lc.is_active = 1;",
+  "rows": [
+    {
+      "id": "30002",
+      "name": "管理學",
+      "subject_id": "1",
+      "teacher_name": "蘇威泰"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tsubject_id\tteacher_name\n30002\t管理學\t1\t蘇威泰\n",
+  "stderr": "",
+  "execution_time_ms": 1806
+}

@@ -1,0 +1,25 @@
+{
+  "query": "DESCRIBE auditory_playlists; SELECT id, title, book_id FROM auditory_playlists LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DESCRIBE auditory_playlists; SELECT id, title, book_id FROM auditory_playlists LIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "title\tvarchar(200)\tNO\t\tNULL\t",
+    "description\ttext\tYES\t\tNULL\t",
+    "youtube_playlist_id\tvarchar(100)\tNO\t\tNULL\t",
+    "youtube_playlist_url\ttext\tNO\t\tNULL\t",
+    "thumbnail_url\ttext\tYES\t\tNULL\t",
+    "category\tvarchar(100)\tYES\tMUL\tNULL\t",
+    "sort_order\tint\tYES\tMUL\t0\t",
+    "is_active\ttinyint\tNO\tMUL\t1\t",
+    "created_by\tint\tYES\t\tNULL\t",
+    "created_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updated_at\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "transcript_text\tlongtext\tYES\t\tNULL\t",
+    "ai_summary\ttext\tYES\t\tNULL\t",
+    "corrected_transcript_text\tlongtext\tYES\t\tNULL\t",
+    "corrected_at\tdatetime\tYES\t\tNULL",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'book_id' in 'field list'"
+  ]
+}

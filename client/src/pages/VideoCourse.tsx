@@ -1397,6 +1397,95 @@ function CourseDetail({
   );
 }
 
+// ==================== 可嵌入版本（用於 TutorChat 分頁）====================
+export function VideoCourseEmbedded() {
+  const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();
+  const [view, setView] = useState<View>("courses");
+  const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
+  const [courseUnitIds, setCourseUnitIds] = useState<number[]>([]);
+
+  const handleSelectUnit = (unitId: number, unitIds: number[]) => {
+    setSelectedUnitId(unitId);
+    setCourseUnitIds(unitIds);
+    setView("unit-player");
+  };
+
+  const handleNextUnit = () => {
+    if (!selectedUnitId || !courseUnitIds.length) return;
+    const idx = courseUnitIds.indexOf(selectedUnitId);
+    if (idx >= 0 && idx < courseUnitIds.length - 1) {
+      setSelectedUnitId(courseUnitIds[idx + 1]);
+    }
+  };
+
+  const hasNextUnit = selectedUnitId && courseUnitIds.length > 0
+    ? courseUnitIds.indexOf(selectedUnitId) < courseUnitIds.length - 1
+    : false;
+
+  if (view === "unit-player" && selectedUnitId) {
+    return (
+      <UnitPlayer
+        unitId={selectedUnitId}
+        onBack={() => { setView("course-detail"); }}
+        onNextUnit={hasNextUnit ? handleNextUnit : undefined}
+      />
+    );
+  }
+
+  if (view === "course-detail" && selectedCourseId) {
+    return (
+      <CourseDetail
+        courseId={selectedCourseId}
+        onBack={() => setView("courses")}
+        onSelectUnit={(unitId, unitIds) => handleSelectUnit(unitId, unitIds)}
+      />
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto bg-gray-50">
+      <div className="p-4 max-w-2xl mx-auto">
+        <h1 className="text-xl font-bold text-gray-900 mb-1">智能函授</h1>
+        <p className="text-gray-500 text-sm mb-4">AI 輔助影音課程，邊看邊學</p>
+
+        {isLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+          </div>
+        ) : !courses?.length ? (
+          <div className="text-center py-20 text-gray-400">
+            <Video className="w-12 h-12 mx-auto mb-3 opacity-40" />
+            <p>目前沒有可用的課程</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {courses.map((course) => (
+              <button
+                key={course.id}
+                onClick={() => { setSelectedCourseId(course.id); setView("course-detail"); }}
+                className="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
+                    <Video className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-gray-900">{course.title}</p>
+                    {course.description && <p className="text-sm text-gray-500 truncate">{course.description}</p>}
+                    <p className="text-xs text-gray-400 mt-0.5">{course.unitCount ?? 0} 個單元</p>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-gray-400 rotate-180 shrink-0" />
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ==================== 課程列表 ====================
 export default function VideoCourse() {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();

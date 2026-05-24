@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, title, category, examType FROM books WHERE id = '570001'; SELECT id, name, subject_id FROM lecture_courses LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, examType FROM books WHERE id = '570001'; SELECT id, name, subject_id FROM lecture_courses LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "陳聰富台大開放課程",
+      "subject_id": "30001"
+    },
+    {
+      "id": "30001",
+      "name": "陳聰富台大開放課程(試閱)",
+      "subject_id": "30001"
+    },
+    {
+      "id": "30002",
+      "name": "管理學",
+      "subject_id": "1"
+    },
+    {
+      "id": "30003",
+      "name": "第五章 權利變動－法律行為總論",
+      "subject_id": "30001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tsubject_id\n1\t陳聰富台大開放課程\t30001\n30001\t陳聰富台大開放課程(試閱)\t30001\n30002\t管理學\t1\n30003\t第五章 權利變動－法律行為總論\t30001\n",
+  "stderr": "",
+  "execution_time_ms": 2051
+}
