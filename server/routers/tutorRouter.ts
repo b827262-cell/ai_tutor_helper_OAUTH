@@ -773,6 +773,14 @@ export const tutorPublicRouter = router({
         if (/學習重點|課程大綱|章節目錄|本章重點|本節重點|學習目標|課程目標/.test(clean) && clean.length < 20) return null;
         // 過濾太短（去除問號後少於 8 字）的問題
         if (clean.replace(/[？?]$/, '').length < 8) return null;
+        // 過濾含考卷格式說明文字（每小題X分、共X分、請問(...)等）
+        if (/每小題|每題|共\d+分|（共|\(共|配分|滿分|請問[：:（(]/.test(clean)) return null;
+        // 過濾情境題（超過 50 字的長情境描述，不適合作為建議問題）
+        if (clean.replace(/[？?]$/, '').length > 50) return null;
+        // 過濾以「某公司」「某機關」「某甲」「某乙」開頭的情境題
+        if (/^某[公機甲乙丙丁單組人員]/.test(clean)) return null;
+        // 過濾以「下列」「下面」開頭但沒有明確知識點的選項類問題
+        if (/^下列.*何者/.test(clean) && clean.length > 40) return null;
         // 問題必須包含至少一個動詞或疑問詞，確保是完整問句
         const hasQuestionWord = /[是什麼哪如何為何為什麼怎麼能否可以有沒有請說明請解釋請問]/.test(clean);
         const hasVerb = /[是有做說明解釋分析比較討論判斷認定構成成立適用]/.test(clean);
