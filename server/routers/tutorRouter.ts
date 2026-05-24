@@ -2923,12 +2923,11 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
-      const { inArray } = await import("drizzle-orm");
       const records = await db.select({ questionId: practiceWrongBook.questionId, isResolved: practiceWrongBook.isResolved })
         .from(practiceWrongBook)
         .where(and(
           eq(practiceWrongBook.userId, ctx.user.id),
-          inArray(practiceWrongBook.questionId, input.questionIds),
+          inArrayDrizzle(practiceWrongBook.questionId, input.questionIds),
           eq(practiceWrongBook.sourceType, input.sourceType),
         ));
       return records;
@@ -3570,7 +3569,7 @@ export const savedNotesRouter = router({
         .delete(smartBookSavedMessages)
         .where(and(
           eq(smartBookSavedMessages.userId, ctx.user.id),
-          inArray(smartBookSavedMessages.id, input.ids)
+          inArrayDrizzle(smartBookSavedMessages.id, input.ids)
         ));
       return { success: true, count: input.ids.length };
     }),
