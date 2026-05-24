@@ -2244,6 +2244,7 @@ export default function TutorChat() {
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<number | undefined>();
   const [isAsking, setIsAsking] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -2496,10 +2497,29 @@ export default function TutorChat() {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
   };
 
-  const handleSelectSession = (sid: number) => {
+  const handleSelectSession = async (sid: number) => {
     setSessionId(sid);
     setMessages([]);
-    toast.info("已切換對話，繼續提問即可延續此對話");
+    setActiveTab("chat");
+    setLoadingHistory(true);
+    try {
+      const history = await utils.tutorChat.getHistory.fetch({ sessionId: sid });
+      if (history && history.length > 0) {
+        const converted: Message[] = history.map((m: any) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+          sources: m.sources ? (() => { try { return JSON.parse(m.sources); } catch { return []; } })() : [],
+          createdAt: typeof m.createdAt === 'number' ? m.createdAt : new Date(m.createdAt).getTime(),
+        }));
+        setMessages(converted);
+      } else {
+        toast.info("此對話尚無訊息記錄，繼續提問即可延續");
+      }
+    } catch {
+      toast.error("載入對話失敗，請重試");
+    } finally {
+      setLoadingHistory(false);
+    }
   };
 
   const handleNewChat = () => {
@@ -2672,7 +2692,12 @@ export default function TutorChat() {
       {/* 訊息區域 */}
       <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column", fontSize: `${chatFontSize}px` }}>
         <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
-          {messages.length === 0 ? (
+          {loadingHistory ? (
+            <div className="flex flex-col items-center justify-center py-20 gap-3">
+              <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <p className="text-sm text-muted-foreground">載入對話記錄中...</p>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="text-center py-12">
               <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
                 <Bot className="w-8 h-8 text-primary" />
