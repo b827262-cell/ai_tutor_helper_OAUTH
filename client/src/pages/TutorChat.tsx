@@ -4357,8 +4357,8 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                     {/* 影片資訊 */}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">▶ {Math.floor(qa.video_time_sec / 60)}分{qa.video_time_sec % 60}秒</span>
-                        {qa.unit_title && <span className="text-xs text-muted-foreground truncate max-w-[200px]">{qa.unit_title}</span>}
+                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</span>
+                        {qa.unitTitle && <span className="text-xs text-muted-foreground truncate max-w-[200px]">{qa.unitTitle}</span>}
                       </div>
                       <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive flex-shrink-0"
                         onClick={() => { if (confirm('確定刪除這則收藏？')) deleteVideoQAMutation.mutate({ id: qa.id }); }}>
@@ -4366,25 +4366,25 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                       </Button>
                     </div>
                     {/* 截圖 */}
-                    {qa.screenshot_url && (
+                    {qa.screenshotUrl && (
                       <div className="rounded-lg overflow-hidden border border-border">
-                        <img src={qa.screenshot_url} alt="影片截圖" className="w-full object-contain max-h-48" />
+                        <img src={qa.screenshotUrl} alt="影片截圖" className="w-full object-contain max-h-48" />
                       </div>
                     )}
                     {/* 問題 */}
                     <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
                       <p className="text-xs font-medium text-primary mb-1">發問</p>
-                      <p className="text-sm">{qa.question_text}</p>
+                      <p className="text-sm">{qa.questionText}</p>
                     </div>
                     {/* AI 回答 */}
                     <div className="bg-card border border-border rounded-lg p-3">
                       <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><Brain className="w-3.5 h-3.5" />AI 回答</p>
                       <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
-                        <Streamdown>{qa.ai_answer}</Streamdown>
+                        <Streamdown>{qa.aiAnswer}</Streamdown>
                       </div>
                     </div>
                     {/* 時間 */}
-                    <p className="text-xs text-muted-foreground">{new Date(qa.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(qa.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
                   </div>
                 ))}
               </div>
