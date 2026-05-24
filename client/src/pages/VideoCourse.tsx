@@ -49,12 +49,14 @@ function ImageCropper({
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
-      // 取得容器實際寬度（Dialog 內容區），最大不超過 720px
-      const containerW = containerRef.current?.parentElement?.clientWidth || 700;
-      const maxW = Math.min(img.naturalWidth, containerW, 720);
-      const scale = maxW / img.naturalWidth;
-      const dispW = maxW;
-      const dispH = img.naturalHeight * scale;
+      // 全螢幕模式：取得容器實際寬度，最大不超過可用寬度
+      const containerW = containerRef.current?.parentElement?.clientWidth || window.innerWidth * 0.9;
+      const containerH = (window.innerHeight - 200); // 減去標題列和按鈕區高度
+      const scaleW = containerW / img.naturalWidth;
+      const scaleH = containerH / img.naturalHeight;
+      const scale = Math.min(scaleW, scaleH, 1); // 不超過原始大小
+      const dispW = Math.round(img.naturalWidth * scale);
+      const dispH = Math.round(img.naturalHeight * scale);
       setImgSize({ w: dispW, h: dispH });
       setCrop({ x: Math.round(dispW * 0.05), y: Math.round(dispH * 0.05), w: Math.round(dispW * 0.9), h: Math.round(dispH * 0.9) });
     };
@@ -141,12 +143,12 @@ function ImageCropper({
   ];
 
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-gray-600">拖曳裁切框調整範圍，確認後送出</p>
+    <div className="flex flex-col items-center justify-center w-full h-full gap-3 p-4">
+      <p className="text-sm text-gray-600 shrink-0">拖曳裁切框調整範圍，確認後送出</p>
       <div
         ref={containerRef}
-        className="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100"
-        style={{ width: "100%", maxWidth: imgSize.w || "100%", height: imgSize.h || 200, cursor: dragging ? "grabbing" : "crosshair" }}
+        className="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100 shrink-0"
+        style={{ width: imgSize.w || "100%", height: imgSize.h || 400, cursor: dragging ? "grabbing" : "crosshair" }}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
@@ -898,7 +900,7 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
               <>
                 {/* 裁切中：全寬顯示 */}
                 {croppingImage && (
-                  <div className="flex-1 flex items-center justify-center p-4">
+                  <div className="flex-1 flex items-center justify-center w-full h-full">
                     <ImageCropper
                       src={croppingImage}
                       onConfirm={(cropped) => {
