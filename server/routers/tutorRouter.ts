@@ -3619,16 +3619,13 @@ export const savedNotesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
-      // 注意：佔位記錄的 book_id=0，不能用 bookId 過濾，否則資料夾會消失
-      // 改為：不過濾佔位記錄，讓所有資料夾名稱都能顯示
+      // 佔位記錄的 bookId 現在跟著書本走，可以直接用 bookId 過濾
       const folderConditions: SQL[] = [
         eq(smartBookSavedMessages.userId, ctx.user.id),
         sql`folder_name IS NOT NULL`,
-        // 佔位記錄（book_id=0）或符合 bookId 的記錄都要包含
       ];
       if (input?.bookId) {
-        // 包含佔位記錄（book_id=0）和指定書本的記錄
-        folderConditions.push(sql`(${smartBookSavedMessages.bookId} = 0 OR ${smartBookSavedMessages.bookId} = ${input.bookId})`);
+        folderConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
       }
       const allFolderNames = await db
         .selectDistinct({ folderName: sql<string>`folder_name` })
@@ -3663,13 +3660,14 @@ export const savedNotesRouter = router({
 
   // 新增資料夾（在 note_folders 表中建立空資料夾）
   createFolder: protectedProcedure
-    .input(z.object({ folderName: z.string().min(1).max(100) }))
+    .input(z.object({ folderName: z.string().min(1).max(100), bookId: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 建立一筆佔位筆記（空內容）來讓資料夾在 getFolders 查詢中出現
+      // bookId 跟著書本走，讓查詢時可以直接用 bookId 過濾，不需要特殊處理 book_id=0
       await db.insert(smartBookSavedMessages).values({
-        bookId: 0,
+        bookId: input.bookId ?? 0,
         userId: ctx.user.id,
         title: `「${input.folderName}」資料夾`,
         question: null,

@@ -4757,8 +4757,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           </div>
           {showNewFolderInput && (
             <div className="flex gap-1 mb-1">
-              <Input value={newFolderName} onChange={e => setNewFolderName(e.target.value)} placeholder="資料夾名稱" className="h-6 text-xs flex-1" autoFocus onKeyDown={e => { if (e.key === "Enter" && newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim() }); else if (e.key === "Escape") { setShowNewFolderInput(false); setNewFolderName(""); } }} />
-              <Button size="icon" variant="ghost" className="h-6 w-6 flex-shrink-0" disabled={createFolderMutation.isPending} onClick={() => { if (newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim() }); }}><Check className="w-3 h-3" /></Button>
+              <Input value={newFolderName} onChange={e => setNewFolderName(e.target.value)} placeholder="資料夾名稱" className="h-6 text-xs flex-1" autoFocus onKeyDown={e => { if (e.key === "Enter" && newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim(), bookId: bookId > 0 ? bookId : undefined }); else if (e.key === "Escape") { setShowNewFolderInput(false); setNewFolderName(""); } }} />
+              <Button size="icon" variant="ghost" className="h-6 w-6 flex-shrink-0" disabled={createFolderMutation.isPending} onClick={() => { if (newFolderName.trim()) createFolderMutation.mutate({ folderName: newFolderName.trim(), bookId: bookId > 0 ? bookId : undefined }); }}><Check className="w-3 h-3" /></Button>
             </div>
           )}
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>

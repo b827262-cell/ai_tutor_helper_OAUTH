@@ -1,0 +1,58 @@
+{
+  "query": "SELECT id, user_id, book_id, folder_name FROM smart_book_saved_messages WHERE content = '__folder_placeholder__' ORDER BY book_id, folder_name;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, user_id, book_id, folder_name FROM smart_book_saved_messages WHERE content = '__folder_placeholder__' ORDER BY book_id, folder_name;",
+  "rows": [
+    {
+      "id": "810008",
+      "user_id": "1",
+      "book_id": "510001",
+      "folder_name": "智能書本"
+    },
+    {
+      "id": "810005",
+      "user_id": "1",
+      "book_id": "510001",
+      "folder_name": "智能知識"
+    },
+    {
+      "id": "810006",
+      "user_id": "1",
+      "book_id": "510001",
+      "folder_name": "智能練題"
+    },
+    {
+      "id": "810007",
+      "user_id": "1",
+      "book_id": "510001",
+      "folder_name": "智能課堂"
+    },
+    {
+      "id": "810004",
+      "user_id": "1",
+      "book_id": "570001",
+      "folder_name": "智能書本"
+    },
+    {
+      "id": "810001",
+      "user_id": "1",
+      "book_id": "570001",
+      "folder_name": "智能知識"
+    },
+    {
+      "id": "810002",
+      "user_id": "1",
+      "book_id": "570001",
+      "folder_name": "智能練題"
+    },
+    {
+      "id": "810003",
+      "user_id": "1",
+      "book_id": "570001",
+      "folder_name": "智能課堂"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuser_id\tbook_id\tfolder_name\n810008\t1\t510001\t智能書本\n810005\t1\t510001\t智能知識\n810006\t1\t510001\t智能練題\n810007\t1\t510001\t智能課堂\n810004\t1\t570001\t智能書本\n810001\t1\t570001\t智能知識\n810002\t1\t570001\t智能練題\n810003\t1\t570001\t智能課堂\n",
+  "stderr": "",
+  "execution_time_ms": 1788
+}

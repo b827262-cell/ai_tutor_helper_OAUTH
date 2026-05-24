@@ -1,0 +1,9 @@
+{
+  "query": "\nINSERT INTO smart_book_saved_messages (user_id, book_id, folder_name, title, content, subject_name, question, created_at)\nSELECT user_id, 570001, folder_name, title, content, subject_name, question, created_at\nFROM smart_book_saved_messages\nWHERE content = '__folder_placeholder__' AND book_id = 0 AND user_id = 1;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nINSERT INTO smart_book_saved_messages (user_id, book_id, folder_name, title, content, subject_name, question, created_at)\nSELECT user_id, 570001, folder_name, title, content, subject_name, question, created_at\nFROM smart_book_saved_messages\nWHERE content = '__folder_placeholder__' AND book_id = 0 AND user_id = 1;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1797
+}

@@ -1,0 +1,9 @@
+{
+  "query": "DELETE FROM smart_book_saved_messages WHERE content = '__folder_placeholder__' AND book_id = 0;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DELETE FROM smart_book_saved_messages WHERE content = '__folder_placeholder__' AND book_id = 0;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1794
+}
