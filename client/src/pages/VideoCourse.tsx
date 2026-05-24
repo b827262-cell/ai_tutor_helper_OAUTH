@@ -874,113 +874,85 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
           videoPlayerRef.current?.play();
         }
       }}>
-        <DialogContent className="max-w-3xl w-[90vw] max-h-[90vh] overflow-y-auto" onPaste={handlePaste}>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+        <DialogContent className="w-screen h-screen max-w-none max-h-none rounded-none p-0 flex flex-col" onPaste={handlePaste}>
+          {/* 全螢幕標題列 */}
+          <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
+            <div className="flex items-center gap-2">
               <MessageCircleQuestion className="w-5 h-5 text-orange-500" />
-              {questionMode === "screenshot" ? "截圖發問" : "我有問題"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="bg-orange-50 rounded-lg p-3 text-sm text-orange-700">
-              影片已暫停在 <strong>{secToDisplay(currentSec)}</strong>，AI 會根據這段內容回答你的問題。
+              <span className="font-semibold text-gray-800">{questionMode === "screenshot" ? "截圖發問" : "我有問題"}</span>
+              <span className="text-xs text-orange-600 bg-orange-50 rounded px-2 py-0.5 ml-1">
+                影片暫停於 {secToDisplay(currentSec)}
+              </span>
             </div>
+          </div>
 
-            {/* ===== 截圖模式 ===== */}
+          {/* 全螢幕主體 */}
+          <div className="flex flex-1 min-h-0 overflow-hidden">
+
+            {/* ===== 截圖模式：左右並排 ===== */}
             {questionMode === "screenshot" && (
               <>
-                {/* 裁切中 */}
+                {/* 裁切中：全寬顯示 */}
                 {croppingImage && (
-                  <ImageCropper
-                    src={croppingImage}
-                    onConfirm={(cropped) => {
-                      setScreenshotDataUrl(cropped);
-                      setCroppingImage(null);
-                    }}
-                    onCancel={() => {
-                      setCroppingImage(null);
-                      setShowQuestion(false);
-                      setScreenshotDataUrl(null);
-                      setAnswer("");
-                      setQuestion("");
-                      videoPlayerRef.current?.play();
-                    }}
-                  />
+                  <div className="flex-1 flex items-center justify-center p-4">
+                    <ImageCropper
+                      src={croppingImage}
+                      onConfirm={(cropped) => {
+                        setScreenshotDataUrl(cropped);
+                        setCroppingImage(null);
+                      }}
+                      onCancel={() => {
+                        setCroppingImage(null);
+                        setShowQuestion(false);
+                        setScreenshotDataUrl(null);
+                        setAnswer("");
+                        setQuestion("");
+                        videoPlayerRef.current?.play();
+                      }}
+                    />
+                  </div>
                 )}
 
-                {/* 截圖載入中提示 */}
+                {/* 截圖載入中 */}
                 {!croppingImage && !screenshotDataUrl && (
-                  <div
-                    className="border-2 border-dashed border-orange-200 rounded-xl p-6 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-400 hover:text-orange-500 transition-colors"
-                    onClick={() => toast.info("請截圖後按 Ctrl+V 貼上，或等待自動截圖載入")}
-                  >
-                    <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-medium text-gray-500">影片截圖載入中...</p>
-                    <p className="text-xs mt-1 text-gray-300">或手動截圖後按 <kbd className="bg-gray-100 border border-gray-300 rounded px-1 text-xs">Ctrl+V</kbd> 貼上</p>
-                  </div>
-                )}
-
-                {/* 截圖預覽（始終保留在上方）*/}
-                {!croppingImage && screenshotDataUrl && (
-                  <div className="relative rounded-xl overflow-hidden border border-gray-200">
-                    <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain bg-gray-50" style={{ maxHeight: 220 }} />
-                    <button
-                      onClick={() => { setCroppingImage(screenshotDataUrl); setScreenshotDataUrl(null); setAnswer(""); }}
-                      className="absolute top-2 right-2 bg-orange-500/80 text-white rounded-full px-2 py-0.5 text-xs hover:bg-orange-600"
+                  <div className="flex-1 flex items-center justify-center">
+                    <div
+                      className="border-2 border-dashed border-orange-200 rounded-xl p-10 text-center text-gray-400 text-sm cursor-pointer hover:border-orange-400 hover:text-orange-500 transition-colors max-w-md"
+                      onClick={() => toast.info("請截圖後按 Ctrl+V 貼上，或等待自動截圖載入")}
                     >
-                      重新裁切
-                    </button>
+                      <Camera className="w-12 h-12 mx-auto mb-3 opacity-40" />
+                      <p className="font-medium text-gray-500 text-base">影片截圖載入中...</p>
+                      <p className="text-xs mt-2 text-gray-300">或手動截圖後按 <kbd className="bg-gray-100 border border-gray-300 rounded px-1 text-xs">Ctrl+V</kbd> 貼上</p>
+                    </div>
                   </div>
                 )}
 
-                {/* AI 回答區（截圖保留，回答顯示在下方）*/}
+                {/* 左側：截圖預覽 ＋ 輸入框 */}
                 {!croppingImage && screenshotDataUrl && (
-                  <>
-                    {answer && (
-                      <div className="bg-blue-50 rounded-xl p-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="text-sm font-medium text-blue-700">AI 回答：</p>
-                          <button
-                            onClick={async () => {
-                              if (isSaved) return;
-                              await saveQAMutation.mutateAsync({
-                                unitId,
-                                unitTitle: unit?.title ?? "",
-                                videoTimeSec: currentSec,
-                                questionText: lastQuestion || "截圖問答",
-                                aiAnswer: answer,
-                                screenshotUrl: lastImageUrl,
-                              });
-                              setIsSaved(true);
-                              refetchSavedQA();
-                              toast.success("已收藏此問答！");
-                            }}
-                            disabled={isSaved || saveQAMutation.isPending}
-                            style={{
-                              display: 'flex', alignItems: 'center', gap: 4,
-                              padding: '4px 10px', borderRadius: 6, fontSize: 12, cursor: isSaved ? 'default' : 'pointer',
-                              background: isSaved ? '#d1fae5' : '#eff6ff',
-                              color: isSaved ? '#065f46' : '#1d4ed8',
-                              border: `1px solid ${isSaved ? '#6ee7b7' : '#93c5fd'}`,
-                              fontWeight: 500
-                            }}
-                          >
-                            {isSaved ? '★ 已收藏' : '☆ 收藏此問答'}
-                          </button>
-                        </div>
-                        <div className="text-sm text-gray-800 leading-relaxed overflow-y-auto" style={{ maxHeight: "280px" }}>
-                          <Streamdown>{answer}</Streamdown>
-                        </div>
+                  <div className="w-1/2 flex flex-col border-r border-gray-200 bg-gray-50">
+                    <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
+                      <div className="relative w-full h-full flex items-center justify-center">
+                        <img
+                          src={screenshotDataUrl}
+                          alt="截圖"
+                          className="max-w-full max-h-full object-contain rounded-lg shadow-md"
+                        />
+                        <button
+                          onClick={() => { setCroppingImage(screenshotDataUrl); setScreenshotDataUrl(null); setAnswer(""); }}
+                          className="absolute top-2 right-2 bg-orange-500/80 text-white rounded-full px-2 py-0.5 text-xs hover:bg-orange-600"
+                        >
+                          重新裁切
+                        </button>
                       </div>
-                    )}
-                    {/* 輸入框：可針對截圖繼續追問 */}
-                    <div>
+                    </div>
+                    {/* 輸入框固定在左側底部 */}
+                    <div className="p-4 border-t border-gray-200 bg-white shrink-0">
                       <Textarea
                         value={question}
                         onChange={e => setQuestion(e.target.value)}
                         placeholder={answer ? "繼續針對此截圖追問..." : "可補充說明（選填），或直接送出讓 AI 解釋截圖..."}
-                        rows={2}
-                        className="resize-none"
+                        rows={3}
+                        className="resize-none text-sm"
                         onKeyDown={e => {
                           if (e.key === "Enter" && !e.shiftKey) {
                             e.preventDefault();
@@ -1000,17 +972,67 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
                         )}
                       </Button>
                     </div>
-                  </>
+                  </div>
+                )}
+
+                {/* 右側：AI 回答 */}
+                {!croppingImage && screenshotDataUrl && (
+                  <div className="w-1/2 flex flex-col bg-white">
+                    <div className="flex-1 overflow-y-auto p-6">
+                      {answer ? (
+                        <>
+                          <div className="flex items-center justify-between mb-3">
+                            <p className="text-sm font-semibold text-blue-700">AI 回答：</p>
+                            <button
+                              onClick={async () => {
+                                if (isSaved) return;
+                                await saveQAMutation.mutateAsync({
+                                  unitId,
+                                  unitTitle: unit?.title ?? "",
+                                  videoTimeSec: currentSec,
+                                  questionText: lastQuestion || "截圖問答",
+                                  aiAnswer: answer,
+                                  screenshotUrl: lastImageUrl,
+                                });
+                                setIsSaved(true);
+                                refetchSavedQA();
+                                toast.success("已收藏此問答！");
+                              }}
+                              disabled={isSaved || saveQAMutation.isPending}
+                              style={{
+                                display: 'flex', alignItems: 'center', gap: 4,
+                                padding: '4px 10px', borderRadius: 6, fontSize: 12, cursor: isSaved ? 'default' : 'pointer',
+                                background: isSaved ? '#d1fae5' : '#eff6ff',
+                                color: isSaved ? '#065f46' : '#1d4ed8',
+                                border: `1px solid ${isSaved ? '#6ee7b7' : '#93c5fd'}`,
+                                fontWeight: 500
+                              }}
+                            >
+                              {isSaved ? '★ 已收藏' : '☆ 收藏此問答'}
+                            </button>
+                          </div>
+                          <div className="text-sm text-gray-800 leading-relaxed">
+                            <Streamdown>{answer}</Streamdown>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                          <MessageCircleQuestion className="w-12 h-12 mb-3 opacity-30" />
+                          <p className="text-sm">送出問題後，AI 回答將顯示在這裡</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
               </>
             )}
 
             {/* ===== 文字模式（我有問題）===== */}
             {questionMode === "text" && (
-              <>
+              <div className="flex-1 flex flex-col max-w-2xl mx-auto w-full p-6 overflow-y-auto">
                 {/* 附圖預覽 */}
                 {pastedImage && (
-                  <div className="relative rounded-xl overflow-hidden border border-gray-200">
+                  <div className="relative rounded-xl overflow-hidden border border-gray-200 mb-4">
                     <img src={pastedImage.dataUrl} alt="附圖" className="w-full max-h-48 object-contain bg-gray-50" />
                     <button
                       onClick={() => setPastedImage(null)}
@@ -1109,11 +1131,11 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
                   </div>
                 )}
                 {answer && (
-                  <Button variant="outline" className="w-full" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); setLastImageUrl(undefined); setLastQuestion(""); }}>
+                  <Button variant="outline" className="w-full mt-3" onClick={() => { setAnswer(""); setPastedImage(null); setIsSaved(false); setLastImageUrl(undefined); setLastQuestion(""); }}>
                     再問一個問題
                   </Button>
                 )}
-              </>
+              </div>
             )}
           </div>
         </DialogContent>

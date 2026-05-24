@@ -731,16 +731,7 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
           />
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">🔍</span>
         </div>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            onClick={() => setFontSize(s => Math.max(11, s - 1))}
-            className="px-2 py-1 text-xs border border-border rounded hover:bg-muted"
-          >A-</button>
-          <button
-            onClick={() => setFontSize(s => Math.min(20, s + 1))}
-            className="px-2 py-1 text-xs border border-border rounded hover:bg-muted"
-          >A+</button>
-        </div>
+
       </div>
 
       {/* 推薦知識點（僅無搜尋時顯示） */}
@@ -2808,32 +2799,7 @@ export default function TutorChat() {
             {!displayTitle && book?.author && <p className="text-xs text-muted-foreground truncate">{book.author}</p>}
           </div>
           {book?.examType && <Badge variant="secondary" className="flex-shrink-0 text-xs">{book.examType}</Badge>}
-          {/* 字體大小調整 */}
-          <div className="flex items-center gap-0.5 flex-shrink-0">
-            <Button
-              variant="ghost" size="sm"
-              className="h-8 w-8 p-0 text-xs font-bold"
-              onClick={() => handleFontSizeChange(-1)}
-              disabled={chatFontSize <= 14}
-              title="縮小字體"
-            >
-              <span className="text-[11px] font-bold">A-</span>
-            </Button>
-            <span className="text-xs text-muted-foreground w-6 text-center">{chatFontSize}</span>
-            <Button
-              variant="ghost" size="sm"
-              className="h-8 w-8 p-0 text-xs font-bold"
-              onClick={() => handleFontSizeChange(1)}
-              disabled={chatFontSize >= 22}
-              title="放大字體"
-            >
-              <span className="text-[13px] font-bold">A+</span>
-            </Button>
-          </div>
-          {/* 新對話按鈕 */}
-          <Button variant="ghost" size="sm" className="flex-shrink-0 text-xs gap-1" onClick={handleNewChat}>
-            <Plus className="w-3.5 h-3.5" /> 新對話
-          </Button>
+
         </div>
       </div>
 
