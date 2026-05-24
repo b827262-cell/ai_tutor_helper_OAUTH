@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE saved_qa \n  ADD COLUMN notes TEXT NULL COMMENT '補充文字筆記',\n  ADD COLUMN extra_images TEXT NULL COMMENT '補充圖片 URL（JSON array）',\n  ADD COLUMN highlights TEXT NULL COMMENT '螢光筆標記（JSON array）',\n  ADD COLUMN follow_up_qa TEXT NULL COMMENT '繼續追問的問答記錄（JSON array）';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE saved_qa \n  ADD COLUMN notes TEXT NULL COMMENT '補充文字筆記',\n  ADD COLUMN extra_images TEXT NULL COMMENT '補充圖片 URL（JSON array）',\n  ADD COLUMN highlights TEXT NULL COMMENT '螢光筆標記（JSON array）',\n  ADD COLUMN follow_up_qa TEXT NULL COMMENT '繼續追問的問答記錄（JSON array）';\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3158
+}

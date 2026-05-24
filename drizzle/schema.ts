@@ -2973,6 +2973,10 @@ export const savedQa = mysqlTable("saved_qa", {
   questionText: text("question_text").notNull(),
   aiAnswer: text("ai_answer").notNull(),
   screenshotUrl: mediumtext("screenshot_url"), // 截圖 URL 或 base64 dataUrl（如有）
+  notes: text("notes"), // 補充文字筆記
+  extraImages: text("extra_images"), // 補充圖片 URL（JSON array）
+  highlights: text("highlights"), // 螢光筆標記（JSON array）
+  followUpQa: text("follow_up_qa"), // 繼續追問的問答記錄（JSON array）
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
 (table) => [

@@ -1289,6 +1289,79 @@ export const videoCourseStudentRouter = router({
       return { success: true };
     }),
 
+  // 更新收藏的補充資料（螢光筆、補充文字、補充圖片、追問記錄）
+  updateSavedQA: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { id: number; notes?: string; highlights?: string; extraImages?: string; followUpQa?: string };
+      if (!i.id) throw new Error("缺少 id");
+      return i;
+    })
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      const updateData: Record<string, unknown> = {};
+      if (input.notes !== undefined) updateData.notes = input.notes;
+      if (input.highlights !== undefined) updateData.highlights = input.highlights;
+      if (input.extraImages !== undefined) updateData.extraImages = input.extraImages;
+      if (input.followUpQa !== undefined) updateData.followUpQa = input.followUpQa;
+      await db.update(savedQa).set(updateData).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 繼續追問 AI（對函授收藏的問答繼續提問）
+  followUpSavedQA: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { id: number; question: string; screenshotUrl?: string };
+      if (!i.id || !i.question) throw new Error("缺少參數");
+      return i;
+    })
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      const rows = await db.select().from(savedQa).where(and(eq(savedQa.id, input.id), eq(savedQa.userId, ctx.user.id))).limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND' });
+      const qa = rows[0];
+      // 建立對話上下文
+      const messages: { role: 'system' | 'user' | 'assistant'; content: string | Array<{type: string; [key: string]: unknown}> }[] = [
+        { role: 'system', content: `你是一位專業的 AI 助教。學生正在觀看影片課程「${qa.unitTitle || '未知單元'}」，在影片 ${Math.floor(qa.videoTimeSec / 60)}分${qa.videoTimeSec % 60}秒處發問。請根據課程內容回答學生的問題。` },
+        { role: 'user', content: qa.questionText },
+        { role: 'assistant', content: qa.aiAnswer },
+      ];
+      // 加入歷史追問
+      const existingFollowUps: Array<{question: string; answer: string; screenshotUrl?: string}> = qa.followUpQa ? JSON.parse(qa.followUpQa) : [];
+      for (const fq of existingFollowUps) {
+        messages.push({ role: 'user', content: fq.screenshotUrl ? [{ type: 'text', text: fq.question }, { type: 'image_url', image_url: { url: fq.screenshotUrl } }] : fq.question });
+        messages.push({ role: 'assistant', content: fq.answer });
+      }
+      // 加入新問題
+      if (input.screenshotUrl) {
+        messages.push({ role: 'user', content: [{ type: 'text', text: input.question }, { type: 'image_url', image_url: { url: input.screenshotUrl } }] });
+      } else {
+        messages.push({ role: 'user', content: input.question });
+      }
+      const response = await invokeLLM({ messages });
+      const answer = response.choices[0]?.message?.content || '無法取得回答';
+      // 儲存追問記錄
+      const newFollowUps = [...existingFollowUps, { question: input.question, answer, screenshotUrl: input.screenshotUrl, createdAt: new Date().toISOString() }];
+      await db.update(savedQa).set({ followUpQa: JSON.stringify(newFollowUps) }).where(eq(savedQa.id, input.id));
+      return { answer, followUpQa: JSON.stringify(newFollowUps) };
+    }),
+
+  // 上傳函授收藏的補充圖片（不扣點數）
+  uploadQAImage: protectedProcedure
+    .input((input: unknown) => {
+      const i = input as { filename: string; contentType: string; base64Data: string };
+      if (!i.filename || !i.base64Data) throw new Error("缺少參數");
+      return i;
+    })
+    .mutation(async ({ ctx, input }) => {
+      const { storagePut } = await import("../storage");
+      const base64Data = input.base64Data.replace(/^data:\w+\/\w+;base64,/, "");
+      const buffer = Buffer.from(base64Data, "base64");
+      const ext = input.filename.split('.').pop() || 'jpg';
+      const fileKey = `qa-images/${ctx.user.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.contentType);
+      return { url };
+    }),
+
   // 取得單元的考題（前台學生用）
   listUnitQuestions: protectedProcedure
     .input(z.object({

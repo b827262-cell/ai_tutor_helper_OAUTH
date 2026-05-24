@@ -15,7 +15,7 @@ import {
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
-  Video, Brain,
+  Video, Brain, Upload,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -3847,6 +3847,78 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
     onSuccess: () => { toast.success('已刪除'); utils.videoCourseStudent.listSavedQA.invalidate(); },
     onError: (e) => toast.error('刪除失敗：' + e.message),
   });
+  // 函授收藏互動功能 state
+  const [expandedQAId, setExpandedQAId] = useState<number | null>(null); // 展開的收藏 ID
+  const [qaHighlights, setQaHighlights] = useState<Record<number, NoteHighlight[]>>({}); // 螢光筆 key=qaId
+  const [qaNotes, setQaNotes] = useState<Record<number, string>>({}); // 補充文字 key=qaId
+  const [qaFollowUps, setQaFollowUps] = useState<Record<number, Array<{question: string; answer: string; screenshotUrl?: string; createdAt?: string}>>>({}); // 追問記錄
+  const [qaFollowInput, setQaFollowInput] = useState<Record<number, string>>({}); // 追問輸入框
+  const [qaNotesEditing, setQaNotesEditing] = useState<Record<number, boolean>>({}); // 補充文字是否編輯中
+  const [qaFollowLoading, setQaFollowLoading] = useState<Record<number, boolean>>({}); // 追問載入中
+  const updateSavedQAMutation = trpc.videoCourseStudent.updateSavedQA.useMutation({
+    onSuccess: () => utils.videoCourseStudent.listSavedQA.invalidate(),
+    onError: (e) => toast.error('儲存失敗：' + e.message),
+  });
+  const followUpSavedQAMutation = trpc.videoCourseStudent.followUpSavedQA.useMutation({
+    onError: (e) => toast.error('追問失敗：' + e.message),
+  // dummy to avoid lint
+  });
+  // 初始化函授收藏的螢光筆和補充資料
+  const initQaData = (qa: any) => {
+    if (!(qa.id in qaHighlights)) {
+      setQaHighlights(prev => ({ ...prev, [qa.id]: qa.highlights ? JSON.parse(qa.highlights) : [] }));
+    }
+    if (!(qa.id in qaNotes)) {
+      setQaNotes(prev => ({ ...prev, [qa.id]: qa.notes || '' }));
+    }
+    if (!(qa.id in qaFollowUps)) {
+      setQaFollowUps(prev => ({ ...prev, [qa.id]: qa.followUpQa ? JSON.parse(qa.followUpQa) : [] }));
+    }
+  };
+  const handleQaFollowUp = async (qaId: number) => {
+    const question = qaFollowInput[qaId]?.trim();
+    if (!question) return;
+    setQaFollowLoading(prev => ({ ...prev, [qaId]: true }));
+    try {
+      const result = await followUpSavedQAMutation.mutateAsync({ id: qaId, question });
+      const newFollowUps = result.followUpQa ? JSON.parse(result.followUpQa) : [];
+      setQaFollowUps(prev => ({ ...prev, [qaId]: newFollowUps }));
+      setQaFollowInput(prev => ({ ...prev, [qaId]: '' }));
+    } finally {
+      setQaFollowLoading(prev => ({ ...prev, [qaId]: false }));
+    }
+  };
+  const handleQaHighlight = (qaId: number, h: NoteHighlight) => {
+    const newHighlights = [...(qaHighlights[qaId] || []), h];
+    setQaHighlights(prev => ({ ...prev, [qaId]: newHighlights }));
+    updateSavedQAMutation.mutate({ id: qaId, highlights: JSON.stringify(newHighlights) });
+  };
+  const handleQaNoteSave = (qaId: number) => {
+    updateSavedQAMutation.mutate({ id: qaId, notes: qaNotes[qaId] || '' });
+    setQaNotesEditing(prev => ({ ...prev, [qaId]: false }));
+    toast.success('補充文字已儲存');
+  };
+  const uploadQAImageMutation = trpc.videoCourseStudent.uploadQAImage.useMutation({
+    onError: (e) => toast.error('圖片上傳失敗：' + e.message),
+  });
+  const handleQaImageUpload = async (qaId: number, file: File) => {
+    try {
+      const reader = new FileReader();
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        reader.onload = (e) => resolve(e.target?.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const result = await uploadQAImageMutation.mutateAsync({ filename: file.name, contentType: file.type, base64Data });
+      const qa = (videoSavedQAList as any[]).find((q: any) => q.id === qaId);
+      const existing = qa?.extraImages ? JSON.parse(qa.extraImages) : [];
+      const newImages = [...existing, result.url];
+      updateSavedQAMutation.mutate({ id: qaId, extraImages: JSON.stringify(newImages) });
+      toast.success('圖片已上傳');
+    } catch (e) {
+      toast.error('圖片上傳失敗');
+    }
+  };
   const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
     bookId > 0 ? { bookId } : undefined
   );
@@ -4352,18 +4424,34 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {(videoSavedQAList as any[]).map((qa: any) => (
+                {(videoSavedQAList as any[]).map((qa: any) => {
+                  // 初始化資料
+                  if (!(qa.id in qaHighlights)) initQaData(qa);
+                  const isExpanded = expandedQAId === qa.id;
+                  const highlights = qaHighlights[qa.id] || [];
+                  const followUps = qaFollowUps[qa.id] || [];
+                  const noteText = qaNotes[qa.id] ?? (qa.notes || '');
+                  const isEditingNote = qaNotesEditing[qa.id] || false;
+                  const isFollowLoading = qaFollowLoading[qa.id] || false;
+                  const extraImages: string[] = qa.extraImages ? JSON.parse(qa.extraImages) : [];
+                  return (
                   <div key={qa.id} className="p-4 space-y-3">
-                    {/* 影片資訊 */}
+                    {/* 影片資訊列 */}
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</span>
-                        {qa.unitTitle && <span className="text-xs text-muted-foreground truncate max-w-[200px]">{qa.unitTitle}</span>}
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0">▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</span>
+                        {qa.unitTitle && <span className="text-xs text-muted-foreground truncate">{qa.unitTitle}</span>}
                       </div>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive flex-shrink-0"
-                        onClick={() => { if (confirm('確定刪除這則收藏？')) deleteVideoQAMutation.mutate({ id: qa.id }); }}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <Button variant="ghost" size="icon" className="h-6 w-6" title="展開/收合互動功能"
+                          onClick={() => setExpandedQAId(isExpanded ? null : qa.id)}>
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive hover:text-destructive"
+                          onClick={() => { if (confirm('確定刪除這則收藏？')) deleteVideoQAMutation.mutate({ id: qa.id }); }}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
                     </div>
                     {/* 截圖 */}
                     {qa.screenshotUrl && (
@@ -4376,17 +4464,113 @@ function InlineNotesTab({ bookId: _bookId, subjectName }: { bookId: number; subj
                       <p className="text-xs font-medium text-primary mb-1">發問</p>
                       <p className="text-sm">{qa.questionText}</p>
                     </div>
-                    {/* AI 回答 */}
+                    {/* AI 回答（支援螢光筆） */}
                     <div className="bg-card border border-border rounded-lg p-3">
-                      <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><Brain className="w-3.5 h-3.5" />AI 回答</p>
+                      <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><Brain className="w-3.5 h-3.5" />AI 回答 <span className="text-xs text-blue-400 ml-1">(選取文字可加螢光筆)</span></p>
                       <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
-                        <Streamdown>{qa.aiAnswer}</Streamdown>
+                        <NoteHighlightedContent content={qa.aiAnswer} noteHighlights={highlights} onAddH={(h) => handleQaHighlight(qa.id, h)} />
                       </div>
                     </div>
+                    {/* 展開的互動功能 */}
+                    {isExpanded && (
+                      <div className="space-y-3 pt-1">
+                        {/* 追問記錄 */}
+                        {followUps.length > 0 && (
+                          <div className="space-y-2">
+                            {followUps.map((fq, fi) => (
+                              <div key={fi} className="space-y-1.5">
+                                <div className="bg-primary/5 border border-primary/20 rounded-lg p-2.5">
+                                  <p className="text-xs font-medium text-primary mb-0.5">追問 {fi + 1}</p>
+                                  <p className="text-sm">{fq.question}</p>
+                                </div>
+                                <div className="bg-card border border-border rounded-lg p-2.5">
+                                  <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1"><Brain className="w-3 h-3" />AI 回答</p>
+                                  <div className="text-sm prose prose-sm max-w-none dark:prose-invert">
+                                    <Streamdown>{fq.answer}</Streamdown>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {/* 繼續追問 AI */}
+                        <div className="border border-dashed border-border rounded-lg p-3">
+                          <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><MessageSquare className="w-3.5 h-3.5" />繼續追問 AI</p>
+                          <div className="flex gap-2">
+                            <Input
+                              value={qaFollowInput[qa.id] || ''}
+                              onChange={(e) => setQaFollowInput(prev => ({ ...prev, [qa.id]: e.target.value }))}
+                              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleQaFollowUp(qa.id); } }}
+                              placeholder="輸入追問內容..."
+                              className="text-sm h-8"
+                              disabled={isFollowLoading}
+                            />
+                            <Button size="sm" className="h-8 px-3" disabled={isFollowLoading || !qaFollowInput[qa.id]?.trim()} onClick={() => handleQaFollowUp(qa.id)}>
+                              {isFollowLoading ? <span className="text-xs">思考中...</span> : <Send className="w-3.5 h-3.5" />}
+                            </Button>
+                          </div>
+                        </div>
+                        {/* 補充文字 */}
+                        <div className="border border-dashed border-border rounded-lg p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />補充文字</p>
+                            {!isEditingNote ? (
+                              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setQaNotesEditing(prev => ({ ...prev, [qa.id]: true }))}>
+                                {noteText ? '編輯' : '新增'}
+                              </Button>
+                            ) : (
+                              <div className="flex gap-1">
+                                <Button size="sm" className="h-6 px-2 text-xs" onClick={() => handleQaNoteSave(qa.id)}>儲存</Button>
+                                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setQaNotesEditing(prev => ({ ...prev, [qa.id]: false }))}>取消</Button>
+                              </div>
+                            )}
+                          </div>
+                          {isEditingNote ? (
+                            <textarea
+                              value={noteText}
+                              onChange={(e) => setQaNotes(prev => ({ ...prev, [qa.id]: e.target.value }))}
+                              placeholder="輸入補充說明、心得..."
+                              className="w-full text-sm bg-background border border-border rounded-md p-2 resize-none min-h-[80px] focus:outline-none focus:ring-1 focus:ring-primary"
+                              autoFocus
+                            />
+                          ) : noteText ? (
+                            <p className="text-sm text-foreground/80 whitespace-pre-wrap">{noteText}</p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">點擊「新增」輸入補充說明</p>
+                          )}
+                        </div>
+                        {/* 補充圖片 */}
+                        <div className="border border-dashed border-border rounded-lg p-3">
+                          <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" />補充圖片</p>
+                          {extraImages.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2 mb-2">
+                              {extraImages.map((imgUrl, idx) => (
+                                <div key={idx} className="relative group">
+                                  <img src={imgUrl} alt={`補充圖片 ${idx + 1}`} className="w-full object-contain rounded border border-border max-h-32" />
+                                  <button
+                                    className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full w-5 h-5 text-xs opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                                    onClick={() => {
+                                      const newImages = extraImages.filter((_, i) => i !== idx);
+                                      updateSavedQAMutation.mutate({ id: qa.id, extraImages: JSON.stringify(newImages) });
+                                    }}
+                                  >×</button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <label className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>上傳圖片（截圖、筆記照片）</span>
+                            <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleQaImageUpload(qa.id, f); e.target.value = ''; }} />
+                          </label>
+                        </div>
+                      </div>
+                    )}
                     {/* 時間 */}
                     <p className="text-xs text-muted-foreground">{new Date(qa.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

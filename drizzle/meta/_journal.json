@@ -911,6 +911,13 @@
       "when": 1779587841142,
       "tag": "0129_quick_madame_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "5",
+      "when": 1779591325834,
+      "tag": "0130_familiar_stick",
+      "breakpoints": true
     }
   ]
 }
