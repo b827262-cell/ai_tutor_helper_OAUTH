@@ -3960,7 +3960,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                       <Bot className="w-4 h-4 text-violet-600" />
                     </div>
                   )}
-                  <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                  <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${item.role === "teacher" ? "text-base" : "text-sm"} ${
                     item.role === "teacher"
                       ? "bg-card border border-border rounded-tl-sm"
                       : item.isCorrect === true
@@ -4110,7 +4110,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                   </div>
                   <p className="text-sm font-semibold text-blue-700">📝 考考你</p>
                 </div>
-                <p className="text-base font-semibold mb-4 leading-relaxed text-foreground">{displayQuiz.question}</p>
+                <p className="text-sm font-semibold mb-4 leading-relaxed text-foreground">{displayQuiz.question}</p>
                 <div className="grid grid-cols-1 gap-2 max-w-[95%]">
                   {displayQuiz.options.map((opt) => {
                     const isSelected = selectedAnswer === opt.label;
@@ -4120,7 +4120,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                         <button
                           onClick={() => handleSelectAnswer(opt.label)}
                           disabled={hasAnswered}
-                          className={`w-full text-left px-3 py-2.5 rounded-xl border-2 transition-all text-sm flex items-center gap-3 ${
+                          className={`w-full text-left px-3 py-2 rounded-xl border-2 transition-all text-xs flex items-center gap-3 ${
                             hasAnswered
                               ? isCorrectOpt
                                 ? "border-emerald-400 bg-emerald-50 text-emerald-900"
