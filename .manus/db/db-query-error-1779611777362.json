@@ -1,0 +1,8 @@
+{
+  "query": "\nUPDATE saved_notes SET folder_name = '智能知識' WHERE folder_name = '知識點';\nUPDATE saved_notes SET folder_name = '智能練題' WHERE folder_name = '錯題本';\nSELECT folder_name, COUNT(*) as count FROM saved_notes WHERE folder_name IS NOT NULL GROUP BY folder_name ORDER BY folder_name;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nUPDATE saved_notes SET folder_name = '智能知識' WHERE folder_name = '知識點';\nUPDATE saved_notes SET folder_name = '智能練題' WHERE folder_name = '錯題本';\nSELECT folder_name, COUNT(*) as count FROM saved_notes WHERE folder_name IS NOT NULL GROUP BY folder_name ORDER BY folder_name;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1146 (42S02) at line 2: Table 'ha3j4ewqxarqlg5a4hqrr2.saved_notes' doesn't exist"
+  ]
+}
