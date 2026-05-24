@@ -3806,13 +3806,12 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                       ) : rec ? (
                         <div className="flex items-center gap-1.5 flex-shrink-0">
                           {rec.isCompleted ? (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成{accuracy !== null ? ` · 理解 ${accuracy}%` : ''}</span>
                           ) : (rec.lastKnowledgePointIndex ?? 0) > 0 ? (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {rec.lastKnowledgePointIndex}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {rec.lastKnowledgePointIndex}{accuracy !== null ? ` · ${accuracy}%` : ''}</span>
                           ) : (
                             <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
                           )}
-                          {accuracy !== null && <span className="text-xs text-muted-foreground">{accuracy}%</span>}
                         </div>
                       ) : null}
                     </div>
@@ -3852,13 +3851,12 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                                 {subRec && (
                                   <div className="flex items-center gap-1.5 flex-shrink-0">
                                     {subRec.isCompleted ? (
-                                      <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成</span>
+                                      <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成{subAccuracy !== null ? ` · 理解 ${subAccuracy}%` : ''}</span>
                                     ) : (subRec.lastKnowledgePointIndex ?? 0) > 0 ? (
-                                      <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {subRec.lastKnowledgePointIndex}</span>
+                                      <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {subRec.lastKnowledgePointIndex}{subAccuracy !== null ? ` · ${subAccuracy}%` : ''}</span>
                                     ) : (
                                       <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
                                     )}
-                                    {subAccuracy !== null && <span className="text-xs text-muted-foreground">{subAccuracy}%</span>}
                                   </div>
                                 )}
                               </div>
