@@ -1887,6 +1887,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const topChapters = chapters.filter((c) => !c.parentChapterId);
 
+  const utils = trpc.useUtils();
+  const [savedBookMsgIds, setSavedBookMsgIds] = React.useState<Set<number>>(new Set());
+  const saveBookNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: (_data, variables) => {
+      const idx = (variables as any)._msgIdx ?? -1;
+      setSavedBookMsgIds(prev => { const next = new Set(prev); next.add(idx); return next; });
+      toast.success('已收藏到「智能書本」筆記！');
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+    },
+    onError: () => toast.error('收藏失敗，請稍後再試'),
+  });
+
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
       setChatSessionId(data.sessionId);
@@ -2159,24 +2172,50 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {chatMessages.map((msg, idx) => (
                 <div key={idx} className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   {msg.role === 'assistant' && <Bot className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />}
-                  <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    msg.role === 'user'
-                      ? 'bg-primary text-white rounded-br-sm'
-                      : 'bg-muted text-foreground rounded-bl-sm'
-                  }`}>
-                    {msg.content === '__loading__'
-                      ? <Loader2 className="w-4 h-4 animate-spin" />
-                      : <>
-                          {msg.imageUrls && msg.imageUrls.length > 0 && (
-                            <div className="flex gap-1 mb-1 flex-wrap">
-                              {msg.imageUrls.map((url, i) => (
-                                <img key={i} src={url} alt="" className="h-16 rounded-lg object-contain border border-white/20" />
-                              ))}
-                            </div>
-                          )}
-                          <Streamdown>{msg.content}</Streamdown>
-                        </>
-                    }
+                  <div className="flex flex-col gap-1 max-w-[85%]">
+                    <div className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                      msg.role === 'user'
+                        ? 'bg-primary text-white rounded-br-sm'
+                        : 'bg-muted text-foreground rounded-bl-sm'
+                    }`}>
+                      {msg.content === '__loading__'
+                        ? <Loader2 className="w-4 h-4 animate-spin" />
+                        : <>
+                            {msg.imageUrls && msg.imageUrls.length > 0 && (
+                              <div className="flex gap-1 mb-1 flex-wrap">
+                                {msg.imageUrls.map((url, i) => (
+                                  <img key={i} src={url} alt="" className="h-16 rounded-lg object-contain border border-white/20" />
+                                ))}
+                              </div>
+                            )}
+                            <Streamdown>{msg.content}</Streamdown>
+                          </>
+                      }
+                    </div>
+                    {msg.role === 'assistant' && msg.content !== '__loading__' && (
+                      <button
+                        className={`self-start flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                          savedBookMsgIds.has(idx)
+                            ? 'border-primary/30 text-primary bg-primary/5 cursor-default'
+                            : 'border-border text-muted-foreground hover:text-primary hover:border-primary/50'
+                        }`}
+                        disabled={savedBookMsgIds.has(idx) || saveBookNoteMutation.isPending}
+                        onClick={() => {
+                          const question = idx > 0 ? chatMessages[idx - 1]?.content : undefined;
+                          saveBookNoteMutation.mutate({
+                            bookId,
+                            chapterId: selectedChapterId ?? null,
+                            title: question?.slice(0, 30) ?? '智能書本筆記',
+                            question: question,
+                            content: msg.content,
+                            folderName: '智能書本',
+                            _msgIdx: idx,
+                          } as any);
+                        }}
+                      >
+                        {savedBookMsgIds.has(idx) ? '✓ 已收藏' : '+ 收藏到筆記'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -4448,7 +4487,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             </div>
           )}
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
-          <button onClick={() => { setActiveFolder(null); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === null && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Folder className="w-3 h-3" />未分類<span className="ml-auto">{folderRows.filter(r => r.folderName === null).reduce((s, r) => s + Number(r.count), 0)}</span></button>
+
           {/* 函授收藏入口 */}
           <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
             <Video className="w-3 h-3" />函授收藏<span className="ml-auto">{(videoSavedQAList as any[]).length > 0 ? (videoSavedQAList as any[]).length : ''}</span>
