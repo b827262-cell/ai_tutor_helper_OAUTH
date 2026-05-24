@@ -2528,6 +2528,7 @@ export default function TutorChat() {
   const {
     data: dynamicSuggestions,
     isLoading: suggestionsLoading,
+    refetch: refetchSuggestions,
   } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
     { bookIds: bookIdNum ? [bookIdNum] : [], excludeQuestions },
     {
@@ -2679,7 +2680,24 @@ export default function TutorChat() {
                 我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
               </p>
               {/* 推薦問題區 */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto">
+              <div className="max-w-lg mx-auto">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs text-muted-foreground">建議問題</span>
+                {quickSuggestions !== null && quickSuggestions.length > 0 && (
+                  <button
+                    onClick={() => {
+                      addShownQuestions(quickSuggestions.map((s: any) => s.question ?? s));
+                      refetchSuggestions();
+                    }}
+                    disabled={suggestionsLoading}
+                    className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 transition-colors disabled:opacity-50"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className={`w-3.5 h-3.5 ${suggestionsLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                    換一批
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {quickSuggestions === null ? (
                   Array.from({ length: 4 }).map((_, i) => (
                     <div key={i} className="h-12 rounded-xl bg-muted animate-pulse" />
@@ -2708,6 +2726,7 @@ export default function TutorChat() {
                   </div>
                 )}
               </div>
+              </div>
             </div>
           ) : (
             messages.map((msg, i) => (
@@ -2726,16 +2745,12 @@ export default function TutorChat() {
                   handleStreamAsk(q, [], "detail");
                 }}
                 onFollowUp={(q) => {
-                  // 小延遲確保 state 更新後再送出
-                  setTimeout(() => {
-                    setMessages((prev) => [...prev, { role: "user", content: q, createdAt: Date.now() }]);
-                    setInput("");
-                    setIsAsking(true);
-                    // 送出後滚動到底部
-                    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
-                    const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
-                    askMutation.mutate({ bookId: bookIdNum, question: q, sessionId, imageUrls: undefined, history, chapterId: selectedChapterId, isFollowUp: true });
-                  }, 50);
+                  if (isAsking) return;
+                  setMessages((prev) => [...prev, { role: 'user', content: q, createdAt: Date.now() }]);
+                  setInput('');
+                  setIsAsking(true);
+                  setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                  handleStreamAsk(q, [], answerMode);
                 }}
               />
             ))
