@@ -4037,12 +4037,13 @@ export const aiClassroomRouter = router({
         ? `歡迎回來「${chapter.title}」的課堂！上次學到第 ${startIdx + 1} 個知識點，繼續加油！`
         : `歡迎來到「${chapter.title}」的課堂！我們一起來學習這章節的重點知識。`;
 
-      // 回傳前面已學過的知識點（不含 quiz）
+      // 回傳前面已學過的知識點（含 classroomQuiz）
       const previousKPs = isResume
         ? points.slice(0, startIdx).map((p, idx) => ({
             index: idx + 1,
             title: p.explanation.slice(0, 40),
             content: p.explanation,
+            quiz: p.classroomQuiz as { question: string; options: { label: string; text: string; explanation?: string }[]; correctAnswer: string } | null,
           }))
         : [];
 
@@ -4097,7 +4098,8 @@ export const aiClassroomRouter = router({
         .orderBy(asc(lessonPoints.sortOrder));
 
       const totalKPs = points.length || 1;
-      const isLastKP = nextKPIndex > totalKPs;
+      const nextLP = points[nextKPIndex - 1]; // 先取下一個知識點
+      const isLastKP = nextKPIndex > totalKPs || !nextLP; // 超出範圍或找不到知識點都視為結束
 
       // 生成 AI 評語
       const feedbackResponse = await invokeLLM({
@@ -4126,7 +4128,6 @@ export const aiClassroomRouter = router({
       }
 
       // 繼續下一個知識點
-      const nextLP = points[nextKPIndex - 1];
       const nextQuiz = nextLP?.classroomQuiz as { question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null;
 
       return {

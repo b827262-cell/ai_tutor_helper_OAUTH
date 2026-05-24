@@ -3187,6 +3187,7 @@ type ConversationItem = {
   kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
   quiz?: QuizData; // 已答題的選擇題（用於收合顯示）
   selectedAnswer?: string; // 學生選擇的答案
+  isCollapsed?: boolean; // 歷史知識點預設收合
 };
 
 // =====================================================
@@ -3512,11 +3513,13 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 
       // 正常開始課堂
       if (data.knowledgePoint) {
-        // 先加入前面已學過的知識點（繼續上次時才有）
+        // 先加入前面已學過的知識點（繼續上次時才有），預設收合
         const prevItems: ConversationItem[] = (data.previousKPs ?? []).map(prev => ({
           role: "teacher" as const,
           content: `**【知識點 ${prev.index}/${data.totalKnowledgePoints}】**\n${prev.content}`,
           kp: { title: prev.title, content: prev.content },
+          quiz: prev.quiz ?? undefined,
+          isCollapsed: true, // 歷史知識點預設收合
         }));
         const kpMsg = `${data.intro}\n\n**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】**\n${data.knowledgePoint.content}`;
         setConversation([...prevItems, { role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
@@ -3544,15 +3547,25 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
         if (selectedChapterId) {
           recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
         }
-      } else {
+      } else if (data.knowledgePoint) {
         // 繼續下一個知識點：存入 pendingNextKP，等同學按「下一題」才顯示
-        if (data.knowledgePoint) {
-          setPendingNextKP({ kp: data.knowledgePoint, quiz: data.quiz, index: data.knowledgePointIndex, total: data.totalKnowledgePoints });
-        }
+        setPendingNextKP({ kp: data.knowledgePoint, quiz: data.quiz, index: data.knowledgePointIndex, total: data.totalKnowledgePoints });
         // 保持 feedback 階段，等同學按「下一題」
         setPhase("feedback");
+      } else {
+        // knowledgePoint 為 null 但後端沒有回傳 summary（edge case）：視為課程結束
+        setLessonSummary(`恭喜你完成本章節的學習！`);
+        setCurrentQuiz(null);
+        setPhase("summary");
+        if (selectedChapterId) {
+          recordProgressMutation.mutate({ bookId, chapterId: selectedChapterId, isCorrect: null, isCompleted: true });
+        }
       }
       scrollToBottom();
+    },
+    onError: () => {
+      // 若 API 失敗，仍保持 feedback 階段但顯示「換章節」按鈕讓學生可以離開
+      setPhase("feedback");
     },
   });
 
@@ -3731,6 +3744,8 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(() => new Set());
   const [expandedQuizzes, setExpandedQuizzes] = useState<Set<number>>(() => new Set()); // 收合的已答 quiz（key = conversation index）
   const toggleQuizExpand = (idx: number) => setExpandedQuizzes(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
+  const [expandedHistory, setExpandedHistory] = useState<Set<number>>(() => new Set()); // 展開的歷史知識點（key = conversation index）
+  const toggleHistoryExpand = (idx: number) => setExpandedHistory(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
   const toggleExpand = (id: number) => setExpandedChapters(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   return (
@@ -3956,69 +3971,97 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                   }`}>
                     {item.role === "teacher" ? (
                       <div>
-                        <Streamdown>{item.content}</Streamdown>
-                        {/* 知識點訊息：顯示已答題收合卡片 + 儲存筆記按鈕 */}
-                        {item.kp && item.content.includes(`【知識點`) && (
-                          <div className="mt-2 pt-2 border-t border-border/50 space-y-2">
-                            {/* 已答題收合卡片 */}
-                            {item.quiz && (
-                              <div className="rounded-xl border border-blue-100 bg-blue-50/30 overflow-hidden">
-                                <button
-                                  onClick={() => toggleQuizExpand(i)}
-                                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-blue-700 hover:bg-blue-50/60 transition-colors"
-                                >
-                                  <span className="flex items-center gap-1.5">
-                                    <span className="text-base">📝</span>
-                                    <span className="font-medium">答題記錄：{item.quiz.question.slice(0, 30)}{item.quiz.question.length > 30 ? '...' : ''}</span>
-                                  </span>
-                                  <span className="text-blue-400">{expandedQuizzes.has(i) ? '▲ 收合' : '▼ 展開'}</span>
-                                </button>
-                                {expandedQuizzes.has(i) && (
-                                  <div className="px-3 pb-3">
-                                    <p className="text-sm font-semibold mb-2 text-foreground">{item.quiz.question}</p>
-                                    <div className="space-y-1.5">
-                                      {item.quiz.options.map((opt) => {
-                                        const isSelected = item.selectedAnswer === opt.label;
-                                        const isCorrectOpt = opt.label.toUpperCase() === item.quiz!.correctAnswer.toUpperCase();
-                                        return (
-                                          <div key={opt.label}>
-                                            <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs ${
-                                              isCorrectOpt
-                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                                                : isSelected
-                                                ? 'border-amber-300 bg-amber-50 text-amber-900'
-                                                : 'border-border/30 bg-muted/20 text-muted-foreground'
-                                            }`}>
-                                              <span className={`w-5 h-5 rounded flex items-center justify-center text-xs font-bold flex-shrink-0 ${
-                                                isCorrectOpt ? 'bg-emerald-500 text-white' : isSelected ? 'bg-amber-400 text-white' : 'bg-muted/50 text-muted-foreground'
-                                              }`}>{opt.label}</span>
-                                              <span className="flex-1">{opt.text}</span>
-                                              {isCorrectOpt && <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />}
-                                              {isSelected && !isCorrectOpt && <span className="text-amber-500">✗</span>}
-                                            </div>
-                                            {opt.explanation && (isCorrectOpt || isSelected) && (
-                                              <div className={`mt-1 ml-7 px-2 py-1.5 rounded text-xs leading-relaxed ${
-                                                isCorrectOpt ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
-                                              }`}>
-                                                {opt.explanation}
+                        {/* 歷史知識點：預設收合，點擊可展開 */}
+                        {item.isCollapsed && !expandedHistory.has(i) ? (
+                          <button
+                            onClick={() => toggleHistoryExpand(i)}
+                            className="w-full flex items-center justify-between px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/30 rounded-lg transition-colors"
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <span className="text-base">📖</span>
+                              <span className="font-medium">{item.kp?.title ?? item.content.slice(0, 30)}</span>
+                            </span>
+                            <span className="text-muted-foreground/60">▼ 展開</span>
+                          </button>
+                        ) : (
+                          <div>
+                            {item.isCollapsed && (
+                              <button
+                                onClick={() => toggleHistoryExpand(i)}
+                                className="w-full flex items-center justify-between px-1 pb-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <span className="text-base">📖</span>
+                                  <span className="font-medium">{item.kp?.title ?? item.content.slice(0, 30)}</span>
+                                </span>
+                                <span className="text-muted-foreground/60">▲ 收合</span>
+                              </button>
+                            )}
+                            <Streamdown>{item.content}</Streamdown>
+                            {/* 知識點訊息：顯示已答題收合卡片 + 儲存筆記按鈕 */}
+                            {item.kp && item.content.includes(`【知識點`) && (
+                              <div className="mt-2 pt-2 border-t border-border/50 space-y-2">
+                                {/* 已答題收合卡片 */}
+                                {item.quiz && (
+                                  <div className="rounded-xl border border-blue-100 bg-blue-50/30 overflow-hidden">
+                                    <button
+                                      onClick={() => toggleQuizExpand(i)}
+                                      className="w-full flex items-center justify-between px-3 py-2 text-xs text-blue-700 hover:bg-blue-50/60 transition-colors"
+                                    >
+                                      <span className="flex items-center gap-1.5">
+                                        <span className="text-base">📝</span>
+                                        <span className="font-medium">答題記錄：{item.quiz.question.slice(0, 30)}{item.quiz.question.length > 30 ? '...' : ''}</span>
+                                      </span>
+                                      <span className="text-blue-400">{expandedQuizzes.has(i) ? '▲ 收合' : '▼ 展開'}</span>
+                                    </button>
+                                    {expandedQuizzes.has(i) && (
+                                      <div className="px-3 pb-3">
+                                        <p className="text-sm font-semibold mb-2 text-foreground">{item.quiz.question}</p>
+                                        <div className="space-y-1.5">
+                                          {item.quiz.options.map((opt) => {
+                                            const isSelected = item.selectedAnswer === opt.label;
+                                            const isCorrectOpt = opt.label.toUpperCase() === item.quiz!.correctAnswer.toUpperCase();
+                                            return (
+                                              <div key={opt.label}>
+                                                <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs ${
+                                                  isCorrectOpt
+                                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                                                    : isSelected
+                                                    ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                                    : 'border-border/30 bg-muted/20 text-muted-foreground'
+                                                }`}>
+                                                  <span className={`w-5 h-5 rounded flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                                                    isCorrectOpt ? 'bg-emerald-500 text-white' : isSelected ? 'bg-amber-400 text-white' : 'bg-muted/50 text-muted-foreground'
+                                                  }`}>{opt.label}</span>
+                                                  <span className="flex-1">{opt.text}</span>
+                                                  {isCorrectOpt && <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />}
+                                                  {isSelected && !isCorrectOpt && <span className="text-amber-500">✗</span>}
+                                                </div>
+                                                {opt.explanation && (isCorrectOpt || isSelected) && (
+                                                  <div className={`mt-1 ml-7 px-2 py-1.5 rounded text-xs leading-relaxed ${
+                                                    isCorrectOpt ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                                                  }`}>
+                                                    {opt.explanation}
+                                                  </div>
+                                                )}
                                               </div>
-                                            )}
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
+                                <button
+                                  onClick={() => handleSaveKPToNotes(item.kp!, item.quiz, item.selectedAnswer)}
+                                  disabled={saveNotesMutation.isPending}
+                                  className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
+                                >
+                                  <BookMarked className="w-3.5 h-3.5" />
+                                  {saveNotesMutation.isPending ? "儲存中..." : "儲存到智能筆記"}
+                                </button>
                               </div>
                             )}
-                            <button
-                              onClick={() => handleSaveKPToNotes(item.kp!, item.quiz, item.selectedAnswer)}
-                              disabled={saveNotesMutation.isPending}
-                              className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
-                            >
-                              <BookMarked className="w-3.5 h-3.5" />
-                              {saveNotesMutation.isPending ? "儲存中..." : "儲存到智能筆記"}
-                            </button>
                           </div>
                         )}
                       </div>
