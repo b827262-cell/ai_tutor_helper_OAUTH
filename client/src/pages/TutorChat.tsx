@@ -3185,6 +3185,8 @@ type ConversationItem = {
   content: string;
   isCorrect?: boolean | null;
   kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
+  quiz?: QuizData; // 已答題的選擇題（用於收合顯示）
+  selectedAnswer?: string; // 學生選擇的答案
 };
 
 // =====================================================
@@ -3592,7 +3594,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
         if (progress && progress.lastKnowledgePointIndex > 0 && !progress.isCompleted) {
           startFromIndex = progress.lastKnowledgePointIndex;
         }
-      } catch {
+      } catch (e) {
         // 如果查詢失敗，從第 1 個開始
         startFromIndex = 1;
       }
@@ -3636,12 +3638,27 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     onError: (err) => toast.error("儲存失敗：" + err.message),
   });
 
-  const handleSaveKPToNotes = (kp: KnowledgePointData) => {
+  const handleSaveKPToNotes = (kp: KnowledgePointData, quiz?: QuizData, selectedAnswer?: string) => {
+    // 如果有選擇題，將選項和解析一起存入筆記
+    let quizContent = "";
+    if (quiz) {
+      quizContent = `\n\n---\n\n## 📝 測驗題目\n\n**${quiz.question}**\n\n`;
+      quiz.options.forEach(opt => {
+        const isSelected = selectedAnswer === opt.label;
+        const isCorrect = opt.label.toUpperCase() === quiz.correctAnswer.toUpperCase();
+        const marker = isCorrect ? ' ✅' : isSelected ? ' ❌' : '';
+        quizContent += `- **${opt.label}.** ${opt.text}${marker}\n`;
+        if (opt.explanation && (isCorrect || isSelected)) {
+          quizContent += `  > ${opt.explanation}\n`;
+        }
+      });
+      quizContent += `\n**正確答案：${quiz.correctAnswer}**`;
+    }
     saveNotesMutation.mutate({
       bookId,
       chapterId: selectedChapterId ?? undefined,
       title: `【知識點】${kp.title}`,
-      content: `## ${kp.title}\n\n${kp.content}`,
+      content: `## ${kp.title}\n\n${kp.content}${quizContent}`,
       subjectName: selectedChapterTitle || undefined,
       folderName: "智能課堂", // 自動歸類到「智能課堂」資料夾
     });
@@ -3681,7 +3698,18 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
     if (!pendingNextKP) return;
     const { kp, quiz, index, total } = pendingNextKP;
     const kpMsg = `**【知識點 ${index}/${total}】**\n${kp.content}`;
-    setConversation(prev => [...prev, { role: "teacher", content: kpMsg, kp }]);
+    // 將已答的 quiz 存入上一條知識點訊息，方便收合後再查看
+    setConversation(prev => {
+      const updated = [...prev];
+      // 找到最後一條 teacher 訊息（知識點），將 answeredQuiz 存入
+      for (let i = updated.length - 1; i >= 0; i--) {
+        if (updated[i].role === "teacher" && updated[i].kp) {
+          updated[i] = { ...updated[i], quiz: answeredQuiz ?? undefined, selectedAnswer: selectedAnswer ?? undefined };
+          break;
+        }
+      }
+      return [...updated, { role: "teacher", content: kpMsg, kp }];
+    });
     setCurrentKP(kp);
     setCurrentQuiz(quiz);
     setAnsweredQuiz(null);
@@ -3695,6 +3723,8 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
   const isLoading = startLessonMutation.isPending || submitAnswerMutation.isPending || askQuestionMutation.isPending;
   const mainChapters = chapters?.filter(c => !c.parentChapterId) ?? [];
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(() => new Set());
+  const [expandedQuizzes, setExpandedQuizzes] = useState<Set<number>>(() => new Set()); // 收合的已答 quiz（key = conversation index）
+  const toggleQuizExpand = (idx: number) => setExpandedQuizzes(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
   const toggleExpand = (id: number) => setExpandedChapters(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   return (
@@ -3921,11 +3951,62 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
                     {item.role === "teacher" ? (
                       <div>
                         <Streamdown>{item.content}</Streamdown>
-                        {/* 知識點訊息：顯示「儲存到智能筆記」按鈕（用 item.kp 避免依賴全域 currentKP） */}
+                        {/* 知識點訊息：顯示已答題收合卡片 + 儲存筆記按鈕 */}
                         {item.kp && item.content.includes(`【知識點`) && (
-                          <div className="mt-2 pt-2 border-t border-border/50">
+                          <div className="mt-2 pt-2 border-t border-border/50 space-y-2">
+                            {/* 已答題收合卡片 */}
+                            {item.quiz && (
+                              <div className="rounded-xl border border-blue-100 bg-blue-50/30 overflow-hidden">
+                                <button
+                                  onClick={() => toggleQuizExpand(i)}
+                                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-blue-700 hover:bg-blue-50/60 transition-colors"
+                                >
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="text-base">📝</span>
+                                    <span className="font-medium">答題記錄：{item.quiz.question.slice(0, 30)}{item.quiz.question.length > 30 ? '...' : ''}</span>
+                                  </span>
+                                  <span className="text-blue-400">{expandedQuizzes.has(i) ? '▲ 收合' : '▼ 展開'}</span>
+                                </button>
+                                {expandedQuizzes.has(i) && (
+                                  <div className="px-3 pb-3">
+                                    <p className="text-sm font-semibold mb-2 text-foreground">{item.quiz.question}</p>
+                                    <div className="space-y-1.5">
+                                      {item.quiz.options.map((opt) => {
+                                        const isSelected = item.selectedAnswer === opt.label;
+                                        const isCorrectOpt = opt.label.toUpperCase() === item.quiz!.correctAnswer.toUpperCase();
+                                        return (
+                                          <div key={opt.label}>
+                                            <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs ${
+                                              isCorrectOpt
+                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                                                : isSelected
+                                                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                                : 'border-border/30 bg-muted/20 text-muted-foreground'
+                                            }`}>
+                                              <span className={`w-5 h-5 rounded flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                                                isCorrectOpt ? 'bg-emerald-500 text-white' : isSelected ? 'bg-amber-400 text-white' : 'bg-muted/50 text-muted-foreground'
+                                              }`}>{opt.label}</span>
+                                              <span className="flex-1">{opt.text}</span>
+                                              {isCorrectOpt && <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />}
+                                              {isSelected && !isCorrectOpt && <span className="text-amber-500">✗</span>}
+                                            </div>
+                                            {opt.explanation && (isCorrectOpt || isSelected) && (
+                                              <div className={`mt-1 ml-7 px-2 py-1.5 rounded text-xs leading-relaxed ${
+                                                isCorrectOpt ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                                              }`}>
+                                                {opt.explanation}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             <button
-                              onClick={() => handleSaveKPToNotes(item.kp!)}
+                              onClick={() => handleSaveKPToNotes(item.kp!, item.quiz, item.selectedAnswer)}
                               disabled={saveNotesMutation.isPending}
                               className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
                             >
