@@ -2,9 +2,11 @@
  * PDF 預覽組件
  * 使用 react-pdf 來顯示 PDF，避免 iframe 被 Chrome 封鎖的問題
  * 透過後端代理 API 繞過 CORS 限制
+ * 支援容器自適應寬度、完整頁面顯示、放大縮小
+ * 不提供下載、列印、另開新分頁功能
  */
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,10 +14,10 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
-  ExternalLink,
   Loader2,
   FileText,
   AlertCircle,
+  Maximize2,
 } from "lucide-react";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -29,29 +31,64 @@ interface PdfViewerProps {
   height?: number | string;
   showToolbar?: boolean;
   onError?: (error: Error) => void;
+  /** 外部控制的頁碼（若提供，元件會跟著跳頁） */
+  externalPage?: number;
+  /** 頁碼變化時通知父層 */
+  onPageChange?: (page: number) => void;
+  /** 外部控制的縮放比例（若提供，元件會以此為基準） */
+  scale?: number;
 }
 
 export default function PdfViewer({
   url,
   className = "",
-  height = 500,
+  height,
   showToolbar = true,
   onError,
+  externalPage,
+  onPageChange,
+  scale: externalScale,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [scale, setScale] = useState<number>(1.0);
+  const [internalScale, setInternalScale] = useState<number>(1.0);
+  // 若外部傳入 scale，使用外部的；否則使用內部的
+  const scale = externalScale ?? internalScale;
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  // 容器寬度自適應
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(800);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width;
+        if (w > 0) setContainerWidth(w);
+      }
+    });
+    observer.observe(el);
+    setContainerWidth(el.clientWidth || 800);
+    return () => observer.disconnect();
+  }, []);
+
+  // 外部頁碼同步
+  useEffect(() => {
+    if (externalPage && externalPage !== pageNumber) {
+      setPageNumber(externalPage);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalPage]);
 
   // 使用代理 API 來載入 PDF，繞過 CORS 限制
   const proxyUrl = useMemo(() => {
     if (!url) return null;
-    // 如果是本地 URL 或已經是代理 URL，直接使用
     if (url.startsWith("/") || url.includes("/api/pdf-proxy")) {
       return url;
     }
-    // 使用代理 API
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
   }, [url]);
 
@@ -76,32 +113,29 @@ export default function PdfViewer({
   );
 
   const goToPrevPage = () => {
-    setPageNumber((prev) => Math.max(prev - 1, 1));
+    const next = Math.max(pageNumber - 1, 1);
+    setPageNumber(next);
+    onPageChange?.(next);
   };
 
   const goToNextPage = () => {
-    setPageNumber((prev) => Math.min(prev + 1, numPages));
+    const next = Math.min(pageNumber + 1, numPages);
+    setPageNumber(next);
+    onPageChange?.(next);
   };
 
-  const zoomIn = () => {
-    setScale((prev) => Math.min(prev + 0.2, 3.0));
-  };
+  const zoomIn = () => setInternalScale((prev) => Math.min(prev + 0.25, 3.0));
+  const zoomOut = () => setInternalScale((prev) => Math.max(prev - 0.25, 0.5));
+  const resetZoom = () => setInternalScale(1.0);
 
-  const zoomOut = () => {
-    setScale((prev) => Math.max(prev - 0.2, 0.5));
-  };
-
-  const openInNewTab = () => {
-    if (url) {
-      window.open(url, "_blank");
-    }
-  };
+  // 計算實際渲染寬度：容器寬度 * scale（留 8px padding 兩側）
+  const renderWidth = Math.max(200, (containerWidth - 8) * scale);
 
   if (!url) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-card/50 rounded-lg border border-border ${className}`}
-        style={{ height }}
+        style={height ? { height } : { minHeight: 300 }}
       >
         <FileText className="w-12 h-12 text-muted-foreground mb-2" />
         <p className="text-muted-foreground">尚無 PDF 檔案</p>
@@ -110,22 +144,29 @@ export default function PdfViewer({
   }
 
   return (
-    <div className={`flex flex-col ${className}`}>
+    <div
+      className={`flex flex-col ${className}`}
+      style={height ? { height } : undefined}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* 防列印 CSS（@media print 隱藏整個元件） */}
+      <style>{`@media print { .pdf-viewer-no-print { display: none !important; } }`}</style>
+
       {/* 工具列 */}
       {showToolbar && (
-        <div className="flex items-center justify-between gap-2 p-2 bg-card/50 border border-border rounded-t-lg">
+        <div className="pdf-viewer-no-print flex items-center justify-between gap-2 px-2 py-1.5 bg-card/50 border border-border rounded-t-lg flex-shrink-0">
           {/* 頁面導航 */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={goToPrevPage}
               disabled={pageNumber <= 1 || loading}
-              className="h-8 w-8"
+              className="h-7 w-7"
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <span className="text-sm text-muted-foreground min-w-[80px] text-center">
+            <span className="text-xs text-muted-foreground min-w-[70px] text-center">
               {loading ? "載入中..." : `${pageNumber} / ${numPages}`}
             </span>
             <Button
@@ -133,72 +174,79 @@ export default function PdfViewer({
               size="icon"
               onClick={goToNextPage}
               disabled={pageNumber >= numPages || loading}
-              className="h-8 w-8"
+              className="h-7 w-7"
             >
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
 
           {/* 縮放控制 */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={zoomOut}
               disabled={scale <= 0.5 || loading}
-              className="h-8 w-8"
+              className="h-7 w-7"
+              title="縮小"
             >
-              <ZoomOut className="w-4 h-4" />
+              <ZoomOut className="w-3.5 h-3.5" />
             </Button>
-            <span className="text-sm text-muted-foreground min-w-[50px] text-center">
+            <button
+              onClick={resetZoom}
+              className="text-xs text-muted-foreground min-w-[44px] text-center hover:text-foreground transition-colors"
+              title="點擊重設縮放"
+            >
               {Math.round(scale * 100)}%
-            </span>
+            </button>
             <Button
               variant="ghost"
               size="icon"
               onClick={zoomIn}
               disabled={scale >= 3.0 || loading}
-              className="h-8 w-8"
+              className="h-7 w-7"
+              title="放大"
             >
-              <ZoomIn className="w-4 h-4" />
+              <ZoomIn className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={resetZoom}
+              disabled={loading}
+              className="h-7 w-7"
+              title="適合寬度（重設縮放）"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
             </Button>
           </div>
-
-          {/* 在新分頁開啟 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={openInNewTab}
-            className="h-8 w-8"
-            title="在新分頁開啟"
-          >
-            <ExternalLink className="w-4 h-4" />
-          </Button>
         </div>
       )}
 
-      {/* PDF 內容 */}
+      {/* PDF 內容區：flex-1 撐滿剩餘高度，overflow-auto 讓放大後可滾動 */}
       <div
-        className={`overflow-auto bg-muted/20 border border-border ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
-        style={{ height }}
+        ref={containerRef}
+        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative select-none ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
+        style={{ minHeight: 0 }}
+        onContextMenu={(e) => e.preventDefault()}
       >
+        {/* 載入中遮罩 */}
         {loading && !error && (
-          <div className="flex items-center justify-center h-full absolute inset-0 bg-muted/20 z-10">
+          <div className="absolute inset-0 flex items-center justify-center bg-muted/20 z-10">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         )}
 
+        {/* 錯誤狀態 */}
         {error && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-12">
             <AlertCircle className="w-12 h-12 mb-2 text-destructive" />
             <p className="mb-2">{error}</p>
-            <Button variant="outline" size="sm" onClick={openInNewTab}>
-              <ExternalLink className="w-4 h-4 mr-2" />
-              在新分頁開啟
-            </Button>
+            <p className="text-xs text-muted-foreground">請聯繫管理員</p>
           </div>
         )}
 
+        {/* PDF 文件 */}
         {!error && (
           <Document
             file={proxyUrl}
@@ -206,14 +254,14 @@ export default function PdfViewer({
             onLoadError={onDocumentLoadError}
             loading={null}
             error={null}
-            className="flex flex-col items-center py-4"
+            className="flex flex-col items-center py-2"
           >
             <Page
               pageNumber={pageNumber}
-              scale={scale}
+              width={renderWidth}
               loading={null}
-              renderTextLayer={true}
-              renderAnnotationLayer={true}
+              renderTextLayer={false}
+              renderAnnotationLayer={false}
               className="shadow-lg"
             />
           </Document>

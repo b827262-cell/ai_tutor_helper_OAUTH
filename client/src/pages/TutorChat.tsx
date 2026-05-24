@@ -15,13 +15,14 @@ import {
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
-  Video, Brain, Upload,
+  Video, Brain, Upload, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import { VideoCourseEmbedded } from "@/pages/VideoCourse";
 import { CalendarTab } from "@/pages/CalendarTab";
+import PdfViewer from "@/components/PdfViewer";
 
 interface Source {
   bookId: number;
@@ -46,6 +47,7 @@ interface Message {
   createdAt?: number;
   followUpQuestions?: string[]; // AI 回答後的進一步思考問題
   isStreaming?: boolean; // 是否正在流式輸出中
+  isDetailDone?: boolean; // 是否已點擊詳細解析（點後隱藏按鈕）
 }
 
 // 可展開的題目卡片
@@ -184,7 +186,7 @@ function SourceBadge({ source }: { source: Source }) {
   );
 }
 
-function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onDetailAsk }: { message: Message; onFollowUp?: (q: string) => void; bookId?: number; question?: string; subjectName?: string; onDetailAsk?: (q: string) => void }) {
+function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onDetailAsk, onMarkDetailDone }: { message: Message; onFollowUp?: (q: string) => void; bookId?: number; question?: string; subjectName?: string; onDetailAsk?: (q: string) => void; onMarkDetailDone?: () => void }) {
   const isUser = message.role === "user";
   const [saved, setSaved] = React.useState(false);
   const utils = trpc.useUtils();
@@ -248,9 +250,9 @@ function MessageBubble({ message, onFollowUp, bookId, question, subjectName, onD
               }
               {saved ? "已收藏筆記" : "收藏筆記"}
             </button>
-            {question && onDetailAsk && (
+            {question && onDetailAsk && !message.isDetailDone && (
               <button
-                onClick={() => onDetailAsk(question)}
+                onClick={() => { onDetailAsk(question); onMarkDetailDone?.(); }}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-all shadow-sm bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800"
               >
                 <span className="text-sm">📚</span>
@@ -1871,8 +1873,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pageFullText, setPageFullText] = useState<string | null>(null);
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
+  const [pdfScale, setPdfScale] = useState<number>(1.0);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
 
   // 比例對應的 flex 數値
@@ -2159,6 +2161,32 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
           )}
           <div className="flex-1" />
+          {/* 縮放控制 */}
+          <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+            <button
+              onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
+              disabled={pdfScale <= 0.5}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+              title="縮小"
+            >
+              <ZoomOut className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() => setPdfScale(1.0)}
+              className="text-[10px] text-muted-foreground min-w-[34px] text-center hover:text-foreground transition-colors"
+              title="重設縮放"
+            >
+              {Math.round(pdfScale * 100)}%
+            </button>
+            <button
+              onClick={() => setPdfScale(s => Math.min(s + 0.25, 3.0))}
+              disabled={pdfScale >= 3.0}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+              title="放大"
+            >
+              <ZoomIn className="w-3 h-3" />
+            </button>
+          </div>
           <button
             className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
               showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
@@ -2170,17 +2198,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           </button>
 
         </div>
-        <div
-          className="flex-1 overflow-hidden relative"
-        >
-          <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
-          {/* 全面透明遠罩：殔用右鍵選單（另存新檔、列印），鍵盤翻頁仍可正常使用 */}
-          <div
-            style={{ position: 'absolute', inset: 0, zIndex: 5, background: 'transparent', pointerEvents: 'all', userSelect: 'none' }}
-            onContextMenu={e => e.preventDefault()}
+        <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
+          <PdfViewer
+            url={pdfUrl}
+            className="flex-1"
+            showToolbar={false}
+            externalPage={currentPage}
+            onPageChange={(page) => setCurrentPage(page)}
+            scale={pdfScale}
           />
-          {/* 遠蓋工具列右側的下載/列印/儲存按鈕區域（配合 PDF.js 工具列背景色 #f9f9f9） */}
-          <div style={{ position: 'absolute', top: 0, right: 0, width: '130px', height: '36px', background: '#f9f9f9', zIndex: 10, pointerEvents: 'all' }} />
         </div>
       </div>
 
@@ -2928,6 +2954,9 @@ export default function TutorChat() {
                   setIsAsking(true);
                   setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
                   handleStreamAsk(q, [], "detail");
+                }}
+                onMarkDetailDone={() => {
+                  setMessages((prev) => prev.map((m, idx) => idx === i ? { ...m, isDetailDone: true } : m));
                 }}
                 onFollowUp={(q) => {
                   if (isAsking) return;
