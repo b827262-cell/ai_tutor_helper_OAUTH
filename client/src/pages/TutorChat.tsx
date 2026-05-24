@@ -3512,8 +3512,14 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 
       // 正常開始課堂
       if (data.knowledgePoint) {
+        // 先加入前面已學過的知識點（繼續上次時才有）
+        const prevItems: ConversationItem[] = (data.previousKPs ?? []).map(prev => ({
+          role: "teacher" as const,
+          content: `**【知識點 ${prev.index}/${data.totalKnowledgePoints}】**\n${prev.content}`,
+          kp: { title: prev.title, content: prev.content },
+        }));
         const kpMsg = `${data.intro}\n\n**【知識點 ${data.knowledgePointIndex}/${data.totalKnowledgePoints}】**\n${data.knowledgePoint.content}`;
-        setConversation([{ role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
+        setConversation([...prevItems, { role: "teacher", content: kpMsg, kp: data.knowledgePoint }]);
         setCurrentKP(data.knowledgePoint);
       }
       setCurrentQuiz(data.quiz);
