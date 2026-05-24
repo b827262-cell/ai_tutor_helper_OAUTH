@@ -2126,16 +2126,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
         <div
           className="flex-1 overflow-hidden relative"
-          onContextMenu={(e) => e.preventDefault()}
         >
           <iframe ref={iframeRef} key={pdfSrc} src={pdfSrc} className="w-full h-full border-0" title="講義 PDF" />
-          {/* 覆蓋 PDF 工具列下載/列印按鈕 */}
-          <div style={{ position: 'absolute', top: 0, right: 0, width: '120px', height: '36px', background: '#fff', zIndex: 10, pointerEvents: 'none' }} />
-          {/* 透明覆蓋層：攔截右鍵選單（防止另存新檔/列印） */}
-          <div
-            style={{ position: 'absolute', inset: 0, zIndex: 5, cursor: 'default' }}
-            onContextMenu={(e) => e.preventDefault()}
-          />
+          {/* 只遮蓋工具列右側的下載/列印/儲存按鈕區域 */}
+          <div style={{ position: 'absolute', top: 0, right: 0, width: '130px', height: '36px', background: 'var(--background, #fff)', zIndex: 10, pointerEvents: 'all' }} />
         </div>
       </div>
 
