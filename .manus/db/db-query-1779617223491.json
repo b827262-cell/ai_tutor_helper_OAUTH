@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, title, \n  CASE WHEN extracted_text IS NOT NULL AND LENGTH(extracted_text) > 0 THEN CONCAT('有(', LENGTH(extracted_text), '字)') ELSE '無' END as extracted_text_status,\n  CASE WHEN page_index IS NOT NULL THEN '有' ELSE '無' END as page_index_status,\n  JSON_LENGTH(page_index) as page_index_count\nFROM smart_books WHERE id = 570001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, \n  CASE WHEN extracted_text IS NOT NULL AND LENGTH(extracted_text) > 0 THEN CONCAT('有(', LENGTH(extracted_text), '字)') ELSE '無' END as extracted_text_status,\n  CASE WHEN page_index IS NOT NULL THEN '有' ELSE '無' END as page_index_status,\n  JSON_LENGTH(page_index) as page_index_count\nFROM smart_books WHERE id = 570001;",
+  "rows": [
+    {
+      "id": "570001",
+      "title": "刑法",
+      "extracted_text_status": "有(315475字)",
+      "page_index_status": "有",
+      "page_index_count": "181"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\textracted_text_status\tpage_index_status\tpage_index_count\n570001\t刑法\t有(315475字)\t有\t181\n",
+  "stderr": "",
+  "execution_time_ms": 1689
+}

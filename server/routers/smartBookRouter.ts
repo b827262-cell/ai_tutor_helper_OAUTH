@@ -1641,12 +1641,17 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
 
     let chapterText = "";
-    if (book.extractedText && book.pageIndex) {
-      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+    if (book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
       const startPdfPage = chapter.startPage;
       const endPdfPage = chapter.endPage;
       const relevantPages = pageIndex.filter(p => p.page >= startPdfPage && p.page <= endPdfPage);
-      chapterText = relevantPages.map(p => book.extractedText!.slice(p.startChar, p.endChar)).join("\n");
+      // 優先使用 pageIndex 裡的 text 欄位，若無則從 extractedText 切片
+      chapterText = relevantPages.map(p => {
+        if (p.text) return p.text;
+        if (book.extractedText) return book.extractedText.slice(p.startChar, p.endChar);
+        return '';
+      }).join("\n");
       if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
     }
 
@@ -1794,10 +1799,14 @@ batchGenerateQA: adminProcedure.input(z.object({
         }
 
         let chapterText = "";
-        if (book.extractedText && book.pageIndex) {
-          const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+        if (book.pageIndex) {
+          const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
           const relevantPages = pageIndex.filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage);
-          chapterText = relevantPages.map(p => book.extractedText!.slice(p.startChar, p.endChar)).join("\n");
+          chapterText = relevantPages.map(p => {
+            if (p.text) return p.text;
+            if (book.extractedText) return book.extractedText.slice(p.startChar, p.endChar);
+            return '';
+          }).join("\n");
           if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
         }
 
