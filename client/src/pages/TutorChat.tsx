@@ -2168,7 +2168,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[100px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
                 {/* 頁碼顯示與手動輸入 */}
-                <div className="flex items-center gap-1 ml-auto">
+                <div className="flex items-center gap-0.5 ml-auto">
+                  <button
+                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                    onClick={() => { if (currentPage > 1) { setCurrentPage(p => p - 1); } }}
+                    disabled={currentPage <= 1}
+                    title="上一頁"
+                  ><ChevronLeft className="w-3 h-3" /></button>
                   <span className="text-[10px] text-muted-foreground">第</span>
                   <input
                     type="number"
@@ -2182,6 +2188,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     title="目前解析頁碼（可手動修改）"
                   />
                   <span className="text-[10px] text-muted-foreground">頁</span>
+                  <button
+                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => setCurrentPage(p => p + 1)}
+                    title="下一頁"
+                  ><ChevronRight className="w-3 h-3" /></button>
                 </div>
                 {chatMessages.length > 0 && (
                   <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
