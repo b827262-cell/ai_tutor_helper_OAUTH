@@ -1264,14 +1264,30 @@ export const videoCourseStudentRouter = router({
 
   listSavedQA: protectedProcedure
     .input((input: unknown) => {
-      const i = input as { unitId?: number } | undefined;
+      const i = input as { unitId?: number; subjectId?: number } | undefined;
       return i ?? {};
     })
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      const typedInput = input as { unitId?: number; subjectId?: number };
+      const { videoUnits, videoCorses } = await import('../../drizzle/schema');
+      if (typedInput.subjectId) {
+        // 有 subjectId：JOIN videoUnits → videoCorses 篩選科目
+        const rows = await db
+          .select({ savedQa })
+          .from(savedQa)
+          .innerJoin(videoUnits, eq(savedQa.unitId, videoUnits.id))
+          .innerJoin(videoCorses, and(
+            eq(videoUnits.courseId, videoCorses.id),
+            eq(videoCorses.subjectId, typedInput.subjectId)
+          ))
+          .where(eq(savedQa.userId, ctx.user.id))
+          .orderBy(desc(savedQa.createdAt));
+        return rows.map(r => r.savedQa);
+      }
       const conditions = [eq(savedQa.userId, ctx.user.id)];
-      if ((input as { unitId?: number }).unitId) {
-        conditions.push(eq(savedQa.unitId, (input as { unitId: number }).unitId));
+      if (typedInput.unitId) {
+        conditions.push(eq(savedQa.unitId, typedInput.unitId));
       }
       const rows = await db.select().from(savedQa).where(and(...conditions)).orderBy(desc(savedQa.createdAt));
       return rows;

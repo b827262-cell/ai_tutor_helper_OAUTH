@@ -2835,7 +2835,7 @@ export default function TutorChat() {
       {/* 智能筆記 Tab */}
       {activeTab === "notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <InlineNotesTab bookId={bookIdNum} subjectName={subjectName || undefined} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
+          <InlineNotesTab bookId={bookIdNum} subjectId={subjectIdFromUrl} subjectName={subjectName || undefined} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
         </div>
       )}
 
@@ -3847,7 +3847,7 @@ function AIClassroomTab({ bookId }: { bookId: number }) {
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { bookId: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
+function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
@@ -3899,11 +3899,12 @@ function InlineNotesTab({ bookId: _bookId, subjectName, onSwitchToLecture }: { b
 
   // ── Queries ──
   const bookId = _bookId; // 當前書本 ID，用於篩選科目和資料夾
+  const subjectId = _subjectId; // 函授類科 ID，用於篩選函授收藏
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(
     bookId > 0 ? { bookId } : undefined
   );
   const { data: videoSavedQAList = [], isLoading: videoQALoading } = trpc.videoCourseStudent.listSavedQA.useQuery(
-    undefined,
+    subjectId ? { subjectId } : undefined,
     { enabled: showVideoSavedQA }
   );
   const deleteVideoQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation({
