@@ -3619,11 +3619,17 @@ export const savedNotesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 先取所有資料夾名稱（含佔位記錄，供左側列表顯示）
+      // 注意：佔位記錄的 book_id=0，不能用 bookId 過濾，否則資料夾會消失
+      // 改為：不過濾佔位記錄，讓所有資料夾名稱都能顯示
       const folderConditions: SQL[] = [
         eq(smartBookSavedMessages.userId, ctx.user.id),
         sql`folder_name IS NOT NULL`,
+        // 佔位記錄（book_id=0）或符合 bookId 的記錄都要包含
       ];
-      if (input?.bookId) folderConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
+      if (input?.bookId) {
+        // 包含佔位記錄（book_id=0）和指定書本的記錄
+        folderConditions.push(sql`(${smartBookSavedMessages.bookId} = 0 OR ${smartBookSavedMessages.bookId} = ${input.bookId})`);
+      }
       const allFolderNames = await db
         .selectDistinct({ folderName: sql<string>`folder_name` })
         .from(smartBookSavedMessages)

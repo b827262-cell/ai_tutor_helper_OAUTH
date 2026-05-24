@@ -1,0 +1,38 @@
+{
+  "query": "SELECT id, book_id, folder_name, content, title FROM smart_book_saved_messages WHERE folder_name IS NOT NULL AND content = '__folder_placeholder__' LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, folder_name, content, title FROM smart_book_saved_messages WHERE folder_name IS NOT NULL AND content = '__folder_placeholder__' LIMIT 20;",
+  "rows": [
+    {
+      "id": "360003",
+      "book_id": "0",
+      "folder_name": "智能知識",
+      "content": "__folder_placeholder__",
+      "title": "「知識點」資料夾"
+    },
+    {
+      "id": "390001",
+      "book_id": "0",
+      "folder_name": "智能練題",
+      "content": "__folder_placeholder__",
+      "title": "「錯題本」資料夾"
+    },
+    {
+      "id": "420006",
+      "book_id": "0",
+      "folder_name": "智能課堂",
+      "content": "__folder_placeholder__",
+      "title": "「智能課堂」資料夾"
+    },
+    {
+      "id": "630001",
+      "book_id": "0",
+      "folder_name": "智能書本",
+      "content": "__folder_placeholder__",
+      "title": "「智能書本」資料夾"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tfolder_name\tcontent\ttitle\n360003\t0\t智能知識\t__folder_placeholder__\t「知識點」資料夾\n390001\t0\t智能練題\t__folder_placeholder__\t「錯題本」資料夾\n420006\t0\t智能課堂\t__folder_placeholder__\t「智能課堂」資料夾\n630001\t0\t智能書本\t__folder_placeholder__\t「智能書本」資料夾\n",
+  "stderr": "",
+  "execution_time_ms": 1860
+}

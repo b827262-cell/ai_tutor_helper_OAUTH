@@ -1,0 +1,26 @@
+{
+  "query": "SELECT DISTINCT folder_name, COUNT(*) as count FROM smart_book_saved_messages WHERE folder_name IS NOT NULL GROUP BY folder_name LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT folder_name, COUNT(*) as count FROM smart_book_saved_messages WHERE folder_name IS NOT NULL GROUP BY folder_name LIMIT 20;",
+  "rows": [
+    {
+      "folder_name": "智能課堂",
+      "count": "14"
+    },
+    {
+      "folder_name": "智能練題",
+      "count": "3"
+    },
+    {
+      "folder_name": "智能書本",
+      "count": "5"
+    },
+    {
+      "folder_name": "智能知識",
+      "count": "4"
+    }
+  ],
+  "messages": [],
+  "stdout": "folder_name\tcount\n智能課堂\t14\n智能練題\t3\n智能書本\t5\n智能知識\t4\n",
+  "stderr": "",
+  "execution_time_ms": 1753
+}

@@ -907,3 +907,52 @@
 - [ ] 圖片上傳功能：聊天輸入列加入拍照/上傳/貼圖按鈕，最多兩張，含 ImageEditorModal（裁切+旋轉）
 - [ ] 後台類科書本多選：AdminTutorSubjects 書本選擇改為 checkbox 多選 UI（addBooks API 已完成）
 - [ ] 對話記憶：ask API 加入歷史訊息傳給 LLM，TutorChat 前端傳遞對話歷史
+
+## 🗺️ 關鍵架構知識（必讀，避免重複犯錯）
+
+### 函授課程（VideoCourse）資料庫關聯鏈
+
+**URL 參數 `subjectId`** 對應的是 `tutor_subjects.id`（科目 ID），**不是** `video_courses.id`。
+
+正確的關聯鏈：
+```
+tutor_subjects.id (subjectId, e.g. 30001)
+  → tutor_subject_video_courses.subject_id = 30001
+  → tutor_subject_video_courses.video_course_id = 30001 (video_courses.id)
+  → video_units.course_id = 30001
+  → saved_qa.unit_id = video_units.id
+```
+
+**注意**：`video_courses.subject_id` 欄位**全部是 NULL**，不能用來做 JOIN！
+必須透過 `tutor_subject_video_courses` 中間表來關聯 `tutor_subjects` 和 `video_courses`。
+
+### 函授收藏（saved_qa）查詢方式
+
+正確查詢方式（已修正於 `videoCourseRouter.ts` 的 `listSavedQA`）：
+```sql
+SELECT saved_qa.*
+FROM saved_qa
+JOIN video_units ON saved_qa.unit_id = video_units.id
+JOIN video_courses ON video_units.course_id = video_courses.id
+JOIN tutor_subject_video_courses ON video_courses.id = tutor_subject_video_courses.video_course_id
+WHERE tutor_subject_video_courses.subject_id = :subjectId
+  AND saved_qa.user_id = :userId
+```
+
+### 截圖收藏（saved_qa.screenshot_url）
+
+- 截圖必須在**後端 `saveQA` procedure** 中上傳到 S3，不能存 base64 dataUrl
+- base64 dataUrl 雖然 `mediumtext` 能存，但 `window.open` 無法正確顯示
+- 已修正：後端 saveQA 偵測到 `data:image/` 前綴時自動上傳到 S3
+
+### 智能書本 vs 智能課堂（AI 助教）
+
+- **舊智能書本**（`/admin/smart-book-unit-qa`）：預先生成的「引導式知識點」，存在資料庫，有選擇題、暗示、備課腳本
+- **新智能課堂 AI 助教**（`/admin/ai-classroom`）：真實讀取書本內容，動態生成知識點給學生
+- 兩套系統獨立，不要混淆
+
+### 建議問題快取（book_suggestion_cache）
+
+- 過濾邏輯在 `tutorRouter.ts` 的 `cleanQ` 函數
+- 必須過濾：大綱標題格式（「一、」「二、」等）、結尾冒號、括號殘缺
+- 已加入後台管理頁面：`/admin/suggestion-questions`
