@@ -219,6 +219,9 @@ export default function Navbar() {
                 className="flex items-center gap-2 px-3 py-1 bg-primary/10 rounded-full hover:bg-primary/20"
                 onClick={() => setLocation('/credits-history')}
               >
+                {user?.name && (
+                  <span className="text-sm font-medium text-foreground max-w-[80px] truncate">{user.name}</span>
+                )}
                 <Coins className="w-4 h-4 text-primary" />
                 <span
                   className={`text-sm font-semibold ${numberAnimating ? 'coin-number-decrease' : ''}`}
@@ -266,20 +269,7 @@ export default function Navbar() {
           </DropdownMenu>
         )}
 
-        {/* 朗讀快捷按鈕 */}
-        {user && (
-          <button
-            onClick={toggleAutoSpeak}
-            title={autoSpeak ? '自動朗讀：開啟中（點擊關閉）' : '自動朗讀：關閉（點擊開啟）'}
-            className={`p-2 rounded-full transition-all ${
-              autoSpeak
-                ? 'text-blue-500 bg-blue-50 hover:bg-blue-100'
-                : 'text-muted-foreground hover:text-primary hover:bg-accent'
-            }`}
-          >
-            {autoSpeak ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-          </button>
-        )}
+        {/* 朗讀快捷按鈕：已移除 */}
 
         {/* User Menu */}
         {user && (
@@ -338,13 +328,6 @@ export default function Navbar() {
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={toggleAutoSpeak}>
-                {autoSpeak
-                  ? <><Volume2 className="w-4 h-4 mr-2 text-blue-500" /><span className="text-blue-600 font-medium">自動朗讀：開啟中</span></>
-                  : <><VolumeX className="w-4 h-4 mr-2 text-muted-foreground" /><span>自動朗讀：關閉</span></>
-                }
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => logoutMutation.mutate()}

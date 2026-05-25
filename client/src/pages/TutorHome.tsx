@@ -52,18 +52,7 @@ function SubjectList({
             </div>
             <h1 className="text-xl font-bold text-foreground">iBrain AI 助教</h1>
           </div>
-          <div className="flex items-center gap-2 ml-12 mb-5">
-            <p className="text-muted-foreground text-sm">
-              智能搜尋書本及講義內容，精準回答問題。
-            </p>
-            <button
-              onClick={() => setShowCreditRules(true)}
-              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors"
-            >
-              <Info className="w-3 h-3" />
-              扣點規則
-            </button>
-          </div>
+          <div className="ml-12 mb-5" />
 
           {/* 扣點規則說明對話框 */}
           {showCreditRules && (
@@ -101,7 +90,7 @@ function SubjectList({
             </div>
           )}
           {/* 搜尋欄 */}
-          <div className="relative max-w-xl">
+          <div className="relative max-w-xl mb-2">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               className="pl-10 h-10 text-sm rounded-lg border-gray-200 bg-white"
@@ -112,6 +101,19 @@ function SubjectList({
             {searchLoading && (
               <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
             )}
+          </div>
+          {/* 副標題說明 */}
+          <div className="flex items-center gap-2 mt-3">
+            <p className="text-muted-foreground text-xs">
+              智能搜尋書本及講義內容，精準回答問題。
+            </p>
+            <button
+              onClick={() => setShowCreditRules(true)}
+              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors"
+            >
+              <Info className="w-3 h-3" />
+              扣點規則
+            </button>
           </div>
         </div>
       </div>
