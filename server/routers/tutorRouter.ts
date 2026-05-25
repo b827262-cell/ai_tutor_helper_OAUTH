@@ -24,6 +24,7 @@ import {
   aiQuestionSources,
   aiGeneratedExams,
   examSubjects,
+  learningMaterials,
   practiceWrongBook,
   pageTextCache,
 } from "../../drizzle/schema";
@@ -378,9 +379,24 @@ export const tutorSubjectExamSourcesAdminRouter = router({
         if (input.search) q = q.where(and(eq(aiGeneratedExams.status, 'published'), like(aiGeneratedExams.title, `%${input.search}%`)));
         return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: 'AI 題庫' }));
       } else {
-        let q = db.select({ id: examSubjects.id, name: examSubjects.name }).from(examSubjects).$dynamic();
-        if (input.search) q = q.where(like(examSubjects.name, `%${input.search}%`));
-        return (await q.limit(input.limit)).map(r => ({ ...r, displayName: r.name, typeLabel: '歷屆考古題' }));
+        // 歷屆考古題：同時搜尋 examSubjects 和 learningMaterials（考題管理上傳的 PDF）
+        const results: Array<{ id: number; displayName: string; typeLabel: string; source: string }> = [];
+        // 1. 從 examSubjects 搜尋
+        let q1 = db.select({ id: examSubjects.id, name: examSubjects.name }).from(examSubjects).$dynamic();
+        if (input.search) q1 = q1.where(like(examSubjects.name, `%${input.search}%`));
+        const examSubjectRows = await q1.limit(input.limit);
+        for (const r of examSubjectRows) {
+          results.push({ id: r.id, displayName: r.name, typeLabel: '歷屆考古題', source: 'examSubjects' });
+        }
+        // 2. 從 learningMaterials 搜尋（考題管理上傳的 PDF）
+        let q2 = db.select({ id: learningMaterials.id, title: learningMaterials.title }).from(learningMaterials).$dynamic();
+        if (input.search) q2 = q2.where(like(learningMaterials.title, `%${input.search}%`));
+        const lmRows = await q2.limit(input.limit);
+        for (const r of lmRows) {
+          // 避免重複（用負數 id 區分來源）
+          results.push({ id: -(r.id), displayName: `${r.title}（考題管理）`, typeLabel: '歷屆考古題', source: 'learningMaterials' });
+        }
+        return results.slice(0, input.limit);
       }
     }),
 
