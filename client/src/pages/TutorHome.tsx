@@ -46,13 +46,20 @@ function SubjectList({
       {/* 頂部 Hero */}
       <div className="border-b border-gray-100 bg-white">
         <div className="max-w-4xl mx-auto px-4 py-8">
-          <div className="flex items-center gap-3 mb-1">
-            <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-5 h-5 text-primary-foreground" />
             </div>
             <h1 className="text-xl font-bold text-foreground">iBrain AI 助教</h1>
+            <p className="text-muted-foreground text-xs">智能搜尋書本及講義內容，精準回答問題。</p>
+            <button
+              onClick={() => setShowCreditRules(true)}
+              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors flex-shrink-0"
+            >
+              <Info className="w-3 h-3" />
+              扣點規則
+            </button>
           </div>
-          <div className="ml-12 mb-5" />
 
           {/* 扣點規則說明對話框 */}
           {showCreditRules && (
@@ -89,19 +96,6 @@ function SubjectList({
               </div>
             </div>
           )}
-          {/* 副標題說明 */}
-          <div className="flex items-center gap-2 mb-3">
-            <p className="text-muted-foreground text-xs">
-              智能搜尋書本及講義內容，精準回答問題。
-            </p>
-            <button
-              onClick={() => setShowCreditRules(true)}
-              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors"
-            >
-              <Info className="w-3 h-3" />
-              扣點規則
-            </button>
-          </div>
           {/* 搜尋欄 */}
           <div className="relative max-w-xl">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
