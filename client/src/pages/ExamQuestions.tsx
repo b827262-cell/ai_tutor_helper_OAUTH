@@ -117,9 +117,9 @@ export default function ExamQuestions() {
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
   // 獲取 tutorSubjects 類科列表（用於關聯類科下拉選單）
-  const { data: tutorSubjectsList } = trpc.tutorChat.getSubjects.useQuery();
+  const { data: tutorSubjectsList } = trpc.tutorPublic.getSubjects.useQuery();
   // 獲取所有智能書本列表（用於關聯書本下拉選單）
-  const { data: smartBooksList } = trpc.smartBook.list.useQuery();
+  const { data: smartBooksList } = trpc.smartBookAdmin.list.useQuery();
 
   // 批次拆解進度輯詢（每 3 科輯詢一次）
   const { data: batchExtractProgress } = trpc.knowledgeBase.getBatchExtractProgress.useQuery(
