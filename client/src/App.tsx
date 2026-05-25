@@ -110,6 +110,8 @@ import BannedUsers from "./pages/BannedUsers";
 import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
+import { TrialUpgradeModal } from "./components/TrialUpgradeModal";
+import { useTrialUpgradePrompt } from "./_core/hooks/useTrialUpgradePrompt";
 import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
 import AdminAiSettings from "./pages/AdminAiSettings";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
@@ -382,6 +384,18 @@ function AppContent() {
   );
 }
 
+// 試玩轉正提示：獨立元件，掛載在全域層
+function TrialUpgradePrompt() {
+  const { showModal, handleClose, currentBalance } = useTrialUpgradePrompt();
+  return (
+    <TrialUpgradeModal
+      open={showModal}
+      onClose={handleClose}
+      currentBalance={currentBalance}
+    />
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -391,6 +405,8 @@ function App() {
           <LowCreditsAlert />
           <WarningAlert />
           <ChecklistWidget />
+          {/* 試玩轉正提示：點數剩 2 點時自動彈出 */}
+          <TrialUpgradePrompt />
           <AppContent />
         </TooltipProvider>
       </ThemeProvider>
