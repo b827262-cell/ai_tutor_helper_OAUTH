@@ -112,7 +112,7 @@ function SubjectList({
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 py-6">
+      <div className="max-w-4xl mx-auto px-4 py-6 flex flex-col items-center">
         {searchKeyword.trim() ? (
           <>
             <div className="flex items-center justify-between mb-4">
@@ -127,7 +127,7 @@ function SubjectList({
                 <p>找不到相關書本</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
@@ -153,7 +153,7 @@ function SubjectList({
         ) : (
           <>
             {subjectsLoading ? (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
                 {[1, 2, 3, 4].map((i) => (
                   <div key={i} className="aspect-square rounded-2xl bg-gray-100 animate-pulse" />
                 ))}
@@ -164,7 +164,7 @@ function SubjectList({
                 <p>目前沒有可用的類科</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
                 {subjects.map((subject) => (
                   <button
                     key={subject.id}
