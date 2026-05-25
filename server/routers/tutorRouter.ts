@@ -2226,7 +2226,6 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { examSetQuestions, examSets, smartBookReviewQuestions, smartBookChapters: sbChapters } = await import("../../drizzle/schema");
       const offset = (input.page - 1) * input.pageSize;
       const results: Array<{
         id: number;
@@ -2243,187 +2242,52 @@ ${aiAnswer.slice(0, 1500)}
       }> = [];
       let total = 0;
 
-      // 書本選擇題（review questions）—— type=all 時優先顯示
-      if (input.type === "all" || input.type === "review") {
-        const reviewConditions: ReturnType<typeof eq>[] = [eq(smartBookReviewQuestions.bookId, input.bookId)];
-        if (input.chapterId) reviewConditions.push(eq(smartBookReviewQuestions.chapterId, input.chapterId));
-        // 計算總數
-        const countResult = await db
-          .select({ count: count() })
-          .from(smartBookReviewQuestions)
-          .where(and(...reviewConditions));
-        const reviewTotal = Number(countResult[0]?.count ?? 0);
-        if (reviewTotal > 0) {
-          total = reviewTotal;
-          const reviewRows = await db
-            .select({
-              id: smartBookReviewQuestions.id,
-              chapterId: smartBookReviewQuestions.chapterId,
-              chapterTitle: sbChapters.title,
-              question: smartBookReviewQuestions.question,
-              options: smartBookReviewQuestions.options,
-              correctIndex: smartBookReviewQuestions.correctIndex,
-              hint: smartBookReviewQuestions.hint,
-            })
-            .from(smartBookReviewQuestions)
-            .leftJoin(sbChapters, eq(smartBookReviewQuestions.chapterId, sbChapters.id))
-            .where(and(...reviewConditions))
-            .orderBy(asc(smartBookReviewQuestions.id))
-            .limit(input.pageSize)
-            .offset(offset);
-          for (const r of reviewRows) {
-            let parsedOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
-            try {
-              const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
-              if (Array.isArray(raw)) {
-                parsedOptions = raw.map((o: any, idx: number) => {
-                  const label = String.fromCharCode(65 + idx); // A, B, C, D
-                  const text = typeof o === 'string' ? o : (o.text ?? o.label ?? String(o));
-                  return { label, text, isCorrect: idx === r.correctIndex };
-                });
-              }
-            } catch {}
-            const correctLabel = parsedOptions ? (parsedOptions.find(o => o.isCorrect)?.label ?? String(r.correctIndex)) : String(r.correctIndex);
-            results.push({
-              id: r.id,
-              type: "review" as const,
-              chapterId: r.chapterId,
-              chapterTitle: r.chapterTitle ?? undefined,
-              questionText: r.question,
-              options: parsedOptions,
-              correctAnswer: correctLabel,
-              explanation: r.hint ?? undefined,
-            });
+      // 只顯示 AI 自動出題的選擇題（smartBookUnitQA，qaType=question，isActive=1）
+      const conditions: ReturnType<typeof eq>[] = [
+        eq(smartBookUnitQA.bookId, input.bookId),
+        eq(smartBookUnitQA.qaType, "question"),
+        eq(smartBookUnitQA.isActive, 1),
+      ];
+      if (input.chapterId) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
+      const countResult = await db.select({ count: count() }).from(smartBookUnitQA).where(and(...conditions));
+      total = Number(countResult[0]?.count ?? 0);
+      const rows = await db
+        .select({
+          id: smartBookUnitQA.id,
+          chapterId: smartBookUnitQA.chapterId,
+          questionText: smartBookUnitQA.questionText,
+          options: smartBookUnitQA.options,
+          correctAnswer: smartBookUnitQA.correctAnswer,
+          explanation: smartBookUnitQA.explanation,
+          pageRef: smartBookUnitQA.pageRef,
+        })
+        .from(smartBookUnitQA)
+        .where(and(...conditions))
+        .orderBy(asc(smartBookUnitQA.sortOrder))
+        .limit(input.pageSize)
+        .offset(offset);
+      for (const r of rows) {
+        let parsedOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
+        try {
+          const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+          if (Array.isArray(raw)) {
+            parsedOptions = raw.map((o: any) => ({
+              label: o.label ?? o.key ?? '',
+              text: o.text ?? '',
+              isCorrect: o.isCorrect ?? (r.correctAnswer ? o.label === r.correctAnswer || o.key === r.correctAnswer : false),
+            }));
           }
-          return { items: results, total };
-        }
-      }
-
-      // 精選考題（unitqa）
-      if (input.type === "unitqa") {
-        const conditions: ReturnType<typeof eq>[] = [
-          eq(smartBookUnitQA.bookId, input.bookId),
-          eq(smartBookUnitQA.qaType, "question"),
-          eq(smartBookUnitQA.isActive, 1),
-        ];
-        if (input.chapterId) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
-        const countResult = await db.select({ count: count() }).from(smartBookUnitQA).where(and(...conditions));
-        total = Number(countResult[0]?.count ?? 0);
-        const rows = await db
-          .select({
-            id: smartBookUnitQA.id,
-            chapterId: smartBookUnitQA.chapterId,
-            questionText: smartBookUnitQA.questionText,
-            options: smartBookUnitQA.options,
-            correctAnswer: smartBookUnitQA.correctAnswer,
-            explanation: smartBookUnitQA.explanation,
-            pageRef: smartBookUnitQA.pageRef,
-          })
-          .from(smartBookUnitQA)
-          .where(and(...conditions))
-          .orderBy(asc(smartBookUnitQA.sortOrder))
-          .limit(input.pageSize)
-          .offset(offset);
-        for (const r of rows) {
-          let parsedUnitOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
-          try {
-            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
-            if (Array.isArray(raw)) {
-              parsedUnitOptions = raw.map((o: any) => ({
-                label: o.label ?? o.key ?? '',
-                text: o.text ?? '',
-                isCorrect: o.isCorrect ?? (r.correctAnswer ? o.label === r.correctAnswer || o.key === r.correctAnswer : false),
-              }));
-            }
-          } catch {}
-          results.push({
-            id: r.id,
-            type: "unitqa",
-            chapterId: r.chapterId,
-            questionText: r.questionText ?? "",
-            options: parsedUnitOptions,
-            correctAnswer: r.correctAnswer,
-            explanation: r.explanation,
-            pageRef: r.pageRef,
-          });
-        }
-      }
-
-      // 精選簡答（chapterqa）
-      if (input.type === "all" || input.type === "chapterqa") {
-        const conditions2: ReturnType<typeof eq>[] = [eq(smartBookChapterQA.bookId, input.bookId)];
-        if (input.chapterId) conditions2.push(eq(smartBookChapterQA.chapterId, input.chapterId));
-        const countResult2 = await db.select({ count: count() }).from(smartBookChapterQA).where(and(...conditions2));
-        total = Number(countResult2[0]?.count ?? 0);
-        const rows = await db
-          .select({
-            id: smartBookChapterQA.id,
-            chapterId: smartBookChapterQA.chapterId,
-            question: smartBookChapterQA.question,
-            answer: smartBookChapterQA.answer,
-          })
-          .from(smartBookChapterQA)
-          .where(and(...conditions2))
-          .limit(input.pageSize)
-          .offset(offset);
-        for (const r of rows) {
-          results.push({
-            id: r.id,
-            type: "chapterqa",
-            chapterId: r.chapterId,
-            questionText: r.question,
-            answer: r.answer,
-          });
-        }
-      }
-
-      // 考古題（exam）
-      if (input.type === "exam") {
-        const countResult3 = await db
-          .select({ count: count() })
-          .from(examSetQuestions)
-          .innerJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
-          .where(eq(examSets.smartBookId, input.bookId));
-        total = Number(countResult3[0]?.count ?? 0);
-        const rows = await db
-          .select({
-            id: examSetQuestions.id,
-            questionText: examSetQuestions.questionText,
-            options: examSetQuestions.options,
-            answerText: examSetQuestions.answerText,
-            explanation: examSetQuestions.explanation,
-            examSetTitle: examSets.title,
-            sourceYear: examSetQuestions.sourceYear,
-            sourceExam: examSetQuestions.sourceExam,
-          })
-          .from(examSetQuestions)
-          .innerJoin(examSets, eq(examSetQuestions.examSetId, examSets.id))
-          .where(eq(examSets.smartBookId, input.bookId))
-          .orderBy(asc(examSetQuestions.sortOrder))
-          .limit(input.pageSize)
-          .offset(offset);
-        for (const r of rows) {
-          let parsedOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
-          try {
-            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
-            if (Array.isArray(raw)) {
-              parsedOptions = raw.map((o: any) => ({
-                label: o.label ?? o.key ?? '',
-                text: o.text ?? '',
-                isCorrect: o.isCorrect ?? (r.answerText ? o.label === r.answerText || o.key === r.answerText : false),
-              }));
-            }
-          } catch {}
-          results.push({
-            id: r.id,
-            type: "exam",
-            questionText: r.questionText,
-            options: parsedOptions,
-            correctAnswer: r.answerText,
-            explanation: r.explanation,
-            examSetName: r.examSetTitle ? `${r.examSetTitle}${r.sourceYear ? ` · ${r.sourceYear}` : ''}${r.sourceExam ? ` ${r.sourceExam}` : ''}` : undefined,
-          });
-        }
+        } catch {}
+        results.push({
+          id: r.id,
+          type: "unitqa",
+          chapterId: r.chapterId,
+          questionText: r.questionText ?? "",
+          options: parsedOptions,
+          correctAnswer: r.correctAnswer,
+          explanation: r.explanation,
+          pageRef: r.pageRef,
+        });
       }
 
       return { items: results, total };
