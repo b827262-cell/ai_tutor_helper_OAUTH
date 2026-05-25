@@ -304,6 +304,26 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
 }
 
 /**
+ * 從書籤標題中提取乾淨的章節名稱
+ * 支援非標準格式，如「01－1～37＋1第1章」→「第1章」
+ */
+function extractCleanChapterTitle(rawTitle: string): string | null {
+  const title = rawTitle.trim();
+  // 嘗試從標題中提取「第X章」（支援中文數字和阿拉伯數字，以及「之N」後綴）
+  const chapterInTitle = title.match(/(第[零〇一二三四五六七八九十百\d]+章[之\d一二三四五六七八九十]*)/);
+  if (chapterInTitle) return chapterInTitle[1];
+  // 標準格式「第X章」開頭
+  const standardChapter = title.match(/^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+)/i);
+  if (standardChapter) return standardChapter[1];
+  return null;
+}
+
+/** 判斷書籤是否為應跳過的非章節項目（自序、目錄、版權頁等） */
+function isNonChapterBookmark(title: string): boolean {
+  return /自序|目錄|版權頁|前言|附錄|索引|序言|後記|參考文獻|致謝|凡例/.test(title);
+}
+
+/**
  * 當書籤全部為同一層級（Level 1）時，依標題文字自動重新分配層級：
  * - 「第X章」/ 「Chapter X」/ 「CHAPTER X」→ Level 1（頂層章）
  * - 「第X節」/ 「Section X」→ Level 2（子節）
@@ -361,10 +381,28 @@ async function detectChapters(
 
         // 只保留「第X章」標題的頂層項目（過濾前言/附錄/總序等）
         const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
-        const topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
+        let topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
         console.log(`[detectChapters] 正規化後 Level1 章數: ${topLevel.length}, 前3個: ${topLevel.slice(0,3).map(t=>t.title).join(' | ')}`);
 
-        // 如果沒有符合「章」的項目，就取所有 Level 1（包括前言附錄）
+        // 【新增】非標準格式書籤處理：從書籤標題中提取「第X章」
+        // 例如「01－1～37＋1第1章」→「第1章」
+        if (topLevel.length === 0) {
+          const allLevel1 = toc.filter(t => t.level === 1);
+          const extractedChapters = allLevel1
+            .filter(t => !isNonChapterBookmark(t.title)) // 跳過自序、目錄、版權頁等
+            .map(t => {
+              const cleanTitle = extractCleanChapterTitle(t.title);
+              return cleanTitle ? { ...t, title: cleanTitle } : null;
+            })
+            .filter((t): t is NonNullable<typeof t> => t !== null);
+
+          if (extractedChapters.length > 0) {
+            console.log(`[detectChapters] 非標準書籤提取到 ${extractedChapters.length} 個章節: ${extractedChapters.slice(0,3).map(t=>t.title).join(' | ')}`);
+            topLevel = extractedChapters;
+          }
+        }
+
+        // 如果還是沒有符合「章」的項目，就取所有 Level 1（包括前言附錄，最後備援）
         const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
 
         if (items.length > 0) {
