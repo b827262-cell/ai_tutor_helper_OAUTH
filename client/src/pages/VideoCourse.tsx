@@ -12,6 +12,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   ChevronLeft,
+  ChevronRight,
   MessageCircleQuestion,
   CheckCircle2,
   Clock,
@@ -22,6 +23,13 @@ import {
   Camera,
   X,
   ImageIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  BookText,
+  FileText,
+  Maximize2,
+  Minimize2,
+  BookMarked,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -298,7 +306,7 @@ function KnowledgePointCard({
 }
 
 // ==================== 影片播放器元件 ====================
-function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number }) {
+function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: { unitId: number; subjectId?: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number }) {
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
@@ -310,6 +318,11 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
   const { data: randomQuizData, refetch: refetchQuiz } = trpc.videoCourseQuestion.getRandomQuiz.useQuery(
     { unitId, count: 5 },
     { enabled: false } // 只在點擊小測驗時手動觸發
+  );
+  // 取得類科關聯書本列表（PDF 分割畫面用）
+  const { data: subjectBooks } = trpc.videoCourseStudent.getSubjectBooks.useQuery(
+    { subjectId: subjectId! },
+    { enabled: !!subjectId }
   );
 
   const [currentSec, setCurrentSec] = useState(0);
@@ -352,6 +365,87 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
+
+  // 知識點收起/展開
+  const [kpCollapsed, setKpCollapsed] = useState(false);
+
+  // PDF 分割畫面
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
+  const [pdfMode, setPdfMode] = useState<"video-only" | "split" | "pdf-only">("video-only");
+  const selectedBook = subjectBooks?.find(b => b.id === selectedBookId) ?? null;
+
+  // 影片下方常駐 AI 問答
+  const [inlineQuestion, setInlineQuestion] = useState("");
+  const [inlineAnswer, setInlineAnswer] = useState("");
+  const [inlineHistory, setInlineHistory] = useState<Array<{ q: string; a: string; imageUrl?: string; bookId?: number; bookTitle?: string; savedId?: number }>>([]);
+  const [inlinePastedImage, setInlinePastedImage] = useState<{ dataUrl: string; file: File } | null>(null);
+  const [isInlineSaving, setIsInlineSaving] = useState<Record<number, boolean>>({});
+  const inlineChatRef = useRef<HTMLDivElement>(null);
+
+  // 常駐 AI 問答：送出問題
+  const submitInlineQuestion = async () => {
+    if (!inlineQuestion.trim() && !inlinePastedImage) return;
+    const questionText = inlineQuestion.trim() || "請幫我解釋這張圖片";
+    let imageUrl: string | undefined;
+    if (inlinePastedImage) {
+      setIsUploadingImage(true);
+      try {
+        const base64Data = inlinePastedImage.dataUrl.split(",")[1];
+        const contentType = inlinePastedImage.dataUrl.split(";")[0].replace("data:", "");
+        const result = await uploadImageMutation.mutateAsync({
+          filename: `inline-img-${Date.now()}.png`,
+          contentType,
+          base64Data,
+        });
+        imageUrl = result.url;
+      } catch {
+        imageUrl = inlinePastedImage.dataUrl;
+      } finally {
+        setIsUploadingImage(false);
+      }
+    }
+    setInlineQuestion("");
+    setInlinePastedImage(null);
+    const resp = await askQuestion.mutateAsync({
+      unitId,
+      currentSec,
+      question: questionText,
+      imageUrl,
+      ...(selectedBook ? {
+        bookId: selectedBook.id,
+        bookTitle: selectedBook.title,
+        bookPdfUrl: selectedBook.pdfUrl ?? undefined,
+      } : {}),
+    });
+    const newEntry = { q: questionText, a: resp.answer, imageUrl, bookId: selectedBook?.id, bookTitle: selectedBook?.title };
+    setInlineHistory(prev => [...prev, newEntry]);
+    setTimeout(() => {
+      inlineChatRef.current?.scrollTo({ top: inlineChatRef.current.scrollHeight, behavior: 'smooth' });
+    }, 100);
+  };
+
+  // 常駐 AI 問答：收藏到筆記
+  const saveInlineQA = async (idx: number) => {
+    const entry = inlineHistory[idx];
+    if (!entry || isInlineSaving[idx]) return;
+    setIsInlineSaving(prev => ({ ...prev, [idx]: true }));
+    try {
+      const result = await saveQAMutation.mutateAsync({
+        unitId,
+        unitTitle: unit?.title,
+        videoTimeSec: currentSec,
+        questionText: entry.q,
+        aiAnswer: entry.a,
+        screenshotUrl: entry.imageUrl,
+      });
+      setInlineHistory(prev => prev.map((e, i) => i === idx ? { ...e, savedId: (result as any)?.id ?? -1 } : e));
+      toast.success("已收藏到筆記");
+    } catch {
+      toast.error("收藏失敗");
+    } finally {
+      setIsInlineSaving(prev => ({ ...prev, [idx]: false }));
+    }
+  };
 
   // 自訂全螢幕（讓右側影片+字幕一起全螢幕）
   const toggleFullscreen = useCallback(() => {
@@ -540,28 +634,81 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#030712', overflow: 'hidden' }}>
       {/* 頂部導覽 */}
-      <div className="flex items-center gap-3 px-4 py-3 bg-gray-900 border-b border-gray-800">
+      <div className="flex items-center gap-2 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-wrap">
         <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white" onClick={onBack}>
           <ChevronLeft className="w-4 h-4 mr-1" /> 返回
         </Button>
-        <h1 className="text-white font-semibold text-sm flex-1 truncate">{unit.title}</h1>
-        {/* 左右分欄比例切換 */}
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="text-gray-500 text-xs">版面</span>
-          {(["3:7", "1:1", "7:3"] as const).map(r => (
-            <button
-              key={r}
-              onClick={() => handleSplitRatio(r)}
-              title={r === "3:7" ? "知識點較寬" : r === "1:1" ? "均等" : "影片較寬"}
-              className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
-                splitRatio === r
-                  ? "bg-blue-500 text-white"
-                  : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-              }`}
-            >{r}</button>
-          ))}
-        </div>
+        <h1 className="text-white font-semibold text-sm flex-1 truncate min-w-0">{unit.title}</h1>
 
+        {/* PDF 書本選擇（有書本時顯示） */}
+        {subjectBooks && subjectBooks.length > 0 && (
+          <div className="flex items-center gap-1 shrink-0">
+            <select
+              value={selectedBookId ?? ""}
+              onChange={e => {
+                const val = e.target.value;
+                if (!val) {
+                  setSelectedBookId(null);
+                  setPdfMode("video-only");
+                } else {
+                  setSelectedBookId(Number(val));
+                  setPdfMode("split");
+                }
+              }}
+              className="text-xs bg-gray-700 text-gray-200 border border-gray-600 rounded px-2 py-1 cursor-pointer"
+            >
+              <option value="">📖 選擇書本/講義</option>
+              {subjectBooks.map(b => (
+                <option key={b.id} value={b.id}>{b.title}</option>
+              ))}
+            </select>
+            {/* PDF 模式切換（有選書本時顯示） */}
+            {selectedBookId && (
+              <div className="flex items-center gap-0.5 bg-gray-800 rounded p-0.5">
+                <button
+                  onClick={() => setPdfMode("video-only")}
+                  title="純影片"
+                  className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
+                    pdfMode === "video-only" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
+                  }`}
+                ><Video className="w-3 h-3" /></button>
+                <button
+                  onClick={() => setPdfMode("split")}
+                  title="分割（PDF + 影片）"
+                  className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
+                    pdfMode === "split" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
+                  }`}
+                ><FileText className="w-3 h-3" /></button>
+                <button
+                  onClick={() => setPdfMode("pdf-only")}
+                  title="純 PDF（影片用聽的）"
+                  className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
+                    pdfMode === "pdf-only" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
+                  }`}
+                ><BookText className="w-3 h-3" /></button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 左右分欄比例切換（純影片模式才顯示） */}
+        {pdfMode === "video-only" && (
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-gray-500 text-xs">版面</span>
+            {(["3:7", "1:1", "7:3"] as const).map(r => (
+              <button
+                key={r}
+                onClick={() => handleSplitRatio(r)}
+                title={r === "3:7" ? "知識點較寬" : r === "1:1" ? "均等" : "影片較寬"}
+                className={`px-2 py-0.5 rounded text-xs font-mono transition-colors ${
+                  splitRatio === r
+                    ? "bg-blue-500 text-white"
+                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                }`}
+              >{r}</button>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center gap-2 shrink-0">
           <Button
@@ -580,48 +727,51 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
           >
             <Camera className="w-4 h-4 mr-1" /> 截圖發問
           </Button>
-          <Button
-            size="sm"
-            className="bg-orange-500 hover:bg-orange-600 text-white"
-            onClick={handleAskQuestion}
-          >
-            <MessageCircleQuestion className="w-4 h-4 mr-1" /> 我有問題
-          </Button>
         </div>
       </div>
 
-      {/* 主體：左右分欄（左欄知識點獨立，右側影片+字幕垂直堆疊） */}
+      {/* 主體：左右分欄（左欄知識點獨立，中間 PDF，右側影片+AI問答） */}
       <div
         style={{
           flex: 1,
           minHeight: 0,
           display: 'flex',
           flexDirection: 'row',
-          overflow: 'visible'
+          overflow: 'hidden'
         }}
       >
 
-        {/* 左側知識點側欄（獨立捲動，不被右側影響） */}
+        {/* 左側知識點側欄（可收起） */}
         <div
           style={{
             flexShrink: 0,
-            width: splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%",
+            width: kpCollapsed ? '36px' : (pdfMode === 'video-only' ? (splitRatio === "3:7" ? "30%" : splitRatio === "1:1" ? "50%" : "70%") : '220px'),
             transition: 'width 0.2s ease',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
             background: '#fff',
-            borderRight: '1px solid #e5e7eb'
+            borderRight: '1px solid #e5e7eb',
+            position: 'relative'
           }}
         >
-          <div className="px-4 pt-4 pb-2 border-b border-gray-100" style={{ flexShrink: 0 }}>
-            <h2 className="font-semibold text-gray-800 flex items-center gap-2 text-sm">
-              <BookOpen className="w-4 h-4 text-blue-500" />
-              知識點
-              {unit.knowledgePoints?.length ? (
-                <span className="ml-auto text-xs text-gray-400 font-normal">{unit.knowledgePoints.length} 個</span>
-              ) : null}
-            </h2>
+          <div className="px-3 pt-3 pb-2 border-b border-gray-100 flex items-center gap-2" style={{ flexShrink: 0 }}>
+            {!kpCollapsed && (
+              <>
+                <BookOpen className="w-4 h-4 text-blue-500 shrink-0" />
+                <h2 className="font-semibold text-gray-800 text-sm flex-1">知識點</h2>
+                {unit.knowledgePoints?.length ? (
+                  <span className="text-xs text-gray-400 font-normal shrink-0">{unit.knowledgePoints.length} 個</span>
+                ) : null}
+              </>
+            )}
+            <button
+              onClick={() => setKpCollapsed(c => !c)}
+              className="ml-auto p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-700 shrink-0"
+              title={kpCollapsed ? "展開知識點" : "收起知識點"}
+            >
+              {kpCollapsed ? <ChevronRight className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px', paddingBottom: '24px' }}>
           {!unit.knowledgePoints?.length ? (
@@ -800,7 +950,147 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
           </div>
         </div>
 
-        </div>{/* 右側影片+字幕結束 */}
+          {/* 影片下方常駐 AI 問答區域 */}
+          <div style={{ background: '#111827', borderTop: '1px solid #1f2937', flexShrink: 0 }}>
+            {/* 對話歷史 */}
+            {inlineHistory.length > 0 && (
+              <div
+                ref={inlineChatRef}
+                style={{ maxHeight: '220px', overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+              >
+                {inlineHistory.map((entry, idx) => (
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {/* 問題 */}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <div style={{ background: '#2563eb', color: '#fff', borderRadius: '12px 12px 2px 12px', padding: '6px 12px', maxWidth: '75%', fontSize: 13 }}>
+                        {entry.imageUrl && <img src={entry.imageUrl} alt="" style={{ maxWidth: 120, maxHeight: 80, borderRadius: 6, marginBottom: 4, display: 'block' }} />}
+                        {entry.q}
+                        {entry.bookTitle && <span style={{ display: 'block', fontSize: 10, opacity: 0.7, marginTop: 2 }}>📚 {entry.bookTitle}</span>}
+                      </div>
+                    </div>
+                    {/* 回答 */}
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                      <div style={{ background: '#1f2937', color: '#e5e7eb', borderRadius: '2px 12px 12px 12px', padding: '6px 12px', maxWidth: '80%', fontSize: 13, flex: 1 }}>
+                        <Streamdown>{entry.a}</Streamdown>
+                      </div>
+                      <button
+                        onClick={() => saveInlineQA(idx)}
+                        disabled={!!entry.savedId || isInlineSaving[idx]}
+                        title="收藏到筆記"
+                        style={{
+                          padding: '4px 6px', borderRadius: 6, border: 'none', cursor: entry.savedId ? 'default' : 'pointer',
+                          background: entry.savedId ? '#065f46' : '#374151',
+                          color: entry.savedId ? '#6ee7b7' : '#9ca3af',
+                          fontSize: 11, flexShrink: 0, marginTop: 2
+                        }}
+                      >
+                        {isInlineSaving[idx] ? <Loader2 className="w-3 h-3 animate-spin" /> : entry.savedId ? '✓已收藏' : '📌收藏'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* 輸入框 */}
+            <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {inlinePastedImage && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px', background: '#1f2937', borderRadius: 6 }}>
+                    <img src={inlinePastedImage.dataUrl} alt="" style={{ height: 40, borderRadius: 4 }} />
+                    <button onClick={() => setInlinePastedImage(null)} style={{ color: '#9ca3af', background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}><X className="w-3 h-3" /></button>
+                  </div>
+                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#1f2937', borderRadius: 8, padding: '6px 10px' }}>
+                  <input
+                    type="text"
+                    value={inlineQuestion}
+                    onChange={e => setInlineQuestion(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !askQuestion.isPending) { e.preventDefault(); submitInlineQuestion(); } }}
+                    onPaste={e => {
+                      const items = e.clipboardData?.items;
+                      if (!items) return;
+                      for (const item of Array.from(items)) {
+                        if (item.type.startsWith('image/')) {
+                          const file = item.getAsFile();
+                          if (!file) continue;
+                          const reader = new FileReader();
+                          reader.onload = ev => {
+                            const dataUrl = ev.target?.result as string;
+                            const byteString = atob(dataUrl.split(',')[1]);
+                            const ab = new ArrayBuffer(byteString.length);
+                            const ia = new Uint8Array(ab);
+                            for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+                            const f = new File([ab], `paste-${Date.now()}.png`, { type: 'image/png' });
+                            setInlinePastedImage({ dataUrl, file: f });
+                          };
+                          reader.readAsDataURL(file);
+                          e.preventDefault();
+                          break;
+                        }
+                      }
+                    }}
+                    placeholder={selectedBook ? `問 ${selectedBook.title}…` : '問 AI問題（可貼圖）…'}
+                    style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: '#e5e7eb', fontSize: 13 }}
+                  />
+                  <label style={{ cursor: 'pointer', color: '#6b7280', display: 'flex', alignItems: 'center' }} title="上傳圖片">
+                    <ImageIcon className="w-4 h-4" />
+                    <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = ev => {
+                        const dataUrl = ev.target?.result as string;
+                        setInlinePastedImage({ dataUrl, file });
+                      };
+                      reader.readAsDataURL(file);
+                      e.currentTarget.value = '';
+                    }} />
+                  </label>
+                </div>
+              </div>
+              <button
+                onClick={submitInlineQuestion}
+                disabled={askQuestion.isPending || (!inlineQuestion.trim() && !inlinePastedImage)}
+                style={{
+                  padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
+                  background: askQuestion.isPending ? '#374151' : '#2563eb',
+                  color: '#fff', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, flexShrink: 0
+                }}
+              >
+                {askQuestion.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+        </div>{/* 右側影片+AI問答結束 */}
+
+        {/* 中間 PDF 欄（分割模式時顯示） */}
+        {(pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook?.pdfUrl && (
+          <div
+            style={{
+              order: -1, /* 放在左側知識點和右側影片之間 */
+              flex: pdfMode === 'pdf-only' ? 1 : '0 0 45%',
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              background: '#f3f4f6',
+              borderRight: '1px solid #e5e7eb'
+            }}
+          >
+            <div style={{ padding: '6px 12px', background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              <BookMarked className="w-4 h-4 text-blue-500" />
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#374151', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedBook.title}</span>
+              {pdfMode === 'pdf-only' && (
+                <span style={{ fontSize: 11, color: '#6b7280', background: '#f3f4f6', padding: '2px 6px', borderRadius: 4 }}>🔊 影片播放中</span>
+              )}
+            </div>
+            <iframe
+              src={`${selectedBook.pdfUrl}#toolbar=1&navpanes=1`}
+              style={{ flex: 1, border: 'none', width: '100%' }}
+              title={selectedBook.title}
+            />
+          </div>
+        )}
 
       </div>{/* 主體左右分欄結束 */}
 
@@ -1567,6 +1857,7 @@ export function VideoCourseEmbedded({ subjectId, jumpTo, onJumpConsumed }: { sub
     return (
       <UnitPlayer
         unitId={selectedUnitId}
+        subjectId={subjectId}
         onBack={() => { setView("course-detail"); setJumpTimeSec(undefined); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
         initialTimeSec={jumpTimeSec}
@@ -1658,6 +1949,7 @@ export default function VideoCourse() {
     return (
       <UnitPlayer
         unitId={selectedUnitId}
+        subjectId={subjectId}
         onBack={() => { setView("course-detail"); setJumpTimeSec(undefined); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
         initialTimeSec={jumpTimeSec}

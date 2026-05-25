@@ -2,7 +2,7 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa, videoUnitQuestions } from "../../drizzle/schema";
+import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa, videoUnitQuestions, tutorSubjectBooks, smartBooks } from "../../drizzle/schema";
 import { eq, asc, and, desc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
@@ -1198,6 +1198,11 @@ export const videoCourseStudentRouter = router({
       currentSec: z.number(),
       question: z.string(),
       imageUrl: z.string().optional(),
+      // 問講義模式（可選）
+      bookId: z.number().optional(),
+      bookTitle: z.string().optional(),
+      bookPdfUrl: z.string().optional(),
+      bookCurrentPage: z.number().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1205,7 +1210,29 @@ export const videoCourseStudentRouter = router({
       const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
       if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
 
-      // 取得當前時間點附近的字幕內容（前後 60 秒）
+      // 問講義模式：直接用書本 PDF 作為上下文
+      if (input.bookId && input.bookPdfUrl) {
+        const bookTitle = input.bookTitle ?? "書本";
+        const pageInfo = input.bookCurrentPage ? `（目前在第 ${input.bookCurrentPage} 頁）` : "";
+        const systemContent = `你是一位書本助教，正在協助學生閱讀「${bookTitle}」${pageInfo}。
+請根據學生的問題，結合書本內容（如有提供截圖）給予清楚的解說。
+回答要簡潔清楚，適合學生理解。如果問題超出書本範圍，可以補充相關知識，但要說明是額外補充。`;
+        const userContent: any[] = [
+          { type: "text" as const, text: input.question || "請幫我解釋這段內容" },
+        ];
+        if (input.imageUrl) {
+          userContent.push({ type: "image_url" as const, image_url: { url: input.imageUrl, detail: "high" as const } });
+        }
+        const resp = await invokeLLM({
+          messages: [
+            { role: "system", content: systemContent },
+            { role: "user", content: userContent },
+          ],
+        });
+        return { answer: resp.choices?.[0]?.message?.content ?? "抱歉，無法回答這個問題。" };
+      }
+
+      // 課程模式：取得當前時間點附近的字幕內容（前後 60 秒）
       const srt = unit.correctedSrt ?? unit.srtContent ?? "";
       const entries = parseSRT(srt);
       const contextEntries = entries.filter(
@@ -1420,10 +1447,31 @@ export const videoCourseStudentRouter = router({
       const rows = await db.select().from(videoUnitQuestions)
         .where(and(...conditions))
         .orderBy(asc(videoUnitQuestions.sortOrder), asc(videoUnitQuestions.id));
+            return rows;
+    }),
+  // 取得類科關聯書本列表（含 PDF URL）
+  getSubjectBooks: protectedProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db2
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          pdfUrl: smartBooks.pdfUrl,
+          coverImageUrl: smartBooks.coverImageUrl,
+          totalPages: smartBooks.totalPages,
+          contentType: smartBooks.contentType,
+          sortOrder: tutorSubjectBooks.sortOrder,
+        })
+        .from(tutorSubjectBooks)
+        .innerJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+        .orderBy(asc(tutorSubjectBooks.sortOrder), asc(tutorSubjectBooks.id));
       return rows;
     }),
 });
-
 // ==================== 影片課程考題 Admin Router ====================
 export const videoCourseQuestionRouter = router({
 
