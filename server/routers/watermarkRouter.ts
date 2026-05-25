@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { watermarkSettings, bookVoucherRecords, smartBooks } from "../../drizzle/schema";
+import { watermarkSettings, bookVoucherRecords, smartBooks, users } from "../../drizzle/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { storagePut } from "../storage";
 
@@ -81,6 +81,48 @@ export const watermarkAdminRouter = router({
       return { success: true };
     }),
 
+  // 後台查詢學員浮水印碼列表（管理員）
+  listStudentWatermarkCodes: protectedProcedure
+    .input(z.object({
+      page: z.number().min(1).optional().default(1),
+      pageSize: z.number().min(1).max(100).optional().default(50),
+      search: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const { like, or, isNotNull } = await import('drizzle-orm');
+      const offset = (input.page - 1) * input.pageSize;
+      const conditions = [isNotNull(users.watermarkCode as any)];
+      if (input.search) {
+        conditions.push(or(
+          like(users.name, `%${input.search}%`),
+          like(users.watermarkCode as any, `%${input.search}%`),
+          like(users.openId, `%${input.search}%`),
+        ) as any);
+      }
+      const rows = await db2.select({
+        id: users.id,
+        openId: users.openId,
+        name: users.name,
+        nickname: users.nickname,
+        watermarkCode: users.watermarkCode,
+        createdAt: users.createdAt,
+      }).from(users)
+        .where(and(...conditions))
+        .limit(input.pageSize)
+        .offset(offset)
+        .orderBy(users.createdAt);
+      const total = await db2.select({ count: sql`count(*)` }).from(users).where(and(...conditions));
+      return {
+        rows,
+        total: Number((total[0] as any)?.count ?? 0),
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    }),
+
   // 上傳浮水印圖案（管理員）
   uploadImage: protectedProcedure
     .input(z.object({
@@ -102,6 +144,15 @@ export const watermarkAdminRouter = router({
 });
 
 // ==================== 浮水印公開 Router（前台讀取設定）====================
+// 產生隨機浮水印碼（格式：2大寫字母 + 符號 + 7位數字）
+function generateWatermarkCode(): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // 去掉易混淤的 I O
+  const digits = '0123456789';
+  const prefix = Array.from({ length: 2 }, () => letters[Math.floor(Math.random() * letters.length)]).join('');
+  const suffix = Array.from({ length: 7 }, () => digits[Math.floor(Math.random() * digits.length)]).join('');
+  return `${prefix}-${suffix}`;
+}
+
 export const watermarkPublicRouter = router({
   // 取得浮水印設定（前台用，不需登入）
   getPublicSettings: publicProcedure.query(async () => {
@@ -128,6 +179,29 @@ export const watermarkPublicRouter = router({
       voucherEnabled: s.voucherEnabled,
       voucherPrompt: s.voucherPrompt,
     };
+  }),
+
+  // 取得或自動產生學員唯一浮水印碼（需登入）
+  getMyWatermarkCode: protectedProcedure.query(async ({ ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    // 查詢現有碼
+    const [userRow] = await db2.select({ watermarkCode: users.watermarkCode }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+    if (userRow?.watermarkCode) {
+      return { code: userRow.watermarkCode };
+    }
+    // 產生新碼（確保唯一）
+    let newCode = generateWatermarkCode();
+    let attempts = 0;
+    while (attempts < 10) {
+      const [existing] = await db2.select({ id: users.id }).from(users).where(eq(users.watermarkCode as any, newCode)).limit(1);
+      if (!existing) break;
+      newCode = generateWatermarkCode();
+      attempts++;
+    }
+    // 寫入資料庫
+    await db2.update(users).set({ watermarkCode: newCode } as any).where(eq(users.id, ctx.user.id));
+    return { code: newCode };
   }),
 });
 

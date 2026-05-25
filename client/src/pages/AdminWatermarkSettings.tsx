@@ -9,7 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Layers, Upload, Eye, Save, RefreshCw } from "lucide-react";
+import { Layers, Upload, Eye, Save, RefreshCw, Users, Search } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface WatermarkConfig {
   isEnabled: number;
@@ -193,6 +194,10 @@ export default function AdminWatermarkSettings() {
     return items;
   };
 
+  const [wmSearch, setWmSearch] = useState("");
+  const [wmPage, setWmPage] = useState(1);
+  const { data: wmStudents, isLoading: wmLoading } = trpc.watermarkAdmin.listStudentWatermarkCodes.useQuery({ page: wmPage, pageSize: 50, search: wmSearch || undefined });
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -214,7 +219,69 @@ export default function AdminWatermarkSettings() {
         </Button>
       </div>
 
-      <div className="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="max-w-6xl mx-auto p-6">
+      <Tabs defaultValue="settings">
+        <TabsList className="mb-6">
+          <TabsTrigger value="settings" className="gap-2"><Layers className="w-4 h-4" />浮水印設定</TabsTrigger>
+          <TabsTrigger value="students" className="gap-2"><Users className="w-4 h-4" />學員浮水印碼</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="students">
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  placeholder="搜尋姓名、浮水印碼、OpenID..."
+                  value={wmSearch}
+                  onChange={e => { setWmSearch(e.target.value); setWmPage(1); }}
+                />
+              </div>
+              <span className="text-sm text-muted-foreground">共 {wmStudents?.total ?? 0} 位學員已產生浮水印碼</span>
+            </div>
+            <div className="border rounded-lg overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium">姓名 / 昵稱</th>
+                    <th className="text-left px-4 py-3 font-medium">OpenID</th>
+                    <th className="text-left px-4 py-3 font-medium">浮水印碼</th>
+                    <th className="text-left px-4 py-3 font-medium">註冊時間</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {wmLoading && (
+                    <tr><td colSpan={4} className="text-center py-8 text-muted-foreground">載入中...</td></tr>
+                  )}
+                  {!wmLoading && (!wmStudents?.rows?.length) && (
+                    <tr><td colSpan={4} className="text-center py-8 text-muted-foreground">尚無學員產生浮水印碼</td></tr>
+                  )}
+                  {wmStudents?.rows?.map((row) => (
+                    <tr key={row.id} className="border-t hover:bg-muted/30">
+                      <td className="px-4 py-3">{row.nickname || row.name || '(未命名)'}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground font-mono">{row.openId}</td>
+                      <td className="px-4 py-3">
+                        <span className="font-mono font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">{row.watermarkCode}</span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{row.createdAt ? new Date(row.createdAt).toLocaleDateString('zh-TW') : '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {wmStudents && wmStudents.total > 50 && (
+              <div className="flex justify-center gap-2">
+                <Button variant="outline" size="sm" disabled={wmPage <= 1} onClick={() => setWmPage(p => p - 1)}>上一頁</Button>
+                <span className="text-sm text-muted-foreground py-1.5">{wmPage} / {Math.ceil(wmStudents.total / 50)}</span>
+                <Button variant="outline" size="sm" disabled={wmPage >= Math.ceil(wmStudents.total / 50)} onClick={() => setWmPage(p => p + 1)}>下一頁</Button>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="settings">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 左側：設定面板 */}
         <div className="space-y-5">
           {/* 全域開關 */}
@@ -472,6 +539,9 @@ export default function AdminWatermarkSettings() {
             </CardContent>
           </Card>
         </div>
+          </div>
+        </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

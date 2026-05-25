@@ -387,7 +387,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
   const [pdfScale, setPdfScale] = useState(1.0);
   const [showPdfSidebar, setShowPdfSidebar] = useState(true);
-  const [showPdfChat, setShowPdfChat] = useState(false);
+  // showPdfChat 已停用：AI 問答統一由右下角發問
+  const [showPdfChat] = useState(false);
   const [pdfSplitRatio, setPdfSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
@@ -406,6 +407,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
 
   // PDF 書本相關 queries
   const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();
+  // 學員唯一浮水印碼（系統自動產生，不含個人資料）
+  const { data: myWatermarkData } = trpc.watermarkPublic.getMyWatermarkCode.useQuery();
+  const myWatermarkCode = myWatermarkData?.code ?? null;
   const { data: voucherStatus } = trpc.bookVoucher.checkRedeemed.useQuery(
     { bookId: selectedBookId! },
     { enabled: !!selectedBookId }
@@ -1440,16 +1444,11 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                   ><ZoomIn className="w-3 h-3" /></button>
                 </div>
 
-                {/* AI 問答開關 */}
-                <button
-                  className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
-                    showPdfChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
-                  }`}
-                  onClick={() => setShowPdfChat(!showPdfChat)}
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  {showPdfChat ? '關閉問答' : 'AI 問答'}
-                </button>
+                {/* AI 問答入口提示（由右下角統一發問） */}
+                <span className="text-[10px] text-muted-foreground bg-muted/50 px-2 py-1 rounded-lg flex items-center gap-1">
+                  <MessageSquare className="w-3 h-3" />
+                  由右下角 AI 發問
+                </span>
 
                 {pdfMode === 'pdf-only' && (
                   <span className="text-[10px] text-gray-500 bg-gray-100 px-2 py-1 rounded-full">🔊 影片播放中</span>
@@ -1474,7 +1473,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     onPageChange={(page) => setPdfCurrentPage(page)}
                     scale={pdfScale}
                     watermark={watermarkSettings}
-                    voucherCode={voucherCode}
+                    voucherCode={myWatermarkCode}
                   />
                 )}
               </div>

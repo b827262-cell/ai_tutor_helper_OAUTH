@@ -1510,6 +1510,8 @@ export const users = mysqlTable("users", {
 	memberAccount: varchar("member_account", { length: 255 }), // 帳號（身分證/Email）
 	// 試玩每日重置日期
 	trialResetDate: varchar("trial_reset_date", { length: 10 }), // YYYY-MM-DD 格式
+	// 學員唯一浮水印碼（系統自動產生，格式如 SF-1234566）
+	watermarkCode: varchar("watermark_code", { length: 20 }),
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),
