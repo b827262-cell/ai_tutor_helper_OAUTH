@@ -346,6 +346,8 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
     () => parseFloat(localStorage.getItem('videoCourse_playbackRate') || '1')
   );
   const [showEndDialog, setShowEndDialog] = useState(false);
+  const [showResumeDialog, setShowResumeDialog] = useState(false); // 繼續播放詢問
+  const [resumePositionSec, setResumePositionSec] = useState(0); // 上次播放位置
   const [showQuiz, setShowQuiz] = useState(false);
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
@@ -388,6 +390,19 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
       return () => clearTimeout(timer);
     }
   }, [unit?.id, initialTimeSec]);
+
+  // 進入影片時，若有上次播放進度（且非從筆記跳轉），詢問是否繼續
+  const resumeChecked = useRef(false);
+  useEffect(() => {
+    if (unit && !resumeChecked.current && initialTimeSec === undefined) {
+      resumeChecked.current = true;
+      const pos = unit.lastPositionSec ?? 0;
+      if (pos > 10) { // 超過 10 秒才詢問，避免剛開始就問
+        setResumePositionSec(pos);
+        setShowResumeDialog(true);
+      }
+    }
+  }, [unit?.id]);
 
   // 暫停影片
   const pauseVideo = useCallback(() => {
@@ -1241,6 +1256,44 @@ function UnitPlayer({ unitId, onBack, onNextUnit, initialTimeSec }: { unitId: nu
                 </div>
               ))
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 繼續播放詢問 Dialog */}
+      <Dialog open={showResumeDialog} onOpenChange={setShowResumeDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-blue-600">
+              ▶ 繼續上次播放
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-gray-600 text-sm">
+            上次看到{" "}
+            <span className="font-semibold text-blue-600">
+              {String(Math.floor(resumePositionSec / 60)).padStart(2, '0')}:{String(Math.floor(resumePositionSec % 60)).padStart(2, '0')}
+            </span>
+            ，是否從上次繼續？
+          </p>
+          <div className="flex flex-col gap-3 mt-2">
+            <Button
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white"
+              onClick={() => {
+                setShowResumeDialog(false);
+                setTimeout(() => {
+                  seekTo(resumePositionSec);
+                }, 300);
+              }}
+            >
+              繼續播放
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => setShowResumeDialog(false)}
+            >
+              從頭開始
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
