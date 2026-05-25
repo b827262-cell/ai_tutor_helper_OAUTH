@@ -2871,10 +2871,11 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
-      const { lessonPoints: lpTable } = await import("../../drizzle/schema");
+      const { lessonPoints: lpTable, smartBookChapters: sbChapters } = await import("../../drizzle/schema");
       const all = await db
         .select({ id: lpTable.id, question: lpTable.question, explanation: lpTable.explanation, chapterId: lpTable.chapterId })
         .from(lpTable)
+        .innerJoin(sbChapters, eq(lpTable.chapterId, sbChapters.id))
         .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
         .limit(100);
       if (all.length === 0) return [];
@@ -2921,11 +2922,11 @@ ${aiAnswer.slice(0, 1500)}
           sortOrder: lpTable.sortOrder,
         })
         .from(lpTable)
-        .leftJoin(smartBookChapters, eq(lpTable.chapterId, smartBookChapters.id))
+        .innerJoin(smartBookChapters, eq(lpTable.chapterId, smartBookChapters.id))
         .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
         .orderBy(asc(smartBookChapters.sortOrder), asc(lpTable.sortOrder));
 
-      // 按章節分組
+      // 按章節分組（innerJoin 已自動過濾孤兒知識點）
       const grouped: Record<string, { chapterId: number | null; chapterTitle: string; points: typeof rows }> = {};
       for (const row of rows) {
         const key = row.chapterId != null ? String(row.chapterId) : '__no_chapter__';

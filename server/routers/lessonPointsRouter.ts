@@ -46,11 +46,24 @@ export const lessonPointsAdminRouter = router({
     if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    const conditions = [eq(lessonPoints.bookId, input.bookId)];
-    if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
-    const points = await db2.select().from(lessonPoints)
-      .where(and(...conditions))
-      .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+    // chapterId=-1 代表查詢孤兒知識點（chapterId 指向已刪除章節的知識點）
+    let points;
+    if (input.chapterId === -1) {
+      // 查詢 chapterId 不存在於 smartBookChapters 的知識點
+      const allPoints = await db2.select().from(lessonPoints)
+        .where(eq(lessonPoints.bookId, input.bookId))
+        .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+      const validChapters = await db2.select({ id: smartBookChapters.id }).from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId));
+      const validIds = new Set(validChapters.map(c => c.id));
+      points = allPoints.filter(p => p.chapterId == null || !validIds.has(p.chapterId));
+    } else {
+      const conditions = [eq(lessonPoints.bookId, input.bookId)];
+      if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
+      points = await db2.select().from(lessonPoints)
+        .where(and(...conditions))
+        .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+    }
     return { lessonPoints: points.map(p => ({
       ...p,
       options: (() => { try { return JSON.parse(p.options as string); } catch { return []; } })(),

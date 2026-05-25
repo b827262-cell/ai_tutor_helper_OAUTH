@@ -901,8 +901,8 @@ export default function AdminSmartBookUnitQA() {
                 onValueChange={(v) => {
                   const newId = v === "all" ? undefined : parseInt(v);
                   setLessonSelectedChapterId(newId);
-                  // 跳到對應章節的 PDF 頁碼
-                  if (newId && chapters) {
+                  // 跳到對應章節的 PDF 頁碼（孤兒知識點不跳頁）
+                  if (newId && newId !== -1 && chapters) {
                     const ch = (chapters as any[]).find((c: any) => c.id === newId);
                     if (ch?.startPage) setCurrentPdfPage(ch.startPage);
                   }
@@ -913,6 +913,7 @@ export default function AdminSmartBookUnitQA() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部章節</SelectItem>
+                  <SelectItem value="-1">⚠️ 孤兒知識點（已失效章節）</SelectItem>
                   {(chapters || []).filter((ch: any) => !ch.parentChapterId).map((mainCh: any) => {
                     const subTopics = (chapters || []).filter((ch: any) => ch.parentChapterId === mainCh.id);
                     return (
@@ -1098,7 +1099,7 @@ export default function AdminSmartBookUnitQA() {
                   className="border-red-300 text-red-600 hover:bg-red-50 text-xs"
                   title="刪除所有知識點，方便重新生成"
                   onClick={() => {
-                    const scope = lessonSelectedChapterId ? '此章節' : '整本書';
+                    const scope = lessonSelectedChapterId === -1 ? '孤兒知識點（已失效章節）' : lessonSelectedChapterId ? '此章節' : '整本書';
                     const count = lessonPointsList.length;
                     if (count === 0) { toast.info('目前沒有知識點可以清除'); return; }
                     if (confirm(`確定要刪除「${scope}」的全部 ${count} 個知識點？此操作無法復原。`)) {
