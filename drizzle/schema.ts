@@ -248,7 +248,7 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
 	amount: int().notNull(),
-	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service','new_conversation','quiz_reward','qa_view','chapter_quiz_deduct','mock_exam_deduct']).notNull(),
+	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service','new_conversation','quiz_reward','qa_view','chapter_quiz_deduct','mock_exam_deduct','tutor_chat_detail','tutor_chat_classroom','tutor_chat_book','tutor_chat_lecture','tutor_chat_practice','tutor_chat_notes','tutor_chat_exam','book_voucher_redeem']).notNull(),
 	description: varchar({ length: 500 }),
 	balanceBefore: int().notNull(),
 	balanceAfter: int().notNull(),

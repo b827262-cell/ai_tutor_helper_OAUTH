@@ -2578,14 +2578,19 @@ ${context}${lawArticleContext}
         }
       }
 
-      // 10. 返回結果（包含來源章節）
+            // 10. 扣點（智能書本問問題扣 1 點）
+      try {
+        const { deductUserCredits } = await import('../db');
+        await deductUserCredits(ctx.user.id, 1, 'tutor_chat_book', '智能書本問問題 -1 點');
+      } catch { /* 扣點失敗不影響回答 */ }
+
+      // 11. 返回結果（包含來源章節）
       return {
         answer,
         sources,
       };
     }),
 });
-
 // ==================== 對話紀錄管理 ====================
 
 export const materialConversationRouter = router({

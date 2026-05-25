@@ -4,7 +4,7 @@
  */
 
 import { Request, Response } from "express";
-import { getDb } from "./db";
+import { getDb, deductUserCredits } from "./db";
 import { learningMaterials, learningConversations } from "../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { invokeLLM } from "./_core/llm-providers";
@@ -309,6 +309,13 @@ export async function handleStreamChat(req: Request, res: Response) {
         console.error("[學習資料區] 對話記錄保存失敗:", error);
         // 對話記錄保存失敗不影響正常流程
       }
+    }
+
+    // 扣點（智能課堂問問題扣 1 點）
+    if (userId) {
+      try {
+        await deductUserCredits(userId, 1, 'tutor_chat_classroom', '智能課堂問問題 -1 點');
+      } catch { /* 扣點失敗不影響回答 */ }
     }
 
     // 發送完成訊號

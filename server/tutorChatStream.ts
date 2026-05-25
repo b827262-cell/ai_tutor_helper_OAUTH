@@ -5,7 +5,7 @@
  */
 import { Request, Response } from "express";
 import { eq, and, like, asc, sql } from "drizzle-orm";
-import { getDb } from "./db";
+import { getDb, deductUserCredits } from "./db";
 import { invokeLLMStream } from "./_core/llm-providers";
 import {
   smartBookChapters,
@@ -389,7 +389,14 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       } catch { /* 延伸問題生成失敗不影響主要回答 */ }
     }
 
-    // 14. 回傳完成信號
+    // 14. 扣點（詳答扣 1 點，簡答免費）
+    if (!isBriefMode && !isCasual) {
+      try {
+        await deductUserCredits(user.id, 1, 'tutor_chat_detail', '智能問答詳細解析 -1 點');
+      } catch { /* 扣點失敗不影響回答 */ }
+    }
+
+    // 15. 回傳完成信號
     send({ type: "done", sessionId, followUpQuestions });
     res.end();
   } catch (err: any) {

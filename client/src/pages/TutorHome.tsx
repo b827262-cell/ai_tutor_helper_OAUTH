@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Search, GraduationCap, ChevronLeft,
-  Loader2, Layers,
+  Loader2, Layers, Info, X,
 } from "lucide-react";
 
 // iBrain 書本圖示（使用用戶提供的圖案）
@@ -29,6 +29,7 @@ function SubjectList({
 }) {
   const { user } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [showCreditRules, setShowCreditRules] = useState(false);
   const [, navigate] = useLocation();
 
   const { data: subjects = [], isLoading: subjectsLoading } = trpc.tutorPublic.getSubjects.useQuery(
@@ -51,9 +52,54 @@ function SubjectList({
             </div>
             <h1 className="text-xl font-bold text-foreground">iBrain AI 助教</h1>
           </div>
-          <p className="text-muted-foreground text-sm ml-12 mb-5">
-            選擇書本，直接提問——AI 精準搜尋講義頁碼，對照考古題，給你最準確的答案
-          </p>
+          <div className="flex items-center gap-2 ml-12 mb-5">
+            <p className="text-muted-foreground text-sm">
+              智能搜尋書本及講義內容，精準回答問題。
+            </p>
+            <button
+              onClick={() => setShowCreditRules(true)}
+              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors"
+            >
+              <Info className="w-3 h-3" />
+              扣點規則
+            </button>
+          </div>
+
+          {/* 扣點規則說明對話框 */}
+          {showCreditRules && (
+            <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setShowCreditRules(false)}>
+              <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-bold text-base text-foreground">點數扣點規則</h3>
+                  <button onClick={() => setShowCreditRules(false)} className="text-muted-foreground hover:text-foreground">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="space-y-3 text-sm">
+                  <div className="bg-gray-50 rounded-xl p-3">
+                    <p className="font-semibold text-foreground mb-2">🤖 智能問答</p>
+                    <div className="space-y-1 text-muted-foreground">
+                      <p>• 簡答（快）：<span className="text-green-600 font-medium">免費</span></p>
+                      <p>• 詳解（完整）：<span className="text-orange-500 font-medium">-1 點</span></p>
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-xl p-3">
+                    <p className="font-semibold text-foreground mb-2">📚 智能課堂</p>
+                    <p className="text-muted-foreground">• 每次提問：<span className="text-orange-500 font-medium">-1 點</span></p>
+                  </div>
+                  <div className="bg-gray-50 rounded-xl p-3">
+                    <p className="font-semibold text-foreground mb-2">📖 智能書本</p>
+                    <p className="text-muted-foreground">• 每次提問：<span className="text-orange-500 font-medium">-1 點</span></p>
+                  </div>
+                  <div className="bg-gray-50 rounded-xl p-3">
+                    <p className="font-semibold text-foreground mb-2">🎧 智能函授 / 其他功能</p>
+                    <p className="text-muted-foreground">• 每次提問：<span className="text-orange-500 font-medium">-1 點</span></p>
+                  </div>
+                  <p className="text-xs text-muted-foreground pt-1">💡 每日登入可獲得免費點數，購書憑證可額外獲得贈點。</p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* 搜尋欄 */}
           <div className="relative max-w-xl">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

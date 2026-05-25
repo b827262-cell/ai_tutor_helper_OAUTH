@@ -8339,7 +8339,7 @@ export async function getUserCredits(userId: number): Promise<number> {
 export async function deductUserCredits(
   userId: number,
   amount: number,
-  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload' | 'chapter_image_upload' | 'regenerate_outline' | 'regenerate_quiz' | 'web_search' | 'extra_service' | 'qa_view' | 'chapter_quiz_deduct' | 'mock_exam_deduct',
+  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload' | 'chapter_image_upload' | 'regenerate_outline' | 'regenerate_quiz' | 'web_search' | 'extra_service' | 'qa_view' | 'chapter_quiz_deduct' | 'mock_exam_deduct' | 'tutor_chat_detail' | 'tutor_chat_classroom' | 'tutor_chat_book' | 'tutor_chat_lecture' | 'tutor_chat_practice' | 'tutor_chat_notes' | 'tutor_chat_exam' | 'book_voucher_redeem',
   description?: string
 ): Promise<boolean> {
   const db = await getDb();
