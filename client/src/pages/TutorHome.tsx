@@ -45,7 +45,7 @@ function SubjectList({
     <div className="min-h-screen bg-white">
       {/* 頂部 Hero */}
       <div className="border-b border-gray-100 bg-white">
-        <div className="max-w-4xl mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto px-4 py-8 flex flex-col items-center">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-5 h-5 text-primary-foreground" />
@@ -97,7 +97,7 @@ function SubjectList({
             </div>
           )}
           {/* 搜尋欄 */}
-          <div className="relative max-w-xl">
+          <div className="relative w-full max-w-xl">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               className="pl-10 h-10 text-sm rounded-lg border-gray-200 bg-white"
