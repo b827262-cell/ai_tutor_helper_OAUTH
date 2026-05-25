@@ -1881,6 +1881,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [voucherSuccess, setVoucherSuccess] = useState<{ message: string; credits: number } | null>(null);
   // 取得浮水印設定
   const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();
+  // 取得學員唯一浮水印碼（系統自動產生）
+  const { data: myWatermarkData } = trpc.watermarkPublic.getMyWatermarkCode.useQuery();
   // 檢查是否已兌換過
   const { data: voucherStatus } = trpc.bookVoucher.checkRedeemed.useQuery(
     { bookId },
@@ -1901,7 +1903,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     },
     onError: (err) => toast.error("兌換失敗：" + err.message),
   });
-  // 若已兌換過，直接設定 voucherCode
+  // 浮水印碼：優先使用學員唯一碼，不再依賴購書憑證碼
+  const studentWatermarkCode = myWatermarkData?.code ?? null;
+
+  // 若已兌換過，直接設定 voucherCode（保留相容性，但浮水印已改用學員碼）
   React.useEffect(() => {
     if (voucherStatus?.redeemed && voucherStatus.record?.voucherCode) {
       setVoucherCode(voucherStatus.record.voucherCode);
@@ -2267,6 +2272,32 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
           )}
           <div className="flex-1" />
+          {/* 頁碼控制（放大%左邊） */}
+          <div className="flex items-center gap-0.5">
+            <button
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+              onClick={() => { if (currentPage > 1) { setCurrentPage(p => p - 1); } }}
+              disabled={currentPage <= 1}
+              title="上一頁"
+            ><ChevronLeft className="w-3 h-3" /></button>
+            <input
+              type="number"
+              min={1}
+              value={currentPage}
+              onChange={e => {
+                const v = parseInt(e.target.value);
+                if (!isNaN(v) && v >= 1) setCurrentPage(v);
+              }}
+              className="w-10 h-6 text-[10px] text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              title="目前頁碼（可手動輸入跳頁）"
+            />
+            <span className="text-[10px] text-muted-foreground">頁</span>
+            <button
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setCurrentPage(p => p + 1)}
+              title="下一頁"
+            ><ChevronRight className="w-3 h-3" /></button>
+          </div>
           {/* 縮放控制 */}
           <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
             <button
@@ -2313,7 +2344,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onPageChange={(page) => setCurrentPage(page)}
             scale={pdfScale}
             watermark={watermarkSettings}
-            voucherCode={voucherCode}
+            voucherCode={studentWatermarkCode}
           />
         </div>
       </div>
@@ -2330,32 +2361,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {selectedChapterTitle && (
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[100px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
-                {/* 頁碼顯示與手動輸入 */}
-                <div className="flex items-center gap-0.5 ml-auto">
-                  <button
-                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                    onClick={() => { if (currentPage > 1) { setCurrentPage(p => p - 1); } }}
-                    disabled={currentPage <= 1}
-                    title="上一頁"
-                  ><ChevronLeft className="w-3 h-3" /></button>
-                  <span className="text-[10px] text-muted-foreground">第</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={currentPage}
-                    onChange={e => {
-                      const v = parseInt(e.target.value);
-                      if (!isNaN(v) && v >= 1) setCurrentPage(v);
-                    }}
-                    className="w-10 h-5 text-[10px] text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                    title="目前解析頁碼（可手動修改）"
-                  />
-                  <span className="text-[10px] text-muted-foreground">頁</span>
-                  <button
-                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => setCurrentPage(p => p + 1)}
-                    title="下一頁"
-                  ><ChevronRight className="w-3 h-3" /></button>
+                <div className="ml-auto flex items-center gap-1">
+                  <span className="text-[10px] text-muted-foreground">第 {currentPage} 頁</span>
                 </div>
                 {chatMessages.length > 0 && (
                   <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
