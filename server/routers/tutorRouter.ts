@@ -2516,14 +2516,23 @@ ${aiAnswer.slice(0, 1500)}
       if (bookLinks.length === 0) return [];
       const subjectIds = bookLinks.map(b => b.subjectId);
 
-      // 2. kb_exam：直接查詢 knowledgeBasePdfs（type='exam'，已完成拆解）
+      // 2. kb_exam：依類科名稱（category）查詢 knowledgeBasePdfs（type='exam'，已完成拆解）
       if (input.sourceType === 'kb_exam') {
+        // 取得此書本所屬類科的名稱
+        const subjectNames = await db
+          .select({ name: tutorSubjects.name })
+          .from(tutorSubjects)
+          .where(sql`${tutorSubjects.id} IN (${subjectIds.join(',')})`);
+        const names = subjectNames.map(s => s.name);
+        if (names.length === 0) return [];
+        // 查詢 category 匹配類科名稱的解題書
         const kbPdfs = await db
-          .select({ id: knowledgeBasePdfs.id, title: knowledgeBasePdfs.title, extractedQuestionCount: knowledgeBasePdfs.extractedQuestionCount })
+          .select({ id: knowledgeBasePdfs.id, title: knowledgeBasePdfs.title, extractedQuestionCount: knowledgeBasePdfs.extractedQuestionCount, category: knowledgeBasePdfs.category })
           .from(knowledgeBasePdfs)
           .where(and(
             eq(knowledgeBasePdfs.type, 'exam'),
             sql`${knowledgeBasePdfs.extractedQuestionCount} > 0`,
+            sql`${knowledgeBasePdfs.category} IN (${names.map(n => `'${n.replace(/'/g, "''")}'`).join(',')})`,
           ))
           .orderBy(asc(knowledgeBasePdfs.id));
         return kbPdfs.map(p => ({ id: p.id, sourceId: p.id, sourceType: 'kb_exam', title: p.title, totalQuestions: p.extractedQuestionCount ?? 0 }));

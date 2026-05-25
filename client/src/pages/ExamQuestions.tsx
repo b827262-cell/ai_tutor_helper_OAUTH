@@ -62,6 +62,7 @@ export default function ExamQuestions() {
   const [editSource, setEditSource] = useState("");
   const [editSourceCategory, setEditSourceCategory] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editSubjectName, setEditSubjectName] = useState(""); // 關聯類科名稱（存入 category 欄位）
   const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
   const [uploadMode, setUploadMode] = useState<'single' | 'pair'>('single'); // 上傳模式（單一/配對）
   const [pdfType, setPdfType] = useState<'exam' | 'answer'>('exam'); // PDF 類型（試卷/答案）
@@ -114,6 +115,8 @@ export default function ExamQuestions() {
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
+  // 獲取 tutorSubjects 類科列表（用於關聯類科下拉選單）
+  const { data: tutorSubjectsList } = trpc.tutorChat.getSubjects.useQuery();
 
   // 批次拆解進度輯詢（每 3 科輯詢一次）
   const { data: batchExtractProgress } = trpc.knowledgeBase.getBatchExtractProgress.useQuery(
@@ -1096,6 +1099,7 @@ export default function ExamQuestions() {
     setEditSubject(pdf.subject || "");
     setEditSource(pdf.source || "manual_upload_exam");
     setEditSourceCategory(pdf.sourceCategory || "");
+    setEditSubjectName(pdf.category || ""); // 預先將 category 填入關聯類科
     
     // 嘗試從 description 中解析 JSON 格式的考試資訊
     try {
@@ -1124,7 +1128,8 @@ export default function ExamQuestions() {
     updatePdfMutation.mutate({
       id: editingPdf.id,
       title: editTitle,
-      category: editCategory,
+      // 如果選擇了類科，將類科名稱存入 category；否則保留原有 category
+      category: editSubjectName || editCategory,
       subject: editSubject || undefined,
       source: (editSource as any) || undefined,
       sourceCategory: editSourceCategory || undefined,
@@ -1886,8 +1891,30 @@ export default function ExamQuestions() {
                 建議格式：「考試名稱 - 科目名稱」
               </p>
             </div>
+            {/* 關聯類科（供老師精選題功能使用） */}
+            <div className="space-y-2 border border-green-200 bg-green-50 rounded-md p-3">
+              <Label htmlFor="edit-subject-name" className="text-green-800 font-semibold">
+                🎯 關聯類科（老師精選題用）
+              </Label>
+              <Select value={editSubjectName} onValueChange={setEditSubjectName}>
+                <SelectTrigger id="edit-subject-name">
+                  <SelectValue placeholder="選擇要關聯的類科" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">不關聯類科</SelectItem>
+                  {tutorSubjectsList?.map((s) => (
+                    <SelectItem key={s.id} value={s.name}>
+                      {s.iconEmoji} {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-green-700">
+                選擇後，該解題書將出現在對應類科學生的「🎯 老師精選題」按鈕中
+              </p>
+            </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-category">分類 *</Label>
+              <Label htmlFor="edit-category">分類</Label>
               <Input
                 id="edit-category"
                 value={editCategory}
