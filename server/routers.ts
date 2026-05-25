@@ -12987,6 +12987,7 @@ ${contentSummary}`;
             like(usersTable.email, `%${input.search}%`),
             like(usersTable.nickname, `%${input.search}%`),
             like(usersTable.memberAccount, `%${input.search}%`),
+            like(usersTable.watermarkCode as any, `%${input.search}%`),
           ));
         }
 
@@ -13006,6 +13007,7 @@ ${contentSummary}`;
             dailyCredits: usersTable.dailyCredits,
             createdAt: usersTable.createdAt,
             lastSignedIn: usersTable.lastSignedIn,
+            watermarkCode: usersTable.watermarkCode,
           }).from(usersTable)
             .where(whereClause)
             .orderBy(desc(usersTable.createdAt))

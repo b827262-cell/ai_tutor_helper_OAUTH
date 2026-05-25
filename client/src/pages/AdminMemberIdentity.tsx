@@ -109,7 +109,7 @@ export default function AdminMemberIdentity() {
       <div className="flex gap-3 mb-4">
         <div className="flex-1 flex gap-2">
           <Input
-            placeholder="搜尋姓名、Email、帳號..."
+            placeholder="搜尋姓名、Email、帳號、浮水印碼..."
             value={searchInput}
             onChange={e => setSearchInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSearch()}
@@ -142,6 +142,7 @@ export default function AdminMemberIdentity() {
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">用戶</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">身分</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">帳號</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">浮水印碼</th>
               <th className="text-right px-4 py-3 font-medium text-muted-foreground">點數</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">最後登入</th>
               <th className="text-center px-4 py-3 font-medium text-muted-foreground">操作</th>
@@ -149,9 +150,9 @@ export default function AdminMemberIdentity() {
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={6} className="text-center py-12 text-muted-foreground">載入中...</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-muted-foreground">載入中...</td></tr>
             ) : !data?.members.length ? (
-              <tr><td colSpan={6} className="text-center py-12 text-muted-foreground">沒有符合條件的會員</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-muted-foreground">沒有符合條件的會員</td></tr>
             ) : data.members.map((m, i) => {
               const identity = IDENTITY_LABELS[m.identityType || 'unset'];
               const totalCredits = (m.credits ?? 0) + (m.permanentCredits ?? 0) + (m.dailyCredits ?? 0);
@@ -168,6 +169,12 @@ export default function AdminMemberIdentity() {
                   </td>
                   <td className="px-4 py-3 text-muted-foreground text-xs">
                     {m.memberAccount || <span className="text-muted-foreground/50">—</span>}
+                  </td>
+                  <td className="px-4 py-3">
+                    {m.watermarkCode
+                      ? <span className="font-mono text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">{m.watermarkCode}</span>
+                      : <span className="text-muted-foreground/50 text-xs">—</span>
+                    }
                   </td>
                   <td className="px-4 py-3 text-right font-mono font-medium text-foreground">
                     {totalCredits}
