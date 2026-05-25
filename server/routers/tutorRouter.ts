@@ -26,6 +26,7 @@ import {
   examSubjects,
   learningMaterials,
   knowledgeBasePdfs,
+  questionBank,
   practiceWrongBook,
   pageTextCache,
 } from "../../drizzle/schema";
@@ -2500,7 +2501,7 @@ ${aiAnswer.slice(0, 1500)}
   getSubjectExamSourceList: protectedProcedure
     .input(z.object({
       bookId: z.number(),
-      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam']).optional(),
+      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam', 'kb_exam']).optional(),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2515,7 +2516,20 @@ ${aiAnswer.slice(0, 1500)}
       if (bookLinks.length === 0) return [];
       const subjectIds = bookLinks.map(b => b.subjectId);
 
-      // 2. 取得類科關聯的考題來源
+      // 2. kb_exam：直接查詢 knowledgeBasePdfs（type='exam'，已完成拆解）
+      if (input.sourceType === 'kb_exam') {
+        const kbPdfs = await db
+          .select({ id: knowledgeBasePdfs.id, title: knowledgeBasePdfs.title, extractedQuestionCount: knowledgeBasePdfs.extractedQuestionCount })
+          .from(knowledgeBasePdfs)
+          .where(and(
+            eq(knowledgeBasePdfs.type, 'exam'),
+            sql`${knowledgeBasePdfs.extractedQuestionCount} > 0`,
+          ))
+          .orderBy(asc(knowledgeBasePdfs.id));
+        return kbPdfs.map(p => ({ id: p.id, sourceId: p.id, sourceType: 'kb_exam', title: p.title, totalQuestions: p.extractedQuestionCount ?? 0 }));
+      }
+
+      // 3. 取得類科關聯的考題來源（非 kb_exam）
       const conditions: any[] = [sql`${tutorSubjectExamSources.subjectId} IN (${subjectIds.join(',')})`];
       if (input.sourceType) conditions.push(eq(tutorSubjectExamSources.sourceType, input.sourceType));
 
@@ -2525,7 +2539,7 @@ ${aiAnswer.slice(0, 1500)}
         .where(and(...conditions))
         .orderBy(asc(tutorSubjectExamSources.sortOrder));
 
-      // 3. 根據 sourceType 取得標題
+      // 4. 根據 sourceType 取得標題
       const result: Array<{ id: number; sourceId: number; sourceType: string; title: string; description?: string | null; totalQuestions?: number }> = [];
       for (const src of sources) {
         if (src.sourceType === 'exam_set') {
@@ -2555,7 +2569,7 @@ ${aiAnswer.slice(0, 1500)}
   getSubjectExamSourceQuestions: protectedProcedure
     .input(z.object({
       sourceId: z.number(),
-      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam']),
+      sourceType: z.enum(['exam_set', 'ai_exam', 'real_exam', 'past_exam', 'kb_exam']),
       page: z.number().default(1),
       pageSize: z.number().default(20),
     }))
@@ -2565,7 +2579,55 @@ ${aiAnswer.slice(0, 1500)}
       const { aiGeneratedExams, aiGeneratedQuestions, aiQuestionSources, realExamQuestions } = await import('../../drizzle/schema');
       const offset = (input.page - 1) * input.pageSize;
 
-      if (input.sourceType === 'exam_set') {
+      if (input.sourceType === 'kb_exam') {
+        // 老師精選題（knowledgeBasePdfs type=exam → questionBank）
+        const [pdfInfo] = await db.select({ id: knowledgeBasePdfs.id, title: knowledgeBasePdfs.title, extractedQuestionCount: knowledgeBasePdfs.extractedQuestionCount })
+          .from(knowledgeBasePdfs).where(eq(knowledgeBasePdfs.id, input.sourceId)).limit(1);
+        if (!pdfInfo) throw new TRPCError({ code: 'NOT_FOUND', message: '資料不存在' });
+
+        const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` })
+          .from(questionBank)
+          .where(and(
+            eq(questionBank.pdfId, input.sourceId),
+            eq(questionBank.type, 'multiple_choice'),
+            sql`${questionBank.status} != 'rejected'`,
+          ));
+        const total = Number(totalRow?.count ?? 0);
+
+        const rows = await db.select()
+          .from(questionBank)
+          .where(and(
+            eq(questionBank.pdfId, input.sourceId),
+            eq(questionBank.type, 'multiple_choice'),
+            sql`${questionBank.status} != 'rejected'`,
+          ))
+          .orderBy(asc(questionBank.id))
+          .limit(input.pageSize).offset(offset);
+
+        const questions = rows.map(r => {
+          let parsedOptions: Array<{ label: string; text: string }> | null = null;
+          try {
+            const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsedOptions = Object.entries(raw).map(([k, v]) => ({ label: k, text: String(v) }));
+            } else if (Array.isArray(raw)) {
+              parsedOptions = (raw as any[]).map((o: any, i: number) => {
+                if (typeof o === 'string') return { label: String.fromCharCode(65 + i), text: o };
+                return { label: o.label ?? o.key ?? String.fromCharCode(65 + i), text: o.text ?? o.content ?? String(o) };
+              });
+            }
+          } catch {}
+          return {
+            id: r.id,
+            questionText: r.question,
+            options: parsedOptions,
+            correctAnswer: r.correctAnswer ?? null,
+            explanation: r.explanation ?? r.questionAnalysis ?? null,
+          };
+        });
+        return { title: pdfInfo.title, total, page: input.page, pageSize: input.pageSize, questions };
+
+      } else if (input.sourceType === 'exam_set') {
         // 老師精選題（learning_materials.extractedQuestions JSON）
         const { learningMaterials } = await import('../../drizzle/schema');
         const [mat] = await db.select({ id: learningMaterials.id, title: learningMaterials.title, extractedQuestions: learningMaterials.extractedQuestions })

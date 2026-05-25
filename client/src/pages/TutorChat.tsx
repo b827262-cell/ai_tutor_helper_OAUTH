@@ -857,7 +857,7 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
   // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock'>('book');
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam'>('book');
   // 模擬考試 state
   const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
   const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
@@ -876,7 +876,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     { enabled: mockEnabled, staleTime: 0 }
   );
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
-  const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam' | 'past_exam'>('exam_set');
+  const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam' | 'past_exam' | 'kb_exam'>('exam_set');
   // 簡答題作答區
   const [essayAnswers, setEssayAnswers] = useState<Record<string, string>>({});
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
@@ -968,11 +968,16 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     { bookId, sourceType: 'past_exam' },
     { enabled: sourceMode === 'past' }
   );
+  // 老師精選題（kb_exam）：來自考題管理上傳的解題書
+  const { data: kbExamSources = [], isLoading: kbExamSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
+    { bookId, sourceType: 'kb_exam' },
+    { enabled: sourceMode === 'kb_exam' }
+  );
 
   // 選定來源的題目
   const { data: sourceQData, isLoading: sourceQLoading } = trpc.tutorChat.getSubjectExamSourceQuestions.useQuery(
     { sourceId: selectedSourceId ?? 0, sourceType: selectedSourceType, page, pageSize: 20 },
-    { enabled: (sourceMode === 'teacher' || sourceMode === 'simulation' || sourceMode === 'past') && !!selectedSourceId }
+    { enabled: (sourceMode === 'teacher' || sourceMode === 'simulation' || sourceMode === 'past' || sourceMode === 'kb_exam') && !!selectedSourceId }
   );
 
   const solveQuestionMutation = trpc.tutorChat.solveQuestion.useMutation({
@@ -1082,7 +1087,14 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             📚 書本練習題
           </button>
-          {/* 老師精選題、精選模擬題、歷屆考古題 暫時隱藏 */}
+          <button
+            onClick={() => { setSourceMode('kb_exam'); setPage(1); setSelectedSourceId(null); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'kb_exam' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            🎯 老師精選題
+          </button>
           <button
             onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1380,6 +1392,37 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           </div>
         )}
 
+        {/* 老師精選題（kb_exam）：來源選擇 */}
+        {sourceMode === 'kb_exam' && !selectedSourceId && (
+          <div className="border border-border rounded-2xl p-4 bg-card">
+            {kbExamSourcesLoading ? (
+              <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            ) : kbExamSources.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <ListChecks className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                <p>目前尚無老師精選題</p>
+                <p className="text-xs mt-1">請聯絡老師上傳解題書並完成拆解</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground mb-3">選擇要練習的老師精選題庫：</p>
+                {kbExamSources.map(src => (
+                  <button
+                    key={src.id}
+                    onClick={() => { setSelectedSourceId(src.sourceId); setSelectedSourceType('kb_exam'); setPage(1); setAnswers({}); setRevealed({}); }}
+                    className="w-full text-left px-4 py-3 border border-border rounded-xl hover:bg-muted/60 transition-colors flex items-center justify-between group"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{src.title}</p>
+                      {src.totalQuestions != null && <p className="text-xs text-muted-foreground mt-0.5">共 {src.totalQuestions} 題</p>}
+                    </div>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground rotate-[-90deg] transition-transform" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {/* 老師精選題 / 精選模擬題：來源選擇 */}
         {(sourceMode === 'teacher' || sourceMode === 'simulation') && !selectedSourceId && (
           <div>
@@ -1412,7 +1455,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
         )}
 
         {/* 老師精選題 / 精選模擬題：題目列表 */}
-        {(sourceMode === 'teacher' || sourceMode === 'simulation' || sourceMode === 'past') && !!selectedSourceId && (
+        {(sourceMode === 'teacher' || sourceMode === 'simulation' || sourceMode === 'past' || sourceMode === 'kb_exam') && !!selectedSourceId && (
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <button
@@ -1436,8 +1479,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
                   const qKey = `src-${selectedSourceType}-${selectedSourceId}-${q.id}-${idx}`;
                   const isRevealed = revealed[qKey];
                   const selectedAns = answers[qKey];
-                  const tagColor = sourceMode === 'teacher' ? 'bg-green-100 text-green-700' : sourceMode === 'past' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700';
-                  const tagLabel = sourceMode === 'teacher' ? '老師精選題' : sourceMode === 'past' ? '歷屆考古題' : '精選模擬題';
+                  const tagColor = sourceMode === 'teacher' ? 'bg-green-100 text-green-700' : sourceMode === 'past' ? 'bg-amber-100 text-amber-700' : sourceMode === 'kb_exam' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700';
+                  const tagLabel = sourceMode === 'teacher' ? '老師精選題' : sourceMode === 'past' ? '歷屆考古題' : sourceMode === 'kb_exam' ? '老師精選題' : '精選模擬題';
                   const isEssay = (q as any).questionType === 'essay';
                   return (
                     <div key={qKey} className="border border-border rounded-2xl p-4 bg-card space-y-3">
