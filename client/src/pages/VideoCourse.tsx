@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import React from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import PdfViewer from "@/components/PdfViewer";
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,6 +33,12 @@ import {
   Maximize2,
   Minimize2,
   BookMarked,
+  ZoomIn,
+  ZoomOut,
+  Bot,
+  MessageSquare,
+  Check,
+  ChevronDown,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -374,6 +383,142 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   const [pdfMode, setPdfMode] = useState<"video-only" | "split" | "pdf-only">("video-only");
   const selectedBook = subjectBooks?.find(b => b.id === selectedBookId) ?? null;
 
+  // PDF 智能書本功能（章節目錄、縮放、購書憑證）
+  const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
+  const [pdfScale, setPdfScale] = useState(1.0);
+  const [showPdfSidebar, setShowPdfSidebar] = useState(true);
+  const [showPdfChat, setShowPdfChat] = useState(false);
+  const [pdfSplitRatio, setPdfSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
+  const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
+  const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
+  const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [voucherCode, setVoucherCode] = useState<string | null>(null);
+  const [voucherSuccess, setVoucherSuccess] = useState<{ message: string; credits: number } | null>(null);
+  const [pdfChatInput, setPdfChatInput] = useState("");
+  const [pdfChatMessages, setPdfChatMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string; createdAt: number }>>([]);
+  const [isPdfChatAsking, setIsPdfChatAsking] = useState(false);
+  const [pdfChatSessionId, setPdfChatSessionId] = useState<number | undefined>();
+  const [savedPdfMsgIds, setSavedPdfMsgIds] = React.useState<Set<number>>(new Set());
+  const [expandedPdfMsgs, setExpandedPdfMsgs] = React.useState<Set<number>>(new Set());
+  const [showBookPicker, setShowBookPicker] = useState(false);
+  const pdfChatEndRef = useRef<HTMLDivElement>(null);
+
+  // PDF 書本相關 queries
+  const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();
+  const { data: voucherStatus } = trpc.bookVoucher.checkRedeemed.useQuery(
+    { bookId: selectedBookId! },
+    { enabled: !!selectedBookId }
+  );
+  const { data: pdfChapters = [], isLoading: chaptersLoading } = trpc.tutorChat.getChapters.useQuery(
+    { bookId: selectedBookId! },
+    { enabled: !!selectedBookId }
+  );
+  const pdfTopChapters = pdfChapters.filter(c => !c.parentChapterId);
+
+  const redeemVoucherMutation = trpc.bookVoucher.redeemVoucher.useMutation({
+    onSuccess: (data) => {
+      if (data.alreadyRedeemed) {
+        toast.info(data.message);
+        setVoucherCode(voucherInput);
+        setVoucherDialogOpen(false);
+      } else {
+        setVoucherCode(voucherInput);
+        setVoucherSuccess({ message: data.message, credits: data.creditsGranted });
+        setVoucherDialogOpen(false);
+      }
+    },
+    onError: (err) => toast.error("兌換失敗：" + err.message),
+  });
+
+  const pdfAskMutation = trpc.tutorChat.ask.useMutation({
+    onSuccess: (data) => {
+      setPdfChatSessionId(data.sessionId);
+      setPdfChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+        role: 'assistant',
+        content: data.answer,
+        createdAt: Date.now(),
+      }));
+      setIsPdfChatAsking(false);
+    },
+    onError: (error) => {
+      setPdfChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
+      toast.error('提問失敗：' + error.message);
+      setIsPdfChatAsking(false);
+    },
+  });
+
+  const savePdfNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: (_data, _variables, context: any) => {
+      const idx = context?.msgIdx ?? -1;
+      setSavedPdfMsgIds(prev => { const next = new Set(prev); next.add(idx); return next; });
+      toast.success('已收藏到「智能書本」筆記！');
+    },
+    onError: () => toast.error('收藏失敗，請稍後再試'),
+  });
+
+  const getPageFullTextMutation = trpc.tutorPublic.getPageFullText.useMutation();
+
+  // 若已兌換過，直接設定 voucherCode
+  React.useEffect(() => {
+    if (voucherStatus?.redeemed && voucherStatus.record?.voucherCode) {
+      setVoucherCode(voucherStatus.record.voucherCode);
+    }
+  }, [voucherStatus]);
+
+  // 切換書本時重置頁碼
+  React.useEffect(() => {
+    setPdfCurrentPage(1);
+    setSelectedChapterId(undefined);
+    setSelectedChapterTitle(undefined);
+    setPdfChatMessages([]);
+    setPdfChatSessionId(undefined);
+  }, [selectedBookId]);
+
+  // PDF 鍵盤翻頁（分割模式時）
+  React.useEffect(() => {
+    if (pdfMode === 'video-only') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'textarea' || tag === 'input') return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setPdfCurrentPage(p => Math.max(1, p - 1)); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setPdfCurrentPage(p => p + 1); }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pdfMode]);
+
+  // PDF 頁碼變化時預擷取前後頁快取
+  React.useEffect(() => {
+    if (!selectedBookId || !pdfCurrentPage || pdfMode === 'video-only') return;
+    const timer = setTimeout(() => {
+      const pagesToPrefetch = [pdfCurrentPage - 1, pdfCurrentPage, pdfCurrentPage + 1].filter(p => p > 0);
+      pagesToPrefetch.forEach(p => {
+        getPageFullTextMutation.mutate({ bookId: selectedBookId, page: p });
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfCurrentPage, selectedBookId]);
+
+  // PDF 問答送出
+  const handlePdfChatSend = () => {
+    const q = pdfChatInput.trim();
+    if (!q || isPdfChatAsking || !selectedBookId) return;
+    setPdfChatMessages(prev => [...prev,
+      { role: 'user', content: q, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    setPdfChatInput("");
+    setIsPdfChatAsking(true);
+    const history = pdfChatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+    pdfAskMutation.mutate({ bookId: selectedBookId, question: q, sessionId: pdfChatSessionId, history, chapterId: selectedChapterId, currentPage: pdfCurrentPage });
+  };
+
+  React.useEffect(() => {
+    pdfChatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [pdfChatMessages]);
+
   // 影片下方常駐 AI 問答
   const [inlineQuestion, setInlineQuestion] = useState("");
   const [inlineAnswer, setInlineAnswer] = useState("");
@@ -417,7 +562,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
         bookPdfUrl: selectedBook.pdfUrl ?? undefined,
       } : {}),
     });
-    const newEntry = { q: questionText, a: resp.answer, imageUrl, bookId: selectedBook?.id, bookTitle: selectedBook?.title };
+    const newEntry: { q: string; a: string; imageUrl?: string; bookId?: number; bookTitle?: string; savedId?: number } = { q: questionText, a: resp.answer, imageUrl, bookId: selectedBook?.id, bookTitle: selectedBook?.title };
     setInlineHistory(prev => [...prev, newEntry]);
     setTimeout(() => {
       inlineChatRef.current?.scrollTo({ top: inlineChatRef.current.scrollHeight, behavior: 'smooth' });
@@ -614,7 +759,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
       question: questionText,
       imageUrl,
     });
-    setAnswer(resp.answer);
+    setAnswer(typeof resp.answer === 'string' ? resp.answer : String(resp.answer));
     // 截圖模式：lastImageUrl 存 screenshotDataUrl（不存 S3 url，縮圖用 dataUrl）
     setLastImageUrl(questionMode === "screenshot" ? screenshotDataUrl ?? undefined : imageUrl);
     setLastQuestion(questionText);
@@ -1064,31 +1209,447 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
 
         </div>{/* 右側影片+AI問答結束 */}
 
-        {/* 中間 PDF 欄（分割模式時顯示） */}
-        {(pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook?.pdfUrl && (
+        {/* 中間 PDF 欄（分割模式時顯示，完整智能書本功能） */}
+        {(pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && (
           <div
             style={{
-              order: -1, /* 放在左側知識點和右側影片之間 */
+              order: -1,
               flex: pdfMode === 'pdf-only' ? 1 : '0 0 45%',
               minWidth: 0,
               display: 'flex',
-              flexDirection: 'column',
-              background: '#f3f4f6',
-              borderRight: '1px solid #e5e7eb'
+              flexDirection: 'row',
+              background: 'var(--background)',
+              borderRight: '1px solid var(--border)',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ padding: '6px 12px', background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <BookMarked className="w-4 h-4 text-blue-500" />
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#374151', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedBook.title}</span>
-              {pdfMode === 'pdf-only' && (
-                <span style={{ fontSize: 11, color: '#6b7280', background: '#f3f4f6', padding: '2px 6px', borderRadius: 4 }}>🔊 影片播放中</span>
-              )}
+            {/* 購書憑證對話框 */}
+            {voucherDialogOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+                <div className="bg-background border border-border rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+                  <div className="flex flex-col items-center text-center mb-5">
+                    <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-3">
+                      <BookOpen className="w-7 h-7 text-primary" />
+                    </div>
+                    <h2 className="text-lg font-bold text-foreground mb-1">
+                      {(selectedBook as any)?.contentType === 'handout' ? '學員編號驗證' : '購書憑證驗證'}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {(selectedBook as any)?.contentType === 'handout'
+                        ? '請輸入您的學員編號以解鎖閱讀'
+                        : (watermarkSettings?.voucherPrompt || '請輸入您的購書憑證編號以解鎖閱讀')}
+                    </p>
+                  </div>
+                  <Input
+                    value={voucherInput}
+                    onChange={e => setVoucherInput(e.target.value)}
+                    placeholder={(selectedBook as any)?.contentType === 'handout' ? '請輸入學員編號' : '請輸入憑證編號'}
+                    className="mb-3"
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && voucherInput.trim() && selectedBookId) {
+                        redeemVoucherMutation.mutate({ bookId: selectedBookId, voucherCode: voucherInput.trim() });
+                      }
+                    }}
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="flex-1" onClick={() => setVoucherDialogOpen(false)}>取消</Button>
+                    <Button
+                      className="flex-1"
+                      disabled={!voucherInput.trim() || redeemVoucherMutation.isPending || !selectedBookId}
+                      onClick={() => selectedBookId && redeemVoucherMutation.mutate({ bookId: selectedBookId, voucherCode: voucherInput.trim() })}
+                    >
+                      {redeemVoucherMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                      {(selectedBook as any)?.contentType === 'handout' ? '確認編號' : '確認憑證'}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 購書成功感謝動畫 */}
+            {voucherSuccess && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+                <div className="bg-background border border-border rounded-2xl shadow-2xl p-8 w-full max-w-sm mx-4 text-center">
+                  <div className="w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mx-auto mb-4">
+                    <span className="text-4xl">🎉</span>
+                  </div>
+                  <h2 className="text-xl font-bold text-foreground mb-2">購書成功！</h2>
+                  <p className="text-sm text-muted-foreground mb-3">{voucherSuccess.message}</p>
+                  {voucherSuccess.credits > 0 && (
+                    <div className="bg-primary/10 rounded-xl py-3 px-4 mb-4">
+                      <p className="text-2xl font-bold text-primary">+{voucherSuccess.credits} 點</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">已存入您的帳戶</p>
+                    </div>
+                  )}
+                  <Button className="w-full" onClick={() => setVoucherSuccess(null)}>開始閱讀</Button>
+                </div>
+              </div>
+            )}
+
+            {/* 左側章節目錄 */}
+            {showPdfSidebar && (
+              <div className="w-48 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20">
+                <div className="p-3">
+                  <p className="font-semibold text-muted-foreground mb-2 uppercase tracking-wide text-[10px]">章節目錄</p>
+                  {chaptersLoading ? (
+                    <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
+                  ) : pdfTopChapters.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-4">尚未設定章節</p>
+                  ) : (
+                    <div className="space-y-0.5">
+                      {pdfTopChapters.map((chapter) => (
+                        <div key={chapter.id}>
+                          <button
+                            className={`w-full text-left px-2 py-2 rounded-lg transition-colors hover:bg-primary/10 hover:text-primary text-xs ${
+                              pdfCurrentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : 'text-foreground'
+                            }`}
+                            onClick={() => {
+                              if (chapter.startPage) setPdfCurrentPage(chapter.startPage);
+                              setSelectedChapterId(chapter.id);
+                              setSelectedChapterTitle(chapter.title);
+                            }}
+                          >
+                            <span className="block break-words whitespace-normal leading-snug">{chapter.title}</span>
+                            {chapter.startPage && (
+                              <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
+                            )}
+                          </button>
+                          {pdfChapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
+                            <button
+                              key={sub.id}
+                              className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors text-xs"
+                              onClick={() => { if (sub.startPage) setPdfCurrentPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
+                            >
+                              <span className="block break-words whitespace-normal leading-snug">▸ {sub.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* PDF 主區域 */}
+            <div className="flex flex-col overflow-hidden" style={{ flex: showPdfChat ? (pdfSplitRatio === '7:3' ? 7 : pdfSplitRatio === '3:7' ? 3 : 1) : 1, minWidth: 0, minHeight: 0 }}>
+              {/* PDF 工具列 */}
+              <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background flex-shrink-0">
+                <button
+                  className="p-1.5 rounded-lg hover:bg-muted transition-colors"
+                  onClick={() => setShowPdfSidebar(!showPdfSidebar)}
+                  title={showPdfSidebar ? '收起目錄' : '展開目錄'}
+                >
+                  <BookMarked className="w-4 h-4 text-muted-foreground" />
+                </button>
+
+                {/* 書本選擇器 */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowBookPicker(!showBookPicker)}
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors max-w-[160px]"
+                    title="切換書本"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                    <span className="truncate text-foreground font-medium">{selectedBook?.title ?? '選擇書本'}</span>
+                    <ChevronDown className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+                  </button>
+                  {showBookPicker && (
+                    <div className="absolute top-full left-0 mt-1 w-72 bg-background border border-border rounded-xl shadow-lg z-50 overflow-hidden">
+                      <div className="p-2 border-b border-border">
+                        <p className="text-xs font-semibold text-muted-foreground px-1">選擇要閱讀的書本</p>
+                      </div>
+                      <div className="max-h-64 overflow-y-auto">
+                        {subjectBooks?.map(b => (
+                          <button
+                            key={b.id}
+                            onClick={() => { setSelectedBookId(b.id); setShowBookPicker(false); }}
+                            className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/60 transition-colors ${
+                              b.id === selectedBookId ? 'bg-primary/10' : ''
+                            }`}
+                          >
+                            {b.coverImageUrl ? (
+                              <img src={b.coverImageUrl} alt="" className="w-8 h-10 object-cover rounded flex-shrink-0 border border-border" />
+                            ) : (
+                              <div className="w-8 h-10 rounded flex-shrink-0 border border-border bg-muted flex items-center justify-center">
+                                <BookOpen className="w-4 h-4 text-muted-foreground" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs font-medium truncate ${b.id === selectedBookId ? 'text-primary' : 'text-foreground'}`}>{b.title}</p>
+                            </div>
+                            {b.id === selectedBookId && <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* PDF:AI 比例按鈕 */}
+                {showPdfChat && (
+                  <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-1">
+                    {(['7:3', '1:1', '3:7'] as const).map(ratio => (
+                      <button
+                        key={ratio}
+                        onClick={() => setPdfSplitRatio(ratio)}
+                        className={`text-[10px] px-2 py-1 rounded-md font-medium transition-colors ${
+                          pdfSplitRatio === ratio ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                        }`}
+                        title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : 'AI 大'}
+                      >{ratio}</button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex-1" />
+
+                {/* 購書憑證按鈕 */}
+                {!voucherCode && (
+                  <button
+                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border border-amber-400/60 text-amber-600 hover:bg-amber-50 transition-colors"
+                    onClick={() => setVoucherDialogOpen(true)}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    {(selectedBook as any)?.contentType === 'handout' ? '學員驗證' : '購書憑證'}
+                  </button>
+                )}
+                {voucherCode && (
+                  <span className="text-[10px] text-green-600 bg-green-50 px-2 py-1 rounded-full border border-green-200">✓ 已驗證</span>
+                )}
+
+                {/* 縮放控制 */}
+                <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+                  <button
+                    onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
+                    disabled={pdfScale <= 0.5}
+                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                    title="縮小"
+                  ><ZoomOut className="w-3 h-3" /></button>
+                  <button
+                    onClick={() => setPdfScale(1.0)}
+                    className="text-[10px] text-muted-foreground min-w-[34px] text-center hover:text-foreground transition-colors"
+                    title="重設縮放"
+                  >{Math.round(pdfScale * 100)}%</button>
+                  <button
+                    onClick={() => setPdfScale(s => Math.min(s + 0.25, 3.0))}
+                    disabled={pdfScale >= 3.0}
+                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                    title="放大"
+                  ><ZoomIn className="w-3 h-3" /></button>
+                </div>
+
+                {/* AI 問答開關 */}
+                <button
+                  className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
+                    showPdfChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
+                  }`}
+                  onClick={() => setShowPdfChat(!showPdfChat)}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  {showPdfChat ? '關閉問答' : 'AI 問答'}
+                </button>
+
+                {pdfMode === 'pdf-only' && (
+                  <span className="text-[10px] text-gray-500 bg-gray-100 px-2 py-1 rounded-full">🔊 影片播放中</span>
+                )}
+              </div>
+
+              {/* PDF 內容區 */}
+              <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
+                {!selectedBook?.pdfUrl ? (
+                  <div className="flex-1 flex flex-col items-center justify-center gap-4">
+                    <div className="text-center text-muted-foreground">
+                      <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                      <p>此書尚未上傳 PDF</p>
+                    </div>
+                  </div>
+                ) : (
+                  <PdfViewer
+                    url={selectedBook.pdfUrl}
+                    className="flex-1"
+                    showToolbar={false}
+                    externalPage={pdfCurrentPage}
+                    onPageChange={(page) => setPdfCurrentPage(page)}
+                    scale={pdfScale}
+                    watermark={watermarkSettings}
+                    voucherCode={voucherCode}
+                  />
+                )}
+              </div>
             </div>
-            <iframe
-              src={`${selectedBook.pdfUrl}#toolbar=1&navpanes=1`}
-              style={{ flex: 1, border: 'none', width: '100%' }}
-              title={selectedBook.title}
-            />
+
+            {/* 右側 AI 問答面板 */}
+            {showPdfChat && (
+              <div
+                className="border-l border-border flex flex-col bg-background"
+                style={{ flex: pdfSplitRatio === '7:3' ? 3 : pdfSplitRatio === '3:7' ? 7 : 1, minWidth: 0, minHeight: 0 }}
+              >
+                {/* 問答標頭 */}
+                <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Bot className="w-4 h-4 text-primary" />
+                    <span className="text-xs font-semibold text-foreground">AI 問答</span>
+                    {selectedChapterTitle && (
+                      <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
+                    )}
+                    <div className="flex items-center gap-0.5 ml-auto">
+                      <button
+                        className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                        onClick={() => { if (pdfCurrentPage > 1) setPdfCurrentPage(p => p - 1); }}
+                        disabled={pdfCurrentPage <= 1}
+                        title="上一頁"
+                      ><ChevronLeft className="w-3 h-3" /></button>
+                      <span className="text-[10px] text-muted-foreground">第</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={pdfCurrentPage}
+                        onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v) && v >= 1) setPdfCurrentPage(v); }}
+                        className="w-10 h-5 text-[10px] text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      />
+                      <span className="text-[10px] text-muted-foreground">頁</span>
+                      <button
+                        className="w-5 h-5 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                        onClick={() => setPdfCurrentPage(p => p + 1)}
+                        title="下一頁"
+                      ><ChevronRight className="w-3 h-3" /></button>
+                    </div>
+                    {pdfChatMessages.length > 0 && (
+                      <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setPdfChatMessages([]); setPdfChatSessionId(undefined); }}>清空</button>
+                    )}
+                  </div>
+                  {!selectedChapterTitle && (
+                    <p className="text-[10px] text-muted-foreground mt-1">點擊左側章節可限定提問範圍</p>
+                  )}
+                </div>
+
+                {/* 訊息區 */}
+                <div className="flex-1 overflow-y-auto p-3 space-y-3">
+                  {pdfChatMessages.length === 0 && (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                      <p className="text-xs">邊看 PDF 邊問 AI</p>
+                    </div>
+                  )}
+                  {pdfChatMessages.map((msg, idx) => (
+                    <div key={idx} className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                      {msg.role === 'assistant' && <Bot className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />}
+                      <div className="flex flex-col gap-1 max-w-[85%]">
+                        <div className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                          msg.role === 'user'
+                            ? 'bg-primary text-white rounded-br-sm'
+                            : 'bg-muted text-foreground rounded-bl-sm'
+                        }`}>
+                          {msg.content === '__loading__'
+                            ? <Loader2 className="w-4 h-4 animate-spin" />
+                            : msg.role === 'assistant'
+                              ? (() => {
+                                  const lines = msg.content.split('\n');
+                                  const shortLines = lines.slice(0, 3);
+                                  const shortText = shortLines.join('\n');
+                                  const isLong = msg.content.length > 200 || lines.length > 3;
+                                  const isExpanded = expandedPdfMsgs.has(idx);
+                                  return (
+                                    <>
+                                      <Streamdown>{isLong && !isExpanded ? shortText + '...' : msg.content}</Streamdown>
+                                      {isLong && (
+                                        <button
+                                          className="mt-1 text-[10px] text-primary hover:underline flex items-center gap-0.5"
+                                          onClick={() => setExpandedPdfMsgs(prev => {
+                                            const next = new Set(prev);
+                                            if (next.has(idx)) next.delete(idx); else next.add(idx);
+                                            return next;
+                                          })}
+                                        >
+                                          {isExpanded ? '▲ 收起詳解' : '▼ 展開詳解'}
+                                        </button>
+                                      )}
+                                    </>
+                                  );
+                                })()
+                              : <Streamdown>{msg.content}</Streamdown>
+                          }
+                        </div>
+                        {msg.role === 'assistant' && msg.content !== '__loading__' && selectedBookId && (
+                          <button
+                            className={`self-start flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                              savedPdfMsgIds.has(idx)
+                                ? 'border-primary/30 text-primary bg-primary/5 cursor-default'
+                                : 'border-border text-muted-foreground hover:text-primary hover:border-primary/50'
+                            }`}
+                            disabled={savedPdfMsgIds.has(idx) || savePdfNoteMutation.isPending}
+                            onClick={() => {
+                              const question = idx > 0 ? pdfChatMessages[idx - 1]?.content : undefined;
+                              savePdfNoteMutation.mutate({
+                                bookId: selectedBookId,
+                                chapterId: selectedChapterId ?? null,
+                                title: question?.slice(0, 30) ?? '智能書本筆記',
+                                question: question,
+                                content: msg.content,
+                                folderName: '智能書本',
+                              }, { onSuccess: () => setSavedPdfMsgIds(prev => { const next = new Set(prev); next.add(idx); return next; }) });
+                            }}
+                          >
+                            {savedPdfMsgIds.has(idx) ? '✓ 已收藏' : '+ 收藏到筆記'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <div ref={pdfChatEndRef} />
+                </div>
+
+                {/* 快捷按鈕 */}
+                <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
+                  {[
+                    { label: '整理這頁重點', q: `請幫我整理第 ${pdfCurrentPage} 頁的重點內容`, quickType: 'summary' },
+                    { label: '這頁考點是什麼', q: `第 ${pdfCurrentPage} 頁有哪些常考的考點？`, quickType: 'exam_points' },
+                    { label: '用例子解釋', q: `請用實際案例解釋第 ${pdfCurrentPage} 頁的內容`, quickType: 'example' },
+                  ].map(({ label, q, quickType }) => (
+                    <button
+                      key={label}
+                      className="text-[10px] px-2 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap"
+                      disabled={isPdfChatAsking || !selectedBookId}
+                      onClick={() => {
+                        if (!selectedBookId) return;
+                        setPdfChatInput("");
+                        setPdfChatMessages(prev => [...prev,
+                          { role: 'user', content: q, createdAt: Date.now() },
+                          { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                        ]);
+                        setIsPdfChatAsking(true);
+                        const history = pdfChatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                        pdfAskMutation.mutate({ bookId: selectedBookId, question: q, sessionId: pdfChatSessionId, history, chapterId: selectedChapterId, currentPage: pdfCurrentPage, quickType });
+                      }}
+                    >{label}</button>
+                  ))}
+                </div>
+
+                {/* 輸入區 */}
+                <div className="p-3 border-t border-border flex-shrink-0">
+                  <div className="flex gap-2 items-end">
+                    <textarea
+                      className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      rows={2}
+                      placeholder="問 AI 問題（選擇左側章節可限定範圍）..."
+                      value={pdfChatInput}
+                      onChange={e => setPdfChatInput(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePdfChatSend(); } }}
+                      disabled={isPdfChatAsking}
+                    />
+                    <button
+                      className="flex-shrink-0 w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50"
+                      onClick={handlePdfChatSend}
+                      disabled={isPdfChatAsking || !pdfChatInput.trim()}
+                    >
+                      {isPdfChatAsking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1949,10 +2510,8 @@ export default function VideoCourse() {
     return (
       <UnitPlayer
         unitId={selectedUnitId}
-        subjectId={subjectId}
-        onBack={() => { setView("course-detail"); setJumpTimeSec(undefined); }}
+        onBack={() => { setView("course-detail"); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
-        initialTimeSec={jumpTimeSec}
       />
     );
   }
