@@ -3766,6 +3766,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     const isCorrect = label.toUpperCase() === currentQuiz.correctAnswer.toUpperCase();
     const answerText = currentQuiz.options.find(o => o.label === label)?.text ?? label;
     // 不加入「我選 X」對話泡泡，選項區塊本身已清楚顯示
+    setKpCollapsedForQuiz(false); // 作答後自動展開知識點，方便對照答案復習
     setPhase("feedback");
     scrollToBottom();
 
@@ -3846,6 +3847,8 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     setKnowledgePointIndex(1);
     setLessonSummary("");
     setPendingNextKP(null);
+    setQuizRevealed(false);
+    setKpCollapsedForQuiz(false);
   };
 
   // 同學按「下一題」按鈕：顯示下一個知識點
@@ -3872,6 +3875,8 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
     setShowExplanations(false);
     setPendingNextKP(null);
     setPhase("quiz");
+    setQuizRevealed(false); // 下一個知識點重置，需再次點「考考我」
+    setKpCollapsedForQuiz(false);
     scrollToBottom();
   };
 
@@ -3882,6 +3887,8 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const toggleQuizExpand = (idx: number) => setExpandedQuizzes(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
   const [expandedHistory, setExpandedHistory] = useState<Set<number>>(() => new Set()); // 展開的歷史知識點（key = conversation index）
   const toggleHistoryExpand = (idx: number) => setExpandedHistory(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
+  const [quizRevealed, setQuizRevealed] = useState(false); // 同學是否已點「考考我」展開題目
+  const [kpCollapsedForQuiz, setKpCollapsedForQuiz] = useState(false); // 考考我後知識點是否已摺疊
   const toggleExpand = (id: number) => setExpandedChapters(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   return (
@@ -4158,10 +4165,36 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                 <span className="text-muted-foreground/60">▲ 收合</span>
                               </button>
                             )}
-                            <Streamdown>{item.content}</Streamdown>
+                            {/* 當「考考我」已點且知識點摺疊時，只顯示標題 */}
+                            {showInlineQuiz && kpCollapsedForQuiz ? (
+                              <button
+                                onClick={() => setKpCollapsedForQuiz(false)}
+                                className="w-full flex items-center justify-between px-3 py-2 mb-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/30 rounded-lg transition-colors border border-border/30"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <span className="text-base">📖</span>
+                                  <span className="font-medium">{item.kp?.title ?? '知識點'}</span>
+                                  <span className="text-muted-foreground/40 text-xs">（作答後可展開複習）</span>
+                                </span>
+                                <span className="text-muted-foreground/60">▼ 展開</span>
+                              </button>
+                            ) : (
+                              <Streamdown>{item.content}</Streamdown>
+                            )}
                             {/* 嵌入式選擇題：只在最後一個 teacher 訊息且 quiz/feedback 階段顯示 */}
                             {showInlineQuiz && displayQuiz && !(phase === "quiz" && isLoading) && (
                               <div className="mt-3 pt-3 border-t border-border/50">
+                                {/* 未點「考考我」時，顯示摺疊的考考我按鈕 */}
+                                {!quizRevealed ? (
+                                  <button
+                                    onClick={() => { setQuizRevealed(true); setKpCollapsedForQuiz(true); }}
+                                    className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/60 hover:bg-blue-100/60 hover:border-blue-400 transition-all text-blue-700 font-semibold text-sm"
+                                  >
+                                    <span className="text-lg">📝</span>
+                                    <span>考考我！點我開始作答</span>
+                                    <span className="text-xs text-blue-500/70 font-normal">（知識點會自動摺疊）</span>
+                                  </button>
+                                ) : (
                                 <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/40">
                                   <div className="flex items-center gap-2 mb-2">
                                     <div className="w-5 h-5 rounded-md bg-blue-500 flex items-center justify-center">
@@ -4246,6 +4279,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                     </div>
                                   )}
                                 </div>
+                                )}
                               </div>
                             )}
                             {/* 知識點訊息：顯示已答題收合卡片 + 儲存筆記按鈕 */}
