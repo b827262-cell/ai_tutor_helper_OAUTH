@@ -2576,6 +2576,7 @@ export default function TutorChat() {
               fullText += parsed.text;
             } else if (parsed.type === "done") {
               // 全部收完後一次呼現示
+              // 若是 detail 模式的回答，標記 isDetailDone=true 讓「詳細解析」按鈕不再出現
               setMessages((prev) => [...prev, {
                 role: "assistant",
                 content: fullText,
@@ -2583,6 +2584,7 @@ export default function TutorChat() {
                 createdAt: Date.now(),
                 isStreaming: false,
                 followUpQuestions: parsed.followUpQuestions ?? [],
+                isDetailDone: mode === "detail",
               }]);
               utils.tutorChat.getSessions.invalidate();
             }
