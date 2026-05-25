@@ -12959,6 +12959,85 @@ ${contentSummary}`;
         const settings = await db.getCreditsSystemSettings();
         return { success: true, settings };
       }),
+
+    // 取得會員身分清單（管理者）
+    getMemberIdentityList: protectedProcedure
+      .input(z.object({
+        page: z.number().min(1).default(1),
+        pageSize: z.number().min(1).max(100).default(20),
+        identityType: z.enum(['all', 'ibrain', 'gaodian', 'book_buyer', 'trial', 'unset']).default('all'),
+        search: z.string().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以查看' });
+        }
+        const dbInstance = await db.getDb();
+        if (!dbInstance) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { users: usersTable } = await import('../drizzle/schema');
+        const { eq, like, or, desc, sql: sqlFn, and } = await import('drizzle-orm');
+
+        const conditions: any[] = [];
+        if (input.identityType !== 'all') {
+          conditions.push(eq(usersTable.identityType, input.identityType as any));
+        }
+        if (input.search) {
+          conditions.push(or(
+            like(usersTable.name, `%${input.search}%`),
+            like(usersTable.email, `%${input.search}%`),
+            like(usersTable.nickname, `%${input.search}%`),
+            like(usersTable.memberAccount, `%${input.search}%`),
+          ));
+        }
+
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const offset = (input.page - 1) * input.pageSize;
+
+        const [rows, countRows] = await Promise.all([
+          dbInstance.select({
+            id: usersTable.id,
+            name: usersTable.name,
+            nickname: usersTable.nickname,
+            email: usersTable.email,
+            identityType: usersTable.identityType,
+            memberAccount: usersTable.memberAccount,
+            credits: usersTable.credits,
+            permanentCredits: usersTable.permanentCredits,
+            dailyCredits: usersTable.dailyCredits,
+            createdAt: usersTable.createdAt,
+            lastSignedIn: usersTable.lastSignedIn,
+          }).from(usersTable)
+            .where(whereClause)
+            .orderBy(desc(usersTable.createdAt))
+            .limit(input.pageSize)
+            .offset(offset),
+          dbInstance.select({ count: sqlFn<number>`count(*)` }).from(usersTable).where(whereClause),
+        ]);
+
+        const total = Number(countRows[0]?.count ?? 0);
+        return { success: true, members: rows, total, page: input.page, pageSize: input.pageSize };
+      }),
+
+    // 管理者修改會員身分
+    updateMemberIdentity: protectedProcedure
+      .input(z.object({
+        userId: z.number(),
+        identityType: z.enum(['ibrain', 'gaodian', 'book_buyer', 'trial', 'unset']),
+        memberAccount: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以修改' });
+        }
+        const dbInstance = await db.getDb();
+        if (!dbInstance) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { users: usersTable } = await import('../drizzle/schema');
+        const { eq } = await import('drizzle-orm');
+        await dbInstance.update(usersTable)
+          .set({ identityType: input.identityType as any, memberAccount: input.memberAccount ?? null })
+          .where(eq(usersTable.id, input.userId));
+        return { success: true };
+      }),
   }),
   qaRecords: router({
     // 獲取問答記錄列表

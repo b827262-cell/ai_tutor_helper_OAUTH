@@ -63,6 +63,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
   { path: "/admin/credit-rules", label: "扣點規則設定", icon: Settings, permission: "view_dashboard" },
   { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
+  { path: "/admin/member-identity", label: "會員身分管理", icon: UserCheck, permission: "view_dashboard" },
   { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
   { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
   { path: "/admin/essay-management", label: "申論題管理", icon: PenSquare, permission: "view_dashboard" },

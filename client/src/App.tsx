@@ -139,6 +139,7 @@ import AdminSuggestionQuestions from "./pages/AdminSuggestionQuestions";
 import MyNotes from "./pages/MyNotes";
 import AdminWatermarkSettings from "./pages/AdminWatermarkSettings";
 import AdminVoucherRecords from "./pages/AdminVoucherRecords";
+import AdminMemberIdentity from "./pages/AdminMemberIdentity";
 
 
 function Router() {
@@ -275,6 +276,7 @@ function Router() {
       <Route path="/admin/suggestion-questions" component={AdminSuggestionQuestions} />
       <Route path="/admin/watermark-settings" component={AdminWatermarkSettings} />
       <Route path="/admin/voucher-records" component={AdminVoucherRecords} />
+      <Route path="/admin/member-identity" component={AdminMemberIdentity} />
       <Route path="/my-notes" component={MyNotes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

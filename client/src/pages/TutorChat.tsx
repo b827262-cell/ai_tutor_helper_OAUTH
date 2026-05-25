@@ -1879,7 +1879,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [voucherInput, setVoucherInput] = useState("");
   const [voucherCode, setVoucherCode] = useState<string | null>(null); // 已兌換的憑證編號
   const [voucherSuccess, setVoucherSuccess] = useState<{ message: string; credits: number } | null>(null);
-  const [voucherSkipped, setVoucherSkipped] = useState(false); // 使用者點「稍後再說」跳過驗證
   // 取得浮水印設定
   const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();
   // 檢查是否已兌換過
@@ -1908,12 +1907,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setVoucherCode(voucherStatus.record.voucherCode);
     }
   }, [voucherStatus]);
-  // 若啟用購書憑證驗證且尚未兌換，自動彈出對話框
-  React.useEffect(() => {
-    if (watermarkSettings?.voucherEnabled === 1 && voucherStatus && !voucherStatus.redeemed && !voucherCode) {
-      setVoucherDialogOpen(true);
-    }
-  }, [watermarkSettings, voucherStatus, voucherCode]);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -2112,71 +2106,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     </div>
   );
 
-  // 購書憑證驗證已啟用且使用者點了「稍後再說」：鎖住整個智能書本功能
-  const isVoucherRequired = watermarkSettings?.voucherEnabled === 1;
-  const hasValidVoucher = !!voucherCode && voucherCode !== 'SKIP';
   const isHandout = (selectedBook as any)?.contentType === 'handout';
-  if (isVoucherRequired && voucherSkipped && !hasValidVoucher) {
-    const bookPurchaseUrl = selectedBook?.purchaseUrl;
-    const bookMemberJoinUrl = (selectedBook as any)?.memberJoinUrl;
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-6 p-8">
-        <div className="text-center max-w-sm">
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 ${
-            isHandout ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-amber-100 dark:bg-amber-900/30'
-          }`}>
-            <Lock className={`w-10 h-10 ${isHandout ? 'text-purple-500' : 'text-amber-500'}`} />
-          </div>
-          {isHandout ? (
-            <>
-              <h2 className="text-xl font-bold text-foreground mb-2">請輸入學員編號以解鎖</h2>
-              <p className="text-sm text-muted-foreground mb-6">此講義需要學員編號才能使用。請輸入您的學員編號，或前往加入會員以取得編號。</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  className="w-full bg-purple-600 hover:bg-purple-700"
-                  onClick={() => { setVoucherSkipped(false); setVoucherDialogOpen(true); }}
-                >
-                  <BookOpen className="w-4 h-4 mr-2" />
-                  輸入學員編號
-                </Button>
-                {bookMemberJoinUrl && (
-                  <a href={bookMemberJoinUrl} target="_blank" rel="noopener noreferrer" className="w-full">
-                    <Button variant="outline" className="w-full">
-                      <User className="w-4 h-4 mr-2" />
-                      加入會員
-                    </Button>
-                  </a>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 className="text-xl font-bold text-foreground mb-2">請輸入購書憑證以解鎖</h2>
-              <p className="text-sm text-muted-foreground mb-6">本書需要購書憑證才能使用。請輸入您的購書憑證編號，或前往購買書本以取得憑證。</p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  className="w-full"
-                  onClick={() => { setVoucherSkipped(false); setVoucherDialogOpen(true); }}
-                >
-                  <BookOpen className="w-4 h-4 mr-2" />
-                  輸入購書憑證
-                </Button>
-                {bookPurchaseUrl && (
-                  <a href={bookPurchaseUrl} target="_blank" rel="noopener noreferrer" className="w-full">
-                    <Button variant="outline" className="w-full">
-                      <ShoppingCart className="w-4 h-4 mr-2" />
-                      前往購買書本
-                    </Button>
-                  </a>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-        {bookPickerUI}
-      </div>
-    );
-  }
 
   if (!pdfUrl) return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4">
@@ -2229,12 +2159,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={() => {
-                  setVoucherDialogOpen(false);
-                  setVoucherSkipped(true); // 鎖住功能，顯示購書連結提示畫面
-                }}
+                onClick={() => setVoucherDialogOpen(false)}
               >
-                稍後再說
+                取消
               </Button>
               <Button
                 className="flex-1"
