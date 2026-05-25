@@ -3329,11 +3329,32 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         ]).optional(),
         sourceCategory: z.string().optional(),
         tags: z.array(z.string()).optional(), // 標籤列表
+        linkedBookIds: z.array(z.number()).optional(), // 關聯的智能書本 ID 列表
       }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為 admin
         if (ctx.user.role !== "admin") {
           throw new Error("僅限管理員使用");
+        }
+
+        // 如果有傳入 linkedBookIds，將其合併到 tags JSON 中
+        let tagsValue: string | undefined = undefined;
+        if (input.linkedBookIds !== undefined || input.tags !== undefined) {
+          // 先讀取現有 tags
+          const dbConn = await getDb();
+          if (!dbConn) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+          const [existingRow] = await dbConn.select({ tags: knowledgeBasePdfs.tags }).from(knowledgeBasePdfs).where(eq(knowledgeBasePdfs.id, input.id));
+          let existingTagsObj: any = {};
+          if (existingRow?.tags) {
+            try { existingTagsObj = JSON.parse(existingRow.tags as string); } catch {}
+          }
+          if (input.tags !== undefined) {
+            existingTagsObj.labels = input.tags;
+          }
+          if (input.linkedBookIds !== undefined) {
+            existingTagsObj.linkedBookIds = input.linkedBookIds;
+          }
+          tagsValue = JSON.stringify(existingTagsObj);
         }
 
         await db.updateKnowledgeBasePdf(input.id, {
@@ -3343,7 +3364,7 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
           description: input.description,
           source: input.source,
           sourceCategory: input.sourceCategory,
-          tags: input.tags ? JSON.stringify(input.tags) : undefined, // 將標籤轉換為 JSON 字串
+          tags: tagsValue ?? (input.tags ? JSON.stringify(input.tags) : undefined),
         });
         return { success: true };
       }),

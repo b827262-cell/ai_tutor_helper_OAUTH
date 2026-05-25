@@ -63,6 +63,7 @@ export default function ExamQuestions() {
   const [editSourceCategory, setEditSourceCategory] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editSubjectName, setEditSubjectName] = useState(""); // 關聯類科名稱（存入 category 欄位）
+  const [editLinkedBookIds, setEditLinkedBookIds] = useState<number[]>([]); // 關聯的智能書本 ID 列表
   const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
   const [uploadMode, setUploadMode] = useState<'single' | 'pair'>('single'); // 上傳模式（單一/配對）
   const [pdfType, setPdfType] = useState<'exam' | 'answer'>('exam'); // PDF 類型（試卷/答案）
@@ -117,6 +118,8 @@ export default function ExamQuestions() {
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
   // 獲取 tutorSubjects 類科列表（用於關聯類科下拉選單）
   const { data: tutorSubjectsList } = trpc.tutorChat.getSubjects.useQuery();
+  // 獲取所有智能書本列表（用於關聯書本下拉選單）
+  const { data: smartBooksList } = trpc.smartBook.list.useQuery();
 
   // 批次拆解進度輯詢（每 3 科輯詢一次）
   const { data: batchExtractProgress } = trpc.knowledgeBase.getBatchExtractProgress.useQuery(
@@ -1100,6 +1103,13 @@ export default function ExamQuestions() {
     setEditSource(pdf.source || "manual_upload_exam");
     setEditSourceCategory(pdf.sourceCategory || "");
     setEditSubjectName(pdf.category || ""); // 預先將 category 填入關聯類科
+    // 從 tags JSON 解析 linkedBookIds
+    try {
+      const tagsObj = pdf.tags ? JSON.parse(pdf.tags) : {};
+      setEditLinkedBookIds(Array.isArray(tagsObj.linkedBookIds) ? tagsObj.linkedBookIds : []);
+    } catch {
+      setEditLinkedBookIds([]);
+    }
     
     // 嘗試從 description 中解析 JSON 格式的考試資訊
     try {
@@ -1134,6 +1144,7 @@ export default function ExamQuestions() {
       source: (editSource as any) || undefined,
       sourceCategory: editSourceCategory || undefined,
       description: editDescription || undefined,
+      linkedBookIds: editLinkedBookIds, // 關聯的智能書本 ID 列表
     });
   };
 
@@ -1891,26 +1902,35 @@ export default function ExamQuestions() {
                 建議格式：「考試名稱 - 科目名稱」
               </p>
             </div>
-            {/* 關聯類科（供老師精選題功能使用） */}
+            {/* 關聯書本（供老師精選題功能使用） */}
             <div className="space-y-2 border border-green-200 bg-green-50 rounded-md p-3">
-              <Label htmlFor="edit-subject-name" className="text-green-800 font-semibold">
-                🎯 關聯類科（老師精選題用）
+              <Label className="text-green-800 font-semibold">
+                📚 關聯書本（老師精選題用）
               </Label>
-              <Select value={editSubjectName} onValueChange={setEditSubjectName}>
-                <SelectTrigger id="edit-subject-name">
-                  <SelectValue placeholder="選擇要關聯的類科" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">不關聯類科</SelectItem>
-                  {tutorSubjectsList?.map((s) => (
-                    <SelectItem key={s.id} value={s.name}>
-                      {s.iconEmoji} {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="max-h-40 overflow-y-auto space-y-1 border border-green-200 rounded bg-white p-2">
+                {smartBooksList?.length === 0 && (
+                  <p className="text-xs text-muted-foreground">目前沒有書本</p>
+                )}
+                {smartBooksList?.map((book: any) => (
+                  <label key={book.id} className="flex items-center gap-2 cursor-pointer hover:bg-green-50 rounded px-1 py-0.5">
+                    <input
+                      type="checkbox"
+                      checked={editLinkedBookIds.includes(book.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setEditLinkedBookIds(prev => [...prev, book.id]);
+                        } else {
+                          setEditLinkedBookIds(prev => prev.filter(id => id !== book.id));
+                        }
+                      }}
+                      className="w-4 h-4 accent-green-600"
+                    />
+                    <span className="text-sm">{book.title}</span>
+                  </label>
+                ))}
+              </div>
               <p className="text-xs text-green-700">
-                選擇後，該解題書將出現在對應類科學生的「🎯 老師精選題」按鈕中
+                勾選後，該解題書將出現在對應書本學生的「🎯 老師精選題」按鈕中（可勾選多本）
               </p>
             </div>
             <div className="space-y-2">
