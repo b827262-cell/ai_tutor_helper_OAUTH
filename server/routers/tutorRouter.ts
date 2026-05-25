@@ -717,7 +717,7 @@ export const tutorPublicRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA, examSetQuestions, examSets, bookSuggestionCache } = await import('../../drizzle/schema');
+      const { smartBookChapters, smartBookUnitQA, smartBookChapterQA, examSetQuestions, examSets, bookSuggestionCache, bookCustomSuggestions, smartBooks } = await import('../../drizzle/schema');
       const excludeSet = new Set(input.excludeQuestions ?? []);
 
       // 【快取優先】若每本書快取已達 100 個，直接從快取隨機取 4 個
@@ -904,6 +904,81 @@ export const tutorPublicRouter = router({
       });
 
       if (deduped.length === 0) {
+        // 【先查後台自訂問題】
+        if (bookId0) {
+          const customQs = await db
+            .select({ question: bookCustomSuggestions.question })
+            .from(bookCustomSuggestions)
+            .where(and(
+              eq(bookCustomSuggestions.bookId, bookId0),
+              eq(bookCustomSuggestions.isActive, 1),
+            ))
+            .orderBy(bookCustomSuggestions.sortOrder, bookCustomSuggestions.id)
+            .limit(8);
+          if (customQs.length >= 4) {
+            return customQs.slice(0, 4).map(r => r.question);
+          }
+        }
+
+        // 【AI 根據書本名稱和講義章節生成建議問題】
+        try {
+          // 取書本名稱
+          let bookTitle = '';
+          let chapterTitles: string[] = [];
+          if (bookId0) {
+            const bookRow = await db.select({ title: smartBooks.title }).from(smartBooks).where(eq(smartBooks.id, bookId0)).limit(1);
+            bookTitle = bookRow[0]?.title ?? '';
+            // 取前 10 個章節標題作為上下文
+            const chapters = await db
+              .select({ title: smartBookChapters.title })
+              .from(smartBookChapters)
+              .where(eq(smartBookChapters.bookId, bookId0))
+              .orderBy(smartBookChapters.pageStart)
+              .limit(10);
+            chapterTitles = chapters.map(c => c.title).filter(Boolean);
+          }
+          const contextHint = chapterTitles.length > 0
+            ? `書本章節：${chapterTitles.join('、')}`
+            : '';
+          const aiRes = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一個專業的考試輔導老師。請根據書本名稱和章節資訊，生成 8 個學生最常問、最有學習價值的問題。問題要具體、有針對性，長度 10-25 字，結尾加「？」。回傳純 JSON 物件。' },
+              { role: 'user', content: `書本：${bookTitle}\n${contextHint}\n\n請生成 8 個建議問題。` },
+            ],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'suggestions',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    questions: { type: 'array', items: { type: 'string' } },
+                  },
+                  required: ['questions'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+          const parsed = JSON.parse(aiRes.choices[0].message.content as string);
+          const aiQuestions: string[] = (parsed.questions ?? []).slice(0, 8).filter((q: string) => q && q.length >= 8);
+          if (aiQuestions.length >= 4) {
+            // 儲存到後台自訂問題表，下次直接用
+            if (bookId0) {
+              const now = Date.now();
+              for (let i = 0; i < aiQuestions.length; i++) {
+                await db.execute(
+                  sql`INSERT IGNORE INTO book_custom_suggestions (book_id, question, sort_order, is_active, source, created_at, updated_at) VALUES (${bookId0}, ${aiQuestions[i]}, ${i}, 1, 'ai_generated', ${now}, ${now})`
+                );
+              }
+            }
+            return aiQuestions.slice(0, 4);
+          }
+        } catch {
+          // AI 生成失敗，使用通用問題
+        }
+        // 最終 fallback
         return [
           '這本書的重點知識點有哪些？',
           '請整理這本書的核心概念',

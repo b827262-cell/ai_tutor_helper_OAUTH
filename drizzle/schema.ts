@@ -3654,3 +3654,22 @@ export const bookVoucherRecords = mysqlTable("book_voucher_records", {
 ]);
 export type BookVoucherRecord = typeof bookVoucherRecords.$inferSelect;
 export type InsertBookVoucherRecord = typeof bookVoucherRecords.$inferInsert;
+
+// 書本自訂建議問題（後台管理，優先於自動生成）
+export const bookCustomSuggestions = mysqlTable("book_custom_suggestions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  question: varchar("question", { length: 300 }).notNull(),
+  sortOrder: int("sort_order").notNull().default(0),
+  isActive: tinyint("is_active").notNull().default(1),
+  source: mysqlEnum("source", ["manual", "ai_generated", "from_chapter"]).notNull().default("manual"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+  createdBy: int("created_by"),
+},
+(table) => [
+  index("bcs_book_idx").on(table.bookId),
+  index("bcs_book_active_idx").on(table.bookId, table.isActive),
+]);
+export type BookCustomSuggestion = typeof bookCustomSuggestions.$inferSelect;
+export type InsertBookCustomSuggestion = typeof bookCustomSuggestions.$inferInsert;
