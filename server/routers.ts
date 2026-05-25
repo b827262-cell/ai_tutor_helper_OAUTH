@@ -320,6 +320,50 @@ export const appRouter = router({
       await db.updateUser(ctx.user.id, { isFirstLogin: 0 } as any);
       return { success: true };
     }),
+    // 設定用戶身分（知識達/高點/購書者/試玩）
+    setIdentity: protectedProcedure
+      .input(z.object({
+        identityType: z.enum(['ibrain', 'gaodian', 'book_buyer', 'trial']),
+        memberAccount: z.string().optional(), // 帳號（知識達用身分證，高點用 Email）
+        memberPassword: z.string().optional(), // 密碼（展示用，不儲存明文）
+        voucherCode: z.string().optional(), // 購書憑證（購書者用）
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { users: usersTable } = await import('../drizzle/schema');
+        // 檢查是否已設定過身分（不重複贈點）
+        const [currentUser] = await database.select({ identityType: usersTable.identityType }).from(usersTable).where(eq(usersTable.id, ctx.user.id)).limit(1);
+        const alreadySet = currentUser?.identityType && currentUser.identityType !== 'unset';
+        // 更新身分類型和帳號
+        await database.update(usersTable).set({
+          identityType: input.identityType,
+          memberAccount: input.memberAccount || null,
+        }).where(eq(usersTable.id, ctx.user.id));
+        // 首次設定身分才贈點
+        if (!alreadySet) {
+          const settings = await db.getCreditsSystemSettings();
+          let grantAmount = 0;
+          let grantDesc = '';
+          if (input.identityType === 'ibrain') {
+            grantAmount = settings.ibrainGrantAmount;
+            grantDesc = `知識達學員驗證贈點 ${grantAmount} 點`;
+          } else if (input.identityType === 'gaodian') {
+            grantAmount = settings.gaodianGrantAmount;
+            grantDesc = `高點學員驗證贈點 ${grantAmount} 點`;
+          } else if (input.identityType === 'book_buyer') {
+            grantAmount = settings.bookBuyerGrantAmount;
+            grantDesc = `購書者驗證贈點 ${grantAmount} 點`;
+          } else if (input.identityType === 'trial') {
+            grantAmount = settings.trialDailyGrantAmount;
+            grantDesc = `試玩訪客贈點 ${grantAmount} 點`;
+          }
+          if (grantAmount > 0) {
+            await db.addUserCredits(ctx.user.id, grantAmount, 'initial_grant', grantDesc);
+          }
+        }
+        return { success: true, identityType: input.identityType };
+      }),
     // 取得側欄排序設定
     getSidebarOrder: protectedProcedure.query(async ({ ctx }) => {
       const db2 = await getDb();
@@ -12900,6 +12944,12 @@ ${contentSummary}`;
         dailyGrantAmount: z.number().min(0).max(1000).optional(),
         purchaseEnabled: z.boolean().optional(),
         smartBookUnlockCredits: z.number().min(0).max(9999).optional(),
+        ibrainGrantAmount: z.number().min(0).max(9999).optional(),
+        gaodianGrantAmount: z.number().min(0).max(9999).optional(),
+        bookBuyerGrantAmount: z.number().min(0).max(9999).optional(),
+        trialDailyGrantAmount: z.number().min(0).max(9999).optional(),
+        ibrainApiUrl: z.string().optional(),
+        gaodianApiUrl: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         if (ctx.user.role !== 'admin') {

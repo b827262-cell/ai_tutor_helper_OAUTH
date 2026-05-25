@@ -306,7 +306,7 @@ export async function getConversationsByUserId(
   return db
     .select()
     .from(conversations)
-    .where(eq(conversations.userId, userId))
+    .where(and(eq(conversations.userId, userId), eq(conversations.isTrialHidden, 0)))
     .orderBy(desc(conversations.lastMessageAt))
     .limit(limit);
 }
@@ -323,7 +323,7 @@ export async function getLastActiveConversation(
   const result = await db
     .select()
     .from(conversations)
-    .where(and(eq(conversations.userId, userId), gt(conversations.messageCount, 0)))
+    .where(and(eq(conversations.userId, userId), gt(conversations.messageCount, 0), eq(conversations.isTrialHidden, 0)))
     .orderBy(desc(conversations.lastMessageAt))
     .limit(1);
   return result[0] ?? null;
@@ -9533,12 +9533,26 @@ export async function getCreditsSystemSettings(): Promise<{
   dailyGrantAmount: number;
   purchaseEnabled: boolean;
   smartBookUnlockCredits: number;
+  ibrainGrantAmount: number;
+  gaodianGrantAmount: number;
+  bookBuyerGrantAmount: number;
+  trialDailyGrantAmount: number;
+  ibrainApiUrl: string;
+  gaodianApiUrl: string;
 }> {
-  const [initialGrant, dailyGrant, purchaseEnabled, smartBookUnlock] = await Promise.all([
+  const [initialGrant, dailyGrant, purchaseEnabled, smartBookUnlock,
+    ibrainGrant, gaodianGrant, bookBuyerGrant, trialDailyGrant,
+    ibrainApiUrl, gaodianApiUrl] = await Promise.all([
     getSystemSetting('credits_initial_grant_amount'),
     getSystemSetting('credits_daily_grant_amount'),
     getSystemSetting('credits_purchase_enabled'),
     getSystemSetting('smart_book_unlock_credits'),
+    getSystemSetting('identity_ibrain_grant_amount'),
+    getSystemSetting('identity_gaodian_grant_amount'),
+    getSystemSetting('identity_book_buyer_grant_amount'),
+    getSystemSetting('identity_trial_daily_grant_amount'),
+    getSystemSetting('identity_ibrain_api_url'),
+    getSystemSetting('identity_gaodian_api_url'),
   ]);
 
   return {
@@ -9546,6 +9560,12 @@ export async function getCreditsSystemSettings(): Promise<{
     dailyGrantAmount: dailyGrant ? parseInt(dailyGrant, 10) : 10,
     purchaseEnabled: purchaseEnabled === 'true',
     smartBookUnlockCredits: smartBookUnlock ? parseInt(smartBookUnlock, 10) : 50,
+    ibrainGrantAmount: ibrainGrant ? parseInt(ibrainGrant, 10) : 300,
+    gaodianGrantAmount: gaodianGrant ? parseInt(gaodianGrant, 10) : 300,
+    bookBuyerGrantAmount: bookBuyerGrant ? parseInt(bookBuyerGrant, 10) : 300,
+    trialDailyGrantAmount: trialDailyGrant ? parseInt(trialDailyGrant, 10) : 10,
+    ibrainApiUrl: ibrainApiUrl || '',
+    gaodianApiUrl: gaodianApiUrl || '',
   };
 }
 
@@ -9612,6 +9632,7 @@ export async function grantDailyCreditsIfNeeded(userId: number): Promise<{ grant
       lastDailyGrantDate: users.lastDailyGrantDate,
       permanentCredits: users.permanentCredits,
       dailyCredits: users.dailyCredits,
+      identityType: users.identityType,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -9622,7 +9643,9 @@ export async function grantDailyCreditsIfNeeded(userId: number): Promise<{ grant
 
   // 讀取設定的每日贈點數量
   const settings = await getCreditsSystemSettings();
-  const amount = settings.dailyGrantAmount;
+  // 試玩訪客使用試玩每日贈點數，其他身分使用一般每日贈點數
+  const isTrial = user.identityType === 'trial' || !user.identityType;
+  const amount = isTrial ? (settings.trialDailyGrantAmount ?? 10) : settings.dailyGrantAmount;
 
   // 在 transaction 中：歸零舊的每日點數，發放新的每日點數
   await database.transaction(async (tx) => {
@@ -9646,6 +9669,13 @@ export async function grantDailyCreditsIfNeeded(userId: number): Promise<{ grant
       balanceBefore,
       balanceAfter,
     });
+
+    // 試玩訪客：隱藏昨天的對話（前台不顯示，後台仍可查）
+    if (isTrial) {
+      await tx.update(conversations)
+        .set({ isTrialHidden: 1 })
+        .where(eq(conversations.userId, userId));
+    }
   });
 
   return { granted: true, amount };
@@ -9659,36 +9689,44 @@ export async function updateCreditsSystemSettings(settings: {
   dailyGrantAmount?: number;
   purchaseEnabled?: boolean;
   smartBookUnlockCredits?: number;
+  ibrainGrantAmount?: number;
+  gaodianGrantAmount?: number;
+  bookBuyerGrantAmount?: number;
+  trialDailyGrantAmount?: number;
+  ibrainApiUrl?: string;
+  gaodianApiUrl?: string;
 }): Promise<void> {
   const tasks: Promise<void>[] = [];
 
   if (settings.initialGrantAmount !== undefined) {
-    tasks.push(setSystemSetting(
-      'credits_initial_grant_amount',
-      String(settings.initialGrantAmount),
-      '首次登入贈點數量'
-    ));
+    tasks.push(setSystemSetting('credits_initial_grant_amount', String(settings.initialGrantAmount), '首次登入贈點數量'));
   }
   if (settings.dailyGrantAmount !== undefined) {
-    tasks.push(setSystemSetting(
-      'credits_daily_grant_amount',
-      String(settings.dailyGrantAmount),
-      '每日贈點數量（用不完歸零）'
-    ));
+    tasks.push(setSystemSetting('credits_daily_grant_amount', String(settings.dailyGrantAmount), '每日贈點數量（用不完歸零）'));
   }
   if (settings.purchaseEnabled !== undefined) {
-    tasks.push(setSystemSetting(
-      'credits_purchase_enabled',
-      settings.purchaseEnabled ? 'true' : 'false',
-      '是否開放購買點數'
-    ));
+    tasks.push(setSystemSetting('credits_purchase_enabled', settings.purchaseEnabled ? 'true' : 'false', '是否開放購買點數'));
   }
   if (settings.smartBookUnlockCredits !== undefined) {
-    tasks.push(setSystemSetting(
-      'smart_book_unlock_credits',
-      String(settings.smartBookUnlockCredits),
-      '智能書本首次解鎖贈點全域預設數量'
-    ));
+    tasks.push(setSystemSetting('smart_book_unlock_credits', String(settings.smartBookUnlockCredits), '智能書本首次解鎖贈點全域預設數量'));
+  }
+  if (settings.ibrainGrantAmount !== undefined) {
+    tasks.push(setSystemSetting('identity_ibrain_grant_amount', String(settings.ibrainGrantAmount), '知識達學員首次驗證贈點數量'));
+  }
+  if (settings.gaodianGrantAmount !== undefined) {
+    tasks.push(setSystemSetting('identity_gaodian_grant_amount', String(settings.gaodianGrantAmount), '高點學員首次驗證贈點數量'));
+  }
+  if (settings.bookBuyerGrantAmount !== undefined) {
+    tasks.push(setSystemSetting('identity_book_buyer_grant_amount', String(settings.bookBuyerGrantAmount), '購書者首次驗證贈點數量'));
+  }
+  if (settings.trialDailyGrantAmount !== undefined) {
+    tasks.push(setSystemSetting('identity_trial_daily_grant_amount', String(settings.trialDailyGrantAmount), '試玩訪客每日贈點數量'));
+  }
+  if (settings.ibrainApiUrl !== undefined) {
+    tasks.push(setSystemSetting('identity_ibrain_api_url', settings.ibrainApiUrl, '知識達會員驗證 API 網址'));
+  }
+  if (settings.gaodianApiUrl !== undefined) {
+    tasks.push(setSystemSetting('identity_gaodian_api_url', settings.gaodianApiUrl, '高點會員驗證 API 網址'));
   }
 
   await Promise.all(tasks);

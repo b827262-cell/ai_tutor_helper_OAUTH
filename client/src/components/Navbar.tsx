@@ -217,6 +217,7 @@ export default function Navbar() {
                 variant="ghost"
                 size="sm"
                 className="flex items-center gap-2 px-3 py-1 bg-primary/10 rounded-full hover:bg-primary/20"
+                onClick={() => setLocation('/credits-history')}
               >
                 <Coins className="w-4 h-4 text-primary" />
                 <span

@@ -109,6 +109,7 @@ import AdminConversationLogs from "./pages/AdminConversationLogs";
 import BannedUsers from "./pages/BannedUsers";
 import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
+import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
 import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
 import AdminAiSettings from "./pages/AdminAiSettings";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
@@ -336,9 +337,12 @@ function AppContent() {
   const isLearningPage = location.startsWith('/learning/');
   // 後台頁面統一加入 AdminNavbar（漢堡選單）
   const isAdminPage = location === '/admin' || location.startsWith('/admin/');
+  // 身分選擇對話框：已登入且尚未設定身分時顯示
+  const showIdentityModal = !!(user && (user as any).identityType === 'unset' && !isAdminPage);
   return (
     <StudentAccessGuard>
-      {/* 首次登入扣點規則說明彈窗（已停用） */}
+      {/* 身分選擇對話框 */}
+      {showIdentityModal && <IdentitySelectionModal open={showIdentityModal} onClose={() => {}} />}
       {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
       <CoinAnimation />
       {isChatPage ? (

@@ -215,6 +215,7 @@ export const conversations = mysqlTable("conversations", {
 	messageCount: int().default(0).notNull(),
 	studyMinutes: int().default(0).notNull(),
 	chatStyle: varchar({ length: 50 }).default('brother_kind'),
+	isTrialHidden: tinyint("is_trial_hidden").default(0).notNull(), // 試玩訪客每日重置時標記為隱藏（前台不顯示，後台可查）
 },
 (table) => [
 	index("userId_idx").on(table.userId),
@@ -1503,6 +1504,12 @@ export const users = mysqlTable("users", {
 	isBanned: tinyint("is_banned").default(0).notNull(), // 1=已封鎖，禁止登入
 	banReason: text("ban_reason"), // 封鎖原因
 	bannedAt: timestamp("banned_at", { mode: 'string' }), // 封鎖時間
+	// 身分類型：ibrain=知識達學員, gaodian=高點學員, trial=試玩訪客, unset=尚未選擇
+	identityType: mysqlEnum("identity_type", ['ibrain','gaodian','book_buyer','trial','unset']).default('unset'),
+	// 知識達/高點帳號（綁定用）
+	memberAccount: varchar("member_account", { length: 255 }), // 帳號（身分證/Email）
+	// 試玩每日重置日期
+	trialResetDate: varchar("trial_reset_date", { length: 10 }), // YYYY-MM-DD 格式
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),

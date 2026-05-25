@@ -23,6 +23,12 @@ export default function AdminCreditsManagement() {
   const [dailyGrantAmount, setDailyGrantAmount] = useState("10");
   const [purchaseEnabled, setPurchaseEnabled] = useState(false);
   const [smartBookUnlockCredits, setSmartBookUnlockCredits] = useState("50");
+  const [ibrainGrantAmount, setIbrainGrantAmount] = useState("300");
+  const [gaodianGrantAmount, setGaodianGrantAmount] = useState("300");
+  const [bookBuyerGrantAmount, setBookBuyerGrantAmount] = useState("300");
+  const [trialDailyGrantAmount, setTrialDailyGrantAmount] = useState("10");
+  const [ibrainApiUrl, setIbrainApiUrl] = useState("");
+  const [gaodianApiUrl, setGaodianApiUrl] = useState("");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // 讀取系統設定
@@ -37,6 +43,12 @@ export default function AdminCreditsManagement() {
       setDailyGrantAmount(String(s.dailyGrantAmount));
       setPurchaseEnabled(s.purchaseEnabled);
       setSmartBookUnlockCredits(String(s.smartBookUnlockCredits ?? 50));
+      setIbrainGrantAmount(String(s.ibrainGrantAmount ?? 300));
+      setGaodianGrantAmount(String(s.gaodianGrantAmount ?? 300));
+      setBookBuyerGrantAmount(String(s.bookBuyerGrantAmount ?? 300));
+      setTrialDailyGrantAmount(String(s.trialDailyGrantAmount ?? 10));
+      setIbrainApiUrl(s.ibrainApiUrl ?? '');
+      setGaodianApiUrl(s.gaodianApiUrl ?? '');
       setSettingsLoaded(true);
     }
   }, [settingsQuery.data, settingsLoaded]);
@@ -80,14 +92,28 @@ export default function AdminCreditsManagement() {
     const initialNum = parseInt(initialGrantAmount);
     const dailyNum = parseInt(dailyGrantAmount);
     const smartBookUnlockNum = parseInt(smartBookUnlockCredits);
+    const ibrainNum = parseInt(ibrainGrantAmount);
+    const gaodianNum = parseInt(gaodianGrantAmount);
+    const bookBuyerNum = parseInt(bookBuyerGrantAmount);
+    const trialDailyNum = parseInt(trialDailyGrantAmount);
     if (isNaN(initialNum) || initialNum < 0) { toast.error("首次贈點數量必須為非負整數"); return; }
     if (isNaN(dailyNum) || dailyNum < 0) { toast.error("每日贈點數量必須為非負整數"); return; }
     if (isNaN(smartBookUnlockNum) || smartBookUnlockNum < 0) { toast.error("智能書本首次解鎖贈點必須為非負整數"); return; }
+    if (isNaN(ibrainNum) || ibrainNum < 0) { toast.error("知識達贈點必須為非負整數"); return; }
+    if (isNaN(gaodianNum) || gaodianNum < 0) { toast.error("高點贈點必須為非負整數"); return; }
+    if (isNaN(bookBuyerNum) || bookBuyerNum < 0) { toast.error("購書者贈點必須為非負整數"); return; }
+    if (isNaN(trialDailyNum) || trialDailyNum < 0) { toast.error("試玩每日贈點必須為非負整數"); return; }
     updateSettingsMutation.mutate({
       initialGrantAmount: initialNum,
       dailyGrantAmount: dailyNum,
       purchaseEnabled,
       smartBookUnlockCredits: smartBookUnlockNum,
+      ibrainGrantAmount: ibrainNum,
+      gaodianGrantAmount: gaodianNum,
+      bookBuyerGrantAmount: bookBuyerNum,
+      trialDailyGrantAmount: trialDailyNum,
+      ibrainApiUrl,
+      gaodianApiUrl,
     });
   };
 
@@ -204,6 +230,54 @@ export default function AdminCreditsManagement() {
                           className="w-32"
                         />
                         <span className="text-sm text-muted-foreground">點（各書可在書本設定中單獨覆蓋）</span>
+                      </div>
+                    </div>
+
+                    {/* 身分贈點設定 */}
+                    <div className="border-t pt-4 space-y-4">
+                      <p className="text-sm font-semibold text-foreground">身分驗證贈點設定</p>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">知識達學員首次驗證贈點</Label>
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min="0" max="9999" value={ibrainGrantAmount} onChange={(e) => setIbrainGrantAmount(e.target.value)} className="w-24" />
+                            <span className="text-xs text-muted-foreground">點</span>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">高點學員首次驗證贈點</Label>
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min="0" max="9999" value={gaodianGrantAmount} onChange={(e) => setGaodianGrantAmount(e.target.value)} className="w-24" />
+                            <span className="text-xs text-muted-foreground">點</span>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">購書者首次驗證贈點</Label>
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min="0" max="9999" value={bookBuyerGrantAmount} onChange={(e) => setBookBuyerGrantAmount(e.target.value)} className="w-24" />
+                            <span className="text-xs text-muted-foreground">點</span>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">試玩訪客每日贈點</Label>
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min="0" max="9999" value={trialDailyGrantAmount} onChange={(e) => setTrialDailyGrantAmount(e.target.value)} className="w-24" />
+                            <span className="text-xs text-muted-foreground">點/天</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 會員驗證 API 設定 */}
+                    <div className="border-t pt-4 space-y-4">
+                      <p className="text-sm font-semibold text-foreground">會員驗證 API 設定（預留）</p>
+                      <div className="space-y-2">
+                        <Label className="text-xs text-muted-foreground">知識達會員驗證 API 網址</Label>
+                        <Input placeholder="https://api.ibrain.com.tw/member/verify" value={ibrainApiUrl} onChange={(e) => setIbrainApiUrl(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs text-muted-foreground">高點會員驗證 API 網址</Label>
+                        <Input placeholder="https://api.get.com.tw/member/verify" value={gaodianApiUrl} onChange={(e) => setGaodianApiUrl(e.target.value)} />
                       </div>
                     </div>
 
