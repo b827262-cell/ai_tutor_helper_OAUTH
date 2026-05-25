@@ -341,8 +341,13 @@ function AppContent() {
   const isLearningPage = location.startsWith('/learning/');
   // 後台頁面統一加入 AdminNavbar（漢堡選單）
   const isAdminPage = location === '/admin' || location.startsWith('/admin/');
-  // 身分選擇對話框：已登入且尚未設定身分時顯示
-  const showIdentityModal = !!(user && (user as any).identityType === 'unset' && !isAdminPage);
+  // 身分選擇對話框：已登入且尚未設定身分時顯示（identityType 為 'unset' 或 null 都要顯示）
+  const identityNotSet = !loading && !!user && !isAdminPage && (
+    (user as any).identityType === 'unset' ||
+    (user as any).identityType === null ||
+    (user as any).identityType === undefined
+  );
+  const showIdentityModal = identityNotSet;
   return (
     <StudentAccessGuard>
       {/* 身分選擇對話框 */}

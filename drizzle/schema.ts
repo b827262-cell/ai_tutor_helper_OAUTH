@@ -1514,6 +1514,8 @@ export const users = mysqlTable("users", {
 (table) => [
 	index("users_openId_unique").on(table.openId),
 ]);
+export type User = typeof users.$inferSelect;
+export type InsertUser = typeof users.$inferInsert;
 
 export const wrongQuestions = mysqlTable("wrong_questions", {
 	id: int().autoincrement().notNull(),

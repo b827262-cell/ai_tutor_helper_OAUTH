@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import * as cheerio from 'cheerio';
 import {
   users,
+  User,
   InsertUser,
   conversations,
   Conversation,
