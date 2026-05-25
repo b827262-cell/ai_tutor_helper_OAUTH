@@ -3007,7 +3007,7 @@ export default function TutorChat() {
               </div>
               <h2 className="text-xl font-bold text-foreground mb-2">{displayTitle ?? book?.title ?? "AI 助教"}</h2>
               <p className="text-muted-foreground mb-8 max-w-md mx-auto">
-                我會精準搜尋講義頁碼來回答您的問題，並對照歷年考古題，讓學習更有效率
+                精準搜尋書本講義回答問題
               </p>
               {/* 推薦問題區 */}
               <div className="max-w-lg mx-auto">
