@@ -323,7 +323,7 @@ export default function TutorHome() {
             <GraduationCap className="w-8 h-8 text-primary" />
           </div>
           <h1 className="text-2xl font-bold text-foreground mb-2">iBrain AI 助教</h1>
-          <p className="text-muted-foreground mb-6">精準搜尋講義頁碼，讓學習更有效率</p>
+          <p className="text-muted-foreground mb-6">智能搜尋書本及講義內容，精準回答問題</p>
           <Button size="lg" onClick={() => navigate("/")}>登入開始使用</Button>
         </div>
       </div>
