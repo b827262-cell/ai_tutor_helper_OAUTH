@@ -1874,6 +1874,45 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
   const [pdfScale, setPdfScale] = useState<number>(1.0);
+  // 購書憑證
+  const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [voucherCode, setVoucherCode] = useState<string | null>(null); // 已兌換的憑證編號
+  const [voucherSuccess, setVoucherSuccess] = useState<{ message: string; credits: number } | null>(null);
+  // 取得浮水印設定
+  const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();
+  // 檢查是否已兌換過
+  const { data: voucherStatus } = trpc.bookVoucher.checkRedeemed.useQuery(
+    { bookId },
+    { enabled: !!bookId }
+  );
+  // 兌換購書憑證
+  const redeemVoucherMutation = trpc.bookVoucher.redeemVoucher.useMutation({
+    onSuccess: (data) => {
+      if (data.alreadyRedeemed) {
+        toast.info(data.message);
+        setVoucherCode(voucherInput);
+        setVoucherDialogOpen(false);
+      } else {
+        setVoucherCode(voucherInput);
+        setVoucherSuccess({ message: data.message, credits: data.creditsGranted });
+        setVoucherDialogOpen(false);
+      }
+    },
+    onError: (err) => toast.error("兌換失敗：" + err.message),
+  });
+  // 若已兌換過，直接設定 voucherCode
+  React.useEffect(() => {
+    if (voucherStatus?.redeemed && voucherStatus.record?.voucherCode) {
+      setVoucherCode(voucherStatus.record.voucherCode);
+    }
+  }, [voucherStatus]);
+  // 若啟用購書憑證驗證且尚未兌換，自動彈出對話框
+  React.useEffect(() => {
+    if (watermarkSettings?.voucherEnabled === 1 && voucherStatus && !voucherStatus.redeemed && !voucherCode) {
+      setVoucherDialogOpen(true);
+    }
+  }, [watermarkSettings, voucherStatus, voucherCode]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -2090,6 +2129,73 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {/* 隱藏的 file input */}
       <input ref={splitFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleSplitFileSelect} />
 
+      {/* 購書憑證對話框 */}
+      {voucherDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+            <div className="flex flex-col items-center text-center mb-5">
+              <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-3">
+                <BookOpen className="w-7 h-7 text-primary" />
+              </div>
+              <h2 className="text-lg font-bold text-foreground mb-1">購書憑證驗證</h2>
+              <p className="text-sm text-muted-foreground">{watermarkSettings?.voucherPrompt || '請輸入您的購書憑證編號以解鎖閱讀'}</p>
+            </div>
+            <Input
+              value={voucherInput}
+              onChange={e => setVoucherInput(e.target.value)}
+              placeholder="請輸入憑證編號"
+              className="mb-3"
+              onKeyDown={e => {
+                if (e.key === 'Enter' && voucherInput.trim()) {
+                  redeemVoucherMutation.mutate({ bookId, voucherCode: voucherInput.trim() });
+                }
+              }}
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  setVoucherDialogOpen(false);
+                  setVoucherCode('SKIP'); // 跳過驗證，不顯示浮水印憑證編號
+                }}
+              >
+                稍後再說
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={!voucherInput.trim() || redeemVoucherMutation.isPending}
+                onClick={() => redeemVoucherMutation.mutate({ bookId, voucherCode: voucherInput.trim() })}
+              >
+                {redeemVoucherMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                確認憑證
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 購書成功感謝動畫 */}
+      {voucherSuccess && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-2xl p-8 w-full max-w-sm mx-4 text-center">
+            <div className="w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mx-auto mb-4">
+              <span className="text-4xl">🎉</span>
+            </div>
+            <h2 className="text-xl font-bold text-foreground mb-2">購書成功！</h2>
+            <p className="text-sm text-muted-foreground mb-3">{voucherSuccess.message}</p>
+            {voucherSuccess.credits > 0 && (
+              <div className="bg-primary/10 rounded-xl py-3 px-4 mb-4">
+                <p className="text-2xl font-bold text-primary">+{voucherSuccess.credits} 點</p>
+                <p className="text-xs text-muted-foreground mt-0.5">已存入您的帳戶</p>
+              </div>
+            )}
+            <Button className="w-full" onClick={() => setVoucherSuccess(null)}>開始閱讀</Button>
+          </div>
+        </div>
+      )}
+
       {/* 左側章節列表 */}
       {showSidebar && (
         <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${fontSize}px` }}>
@@ -2206,6 +2312,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             externalPage={currentPage}
             onPageChange={(page) => setCurrentPage(page)}
             scale={pdfScale}
+            watermark={watermarkSettings}
+            voucherCode={voucherCode}
           />
         </div>
       </div>

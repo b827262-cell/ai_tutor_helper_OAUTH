@@ -945,6 +945,7 @@ export const smartBookAdminRouter = router({
     hasPageNumbers: z.boolean().optional(),
     bypassPassword: z.string().nullable().optional(), // null 表示清除密碼
     language: z.enum(["zh", "en"]).optional(), // 書本語言
+    purchaseGiftCredits: z.number().min(0).max(9999).optional(), // 購書憑證贈點數
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     clearCover: z.boolean().optional(), // true = 刪除封面
@@ -966,6 +967,7 @@ export const smartBookAdminRouter = router({
     if (updates.hasPageNumbers !== undefined) updateData.hasPageNumbers = updates.hasPageNumbers ? 1 : 0;
     if (updates.bypassPassword !== undefined) updateData.bypassPassword = updates.bypassPassword || null; // 空字串視為 null
     if (updates.language !== undefined) updateData.language = updates.language;
+    if (updates.purchaseGiftCredits !== undefined) updateData.purchaseGiftCredits = updates.purchaseGiftCredits;
 
     // 如果要清除封面
     if (input.clearCover) {

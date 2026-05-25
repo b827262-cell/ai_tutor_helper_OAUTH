@@ -71,6 +71,7 @@ import { convertChineseRouter } from "./routers/convertChineseRouter";
 import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRouter";
 import { checklistRouter } from "./routers/checklistRouter";
 import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorSubjectVideoCoursesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
+import { watermarkAdminRouter, watermarkPublicRouter, bookVoucherRouter } from "./routers/watermarkRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -240,6 +241,11 @@ export const appRouter = router({
   savedNotes: savedNotesRouter,
   aiClassroom: aiClassroomRouter,
   aiClassroomAdmin: aiClassroomAdminRouter,
+
+  // ==================== 浮水印管理 ====================
+  watermarkAdmin: watermarkAdminRouter,
+  watermarkPublic: watermarkPublicRouter,
+  bookVoucher: bookVoucherRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

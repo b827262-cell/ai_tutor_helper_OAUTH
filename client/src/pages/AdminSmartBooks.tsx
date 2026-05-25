@@ -1512,6 +1512,7 @@ function BookSettingsDialog({
   const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沖用全域預設
   const [unlockValidDays, setUnlockValidDays] = useState<string>(""); // 空字串 = 永久有效
   const [bookLanguage, setBookLanguage] = useState<"zh" | "en">((book as any)?.language || "zh");
+  const [purchaseGiftCredits, setPurchaseGiftCredits] = useState<string>(String((book as any)?.purchaseGiftCredits ?? 0));
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -1532,6 +1533,7 @@ function BookSettingsDialog({
       setCoverFile(null);
       setClearCover(false);
       setBookLanguage((book as any).language || "zh");
+      setPurchaseGiftCredits(String((book as any)?.purchaseGiftCredits ?? 0));
     }
   }, [book]);
 
@@ -1584,6 +1586,7 @@ function BookSettingsDialog({
         coverFileName,
         clearCover: clearCover && !coverFile ? true : undefined,
         language: bookLanguage,
+        purchaseGiftCredits: parseInt(purchaseGiftCredits) || 0,
       });
     } finally {
       setUploadingCover(false);
@@ -1732,6 +1735,24 @@ function BookSettingsDialog({
             {bookLanguage === "en" && (
               <p className="text-xs text-green-600 mt-1">✅ AI 將用中文講解英文單字，並以英文語音朜讀例句</p>
             )}
+          </div>
+
+          {/* 購書憑證贈點數 */}
+          <div>
+            <Label className="text-sm font-medium">購書憑證贈點數</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                type="number"
+                min="0"
+                max="9999"
+                value={purchaseGiftCredits}
+                onChange={e => setPurchaseGiftCredits(e.target.value)}
+                placeholder="0"
+                className="w-40 text-sm"
+              />
+              <span className="text-xs text-gray-500">點</span>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">學生輸入購書憑證後贈送的點數（設為 0 則不贈點，每人每本只能兌換一次）</p>
           </div>
 
           {/* 購書連結 */}

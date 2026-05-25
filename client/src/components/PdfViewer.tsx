@@ -25,6 +25,22 @@ import "react-pdf/dist/Page/TextLayer.css";
 // 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
+interface WatermarkConfig {
+  isEnabled: number;
+  textEnabled: number;
+  textTemplate: string;
+  fontSize: number;
+  fontColor: string;
+  imageEnabled: number;
+  imageUrl: string | null | undefined;
+  imageWidth: number;
+  imageHeight: number;
+  opacity: number;
+  rotation: number;
+  repeatX: number;
+  repeatY: number;
+}
+
 interface PdfViewerProps {
   url: string | null | undefined;
   className?: string;
@@ -37,6 +53,10 @@ interface PdfViewerProps {
   onPageChange?: (page: number) => void;
   /** 外部控制的縮放比例（若提供，元件會以此為基準） */
   scale?: number;
+  /** 浮水印設定 */
+  watermark?: WatermarkConfig | null;
+  /** 購書憑證編號（用於替換浮水印文字中的 {voucherCode}） */
+  voucherCode?: string | null;
 }
 
 export default function PdfViewer({
@@ -48,6 +68,8 @@ export default function PdfViewer({
   externalPage,
   onPageChange,
   scale: externalScale,
+  watermark,
+  voucherCode,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -230,6 +252,60 @@ export default function PdfViewer({
         style={{ minHeight: 0 }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        {/* 浮水印層 */}
+        {watermark && watermark.isEnabled === 1 && (
+          <div
+            className="pdf-viewer-no-print absolute inset-0 pointer-events-none overflow-hidden"
+            style={{ zIndex: 10 }}
+          >
+            {Array.from({ length: watermark.repeatY }).map((_, y) =>
+              Array.from({ length: watermark.repeatX }).map((_, x) => {
+                const displayText = watermark.textEnabled === 1
+                  ? watermark.textTemplate.replace('{voucherCode}', voucherCode && voucherCode !== 'SKIP' ? voucherCode : '')
+                  : '';
+                return (
+                  <div
+                    key={`wm-${x}-${y}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${(x / watermark.repeatX) * 100 + 50 / watermark.repeatX}%`,
+                      top: `${(y / watermark.repeatY) * 100 + 50 / watermark.repeatY}%`,
+                      transform: `translate(-50%, -50%) rotate(${watermark.rotation}deg)`,
+                      opacity: watermark.opacity / 100,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '4px',
+                      userSelect: 'none',
+                    }}
+                  >
+                    {watermark.imageEnabled === 1 && watermark.imageUrl && (
+                      <img
+                        src={watermark.imageUrl}
+                        style={{ width: watermark.imageWidth, height: watermark.imageHeight, objectFit: 'contain' }}
+                        alt=""
+                        draggable={false}
+                      />
+                    )}
+                    {displayText && (
+                      <span
+                        style={{
+                          fontSize: watermark.fontSize,
+                          color: watermark.fontColor,
+                          whiteSpace: 'nowrap',
+                          fontWeight: 'bold',
+                          textShadow: '0 0 2px rgba(255,255,255,0.5)',
+                        }}
+                      >
+                        {displayText}
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
         {/* 載入中遮罩 */}
         {loading && !error && (
           <div className="absolute inset-0 flex items-center justify-center bg-muted/20 z-10">

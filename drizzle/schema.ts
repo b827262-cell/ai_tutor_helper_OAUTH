@@ -2370,6 +2370,7 @@ export const smartBooks = mysqlTable("smart_books", {
   examType: varchar("exam_type", { length: 200 }), // 類科名稱，如「資通安全管理」
   categoryId: int("category_id"), // 書本分類 ID
   language: mysqlEnum("language", ['zh', 'en']).default('zh').notNull(), // 書本語言（zh=中文, en=英文）
+  purchaseGiftCredits: int("purchase_gift_credits").default(0).notNull(), // 購書憑證驗證成功贈點數（0=不贈點）
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -3608,3 +3609,48 @@ export const bookSuggestionCache = mysqlTable("book_suggestion_cache", {
 ]);
 export type BookSuggestionCache = typeof bookSuggestionCache.$inferSelect;
 export type InsertBookSuggestionCache = typeof bookSuggestionCache.$inferInsert;
+
+// PDF 浮水印設定表（全域設定，管理員可調整）
+export const watermarkSettings = mysqlTable("watermark_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  isEnabled: tinyint("is_enabled").default(1).notNull(),                        // 是否啟用浮水印
+  // 文字設定
+  textEnabled: tinyint("text_enabled").default(1).notNull(),                    // 是否顯示文字
+  textTemplate: varchar("text_template", { length: 300 }).default("{voucherCode}").notNull(), // 文字模板，{voucherCode} 替換為購書憑證編號
+  fontSize: int("font_size").default(20).notNull(),                             // 字體大小 (px)
+  fontColor: varchar("font_color", { length: 20 }).default("#888888").notNull(), // 字體顏色 hex
+  // 圖案設定
+  imageEnabled: tinyint("image_enabled").default(0).notNull(),                  // 是否顯示圖案
+  imageUrl: varchar("image_url", { length: 1000 }),                             // 自訂圖案 URL (S3)
+  imageKey: varchar("image_key", { length: 500 }),                              // S3 key
+  imageWidth: int("image_width").default(80).notNull(),                         // 圖案寬度 (px)
+  imageHeight: int("image_height").default(80).notNull(),                       // 圖案高度 (px)
+  // 共用樣式
+  opacity: int("opacity").default(25).notNull(),                                // 透明度 0-100
+  rotation: int("rotation").default(-30).notNull(),                             // 旋轉角度 (degree)
+  repeatX: int("repeat_x").default(2).notNull(),                                // 橫向重複次數
+  repeatY: int("repeat_y").default(3).notNull(),                                // 縱向重複次數
+  // 購書憑證驗證設定
+  voucherEnabled: tinyint("voucher_enabled").default(0).notNull(),              // 是否啟用購書憑證驗證
+  voucherPrompt: varchar("voucher_prompt", { length: 300 }).default("請輸入您的購書憑證編號以解鎖閱讀").notNull(), // 驗證提示文字
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+  updatedBy: int("updated_by"),
+});
+export type WatermarkSettings = typeof watermarkSettings.$inferSelect;
+export type InsertWatermarkSettings = typeof watermarkSettings.$inferInsert;
+
+// 購書憑證使用記錄表（每個用戶每本書只能贈點一次）
+export const bookVoucherRecords = mysqlTable("book_voucher_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  voucherCode: varchar("voucher_code", { length: 100 }).notNull(),
+  creditsGranted: int("credits_granted").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("bvr_user_book_idx").on(table.userId, table.bookId),
+  index("bvr_voucher_idx").on(table.voucherCode),
+]);
+export type BookVoucherRecord = typeof bookVoucherRecords.$inferSelect;
+export type InsertBookVoucherRecord = typeof bookVoucherRecords.$inferInsert;
