@@ -25,6 +25,7 @@ import {
   aiGeneratedExams,
   examSubjects,
   learningMaterials,
+  knowledgeBasePdfs,
   practiceWrongBook,
   pageTextCache,
 } from "../../drizzle/schema";
@@ -388,13 +389,17 @@ export const tutorSubjectExamSourcesAdminRouter = router({
         for (const r of examSubjectRows) {
           results.push({ id: r.id, displayName: r.name, typeLabel: '歷屆考古題', source: 'examSubjects' });
         }
-        // 2. 從 learningMaterials 搜尋（考題管理上傳的 PDF）
-        let q2 = db.select({ id: learningMaterials.id, title: learningMaterials.title }).from(learningMaterials).$dynamic();
-        if (input.search) q2 = q2.where(like(learningMaterials.title, `%${input.search}%`));
-        const lmRows = await q2.limit(input.limit);
-        for (const r of lmRows) {
+        // 2. 從 knowledgeBasePdfs 搜尋（考題管理上傳的 PDF，type='exam'）
+        const kbCondition = input.search
+          ? and(eq(knowledgeBasePdfs.type, 'exam'), like(knowledgeBasePdfs.title, `%${input.search}%`))
+          : eq(knowledgeBasePdfs.type, 'exam');
+        const kbRows = await db.select({ id: knowledgeBasePdfs.id, title: knowledgeBasePdfs.title })
+          .from(knowledgeBasePdfs)
+          .where(kbCondition)
+          .limit(input.limit);
+        for (const r of kbRows) {
           // 避免重複（用負數 id 區分來源）
-          results.push({ id: -(r.id), displayName: `${r.title}（考題管理）`, typeLabel: '歷屆考古題', source: 'learningMaterials' });
+          results.push({ id: -(r.id), displayName: `${r.title}（考題管理）`, typeLabel: '歷屆考古題', source: 'knowledgeBasePdfs' });
         }
         return results.slice(0, input.limit);
       }
