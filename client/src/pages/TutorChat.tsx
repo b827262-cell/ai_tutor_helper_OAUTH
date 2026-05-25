@@ -2115,35 +2115,63 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 購書憑證驗證已啟用且使用者點了「稍後再說」：鎖住整個智能書本功能
   const isVoucherRequired = watermarkSettings?.voucherEnabled === 1;
   const hasValidVoucher = !!voucherCode && voucherCode !== 'SKIP';
+  const isHandout = (selectedBook as any)?.contentType === 'handout';
   if (isVoucherRequired && voucherSkipped && !hasValidVoucher) {
     const bookPurchaseUrl = selectedBook?.purchaseUrl;
+    const bookMemberJoinUrl = (selectedBook as any)?.memberJoinUrl;
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-6 p-8">
         <div className="text-center max-w-sm">
-          <div className="w-20 h-20 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
-            <Lock className="w-10 h-10 text-amber-500" />
+          <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 ${
+            isHandout ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-amber-100 dark:bg-amber-900/30'
+          }`}>
+            <Lock className={`w-10 h-10 ${isHandout ? 'text-purple-500' : 'text-amber-500'}`} />
           </div>
-          <h2 className="text-xl font-bold text-foreground mb-2">請輸入購書憑證以解鎖</h2>
-          <p className="text-sm text-muted-foreground mb-6">本書需要購書憑證才能使用。請輸入您的購書憑證編號，或前往購買書本以取得憑證。</p>
-          <div className="flex flex-col gap-3">
-            <Button
-              className="w-full"
-              onClick={() => { setVoucherSkipped(false); setVoucherDialogOpen(true); }}
-            >
-              <BookOpen className="w-4 h-4 mr-2" />
-              輸入購書憑證
-            </Button>
-            {bookPurchaseUrl ? (
-              <a href={bookPurchaseUrl} target="_blank" rel="noopener noreferrer" className="w-full">
-                <Button variant="outline" className="w-full">
-                  <ShoppingCart className="w-4 h-4 mr-2" />
-                  前往購買書本
+          {isHandout ? (
+            <>
+              <h2 className="text-xl font-bold text-foreground mb-2">請輸入學員編號以解鎖</h2>
+              <p className="text-sm text-muted-foreground mb-6">此講義需要學員編號才能使用。請輸入您的學員編號，或前往加入會員以取得編號。</p>
+              <div className="flex flex-col gap-3">
+                <Button
+                  className="w-full bg-purple-600 hover:bg-purple-700"
+                  onClick={() => { setVoucherSkipped(false); setVoucherDialogOpen(true); }}
+                >
+                  <BookOpen className="w-4 h-4 mr-2" />
+                  輸入學員編號
                 </Button>
-              </a>
-            ) : (
-              <p className="text-xs text-muted-foreground">購書連結尚未設定，請聯絡老師</p>
-            )}
-          </div>
+                {bookMemberJoinUrl && (
+                  <a href={bookMemberJoinUrl} target="_blank" rel="noopener noreferrer" className="w-full">
+                    <Button variant="outline" className="w-full">
+                      <User className="w-4 h-4 mr-2" />
+                      加入會員
+                    </Button>
+                  </a>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-bold text-foreground mb-2">請輸入購書憑證以解鎖</h2>
+              <p className="text-sm text-muted-foreground mb-6">本書需要購書憑證才能使用。請輸入您的購書憑證編號，或前往購買書本以取得憑證。</p>
+              <div className="flex flex-col gap-3">
+                <Button
+                  className="w-full"
+                  onClick={() => { setVoucherSkipped(false); setVoucherDialogOpen(true); }}
+                >
+                  <BookOpen className="w-4 h-4 mr-2" />
+                  輸入購書憑證
+                </Button>
+                {bookPurchaseUrl && (
+                  <a href={bookPurchaseUrl} target="_blank" rel="noopener noreferrer" className="w-full">
+                    <Button variant="outline" className="w-full">
+                      <ShoppingCart className="w-4 h-4 mr-2" />
+                      前往購買書本
+                    </Button>
+                  </a>
+                )}
+              </div>
+            </>
+          )}
         </div>
         {bookPickerUI}
       </div>
@@ -2176,13 +2204,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-3">
                 <BookOpen className="w-7 h-7 text-primary" />
               </div>
-              <h2 className="text-lg font-bold text-foreground mb-1">購書憑證驗證</h2>
-              <p className="text-sm text-muted-foreground">{watermarkSettings?.voucherPrompt || '請輸入您的購書憑證編號以解鎖閱讀'}</p>
+              <h2 className="text-lg font-bold text-foreground mb-1">
+                {isHandout ? '學員編號驗證' : '購書憑證驗證'}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {isHandout
+                  ? '請輸入您的學員編號以解鎖閱讀'
+                  : (watermarkSettings?.voucherPrompt || '請輸入您的購書憑證編號以解鎖閱讀')}
+              </p>
             </div>
             <Input
               value={voucherInput}
               onChange={e => setVoucherInput(e.target.value)}
-              placeholder="請輸入憑證編號"
+              placeholder={isHandout ? '請輸入學員編號' : '請輸入憑證編號'}
               className="mb-3"
               onKeyDown={e => {
                 if (e.key === 'Enter' && voucherInput.trim()) {
@@ -2208,7 +2242,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 onClick={() => redeemVoucherMutation.mutate({ bookId, voucherCode: voucherInput.trim() })}
               >
                 {redeemVoucherMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
-                確認憑證
+                {isHandout ? '確認編號' : '確認憑證'}
               </Button>
             </div>
           </div>

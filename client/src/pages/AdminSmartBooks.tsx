@@ -1513,6 +1513,8 @@ function BookSettingsDialog({
   const [unlockValidDays, setUnlockValidDays] = useState<string>(""); // 空字串 = 永久有效
   const [bookLanguage, setBookLanguage] = useState<"zh" | "en">((book as any)?.language || "zh");
   const [purchaseGiftCredits, setPurchaseGiftCredits] = useState<string>(String((book as any)?.purchaseGiftCredits ?? 0));
+  const [contentType, setContentType] = useState<"book" | "handout">((book as any)?.contentType || "book");
+  const [memberJoinUrl, setMemberJoinUrl] = useState<string>((book as any)?.memberJoinUrl || "");
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -1534,6 +1536,8 @@ function BookSettingsDialog({
       setClearCover(false);
       setBookLanguage((book as any).language || "zh");
       setPurchaseGiftCredits(String((book as any)?.purchaseGiftCredits ?? 0));
+      setContentType((book as any)?.contentType || "book");
+      setMemberJoinUrl((book as any)?.memberJoinUrl || "");
     }
   }, [book]);
 
@@ -1587,6 +1591,8 @@ function BookSettingsDialog({
         clearCover: clearCover && !coverFile ? true : undefined,
         language: bookLanguage,
         purchaseGiftCredits: parseInt(purchaseGiftCredits) || 0,
+        contentType,
+        memberJoinUrl: memberJoinUrl.trim() || undefined,
       });
     } finally {
       setUploadingCover(false);
@@ -1705,6 +1711,38 @@ function BookSettingsDialog({
             <p className="text-xs text-gray-400 mt-1">例：封面佔 1 頁，書本第 1 頁實際是 PDF 第 2 頁，設為 1</p>
           </div>
 
+          {/* 內容類型 */}
+          <div>
+            <Label className="text-sm font-medium">內容類型</Label>
+            <div className="flex gap-2 mt-1">
+              <button
+                type="button"
+                onClick={() => setContentType("book")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                  contentType === "book"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                📚 書本
+              </button>
+              <button
+                type="button"
+                onClick={() => setContentType("handout")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                  contentType === "handout"
+                    ? "bg-purple-600 text-white border-purple-600"
+                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                📋 講義
+              </button>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              {contentType === "book" ? "書本：學生需輸入購書憑證才能使用" : "講義：學生需輸入學員編號才能使用"}
+            </p>
+          </div>
+
           {/* 書本語言 */}
           <div>
             <Label className="text-sm font-medium">書本語言</Label>
@@ -1755,7 +1793,8 @@ function BookSettingsDialog({
             <p className="text-xs text-gray-400 mt-1">學生輸入購書憑證後贈送的點數（設為 0 則不贈點，每人每本只能兌換一次）</p>
           </div>
 
-          {/* 購書連結 */}
+          {/* 購書連結（書本用） */}
+          {contentType === "book" && (
           <div>
             <Label className="text-sm font-medium">購書連結</Label>
             <Input
@@ -1766,6 +1805,21 @@ function BookSettingsDialog({
             />
             <p className="text-xs text-gray-500 mt-1">提供給學生的購書連結（可不填）</p>
           </div>
+          )}
+
+          {/* 加入會員連結（講義用） */}
+          {contentType === "handout" && (
+          <div>
+            <Label className="text-sm font-medium">加入會員連結</Label>
+            <Input
+              value={memberJoinUrl}
+              onChange={e => setMemberJoinUrl(e.target.value)}
+              placeholder="https://..."
+              className="mt-1 text-sm"
+            />
+            <p className="text-xs text-gray-500 mt-1">學生點擊後可前往加入公司會員系統取得學員編號（可不填）</p>
+          </div>
+          )}
 
           {/* 首次解鎖贈點數 */}
           <div>

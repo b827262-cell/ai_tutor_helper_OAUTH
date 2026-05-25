@@ -1046,6 +1046,8 @@ export const tutorPublicRouter = router({
           processingStatus: smartBooks.processingStatus,
           purchaseUrl: smartBooks.purchaseUrl,
           purchaseGiftCredits: smartBooks.purchaseGiftCredits,
+          contentType: smartBooks.contentType,
+          memberJoinUrl: smartBooks.memberJoinUrl,
         })
         .from(tutorSubjectBooks)
         .innerJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
@@ -1069,6 +1071,8 @@ export const tutorPublicRouter = router({
         processingStatus: smartBooks.processingStatus,
         purchaseUrl: smartBooks.purchaseUrl,
         purchaseGiftCredits: smartBooks.purchaseGiftCredits,
+        contentType: smartBooks.contentType,
+        memberJoinUrl: smartBooks.memberJoinUrl,
       })
       .from(smartBooks)
       .where(publicCondition)
