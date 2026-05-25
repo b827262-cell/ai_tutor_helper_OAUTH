@@ -337,6 +337,8 @@ export default function AdminSmartBookUnitQA() {
   const [quizEditForm, setQuizEditForm] = useState<{ question: string; options: { label: string; text: string; explanation: string }[]; correctAnswer: string } | null>(null);
   const [generatingQuizId, setGeneratingQuizId] = useState<number | null>(null); // 正在 AI 生成選擇題的知識點 ID
   const [isBatchGeneratingQuiz, setIsBatchGeneratingQuiz] = useState(false);
+  const [seqQuizProgress, setSeqQuizProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null); // 依序生成進度
+  const seqQuizAbortRef = React.useRef(false); // 中斷依序生成的標記
   // 腳本編輯相關 state
   const [editingScriptLp, setEditingScriptLp] = useState<any | null>(null); // 目前編輯腳本的知識點
   const [scriptEditForm, setScriptEditForm] = useState({ scriptIntro: '', scriptIntroAfterCorrect: '', scriptCorrect: '', scriptWrong: '' });
@@ -1001,19 +1003,44 @@ export default function AdminSmartBookUnitQA() {
                       ? `確定要為 ${noQuizCount} 個未生成選擇題的知識點 AI 生成選擇題？`
                       : `所有知識點已有選擇題，確定要全部重新生成？`;
                     if (confirm(msg)) {
+                      // 改為前端依序生成，避免單一請求 timeout
+                      const overwrite = noQuizCount === 0;
+                      const toGen = overwrite
+                        ? lessonPointsList
+                        : lessonPointsList.filter((lp: any) => !(lp as any).classroomQuiz);
+                      if (toGen.length === 0) { toast.info('沒有需要生成的知識點'); return; }
                       setIsBatchGeneratingQuiz(true);
-                      batchGenerateClassroomQuizMutation.mutate({
-                        bookId,
-                        chapterId: lessonSelectedChapterId,
-                        overwrite: noQuizCount === 0,
-                      });
+                      seqQuizAbortRef.current = false;
+                      setSeqQuizProgress({ current: 0, total: toGen.length, currentTitle: '' });
+                      (async () => {
+                        let success = 0; let failed = 0;
+                        for (let i = 0; i < toGen.length; i++) {
+                          if (seqQuizAbortRef.current) break;
+                          const lp = toGen[i] as any;
+                          setSeqQuizProgress({ current: i + 1, total: toGen.length, currentTitle: lp.explanation?.slice(0, 20) ?? '' });
+                          try {
+                            await new Promise<void>((resolve, reject) => {
+                              generateClassroomQuizMutation.mutate(
+                                { id: lp.id },
+                                { onSuccess: () => { success++; resolve(); }, onError: (e) => { failed++; resolve(); } }
+                              );
+                            });
+                          } catch { failed++; }
+                        }
+                        setIsBatchGeneratingQuiz(false);
+                        setSeqQuizProgress(null);
+                        toast.success(`依序生成完成！成功 ${success} 個，失敗 ${failed} 個`);
+                        refetchLessonPoints();
+                      })();
                     }
                   }}
                   className="border-purple-300 text-purple-700 hover:bg-purple-50"
                   disabled={isBatchGeneratingQuiz}
                 >
-                  {isBatchGeneratingQuiz ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成選擇題中...</>
+                  {isBatchGeneratingQuiz && seqQuizProgress ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />{seqQuizProgress.current}/{seqQuizProgress.total} 生成中...</>
+                  ) : isBatchGeneratingQuiz ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
                   ) : (
                     <>🎯 批次生成選擇題</>
                   )}
