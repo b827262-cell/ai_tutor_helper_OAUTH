@@ -4879,4 +4879,62 @@ ${chapterText || "（無文字內容）"}
       }
       return { success: true };
     }),
+
+  // 強制 AI 重新生成某本書的建議問題（存入 book_custom_suggestions）
+  generateSuggestions: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { smartBooks, smartBookChapters, bookCustomSuggestions } = await import('../../drizzle/schema');
+
+      // 取書本名稱
+      const bookRow = await db.select({ title: smartBooks.title }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+      const bookTitle = bookRow[0]?.title ?? '';
+
+      // 取前 10 個章節標題
+      const chapters = await db
+        .select({ title: smartBookChapters.title })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(smartBookChapters.pageStart)
+        .limit(10);
+      const chapterTitles = chapters.map((c: any) => c.title).filter(Boolean);
+      const contextHint = chapterTitles.length > 0 ? `書本章節：${chapterTitles.join('、')}` : '';
+
+      // 呼叫 AI 生成
+      const aiRes = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一個專業的考試輔導老師。請根據書本名稱和章節資訊，生成 8 個學生最常問、最有學習價值的問題。問題要具體、有針對性，長度 10-25 字，結尾加「？」。回傳純 JSON 物件。' },
+          { role: 'user', content: `書本：${bookTitle}\n${contextHint}\n\n請生成 8 個建議問題。` },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'suggestions',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: { questions: { type: 'array', items: { type: 'string' } } },
+              required: ['questions'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      const parsed = JSON.parse(aiRes.choices[0].message.content as string);
+      const aiQuestions: string[] = (parsed.questions ?? []).slice(0, 8).filter((q: string) => q && q.length >= 8);
+      if (aiQuestions.length === 0) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 未能生成問題，請稍後再試' });
+
+      // 先刪除此書本舊的 ai_generated 問題，再插入新的
+      await db.execute(sql`DELETE FROM book_custom_suggestions WHERE book_id = ${input.bookId} AND source = 'ai_generated'`);
+      const now = Date.now();
+      for (let i = 0; i < aiQuestions.length; i++) {
+        await db.execute(
+          sql`INSERT INTO book_custom_suggestions (book_id, question, sort_order, is_active, source, created_at, updated_at) VALUES (${input.bookId}, ${aiQuestions[i]}, ${i}, 1, 'ai_generated', ${now}, ${now})`
+        );
+      }
+      return { success: true, count: aiQuestions.length, questions: aiQuestions };
+    }),
 });

@@ -66,6 +66,29 @@ export default function AdminSuggestionQuestions() {
     onError: (err) => toast.error("批次刪除失敗：" + err.message),
   });
 
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const generateMutation = trpc.aiClassroomAdmin.generateSuggestions.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已為此書本 AI 生成 ${res.count} 個建議問題`);
+      setIsGenerating(false);
+      refetch();
+    },
+    onError: (err) => {
+      toast.error("AI 生成失敗：" + err.message);
+      setIsGenerating(false);
+    },
+  });
+
+  const handleGenerate = () => {
+    if (!selectedBookId) {
+      toast.error("請先選擇書本");
+      return;
+    }
+    setIsGenerating(true);
+    generateMutation.mutate({ bookId: selectedBookId });
+  };
+
   const clearCacheMutation = trpc.aiClassroomAdmin.clearSuggestionCache.useMutation({
     onSuccess: () => {
       toast.success(confirmClear === "all" ? "已清除所有書本的建議問題快取" : "已清除此書本的建議問題快取");
@@ -200,15 +223,27 @@ export default function AdminSuggestionQuestions() {
             </Button>
           )}
           {selectedBookId && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmClear("book")}
-              className="text-orange-600 border-orange-300 hover:bg-orange-50"
-            >
-              <RefreshCw className="w-3.5 h-3.5 mr-1" />
-              清除此書本快取
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleGenerate}
+                disabled={isGenerating || generateMutation.isPending}
+                className="text-blue-600 border-blue-300 hover:bg-blue-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1 ${isGenerating ? 'animate-spin' : ''}`} />
+                {isGenerating ? 'AI 生成中...' : 'AI 重新生成'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmClear("book")}
+                className="text-orange-600 border-orange-300 hover:bg-orange-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                清除此書本快取
+              </Button>
+            </>
           )}
           <Button
             variant="outline"
