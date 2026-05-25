@@ -127,12 +127,12 @@ function SubjectList({
                 <p>找不到相關書本</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
+              <div className="flex flex-wrap justify-center gap-6">
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
                     onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                    className="group flex flex-col items-center"
+                    className="group flex flex-col items-center w-32"
                   >
                     <div className="w-full aspect-square rounded-2xl border-2 border-gray-200 bg-white group-hover:border-primary/50 group-hover:shadow-md transition-all group-hover:-translate-y-0.5 flex items-center justify-center p-4">
                       {book.coverImageUrl ? (
@@ -153,9 +153,9 @@ function SubjectList({
         ) : (
           <>
             {subjectsLoading ? (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
+              <div className="flex flex-wrap justify-center gap-6">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="aspect-square rounded-2xl bg-gray-100 animate-pulse" />
+                  <div key={i} className="w-32 aspect-square rounded-2xl bg-gray-100 animate-pulse" />
                 ))}
               </div>
             ) : subjects.length === 0 ? (
@@ -164,12 +164,12 @@ function SubjectList({
                 <p>目前沒有可用的類科</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4 justify-items-center">
+              <div className="flex flex-wrap justify-center gap-6">
                 {subjects.map((subject) => (
                   <button
                     key={subject.id}
                     onClick={() => onSelectSubject(subject)}
-                    className="group flex flex-col items-center"
+                    className="group flex flex-col items-center w-32"
                   >
                     {/* 卡片：正方形、有邊框、書本圖示置中 */}
                     <div className="w-full aspect-square rounded-2xl border-2 border-gray-200 bg-white group-hover:border-primary/50 group-hover:shadow-md transition-all group-hover:-translate-y-0.5 flex items-center justify-center p-5">
