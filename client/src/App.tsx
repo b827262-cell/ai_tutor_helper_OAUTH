@@ -137,6 +137,7 @@ import AdminAIClassroom from "./pages/AdminAIClassroom";
 import AdminSuggestionQuestions from "./pages/AdminSuggestionQuestions";
 import MyNotes from "./pages/MyNotes";
 import AdminWatermarkSettings from "./pages/AdminWatermarkSettings";
+import AdminVoucherRecords from "./pages/AdminVoucherRecords";
 
 
 function Router() {
@@ -272,6 +273,7 @@ function Router() {
       <Route path="/admin/ai-classroom" component={AdminAIClassroom} />
       <Route path="/admin/suggestion-questions" component={AdminSuggestionQuestions} />
       <Route path="/admin/watermark-settings" component={AdminWatermarkSettings} />
+      <Route path="/admin/voucher-records" component={AdminVoucherRecords} />
       <Route path="/my-notes" component={MyNotes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

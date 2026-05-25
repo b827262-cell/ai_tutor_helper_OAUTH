@@ -10,7 +10,7 @@ import {
   GraduationCap, FileEdit, Library, FileQuestion, FileText,
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
-  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network, CalendarDays, Layers,
+  Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network, CalendarDays, Layers, Ticket,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -52,6 +52,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/video-course", label: "智能函授管理", icon: Video, permission: "view_dashboard" },
   { path: "/admin/smart-book-verifications", label: "學生驗證記錄", icon: ClipboardCheck, permission: "view_dashboard" },
   { path: "/admin/watermark-settings", label: "PDF浮水印管理", icon: Layers, permission: "view_dashboard" },
+  { path: "/admin/voucher-records", label: "購書憑證記錄", icon: Ticket, permission: "view_dashboard" },
   { path: "/admin/conversation-logs", label: "對話完整記錄", icon: MessageSquare, permission: "view_dashboard" },
   { path: "/admin/banned-users", label: "封鎖名單", icon: AlertTriangle, permission: "view_dashboard" },
   { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },

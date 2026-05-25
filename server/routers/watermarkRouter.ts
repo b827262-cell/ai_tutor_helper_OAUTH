@@ -230,7 +230,13 @@ export const bookVoucherRouter = router({
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const { users } = await import("../../drizzle/schema");
       const offset = (input.page - 1) * input.pageSize;
-      let query = db2.select({
+      // 筆數
+      const countRows = await db2.select({ count: sql`count(*)` })
+        .from(bookVoucherRecords)
+        .where(input.bookId ? eq(bookVoucherRecords.bookId, input.bookId) : undefined);
+      const total = Number((countRows[0] as any)?.count ?? 0);
+
+      let baseQuery = db2.select({
         id: bookVoucherRecords.id,
         userId: bookVoucherRecords.userId,
         bookId: bookVoucherRecords.bookId,
@@ -247,7 +253,10 @@ export const bookVoucherRouter = router({
         .orderBy(bookVoucherRecords.createdAt)
         .limit(input.pageSize)
         .offset(offset);
-      const rows = await query;
-      return { records: rows };
+      if (input.bookId) {
+        baseQuery = baseQuery.where(eq(bookVoucherRecords.bookId, input.bookId)) as any;
+      }
+      const rows = await baseQuery;
+      return { records: rows, total };
     }),
 });
