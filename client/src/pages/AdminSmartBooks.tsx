@@ -535,6 +535,17 @@ function ChapterEditor({
     reorderChapters.mutate({ bookId, orders });
   };
 
+  const moveSectionOrder = (parentChapterId: number, sectionId: number, dir: -1 | 1) => {
+    const subs = getSubTopics(parentChapterId);
+    const idx = subs.findIndex((s: any) => s.id === sectionId);
+    const target = idx + dir;
+    if (target < 0 || target >= subs.length) return;
+    const newOrder = [...subs];
+    [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
+    const orders = newOrder.map((s: any, i: number) => ({ id: s.id, sortOrder: i, chapterNumber: i + 1 }));
+    reorderChapters.mutate({ bookId, orders });
+  };
+
   const handleAdd = () => {
     addChapter.mutate({
       bookId,
@@ -837,7 +848,7 @@ function ChapterEditor({
                 {/* 節列表 */}
                 {hasSubs && isExpanded && (
                   <div className="ml-4 mt-1 space-y-1">
-                    {subTopics.map((st: any) => (
+                    {subTopics.map((st: any, si: number) => (
                       <div
                         key={st.id}
                         className="border border-dashed border-purple-200 rounded-lg p-2 bg-purple-50 flex items-center justify-between gap-2"
@@ -959,6 +970,26 @@ function ChapterEditor({
                           title="查看/管理 Q&A"
                         >
                           <Eye className="w-3 h-3" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-gray-400 hover:text-gray-600 shrink-0"
+                          disabled={si === 0 || reorderChapters.isPending}
+                          onClick={() => moveSectionOrder(ch.id, st.id, -1)}
+                          title="上移節"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-gray-400 hover:text-gray-600 shrink-0"
+                          disabled={si === subTopics.length - 1 || reorderChapters.isPending}
+                          onClick={() => moveSectionOrder(ch.id, st.id, 1)}
+                          title="下移節"
+                        >
+                          <ArrowDown className="w-3 h-3" />
                         </Button>
                         <Button
                           variant="ghost"
