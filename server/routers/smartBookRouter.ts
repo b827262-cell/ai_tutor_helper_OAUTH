@@ -4546,6 +4546,7 @@ export const smartBookStudentRouter = router({
     resumeFromIndex: z.number().optional(), // 從第幾個知識點繼續（有進度時傳入）
     imageUrl: z.string().optional(), // 學生上傳的圖表截圖
     userAnswerCorrect: z.boolean().optional(), // 用戶是否答對上一題（引導式學習選項點擊時傳入）
+    readingPage: z.number().optional(), // 學生目前閱讀的頁碼（AI 說「翻到第 X 頁」時前端記錄）
     lessonPointId: z.number().optional(), // 知識點 ID（用於讀取預生成腳本）
     lessonPoint: z.object({ // 知識點資料（引導式學習模式下傳入）
       explanation: z.string(),
@@ -4577,10 +4578,56 @@ export const smartBookStudentRouter = router({
     let chapterText = "";
     if (shouldIncludeChapterText && chapter && book.extractedText && book.pageIndex) {
       const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-      const startEntry = pageIndex.find(p => p.page === chapter!.startPage);
-      const endEntry = pageIndex.find(p => p.page === chapter!.endPage);
-      if (startEntry && endEntry) {
-        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
+      const chapterStartPage = chapter!.startPage;
+      const chapterEndPage = chapter!.endPage;
+
+      // 【動態頁碼範圍】有 readingPage 時，以 ±5 頁為基礎，文字量不足時自動擴大
+      if (input.readingPage) {
+        const centerPage = input.readingPage;
+        // 頁碼範圍必須在章節範圍內
+        const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+        // 嘗試 ±5 頁
+        let rangeStart = clamp(centerPage - 5, chapterStartPage, chapterEndPage);
+        let rangeEnd = clamp(centerPage + 5, chapterStartPage, chapterEndPage);
+        let startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
+        let endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
+
+        if (startEntry && endEntry) {
+          let text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+
+          // 文字量 < 2000 字，自動擴大到 ±10 頁
+          if (text.length < 2000) {
+            rangeStart = clamp(centerPage - 10, chapterStartPage, chapterEndPage);
+            rangeEnd = clamp(centerPage + 10, chapterStartPage, chapterEndPage);
+            startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
+            endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
+            if (startEntry && endEntry) {
+              text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+            }
+          }
+
+          // 文字量還是 < 2000 字，擴大到整章
+          if (text.length < 2000) {
+            const fullStart = pageIndex.find(p => p.page === chapterStartPage) || pageIndex.find(p => p.page >= chapterStartPage);
+            const fullEnd = pageIndex.find(p => p.page === chapterEndPage) || [...pageIndex].reverse().find(p => p.page <= chapterEndPage);
+            if (fullStart && fullEnd) {
+              text = book.extractedText.slice(fullStart.startChar, fullEnd.endChar);
+            }
+          }
+
+          chapterText = text.slice(0, 6000);
+          console.log(`[sendMessage] 動態頁碼範圍: centerPage=${centerPage}, rangeStart=${rangeStart}, rangeEnd=${rangeEnd}, textLen=${chapterText.length}`);
+        }
+      }
+
+      // 沒有 readingPage 時，用原本的整章範圍
+      if (!chapterText) {
+        const startEntry = pageIndex.find(p => p.page === chapterStartPage);
+        const endEntry = pageIndex.find(p => p.page === chapterEndPage);
+        if (startEntry && endEntry) {
+          chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
+        }
       }
     }
 

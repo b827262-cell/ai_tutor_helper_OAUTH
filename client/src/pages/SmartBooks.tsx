@@ -4212,6 +4212,7 @@ function ChapterLearning({
       isGuidedMode: isStillInGuidedMode,
       imageUrl: imageUrl || undefined,
       userAnswerCorrect: userAnswerCorrect || undefined,
+      readingPage: readingPage ?? undefined,
       lessonPointId: currentPointForSend?.id || undefined,
       lessonPoint: currentPointForSend ? {
         explanation: currentPointForSend.explanation || '',
