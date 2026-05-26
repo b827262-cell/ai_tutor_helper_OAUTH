@@ -431,44 +431,20 @@ async function detectChapters(
             parentIndex?: number;
           }> = [];
 
-          // ===【核心修正】依據標題文字在 pageIndex 中定位 PDF 實際頁碼===
-          // 書籤的 item.page 是書本印刷頁碼，但 pageIndex.page 是 PDF 實際頁碼
-          // 需要掃描每頁文字，找到章節標題第一次出現的那一頁
+          // ===【核心修正】書籤的 item.page 就是 PDF 物理頁碼，直接使用===
+          // PyMuPDF 的 get_toc() 回傳的 page 值是 1-based PDF 物理頁碼
+          // 不需要掃描 pageIndex 去定位標題
 
-          // 取得 extractedText 的引用（必須在 findPdfPageByTitle 之前宣告）
+          // 取得 extractedText 的引用（供提取完整章名使用）
           const book_extractedText = extractedText;
 
-          const findPdfPageByTitle = (title: string, searchFromPage: number = 1): number | null => {
-            if (!pageIndex || pageIndex.length === 0) return null;
-            // 從 searchFromPage 開始掃描（避免在前面的章節中找到）
-            const startIdx = pageIndex.findIndex(p => p.page >= searchFromPage);
-            const searchPages = startIdx >= 0 ? pageIndex.slice(startIdx) : pageIndex;
-            // 清理標題，提取核心關鍵字（如「第一章」「第零章」「第五章」）
-            const cleanTitle = title.trim();
-            // 嘗試多種匹配方式：完整標題、章節號、節號
-            const chapterMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)章/);
-            const sectionMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)[節节]/);
-            const searchKeyword = chapterMatch ? `第${chapterMatch[1]}章` : (sectionMatch ? `第${sectionMatch[1]}節` : cleanTitle.slice(0, 10));
-            // 正規化關鍵字（去除空格和特殊符號）
-            const normalizeText = (t: string) => t.replace(/[\s\-─—　]/g, '');
-            const normalizedKeyword = normalizeText(searchKeyword);
-            for (const p of searchPages) {
-              const pageText = book_extractedText.slice(p.startChar, p.endChar);
-              // 先嘗試直接包含，再嘗試去除空格後比對
-              if (pageText.includes(searchKeyword) || normalizeText(pageText).includes(normalizedKeyword)) {
-                return p.page;
-              }
-            }
-            return null;
-          };
-
-          // 從 pageIndex 中提取章節完整標題（取章節起始頁的前 200 字，找章節名稱行）
+          // 從 pageIndex 中提取章節完整標題（取章節起始頁的前 500 字，找章節名稱行）
           const extractFullTitleFromPage = (pdfPage: number, fallbackTitle: string): string => {
             if (!pageIndex || pageIndex.length === 0) return fallbackTitle;
             const pageInfo = pageIndex.find(p => p.page === pdfPage);
             if (!pageInfo) return fallbackTitle;
             const pageText = book_extractedText.slice(pageInfo.startChar, Math.min(pageInfo.startChar + 500, pageInfo.endChar));
-            // 找「第X章 完整章名」格式的行
+            // 找「第X章 完整章名」格式的行（如「第一章 財務報導之觀念架構」）
             const chapterLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*([^\n\r]{2,30})/);
             if (chapterLineMatch) {
               const chapterNum = fallbackTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || '';
@@ -480,27 +456,27 @@ async function detectChapters(
             return fallbackTitle;
           };
 
-          // 從前往後掃描，每次從上一章的 pdfStart 之後開始搜尋，確保頁碼遞增
-          const pdfStarts: number[] = [];
-          let searchFrom = 1;
-          for (let chIdx = 0; chIdx < items.length; chIdx++) {
-            const item = items[chIdx];
-            // 找到此章節標題在 pageIndex 中的 PDF 頁碼
-            const foundPage = findPdfPageByTitle(item.title, searchFrom);
-            const pdfStart = foundPage ?? Math.max(searchFrom, item.page); // fallback 到書籤頁碼或 searchFrom
-            pdfStarts.push(pdfStart);
-            // 下一章從此章節的下一頁開始搜尋
-            searchFrom = pdfStart + 1;
+          // 合併同一章的多個書籤（如「第7章之1」和「第7章之2」合併為「第7章」）
+          // 將 items 依章節號分組，同一章節號的多個書籤合併為一個
+          const mergedItems: Array<{ level: number; title: string; page: number }> = [];
+          for (const item of items) {
+            // 提取章節號（去除「之1」「之2」等後綴）
+            const baseTitle = item.title.replace(/之\d+$/, '');
+            const last = mergedItems[mergedItems.length - 1];
+            if (last && last.title.replace(/之\d+$/, '') === baseTitle) {
+              // 同一章節的後續書籤，不新增（保留第一個的 page，即起始頁）
+              console.log(`[detectChapters] 合併書籤: ${item.title} 入 ${last.title}`);
+            } else {
+              // 新章節，去除「之1」後綴作為標題
+              mergedItems.push({ ...item, title: baseTitle });
+            }
           }
 
-          // 計算每章的 endPage = 下一章 startPage - 1，最後一章 = totalPages
-          const pdfPages: Array<{ pdfStart: number; pdfEnd: number }> = pdfStarts.map((pdfStart, chIdx) => ({
-            pdfStart,
-            pdfEnd: chIdx < pdfStarts.length - 1 ? pdfStarts[chIdx + 1] - 1 : totalPages,
-          }));
-
-          items.forEach((item, chIdx) => {
-            const { pdfStart, pdfEnd } = pdfPages[chIdx];
+          // 直接用書籤的 page 值（已是 PDF 物理頁碼）計算 startPage/endPage
+          mergedItems.forEach((item, chIdx) => {
+            const pdfStart = item.page; // 書籤的 page 就是 PDF 物理頁碼（1-based）
+            // endPage = 下一章的 startPage - 1，最後一章 = totalPages
+            const pdfEnd = chIdx < mergedItems.length - 1 ? mergedItems[chIdx + 1].page - 1 : totalPages;
             // 嘗試從章節起始頁提取完整章名（如「第一章 財務報導之觀念架構」）
             const fullTitle = extractFullTitleFromPage(pdfStart, item.title);
             result.push({
@@ -509,7 +485,7 @@ async function detectChapters(
               startPage: pdfStart,
               endPage: pdfEnd,
             });
-            console.log(`[detectChapters] 章節: ${fullTitle} → PDF頁 ${pdfStart}-${pdfEnd} (書籤頁: ${item.page})`);
+            console.log(`[detectChapters] 章節: ${fullTitle} → PDF頁 ${pdfStart}-${pdfEnd}`);
           });
 
           return result;
