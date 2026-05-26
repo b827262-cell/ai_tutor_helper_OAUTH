@@ -4135,19 +4135,60 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         }
 
         // 使用 LLM 識別題目（純文字模式）
-        // 截斷過長的文字內容，避免超出 LLM token 限制
-        const MAX_TEXT_LENGTH = 80000;
-        const truncatedTextContent = textContent.length > MAX_TEXT_LENGTH
-          ? textContent.substring(0, MAX_TEXT_LENGTH) + "\n\n[注意：文字內容過長，已截斷至前 80000 字元，請識別此範圍內的所有考題]"
+        // 分批處理：將文字內容分成多批，每批約 25000 字元，避免 LLM 輸出 JSON 超過 max_tokens 限制
+        const BATCH_SIZE = 25000;
+        const MAX_TOTAL_LENGTH = 100000; // 最多處理 100000 字元
+        const effectiveText = textContent.length > MAX_TOTAL_LENGTH
+          ? textContent.substring(0, MAX_TOTAL_LENGTH)
           : textContent;
-        if (textContent.length > MAX_TEXT_LENGTH) {
-          console.log(`[extractQuestions] 文字內容過長 (${textContent.length} 字元)，已截斷至 ${MAX_TEXT_LENGTH} 字元`);
+        
+        if (textContent.length > MAX_TOTAL_LENGTH) {
+          console.log(`[extractQuestions] 文字內容過長 (${textContent.length} 字元)，已截斷至 ${MAX_TOTAL_LENGTH} 字元`);
         }
-        const llmResponse = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+
+        /**
+         * 將文字內容按題號邊界分批，每批不超過 BATCH_SIZE 字元
+         * 嘗試在題號（如 "10." "11." 或 "十、" "十一、"）前切割
+         */
+        const splitTextIntoBatches = (text: string, batchSize: number): string[] => {
+          if (text.length <= batchSize) return [text];
+          const batches: string[] = [];
+          let start = 0;
+          while (start < text.length) {
+            if (start + batchSize >= text.length) {
+              batches.push(text.substring(start));
+              break;
+            }
+            // 在 batchSize 附近找題號邊界（往前找最近的題號）
+            const searchEnd = start + batchSize;
+            const searchStart = Math.max(start + batchSize - 2000, start + 1000);
+            const segment = text.substring(searchStart, searchEnd);
+            // 嘗試在題號前切割（如 "\n15." "\n16." 或 "\n十五、"）
+            const questionBoundary = segment.search(/\n\d{1,3}\.|\n[一二三四五六七八九十百]{1,4}[、。]/g);
+            if (questionBoundary > 0) {
+              const cutPoint = searchStart + questionBoundary;
+              batches.push(text.substring(start, cutPoint));
+              start = cutPoint;
+            } else {
+              // 找不到題號邊界，直接按字元數切割
+              batches.push(text.substring(start, searchEnd));
+              start = searchEnd;
+            }
+          }
+          return batches;
+        };
+
+        const textBatches = splitTextIntoBatches(effectiveText, BATCH_SIZE);
+        console.log(`[extractQuestions] 文字內容分成 ${textBatches.length} 批次處理，每批最多 ${BATCH_SIZE} 字元`);
+
+        // 共用的 LLM 呼叫函數（每批都用相同的 system prompt 和 JSON schema）
+        const callLLMForBatch = async (batchText: string, batchIndex: number, totalBatches: number) => {
+          console.log(`[extractQuestions] 處理第 ${batchIndex + 1}/${totalBatches} 批次，字元數: ${batchText.length}`);
+          const batchResponse = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
 
 **核心原則：完整識別每一題，不可略過任何題目！**
 
@@ -4177,7 +4218,6 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
    - **必須識別每一題的所有內容**，包括題目、選項、答案等
    - **不可略過任何題目**，即使題目很長或格式複雜
    - **保持題目的原始順序**，從 1 到最後一題
-   - **如果識別的題目數量少於 PDF 中標註的題數，請重新檢查整個文字內容！**
 
 4b. **答案與解析提取**（非常重要！）：
    - **答案格式 1（解題全書格式）**：答案標示在題目右側，用括號包住，例如：「下列何種情形應認列應付帳款？ （A）」→ 提取 correctAnswer = "A"
@@ -4186,162 +4226,97 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
    - 解析可能包含多行文字、計算過程等，請完整提取
    - **correctAnswer 和 explanation 都非常重要，只要 PDF 中有就必須提取！**
 
-
 5. **LaTeX 數學公式支援**：
    - **必須完整保留 LaTeX 格式**，不可轉換成純文字
    - 行內公式格式：\`\$...\$\`（例如：\`\$x^2 + y^2 = r^2\$\`）
    - 獨立公式格式：\`\$\$...\$\$\` 或 \`\\[...\\]\`（例如：\`\$\$\\int_0^\\infty e^{-x^2} dx\$\$\`）
    - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
-   - 常見 LaTeX 符號：\`\\frac{a}{b}\`（分數）、\`\\sqrt{x}\`（根號）、\`\\sum\`（求和）、\`\\int\`（積分）、\`\\alpha, \\beta, \\gamma\`（希臘字母）
 
 6. **高點考古題格式識別**（如果有）：
-   
-   **重要**：高點考古題在 OCR 提取後，格式可能會有以下特徵：
-   
-   - **試題評析**：
-     * 通常以「試題評析」開頭，但內容可能在同一行或下一行
-     * 內容是對題目的整體評析，例如：「本題單就考點而言是舊的，課本裡有類對照的答案...」
-     * 可能跨多行，直到遇到「考點命中」或數字編號（1. 2. 3.）開頭的參考書目
-     * 提取到 **questionAnalysis** 欄位
-   
-   - **考點命中**：
-     * 通常包含多個參考書目項目，以數字編號（1. 2. 3. 4.）開頭
-     * 第一個項目可能沒有「考點命中」標題，直接以「1.《書名》」開始
-     * 第二個或後續項目可能會出現「考點命中」標題
-     * 格式範例：第一項目「1.《書名》...」，第二項目「考點命中 2.《書名》...」，第三項目「3.《書名》...」
-     * **識別規則**：從「試題評析」結束後，到「答：」之前的所有數字編號項目，都屬於考點命中
-     * 提取時請**完整保留所有項目**（1. 2. 3. 4. 等），並移除中間可能出現的「考點命中」標題文字
-     * 提取到 **keyPoints** 欄位
-   
-   - **答案/解析**：
-     * 標題為「答：」，後面是詳細的答案解析
-     * 可能跨多頁，包含大量文字內容
-     * 提取到 **explanation** 欄位
-
-**範例 1：一般選擇題**
-如果 PDF 內容是：
-"""
-1. 下列選項中，沒有錯別字的是：
-(A) 在民眾缺乏警剝的前提下
-(B) 陳醫師醫術精湛
-(C) 用極端負面的評論
-(D) 聽聞親人驟逝的噴耗
-"""
-
-應該輸出：
-{
-  "number": "1",
-  "question": "下列選項中，沒有錯別字的是：",
-  "type": "multiple_choice",
-  "optionA": "在民眾缺乏警剝的前提下",
-  "optionB": "陳醫師醫術精湛",
-  "optionC": "用極端負面的評論",
-  "optionD": "聽聞親人驟逝的噴耗"
-**範例 2：高點考古題申論題**
-如果 PDF 內容是：
-"""
-一、請說明跨域治理的法制上可能的合作阻礙與可能的解決途徑？（25分）
-
-試題評析 題，相信各位考生可以知道，典試委員想要的是「接近實務」的答案，因此，請把課本的內容當作參
-考，針對法制規範進行剖析與提出解決方式。
-1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁 2-25~2-29。
-考點命中 2.《高點‧高上地方政府與政治總複習講義》第一回，方彥鈞編撰，第2堂課。
-3.《地方政府與政治申論高分方程式》Law說微課，第5與 6堂課，方彥鈞編授。
-4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頂 11-16~11-18。
-答：
-當今公共事務更為複雜且涉及的範圍愈來愈廣，許多事項已非單一地方政府能夠解決...
-"""
-
-應該輸出：
-{
-  "number": "一",
-  "question": "請說明跨域治理的法制上可能的合作阻礙與可能的解決途徑？",
-  "type": "essay",
-  "score": "25分",
-  "hasImage": false,
-  "requiresDrawing": false
-}
-
-**注意**：
-- 試題評析、考點命中、答案解析等欄位將由系統後續自動提取，不需要在 JSON 中包含`,
-            },
-            {
-              role: "user",
-              content: answerTextContent 
-                ? `請識別以下 PDF 文字內容中的所有考題，並從答案 PDF 中配對正確答案：
-
-**試卷內容**：
-${truncatedTextContent}
-
-**答案 PDF 內容**：
-${answerTextContent}
-
-**注意**：請根據答案 PDF 中的內容，自動填入每一題的 correctAnswer 欄位。如果答案 PDF 中有明確的答案（例如：1.B  2.A  3.D），請直接使用。如果答案 PDF 中沒有明確的答案，則留空 correctAnswer 欄位。`
-                : `請識別以下 PDF 文字內容中的所有考題：\n\n${truncatedTextContent}`,
-            },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "question_extraction",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  questions: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        number: { type: "string", description: "題號（例如：1, 2, 3）" },
-                        question: { type: "string", description: "題目內容" },
-                        type: {
-                          type: "string",
-                          enum: ["multiple_choice", "short_answer", "essay"],
-                          description: "題型：選擇題/簡答題/申論題",
+   - **試題評析**：提取到 **questionAnalysis** 欄位
+   - **考點命中**：提取到 **keyPoints** 欄位
+   - **答案/解析**：標題為「答：」，提取到 **explanation** 欄位`,
+              },
+              {
+                role: "user",
+                content: totalBatches > 1
+                  ? `這是第 ${batchIndex + 1}/${totalBatches} 批次的 PDF 文字內容，請識別其中的所有考題：\n\n${batchText}`
+                  : (answerTextContent
+                    ? `請識別以下 PDF 文字內容中的所有考題，並從答案 PDF 中配對正確答案：\n\n**試卷內容**：\n${batchText}\n\n**答案 PDF 內容**：\n${answerTextContent}\n\n**注意**：請根據答案 PDF 中的內容，自動填入每一題的 correctAnswer 欄位。如果答案 PDF 中有明確的答案（例如：1.B  2.A  3.D），請直接使用。如果答案 PDF 中沒有明確的答案，則留空 correctAnswer 欄位。`
+                    : `請識別以下 PDF 文字內容中的所有考題：\n\n${batchText}`),
+              },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "question_extraction",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    questions: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          number: { type: "string", description: "題號（例如：1, 2, 3）" },
+                          question: { type: "string", description: "題目內容" },
+                          type: {
+                            type: "string",
+                            enum: ["multiple_choice", "short_answer", "essay"],
+                            description: "題型：選擇題/簡答題/申論題",
+                          },
+                          score: { type: "string", description: "分數（例如：10分, 15%）" },
+                          optionA: { type: "string", description: "選項A（僅選擇題）" },
+                          optionB: { type: "string", description: "選項B（僅選擇題）" },
+                          optionC: { type: "string", description: "選項C（僅選擇題）" },
+                          optionD: { type: "string", description: "選項D（僅選擇題）" },
+                          correctAnswer: { type: "string", description: "正確答案（A/B/C/D），從題目右側括號如(A)或答案卷中提取，若無則留空字串" },
+                          explanation: { type: "string", description: "解析說明，從 ➡ 或 → 箭頭後的文字提取，若無則留空字串" },
+                          hasImage: { type: "boolean", description: "是否包含圖片" },
+                          requiresDrawing: { type: "boolean", description: "是否需要作圖" },
                         },
-                        score: { type: "string", description: "分數（例如：10分, 15%）" },
-                        optionA: { type: "string", description: "選項A（僅選擇題）" },
-                        optionB: { type: "string", description: "選項B（僅選擇題）" },
-                        optionC: { type: "string", description: "選項C（僅選擇題）" },
-                        optionD: { type: "string", description: "選項D（僅選擇題）" },
-                        correctAnswer: { type: "string", description: "正確答案（A/B/C/D），從題目右側括號如(A)或答案卷中提取，若無則留空字串" },
-                        explanation: { type: "string", description: "解析說明，從 ➡ 或 → 箭頭後的文字提取，若無則留空字串" },
-                        hasImage: { type: "boolean", description: "是否包含圖片" },
-                        requiresDrawing: { type: "boolean", description: "是否需要作圖" },
+                        required: ["number", "question", "type", "score", "correctAnswer", "explanation", "hasImage", "requiresDrawing"],
+                        additionalProperties: false,
                       },
-                      required: ["number", "question", "type", "score", "correctAnswer", "explanation", "hasImage", "requiresDrawing"],
-                      additionalProperties: false,
                     },
                   },
+                  required: ["questions"],
+                  additionalProperties: false,
                 },
-                required: ["questions"],
-                additionalProperties: false,
               },
             },
-          },
-        });
+          });
+          const batchContent = batchResponse.choices[0]?.message?.content;
+          if (typeof batchContent !== "string") throw new Error(`批次 ${batchIndex + 1} 無法識別考題`);
+          const batchData = JSON.parse(batchContent);
+          console.log(`[extractQuestions] 批次 ${batchIndex + 1} 識別到 ${batchData.questions.length} 道題目`);
+          return batchData.questions as any[];
+        };
 
-        const content = llmResponse.choices[0]?.message?.content;
-        if (typeof content !== "string") {
-          throw new Error("無法識別考題");
+        // 逐批呼叫 LLM，合併所有批次的題目
+        let allQuestions: any[] = [];
+        for (let i = 0; i < textBatches.length; i++) {
+          const batchQuestions = await callLLMForBatch(textBatches[i], i, textBatches.length);
+          allQuestions = allQuestions.concat(batchQuestions);
         }
-        
-        console.log(`[extractQuestions] LLM 返回內容長度: ${content.length} 字元`);
-        console.log(`[extractQuestions] LLM 返回內容前 500 字元: ${content.substring(0, 500)}`);
-        console.log(`[extractQuestions] LLM 返回內容後 500 字元: ${content.substring(content.length - 500)}`);
-        
-        let extractedData;
-        try {
-          extractedData = JSON.parse(content);
-        } catch (parseError: any) {
-          console.error(`[extractQuestions] JSON 解析失敗:`, parseError.message);
-          console.error(`[extractQuestions] 錯誤位置附近的內容:`, content.substring(Math.max(0, parseError.message.match(/\d+/)?.[0] - 100), parseError.message.match(/\d+/)?.[0] + 100));
-          throw new Error(`JSON 解析失敗: ${parseError.message}`);
-        }
-        
-        console.log(`[extractQuestions] 成功解析 ${extractedData.questions.length} 道題目`);
-        
+
+        // 去重：按題號去重，保留第一次出現的題目
+        const seenNumbers = new Set<string>();
+        const uniqueQuestions = allQuestions.filter(q => {
+          const key = String(q.number).trim();
+          if (seenNumbers.has(key)) {
+            console.log(`[extractQuestions] 去重：跳過重複題號 ${key}`);
+            return false;
+          }
+          seenNumbers.add(key);
+          return true;
+        });
+        console.log(`[extractQuestions] 合併後共 ${allQuestions.length} 道題目，去重後 ${uniqueQuestions.length} 道`);
+
+        // 建立 extractedData 物件供後續使用
+        const extractedData = { questions: uniqueQuestions };
+
         // 使用純文字提取補充「試題評析」、「考點命中」和「參考答案」欄位
         console.log(`[extractQuestions] 準備調用 batchExtractHighPointFields，題號列表: ${extractedData.questions.map((q: any) => q.number).join(', ')}`);
         console.log(`[extractQuestions] textContent 長度: ${textContent.length} 字元`);
