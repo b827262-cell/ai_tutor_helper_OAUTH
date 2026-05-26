@@ -34,7 +34,7 @@ import {
   examQuestions,
   bookSuggestionCache,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, inArray, count, isNull, or } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray, count, isNull, isNotNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
@@ -464,6 +464,7 @@ async function detectChapters(
   title: string;
   startPage: number;
   endPage: number;
+  sections?: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
 }>> {
 
   // === 優先路徑：使用 PDF 書籤（TOC）===
@@ -709,7 +710,56 @@ async function detectChapters(
       endPage: idx < pdfStarts.length - 1 ? pdfStarts[idx + 1] - 1 : totalPages,
     }));
 
-    if (result.length > 0) return result;
+    if (result.length > 0) {
+      // 【新增】掃描 pageIndex 找「第X節」，掛在對應的章下面
+      if (pageIndex && pageIndex.length > 0) {
+        const sectionPat = /^第([一二三四五六七八九十百零〇]+)節\s*([\u4e00-\u9fff\s]{2,30})/m;
+        const cnSingle: Record<string, number> = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'百':100 };
+        const cnToNum = (cn: string): number => {
+          if (cn === '十') return 10;
+          if (/^十[一二三四五六七八九]$/.test(cn)) return 10 + (cnSingle[cn[1]] || 0);
+          if (/^[一二三四五六七八九]十[一二三四五六七八九]$/.test(cn)) return (cnSingle[cn[0]] || 0) * 10 + (cnSingle[cn[2]] || 0);
+          if (/^[一二三四五六七八九]十$/.test(cn)) return (cnSingle[cn[0]] || 0) * 10;
+          return cnSingle[cn] ?? 0;
+        };
+
+        // 收集所有節（頁碼 + 標題）
+        const allSections: Array<{ title: string; page: number; num: number }> = [];
+        for (const p of pageIndex) {
+          const pageText = extractedText.slice(p.startChar ?? 0, p.endChar ?? extractedText.length);
+          const lines = pageText.split('\n').map((l: string) => l.trim()).filter(Boolean);
+          for (const line of lines) {
+            const m = line.match(/^第([一二三四五六七八九十百零〇]+)節\s*([\u4e00-\u9fff][\u4e00-\u9fff\s]{1,28})/);
+            if (m) {
+              const secNum = cnToNum(m[1]);
+              const secTitle = `第${m[1]}節 ${m[2].replace(/\s+/g, '')}`.trim();
+              // 避免重複（同一節可能出現在多頁）
+              if (!allSections.find(s => s.num === secNum && Math.abs(s.page - p.page) < 3)) {
+                allSections.push({ title: secTitle, page: p.page, num: secNum });
+              }
+              break; // 每頁只取第一個節標題
+            }
+          }
+        }
+
+        // 把節分配到對應的章
+        for (let ci = 0; ci < result.length; ci++) {
+          const ch = result[ci];
+          const chSections = allSections.filter(s => s.page >= ch.startPage && s.page <= ch.endPage);
+          if (chSections.length > 0) {
+            const sectionsWithEnd = chSections.map((s, si) => ({
+              title: s.title,
+              startPage: s.page,
+              endPage: si + 1 < chSections.length ? chSections[si + 1].page - 1 : ch.endPage,
+              sectionNumber: si + 1,
+              sortOrder: si,
+            }));
+            result[ci] = { ...ch, sections: sectionsWithEnd };
+          }
+        }
+      }
+      return result;
+    }
   }
 
   // 最終 fallback：如果 pageIndex 不可用，讓 AI 直接猜頁碼（舊邏輯）
@@ -3113,7 +3163,12 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       const isCancelled = () => cancelledJobs.get(input.bookId) === jobId;
 
       // ===== 步驟 0：拆分長章節（書本層級，在進入逐章迴圈前先執行）=====
-      await saveProgress(0, '拆分長章節', '');
+      // 若書本已有從目錄解析的節，跳過 AI 拆分
+      const existingSectionsCheck = await db2.select({ id: smartBookChapters.id }).from(smartBookChapters)
+        .where(and(eq(smartBookChapters.bookId, input.bookId), isNotNull(smartBookChapters.parentChapterId)))
+        .limit(1);
+      const hasExistingSectionsInDb = existingSectionsCheck.length > 0;
+      if (!hasExistingSectionsInDb) await saveProgress(0, '拆分長章節', '');
       try {
         const mainChapters = await db2.select().from(smartBookChapters)
           .where(and(
@@ -3121,7 +3176,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
             isNull(smartBookChapters.parentChapterId),
           ))
           .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
-        const toSplit = mainChapters.filter(ch => {
+        const toSplit = hasExistingSectionsInDb ? [] : mainChapters.filter(ch => {
           const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
           return pages >= 8 && ch.splitStatus !== 'done';
         });
@@ -3639,10 +3694,11 @@ ${chapterText}`
           throw new Error('無法偵測到章節，請改用手動上傳並確認大綱');
         }
 
-        // 插入章節
+        // 插入章節（兩輪：先插入章，再插入節）
+        const chapterDbIds: number[] = [];
         for (let i = 0; i < chapters.length; i++) {
           const ch = chapters[i];
-          await db2.insert(smartBookChapters).values({
+          const [chResult] = await db2.insert(smartBookChapters).values({
             bookId,
             chapterNumber: ch.chapterNumber,
             title: ch.title,
@@ -3650,6 +3706,24 @@ ${chapterText}`
             endPage: ch.endPage,
             sortOrder: i,
           });
+          chapterDbIds.push((chResult as any).insertId);
+        }
+        // 插入節（如果 detectChapters 偵測到節）
+        for (let i = 0; i < chapters.length; i++) {
+          const ch = chapters[i];
+          if (ch.sections && ch.sections.length > 0) {
+            for (const sec of ch.sections) {
+              await db2.insert(smartBookChapters).values({
+                bookId,
+                chapterNumber: ch.chapterNumber,
+                title: sec.title,
+                startPage: sec.startPage,
+                endPage: sec.endPage,
+                sortOrder: sec.sortOrder,
+                parentChapterId: chapterDbIds[i],
+              });
+            }
+          }
         }
 
         await db2.update(smartBooks).set({
@@ -3675,12 +3749,13 @@ ${chapterText}`
           });
         };
 
-        // 步驟 A：拆分長章節
-        await updateProgress(0, '拆分長章節...', '');
+        // 步驟 A：拆分長章節（若書本已有從目錄解析的節，跳過 AI 拆分）
+        const hasExistingSections = allChapters.some(ch => ch.parentChapterId !== null);
+        if (!hasExistingSections) await updateProgress(0, '拆分長章節...', '');
         const mainChapters = await db2.select().from(smartBookChapters)
           .where(and(eq(smartBookChapters.bookId, bookId), isNull(smartBookChapters.parentChapterId)))
           .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
-        const toSplit = mainChapters.filter(ch => {
+        const toSplit = hasExistingSections ? [] : mainChapters.filter(ch => {
           const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
           return pages >= 8 && ch.splitStatus !== 'done';
         });
@@ -4189,29 +4264,36 @@ ${chapterText}`
           const tocChData = chapterSectionsMap.get(rawKey) || chapterSectionsMap.get(normKey);
           const sections = tocChData?.sections || [];
           const chapterBookPage = tocChData?.chapterBookPage ?? 1;
-          // 優先使用目錄的完整章名（含中文數字，如「第十章 負債」），fallback 到書籤章名
+          // 優先使用目錄的完整章名（含中文數字，如「第十章 負債」），fallback 到書簽章名
           const preferredTitle = tocChData?.fullTitle && tocChData.fullTitle.trim().length > 2
-            ? tocChData.fullTitle.replace(/\s+/g, ' ').trim() // 去除多餘空格（如「負 債」→「負債」已在 parseTocSections 處理）
+            ? tocChData.fullTitle.replace(/\s+/g, ' ').trim()
             : ch.title;
 
-          // 換算節的物理頁碼：節物理頁碼 = 章物理頁碼 + (節書籍頁號 - 章書籍頁號)
-          const sectionWithPages = sections.map((sec, si) => {
-            const sectionPhysPage = ch.startPage + (sec.bookPage - chapterBookPage);
-            return {
-              sectionNumber: si + 1,
-              title: sec.title,
-              startPage: Math.max(ch.startPage, sectionPhysPage), // 不能小於章的起始頁
-              sortOrder: si,
-            };
-          });
+          let sectionWithEndPages: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
 
-          // 計算每個節的 endPage（下一節的 startPage - 1，最後一節到章的 endPage）
-          const sectionWithEndPages = sectionWithPages.map((sec, si) => ({
-            ...sec,
-            endPage: si + 1 < sectionWithPages.length
-              ? sectionWithPages[si + 1].startPage - 1
-              : ch.endPage,
-          }));
+          if (sections.length > 0) {
+            // 有目錄節：換算節的物理頁碼
+            const sectionWithPages = sections.map((sec, si) => {
+              const sectionPhysPage = ch.startPage + (sec.bookPage - chapterBookPage);
+              return {
+                sectionNumber: si + 1,
+                title: sec.title,
+                startPage: Math.max(ch.startPage, sectionPhysPage),
+                sortOrder: si,
+              };
+            });
+            sectionWithEndPages = sectionWithPages.map((sec, si) => ({
+              ...sec,
+              endPage: si + 1 < sectionWithPages.length
+                ? sectionWithPages[si + 1].startPage - 1
+                : ch.endPage,
+            }));
+          } else if (ch.sections && ch.sections.length > 0) {
+            // 無目錄節（講義等）：使用 detectChapters 從頁面文字偵測到的節
+            sectionWithEndPages = ch.sections;
+          } else {
+            sectionWithEndPages = [];
+          }
 
           return {
             chapterNumber: ch.chapterNumber,
