@@ -612,22 +612,14 @@ async function detectChapters(
         role: "system",
         content: `你是一個書本章節分析專家。請從書本文字中識別「章」層級的結構，回傳 JSON 格式。
 規則：
-<<<<<<< Updated upstream
-1. 識別「第X章」、「Chapter X」、「第X節」等章節標題
-2. 根據頁碼索引（每頁前100字）確定每章的起始 PDF 頁碼（頁碼索引中的頁碼是 PDF 物理頁碼）
-3. 注意：目錄中的頁碼格式可能是「1-1」「2-3」等書本內頁碼，不是 PDF 頁碼，請以頁碼索引為準
-4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
-5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
-6. 只回傳 JSON，不要其他文字`,
-=======
 1. 只識別「第X章」、「Chapter X」、「第零章/第一章/...」等「章」層級標題，不要識別「第X節」、「第X小節」等節層級
 2. 如果書本有「第零章」（緒論/導論），也要包含
-3. 根據目錄頁（如果有）確定每章的起始頁碼，目錄中的頁碼可能是「X-Y」格式（書本印刷頁碼），請忽略這些頁碼，只提取章節標題
-4. 回傳格式：{"chapters": [{"chapterNumber": 0, "title": "第零章 緒論", "startPage": 1, "endPage": 1}]}
-5. startPage 和 endPage 先填 1（系統會自動掃描實際頁碼），不要猜測頁碼
-6. 只回傳 JSON，不要其他文字
-7. 請識別所有章層級，不要遺漏`,
->>>>>>> Stashed changes
+3. 根據頁碼索引（每頁前100字）確定每章的起始 PDF 頁碼（頁碼索引中的頁碼是 PDF 物理頁碼）
+4. 注意：目錄中的頁碼格式可能是「1-1」「2-3」等書本內頁碼，不是 PDF 頁碼，請以頁碼索引為準
+5. 回傳格式：{"chapters": [{"chapterNumber": 0, "title": "第零章 緒論", "startPage": 10, "endPage": 50}]}
+6. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
+7. 只回傳 JSON，不要其他文字
+8. 請識別所有章層級，不要遺漏`,
       },
       {
         role: "user",
