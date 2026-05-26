@@ -2717,6 +2717,9 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchDifficulty, setBatchDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
     return (localStorage.getItem('batchDifficulty') as any) || 'mixed';
   });
+  const [batchQuestionsPerChapter, setBatchQuestionsPerChapter] = useState<number>(() => {
+    return parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10);
+  });
 
   // 本地標記：剛點擊啟動時設 true，頁面重載後會重置為 false
   const [localRunning, setLocalRunning] = useState(false);
@@ -3095,12 +3098,32 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                 <p className="font-medium">自動逐章完成以下內容：</p>
                 <ul className="space-y-1 text-xs list-none">
                   <li>📚 知識點導引學習（導引式對話）</li>
-                  <li>❓ 精選考題（每章 5 題選擇題）</li>
+                  <li>❓ 精選考題（每章 {batchQuestionsPerChapter} 題選擇題）</li>
                   <li>💬 精選簡答（Q&A 問答集）</li>
                 </ul>
                 <p className="text-xs text-orange-600 mt-2">• 失敗的章節會自動跳過，不中斷整體流程</p>
                 <p className="text-xs text-orange-600">• 對話進行中可關閉此頁面，處理會在後台繼續</p>
                 <p className="text-xs text-orange-600">• 預計時間：依章節數量，大約 5~15 分鐘</p>
+              </div>
+              {/* 每章題數選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">每章題目數量</p>
+                <div className="flex gap-2">
+                  {[3, 5, 8, 10, 15].map(n => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => { setBatchQuestionsPerChapter(n); localStorage.setItem('batchQuestionsPerChapter', String(n)); }}
+                      className={`flex-1 py-2 rounded-lg border-2 text-sm font-bold transition-all ${
+                        batchQuestionsPerChapter === n
+                          ? 'bg-blue-500 text-white border-blue-500'
+                          : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                      }`}
+                    >
+                      {n}題
+                    </button>
+                  ))}
+                </div>
               </div>
               {/* 難度選擇 */}
               <div className="space-y-2">
@@ -3131,7 +3154,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
               <Button variant="outline" onClick={() => setShowOneClickDialog(false)}>取消</Button>
               <Button
                 className="bg-orange-500 hover:bg-orange-600 text-white"
-                onClick={() => batchProcessBook.mutate({ bookId, difficulty: batchDifficulty })}
+                onClick={() => batchProcessBook.mutate({ bookId, difficulty: batchDifficulty, questionsPerChapter: batchQuestionsPerChapter })}
                 disabled={batchProcessBook.isPending}
               >
                 {batchProcessBook.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />起動中...</> : '確定開始'}

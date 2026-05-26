@@ -2967,6 +2967,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     bookId: z.number(),
     replaceExisting: z.boolean().default(false),
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    questionsPerChapter: z.number().min(1).max(20).default(5),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -3341,11 +3342,15 @@ ${chapterText}`
               ));
             }
             // 依難度設定 prompt
+            const qCount = input.questionsPerChapter ?? 5;
+            const mixedDesc = qCount <= 3
+              ? `請生成難度均衡的題目：1題簡單（基礎概念）、1題中等（理解應用）、${qCount - 2 > 0 ? qCount - 2 + '題困難（深度分析）' : '1題困難（深度分析）'}。`
+              : `請生成難度均衡的題目：${Math.round(qCount * 0.4)}題簡單（基礎概念）、${Math.round(qCount * 0.4)}題中等（理解應用）、${qCount - Math.round(qCount * 0.4) * 2}題困難（深度分析）。`;
             const difficultyMap = {
-              easy: { label: '簡單', desc: '題目應考察基礎概念和定義，選項差異明顯，答案直觀，適合初學者。干擾選項應明顯錯誤。', count: 5 },
-              medium: { label: '中等', desc: '題目應考察概念理解和應用，需要一定思考，干擾選項合理但有明顯區別。', count: 5 },
-              hard: { label: '困難', desc: '題目應考察深度理解、分析比較或綜合應用，需要深入思考，干擾選項相似且具迷惑性，考驗精確理解。', count: 5 },
-              mixed: { label: '混合', desc: '請生成難度均衡的題目：2題簡單（基礎概念）、2題中等（理解應用）、1題困難（深度分析）。', count: 5 },
+              easy: { label: '簡單', desc: '題目應考察基礎概念和定義，選項差異明顯，答案直觀，適合初學者。干擾選項應明顯錯誤。', count: qCount },
+              medium: { label: '中等', desc: '題目應考察概念理解和應用，需要一定思考，干擾選項合理但有明顯區別。', count: qCount },
+              hard: { label: '困難', desc: '題目應考察深度理解、分析比較或綜合應用，需要深入思考，干擾選項相似且具迷惑性，考驗精確理解。', count: qCount },
+              mixed: { label: '混合', desc: mixedDesc, count: qCount },
             };
             const diff = difficultyMap[input.difficulty ?? 'mixed'];
             const difficultyInstruction = input.difficulty === 'mixed'
