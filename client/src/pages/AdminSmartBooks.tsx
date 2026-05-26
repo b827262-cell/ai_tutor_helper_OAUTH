@@ -2228,7 +2228,7 @@ function UploadBookDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className={step === 'preview' ? 'max-w-2xl w-full' : 'max-w-lg'}>
+      <DialogContent className={step === 'preview' ? 'max-w-2xl w-[calc(100vw-2rem)] overflow-x-hidden' : 'max-w-lg'}>
         <DialogHeader>
           <DialogTitle>
             {step === 'form' ? '上傳新書本' : `確認大綱—「${title}」（共 ${previewTotalPages} 頁）`}
@@ -2325,7 +2325,7 @@ function UploadBookDialog({
         )}
 
         {step === 'preview' && (
-          <div className="py-2">
+          <div className="py-2 min-w-0 overflow-hidden">
             {/* 書名輸入（如果為空則顯示） */}
             {!title && (
               <div className="mb-3">
@@ -2334,7 +2334,7 @@ function UploadBookDialog({
               </div>
             )}
             <p className="text-sm text-gray-500 mb-3">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
-            <div className="max-h-96 overflow-y-auto space-y-1 border rounded-lg p-2 bg-gray-50">
+            <div className="max-h-96 overflow-y-auto overflow-x-hidden space-y-1 border rounded-lg p-2 bg-gray-50">
               {previewChapters.map((ch, i) => (
                 <div key={i} className="bg-white rounded border">
                   {/* 章標題行 */}
@@ -2352,23 +2352,23 @@ function UploadBookDialog({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
-                        <span className="flex-1 text-sm font-semibold truncate text-blue-800">{ch.title}</span>
+                      <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+                        <span className="shrink-0 text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
+                        <span className="flex-1 text-sm font-semibold truncate text-blue-800 min-w-0">{ch.title}</span>
                         {ch.sections && ch.sections.length > 0 && (
-                          <span className="text-xs text-blue-400 mr-1">{ch.sections.length}節</span>
+                          <span className="shrink-0 text-xs text-blue-400">{ch.sections.length}節</span>
                         )}
-                        <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
-                        <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移">
+                        <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                        <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移">
                           <ArrowUp className="w-3 h-3" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移">
+                        <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移">
                           <ArrowDown className="w-3 h-3" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
+                        <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
                           <Pencil className="w-3 h-3" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => removeChapter(i)}>
+                        <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-red-400" onClick={() => removeChapter(i)}>
                           <Trash2 className="w-3 h-3" />
                         </Button>
                       </div>
