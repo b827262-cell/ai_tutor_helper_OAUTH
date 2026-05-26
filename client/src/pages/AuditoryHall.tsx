@@ -305,6 +305,24 @@ function PlaylistPlayer({
   const [messages, setMessages] = useState<Message[]>([]);
   const [message, setMessage] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);
+
+  // ---- AI 回答字體大小 ----
+  const CHAT_FONT_SIZE_KEY = 'auditoryHall_chatFontSize';
+  const CHAT_FONT_MIN = 12;
+  const CHAT_FONT_MAX = 24;
+  const CHAT_FONT_DEFAULT = 15;
+  const [chatFontSize, setChatFontSize] = useState<number>(() => {
+    const saved = localStorage.getItem(CHAT_FONT_SIZE_KEY);
+    const parsed = saved ? parseInt(saved, 10) : NaN;
+    return isNaN(parsed) ? CHAT_FONT_DEFAULT : Math.min(CHAT_FONT_MAX, Math.max(CHAT_FONT_MIN, parsed));
+  });
+  const changeChatFontSize = (delta: number) => {
+    setChatFontSize(prev => {
+      const next = Math.min(CHAT_FONT_MAX, Math.max(CHAT_FONT_MIN, prev + delta));
+      localStorage.setItem(CHAT_FONT_SIZE_KEY, String(next));
+      return next;
+    });
+  };
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -1020,6 +1038,27 @@ function PlaylistPlayer({
                 <span className="text-xs text-gray-400">（{Math.floor(messages.length / 2)} 則對話）</span>
               )}
             </span>
+            <div className="flex items-center gap-2">
+              {/* 字體大小調整 */}
+              <div className="flex items-center gap-0.5 border border-gray-200 rounded-lg overflow-hidden">
+                <button
+                  onClick={() => changeChatFontSize(-1)}
+                  disabled={chatFontSize <= CHAT_FONT_MIN}
+                  className="px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold"
+                  title="縮小字體"
+                >
+                  A-
+                </button>
+                <span className="px-1.5 text-xs text-gray-400 border-x border-gray-200 select-none min-w-[28px] text-center">{chatFontSize}</span>
+                <button
+                  onClick={() => changeChatFontSize(1)}
+                  disabled={chatFontSize >= CHAT_FONT_MAX}
+                  className="px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold"
+                  title="放大字體"
+                >
+                  A+
+                </button>
+              </div>
             {messages.length > 0 && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
@@ -1040,6 +1079,7 @@ function PlaylistPlayer({
                 </AlertDialogContent>
               </AlertDialog>
             )}
+            </div>
           </div>
 
           {/* 輸入區（固定在上方，與教材一致） */}
@@ -1167,7 +1207,7 @@ function PlaylistPlayer({
                 {messages.map((msg, index) => (
                   <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
-                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`}>
+                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`} style={msg.role === "assistant" ? { fontSize: `${chatFontSize}px`, lineHeight: '1.85' } : {}}>
                         {msg.role === "assistant" ? (
                           <MarkdownRenderer>{msg.content}</MarkdownRenderer>
                         ) : (
