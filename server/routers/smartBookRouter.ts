@@ -487,18 +487,124 @@ async function detectChapters(
     }
   }
 
-  // === Fallback：AI 文字分析 ===
-  // 取前 15000 字（涵蓋更多目錄內容）
-  const tocText = extractedText.slice(0, 15000);
+  // === Fallback：AI 文字分析（兩階段：先識別標題，再掃描 pageIndex 定位頁碼）===
+  // 取前 20000 字（涵蓋更多目錄內容）
+  const tocText = extractedText.slice(0, 20000);
 
-  // 如果有頁碼索引，生成简結輔助 AI 判斷章節位置
-  let pageHints = "";
-  if (pageIndex && pageIndex.length > 0) {
-    // 取每頁前 100 字作為提示，最多 100 頁
-    const samplePages = pageIndex.slice(0, Math.min(100, pageIndex.length));
-    pageHints = "\n\n頁碼索引（每頁前100字）：\n" +
-      samplePages.map(p => `第${p.page}頁: ${p.text.slice(0, 100).replace(/\n/g, ' ')}`).join("\n");
+  // 第一階段：讓 AI 只識別章節標題（不猜頁碼）
+  const titleResponse = await invokeLLM({
+    messages: [
+      {
+        role: "system",
+        content: `你是一個書本章節分析專家。請從書本文字（通常是目錄或前幾頁）中識別所有頂層章節標題。
+規則：
+1. 識別「第X章」、「Chapter X」等頂層章節標題（不包括節、小節）
+2. 只回傳章節標題列表，不需要頁碼
+3. 如果目錄中有「第零章」「第一章」等，請全部列出
+4. 只回傳 JSON，不要其他文字`,
+      },
+      {
+        role: "user",
+        content: `書本文字（前20000字，通常包含目錄）：\n\n${tocText}`,
+      },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "chapter_titles",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: {
+            chapters: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  chapterNumber: { type: "integer" },
+                  title: { type: "string" },
+                },
+                required: ["chapterNumber", "title"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["chapters"],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+
+  let aiChapters: Array<{ chapterNumber: number; title: string }> = [];
+  try {
+    if (titleResponse?.choices?.length > 0) {
+      const rawContent = titleResponse.choices[0]?.message?.content;
+      const content = Array.isArray(rawContent)
+        ? rawContent.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
+        : (rawContent as string) || "{}";
+      const parsed = JSON.parse(content);
+      aiChapters = parsed.chapters || [];
+    }
+  } catch {
+    aiChapters = [];
   }
+
+  console.log(`[detectChapters] AI 識別到 ${aiChapters.length} 個章節標題: ${aiChapters.map(c => c.title).join(' | ')}`);
+
+  // 第二階段：掃描 pageIndex，找到每個章節標題在 PDF 中的實際頁碼
+  if (aiChapters.length > 0 && pageIndex && pageIndex.length > 0) {
+    const normalizeText = (t: string) => t.replace(/[\s\-─—　]/g, '');
+
+    // 從 pageIndex 中找到章節標題出現的 PDF 頁碼
+    const findPdfPageForTitle = (title: string, searchFromPage: number = 1): number | null => {
+      const startIdx = pageIndex.findIndex((p: { page: number }) => p.page >= searchFromPage);
+      const searchPages = startIdx >= 0 ? pageIndex.slice(startIdx) : pageIndex;
+
+      // 提取章節關鍵字（如「第一章」「第零章」）
+      const chapterMatch = title.match(/第([零〇一二三四五六七八九十百\d]+)章/);
+      const searchKeyword = chapterMatch ? `第${chapterMatch[1]}章` : title.slice(0, 10);
+      const normalizedKeyword = normalizeText(searchKeyword);
+
+      for (const p of searchPages) {
+        const pageText = extractedText.slice(p.startChar ?? 0, p.endChar ?? extractedText.length);
+        if (pageText.includes(searchKeyword) || normalizeText(pageText).includes(normalizedKeyword)) {
+          return p.page;
+        }
+      }
+      return null;
+    };
+
+    const pdfStarts: number[] = [];
+    let searchFrom = 1;
+    for (const ch of aiChapters) {
+      const foundPage = findPdfPageForTitle(ch.title, searchFrom);
+      const pdfStart = foundPage ?? searchFrom;
+      pdfStarts.push(pdfStart);
+      searchFrom = pdfStart + 1;
+      console.log(`[detectChapters] AI fallback: ${ch.title} → PDF頁 ${pdfStart}`);
+    }
+
+    const result: Array<{
+      chapterNumber: number;
+      title: string;
+      startPage: number;
+      endPage: number;
+    }> = aiChapters.map((ch, idx) => ({
+      chapterNumber: ch.chapterNumber,
+      title: ch.title,
+      startPage: pdfStarts[idx],
+      endPage: idx < pdfStarts.length - 1 ? pdfStarts[idx + 1] - 1 : totalPages,
+    }));
+
+    if (result.length > 0) return result;
+  }
+
+  // 最終 fallback：如果 pageIndex 不可用，讓 AI 直接猜頁碼（舊邏輯）
+  const pageHints = pageIndex && pageIndex.length > 0
+    ? "\n\n頁碼索引（每頁前100字）：\n" +
+      pageIndex.slice(0, Math.min(100, pageIndex.length)).map((p: { page: number; text?: string }) => `第${p.page}頁: ${(p.text || '').slice(0, 100).replace(/\n/g, ' ')}`).join("\n")
+    : "";
 
   const response = await invokeLLM({
     messages: [
@@ -507,17 +613,15 @@ async function detectChapters(
         content: `你是一個書本章節分析專家。請從書本文字中識別章節結構，回傳 JSON 格式。
 規則：
 1. 識別「第X章」、「Chapter X」、「第X節」等章節標題
-2. 根據目錄頁（如果有）確定每章的起始頁碼
-3. 如果沒有目錄，根據頁碼索引和章節標題在文字中出現的位置估算頁碼
+2. 根據頁碼索引（每頁前100字）確定每章的起始 PDF 頁碼（頁碼索引中的頁碼是 PDF 物理頁碼）
+3. 注意：目錄中的頁碼格式可能是「1-1」「2-3」等書本內頁碼，不是 PDF 頁碼，請以頁碼索引為準
 4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
-5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages - 1}（書本印刷頁碼）
-6. 頁碼索引中的頁碼已是書本印刷頁碼，請直接使用，不需要加減
-7. 只回傳 JSON，不要其他文字
-8. 請識別所有章節，包括後半段的章節`,
+5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
+6. 只回傳 JSON，不要其他文字`,
       },
       {
         role: "user",
-        content: `書本文字（前15000字，通常包含目錄）：\n\n${tocText}${pageHints}`,
+        content: `書本文字（前20000字，通常包含目錄）：\n\n${tocText}${pageHints}`,
       },
     ],
     response_format: {
