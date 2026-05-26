@@ -319,6 +319,68 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
 }
 
 /**
+ * 從 PDF 前幾頁的目錄文字解析出章→節兩層結構
+ * 掃描前 10 頁，找到含有「第X章」和「第X節」的目錄頁
+ * 回傳：[{ chapterTitle, sections: [sectionTitle, ...] }, ...]
+ */
+async function parseTocSections(
+  pdfPath: string
+): Promise<Array<{ chapterTitle: string; sections: string[] }>> {
+  try {
+    const script = `
+import fitz, re, sys, json
+doc = fitz.open(sys.argv[1])
+# 掃描前 10 頁找目錄
+toc_text = ''
+for i in range(min(10, doc.page_count)):
+    page = doc[i]
+    text = page.get_text()
+    # 如果這頁包含「第X章」和「第X節」，就是目錄頁
+    if re.search(r'第[零一二三四五六七八九十百\\d]+章', text) and re.search(r'第[一二三四五六七八九十百\\d]+節', text):
+        toc_text += text + '\\n'
+
+lines = toc_text.split('\\n')
+chapter_pattern = re.compile(r'^第[零一二三四五六七八九十百\\d]+章\\s*.+')
+section_pattern = re.compile(r'^\\s*第[一二三四五六七八九十百\\d]+節\\s*.+')
+
+structure = []
+current_chapter = None
+for line in lines:
+    line = line.strip()
+    if not line:
+        continue
+    ch_match = chapter_pattern.match(line)
+    sec_match = section_pattern.match(line)
+    if ch_match:
+        title = re.sub(r'[\\.…\\s]+[\\d\\-]+\\s*$', '', line).strip()
+        title = re.sub(r'\\.{2,}.*$', '', title).strip()
+        current_chapter = {'chapterTitle': title, 'sections': []}
+        structure.append(current_chapter)
+    elif sec_match and current_chapter:
+        title = re.sub(r'[\\.…\\s]+[\\d\\-]+\\s*$', '', line).strip()
+        title = re.sub(r'\\.{2,}.*$', '', title).strip()
+        current_chapter['sections'].append(title)
+
+print(json.dumps(structure, ensure_ascii=False))
+`;
+    const tmpScript = path.join(os.tmpdir(), `parse_toc_${Date.now()}.py`);
+    fs.writeFileSync(tmpScript, script);
+    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
+    try { fs.unlinkSync(tmpScript); } catch {}
+    const trimmed = stdout.trim();
+    if (!trimmed) return [];
+    const jsonLine = trimmed.split('\n').find(l => l.trim().startsWith('['));
+    if (!jsonLine) return [];
+    const result = JSON.parse(jsonLine);
+    console.log(`[parseTocSections] 解析到 ${result.length} 章，共 ${result.reduce((s: number, c: any) => s + c.sections.length, 0)} 節`);
+    return result;
+  } catch (e) {
+    console.error('[parseTocSections] 失敗:', e);
+    return [];
+  }
+}
+
+/**
  * 從書籤標題中提取乾淨的章節名稱
  * 支援非標準格式，如「01－1～37＋1第1章」→「第1章」
  */
@@ -4047,16 +4109,40 @@ ${chapterText}`
       const totalPages = await getPdfPageCount(tmpPath);
       if (totalPages === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無法取得 PDF 頁數，請確認檔案格式" });
       const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
-      const chapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0);
+      // 同時執行章節偵測和目錄解析（節的結構）
+      const [chapters, tocSections] = await Promise.all([
+        detectChapters(fullText, totalPages, pageIndex, tmpPath, 0),
+        parseTocSections(tmpPath),
+      ]);
+
+      // 將目錄解析的節資訊對應到偵測到的章
+      // 比對章標題（去除頁碼和點線後）
+      const chapterSectionsMap = new Map<string, string[]>();
+      for (const tocCh of tocSections) {
+        // 提取「第X章」部分作為 key
+        const chKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
+        chapterSectionsMap.set(chKey, tocCh.sections);
+      }
+
       return {
         totalPages,
-        chapters: chapters.map((ch, i) => ({
-          chapterNumber: ch.chapterNumber,
-          title: ch.title,
-          startPage: ch.startPage,
-          endPage: ch.endPage,
-          sortOrder: i,
-        })),
+        chapters: chapters.map((ch, i) => {
+          // 從章標題中提取「第X章」作為 key 查找節
+          const chKey = ch.title.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || ch.title;
+          const sections = chapterSectionsMap.get(chKey) || [];
+          return {
+            chapterNumber: ch.chapterNumber,
+            title: ch.title,
+            startPage: ch.startPage,
+            endPage: ch.endPage,
+            sortOrder: i,
+            sections: sections.map((secTitle, si) => ({
+              sectionNumber: si + 1,
+              title: secTitle,
+              sortOrder: si,
+            })),
+          };
+        }),
         textPreview: fullText.slice(0, 500),
       };
     } finally {
@@ -4082,6 +4168,11 @@ ${chapterText}`
       startPage: z.number(),
       endPage: z.number(),
       sortOrder: z.number(),
+      sections: z.array(z.object({
+        sectionNumber: z.number(),
+        title: z.string(),
+        sortOrder: z.number(),
+      })).optional(),
     })),
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
@@ -4119,10 +4210,10 @@ ${chapterText}`
     });
     const bookId = (result as any).insertId;
 
-    // 插入管理員確認的章節
+    // 插入管理員確認的章節（並同步建立節）
     for (let i = 0; i < input.chapters.length; i++) {
       const ch = input.chapters[i];
-      await db2.insert(smartBookChapters).values({
+      const [chResult] = await db2.insert(smartBookChapters).values({
         bookId,
         chapterNumber: ch.chapterNumber,
         title: ch.title,
@@ -4130,6 +4221,23 @@ ${chapterText}`
         endPage: ch.endPage,
         sortOrder: ch.sortOrder,
       });
+      const chapterId = (chResult as any).insertId;
+
+      // 建立節（如果有）
+      if (ch.sections && ch.sections.length > 0) {
+        for (let j = 0; j < ch.sections.length; j++) {
+          const sec = ch.sections[j];
+          await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: sec.sectionNumber,
+            title: sec.title,
+            startPage: ch.startPage, // 節的頁碼暫時繼承章的頁碼，後續可手動調整
+            endPage: ch.endPage,
+            sortOrder: sec.sortOrder,
+            parentChapterId: chapterId, // 節的父章節 ID
+          });
+        }
+      }
     }
 
     // 背景只提取文字（不重新偵測章節）

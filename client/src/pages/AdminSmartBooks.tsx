@@ -1998,12 +1998,19 @@ function BookSettingsDialog({
 }
 
 // ===== 上傳書本對話框（含大綱預覽步驟）=====
+type OutlineSection = {
+  sectionNumber: number;
+  title: string;
+  sortOrder: number;
+};
+
 type OutlineChapter = {
   chapterNumber: number;
   title: string;
   startPage: number;
   endPage: number;
   sortOrder: number;
+  sections?: OutlineSection[];
 };
 
 async function fileToBase64(file: File): Promise<{ base64: string; fileName: string }> {
@@ -2314,38 +2321,56 @@ function UploadBookDialog({
         {step === 'preview' && (
           <div className="py-2">
             <p className="text-sm text-gray-500 mb-3">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
-            <div className="max-h-80 overflow-y-auto space-y-1 border rounded-lg p-2 bg-gray-50">
+            <div className="max-h-96 overflow-y-auto space-y-1 border rounded-lg p-2 bg-gray-50">
               {previewChapters.map((ch, i) => (
-                <div key={i} className="bg-white rounded border px-3 py-2">
-                  {editingIdx === i ? (
-                    <div className="space-y-2">
-                      <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="text-sm h-7" placeholder="章節標題" />
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-gray-500">起始頁</span>
-                        <Input type="number" value={editStart} onChange={e => setEditStart(Number(e.target.value))} className="w-20 h-6 text-xs" />
-                        <span className="text-gray-500">結束頁</span>
-                        <Input type="number" value={editEnd} onChange={e => setEditEnd(Number(e.target.value))} className="w-20 h-6 text-xs" />
-                        <Button size="sm" className="h-6 text-xs px-2" onClick={saveEdit}>儲存</Button>
-                        <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setEditingIdx(null)}>取消</Button>
+                <div key={i} className="bg-white rounded border">
+                  {/* 章標題行 */}
+                  <div className="px-3 py-2">
+                    {editingIdx === i ? (
+                      <div className="space-y-2">
+                        <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="text-sm h-7" placeholder="章節標題" />
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-gray-500">起始頁</span>
+                          <Input type="number" value={editStart} onChange={e => setEditStart(Number(e.target.value))} className="w-20 h-6 text-xs" />
+                          <span className="text-gray-500">結束頁</span>
+                          <Input type="number" value={editEnd} onChange={e => setEditEnd(Number(e.target.value))} className="w-20 h-6 text-xs" />
+                          <Button size="sm" className="h-6 text-xs px-2" onClick={saveEdit}>儲存</Button>
+                          <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setEditingIdx(null)}>取消</Button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs text-gray-400 w-5">{ch.chapterNumber}.</span>
-                      <span className="flex-1 text-sm font-medium truncate">{ch.title}</span>
-                      <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
-                      <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移">
-                        <ArrowUp className="w-3 h-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移">
-                        <ArrowDown className="w-3 h-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
-                        <Pencil className="w-3 h-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => removeChapter(i)}>
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
+                        <span className="flex-1 text-sm font-semibold truncate text-blue-800">{ch.title}</span>
+                        {ch.sections && ch.sections.length > 0 && (
+                          <span className="text-xs text-blue-400 mr-1">{ch.sections.length}節</span>
+                        )}
+                        <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                        <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移">
+                          <ArrowUp className="w-3 h-3" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移">
+                          <ArrowDown className="w-3 h-3" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
+                          <Pencil className="w-3 h-3" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="w-6 h-6 text-red-400" onClick={() => removeChapter(i)}>
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {/* 節列表（縮排顯示） */}
+                  {ch.sections && ch.sections.length > 0 && (
+                    <div className="border-t bg-blue-50 px-3 py-1 space-y-0.5">
+                      {ch.sections.map((sec, si) => (
+                        <div key={si} className="flex items-center gap-1 py-0.5">
+                          <span className="w-3" />
+                          <span className="text-xs text-gray-400 w-4">{sec.sectionNumber}.</span>
+                          <span className="flex-1 text-xs text-gray-700 truncate">{sec.title}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
