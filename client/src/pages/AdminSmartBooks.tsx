@@ -3439,7 +3439,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             totalPages={book.totalPages}
             currentPdfPage={currentPage}
             pageOffset={effectivePageOffset}
-            onJumpToPage={(page) => { setPdfVisible(true); setCurrentPage(page); }}
+            onJumpToPage={(page) => { setPdfVisible(true); setCurrentPage(page + effectivePageOffset); }}
             onRefresh={() => refetch()}
           />
         </div>
