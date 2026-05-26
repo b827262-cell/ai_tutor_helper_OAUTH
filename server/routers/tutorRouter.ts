@@ -1803,7 +1803,8 @@ export const tutorChatRouter = router({
 6. 如果講義內容不足以完整回答，誠實說明並給予方向
 7. 格式清晰，重點用**粗體**標示
 8. 結尾可以提示學生「可以進一步問...」來引導深入學習
-9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明${followUpSystemNote}${currentPageNote}`;
+9. 嚴格限制：只回答與本書主題相關的問題，若問題完全無關請明確說明
+10. 【圖片處理規則】若學生上傳了圖片，請優先仔細閱讀圖片中的所有文字和內容。若圖片中包含題目，請直接解答，不要反問學生「你想問什麼」。若學生附上「請解答」、「幫我解這題」等簡短文字，代表要解答圖片中的題目，請直接解題。${followUpSystemNote}${currentPageNote}`;
       // 組合歷史對話訊息（對話記憶）
       const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
 
@@ -1814,13 +1815,25 @@ export const tutorChatRouter = router({
             bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
           }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
 
+      // 當有圖片時，在文字前加入圖片解題提示，讓 AI 優先識別圖片中的題目
+      const hasImages = input.imageUrls && input.imageUrls.length > 0;
+      const imageHint = hasImages
+        ? `【圖片說明】學生上傳了 ${input.imageUrls!.length} 張圖片。請仔細閱讀圖片中的所有內容（可能包含題目、選項、計算過程等），並直接針對圖片內容進行解答。若學生的文字問題是「請解答」、「幫我解這題」等簡短指令，代表要解答圖片中的題目，請直接解題，不要反問學生問題是什麼。\n\n`
+        : '';
+
+      const baseUserTextWithImageHint = isCasual
+        ? input.question
+        : `${imageHint}學生問題：${input.question}\n\n${
+            bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
+          }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
+
       const userMsgContent: string | Array<{type: string; text?: string; image_url?: {url: string; detail: string}}> =
-        (input.imageUrls && input.imageUrls.length > 0 && !isCasual)
+        (hasImages && !isCasual)
           ? [
-              { type: "text", text: baseUserText },
-              ...input.imageUrls.map(url => ({ type: "image_url", image_url: { url, detail: "high" } })),
+              { type: "text", text: baseUserTextWithImageHint },
+              ...input.imageUrls!.map(url => ({ type: "image_url", image_url: { url, detail: "high" } })),
             ]
-          : baseUserText;
+          : baseUserTextWithImageHint;
 
       const aiResponse = await invokeLLM({
         messages: [
