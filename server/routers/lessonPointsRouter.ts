@@ -334,6 +334,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     imageHint: z.string().nullable().optional(),
     needsImage: z.boolean().optional(),
     isPublished: z.boolean().optional(),
+    isEnabled: z.boolean().optional(),
     sortOrder: z.number().optional(),
     hint: z.string().nullable().optional(),
     sourcePage: z.number().nullable().optional(),
@@ -353,6 +354,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     if (input.imageHint !== undefined) updateData.imageHint = input.imageHint;
     if (input.needsImage !== undefined) updateData.needsImage = input.needsImage ? 1 : 0;
     if (input.isPublished !== undefined) updateData.isPublished = input.isPublished ? 1 : 0;
+    if (input.isEnabled !== undefined) updateData.isEnabled = input.isEnabled ? 1 : 0;
     if (input.sortOrder !== undefined) updateData.sortOrder = input.sortOrder;
     if (input.hint !== undefined) updateData.hint = input.hint;
     if (input.sourcePage !== undefined) updateData.sourcePage = input.sourcePage;
@@ -960,7 +962,8 @@ export const lessonPointsStudentRouter = router({
     const points = await db2.select().from(lessonPoints)
       .where(and(
         eq(lessonPoints.chapterId, input.chapterId),
-        eq(lessonPoints.isPublished, 1)
+        eq(lessonPoints.isPublished, 1),
+        eq(lessonPoints.isEnabled, 1)  // 後台關閉的知識點不顯示給學生
       ))
       .orderBy(asc(lessonPoints.sortOrder));
     // 解析 options JSON 字串，避免雙重編碼問題

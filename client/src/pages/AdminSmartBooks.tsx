@@ -62,6 +62,8 @@ import {
   Tag,
   Palette,
   Languages,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -305,6 +307,10 @@ function ChapterEditor({
       toast.success("章節已刪除");
     },
   });
+  const reorderChapters = trpc.smartBookAdmin.reorderChapters.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
+    onError: (err) => toast.error('更新順序失敗：' + err.message),
+  });
 
   const autoSplitChapter = trpc.smartBookAdmin.autoSplitChapter.useMutation({
     onSuccess: (result, vars) => {
@@ -505,6 +511,15 @@ function ChapterEditor({
       endPage: editEnd,
     });
     setEditingId(null);
+  };
+
+  const moveChapter = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= mainChapters.length) return;
+    const newOrder = [...mainChapters];
+    [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
+    const orders = newOrder.map((ch: any, i: number) => ({ id: ch.id, sortOrder: i, chapterNumber: i + 1 }));
+    reorderChapters.mutate({ bookId, orders });
   };
 
   const handleAdd = () => {
@@ -763,6 +778,24 @@ function ChapterEditor({
                                 : <BookOpenCheck className="w-3.5 h-3.5" />}
                             </Button>
                           )}
+                          <Button
+                            variant="ghost" size="icon"
+                            className="h-7 w-7 text-gray-400 hover:text-gray-600"
+                            disabled={mainChapters.indexOf(ch) === 0 || reorderChapters.isPending}
+                            onClick={() => moveChapter(mainChapters.indexOf(ch), -1)}
+                            title="上移章節"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost" size="icon"
+                            className="h-7 w-7 text-gray-400 hover:text-gray-600"
+                            disabled={mainChapters.indexOf(ch) === mainChapters.length - 1 || reorderChapters.isPending}
+                            onClick={() => moveChapter(mainChapters.indexOf(ch), 1)}
+                            title="下移章節"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -2124,6 +2157,15 @@ function UploadBookDialog({
   const removeChapter = (idx: number) => {
     setPreviewChapters(prev => prev.filter((_, i) => i !== idx).map((ch, i) => ({ ...ch, chapterNumber: i + 1, sortOrder: i })));
   };
+  const moveChapter = (idx: number, dir: -1 | 1) => {
+    setPreviewChapters(prev => {
+      const next = [...prev];
+      const target = idx + dir;
+      if (target < 0 || target >= next.length) return prev;
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next.map((ch, i) => ({ ...ch, chapterNumber: i + 1, sortOrder: i }));
+    });
+  };
 
   const isLoading = converting || previewOutline.isPending;
 
@@ -2244,10 +2286,16 @@ function UploadBookDialog({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-400 w-6">{ch.chapterNumber}.</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-gray-400 w-5">{ch.chapterNumber}.</span>
                       <span className="flex-1 text-sm font-medium truncate">{ch.title}</span>
                       <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                      <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移">
+                        <ArrowUp className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移">
+                        <ArrowDown className="w-3 h-3" />
+                      </Button>
                       <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
                         <Pencil className="w-3 h-3" />
                       </Button>

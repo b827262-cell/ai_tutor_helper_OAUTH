@@ -1290,6 +1290,21 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 批次更新章節順序 */
+  reorderChapters: adminProcedure.input(z.object({
+    bookId: z.number(),
+    orders: z.array(z.object({ id: z.number(), sortOrder: z.number(), chapterNumber: z.number() })),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    for (const item of input.orders) {
+      await db2.update(smartBookChapters)
+        .set({ sortOrder: item.sortOrder, chapterNumber: item.chapterNumber })
+        .where(and(eq(smartBookChapters.id, item.id), eq(smartBookChapters.bookId, input.bookId)));
+    }
+    return { success: true };
+  }),
+
   /** 調整書本所有章節頁碼（以 delta 偏移），用於對齊書本印刷頁碼 */
   adjustChapterPages: adminProcedure.input(z.object({
     bookId: z.number(),

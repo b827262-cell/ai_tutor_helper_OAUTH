@@ -2810,7 +2810,7 @@ ${aiAnswer.slice(0, 1500)}
         })
         .from(lpTable)
         .innerJoin(smartBookChapters, eq(lpTable.chapterId, smartBookChapters.id))
-        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1)))
+        .where(and(eq(lpTable.bookId, input.bookId), eq(lpTable.isPublished, 1), eq(lpTable.isEnabled, 1)))
         .orderBy(asc(smartBookChapters.sortOrder), asc(lpTable.sortOrder));
 
       // 按章節分組（innerJoin 已自動過濾孤兒知識點）
@@ -4005,7 +4005,7 @@ export const aiClassroomRouter = router({
 
       if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
 
-      // 從 lesson_points 讀取知識點（已發佈的，依排序）
+      // 從 lesson_points 讀取知識點（已發佈且已開啟的，依排序）
       const points = await db
         .select()
         .from(lessonPoints)
@@ -4013,6 +4013,7 @@ export const aiClassroomRouter = router({
           eq(lessonPoints.bookId, input.bookId),
           eq(lessonPoints.chapterId, input.chapterId),
           eq(lessonPoints.isPublished, 1),
+          eq(lessonPoints.isEnabled, 1),  // 後台關閉的知識點不顯示給學生
         ))
         .orderBy(asc(lessonPoints.sortOrder));
 

@@ -1176,6 +1176,11 @@ export default function AdminSmartBookUnitQA() {
                           ) : (
                             <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">草稿</span>
                           )}
+                          {lp.isEnabled === 0 && (
+                            <span className="text-xs bg-red-100 text-red-500 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <EyeOff className="w-3 h-3" />已關閉
+                            </span>
+                          )}
                           {lp.imageUrl && (
                             <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full flex items-center gap-1">
                               <ImageIcon className="w-3 h-3" />有圖片
@@ -1386,6 +1391,14 @@ export default function AdminSmartBookUnitQA() {
                         )}
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
+                        <Button
+                          variant="ghost" size="sm"
+                          className={`h-8 w-8 p-0 ${lp.isEnabled !== 0 ? 'text-green-500 hover:text-green-700' : 'text-gray-300 hover:text-gray-500'}`}
+                          title={lp.isEnabled !== 0 ? '點擊關閉（前台不顯示）' : '點擊開啟（前台顯示）'}
+                          onClick={() => updateLessonMutation.mutate({ id: lp.id, isEnabled: lp.isEnabled === 0 })}
+                        >
+                          {lp.isEnabled !== 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </Button>
                         <Button
                           variant="ghost" size="sm"
                           className={`h-8 w-8 p-0 ${!lessonSelectedChapterId ? 'opacity-30 cursor-not-allowed' : ''}`}

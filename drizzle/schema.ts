@@ -2760,6 +2760,7 @@ export const lessonPoints = mysqlTable("lesson_points", {
   exampleSentence: text("example_sentence"),               // 英文例句（答完後顯示）
   exampleTranslation: text("example_translation"),         // 例句中文翻譯（選填）
   wordPartOfSpeech: varchar("word_part_of_speech", { length: 20 }), // 詞性：n./v./adj. 等（英文書本用）
+  isEnabled: tinyint("is_enabled").default(1).notNull(), // 是否開啟（1=開啟，0=關閉）—後台關閉後前台不顯示
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
   publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
   sourcePage: int("source_page"),                                // 知識點來源 PDF 頁碼（選填）
