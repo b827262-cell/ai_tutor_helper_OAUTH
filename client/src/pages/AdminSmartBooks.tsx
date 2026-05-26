@@ -76,6 +76,8 @@ function PdfViewer({
   totalPages,
   pageOffset = 0,
   onAdjustPages,
+  splitPageMode = false,
+  bookId,
 }: {
   pdfUrl: string;
   currentPage: number;
@@ -83,6 +85,8 @@ function PdfViewer({
   totalPages: number;
   pageOffset?: number;
   onAdjustPages?: (delta: number) => void;
+  splitPageMode?: boolean;
+  bookId?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -120,6 +124,8 @@ function PdfViewer({
   }, [currentPage, totalPages]);
 
   useEffect(() => {
+    // 單頁模式：不載入完整 PDF
+    if (splitPageMode) return;
     let cancelled = false;
     setLoading(true);
     // 透過後端代理載入 PDF，繞過 CORS 限制
@@ -135,7 +141,31 @@ function PdfViewer({
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [pdfUrl]);
+  }, [pdfUrl, splitPageMode]);
+
+  // 單頁模式：當頁碼變化時載入對應單頁 PDF
+  useEffect(() => {
+    if (!splitPageMode || !bookId) return;
+    let cancelled = false;
+    setLoading(true);
+    setPdfDoc(null);
+    fetch(`/api/trpc/smartBookAdmin.getBookPageUrl?input=${encodeURIComponent(JSON.stringify({ json: { bookId, pageNumber: currentPage } }))}`)
+      .then(r => r.json())
+      .then(data => {
+        if (cancelled) return;
+        const pageUrl = data?.result?.data?.json?.url;
+        if (pageUrl) {
+          const proxiedUrl = `/api/pdf-proxy?url=${encodeURIComponent(pageUrl)}`;
+          pdfjsLib.getDocument(proxiedUrl).promise.then((doc: any) => {
+            if (!cancelled) { setPdfDoc(doc); setLoading(false); }
+          }).catch(() => { if (!cancelled) setLoading(false); });
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [splitPageMode, bookId, currentPage]);
 
   useEffect(() => {
     if (!pdfDoc || !canvasRef.current) return;
@@ -148,7 +178,9 @@ function PdfViewer({
         renderTaskRef.current = null;
       }
 
-      const page = await pdfDoc.getPage(currentPage);
+      // 單頁模式下，單頁 PDF 只有第 1 頁
+      const pageIndex = splitPageMode ? 1 : currentPage;
+      const page = await pdfDoc.getPage(pageIndex);
       if (cancelled) return;
 
       const viewport = page.getViewport({ scale });
@@ -2556,6 +2588,40 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => { setIsPollingProgress(false); toast.error("批次生成失敗：" + err.message); },
   });
 
+  // ===== 書本拆頁功能 =====
+  const [splitJobId, setSplitJobId] = useState<string | null>(null);
+  const [showDeletePdfConfirm, setShowDeletePdfConfirm] = useState(false);
+  const { data: bookPagesSummary, refetch: refetchPagesSummary } = trpc.smartBookAdmin.getBookPagesSummary.useQuery({ bookId });
+  const { data: splitProgress } = trpc.smartBookAdmin.getSplitPagesProgress.useQuery(
+    { jobId: splitJobId ?? '' },
+    { enabled: !!splitJobId, refetchInterval: (query) => (query.state.data?.status === 'running' ? 2000 : false) }
+  );
+  useEffect(() => {
+    if (splitProgress?.status === 'done') {
+      setSplitJobId(null);
+      refetchPagesSummary();
+      toast.success(`拆頁完成！共 ${splitProgress.totalPages} 頁已儲存`);
+    } else if (splitProgress?.status === 'error') {
+      setSplitJobId(null);
+      toast.error('拆頁失敗：' + splitProgress.message);
+    }
+  }, [splitProgress?.status]);
+  const splitBookPagesMutation = trpc.smartBookAdmin.splitBookPages.useMutation({
+    onSuccess: (data) => {
+      setSplitJobId(data.jobId);
+      toast.info('拆頁任務已啟動，請稍候...');
+    },
+    onError: (err) => toast.error('拆頁失敗：' + err.message),
+  });
+  const deleteOriginalPdfMutation = trpc.smartBookAdmin.deleteOriginalPdf.useMutation({
+    onSuccess: (data) => {
+      setShowDeletePdfConfirm(false);
+      refetch();
+      toast.success(data.message);
+    },
+    onError: (err) => toast.error('刪除失敗：' + err.message),
+  });
+
   const book = data?.book;
   const effectivePageOffset = book?.pageOffset || 0;
   // currentPage 是 PDF 頁碼，初始値應從書本第 1 頁開始（= 1 + pageOffset）
@@ -2653,6 +2719,77 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />
           重新處理
         </Button>
+        {/* 拆頁按鈕 */}
+        {book.pdfUrl ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-blue-600 border-blue-200 hover:bg-blue-50"
+            onClick={() => splitBookPagesMutation.mutate({ bookId })}
+            disabled={splitBookPagesMutation.isPending || !!splitJobId}
+            title="將書本 PDF 拆成單頁儲存，提升安全性"
+          >
+            {splitJobId ? (
+              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</>
+            ) : (
+              <><FileText className="w-4 h-4 mr-1" />拆頁{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>
+            )}
+          </Button>
+        ) : null}
+        {/* 刪除原始 PDF 按鈕（已拆頁且原始 PDF 尚存在時顯示） */}
+        {book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-red-600 border-red-200 hover:bg-red-50"
+            onClick={() => setShowDeletePdfConfirm(true)}
+            title="拆頁完成後可刪除原始完整 PDF，提升資料安全"
+          >
+            <Trash2 className="w-4 h-4 mr-1" />刪除原始 PDF
+          </Button>
+        ) : null}
+        {/* 拆頁進度浮窗 */}
+        {splitJobId && splitProgress?.status === 'running' && (
+          <div className="fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-3">
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <div>
+              <div className="font-medium text-sm">書本拆頁中...</div>
+              <div className="text-xs opacity-80">{splitProgress.message}</div>
+              <div className="w-48 bg-blue-400 rounded-full h-1.5 mt-1">
+                <div
+                  className="bg-white rounded-full h-1.5 transition-all"
+                  style={{ width: splitProgress.totalPages > 0 ? `${(splitProgress.currentPage / splitProgress.totalPages) * 100}%` : '10%' }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+        {/* 刪除原始 PDF 確認對話框 */}
+        {showDeletePdfConfirm && (
+          <Dialog open onOpenChange={() => setShowDeletePdfConfirm(false)}>
+            <DialogContent className="max-w-sm">
+              <DialogHeader>
+                <DialogTitle className="text-red-600">確認刪除原始 PDF</DialogTitle>
+              </DialogHeader>
+              <div className="py-3 space-y-2">
+                <p className="text-sm">確定要刪除「{book.title}」的原始 PDF 檔案嗎？</p>
+                <p className="text-xs text-gray-500">刪除後系統將改用已拆存的 {bookPagesSummary?.splitPageCount} 頁單頁版本提供閱讀。此操作不可復原。</p>
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" size="sm" onClick={() => setShowDeletePdfConfirm(false)}>取消</Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => deleteOriginalPdfMutation.mutate({ bookId })}
+                  disabled={deleteOriginalPdfMutation.isPending}
+                >
+                  {deleteOriginalPdfMutation.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
+                  確定刪除
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -3187,6 +3324,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
               totalPages={book.totalPages}
               pageOffset={effectivePageOffset}
               onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
+              splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
+              bookId={bookId}
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full bg-gray-50 gap-4">

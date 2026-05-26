@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PDFDocument } from "pdf-lib";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb, deductUserCredits, addUserCredits } from "../db";
@@ -800,6 +801,15 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     try { fs.unlinkSync(pdfPath); } catch {}
   }
 }
+
+// 拆頁進度 Map（全域，必須在 router 定義前）
+const splitPagesProgressMap = new Map<string, {
+  bookId: number;
+  status: 'running' | 'done' | 'error';
+  currentPage: number;
+  totalPages: number;
+  message: string;
+}>();
 
 // ===== 管理員路由 =====
 export const smartBookAdminRouter = router({
@@ -3822,6 +3832,158 @@ print(json.dumps({"pages": len(output)}))
     await db2.delete(smartBookCategoryExamSources).where(eq(smartBookCategoryExamSources.id, input.id));
     return { success: true };
   }),
+
+  // ===== 書本拆頁功能 =====
+
+  /** 啟動書本拆頁背景任務 */
+  splitBookPages: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+      if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到書本' });
+      if (!book.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本沒有 PDF 檔案' });
+
+      const jobId = `split_${input.bookId}_${Date.now()}`;
+      splitPagesProgressMap.set(jobId, {
+        bookId: input.bookId,
+        status: 'running',
+        currentPage: 0,
+        totalPages: book.totalPages || 0,
+        message: '準備開始拆頁...',
+      });
+
+      // 背景執行拆頁任務
+      (async () => {
+        try {
+          // 下載原始 PDF
+          splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages: 0, message: '正在下載 PDF...' });
+          const proxiedUrl = book.pdfUrl.startsWith('http') ? `/api/pdf-proxy?url=${encodeURIComponent(book.pdfUrl)}` : book.pdfUrl;
+          // 直接用 fetch 下載 S3 URL
+          const pdfResp = await fetch(book.pdfUrl);
+          if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
+          const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());
+
+          // 載入 PDF
+          const pdfDoc = await PDFDocument.load(pdfBuffer);
+          const totalPages = pdfDoc.getPageCount();
+          splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages, message: `共 ${totalPages} 頁，開始拆頁...` });
+
+          // 刪除舊的拆頁資料
+          const { smartBookPages } = await import('../../drizzle/schema');
+          await db2.delete(smartBookPages).where(eq(smartBookPages.bookId, input.bookId));
+
+          // 逐頁切割並上傳
+          for (let i = 0; i < totalPages; i++) {
+            const singlePageDoc = await PDFDocument.create();
+            const [copiedPage] = await singlePageDoc.copyPages(pdfDoc, [i]);
+            singlePageDoc.addPage(copiedPage);
+            const pageBytes = await singlePageDoc.save();
+            const pageBuffer = Buffer.from(pageBytes);
+
+            const pageKey = `book-pages/${input.bookId}/page_${String(i + 1).padStart(4, '0')}.pdf`;
+            const { url: pageUrl } = await storagePut(pageKey, pageBuffer, 'application/pdf');
+
+            await db2.insert(smartBookPages).values({
+              bookId: input.bookId,
+              pageNumber: i + 1,
+              pageUrl,
+              pageKey,
+            });
+
+            splitPagesProgressMap.set(jobId, {
+              bookId: input.bookId,
+              status: 'running',
+              currentPage: i + 1,
+              totalPages,
+              message: `已完成第 ${i + 1}/${totalPages} 頁`,
+            });
+          }
+
+          splitPagesProgressMap.set(jobId, {
+            bookId: input.bookId,
+            status: 'done',
+            currentPage: totalPages,
+            totalPages,
+            message: `拆頁完成！共 ${totalPages} 頁已儲存`,
+          });
+        } catch (err: any) {
+          console.error('[splitBookPages] 拆頁失敗:', err);
+          splitPagesProgressMap.set(jobId, {
+            bookId: input.bookId,
+            status: 'error',
+            currentPage: 0,
+            totalPages: 0,
+            message: `拆頁失敗: ${err?.message || '未知錯誤'}`,
+          });
+        }
+      })();
+
+      return { jobId };
+    }),
+
+  /** 查詢拆頁進度 */
+  getSplitPagesProgress: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(({ input }) => {
+      const progress = splitPagesProgressMap.get(input.jobId);
+      if (!progress) return { found: false, status: 'error' as const, currentPage: 0, totalPages: 0, message: '找不到任務', bookId: 0 };
+      return { found: true, ...progress };
+    }),
+
+  /** 查詢書本是否已拆頁 */
+  getBookPagesSummary: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const { smartBookPages } = await import('../../drizzle/schema');
+      const [countResult] = await db2.select({ count: sql<number>`count(*)` }).from(smartBookPages).where(eq(smartBookPages.bookId, input.bookId));
+      return { splitPageCount: Number(countResult?.count ?? 0) };
+    }),
+
+  /** 手動刪除原始 PDF（拆頁後可選擇刪除） */
+  deleteOriginalPdf: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+      if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到書本' });
+
+      // 確認已有拆頁資料
+      const { smartBookPages } = await import('../../drizzle/schema');
+      const [countResult] = await db2.select({ count: sql<number>`count(*)` }).from(smartBookPages).where(eq(smartBookPages.bookId, input.bookId));
+      const splitPageCount = Number(countResult?.count ?? 0);
+      if (splitPageCount === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '請先完成拆頁再刪除原始 PDF' });
+
+      // 從 S3 刪除原始 PDF（使用 storagePut 覆蓋為空，或直接標記 pdfUrl 為空）
+      // 注意：S3 bucket 為公開，無法直接刪除，改為將 pdfUrl 設為空字串並記錄已刪除
+      await db2.update(smartBooks).set({
+        pdfUrl: '',
+        pdfKey: '',
+      }).where(eq(smartBooks.id, input.bookId));
+
+      return { success: true, message: `原始 PDF 已從系統中移除（已有 ${splitPageCount} 頁單頁版本）` };
+    }),
+
+  /** 取得書本單頁 URL（閱讀器使用） */
+  getBookPageUrl: protectedProcedure
+    .input(z.object({ bookId: z.number(), pageNumber: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const { smartBookPages } = await import('../../drizzle/schema');
+      const [page] = await db2.select().from(smartBookPages)
+        .where(and(eq(smartBookPages.bookId, input.bookId), eq(smartBookPages.pageNumber, input.pageNumber)))
+        .limit(1);
+      if (!page) return { url: null };
+      return { url: page.pageUrl };
+    }),
+
 });
 
 // ===== 學生路由 =====

@@ -57,6 +57,12 @@ interface PdfViewerProps {
   watermark?: WatermarkConfig | null;
   /** 購書憑證編號（用於替換浮水印文字中的 {voucherCode}） */
   voucherCode?: string | null;
+  /** 書本 ID（用於單頁模式） */
+  bookId?: number;
+  /** 是否啟用單頁模式（已拆頁時使用） */
+  splitPageMode?: boolean;
+  /** 單頁模式下的總頁數 */
+  splitTotalPages?: number;
 }
 
 export default function PdfViewer({
@@ -70,6 +76,9 @@ export default function PdfViewer({
   scale: externalScale,
   watermark,
   voucherCode,
+  bookId,
+  splitPageMode = false,
+  splitTotalPages,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -113,6 +122,29 @@ export default function PdfViewer({
     }
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
   }, [url]);
+
+  // 單頁模式：載入當前頁的單頁 PDF URL
+  // 單頁 URL 狀態
+  const [singlePageUrl, setSinglePageUrl] = useState<string | null>(null);
+  const [singlePageLoading, setSinglePageLoading] = useState(false);
+  // 在 splitPageMode 下，當頁碼變化時載入對應單頁 PDF
+  useEffect(() => {
+    if (!splitPageMode || !bookId) return;
+    setSinglePageLoading(true);
+    setSinglePageUrl(null);
+    fetch(`/api/trpc/smartBookAdmin.getBookPageUrl?input=${encodeURIComponent(JSON.stringify({ json: { bookId, pageNumber: pageNumber } }))}`)
+      .then(r => r.json())
+      .then(data => {
+        const pageUrl = data?.result?.data?.json?.url;
+        if (pageUrl) {
+          setSinglePageUrl(`/api/pdf-proxy?url=${encodeURIComponent(pageUrl)}`);
+        } else {
+          setSinglePageUrl(null);
+        }
+      })
+      .catch(() => setSinglePageUrl(null))
+      .finally(() => setSinglePageLoading(false));
+  }, [splitPageMode, bookId, pageNumber]);
 
   const onDocumentLoadSuccess = useCallback(
     ({ numPages }: { numPages: number }) => {
@@ -324,23 +356,49 @@ export default function PdfViewer({
 
         {/* PDF 文件 */}
         {!error && (
-          <Document
-            file={proxyUrl}
-            onLoadSuccess={onDocumentLoadSuccess}
-            onLoadError={onDocumentLoadError}
-            loading={null}
-            error={null}
-            className="flex flex-col items-center py-2"
-          >
-            <Page
-              pageNumber={pageNumber}
-              width={renderWidth}
+          splitPageMode && singlePageUrl ? (
+            // 單頁模式：每頁是獨立的單頁 PDF
+            <Document
+              file={singlePageUrl}
+              onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoading(false); setError(null); }}
+              onLoadError={onDocumentLoadError}
               loading={null}
-              renderTextLayer={false}
-              renderAnnotationLayer={false}
-              className="shadow-lg"
-            />
-          </Document>
+              error={null}
+              className="flex flex-col items-center py-2"
+            >
+              <Page
+                pageNumber={1}
+                width={renderWidth}
+                loading={null}
+                renderTextLayer={false}
+                renderAnnotationLayer={false}
+                className="shadow-lg"
+              />
+            </Document>
+          ) : splitPageMode && singlePageLoading ? (
+            <div className="flex items-center justify-center h-full">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : !splitPageMode ? (
+            // 完整 PDF 模式
+            <Document
+              file={proxyUrl}
+              onLoadSuccess={onDocumentLoadSuccess}
+              onLoadError={onDocumentLoadError}
+              loading={null}
+              error={null}
+              className="flex flex-col items-center py-2"
+            >
+              <Page
+                pageNumber={pageNumber}
+                width={renderWidth}
+                loading={null}
+                renderTextLayer={false}
+                renderAnnotationLayer={false}
+                className="shadow-lg"
+              />
+            </Document>
+          ) : null
         )}
       </div>
     </div>

@@ -3686,3 +3686,19 @@ export const bookCustomSuggestions = mysqlTable("book_custom_suggestions", {
 ]);
 export type BookCustomSuggestion = typeof bookCustomSuggestions.$inferSelect;
 export type InsertBookCustomSuggestion = typeof bookCustomSuggestions.$inferInsert;
+
+// 書本單頁儲存表（PDF 拆頁後每頁的 S3 URL）
+export const smartBookPages = mysqlTable("smart_book_pages", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  pageNumber: int("page_number").notNull(), // 1-based 頁碼
+  pageUrl: varchar("page_url", { length: 1000 }).notNull(), // S3 單頁 PDF URL
+  pageKey: varchar("page_key", { length: 500 }).notNull(), // S3 key
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbp_bookId_idx").on(table.bookId),
+  index("sbp_bookId_pageNumber_idx").on(table.bookId, table.pageNumber),
+]);
+export type SmartBookPage = typeof smartBookPages.$inferSelect;
+export type InsertSmartBookPage = typeof smartBookPages.$inferInsert;
