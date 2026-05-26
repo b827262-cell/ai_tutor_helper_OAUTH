@@ -367,6 +367,7 @@ for line in merged:
     if ch_match and '節' not in clean[:8]:
         ch_num = ch_match.group(1)
         ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
+        ch_name = re.sub(r'\\s+', '', ch_name)  # 去除章名中的多餘空格（如「負 債」→「負債」）
         title = ch_num + ' ' + ch_name
         # 取頁碼（章-節 格式，取節號部分）
         book_page = int(ch_match.group(4)) if ch_match.group(4) else 1
@@ -375,6 +376,7 @@ for line in merged:
     elif sec_match and current_chapter:
         sec_num = sec_match.group(1)
         sec_name = re.sub(r'\\s+\\d+-\\d+.*$', '', sec_match.group(2)).strip()
+        sec_name = re.sub(r'\\s+', '', sec_name)  # 去除節名中的多餘空格
         title = sec_num + ' ' + sec_name
         book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
         current_chapter['sections'].append({'title': title, 'bookPage': book_page})
@@ -4155,12 +4157,12 @@ ${chapterText}`
       };
 
       // 比對章標題（去除頁碼和點線後）
-      const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }> }>();
+      const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }>; fullTitle: string }>();
       for (const tocCh of tocSections) {
         // 提取「第X章」部分作為 key（同時存中文版和阿拉伯數字版）
         const rawKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
         const normKey = normalizeChapterKey(rawKey);
-        const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections };
+        const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections, fullTitle: tocCh.chapterTitle };
         chapterSectionsMap.set(rawKey, data);
         if (normKey !== rawKey) chapterSectionsMap.set(normKey, data);
       }
@@ -4174,6 +4176,10 @@ ${chapterText}`
           const tocChData = chapterSectionsMap.get(rawKey) || chapterSectionsMap.get(normKey);
           const sections = tocChData?.sections || [];
           const chapterBookPage = tocChData?.chapterBookPage ?? 1;
+          // 優先使用目錄的完整章名（含中文數字，如「第十章 負債」），fallback 到書籤章名
+          const preferredTitle = tocChData?.fullTitle && tocChData.fullTitle.trim().length > 2
+            ? tocChData.fullTitle.replace(/\s+/g, ' ').trim() // 去除多餘空格（如「負 債」→「負債」已在 parseTocSections 處理）
+            : ch.title;
 
           // 換算節的物理頁碼：節物理頁碼 = 章物理頁碼 + (節書籍頁號 - 章書籍頁號)
           const sectionWithPages = sections.map((sec, si) => {
@@ -4196,7 +4202,7 @@ ${chapterText}`
 
           return {
             chapterNumber: ch.chapterNumber,
-            title: ch.title,
+            title: preferredTitle,
             startPage: ch.startPage,
             endPage: ch.endPage,
             sortOrder: i,
