@@ -892,7 +892,22 @@ export const smartBookAdminRouter = router({
       }
     }
 
-    return { book: { ...book, pdfUrl: resolvedPdfUrl }, chapters };
+    // 為子節加入文字預覽（第一頁前60字）
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    const extractedText = book.extractedText || "";
+    const chaptersWithPreview = chapters.map(ch => {
+      let preview = "";
+      if (ch.parentChapterId && pageIndex && extractedText && ch.startPage) {
+        const pageEntry = pageIndex.find(p => p.page === ch.startPage)
+          || pageIndex.find(p => p.page >= ch.startPage);
+        if (pageEntry) {
+          const rawText = extractedText.slice(pageEntry.startChar, pageEntry.startChar + 300);
+          preview = rawText.replace(/\s+/g, ' ').trim().slice(0, 60);
+        }
+      }
+      return { ...ch, preview };
+    });
+    return { book: { ...book, pdfUrl: resolvedPdfUrl }, chapters: chaptersWithPreview };
   }),
 
   /** 上傳書本 PDF 或 Word */
@@ -1590,7 +1605,31 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
       .from(smartBookChapters)
       .where(eq(smartBookChapters.parentChapterId, input.chapterId))
       .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
-    return { subTopics };
+    // 取得父章節所屬書本，用於提取文字預覽
+    const [parentChapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
+    let bookExtractedText: string | null = null;
+    let bookPageIndex: Array<{ page: number; startChar: number; endChar: number }> | null = null;
+    if (parentChapter) {
+      const [book] = await db2.select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex }).from(smartBooks).where(eq(smartBooks.id, parentChapter.bookId));
+      if (book) {
+        bookExtractedText = book.extractedText;
+        bookPageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+      }
+    }
+    // 為每個子節加入文字預覽（第一頁前50字，去除空白換行）
+    const subTopicsWithPreview = subTopics.map(st => {
+      let preview = "";
+      if (bookExtractedText && bookPageIndex && st.startPage) {
+        const pageEntry = bookPageIndex.find(p => p.page === st.startPage)
+          || bookPageIndex.find(p => p.page >= st.startPage);
+        if (pageEntry) {
+          const rawText = bookExtractedText.slice(pageEntry.startChar, pageEntry.startChar + 300);
+          preview = rawText.replace(/\s+/g, ' ').trim().slice(0, 60);
+        }
+      }
+      return { ...st, preview };
+    });
+    return { subTopics: subTopicsWithPreview };
   }),
 
   /** 清除章節的子主題（重置拆分） */
@@ -1695,6 +1734,136 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
       }
     }
     return { success: true, processed, skipped: allChapters.length - toSplit.length, failed, results };
+  }),
+
+  /** 重新拆分所有已拆分的章節（使用新的標題揃描邏輯） */
+  batchReSplitChapters: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    // 取得所有已拆分的主章節（splitStatus === "done"）
+    const allChapters = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(and(
+        eq(smartBookChapters.bookId, input.bookId),
+        isNull(smartBookChapters.parentChapterId),
+        eq(smartBookChapters.splitStatus, "done"),
+      ))
+      .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
+    if (allChapters.length === 0) {
+      return { success: true, processed: 0, failed: 0, results: [] };
+    }
+    let processed = 0;
+    let failed = 0;
+    const results: Array<{ chapterId: number; title: string; status: "done" | "failed"; count?: number; error?: string }> = [];
+    for (const chapter of allChapters) {
+      try {
+        await db2.update(smartBookChapters).set({ splitStatus: "splitting" }).where(eq(smartBookChapters.id, chapter.id));
+        // 取得章節完整文字和帶文字的 pageIndex
+        let fullChapterText = "";
+        let pageIndexWithText: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+        if (book.extractedText && book.pageIndex) {
+          const pageIdx = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+          const startEntry = pageIdx.find(p => p.page === chapter.startPage) || pageIdx.find(p => p.page >= chapter.startPage);
+          const endEntry = pageIdx.find(p => p.page === chapter.endPage) || [...pageIdx].reverse().find(p => p.page <= chapter.endPage);
+          if (startEntry && endEntry) {
+            fullChapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+          }
+          pageIndexWithText = pageIdx
+            .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
+            .map(p => ({ ...p, text: book.extractedText!.slice(p.startChar, p.endChar) }));
+        }
+        const totalPages = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
+        // AI 識別節標題
+        let sectionTitles: Array<{ title: string; summary: string }> = [];
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: `你是一位專業的教材編輯，負責識別書本章節中的各個節標題。
+重要規則：
+1. 從章節內容中找出所有節標題，例如「第一節 XXX」「一、XXX」「二、XXX」「第X節 XXX」等
+2. 保留完整的原始節名，不要縮短或改寫
+3. 不要自創節名，只使用文字中實際出現的標題
+4. 不需要提供頁碼，系統會自動定位
+5. 每個節的 summary 用一句話說明核心內容
+請以 JSON 陣列格式回傳，不要有任何其他文字。` },
+            { role: "user", content: `書名：《${book.title}》\n章節：${chapter.title}（共 ${totalPages} 頁）\n\n章節內容（請從中找出所有節標題）：\n${fullChapterText.slice(0, 10000) || "（無法取得文字內容）"}\n\n請找出此章節中所有的節標題，以 JSON 陣列格式回傳：\n[\n  { "title": "第一節 會計定義", "summary": "說明會計的定義與功能" },\n  ...\n]` },
+          ],
+        });
+        const content = response?.choices?.[0]?.message?.content || "";
+        let parsed: any = null;
+        try { parsed = JSON.parse(content); } catch {
+          const m = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+          if (m) { try { parsed = JSON.parse(m[0]); } catch { parsed = null; } }
+        }
+        if (Array.isArray(parsed) && parsed.length >= 1) sectionTitles = parsed;
+        else if (parsed?.subtopics) sectionTitles = parsed.subtopics;
+        else if (parsed?.topics) sectionTitles = parsed.topics;
+        if (sectionTitles.length < 1) throw new Error("AI 無法識別節標題");
+        // 標題揃描定位
+        let searchFrom = chapter.startPage;
+        const located: Array<{ title: string; summary: string; pdfPage: number }> = [];
+        for (const sec of sectionTitles) {
+          const candidates = [
+            sec.title,
+            sec.title.replace(/[，。、：:]/g, '').trim(),
+            sec.title.slice(0, 10).trim(),
+            sec.title.replace(/^[一二三四五六七八九十百千萬第\d]+[、節]\s*/, '').trim().slice(0, 8),
+          ].filter(k => k.length >= 2);
+          let foundPage: number | null = null;
+          for (const keyword of candidates) {
+            const pages = pageIndexWithText.filter(p => p.page >= searchFrom);
+            for (const p of pages) {
+              if (p.text.includes(keyword)) { foundPage = p.page; break; }
+            }
+            if (foundPage !== null) break;
+          }
+          const pdfPage = foundPage ?? searchFrom;
+          located.push({ title: sec.title, summary: sec.summary, pdfPage });
+          searchFrom = pdfPage + 1;
+        }
+        const subTopics = located.map((loc, idx) => ({
+          title: loc.title,
+          summary: loc.summary,
+          startPage: loc.pdfPage,
+          endPage: idx < located.length - 1 ? located[idx + 1].pdfPage - 1 : chapter.endPage,
+        }));
+        if (subTopics.length < 1) throw new Error("無法定位節邊界");
+        // 删除舊子主題並重新插入
+        await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, chapter.id));
+        const existing2 = await db2
+          .select({ sortOrder: smartBookChapters.sortOrder })
+          .from(smartBookChapters)
+          .where(eq(smartBookChapters.bookId, input.bookId))
+          .orderBy(desc(smartBookChapters.sortOrder))
+          .limit(1);
+        let nextSortOrder = (existing2[0]?.sortOrder ?? -1) + 1;
+        for (const st of subTopics) {
+          await db2.insert(smartBookChapters).values({
+            bookId: input.bookId,
+            chapterNumber: chapter.chapterNumber,
+            title: st.title,
+            startPage: Math.max(chapter.startPage, Number(st.startPage) || chapter.startPage),
+            endPage: Math.min(chapter.endPage, Number(st.endPage) || chapter.endPage),
+            summary: st.summary || null,
+            sortOrder: nextSortOrder++,
+            parentChapterId: chapter.id,
+            splitStatus: "none",
+          });
+        }
+        await db2.update(smartBookChapters).set({ splitStatus: "done" }).where(eq(smartBookChapters.id, chapter.id));
+        processed++;
+        results.push({ chapterId: chapter.id, title: chapter.title, status: "done", count: subTopics.length });
+      } catch (err: any) {
+        await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, chapter.id));
+        failed++;
+        results.push({ chapterId: chapter.id, title: chapter.title, status: "failed", error: err?.message || "未知錯誤" });
+      }
+    }
+    return { success: true, processed, failed, results };
   }),
 
   /** 取得書本的某頁文字（用於管理員預覽） */

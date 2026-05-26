@@ -470,6 +470,10 @@ function ChapterEditor({
   const [splittingId, setSplittingId] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [clearConfirmId, setClearConfirmId] = useState<number | null>(null);
+  // 子節頁碼 inline 編輯
+  const [editingSubPageId, setEditingSubPageId] = useState<number | null>(null);
+  const [editingSubStart, setEditingSubStart] = useState(1);
+  const [editingSubEnd, setEditingSubEnd] = useState(1);
 
   const chapters = data?.chapters || [];
   // 只顯示主章節（無 parentChapterId）
@@ -815,7 +819,66 @@ function ChapterEditor({
                               </button>
                             )}
                           </div>
-                          <span className="text-xs text-gray-400">第 {st.startPage}-{st.endPage} 頁</span>
+                          {/* 頁碼顯示（可 inline 編輯） */}
+                          {editingSubPageId === st.id ? (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className="text-xs text-gray-400">第</span>
+                              <input
+                                type="number"
+                                className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
+                                value={editingSubStart}
+                                onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    const subs = getSubTopics(st.parentChapterId);
+                                    const idx = subs.findIndex((s: any) => s.id === st.id);
+                                    // 儲存這個子節
+                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
+                                      onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                    });
+                                  } else if (e.key === 'Escape') setEditingSubPageId(null);
+                                }}
+                              />
+                              <span className="text-xs text-gray-400">-</span>
+                              <input
+                                type="number"
+                                className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
+                                value={editingSubEnd}
+                                onChange={e => setEditingSubEnd(parseInt(e.target.value) || 1)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
+                                      onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                    });
+                                  } else if (e.key === 'Escape') setEditingSubPageId(null);
+                                }}
+                              />
+                              <span className="text-xs text-gray-400">頁</span>
+                              <button
+                                className="text-xs text-green-600 hover:text-green-800 px-1"
+                                onClick={() => {
+                                  updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
+                                    onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                  });
+                                }}
+                              >✓</button>
+                              <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => setEditingSubPageId(null)}>×</button>
+                            </div>
+                          ) : (
+                            <button
+                              className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer text-left"
+                              title="點擊編輯頁碼"
+                              onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); setEditingSubEnd(st.endPage); }}
+                            >
+                              第 {st.startPage}-{st.endPage} 頁
+                            </button>
+                          )}
+                          {/* 文字預覽 */}
+                          {st.preview && (
+                            <p className="text-xs text-gray-400 mt-0.5 truncate" title={st.preview}>
+                              「{st.preview}」
+                            </p>
+                          )}
                         </div>
                         <Button
                           variant="ghost"
@@ -2467,6 +2530,17 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   });
   const [batchResult, setBatchResult] = useState<{ processed: number; skipped: number; failed: number; results: any[] } | null>(null);
   const [showBatchResult, setShowBatchResult] = useState(false);
+  const batchReSplit = trpc.smartBookAdmin.batchReSplitChapters.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      if (result.processed > 0) {
+        toast.success(`重新拆分完成！成功 ${result.processed} 個章節${result.failed > 0 ? `，${result.failed} 個失敗` : ""}`);
+      } else {
+        toast.info("沒有已拆分的章節需要重新處理");
+      }
+    },
+    onError: (err) => toast.error("重新拆分失敗：" + err.message),
+  });
   const batchSplit = trpc.smartBookAdmin.batchSplitChapters.useMutation({
     onSuccess: (result) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
@@ -2681,6 +2755,20 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆分中...</>
           ) : (
             <><Sparkles className="w-4 h-4 mr-1" />一鍵拆分長章節</>
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+          onClick={() => batchReSplit.mutate({ bookId })}
+          disabled={batchReSplit.isPending}
+          title="重新拆分所有已拆分的章節，使用新的標題揃描邏輯，提高頁碼準確度"
+        >
+          {batchReSplit.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />重新拆分中...</>
+          ) : (
+            <><RefreshCw className="w-4 h-4 mr-1" />重新拆分所有章節</>
           )}
         </Button>
         <Button
