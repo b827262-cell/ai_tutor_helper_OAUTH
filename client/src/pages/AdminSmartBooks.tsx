@@ -526,7 +526,6 @@ function ChapterEditor({
         <div className="flex items-center justify-between">
           <span className="text-blue-700 font-medium">
             目前頁碼：第 {displayPage > 0 ? displayPage : 1} 頁
-            <span className="text-xs text-gray-400 ml-1">(PDF第{currentPdfPage}頁)</span>
           </span>
           {currentChapter && (
             <Badge variant="secondary" className="text-xs">
