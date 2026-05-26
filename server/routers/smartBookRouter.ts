@@ -431,9 +431,13 @@ async function detectChapters(
             const chapterMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)章/);
             const sectionMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)[節节]/);
             const searchKeyword = chapterMatch ? `第${chapterMatch[1]}章` : (sectionMatch ? `第${sectionMatch[1]}節` : cleanTitle.slice(0, 10));
+            // 正規化關鍵字（去除空格和特殊符號）
+            const normalizeText = (t: string) => t.replace(/[\s\-─—　]/g, '');
+            const normalizedKeyword = normalizeText(searchKeyword);
             for (const p of searchPages) {
               const pageText = (book_extractedText || '').slice(p.startChar, p.endChar);
-              if (pageText.includes(searchKeyword)) {
+              // 先嘗試直接包含，再嘗試去除空格後比對
+              if (pageText.includes(searchKeyword) || normalizeText(pageText).includes(normalizedKeyword)) {
                 return p.page;
               }
             }
@@ -1481,11 +1485,13 @@ ${fullChapterText.slice(0, 10000) || "（無法取得文字內容）"}
           sec.title.replace(/^[一二三四五六七八九十百千萬第\d]+[、節]\s*/, '').trim().slice(0, 8), // 去掉序號後的核心詞
         ].filter(k => k.length >= 2);
 
+        const normalizeStr = (s: string) => s.replace(/[\s\-─—　]/g, '');
         let foundPage: number | null = null;
         for (const keyword of candidates) {
+          const normalizedKeyword = normalizeStr(keyword);
           const pages = pageIndexWithText.filter(p => p.page >= searchFrom);
           for (const p of pages) {
-            if (p.text.includes(keyword)) {
+            if (p.text.includes(keyword) || normalizeStr(p.text).includes(normalizedKeyword)) {
               foundPage = p.page;
               break;
             }
@@ -1813,11 +1819,13 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
             sec.title.slice(0, 10).trim(),
             sec.title.replace(/^[一二三四五六七八九十百千萬第\d]+[、節]\s*/, '').trim().slice(0, 8),
           ].filter(k => k.length >= 2);
+          const normalizeStr2 = (s: string) => s.replace(/[\s\-─—　]/g, '');
           let foundPage: number | null = null;
           for (const keyword of candidates) {
+            const normalizedKeyword2 = normalizeStr2(keyword);
             const pages = pageIndexWithText.filter(p => p.page >= searchFrom);
             for (const p of pages) {
-              if (p.text.includes(keyword)) { foundPage = p.page; break; }
+              if (p.text.includes(keyword) || normalizeStr2(p.text).includes(normalizedKeyword2)) { foundPage = p.page; break; }
             }
             if (foundPage !== null) break;
           }
