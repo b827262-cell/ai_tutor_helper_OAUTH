@@ -407,31 +407,71 @@ async function detectChapters(
         const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
 
         if (items.length > 0) {
-          // 同時取得節（Level 2）
-          const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+)/i;
-          const sections = toc.filter(t => t.level === 2 && sectionPattern.test(t.title.trim()));
-          console.log(`[detectChapters] 書籤路徑: ${items.length} 章, ${sections.length} 節`);
+          console.log(`[detectChapters] 書籤路徑: ${items.length} 章`);
 
           const result: Array<{
             chapterNumber: number;
             title: string;
             startPage: number;
             endPage: number;
-            parentIndex?: number; // 父章在 result 中的 index
+            parentIndex?: number;
           }> = [];
 
-          // 只回傳頂層章，節由管理員確認頁碼後再用 AI 拆分
-          // PDF 頁碼直接等於書本頁碼，不需要 pageOffset 換算
+          // ===【核心修正】依據標題文字在 pageIndex 中定位 PDF 實際頁碼===
+          // 書籤的 item.page 是書本印刷頁碼，但 pageIndex.page 是 PDF 實際頁碼
+          // 需要掃描每頁文字，找到章節標題第一次出現的那一頁
+          const findPdfPageByTitle = (title: string, searchFromPage: number = 1): number | null => {
+            if (!pageIndex || pageIndex.length === 0) return null;
+            // 從 searchFromPage 開始掃描（避免在前面的章節中找到）
+            const startIdx = pageIndex.findIndex(p => p.page >= searchFromPage);
+            const searchPages = startIdx >= 0 ? pageIndex.slice(startIdx) : pageIndex;
+            // 清理標題，提取核心關鍵字（如「第一章」「第零章」「第五章」）
+            const cleanTitle = title.trim();
+            // 嘗試多種匹配方式：完整標題、章節號、節號
+            const chapterMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)章/);
+            const sectionMatch = cleanTitle.match(/第([零〇一二三四五六七八九十百\d]+)[節节]/);
+            const searchKeyword = chapterMatch ? `第${chapterMatch[1]}章` : (sectionMatch ? `第${sectionMatch[1]}節` : cleanTitle.slice(0, 10));
+            for (const p of searchPages) {
+              const pageText = (book_extractedText || '').slice(p.startChar, p.endChar);
+              if (pageText.includes(searchKeyword)) {
+                return p.page;
+              }
+            }
+            return null;
+          };
+
+          // 取得 extractedText 的引用（閉包用）
+          // 注意：此時 extractedText 是 detectChapters 的第一個參數
+          const book_extractedText = extractedText;
+
+          // 從前往後掃描，每次從上一章的 pdfStart 之後開始搜尋，確保頁碼遞增
+          const pdfStarts: number[] = [];
+          let searchFrom = 1;
+          for (let chIdx = 0; chIdx < items.length; chIdx++) {
+            const item = items[chIdx];
+            // 找到此章節標題在 pageIndex 中的 PDF 頁碼
+            const foundPage = findPdfPageByTitle(item.title, searchFrom);
+            const pdfStart = foundPage ?? Math.max(searchFrom, item.page); // fallback 到書籤頁碼或 searchFrom
+            pdfStarts.push(pdfStart);
+            // 下一章從此章節的下一頁開始搜尋
+            searchFrom = pdfStart + 1;
+          }
+
+          // 計算每章的 endPage = 下一章 startPage - 1，最後一章 = totalPages
+          const pdfPages: Array<{ pdfStart: number; pdfEnd: number }> = pdfStarts.map((pdfStart, chIdx) => ({
+            pdfStart,
+            pdfEnd: chIdx < pdfStarts.length - 1 ? pdfStarts[chIdx + 1] - 1 : totalPages,
+          }));
+
           items.forEach((item, chIdx) => {
-            const nextChapter = items[chIdx + 1];
-            const bookChapterStart = Math.max(1, item.page);
-            const bookChapterEnd = nextChapter ? Math.max(bookChapterStart, nextChapter.page - 1) : totalPages;
+            const { pdfStart, pdfEnd } = pdfPages[chIdx];
             result.push({
               chapterNumber: result.length + 1,
               title: item.title,
-              startPage: bookChapterStart,
-              endPage: bookChapterEnd,
+              startPage: pdfStart,
+              endPage: pdfEnd,
             });
+            console.log(`[detectChapters] 章節: ${item.title} → PDF頁 ${pdfStart}-${pdfEnd} (書籤頁: ${item.page})`);
           });
 
           return result;
@@ -1488,6 +1528,42 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
       await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 無法有效拆分此章節，請手動調整" });
     }
+
+    // ===【核心修正】依據標題文字在 pageIndex 中定位 PDF 實際頁碼===
+    // AI 回傳的 startPage/endPage 可能是書本印刷頁碼，需要轉換為 PDF 頁碼
+    if (book.pageIndex && book.extractedText) {
+      const pageIdx = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;      
+      const findPdfPageByKeyword = (keyword: string, fromPage: number, toPage: number): number | null => {
+        const pages = pageIdx.filter(p => p.page >= fromPage && p.page <= toPage);
+        for (const p of pages) {
+          const text = book.extractedText!.slice(p.startChar, p.endChar);
+          if (text.includes(keyword)) return p.page;
+        }
+        return null;
+      };
+      // 依序對每個子節搜尋，每次從上一子節的 startPage 開始
+      let sectionSearchFrom = chapter.startPage;
+      const correctedSubTopics = subTopics.map((st, idx) => {
+        // 提取標題關鍵字（去掉頁碼和點號）
+        const titleKeyword = st.title.replace(/[\.\.…\d\s]+$/, '').trim().slice(0, 15);
+        const searchTo = chapter.endPage;
+        const foundPage = titleKeyword.length >= 2 
+          ? findPdfPageByKeyword(titleKeyword, sectionSearchFrom, searchTo)
+          : null;
+        const pdfStart = foundPage ?? Math.max(sectionSearchFrom, chapter.startPage);
+        sectionSearchFrom = pdfStart + 1;
+        return { ...st, startPage: pdfStart };
+      });
+      // 重新計算 endPage
+      subTopics = correctedSubTopics.map((st, idx) => ({
+        ...st,
+        endPage: idx < correctedSubTopics.length - 1 
+          ? correctedSubTopics[idx + 1].startPage - 1 
+          : chapter.endPage,
+      }));
+      console.log(`[autoSplitChapter] 依標題定位 PDF 頁碼: ${subTopics.map(s => s.title.slice(0,8) + ' p.' + s.startPage + '-' + s.endPage).join(', ')}`);
+    }
+
     // 刪除舊的子主題（若有）
     await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, input.chapterId));
     // 取得目前最大 sortOrder
