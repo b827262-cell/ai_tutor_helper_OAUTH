@@ -325,41 +325,59 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
  */
 async function parseTocSections(
   pdfPath: string
-): Promise<Array<{ chapterTitle: string; sections: string[] }>> {
+): Promise<Array<{ chapterTitle: string; chapterBookPage: number; sections: Array<{ title: string; bookPage: number }> }>> {
   try {
     const script = `
 import fitz, re, sys, json
 doc = fitz.open(sys.argv[1])
-# 掃描前 10 頁找目錄
+# 掃描前 15 頁找目錄（只取含多個 N-M 格式頁碼的頁面）
 toc_text = ''
-for i in range(min(10, doc.page_count)):
+for i in range(min(15, doc.page_count)):
     page = doc[i]
     text = page.get_text()
-    # 如果這頁包含「第X章」和「第X節」，就是目錄頁
-    if re.search(r'第[零一二三四五六七八九十百\\d]+章', text) and re.search(r'第[一二三四五六七八九十百\\d]+節', text):
+    # 目錄頁特徵：含有第X章，且有 3 個以上 N-M 格式頁碼
+    nm_count = len(re.findall(r'\\d+-\\d+', text))
+    if re.search(r'第[零一二三四五六七八九十百\\d]+章', text) and nm_count >= 3:
         toc_text += text + '\\n'
 
-lines = toc_text.split('\\n')
-chapter_pattern = re.compile(r'^第[零一二三四五六七八九十百\\d]+章\\s*.+')
-section_pattern = re.compile(r'^\\s*第[一二三四五六七八九十百\\d]+節\\s*.+')
+# 把所有行整理，去掉空行
+raw_lines = [l.strip() for l in toc_text.split('\\n') if l.strip()]
+
+# 合併「標題在一行，頁碼在下一行」的情況
+merged = []
+for line in raw_lines:
+    if re.match(r'^\\d+-\\d+$', line):
+        if merged:
+            merged[-1] = merged[-1] + '  ' + line
+    else:
+        merged.append(line)
+
+# 章：第X章 標題 ... N-M（頁碼可能已合併到同行）
+chapter_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+章)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
+# 節：第X節 標題 ... N-M
+section_pattern = re.compile(r'^\\s*(第[一二三四五六七八九十百\\d]+節)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 
 structure = []
 current_chapter = None
-for line in lines:
-    line = line.strip()
-    if not line:
-        continue
-    ch_match = chapter_pattern.match(line)
-    sec_match = section_pattern.match(line)
-    if ch_match:
-        title = re.sub(r'[\\.…\\s]+[\\d\\-]+\\s*$', '', line).strip()
-        title = re.sub(r'\\.{2,}.*$', '', title).strip()
-        current_chapter = {'chapterTitle': title, 'sections': []}
+for line in merged:
+    # 清理點線
+    clean = re.sub(r'[.…]{3,}', '  ', line).strip()
+    ch_match = chapter_pattern.match(clean)
+    sec_match = section_pattern.match(clean)
+    if ch_match and '節' not in clean[:8]:
+        ch_num = ch_match.group(1)
+        ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
+        title = ch_num + ' ' + ch_name
+        # 取頁碼（章-節 格式，取節號部分）
+        book_page = int(ch_match.group(4)) if ch_match.group(4) else 1
+        current_chapter = {'chapterTitle': title, 'chapterBookPage': book_page, 'sections': []}
         structure.append(current_chapter)
     elif sec_match and current_chapter:
-        title = re.sub(r'[\\.…\\s]+[\\d\\-]+\\s*$', '', line).strip()
-        title = re.sub(r'\\.{2,}.*$', '', title).strip()
-        current_chapter['sections'].append(title)
+        sec_num = sec_match.group(1)
+        sec_name = re.sub(r'\\s+\\d+-\\d+.*$', '', sec_match.group(2)).strip()
+        title = sec_num + ' ' + sec_name
+        book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
+        current_chapter['sections'].append({'title': title, 'bookPage': book_page})
 
 print(json.dumps(structure, ensure_ascii=False))
 `;
@@ -4117,11 +4135,11 @@ ${chapterText}`
 
       // 將目錄解析的節資訊對應到偵測到的章
       // 比對章標題（去除頁碼和點線後）
-      const chapterSectionsMap = new Map<string, string[]>();
+      const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }> }>();
       for (const tocCh of tocSections) {
         // 提取「第X章」部分作為 key
         const chKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
-        chapterSectionsMap.set(chKey, tocCh.sections);
+        chapterSectionsMap.set(chKey, { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections });
       }
 
       return {
@@ -4129,18 +4147,36 @@ ${chapterText}`
         chapters: chapters.map((ch, i) => {
           // 從章標題中提取「第X章」作為 key 查找節
           const chKey = ch.title.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || ch.title;
-          const sections = chapterSectionsMap.get(chKey) || [];
+          const tocChData = chapterSectionsMap.get(chKey);
+          const sections = tocChData?.sections || [];
+          const chapterBookPage = tocChData?.chapterBookPage ?? 1;
+
+          // 換算節的物理頁碼：節物理頁碼 = 章物理頁碼 + (節書籍頁號 - 章書籍頁號)
+          const sectionWithPages = sections.map((sec, si) => {
+            const sectionPhysPage = ch.startPage + (sec.bookPage - chapterBookPage);
+            return {
+              sectionNumber: si + 1,
+              title: sec.title,
+              startPage: Math.max(ch.startPage, sectionPhysPage), // 不能小於章的起始頁
+              sortOrder: si,
+            };
+          });
+
+          // 計算每個節的 endPage（下一節的 startPage - 1，最後一節到章的 endPage）
+          const sectionWithEndPages = sectionWithPages.map((sec, si) => ({
+            ...sec,
+            endPage: si + 1 < sectionWithPages.length
+              ? sectionWithPages[si + 1].startPage - 1
+              : ch.endPage,
+          }));
+
           return {
             chapterNumber: ch.chapterNumber,
             title: ch.title,
             startPage: ch.startPage,
             endPage: ch.endPage,
             sortOrder: i,
-            sections: sections.map((secTitle, si) => ({
-              sectionNumber: si + 1,
-              title: secTitle,
-              sortOrder: si,
-            })),
+            sections: sectionWithEndPages,
           };
         }),
         textPreview: fullText.slice(0, 500),
@@ -4171,6 +4207,8 @@ ${chapterText}`
       sections: z.array(z.object({
         sectionNumber: z.number(),
         title: z.string(),
+        startPage: z.number().optional(),
+        endPage: z.number().optional(),
         sortOrder: z.number(),
       })).optional(),
     })),
@@ -4231,8 +4269,8 @@ ${chapterText}`
             bookId,
             chapterNumber: sec.sectionNumber,
             title: sec.title,
-            startPage: ch.startPage, // 節的頁碼暫時繼承章的頁碼，後續可手動調整
-            endPage: ch.endPage,
+            startPage: sec.startPage ?? ch.startPage, // 使用換算後的節物理頁碼
+            endPage: sec.endPage ?? ch.endPage,
             sortOrder: sec.sortOrder,
             parentChapterId: chapterId, // 節的父章節 ID
           });

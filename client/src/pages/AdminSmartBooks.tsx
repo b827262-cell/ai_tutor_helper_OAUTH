@@ -2001,6 +2001,8 @@ function BookSettingsDialog({
 type OutlineSection = {
   sectionNumber: number;
   title: string;
+  startPage?: number;
+  endPage?: number;
   sortOrder: number;
 };
 
@@ -2369,6 +2371,7 @@ function UploadBookDialog({
                           <span className="w-3" />
                           <span className="text-xs text-gray-400 w-4">{sec.sectionNumber}.</span>
                           <span className="flex-1 text-xs text-gray-700 truncate">{sec.title}</span>
+                          {sec.startPage && <span className="text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
                         </div>
                       ))}
                     </div>
