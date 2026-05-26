@@ -2243,12 +2243,21 @@ ${aiAnswer.slice(0, 1500)}
       let total = 0;
 
       // 只顯示 AI 自動出題的選擇題（smartBookUnitQA，qaType=question，isActive=1）
-      const conditions: ReturnType<typeof eq>[] = [
+      // 若傳入父章節 ID，同時查詢其所有子章節的題目
+      let chapterIds: number[] = [];
+      if (input.chapterId) {
+        const allChapters = await db.select({ id: smartBookChapters.id, parentChapterId: smartBookChapters.parentChapterId })
+          .from(smartBookChapters)
+          .where(eq(smartBookChapters.bookId, input.bookId));
+        const childIds = allChapters.filter(c => c.parentChapterId === input.chapterId).map(c => c.id);
+        chapterIds = [input.chapterId, ...childIds];
+      }
+      const conditions: SQL[] = [
         eq(smartBookUnitQA.bookId, input.bookId),
         eq(smartBookUnitQA.qaType, "question"),
         eq(smartBookUnitQA.isActive, 1),
       ];
-      if (input.chapterId) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
+      if (chapterIds.length > 0) conditions.push(inArrayDrizzle(smartBookUnitQA.chapterId, chapterIds));
       const countResult = await db.select({ count: count() }).from(smartBookUnitQA).where(and(...conditions));
       total = Number(countResult[0]?.count ?? 0);
       const rows = await db
