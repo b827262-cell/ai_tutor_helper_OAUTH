@@ -3191,9 +3191,17 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       }
 
       // 拆分完成後，重新取得最新章節列表（包含子章節）
-      const processChapters = await db2.select().from(smartBookChapters)
+      const allChaptersForProcess = await db2.select().from(smartBookChapters)
         .where(eq(smartBookChapters.bookId, input.bookId))
         .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
+
+      // 若書本有節（parentChapterId != null），則以節為單位生成知識點和選擇題
+      // 若書本沒有節，則維持以章為單位
+      const hasSections = allChaptersForProcess.some(ch => ch.parentChapterId !== null);
+      const processChapters = hasSections
+        ? allChaptersForProcess.filter(ch => ch.parentChapterId !== null) // 只處理節
+        : allChaptersForProcess.filter(ch => ch.parentChapterId === null); // 只處理章
+      console.log(`[OneClick] 書本 ${input.bookId} ${hasSections ? '有節，以節為單位處理' : '無節，以章為單位處理'}，共 ${processChapters.length} 個單位`);
       const newTotal = processChapters.length;
 
       for (let i = 0; i < processChapters.length; i++) {
@@ -3732,7 +3740,12 @@ ${chapterText}`
         const allChaptersAfterSplit = await db2.select().from(smartBookChapters)
           .where(eq(smartBookChapters.bookId, bookId))
           .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder));
-        const processChapters = allChaptersAfterSplit.filter(ch => ch.splitStatus !== 'splitting');
+        // 若書本有節（parentChapterId != null），則以節為單位生成知識點和選擇題
+        const hasSectionsB = allChaptersAfterSplit.some(ch => ch.parentChapterId !== null);
+        const processChapters = hasSectionsB
+          ? allChaptersAfterSplit.filter(ch => ch.parentChapterId !== null && ch.splitStatus !== 'splitting')
+          : allChaptersAfterSplit.filter(ch => ch.parentChapterId === null && ch.splitStatus !== 'splitting');
+        console.log(`[AutoFull] 書本 ${bookId} ${hasSectionsB ? '有節，以節為單位處理' : '無節，以章為單位處理'}，共 ${processChapters.length} 個單位`);
         const processTotal = processChapters.length;
 
         // 步驟 B：逐節生成知識點 + 選擇題

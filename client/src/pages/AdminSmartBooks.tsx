@@ -476,7 +476,10 @@ function ChapterEditor({
   const [newEnd, setNewEnd] = useState(10);
   const [newChapterNum, setNewChapterNum] = useState(1);
   const [splittingId, setSplittingId] = useState<number | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  // 預設展開第一個有子節的章節
+  const [expandedId, setExpandedId] = useState<number | null>(() => {
+    return null; // 初始為 null，待資料載入後在 useEffect 中設定
+  });
   const [clearConfirmId, setClearConfirmId] = useState<number | null>(null);
   // 子節頁碼 inline 編輯
   const [editingSubPageId, setEditingSubPageId] = useState<number | null>(null);
@@ -486,8 +489,16 @@ function ChapterEditor({
   const chapters = data?.chapters || [];
   // 只顯示主章節（無 parentChapterId）
   const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
-  // 取得某章節的子主題
+  // 取得某章節的子節
   const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
+
+  // 資料載入後，自動展開第一個有節的章節
+  useEffect(() => {
+    if (chapters.length > 0 && expandedId === null) {
+      const firstWithSubs = mainChapters.find((ch: any) => chapters.some((c: any) => c.parentChapterId === ch.id));
+      if (firstWithSubs) setExpandedId(firstWithSubs.id);
+    }
+  }, [chapters.length]);
 
   // 書本印刷頁碼 = PDF頁碼 - pageOffset
   const displayPage = currentPdfPage - pageOffset;
@@ -701,7 +712,7 @@ function ChapterEditor({
                             )}
                             {hasSubs && (
                               <Badge variant="secondary" className="text-xs h-4 px-1">
-                                {subTopics.length} 子主題
+                                {subTopics.length} 節
                               </Badge>
                             )}
                             {ch.splitStatus === 'splitting' && (
@@ -732,7 +743,7 @@ function ChapterEditor({
                               size="icon"
                               className="h-7 w-7 text-blue-500"
                               onClick={() => setExpandedId(isExpanded ? null : ch.id)}
-                              title={isExpanded ? "收起子主題" : "展開子主題"}
+                              title={isExpanded ? "收起節" : "展開節"}
                             >
                               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                             </Button>
@@ -823,7 +834,7 @@ function ChapterEditor({
                     </div>
                   )}
                 </div>
-                {/* 子主題列表 */}
+                {/* 節列表 */}
                 {hasSubs && isExpanded && (
                   <div className="ml-4 mt-1 space-y-1">
                     {subTopics.map((st: any) => (
@@ -2057,6 +2068,11 @@ function UploadBookDialog({
   const [editTitle, setEditTitle] = useState('');
   const [editStart, setEditStart] = useState(0);
   const [editEnd, setEditEnd] = useState(0);
+  // 節編輯狀態：[chapterIdx, sectionIdx]
+  const [editingSec, setEditingSec] = useState<[number, number] | null>(null);
+  const [editSecTitle, setEditSecTitle] = useState('');
+  const [editSecStart, setEditSecStart] = useState(0);
+  const [editSecEnd, setEditSecEnd] = useState(0);
 
   const [autoProcess, setAutoProcess] = useState(true);
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
@@ -2171,6 +2187,19 @@ function UploadBookDialog({
     if (editingIdx === null) return;
     setPreviewChapters(prev => prev.map((ch, i) => i === editingIdx ? { ...ch, title: editTitle, startPage: editStart, endPage: editEnd } : ch));
     setEditingIdx(null);
+  };
+
+  const saveSecEdit = () => {
+    if (!editingSec) return;
+    const [ci, si] = editingSec;
+    setPreviewChapters(prev => prev.map((ch, i) => {
+      if (i !== ci) return ch;
+      const newSections = (ch.sections || []).map((sec, j) =>
+        j === si ? { ...sec, title: editSecTitle, startPage: editSecStart, endPage: editSecEnd } : sec
+      );
+      return { ...ch, sections: newSections };
+    }));
+    setEditingSec(null);
   };
 
   const addChapter = () => {
@@ -2378,11 +2407,31 @@ function UploadBookDialog({
                   {ch.sections && ch.sections.length > 0 && (
                     <div className="border-t bg-blue-50 px-3 py-1 space-y-0.5">
                       {ch.sections.map((sec, si) => (
-                        <div key={si} className="flex items-center gap-1 py-0.5 overflow-hidden">
-                          <span className="shrink-0 w-3" />
-                          <span className="shrink-0 text-xs text-gray-400 w-5 text-right">{sec.sectionNumber}.</span>
-                          <span className="flex-1 text-xs text-gray-700 truncate">{sec.title}</span>
-                          {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
+                        <div key={si} className="py-0.5">
+                          {editingSec && editingSec[0] === i && editingSec[1] === si ? (
+                            <div className="space-y-1 py-1">
+                              <Input value={editSecTitle} onChange={e => setEditSecTitle(e.target.value)} className="text-xs h-6" placeholder="節名稱" />
+                              <div className="flex items-center gap-1 text-xs">
+                                <span className="text-gray-500 shrink-0">起始頁</span>
+                                <Input type="number" value={editSecStart} onChange={e => setEditSecStart(Number(e.target.value))} className="w-16 h-6 text-xs" />
+                                <span className="text-gray-500 shrink-0">結束頁</span>
+                                <Input type="number" value={editSecEnd} onChange={e => setEditSecEnd(Number(e.target.value))} className="w-16 h-6 text-xs" />
+                                <Button size="sm" className="h-6 text-xs px-2" onClick={saveSecEdit}>儲存</Button>
+                                <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setEditingSec(null)}>取消</Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 overflow-hidden">
+                              <span className="shrink-0 w-3" />
+                              <span className="shrink-0 text-xs text-gray-400 w-5 text-right">{sec.sectionNumber}.</span>
+                              <span className="flex-1 text-xs text-gray-700 truncate min-w-0">{sec.title}</span>
+                              {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
+                              <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-gray-400 hover:text-blue-500"
+                                onClick={() => { setEditingSec([i, si]); setEditSecTitle(sec.title); setEditSecStart(sec.startPage ?? 0); setEditSecEnd(sec.endPage ?? 0); }}>
+                                <Pencil className="w-2.5 h-2.5" />
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
