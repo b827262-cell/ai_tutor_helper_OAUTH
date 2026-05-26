@@ -531,21 +531,22 @@ async function detectChapters(
             // 提取章節號（支援中文數字和阿拉伯數字）
             const chapterNum = fallbackTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || '';
 
-            // 匹配方式1：「第X章 章名」在同一行
-            const sameLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　・·]*([\u4e00-\u9fff（）、。《》「」—，：！？、a-zA-Z0-9]{2,25})/);
+            // 匹配方式1：「第X章 章名」在同一行（允許章名中有空格，如「負 債」）
+            // 只匹配中文字和全形標點，不包含數字，避免吃到頁碼
+            const sameLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　・·]*([一-鿿（）、。《》「」—，：！？\s]{2,}?)(?=[\s]*[\d\n\r]|[\s]{2,}|$)/);
             if (sameLineMatch) {
-              const chapterName = sameLineMatch[1].trim();
-              if (chapterName && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
+              const chapterName = sameLineMatch[1].replace(/\s+/g, '').trim(); // 去除空格（如「負 債」→「負債」）
+              if (chapterName && chapterName.length >= 2 && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
                 console.log(`[extractFullTitle] 同行匹配: ${chapterNum} ${chapterName}`);
                 return `${chapterNum} ${chapterName}`;
               }
             }
 
             // 匹配方式2：「第X章」在一行，章名在下一行
-            const twoLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*[\n\r]+[\s　]*([\u4e00-\u9fff（）、。《》「」—，：！？、a-zA-Z0-9]{2,25})/);
+            const twoLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*[\n\r]+[\s　]*([一-鿿（）、。《》「」—，：！？\s]{2,}?)(?=[\s]*[\d\n\r]|[\s]{2,}|$)/);
             if (twoLineMatch) {
-              const chapterName = twoLineMatch[1].trim();
-              if (chapterName && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
+              const chapterName = twoLineMatch[1].replace(/\s+/g, '').trim();
+              if (chapterName && chapterName.length >= 2 && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
                 console.log(`[extractFullTitle] 下一行匹配: ${chapterNum} ${chapterName}`);
                 return `${chapterNum} ${chapterName}`;
               }
