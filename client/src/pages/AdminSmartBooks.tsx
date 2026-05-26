@@ -2014,6 +2014,20 @@ function UploadBookDialog({
   const [editStart, setEditStart] = useState(0);
   const [editEnd, setEditEnd] = useState(0);
 
+  const [autoProcess, setAutoProcess] = useState(true);
+  const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
+  const [autoBookId, setAutoBookId] = useState<number | null>(null);
+
+  const uploadAndAutoProcess = trpc.smartBookAdmin.uploadAndAutoProcess.useMutation({
+    onSuccess: (data) => {
+      setAutoBookId(data.bookId);
+      utils.smartBookAdmin.list.invalidate();
+      toast.success('已開始全自動處理！請稍候，可在書本列表查看進度');
+      handleClose();
+    },
+    onError: (err) => toast.error('全自動處理失敗：' + err.message),
+  });
+
   const previewOutline = trpc.smartBookAdmin.previewOutline.useMutation({
     onSuccess: (data) => {
       setPreviewTotalPages(data.totalPages);
@@ -2022,7 +2036,6 @@ function UploadBookDialog({
     },
     onError: (err) => toast.error('大綱偵測失敗：' + err.message),
   });
-
   const uploadWithOutline = trpc.smartBookAdmin.uploadWithOutline.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.list.invalidate();
@@ -2049,7 +2062,24 @@ function UploadBookDialog({
       const { base64, fileName } = await fileToBase64(pdfFile);
       setCachedPdfBase64(base64);
       setCachedFileName(fileName);
-      previewOutline.mutate({ pdfBase64: base64, fileName });
+      if (autoProcess) {
+        // 全自動模式：直接上傳並處理，不需審核大綱
+        let coverBase64: string | undefined;
+        let coverFileName: string | undefined;
+        if (coverFile) {
+          const buf = await coverFile.arrayBuffer();
+          coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+          coverFileName = coverFile.name;
+        }
+        uploadAndAutoProcess.mutate({
+          title, author, description,
+          pdfBase64: base64, fileName,
+          coverBase64, coverFileName,
+          difficulty: autoDifficulty,
+        });
+      } else {
+        previewOutline.mutate({ pdfBase64: base64, fileName });
+      }
     } catch (err: any) {
       toast.error('轉換失敗：' + err.message);
     } finally {
@@ -2152,6 +2182,46 @@ function UploadBookDialog({
               <input id="cover-upload-single" type="file" accept="image/*" className="hidden"
                 onChange={e => setCoverFile(e.target.files?.[0] || null)} />
             </div>
+
+            {/* 全自動處理模式切換 */}
+            <div className="border rounded-lg p-3 bg-blue-50 border-blue-200">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-blue-800">⚡ 全自動處理模式</p>
+                  <p className="text-xs text-blue-600 mt-0.5">上傳後自動偵測章節→拆節→生成知識點→生成選擇題，不需人工審核</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAutoProcess(v => !v)}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    autoProcess ? 'bg-blue-600' : 'bg-gray-300'
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    autoProcess ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
+              </div>
+              {autoProcess && (
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="text-xs text-blue-700">選擇題難度：</span>
+                  {(['easy','medium','hard','mixed'] as const).map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setAutoDifficulty(d)}
+                      className={`text-xs px-2 py-0.5 rounded border transition-colors ${
+                        autoDifficulty === d
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
+                      }`}
+                    >
+                      {d === 'easy' ? '簡單' : d === 'medium' ? '中等' : d === 'hard' ? '難' : '混合'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -2199,8 +2269,14 @@ function UploadBookDialog({
           {step === 'form' ? (
             <>
               <Button variant="ghost" onClick={handleClose}>取消</Button>
-              <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading}>
-                {isLoading ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : 'AI 偵測大綱中...'}</> : <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱</>}
+              <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
+                {(isLoading || uploadAndAutoProcess.isPending) ? (
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : 'AI 偵測大綱中...'}</>
+                ) : autoProcess ? (
+                  <><Sparkles className="w-4 h-4 mr-1" />一鍵全自動處理</>
+                ) : (
+                  <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱（手動審核）</>
+                )}
               </Button>
             </>
           ) : (
@@ -3731,7 +3807,8 @@ export default function AdminSmartBooks() {
       // tRPC v11 的 refetchInterval 接收 query state 物件，需透過 .state.data 取得資料
       const data = query.state.data;
       const hasProcessing = Array.isArray(data) && data.some((b: any) =>
-        b.processingStatus === "processing" || b.processingStatus === "pending" || b.hasSplitting
+        b.processingStatus === "processing" || b.processingStatus === "pending" || b.hasSplitting ||
+        (b.batchQaProgress && typeof b.batchQaProgress === 'object' && b.batchQaProgress.status === 'running')
       );
       return hasProcessing ? 4000 : false;
     },
@@ -3958,6 +4035,24 @@ export default function AdminSmartBooks() {
                 {book.processingStatus === "processing" && book.processingStep && (
                   <p className="text-xs text-blue-600 mb-3 truncate">{book.processingStep}</p>
                 )}
+                {/* 全自動處理進度顯示 */}
+                {(() => {
+                  const prog = (book as any).batchQaProgress;
+                  if (!prog || typeof prog !== 'object') return null;
+                  if (prog.type !== 'auto_full' || prog.status !== 'running') return null;
+                  const phaseLabel: Record<string, string> = {
+                    extracting: '提取文字中',
+                    detecting: '偵測章節中',
+                    processing: '生成內容中',
+                  };
+                  return (
+                    <div className="flex items-center gap-1.5 text-xs text-blue-600 mb-3 bg-blue-50 rounded-lg px-2 py-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                      <span className="truncate">⚡ {phaseLabel[prog.phase] || '全自動處理中'}—{prog.currentStep}</span>
+                      {prog.total > 0 && <span className="shrink-0 text-gray-400">{prog.current}/{prog.total}</span>}
+                    </div>
+                  );
+                })()}
                 {(book as any).hasSplitting && (
                   <div className="flex items-center gap-1.5 text-xs text-purple-600 mb-3 bg-purple-50 rounded-lg px-2 py-1.5">
                     <Loader2 className="w-3 h-3 animate-spin shrink-0" />
