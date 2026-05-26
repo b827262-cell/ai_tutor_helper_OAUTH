@@ -1383,97 +1383,117 @@ export const smartBookAdminRouter = router({
     const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPages / 6)));
     let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
 
-    // === 優先路徑：從 PDF 目錄頁（前3頁文字）解析節結構 ===
-    // 這是最準確的方式，直接讀取書本目錄頁的節標題和頁碼
-    if (book.pageIndex && book.extractedText) {
-      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text?: string }>;
-      // 取前3頁文字作為目錄
-      const tocPages = pageIndex.filter(p => p.page <= 3);
-      const tocText = tocPages.map(p => {
-        // 優先用 extractedText.slice（完整文字），p.text 可能是截斷版本
-        const t = book.extractedText!.slice(p.startChar, p.endChar) || (p as any).text || '';
-        return t;
-      }).join('\n');
+    // ===【新策略】讓 AI 只識別節標題，系統自己掃描 pageIndex 找 PDF 頁碼===
+    // 不依賴任何頁碼（目錄頁碼/書籤頁碼都可能是書本印刷頁碼，與 pageIndex.page 不同）
+    // Step 1: 取得章節的完整文字（用於 AI 識別標題 + 系統掃描定位）
+    let fullChapterText = "";
+    let pageIndexWithText: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+    if (book.extractedText && book.pageIndex) {
+      const pageIdx = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const startEntry = pageIdx.find(p => p.page === chapter.startPage) || pageIdx.find(p => p.page >= chapter.startPage);
+      const endEntry = pageIdx.find(p => p.page === chapter.endPage) || [...pageIdx].reverse().find(p => p.page <= chapter.endPage);
+      if (startEntry && endEntry) {
+        fullChapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+      }
+      // 建立帶文字的 pageIndex（只含章節範圍內的頁）
+      pageIndexWithText = pageIdx
+        .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
+        .map(p => ({
+          ...p,
+          text: book.extractedText!.slice(p.startChar, p.endChar),
+        }));
+    }
 
-      if (tocText && tocText.length > 100) {
-        const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為子主題。
+    // Step 2: AI 只識別節標題（不要求頁碼）
+    let sectionTitles: Array<{ title: string; summary: string }> = [];
+    {
+      const systemPrompt = `你是一位專業的教材編輯，負責識別書本章節中的各個節標題。
 重要規則：
-1. 必須完全依照書本目錄頁的節（一、二、三、四...）來拆分，不要自創節名
-2. 目錄頁中有明確的節標題和頁碼（例如「一、定義與介紹 ......2」），請直接使用
-3. 頁碼直接從目錄頁讀取，不要估算
-4. 標題保留原始節名（如「一、定義與介紹」），不要縮短
-5. 「題目練習」等練習節也要包含進去
-6. 必須找出目錄頁中此章節下的【所有】節，一個都不能遺漏（包括最後幾節）
-7. 每個節的 endPage 是下一節的 startPage - 1（最後一節的 endPage = 章節末頁）
+1. 從章節內容中找出所有節標題，例如「第一節 XXX」「一、XXX」「二、XXX」「第X節 XXX」等
+2. 保留完整的原始節名，不要縮短或改寫（例如「第三節 會計編製基礎」「一、財務報表編製之基礎」）
+3. 不要自創節名，只使用文字中實際出現的標題
+4. 不需要提供頁碼，系統會自動定位
+5. 每個節的 summary 用一句話說明核心內容
 請以 JSON 陣列格式回傳，不要有任何其他文字。`;
-        const userPrompt = `書名：《${book.title}》
-章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁，共 ${totalPages} 頁）
+      const userPrompt = `書名：《${book.title}》
+章節：${chapter.title}（共 ${totalPages} 頁）
 
-書本目錄頁文字（請從中找出此章節的節標題和頁碼）：
-${tocText.slice(0, 8000)}
+章節內容（請從中找出所有節標題）：
+${fullChapterText.slice(0, 10000) || "（無法取得文字內容）"}
 
-請從目錄頁中找出「${chapter.title}」這個章節下的【所有節】（一、二、三...直到最後一節），以 JSON 陣列格式回傳：
+請找出此章節中所有的節標題，以 JSON 陣列格式回傳：
 [
-  { "title": "一、定義與介紹", "startPage": 2, "endPage": 5, "summary": "一句話說明此節的核心內容" },
+  { "title": "第一節 會計定義", "summary": "說明會計的定義與功能" },
+  { "title": "一、財務報表編製之基礎", "summary": "說明應計基礎與現金基礎的差異" },
   ...
 ]
 注意：
-- startPage 和 endPage 直接從目錄頁的頁碼讀取
-- startPage 必須 >= ${chapter.startPage}，endPage 必須 <= ${chapter.endPage}
-- 所有子主題的頁碼範圍必須連續且不重疊
-- 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}
-- 標題請使用書本目錄的原始節名
-- 【重要】目錄中有幾個節就回傳幾個，不能少，請仔細數清楚目錄中「${chapter.title}」章節下的所有節標題`;
-        try {
-          const response = await invokeLLM({
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: userPrompt },
-            ],
-          });
-          const content = response?.choices?.[0]?.message?.content || "";
-          let parsed: any = null;
-          try { parsed = JSON.parse(content); } catch {
-            const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
-            if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
-          }
-          if (Array.isArray(parsed) && parsed.length >= 2) {
-            subTopics = parsed;
-            console.log(`[autoSplitChapter] 從目錄頁解析: ${subTopics.length} 個節`);
-          }
-        } catch (err) {
-          console.error('[autoSplitChapter] 目錄頁解析失敗:', err);
+- title 必須是文字中實際出現的完整標題文字
+- 找出【所有】節標題，一個都不能遺漏
+- 不要提供頁碼，只要標題和摘要`;
+      try {
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        });
+        const content = response?.choices?.[0]?.message?.content || "";
+        let parsed: any = null;
+        try { parsed = JSON.parse(content); } catch {
+          const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+          if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
         }
+        if (Array.isArray(parsed) && parsed.length >= 1) {
+          sectionTitles = parsed;
+          console.log(`[autoSplitChapter] AI 識別節標題: ${sectionTitles.map(s => s.title).join(', ')}`);
+        }
+      } catch (err) {
+        console.error('[autoSplitChapter] AI 識別節標題失敗:', err);
       }
     }
 
-    // === 備用路徑2：使用 PDF 內嵌書籤（TOC）===
-    if (subTopics.length < 2) {
-      const pdfToc = book.pdfToc as Array<{ level: number; title: string; page: number }> | null;
-      if (pdfToc && pdfToc.length > 0) {
-        const chapterSections = pdfToc.filter(t =>
-          t.level === 2 && t.page >= chapter.startPage && t.page <= chapter.endPage
-        );
-        if (chapterSections.length >= 2) {
-          console.log(`[autoSplitChapter] 備用: 使用 PDF 書籤節: ${chapterSections.length} 個節`);
-          for (let i = 0; i < chapterSections.length; i++) {
-            const sec = chapterSections[i];
-            const nextSec = chapterSections[i + 1];
-            const startPage = Math.max(chapter.startPage, sec.page);
-            const endPage = nextSec ? Math.max(startPage, nextSec.page - 1) : chapter.endPage;
-            subTopics.push({
-              title: sec.title,
-              startPage,
-              endPage: Math.min(chapter.endPage, endPage),
-              summary: '',
-            });
+    // Step 3: 系統掃描 pageIndex，用節標題定位 PDF 頁碼
+    if (sectionTitles.length >= 1 && pageIndexWithText.length > 0) {
+      let searchFrom = chapter.startPage;
+      const located: Array<{ title: string; summary: string; pdfPage: number }> = [];
+      for (const sec of sectionTitles) {
+        // 嘗試多種匹配策略：完整標題 → 去掉標點後的關鍵詞 → 前10字
+        const candidates = [
+          sec.title,
+          sec.title.replace(/[，。、：:]/g, '').trim(),
+          sec.title.slice(0, 10).trim(),
+          sec.title.replace(/^[一二三四五六七八九十百千萬第\d]+[、節]\s*/, '').trim().slice(0, 8), // 去掉序號後的核心詞
+        ].filter(k => k.length >= 2);
+
+        let foundPage: number | null = null;
+        for (const keyword of candidates) {
+          const pages = pageIndexWithText.filter(p => p.page >= searchFrom);
+          for (const p of pages) {
+            if (p.text.includes(keyword)) {
+              foundPage = p.page;
+              break;
+            }
           }
+          if (foundPage !== null) break;
         }
+        const pdfPage = foundPage ?? searchFrom;
+        located.push({ title: sec.title, summary: sec.summary, pdfPage });
+        searchFrom = pdfPage + 1;
+        console.log(`[autoSplitChapter] 節「${sec.title.slice(0,12)}」→ PDF第${pdfPage}頁 (found=${foundPage !== null})`);
       }
+      // 組合成 subTopics（endPage = 下一節 startPage - 1）
+      subTopics = located.map((loc, idx) => ({
+        title: loc.title,
+        summary: loc.summary,
+        startPage: loc.pdfPage,
+        endPage: idx < located.length - 1 ? located[idx + 1].pdfPage - 1 : chapter.endPage,
+      }));
     }
 
-    // === Fallback：AI 從章節文字識別「一、二、三...」節 ===
+    // === 備用：AI 直接給頁碼（舊邏輯，僅在標題掃描失敗時使用）===
     if (subTopics.length < 2) {
+      console.log('[autoSplitChapter] 標題掃描失敗，使用備用 AI 頁碼估算');
       const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為子主題。
 重要規則：
 1. 必須依照書本原始目錄的節（一、二、三、四...）來拆分，不要自創節名
@@ -1527,41 +1547,6 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     if (!subTopics || subTopics.length < 2) {
       await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 無法有效拆分此章節，請手動調整" });
-    }
-
-    // ===【核心修正】依據標題文字在 pageIndex 中定位 PDF 實際頁碼===
-    // AI 回傳的 startPage/endPage 可能是書本印刷頁碼，需要轉換為 PDF 頁碼
-    if (book.pageIndex && book.extractedText) {
-      const pageIdx = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;      
-      const findPdfPageByKeyword = (keyword: string, fromPage: number, toPage: number): number | null => {
-        const pages = pageIdx.filter(p => p.page >= fromPage && p.page <= toPage);
-        for (const p of pages) {
-          const text = book.extractedText!.slice(p.startChar, p.endChar);
-          if (text.includes(keyword)) return p.page;
-        }
-        return null;
-      };
-      // 依序對每個子節搜尋，每次從上一子節的 startPage 開始
-      let sectionSearchFrom = chapter.startPage;
-      const correctedSubTopics = subTopics.map((st, idx) => {
-        // 提取標題關鍵字（去掉頁碼和點號）
-        const titleKeyword = st.title.replace(/[\.\.…\d\s]+$/, '').trim().slice(0, 15);
-        const searchTo = chapter.endPage;
-        const foundPage = titleKeyword.length >= 2 
-          ? findPdfPageByKeyword(titleKeyword, sectionSearchFrom, searchTo)
-          : null;
-        const pdfStart = foundPage ?? Math.max(sectionSearchFrom, chapter.startPage);
-        sectionSearchFrom = pdfStart + 1;
-        return { ...st, startPage: pdfStart };
-      });
-      // 重新計算 endPage
-      subTopics = correctedSubTopics.map((st, idx) => ({
-        ...st,
-        endPage: idx < correctedSubTopics.length - 1 
-          ? correctedSubTopics[idx + 1].startPage - 1 
-          : chapter.endPage,
-      }));
-      console.log(`[autoSplitChapter] 依標題定位 PDF 頁碼: ${subTopics.map(s => s.title.slice(0,8) + ' p.' + s.startPage + '-' + s.endPage).join(', ')}`);
     }
 
     // 刪除舊的子主題（若有）
