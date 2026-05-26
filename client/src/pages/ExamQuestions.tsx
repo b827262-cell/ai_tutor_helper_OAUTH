@@ -105,6 +105,9 @@ export default function ExamQuestions() {
   // 循序批次拆解進度
   const [seqBatchProgress, setSeqBatchProgress] = useState<{ current: number; total: number; currentTitle: string; isRunning: boolean } | null>(null);
 
+  // 單個 PDF 拆解的分批進度
+  const [extractBatchProgress, setExtractBatchProgress] = useState<{ current: number; total: number; pdfId: number } | null>(null);
+
   // 申論題警告對話框
   const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
   // 匯入對話框：是否顯示申論題項目
@@ -431,6 +434,8 @@ export default function ExamQuestions() {
   const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
     onSuccess: (data: any) => {
       console.log('[extractQuestions] 拆解成功:', data);
+      // 關閉 loading toast
+      if (pendingExtractPdfId) toast.dismiss(`extract-${pendingExtractPdfId}`);
       
       // 檢查是否有申論題警告
       if (data?.warning === 'essay_dominated') {
@@ -448,8 +453,13 @@ export default function ExamQuestions() {
       // 顯示統計
       const summary = data?.validationSummary;
       if (summary) {
-        const statsMessage = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
-        toast.success(`拆解完成！\n${statsMessage}`, { duration: 5000 });
+        const line1 = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+        const line2Parts = [];
+        if (summary.withAnswer !== undefined) line2Parts.push(`📝 有答案：${summary.withAnswer} 題`);
+        if (summary.withExplanation !== undefined) line2Parts.push(`📚 有解析：${summary.withExplanation} 題`);
+        if (summary.withAnalysis !== undefined) line2Parts.push(`🔍 有評析：${summary.withAnalysis} 題`);
+        const line2 = line2Parts.join(' | ');
+        toast.success(`拆解完成！共 ${summary.total} 道\n${line1}${line2 ? '\n' + line2 : ''}`, { duration: 8000 });
       }
       
       // 設置預覽數據
@@ -469,6 +479,8 @@ export default function ExamQuestions() {
     },
     onError: (error) => {
       console.error('[extractQuestions] 拆解失敗:', error);
+      // 關閉 loading toast
+      if (pendingExtractPdfId) toast.dismiss(`extract-${pendingExtractPdfId}`);
       toast.error(`拆解失敗：${error.message}`);
       setExtractingPdfIds(new Set());
     },
@@ -921,6 +933,22 @@ export default function ExamQuestions() {
   const handleExtract = (pdfId: number) => {
     setPendingExtractPdfId(pdfId);
     setExtractingPdfIds(prev => new Set(prev).add(pdfId));
+    
+    // 根據頁數預估時間
+    const pdf = pdfs?.find((p: any) => p.id === pdfId);
+    const pageCount = pdf?.pageCount || 0;
+    const estimatedBatches = Math.ceil(pageCount / 30); // 每批約 30 頁
+    const estimatedMinutes = Math.max(1, Math.ceil(estimatedBatches * 0.5)); // 每批約 30 秒
+    
+    if (pageCount > 50) {
+      toast.loading(
+        `拆解中（${pageCount} 頁），預估需 ${estimatedMinutes}-${estimatedMinutes + 1} 分鐘，請勿關閉頁面...`,
+        { id: `extract-${pdfId}`, duration: Infinity }
+      );
+    } else {
+      toast.loading(`拆解中，請稍候...`, { id: `extract-${pdfId}`, duration: Infinity });
+    }
+    
     extractQuestionsMutation.mutate({ pdfId });
   };
 

@@ -4137,14 +4137,9 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         // 使用 LLM 識別題目（純文字模式）
         // 分批處理：將文字內容分成多批，每批約 25000 字元，避免 LLM 輸出 JSON 超過 max_tokens 限制
         const BATCH_SIZE = 25000;
-        const MAX_TOTAL_LENGTH = 100000; // 最多處理 100000 字元
-        const effectiveText = textContent.length > MAX_TOTAL_LENGTH
-          ? textContent.substring(0, MAX_TOTAL_LENGTH)
-          : textContent;
-        
-        if (textContent.length > MAX_TOTAL_LENGTH) {
-          console.log(`[extractQuestions] 文字內容過長 (${textContent.length} 字元)，已截斷至 ${MAX_TOTAL_LENGTH} 字元`);
-        }
+        // 不限制總長度，將所有內容分批處理（每批 25000 字元，大型 PDF 會自動分成多批）
+        const effectiveText = textContent;
+        console.log(`[extractQuestions] 文字內容共 ${textContent.length} 字元，將分批處理`);
 
         /**
          * 將文字內容按題號邊界分批，每批不超過 BATCH_SIZE 字元
@@ -4372,6 +4367,11 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         
         console.log(`[extractQuestions] 準備預覽數據：${previewQuestions.length} 道題目`);
 
+        // 計算細分統計：有答案、有解析的題目數
+        const withAnswer = previewQuestions.filter((q: any) => q.correctAnswer && q.correctAnswer.trim()).length;
+        const withExplanation = previewQuestions.filter((q: any) => q.explanation && q.explanation.trim()).length;
+        const withAnalysis = previewQuestions.filter((q: any) => q.questionAnalysis && q.questionAnalysis.trim()).length;
+
         return {
           success: true,
           message: `識別到 ${extractedData.questions.length} 道考題，請確認後儲存`,
@@ -4383,6 +4383,9 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
             incomplete: validationSummary.incomplete,
             needsReview: validationSummary.needsReview,
             validPercentage: validationSummary.validPercentage,
+            withAnswer,
+            withExplanation,
+            withAnalysis,
           },
           pdfInfo: {
             id: pdf.id,

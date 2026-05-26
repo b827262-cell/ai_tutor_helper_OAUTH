@@ -31,7 +31,7 @@ import {
   Calculator,
   FileText,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import PdfExtractDialog from "./PdfExtractDialog";
 import { LatexSymbolPicker } from "./LatexSymbolPicker";
@@ -102,6 +102,35 @@ export default function RichTextEditor({
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false);
+  const [isCircleNumOpen, setIsCircleNumOpen] = useState(false);
+  const circleNumRef = useRef<HTMLDivElement>(null);
+
+  // 圈圈數字字符列表 ①-⑳ 及其他常用符號
+  const circleNumbers = [
+    '①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩',
+    '⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳',
+    '㉑','㉒','㉓','㉔','㉕','㉖','㉗','㉘','㉙','㉚',
+    '❶','❷','❸','❹','❺','❻','❼','❽','❾','❿',
+  ];
+
+  // 點擊外部關閉圈圈數字選擇器
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (circleNumRef.current && !circleNumRef.current.contains(e.target as Node)) {
+        setIsCircleNumOpen(false);
+      }
+    };
+    if (isCircleNumOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCircleNumOpen]);
+
+  const insertCircleNumber = useCallback((char: string) => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(char).run();
+    setIsCircleNumOpen(false);
+  }, [editor]);
 
   const addImage = useCallback(() => {
     const input = document.createElement('input');
@@ -345,6 +374,61 @@ export default function RichTextEditor({
           <Calculator className="w-4 h-4" />
         </Button>
         <LatexSymbolPicker onInsert={handleLatexInsert} />
+        {/* 圈圈數字選擇器 */}
+        <div ref={circleNumRef} className="relative">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setIsCircleNumOpen(prev => !prev)}
+            title="插入圈圈數字"
+            className={isCircleNumOpen ? 'bg-gray-200' : ''}
+          >
+            <span className="text-base font-bold leading-none">①</span>
+          </Button>
+          {isCircleNumOpen && (
+            <div className="absolute top-full left-0 z-50 mt-1 bg-white border rounded-lg shadow-lg p-2 w-52">
+              <div className="text-xs text-gray-500 mb-1 px-1">空心圈圈數字</div>
+              <div className="grid grid-cols-10 gap-0.5 mb-2">
+                {circleNumbers.slice(0, 20).map((char) => (
+                  <button
+                    key={char}
+                    onClick={() => insertCircleNumber(char)}
+                    className="w-7 h-7 text-sm hover:bg-blue-100 rounded flex items-center justify-center cursor-pointer"
+                    title={char}
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+              <div className="text-xs text-gray-500 mb-1 px-1">延伸（㉑-㉚）</div>
+              <div className="grid grid-cols-10 gap-0.5 mb-2">
+                {circleNumbers.slice(20, 30).map((char) => (
+                  <button
+                    key={char}
+                    onClick={() => insertCircleNumber(char)}
+                    className="w-7 h-7 text-sm hover:bg-blue-100 rounded flex items-center justify-center cursor-pointer"
+                    title={char}
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+              <div className="text-xs text-gray-500 mb-1 px-1">實心圈圈數字</div>
+              <div className="grid grid-cols-10 gap-0.5">
+                {circleNumbers.slice(30, 40).map((char) => (
+                  <button
+                    key={char}
+                    onClick={() => insertCircleNumber(char)}
+                    className="w-7 h-7 text-sm hover:bg-blue-100 rounded flex items-center justify-center cursor-pointer"
+                    title={char}
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <Button size="sm" variant="ghost" onClick={addImage} title="插入圖片">
           <ImageIcon className="w-4 h-4" />
         </Button>

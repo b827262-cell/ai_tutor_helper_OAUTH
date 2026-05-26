@@ -48,6 +48,9 @@ interface ValidationSummary {
   incomplete: number;
   needsReview: number;
   validPercentage: number;
+  withAnswer?: number;
+  withExplanation?: number;
+  withAnalysis?: number;
 }
 
 interface QuestionPreviewDialogProps {
@@ -348,10 +351,16 @@ export function QuestionPreviewDialog({
         <DialogHeader className="space-y-3">
           <DialogTitle className="text-lg">題目預覽 - {pdfTitle}</DialogTitle>
           <div className="flex items-center flex-wrap gap-3 text-sm text-muted-foreground">
-            <span>共 {validationSummary.total} 題</span>
-            <span className="text-green-600">完整：{validationSummary.valid} 題</span>
-            <span className="text-yellow-600">需審核：{validationSummary.needsReview} 題</span>
-            <span className="text-red-600">不完整：{validationSummary.incomplete} 題</span>
+            <span className="font-medium">共 {validationSummary.total} 題</span>
+            <span className="text-green-600">✅ 完整：{validationSummary.valid}</span>
+            <span className="text-yellow-600">⚠️ 需審核：{validationSummary.needsReview}</span>
+            <span className="text-red-600">❌ 不完整：{validationSummary.incomplete}</span>
+            {validationSummary.withAnswer !== undefined && (
+              <span className="text-blue-600">📝 有答案：{validationSummary.withAnswer}</span>
+            )}
+            {validationSummary.withExplanation !== undefined && (
+              <span className="text-purple-600">📚 有解析：{validationSummary.withExplanation}</span>
+            )}
           </div>
         </DialogHeader>
 
