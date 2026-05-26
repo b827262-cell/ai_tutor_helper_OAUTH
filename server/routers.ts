@@ -4179,6 +4179,14 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
    - **保持題目的原始順序**，從 1 到最後一題
    - **如果識別的題目數量少於 PDF 中標註的題數，請重新檢查整個文字內容！**
 
+4b. **答案與解析提取**（非常重要！）：
+   - **答案格式 1（解題全書格式）**：答案標示在題目右側，用括號包住，例如：「下列何種情形應認列應付帳款？ （A）」→ 提取 correctAnswer = "A"
+   - **答案格式 2（答案卷格式）**：答案在答案區，例如「1.B  2.A  3.D」→ 對應填入 correctAnswer
+   - **解析格式**：解析在選項之後，以 ➡ 或 → 或 ⇒ 箭頭符號開頭，例如：「➡ 因為是應付帳款，所以應選起運點交貨之進貨，移轉控制後才須入帳。」→ 提取箭頭後的完整文字到 explanation
+   - 解析可能包含多行文字、計算過程等，請完整提取
+   - **correctAnswer 和 explanation 都非常重要，只要 PDF 中有就必須提取！**
+
+
 5. **LaTeX 數學公式支援**：
    - **必須完整保留 LaTeX 格式**，不可轉換成純文字
    - 行內公式格式：\`\$...\$\`（例如：\`\$x^2 + y^2 = r^2\$\`）
@@ -4297,11 +4305,12 @@ ${answerTextContent}
                         optionB: { type: "string", description: "選項B（僅選擇題）" },
                         optionC: { type: "string", description: "選項C（僅選擇題）" },
                         optionD: { type: "string", description: "選項D（僅選擇題）" },
-                        correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
+                        correctAnswer: { type: "string", description: "正確答案（A/B/C/D），從題目右側括號如(A)或答案卷中提取，若無則留空字串" },
+                        explanation: { type: "string", description: "解析說明，從 ➡ 或 → 箭頭後的文字提取，若無則留空字串" },
                         hasImage: { type: "boolean", description: "是否包含圖片" },
                         requiresDrawing: { type: "boolean", description: "是否需要作圖" },
                       },
-                      required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                      required: ["number", "question", "type", "score", "correctAnswer", "explanation", "hasImage", "requiresDrawing"],
                       additionalProperties: false,
                     },
                   },
@@ -4350,7 +4359,8 @@ ${answerTextContent}
           const fields = extractedFields[index];
           if (fields.questionAnalysis) q.questionAnalysis = fields.questionAnalysis;
           if (fields.keyPoints) q.keyPoints = fields.keyPoints;
-          if (fields.explanation) q.explanation = fields.explanation;
+          // 只在純文字提取有結果時才覆蓋 LLM 提取的 explanation（避免用空字串覆蓋 LLM 已提取的解析）
+          if (fields.explanation && fields.explanation.trim()) q.explanation = fields.explanation;
         });
         
         console.log(`[extractQuestions] 純文字提取完成，補充了 ${extractedFields.filter(f => f.questionAnalysis || f.keyPoints || f.explanation).length} 道題目的額外欄位`);
