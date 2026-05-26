@@ -2032,7 +2032,7 @@ ${chapterText}
     return { generated: true, count: qaData.qa.length };
   }),
 
-batchGenerateQA: adminProcedure.input(z.object({
+  batchGenerateQA: adminProcedure.input(z.object({
     bookId: z.number(),
     questionCount: z.number().min(1).max(20).optional(),
     force: z.boolean().optional(),
@@ -3991,86 +3991,6 @@ print(json.dumps({"pages": len(output)}))
     }).where(eq(lessonPoints.id, input.id));
     return { success: true };
   }),
-
-  // ===== 類科關聯考題管理 =====
-  getCategoryExamSources: adminProcedure.input(z.object({ categoryId: z.number() })).query(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-    const links = await db2.select().from(smartBookCategoryExamSources)
-      .where(eq(smartBookCategoryExamSources.categoryId, input.categoryId))
-      .orderBy(asc(smartBookCategoryExamSources.sortOrder), asc(smartBookCategoryExamSources.id));
-    const result: any[] = [];
-    for (const link of links) {
-      if (link.sourceType === 'real_exam') {
-        const [src] = await db2.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, category: aiQuestionSources.category, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
-          .from(aiQuestionSources).where(eq(aiQuestionSources.id, link.sourceId)).limit(1);
-        if (src) result.push({ ...link, detail: src, displayName: src.title, typeLabel: '智能考題' });
-      } else if (link.sourceType === 'ai_exam') {
-        const [src] = await db2.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, category: aiGeneratedExams.category, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
-          .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, link.sourceId)).limit(1);
-        if (src) result.push({ ...link, detail: src, displayName: src.title, typeLabel: 'AI 題庫' });
-      } else if (link.sourceType === 'past_exam') {
-        const [src] = await db2.select({ id: examSubjects.id, name: examSubjects.name, categoryId: examSubjects.categoryId })
-          .from(examSubjects).where(eq(examSubjects.id, link.sourceId)).limit(1);
-        if (src) result.push({ ...link, detail: src, displayName: src.name, typeLabel: '歷屆考古題' });
-      }
-    }
-    return result;
-  }),
-  searchExamSources: adminProcedure.input(z.object({
-    sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
-    search: z.string().optional(),
-    limit: z.number().default(20),
-  })).query(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-    if (input.sourceType === 'real_exam') {
-      const conds: any[] = [];
-      if (input.search) conds.push(sql`${aiQuestionSources.title} LIKE ${`%${input.search}%`}`);
-      return (await db2.select({ id: aiQuestionSources.id, title: aiQuestionSources.title, category: aiQuestionSources.category, detectedMcCount: aiQuestionSources.detectedMcCount, status: aiQuestionSources.status })
-        .from(aiQuestionSources).where(conds.length > 0 ? and(...conds) : undefined).limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: '智能考題' }));
-    } else if (input.sourceType === 'ai_exam') {
-      const conds: any[] = [eq(aiGeneratedExams.status, 'published')];
-      if (input.search) conds.push(sql`${aiGeneratedExams.title} LIKE ${`%${input.search}%`}`);
-      return (await db2.select({ id: aiGeneratedExams.id, title: aiGeneratedExams.title, category: aiGeneratedExams.category, totalQuestions: aiGeneratedExams.totalQuestions, status: aiGeneratedExams.status })
-        .from(aiGeneratedExams).where(and(...conds)).limit(input.limit)).map(r => ({ ...r, displayName: r.title, typeLabel: 'AI 題庫' }));
-    } else {
-      const conds: any[] = [];
-      if (input.search) conds.push(sql`${examSubjects.name} LIKE ${`%${input.search}%`}`);
-      return (await db2.select({ id: examSubjects.id, name: examSubjects.name, categoryId: examSubjects.categoryId })
-        .from(examSubjects).where(conds.length > 0 ? and(...conds) : undefined).limit(input.limit)).map(r => ({ ...r, displayName: r.name, typeLabel: '歷屆考古題' }));
-    }
-  }),
-  addCategoryExamSource: adminProcedure.input(z.object({
-    categoryId: z.number(),
-    sourceId: z.number(),
-    sourceType: z.enum(['real_exam', 'ai_exam', 'past_exam']),
-  })).mutation(async ({ ctx, input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-    const [existing] = await db2.select({ id: smartBookCategoryExamSources.id })
-      .from(smartBookCategoryExamSources)
-      .where(and(
-        eq(smartBookCategoryExamSources.categoryId, input.categoryId),
-        eq(smartBookCategoryExamSources.sourceId, input.sourceId),
-        eq(smartBookCategoryExamSources.sourceType, input.sourceType),
-      )).limit(1);
-    if (existing) return { success: true, id: existing.id };
-    const [result] = await db2.insert(smartBookCategoryExamSources).values({
-      categoryId: input.categoryId,
-      sourceId: input.sourceId,
-      sourceType: input.sourceType,
-      createdBy: ctx.user.id,
-    });
-    return { success: true, id: (result as any).insertId };
-  }),
-  removeCategoryExamSource: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-    await db2.delete(smartBookCategoryExamSources).where(eq(smartBookCategoryExamSources.id, input.id));
-    return { success: true };
-  }),
-
   // ===== 書本拆頁功能 =====
 
   /** 啟動書本拆頁背景任務 */
