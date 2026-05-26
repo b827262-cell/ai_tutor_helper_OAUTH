@@ -1325,7 +1325,7 @@ function PracticeSession({
               {marked.has(currentIdx) ? '已標記' : '標記(M)'}
             </button>
           </div>
-          <p className="text-base font-medium mb-4 leading-relaxed whitespace-pre-wrap">{currentQ?.question}</p>
+          <p className="text-base font-medium mb-4 leading-relaxed whitespace-pre-wrap question-text">{currentQ?.question}</p>
           <div className="space-y-2">
             {currentQ?.options && Object.entries(currentQ.options as Record<string, string>)
               .sort(([a], [b]) => a.localeCompare(b))
@@ -1342,7 +1342,7 @@ function PracticeSession({
                   <span className="inline-flex items-center gap-2">
                     <span className="font-bold bg-muted rounded px-1.5 py-0.5 text-xs min-w-[1.5rem] text-center">{optIdx + 1}</span>
                     <span className="font-bold">{k}.</span>
-                    {v}
+                    <span className="option-text">{v}</span>
                   </span>
                 </button>
               ))}

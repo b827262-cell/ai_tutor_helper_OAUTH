@@ -124,6 +124,76 @@ export default function ExamQuestions() {
   // 獲取所有智能書本列表（用於關聯書本下拉選單）
   const { data: smartBooksList } = trpc.smartBookAdmin.list.useQuery();
 
+  // 單個 PDF 背景拆解任務 jobId
+  const [singleExtractJobId, setSingleExtractJobId] = useState<string | null>(null);
+
+  // 單個 PDF 背景拆解進度輪詢（每 2 秒一次）
+  const { data: singleExtractProgress } = trpc.knowledgeBase.getSingleExtractJobProgress.useQuery(
+    { jobId: singleExtractJobId! },
+    {
+      enabled: !!singleExtractJobId,
+      refetchInterval: (data) => {
+        if (data?.state?.data?.status === 'done' || data?.state?.data?.status === 'error') return false;
+        return 2000;
+      },
+    }
+  );
+
+  // 監聽單個 PDF 背景拆解進度
+  useEffect(() => {
+    if (!singleExtractProgress || !singleExtractJobId) return;
+    const prog = singleExtractProgress;
+    if (!prog.found) return;
+
+    if (prog.status === 'running') {
+      const batchMsg = prog.totalBatches > 0
+        ? `第 ${prog.currentBatch}/${prog.totalBatches} 批次處理中（已識別 ${prog.message?.match(/\d+ 道/)?.[0] || ''}題目）`
+        : prog.message;
+      toast.loading(`拆解中... ${batchMsg}`, { id: `extract-${prog.pdfId}` });
+    } else if (prog.status === 'done') {
+      toast.dismiss(`extract-${prog.pdfId}`);
+      setSingleExtractJobId(null);
+
+      const result = prog.result;
+      if (!result?.success) {
+        // 申論題警告
+        if (result?.error?.startsWith('essay_dominated:')) {
+          const parts = result.error.split(':');
+          const essayCount = parts[1];
+          const mcCount = parts[2];
+          setEssayWarningMessage(`此 PDF 的內容主要為申論題（偵測到 ${essayCount} 個申論題標記，選擇題選項僅 ${mcCount} 個）。目前系統以選擇題練習為主，申論題無法加入練習系統。是否仍要繼續拆解？`);
+          setIsEssayWarningOpen(true);
+        } else {
+          toast.error(`拆解失敗：${result?.error || '未知錯誤'}`);
+        }
+        setExtractingPdfIds(prev => { const s = new Set(prev); s.delete(prog.pdfId); return s; });
+        return;
+      }
+
+      // 顯示統計
+      const summary = result.validationSummary;
+      if (summary) {
+        const line1 = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+        const line2Parts = [];
+        if (summary.withAnswer !== undefined) line2Parts.push(`📝 有答案：${summary.withAnswer} 題`);
+        if (summary.withExplanation !== undefined) line2Parts.push(`📚 有解析：${summary.withExplanation} 題`);
+        if (summary.withAnalysis !== undefined) line2Parts.push(`🔍 有評析：${summary.withAnalysis} 題`);
+        const line2 = line2Parts.join(' | ');
+        toast.success(`拆解完成！共 ${summary.total} 道\n${line1}${line2 ? '\n' + line2 : ''}`, { duration: 8000 });
+      }
+
+      setPreviewData(result);
+      setIsPreviewDialogOpen(true);
+      setExtractingPdfIds(prev => { const s = new Set(prev); s.delete(prog.pdfId); return s; });
+      refetchPdfs();
+    } else if (prog.status === 'error') {
+      toast.dismiss(`extract-${prog.pdfId}`);
+      toast.error(`拆解失敗：${prog.message}`);
+      setSingleExtractJobId(null);
+      setExtractingPdfIds(prev => { const s = new Set(prev); s.delete(prog.pdfId); return s; });
+    }
+  }, [singleExtractProgress, singleExtractJobId]);
+
   // 批次拆解進度輯詢（每 3 科輯詢一次）
   const { data: batchExtractProgress } = trpc.knowledgeBase.getBatchExtractProgress.useQuery(
     { jobId: batchExtractJobId! },
@@ -483,6 +553,21 @@ export default function ExamQuestions() {
       if (pendingExtractPdfId) toast.dismiss(`extract-${pendingExtractPdfId}`);
       toast.error(`拆解失敗：${error.message}`);
       setExtractingPdfIds(new Set());
+    },
+  });
+
+  // 單個 PDF 背景拆解任務 mutation
+  const startSingleExtractJobMutation = trpc.knowledgeBase.startSingleExtractJob.useMutation({
+    onSuccess: (data) => {
+      console.log('[startSingleExtractJob] 背景任務已啟動:', data);
+      setSingleExtractJobId(data.jobId);
+      toast.loading(`拆解任務已啟動，準備中...`, { id: `extract-${data.pdfId}` });
+    },
+    onError: (error) => {
+      console.error('[startSingleExtractJob] 啟動失敗:', error);
+      if (pendingExtractPdfId) toast.dismiss(`extract-${pendingExtractPdfId}`);
+      toast.error(`拆解失敗：${error.message}`);
+      if (pendingExtractPdfId) setExtractingPdfIds(prev => { const s = new Set(prev); s.delete(pendingExtractPdfId!); return s; });
     },
   });
 
@@ -933,23 +1018,8 @@ export default function ExamQuestions() {
   const handleExtract = (pdfId: number) => {
     setPendingExtractPdfId(pdfId);
     setExtractingPdfIds(prev => new Set(prev).add(pdfId));
-    
-    // 根據頁數預估時間
-    const pdf = pdfs?.find((p: any) => p.id === pdfId);
-    const pageCount = pdf?.pageCount || 0;
-    const estimatedBatches = Math.ceil(pageCount / 30); // 每批約 30 頁
-    const estimatedMinutes = Math.max(1, Math.ceil(estimatedBatches * 0.5)); // 每批約 30 秒
-    
-    if (pageCount > 50) {
-      toast.loading(
-        `拆解中（${pageCount} 頁），預估需 ${estimatedMinutes}-${estimatedMinutes + 1} 分鐘，請勿關閉頁面...`,
-        { id: `extract-${pdfId}`, duration: Infinity }
-      );
-    } else {
-      toast.loading(`拆解中，請稍候...`, { id: `extract-${pdfId}`, duration: Infinity });
-    }
-    
-    extractQuestionsMutation.mutate({ pdfId });
+    // 啟動背景任務，立即回傳 jobId，前端輪詢進度（避免連線逾時）
+    startSingleExtractJobMutation.mutate({ pdfId });
   };
 
   // 處理批次拆解
@@ -2505,7 +2575,7 @@ export default function ExamQuestions() {
                 setIsEssayWarningOpen(false);
                 if (pendingExtractPdfId !== null) {
                   setExtractingPdfIds(prev => new Set(prev).add(pendingExtractPdfId!));
-                  extractQuestionsMutation.mutate({ pdfId: pendingExtractPdfId, forceExtract: true });
+                  startSingleExtractJobMutation.mutate({ pdfId: pendingExtractPdfId, forceExtract: true });
                 }
               }}
             >

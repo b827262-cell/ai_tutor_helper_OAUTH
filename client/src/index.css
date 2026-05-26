@@ -250,3 +250,44 @@
 .markdown-content li > .md-p {
   margin-bottom: 0.2rem !important;
 }
+
+/* ==================== 圈圈數字美觀顯示 ==================== */
+/* 讓 ①②③④⑤⑥⑦⑧⑨⑩ 等圈圈數字在題目和選項中顯示更美觀 */
+.question-text,
+.option-text,
+.question-content {
+  /* 確保圈圈數字正確渲染 */
+  font-variant-numeric: normal;
+}
+
+/* 圈圈數字統一字型和顏色 */
+.question-text ①, .question-text ②, .question-text ③, .question-text ④, .question-text ⑤,
+.question-text ⑥, .question-text ⑦, .question-text ⑧, .question-text ⑨, .question-text ⑩ {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 使用 unicode-range 讓圈圈數字（U+2460-U+2473）顯示更清晰 */
+@font-face {
+  font-family: 'CircledNumbers';
+  src: local('Arial Unicode MS'), local('Noto Sans CJK TC'), local('PingFang TC');
+  unicode-range: U+2460-U+2473, U+2474-U+2487, U+24B6-U+24CF, U+2776-U+277F;
+}
+
+/* 題目文字容器：讓圈圈數字有適當的間距和顏色 */
+.question-text,
+.option-text {
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* 在題目預覽和練習頁面，讓圈圈數字有藍色高亮 */
+.question-display {
+  line-height: 1.8;
+}
+
+/* 使用 CSS 偽元素讓圈圈數字更突出（透過 regex 樣式無法直接選取，改用全域字型設定） */
+/* 確保 ①-⑳ 和 ❶-❿ 在所有字型中都能正確顯示 */
+* {
+  font-feature-settings: "kern" 1, "liga" 1;
+}

@@ -76,6 +76,23 @@ import { watermarkAdminRouter, watermarkPublicRouter, bookVoucherRouter } from "
 // ==================== 輔助函數 ====================
 
 // 批次拆解進度追蹤 Map
+// 單個 PDF 背景拆解進度 Map
+const singleExtractProgressMap = new Map<string, {
+  pdfId: number;
+  pdfTitle: string;
+  status: 'running' | 'done' | 'error';
+  currentBatch: number;
+  totalBatches: number;
+  message: string;
+  result?: {
+    success: boolean;
+    previewQuestions?: any[];
+    validationSummary?: any;
+    pdfInfo?: any;
+    error?: string;
+  };
+}>();
+
 const batchExtractProgressMap = new Map<string, {
   current: number;
   total: number;
@@ -5079,6 +5096,263 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         const progress = batchExtractProgressMap.get(input.jobId);
         if (!progress) {
           return { found: false, current: 0, total: 0, done: false, results: [], totalQuestionsSaved: 0, message: "找不到工作任務" };
+        }
+        return { found: true, ...progress };
+      }),
+
+    // 啟動單個 PDF 背景拆解任務（避免連線逾時）
+    startSingleExtractJob: protectedProcedure
+      .input(z.object({
+        pdfId: z.number(),
+        forceExtract: z.boolean().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") throw new Error("僅限管理員使用");
+
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) throw new Error("PDF 不存在");
+        if (pdf.pdfType === 'answer') throw new Error("答案 PDF 不能直接拆解");
+
+        // 產生唯一 jobId，立即回傳
+        const jobId = `single_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        singleExtractProgressMap.set(jobId, {
+          pdfId: input.pdfId,
+          pdfTitle: pdf.title,
+          status: 'running',
+          currentBatch: 0,
+          totalBatches: 0,
+          message: '準備中...',
+        });
+
+        // 背景執行（不 await）
+        (async () => {
+          try {
+            // 取得文字內容
+            let textContent = pdf.extractedContent || "";
+            if (!textContent) {
+              let aiSourceId: number | null = null;
+              if (pdf.sourceMetadata) {
+                try { const meta = JSON.parse(pdf.sourceMetadata); if (meta.aiSourceId) aiSourceId = meta.aiSourceId; } catch {}
+              }
+              if (aiSourceId) {
+                const dbConn = await getDb();
+                if (dbConn) {
+                  const [aiSource] = await dbConn.select({ extractedText: aiQuestionSources.extractedText })
+                    .from(aiQuestionSources).where(eq(aiQuestionSources.id, aiSourceId)).limit(1);
+                  if (aiSource?.extractedText) textContent = aiSource.extractedText;
+                }
+              }
+            }
+            if (!textContent) throw new Error("PDF 尚未解析，請先解析此 PDF");
+
+            // 申論題偵測（同原有邏輯）
+            if (!input.forceExtract) {
+              const hasMultipleChoiceKeywords = /單選題|複選題|選擇題|所列的四個選項|請選出.*正確|請選出.*適當|下列.*何者正確|下列.*何者錯誤|下列.*何者適當|下列.*何者不/.test(textContent);
+              const multipleChoiceMatches = (textContent.match(/[（(\uff08][A-Da-dＡ-Ｄ][）)\uff09]|^[A-Da-d]\.|^[A-Da-d]\s|[Ａ-Ｄ]\.|(\([A-D]\))/gm) || []).length;
+              const essayMatches = (textContent.match(/[（(][一二三四五六七八九十][）)]|^[一二三四五六七八九十][、]/gm) || []).length;
+              const hasEssayKeywords = /試申述|試說明|試分析|試論述|請說明|請分析|請論述|請申述/.test(textContent);
+              const isEssayDominated = !hasMultipleChoiceKeywords && multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
+              if (isEssayDominated) {
+                singleExtractProgressMap.set(jobId, {
+                  pdfId: input.pdfId, pdfTitle: pdf.title, status: 'done',
+                  currentBatch: 0, totalBatches: 0,
+                  message: '申論題警告',
+                  result: { success: false, error: `essay_dominated:${essayMatches}:${multipleChoiceMatches}` },
+                });
+                return;
+              }
+            }
+
+            // 分批處理
+            const BATCH_SIZE = 25000;
+            const splitTextIntoBatches = (text: string, batchSize: number): string[] => {
+              if (text.length <= batchSize) return [text];
+              const batches: string[] = [];
+              let start = 0;
+              while (start < text.length) {
+                if (start + batchSize >= text.length) { batches.push(text.substring(start)); break; }
+                const searchEnd = start + batchSize;
+                const searchStart = Math.max(start + batchSize - 2000, start + 1000);
+                const segment = text.substring(searchStart, searchEnd);
+                const questionBoundary = segment.search(/\n\d{1,3}\.|\n[一二三四五六七八九十百]{1,4}[、。]/g);
+                if (questionBoundary > 0) { const cutPoint = searchStart + questionBoundary; batches.push(text.substring(start, cutPoint)); start = cutPoint; }
+                else { batches.push(text.substring(start, searchEnd)); start = searchEnd; }
+              }
+              return batches;
+            };
+
+            // 查找關聯答案 PDF
+            let answerTextContent = "";
+            if (pdf.pdfType === 'exam') {
+              const answerPdfs = await db.getKnowledgeBasePdfs({ relatedExamPdfId: input.pdfId });
+              if (answerPdfs.length > 0) answerTextContent = answerPdfs[0].extractedContent || "";
+            }
+
+            const textBatches = splitTextIntoBatches(textContent, BATCH_SIZE);
+            const totalBatches = textBatches.length;
+            singleExtractProgressMap.set(jobId, {
+              pdfId: input.pdfId, pdfTitle: pdf.title, status: 'running',
+              currentBatch: 0, totalBatches,
+              message: `準備處理 ${totalBatches} 個批次...`,
+            });
+
+            // 逐批呼叫 LLM
+            let allQuestions: any[] = [];
+            for (let i = 0; i < textBatches.length; i++) {
+              singleExtractProgressMap.set(jobId, {
+                pdfId: input.pdfId, pdfTitle: pdf.title, status: 'running',
+                currentBatch: i + 1, totalBatches,
+                message: `第 ${i + 1}/${totalBatches} 批次處理中（已識別 ${allQuestions.length} 道題目）...`,
+              });
+
+              const batchResponse = await invokeLLM({
+                messages: [
+                  {
+                    role: "system",
+                    content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+
+**核心原則：完整識別每一題，不可略過任何題目！**
+
+**選項格式**：選項通常以 (A)(B)(C)(D) 或 ①②③④ 或 (1)(2)(3)(4) 開頭，必須完整提取。
+**LaTeX 支援**：如果題目包含數學公式，必須使用 LaTeX 格式（行內 $...$，獨立 $$...$$）。
+**答案提取**：答案標示在題目右側括號如(A)，或答案卷中如「1.B  2.A」，請提取到 correctAnswer。
+**解析提取**：解析在 ➡ 或 → 符號後，請完整提取到 explanation。`,
+                  },
+                  {
+                    role: "user",
+                    content: totalBatches > 1
+                      ? `這是第 ${i + 1}/${totalBatches} 批次的 PDF 文字內容，請識別其中的所有考題：\n\n${textBatches[i]}`
+                      : (answerTextContent
+                        ? `請識別以下 PDF 文字內容中的所有考題，並從答案 PDF 中配對正確答案：\n\n**試卷內容**：\n${textBatches[i]}\n\n**答案 PDF 內容**：\n${answerTextContent}`
+                        : `請識別以下 PDF 文字內容中的所有考題：\n\n${textBatches[i]}`),
+                  },
+                ],
+                response_format: {
+                  type: "json_schema",
+                  json_schema: {
+                    name: "question_extraction",
+                    strict: true,
+                    schema: {
+                      type: "object",
+                      properties: {
+                        questions: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              number: { type: "string" },
+                              question: { type: "string" },
+                              type: { type: "string", enum: ["multiple_choice", "short_answer", "essay"] },
+                              score: { type: "string" },
+                              optionA: { type: "string" },
+                              optionB: { type: "string" },
+                              optionC: { type: "string" },
+                              optionD: { type: "string" },
+                              correctAnswer: { type: "string" },
+                              explanation: { type: "string" },
+                              hasImage: { type: "boolean" },
+                              requiresDrawing: { type: "boolean" },
+                            },
+                            required: ["number", "question", "type", "score", "correctAnswer", "explanation", "hasImage", "requiresDrawing"],
+                            additionalProperties: false,
+                          },
+                        },
+                      },
+                      required: ["questions"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+              });
+
+              const batchContent = batchResponse.choices[0]?.message?.content;
+              if (typeof batchContent === "string") {
+                const batchData = JSON.parse(batchContent);
+                allQuestions = allQuestions.concat(batchData.questions || []);
+                console.log(`[startSingleExtractJob] 批次 ${i + 1} 識別到 ${batchData.questions?.length || 0} 道題目`);
+              }
+            }
+
+            // 去重
+            const seenNumbers = new Set<string>();
+            const uniqueQuestions = allQuestions.filter(q => {
+              const key = String(q.number).trim();
+              if (seenNumbers.has(key)) return false;
+              seenNumbers.add(key); return true;
+            });
+
+            // 補充試題評析、考點命中、解析
+            const { batchExtractHighPointFields } = await import("./textExtractor");
+            const extractedFields = batchExtractHighPointFields(textContent, uniqueQuestions);
+            uniqueQuestions.forEach((q: any, index: number) => {
+              const fields = extractedFields[index];
+              if (fields.questionAnalysis) q.questionAnalysis = fields.questionAnalysis;
+              if (fields.keyPoints) q.keyPoints = fields.keyPoints;
+              if (fields.explanation && fields.explanation.trim()) q.explanation = fields.explanation;
+            });
+
+            // 驗證
+            const { validateQuestions, getValidationSummary } = await import("./questionValidator");
+            const validationResults = validateQuestions(uniqueQuestions);
+            const validationSummary = getValidationSummary(validationResults);
+
+            // 準備預覽數據
+            const previewQuestions = uniqueQuestions.map((q: any, index: number) => ({
+              number: q.number, question: q.question, type: q.type, score: q.score,
+              optionA: q.optionA || "", optionB: q.optionB || "", optionC: q.optionC || "", optionD: q.optionD || "",
+              correctAnswer: q.correctAnswer || "", hasImage: q.hasImage, requiresDrawing: q.requiresDrawing,
+              validationStatus: validationResults[index].validationStatus,
+              validationIssues: validationResults[index].issues,
+              validationWarnings: validationResults[index].warnings,
+              isValid: validationResults[index].isValid,
+              pdfId: input.pdfId, pdfTitle: pdf.title, category: pdf.category || "未分類",
+              questionAnalysis: q.questionAnalysis || "", keyPoints: q.keyPoints || "", explanation: q.explanation || "",
+            }));
+
+            const withAnswer = previewQuestions.filter((q: any) => q.correctAnswer?.trim()).length;
+            const withExplanation = previewQuestions.filter((q: any) => q.explanation?.trim()).length;
+            const withAnalysis = previewQuestions.filter((q: any) => q.questionAnalysis?.trim()).length;
+
+            singleExtractProgressMap.set(jobId, {
+              pdfId: input.pdfId, pdfTitle: pdf.title, status: 'done',
+              currentBatch: totalBatches, totalBatches,
+              message: `拆解完成！共 ${previewQuestions.length} 道題目`,
+              result: {
+                success: true,
+                previewQuestions,
+                validationSummary: {
+                  total: previewQuestions.length,
+                  valid: validationSummary.valid,
+                  incomplete: validationSummary.incomplete,
+                  needsReview: validationSummary.needsReview,
+                  validPercentage: validationSummary.validPercentage,
+                  withAnswer, withExplanation, withAnalysis,
+                },
+                pdfInfo: { id: pdf.id, title: pdf.title, category: pdf.category },
+              },
+            });
+          } catch (err: any) {
+            console.error('[startSingleExtractJob] 背景任務失敗:', err);
+            singleExtractProgressMap.set(jobId, {
+              pdfId: input.pdfId, pdfTitle: pdf.title, status: 'error',
+              currentBatch: 0, totalBatches: 0,
+              message: `拆解失敗：${err.message}`,
+              result: { success: false, error: err.message },
+            });
+          }
+        })();
+
+        return { jobId, pdfId: input.pdfId, pdfTitle: pdf.title };
+      }),
+
+    // 查詢單個 PDF 背景拆解進度
+    getSingleExtractJobProgress: protectedProcedure
+      .input(z.object({ jobId: z.string() }))
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") throw new Error("僅限管理員使用");
+        const progress = singleExtractProgressMap.get(input.jobId);
+        if (!progress) {
+          return { found: false, status: 'error' as const, currentBatch: 0, totalBatches: 0, message: "找不到工作任務", pdfId: 0, pdfTitle: '' };
         }
         return { found: true, ...progress };
       }),
