@@ -2154,8 +2154,12 @@ function UploadBookDialog({
       coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
       coverFileName = coverFile.name;
     }
+    if (!title.trim()) {
+      toast.error('請先輸入書名');
+      return;
+    }
     uploadWithOutline.mutate({
-      title, author, description,
+      title: title.trim(), author, description,
       pdfBase64: cachedPdfBase64,
       fileName: cachedFileName,
       coverBase64, coverFileName,
@@ -2224,7 +2228,7 @@ function UploadBookDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className={step === 'preview' ? 'max-w-2xl' : 'max-w-lg'}>
+      <DialogContent className={step === 'preview' ? 'max-w-2xl w-full' : 'max-w-lg'}>
         <DialogHeader>
           <DialogTitle>
             {step === 'form' ? '上傳新書本' : `確認大綱—「${title}」（共 ${previewTotalPages} 頁）`}
@@ -2322,6 +2326,13 @@ function UploadBookDialog({
 
         {step === 'preview' && (
           <div className="py-2">
+            {/* 書名輸入（如果為空則顯示） */}
+            {!title && (
+              <div className="mb-3">
+                <Label className="text-sm text-red-600">書名 *（必填）</Label>
+                <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1 border-red-300" />
+              </div>
+            )}
             <p className="text-sm text-gray-500 mb-3">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
             <div className="max-h-96 overflow-y-auto space-y-1 border rounded-lg p-2 bg-gray-50">
               {previewChapters.map((ch, i) => (
@@ -2367,11 +2378,11 @@ function UploadBookDialog({
                   {ch.sections && ch.sections.length > 0 && (
                     <div className="border-t bg-blue-50 px-3 py-1 space-y-0.5">
                       {ch.sections.map((sec, si) => (
-                        <div key={si} className="flex items-center gap-1 py-0.5">
-                          <span className="w-3" />
-                          <span className="text-xs text-gray-400 w-4">{sec.sectionNumber}.</span>
+                        <div key={si} className="flex items-center gap-1 py-0.5 overflow-hidden">
+                          <span className="shrink-0 w-3" />
+                          <span className="shrink-0 text-xs text-gray-400 w-5 text-right">{sec.sectionNumber}.</span>
                           <span className="flex-1 text-xs text-gray-700 truncate">{sec.title}</span>
-                          {sec.startPage && <span className="text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
+                          {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
                         </div>
                       ))}
                     </div>
@@ -2450,7 +2461,7 @@ function UploadBookDialog({
               <Button variant="ghost" onClick={() => setStep('form')}>返回修改</Button>
               <Button
                 onClick={handleConfirm}
-                disabled={previewChapters.length === 0 || uploadWithOutline.isPending}
+                disabled={previewChapters.length === 0 || uploadWithOutline.isPending || !title.trim()}
                 className={confirmAndAutoProcess ? 'bg-orange-500 hover:bg-orange-600 text-white' : ''}
               >
                 {uploadWithOutline.isPending
