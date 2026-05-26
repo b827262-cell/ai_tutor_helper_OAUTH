@@ -4136,12 +4136,21 @@ ${chapterText}`
 
       // 將目錄解析的節資訊對應到偵測到的章
       // 中文數字→阿拉伯數字正規化（讓「第一章」和「第1章」能互相比對）
-      const zhNumMap: Record<string, string> = { '零':'0','〇':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9' };
+      // 中文數字轉阿拉伯數字（支援十、十一、十二、二十等兩位數）
+      const cnToArabic = (cn: string): string => {
+        const single: Record<string, number> = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'百':100 };
+        // 先處理「十X」、「X十Y」、「X十」、「十」
+        if (cn === '十') return '10';
+        if (/^十[一二三四五六七八九]$/.test(cn)) return String(10 + (single[cn[1]] || 0));
+        if (/^[一二三四五六七八九]十[一二三四五六七八九]$/.test(cn)) return String((single[cn[0]] || 0) * 10 + (single[cn[2]] || 0));
+        if (/^[一二三四五六七八九]十$/.test(cn)) return String((single[cn[0]] || 0) * 10);
+        // 單一數字
+        return cn.split('').map((c: string) => single[c] !== undefined ? String(single[c]) : c).join('');
+      };
       const normalizeChapterKey = (key: string): string => {
-        // 把「第零章」→「第0章」，「第一章」→「第1章」
-        return key.replace(/第([零〇一二三四五六七八九]+)章/, (_, num) => {
-          const digits = num.split('').map((c: string) => zhNumMap[c] || c).join('');
-          return `第${digits}章`;
+        // 把「第十章」→「第10章」，「第十一章」→「第11章」等
+        return key.replace(/第([零〇一二三四五六七八九十百]+)章/, (_, num) => {
+          return `第${cnToArabic(num)}章`;
         });
       };
 
