@@ -4134,20 +4134,34 @@ ${chapterText}`
       ]);
 
       // 將目錄解析的節資訊對應到偵測到的章
+      // 中文數字→阿拉伯數字正規化（讓「第一章」和「第1章」能互相比對）
+      const zhNumMap: Record<string, string> = { '零':'0','〇':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9' };
+      const normalizeChapterKey = (key: string): string => {
+        // 把「第零章」→「第0章」，「第一章」→「第1章」
+        return key.replace(/第([零〇一二三四五六七八九]+)章/, (_, num) => {
+          const digits = num.split('').map((c: string) => zhNumMap[c] || c).join('');
+          return `第${digits}章`;
+        });
+      };
+
       // 比對章標題（去除頁碼和點線後）
       const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }> }>();
       for (const tocCh of tocSections) {
-        // 提取「第X章」部分作為 key
-        const chKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
-        chapterSectionsMap.set(chKey, { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections });
+        // 提取「第X章」部分作為 key（同時存中文版和阿拉伯數字版）
+        const rawKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
+        const normKey = normalizeChapterKey(rawKey);
+        const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections };
+        chapterSectionsMap.set(rawKey, data);
+        if (normKey !== rawKey) chapterSectionsMap.set(normKey, data);
       }
 
       return {
         totalPages,
         chapters: chapters.map((ch, i) => {
-          // 從章標題中提取「第X章」作為 key 查找節
-          const chKey = ch.title.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || ch.title;
-          const tocChData = chapterSectionsMap.get(chKey);
+          // 從章標題中提取「第X章」作為 key 查找節（同時嘗試中文和阿拉伯數字版）
+          const rawKey = ch.title.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || ch.title;
+          const normKey = normalizeChapterKey(rawKey);
+          const tocChData = chapterSectionsMap.get(rawKey) || chapterSectionsMap.get(normKey);
           const sections = tocChData?.sections || [];
           const chapterBookPage = tocChData?.chapterBookPage ?? 1;
 
