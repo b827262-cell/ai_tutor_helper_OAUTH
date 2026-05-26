@@ -361,9 +361,18 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 意見回饋按鈕 */}
-        {user && (
-          <div className="flex justify-center mt-4 mb-0">
+        {/* 助教群答疑 + 意見回饋按鈕 */}
+        <div className="flex justify-center gap-3 mt-4 mb-0">
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => setLocation('/tutor')}
+            className="gap-2"
+          >
+            <Brain className="w-4 h-4" />
+            助教群答疑
+          </Button>
+          {user && (
             <Button
               variant="outline"
               size="sm"
@@ -373,8 +382,8 @@ export default function Home() {
               <MessageCircle className="w-4 h-4" />
               意見回饋
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
       {/* 開新對話確認框 */}

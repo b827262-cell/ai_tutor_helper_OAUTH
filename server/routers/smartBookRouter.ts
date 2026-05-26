@@ -3918,7 +3918,7 @@ ${chapterText}`
             if (chapterText.length > 0) {
               const quizResp = await invokeLLM({
                 messages: [
-                  { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、explanation（解析）。以JSON格式回覆：{"questions":[...]}` },
+                  { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、hint（解析）、difficulty（easy/medium/hard）。以JSON格式回覆：{"questions":[...]}` },
                   { role: 'user', content: `章節標題：${chapter.title}\n難度：${input.difficulty}\n章節內容：\n${chapterText.slice(0, 4000)}` },
                 ],
                 response_format: {
@@ -3937,9 +3937,10 @@ ${chapterText}`
                               question: { type: 'string' },
                               options: { type: 'array', items: { type: 'string' } },
                               correctIndex: { type: 'number' },
-                              explanation: { type: 'string' },
+                              hint: { type: 'string' },
+                              difficulty: { type: 'string' },
                             },
-                            required: ['question', 'options', 'correctIndex', 'explanation'],
+                            required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
                             additionalProperties: false,
                           },
                         },
@@ -3954,16 +3955,22 @@ ${chapterText}`
               let questions: any[] = [];
               try { questions = JSON.parse(quizContent)?.questions || []; } catch { /* ignore */ }
               for (const q of questions) {
-                await db2.insert(bookQuestions).values({
-                  bookId,
-                  chapterId: chapter.id,
-                  question: q.question || '',
-                  options: q.options || [],
-                  correctIndex: q.correctIndex ?? 0,
-                  explanation: q.explanation || '',
-                  difficulty: input.difficulty === 'mixed' ? 'medium' : input.difficulty,
-                  status: 'approved',
-                });
+                const hash = createHash('sha256').update((q.question || '') + JSON.stringify(q.options || [])).digest('hex');
+                const existingH = await db2.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
+                  .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
+                if (existingH.length === 0) {
+                  const diffVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : (input.difficulty === 'mixed' ? 'medium' : input.difficulty)) as 'easy' | 'medium' | 'hard';
+                  await db2.insert(smartBookReviewQuestions).values({
+                    bookId,
+                    chapterId: chapter.id,
+                    question: q.question || '',
+                    options: q.options || [],
+                    correctIndex: q.correctIndex ?? 0,
+                    hint: q.hint || '',
+                    difficulty: diffVal,
+                    contentHash: hash,
+                  });
+                }
               }
               if (questions.length > 0) successQuiz++;
             }
