@@ -29,6 +29,7 @@ import {
   questionBank,
   practiceWrongBook,
   pageTextCache,
+  lessonPoints,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -2242,7 +2243,7 @@ ${aiAnswer.slice(0, 1500)}
       }> = [];
       let total = 0;
 
-      // 只顯示 AI 自動出題的選擇題（smartBookUnitQA，qaType=question，isActive=1）
+      // 查詢 lessonPoints 的 classroomQuiz（AI 智能課堂選擇題）
       // 若傳入父章節 ID，同時查詢其所有子章節的題目
       let chapterIds: number[] = [];
       if (input.chapterId) {
@@ -2252,50 +2253,50 @@ ${aiAnswer.slice(0, 1500)}
         const childIds = allChapters.filter(c => c.parentChapterId === input.chapterId).map(c => c.id);
         chapterIds = [input.chapterId, ...childIds];
       }
-      const conditions: SQL[] = [
-        eq(smartBookUnitQA.bookId, input.bookId),
-        eq(smartBookUnitQA.qaType, "question"),
-        eq(smartBookUnitQA.isActive, 1),
+      const lpConditions: SQL[] = [
+        eq(lessonPoints.bookId, input.bookId),
+        eq(lessonPoints.isPublished, 1),
+        sql`${lessonPoints.classroomQuiz} IS NOT NULL`,
       ];
-      if (chapterIds.length > 0) conditions.push(inArrayDrizzle(smartBookUnitQA.chapterId, chapterIds));
-      const countResult = await db.select({ count: count() }).from(smartBookUnitQA).where(and(...conditions));
+      if (chapterIds.length > 0) lpConditions.push(inArrayDrizzle(lessonPoints.chapterId, chapterIds));
+      const countResult = await db.select({ count: count() }).from(lessonPoints).where(and(...lpConditions));
       total = Number(countResult[0]?.count ?? 0);
       const rows = await db
         .select({
-          id: smartBookUnitQA.id,
-          chapterId: smartBookUnitQA.chapterId,
-          questionText: smartBookUnitQA.questionText,
-          options: smartBookUnitQA.options,
-          correctAnswer: smartBookUnitQA.correctAnswer,
-          explanation: smartBookUnitQA.explanation,
-          pageRef: smartBookUnitQA.pageRef,
+          id: lessonPoints.id,
+          chapterId: lessonPoints.chapterId,
+          question: lessonPoints.question,
+          classroomQuiz: lessonPoints.classroomQuiz,
+          sourcePage: lessonPoints.sourcePage,
         })
-        .from(smartBookUnitQA)
-        .where(and(...conditions))
-        .orderBy(asc(smartBookUnitQA.sortOrder))
+        .from(lessonPoints)
+        .where(and(...lpConditions))
+        .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder))
         .limit(input.pageSize)
         .offset(offset);
       for (const r of rows) {
-        let parsedOptions: Array<{ label: string; text: string; isCorrect?: boolean }> | null = null;
-        try {
-          const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
-          if (Array.isArray(raw)) {
-            parsedOptions = raw.map((o: any) => ({
-              label: o.label ?? o.key ?? '',
-              text: o.text ?? '',
-              isCorrect: o.isCorrect ?? (r.correctAnswer ? o.label === r.correctAnswer || o.key === r.correctAnswer : false),
-            }));
-          }
-        } catch {}
+        // classroomQuiz 格式：{question, options:[{label,text,explanation}], correctAnswer}
+        const quiz = r.classroomQuiz as any;
+        if (!quiz) continue;
+        const quizQuestion = quiz.question ?? r.question ?? "";
+        const quizOptions = Array.isArray(quiz.options) ? quiz.options.map((o: any) => ({
+          label: o.label ?? '',
+          text: o.text ?? '',
+          isCorrect: o.label === quiz.correctAnswer,
+        })) : null;
+        // 從 options 的 explanation 取第一個作為整體解析
+        const explanation = Array.isArray(quiz.options)
+          ? quiz.options.find((o: any) => o.label === quiz.correctAnswer)?.explanation ?? null
+          : null;
         results.push({
           id: r.id,
           type: "unitqa",
           chapterId: r.chapterId,
-          questionText: r.questionText ?? "",
-          options: parsedOptions,
-          correctAnswer: r.correctAnswer,
-          explanation: r.explanation,
-          pageRef: r.pageRef,
+          questionText: quizQuestion,
+          options: quizOptions,
+          correctAnswer: quiz.correctAnswer ?? null,
+          explanation,
+          pageRef: r.sourcePage ?? null,
         });
       }
 
