@@ -540,9 +540,18 @@ function ChapterEditor({
     const idx = subs.findIndex((s: any) => s.id === sectionId);
     const target = idx + dir;
     if (target < 0 || target >= subs.length) return;
+    // 交換兩個節的 startPage/endPage，讓後端 orderBy(startPage) 能正確反映新順序
     const newOrder = [...subs];
+    const aPages = { startPage: newOrder[idx].startPage, endPage: newOrder[idx].endPage };
+    const bPages = { startPage: newOrder[target].startPage, endPage: newOrder[target].endPage };
     [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
-    const orders = newOrder.map((s: any, i: number) => ({ id: s.id, sortOrder: i, chapterNumber: i + 1 }));
+    const orders = newOrder.map((s: any, i: number) => ({
+      id: s.id,
+      sortOrder: i,
+      chapterNumber: i + 1,
+      startPage: i === idx ? bPages.startPage : i === target ? aPages.startPage : undefined,
+      endPage: i === idx ? bPages.endPage : i === target ? aPages.endPage : undefined,
+    }));
     reorderChapters.mutate({ bookId, orders });
   };
 

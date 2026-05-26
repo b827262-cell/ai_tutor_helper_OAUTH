@@ -1426,13 +1426,16 @@ export const smartBookAdminRouter = router({
   /** 批次更新章節順序 */
   reorderChapters: adminProcedure.input(z.object({
     bookId: z.number(),
-    orders: z.array(z.object({ id: z.number(), sortOrder: z.number(), chapterNumber: z.number() })),
+    orders: z.array(z.object({ id: z.number(), sortOrder: z.number(), chapterNumber: z.number(), startPage: z.number().optional(), endPage: z.number().optional() })),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     for (const item of input.orders) {
+      const updateFields: Record<string, any> = { sortOrder: item.sortOrder, chapterNumber: item.chapterNumber };
+      if (item.startPage !== undefined) updateFields.startPage = item.startPage;
+      if (item.endPage !== undefined) updateFields.endPage = item.endPage;
       await db2.update(smartBookChapters)
-        .set({ sortOrder: item.sortOrder, chapterNumber: item.chapterNumber })
+        .set(updateFields)
         .where(and(eq(smartBookChapters.id, item.id), eq(smartBookChapters.bookId, input.bookId)));
     }
     return { success: true };
