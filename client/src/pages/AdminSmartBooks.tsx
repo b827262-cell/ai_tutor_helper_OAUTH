@@ -390,8 +390,10 @@ function ChapterEditor({
     { bookId },
     { staleTime: 30 * 1000 }
   );
-  // 全書出題每章節題數
-  const [questionsPerChapter, setQuestionsPerChapter] = useState(5);
+  // 全書出題每章節題數（與一鍵全書處理共用 localStorage key）
+  const [questionsPerChapter, setQuestionsPerChapter] = useState<number>(() => {
+    return parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10);
+  });
   // 全書一鍵出題難度選擇（記住上次選擇）
   const [quizDifficulty, setQuizDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
     return (localStorage.getItem('quizDifficulty') as any) || 'mixed';
@@ -566,7 +568,7 @@ function ChapterEditor({
                   <span className="text-xs text-green-600">每章</span>
                   <select
                     value={questionsPerChapter}
-                    onChange={e => setQuestionsPerChapter(Number(e.target.value))}
+                    onChange={e => { const n = Number(e.target.value); setQuestionsPerChapter(n); localStorage.setItem('batchQuestionsPerChapter', String(n)); }}
                     className="h-7 text-xs border border-green-300 rounded px-1 bg-white text-green-700 focus:outline-none"
                     disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
                   >
@@ -1180,7 +1182,7 @@ function ChapterEditor({
               </Button>
               <Button
                 size="sm" variant="outline"
-                onClick={() => regenerateChapterQA.mutate({ bookId, chapterId: showQAManager.chapterId, count: 5 })}
+                onClick={() => regenerateChapterQA.mutate({ bookId, chapterId: showQAManager.chapterId, count: questionsPerChapter })}
                 disabled={regenerateChapterQA.isPending}
                 className="text-orange-600 border-orange-300 hover:bg-orange-50"
               >
@@ -2050,6 +2052,11 @@ function UploadBookDialog({
   const [autoProcess, setAutoProcess] = useState(true);
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
+  // 確認大綱後自動處理選項
+  const [confirmAndAutoProcess, setConfirmAndAutoProcess] = useState(true);
+  const [confirmDifficulty, setConfirmDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>(() => (localStorage.getItem('batchDifficulty') as any) || 'mixed');
+  const [confirmQuestionsPerChapter, setConfirmQuestionsPerChapter] = useState<number>(() => parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10));
+  const [pendingAutoBookId, setPendingAutoBookId] = useState<number | null>(null);
 
   const uploadAndAutoProcess = trpc.smartBookAdmin.uploadAndAutoProcess.useMutation({
     onSuccess: (data) => {
@@ -2069,10 +2076,20 @@ function UploadBookDialog({
     },
     onError: (err) => toast.error('大綱偵測失敗：' + err.message),
   });
+  const batchProcessAfterConfirm = trpc.smartBookAdmin.batchProcessBook.useMutation({
+    onSuccess: () => toast.info('已開始全自動處理！請進入書本詳情頁查看進度'),
+    onError: (err) => toast.error('自動處理啟動失敗：' + err.message),
+  });
   const uploadWithOutline = trpc.smartBookAdmin.uploadWithOutline.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
       utils.smartBookAdmin.list.invalidate();
-      toast.success('書本建立成功！正在背景提取文字...');
+      if (confirmAndAutoProcess && data.bookId) {
+        // 建立書本後，記錄 bookId，等待文字提取完成再觸發全自動處理
+        setPendingAutoBookId(data.bookId);
+        toast.success('書本建立成功！正在提取文字，提取完成後將自動開始全自動處理...');
+      } else {
+        toast.success('書本建立成功！正在背景提取文字...');
+      }
       handleClose();
     },
     onError: (err) => toast.error('建立失敗：' + err.message),
@@ -2168,6 +2185,33 @@ function UploadBookDialog({
   };
 
   const isLoading = converting || previewOutline.isPending;
+
+  // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
+  const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
+    { id: pendingAutoBookId! },
+    {
+      enabled: !!pendingAutoBookId,
+      refetchInterval: (query) => {
+        const status = query.state.data?.book?.processingStatus;
+        return (status === 'processing' || status === 'pending') ? 5000 : false;
+      },
+    }
+  );
+  useEffect(() => {
+    if (!pendingAutoBookId) return;
+    const status = pendingBookQuery.data?.book?.processingStatus;
+    if (status === 'ready') {
+      batchProcessAfterConfirm.mutate({
+        bookId: pendingAutoBookId,
+        difficulty: confirmDifficulty,
+        questionsPerChapter: confirmQuestionsPerChapter,
+      });
+      setPendingAutoBookId(null);
+    } else if (status === 'failed') {
+      toast.error('文字提取失敗，無法自動處理');
+      setPendingAutoBookId(null);
+    }
+  }, [pendingBookQuery.data?.book?.processingStatus, pendingAutoBookId]);
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -2310,6 +2354,52 @@ function UploadBookDialog({
             <Button variant="outline" size="sm" className="mt-2 w-full" onClick={addChapter}>
               <Plus className="w-3 h-3 mr-1" />新增章節
             </Button>
+            {/* 確認大綱後自動處理選項 */}
+            <div className="mt-3 border rounded-lg p-3 bg-orange-50 border-orange-200">
+              <div className="flex items-center justify-between mb-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmAndAutoProcess}
+                    onChange={e => setConfirmAndAutoProcess(e.target.checked)}
+                    className="w-4 h-4 accent-orange-500"
+                  />
+                  <span className="text-sm font-medium text-orange-800">⚔️ 確認後自動執行全自動處理</span>
+                </label>
+              </div>
+              {confirmAndAutoProcess && (
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-xs text-orange-700 mb-1">每章題數</p>
+                    <div className="flex gap-1">
+                      {[3, 5, 8, 10].map(n => (
+                        <button key={n} type="button"
+                          onClick={() => { setConfirmQuestionsPerChapter(n); localStorage.setItem('batchQuestionsPerChapter', String(n)); }}
+                          className={`flex-1 py-1 rounded border text-xs font-bold transition-all ${
+                            confirmQuestionsPerChapter === n
+                              ? 'bg-orange-500 text-white border-orange-500'
+                              : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-100'
+                          }`}>{n}題</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs text-orange-700 mb-1">難度</p>
+                    <div className="flex gap-1">
+                      {(['easy', 'medium', 'hard', 'mixed'] as const).map(d => (
+                        <button key={d} type="button"
+                          onClick={() => { setConfirmDifficulty(d); localStorage.setItem('batchDifficulty', d); }}
+                          className={`flex-1 py-1 rounded border text-xs font-bold transition-all ${
+                            confirmDifficulty === d
+                              ? 'bg-orange-500 text-white border-orange-500'
+                              : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-100'
+                          }`}>{d === 'easy' ? '簡單' : d === 'medium' ? '中等' : d === 'hard' ? '困難' : '混合'}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -2330,8 +2420,16 @@ function UploadBookDialog({
           ) : (
             <>
               <Button variant="ghost" onClick={() => setStep('form')}>返回修改</Button>
-              <Button onClick={handleConfirm} disabled={previewChapters.length === 0 || uploadWithOutline.isPending}>
-                {uploadWithOutline.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />建立中...</> : <><CheckCircle className="w-4 h-4 mr-1" />確認建立（{previewChapters.length} 個章節）</>}
+              <Button
+                onClick={handleConfirm}
+                disabled={previewChapters.length === 0 || uploadWithOutline.isPending}
+                className={confirmAndAutoProcess ? 'bg-orange-500 hover:bg-orange-600 text-white' : ''}
+              >
+                {uploadWithOutline.isPending
+                  ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />建立中...</>
+                  : confirmAndAutoProcess
+                    ? <><Sparkles className="w-4 h-4 mr-1" />確認並全自動處理（{previewChapters.length} 章）</>
+                    : <><CheckCircle className="w-4 h-4 mr-1" />確認建立（{previewChapters.length} 個章節）</>}
               </Button>
             </>
           )}
