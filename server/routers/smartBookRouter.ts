@@ -434,6 +434,10 @@ async function detectChapters(
           // ===【核心修正】依據標題文字在 pageIndex 中定位 PDF 實際頁碼===
           // 書籤的 item.page 是書本印刷頁碼，但 pageIndex.page 是 PDF 實際頁碼
           // 需要掃描每頁文字，找到章節標題第一次出現的那一頁
+
+          // 取得 extractedText 的引用（必須在 findPdfPageByTitle 之前宣告）
+          const book_extractedText = extractedText;
+
           const findPdfPageByTitle = (title: string, searchFromPage: number = 1): number | null => {
             if (!pageIndex || pageIndex.length === 0) return null;
             // 從 searchFromPage 開始掃描（避免在前面的章節中找到）
@@ -449,7 +453,7 @@ async function detectChapters(
             const normalizeText = (t: string) => t.replace(/[\s\-─—　]/g, '');
             const normalizedKeyword = normalizeText(searchKeyword);
             for (const p of searchPages) {
-              const pageText = (book_extractedText || '').slice(p.startChar, p.endChar);
+              const pageText = book_extractedText.slice(p.startChar, p.endChar);
               // 先嘗試直接包含，再嘗試去除空格後比對
               if (pageText.includes(searchKeyword) || normalizeText(pageText).includes(normalizedKeyword)) {
                 return p.page;
@@ -458,9 +462,23 @@ async function detectChapters(
             return null;
           };
 
-          // 取得 extractedText 的引用（閉包用）
-          // 注意：此時 extractedText 是 detectChapters 的第一個參數
-          const book_extractedText = extractedText;
+          // 從 pageIndex 中提取章節完整標題（取章節起始頁的前 200 字，找章節名稱行）
+          const extractFullTitleFromPage = (pdfPage: number, fallbackTitle: string): string => {
+            if (!pageIndex || pageIndex.length === 0) return fallbackTitle;
+            const pageInfo = pageIndex.find(p => p.page === pdfPage);
+            if (!pageInfo) return fallbackTitle;
+            const pageText = book_extractedText.slice(pageInfo.startChar, Math.min(pageInfo.startChar + 500, pageInfo.endChar));
+            // 找「第X章 完整章名」格式的行
+            const chapterLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*([^\n\r]{2,30})/);
+            if (chapterLineMatch) {
+              const chapterNum = fallbackTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || '';
+              const chapterName = chapterLineMatch[1].trim().replace(/[\s　]+/g, ' ');
+              if (chapterName && chapterName.length > 0) {
+                return `${chapterNum} ${chapterName}`;
+              }
+            }
+            return fallbackTitle;
+          };
 
           // 從前往後掃描，每次從上一章的 pdfStart 之後開始搜尋，確保頁碼遞增
           const pdfStarts: number[] = [];
@@ -483,13 +501,15 @@ async function detectChapters(
 
           items.forEach((item, chIdx) => {
             const { pdfStart, pdfEnd } = pdfPages[chIdx];
+            // 嘗試從章節起始頁提取完整章名（如「第一章 財務報導之觀念架構」）
+            const fullTitle = extractFullTitleFromPage(pdfStart, item.title);
             result.push({
               chapterNumber: result.length + 1,
-              title: item.title,
+              title: fullTitle,
               startPage: pdfStart,
               endPage: pdfEnd,
             });
-            console.log(`[detectChapters] 章節: ${item.title} → PDF頁 ${pdfStart}-${pdfEnd} (書籤頁: ${item.page})`);
+            console.log(`[detectChapters] 章節: ${fullTitle} → PDF頁 ${pdfStart}-${pdfEnd} (書籤頁: ${item.page})`);
           });
 
           return result;
