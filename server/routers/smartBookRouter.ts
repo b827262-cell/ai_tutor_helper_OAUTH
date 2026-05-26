@@ -441,18 +441,37 @@ async function detectChapters(
           // 從 pageIndex 中提取章節完整標題（取章節起始頁的前 500 字，找章節名稱行）
           const extractFullTitleFromPage = (pdfPage: number, fallbackTitle: string): string => {
             if (!pageIndex || pageIndex.length === 0) return fallbackTitle;
-            const pageInfo = pageIndex.find(p => p.page === pdfPage);
-            if (!pageInfo) return fallbackTitle;
-            const pageText = book_extractedText.slice(pageInfo.startChar, Math.min(pageInfo.startChar + 500, pageInfo.endChar));
-            // 找「第X章 完整章名」格式的行（如「第一章 財務報導之觀念架構」）
-            const chapterLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*([^\n\r]{2,30})/);
-            if (chapterLineMatch) {
-              const chapterNum = fallbackTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || '';
-              const chapterName = chapterLineMatch[1].trim().replace(/[\s　]+/g, ' ');
-              if (chapterName && chapterName.length > 0) {
+            // 對章節起始頁及後一頁進行搜尋（有時章名在第二頁）
+            const searchPages = pageIndex.filter(p => p.page >= pdfPage && p.page <= pdfPage + 1);
+            if (searchPages.length === 0) return fallbackTitle;
+            const pageText = searchPages.map(p =>
+              book_extractedText.slice(p.startChar, Math.min(p.startChar + 800, p.endChar))
+            ).join('\n');
+
+            // 提取章節號（支援中文數字和阿拉伯數字）
+            const chapterNum = fallbackTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || '';
+
+            // 匹配方式1：「第X章 章名」在同一行
+            const sameLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　・·]*([\u4e00-\u9fff（）、。《》「」—，：！？、a-zA-Z0-9]{2,25})/);
+            if (sameLineMatch) {
+              const chapterName = sameLineMatch[1].trim();
+              if (chapterName && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
+                console.log(`[extractFullTitle] 同行匹配: ${chapterNum} ${chapterName}`);
                 return `${chapterNum} ${chapterName}`;
               }
             }
+
+            // 匹配方式2：「第X章」在一行，章名在下一行
+            const twoLineMatch = pageText.match(/第[零〇一二三四五六七八九十百\d]+章[\s　]*[\n\r]+[\s　]*([\u4e00-\u9fff（）、。《》「」—，：！？、a-zA-Z0-9]{2,25})/);
+            if (twoLineMatch) {
+              const chapterName = twoLineMatch[1].trim();
+              if (chapterName && !/^第[零〇一二三四五六七八九十百\d]+[章節]/.test(chapterName)) {
+                console.log(`[extractFullTitle] 下一行匹配: ${chapterNum} ${chapterName}`);
+                return `${chapterNum} ${chapterName}`;
+              }
+            }
+
+            console.log(`[extractFullTitle] 未找到完整章名，使用 fallback: ${fallbackTitle}`);
             return fallbackTitle;
           };
 
