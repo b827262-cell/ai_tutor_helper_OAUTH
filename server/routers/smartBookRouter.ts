@@ -610,14 +610,24 @@ async function detectChapters(
     messages: [
       {
         role: "system",
-        content: `你是一個書本章節分析專家。請從書本文字中識別章節結構，回傳 JSON 格式。
+        content: `你是一個書本章節分析專家。請從書本文字中識別「章」層級的結構，回傳 JSON 格式。
 規則：
+<<<<<<< Updated upstream
 1. 識別「第X章」、「Chapter X」、「第X節」等章節標題
 2. 根據頁碼索引（每頁前100字）確定每章的起始 PDF 頁碼（頁碼索引中的頁碼是 PDF 物理頁碼）
 3. 注意：目錄中的頁碼格式可能是「1-1」「2-3」等書本內頁碼，不是 PDF 頁碼，請以頁碼索引為準
 4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
 5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
 6. 只回傳 JSON，不要其他文字`,
+=======
+1. 只識別「第X章」、「Chapter X」、「第零章/第一章/...」等「章」層級標題，不要識別「第X節」、「第X小節」等節層級
+2. 如果書本有「第零章」（緒論/導論），也要包含
+3. 根據目錄頁（如果有）確定每章的起始頁碼，目錄中的頁碼可能是「X-Y」格式（書本印刷頁碼），請忽略這些頁碼，只提取章節標題
+4. 回傳格式：{"chapters": [{"chapterNumber": 0, "title": "第零章 緒論", "startPage": 1, "endPage": 1}]}
+5. startPage 和 endPage 先填 1（系統會自動掃描實際頁碼），不要猜測頁碼
+6. 只回傳 JSON，不要其他文字
+7. 請識別所有章層級，不要遺漏`,
+>>>>>>> Stashed changes
       },
       {
         role: "user",
@@ -1795,11 +1805,27 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
           }
         }
         const totalPgs = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
-        const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPgs / 6)));
+        // 取得章節完整文字和帶文字的 pageIndex（與 batchReSplitChapters 一致）
+        let pageIndexWithText: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+        if (book.extractedText && book.pageIndex) {
+          const pageIdx = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+          pageIndexWithText = pageIdx
+            .filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage)
+            .map(p => ({ ...p, text: book.extractedText!.slice(p.startChar, p.endChar) }));
+        }
+        // AI 識別節標題（不猜頁碼，由程式碼掃描定位）
+        let sectionTitles: Array<{ title: string; summary: string }> = [];
         const response = await invokeLLM({
           messages: [
-            { role: "system", content: `你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。每個子主題應該：1.主題明確、範圍清晰 2.頁數適中（5-8頁為佳） 3.標題簡潔（10字以內） 4.按照書本原始順序排列。請以JSON陣列格式回傳，不要有任何其他文字。` },
-            { role: "user", content: `書名：《${book.title}》\n章節：${chapter.title}（第${chapter.startPage}-${chapter.endPage}頁，共${totalPgs}頁）\n建議拆分為${suggestedCount}個子主題。\n章節內容：\n${chapterText || "（無文字內容，請根據章節標題合理拆分）"}\n請回傳JSON陣列：[{"title":"子主題標題","startPage":起始頁,"endPage":結束頁,"summary":"一句話說明"},...]注意：startPage>=${chapter.startPage}，endPage<=${chapter.endPage}，頁碼連續不重疊，第一個 startPage=${chapter.startPage}，最後一個 endPage=${chapter.endPage}` },
+            { role: "system", content: `你是一位專業的教材編輯，負責識別書本章節中的各個節標題。
+重要規則：
+1. 從章節內容中找出所有節標題，例如「第一節 XXX」「一、XXX」「二、XXX」「第X節 XXX」等
+2. 保留完整的原始節名，不要縮短或改寫
+3. 不要自創節名，只使用文字中實際出現的標題
+4. 不需要提供頁碼，系統會自動定位
+5. 每個節的 summary 用一句話說明核心內容
+請以 JSON 陣列格式回傳，不要有任何其他文字。` },
+            { role: "user", content: `書名：《${book.title}》\n章節：${chapter.title}（共 ${totalPgs} 頁）\n\n章節內容（請從中找出所有節標題）：\n${chapterText.slice(0, 10000) || "（無法取得文字內容）"}\n\n請找出此章節中所有的節標題，以 JSON 陣列格式回傳：\n[\n  { "title": "第一節 會計定義", "summary": "說明會計的定義與功能" },\n  ...\n]` },
           ],
         });
         const content = response?.choices?.[0]?.message?.content || "";
@@ -1808,10 +1834,40 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
           const m = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
           if (m) { try { parsed = JSON.parse(m[0]); } catch { parsed = null; } }
         }
-        let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
-        if (Array.isArray(parsed)) subTopics = parsed;
-        else if (parsed?.subtopics) subTopics = parsed.subtopics;
-        else if (parsed?.topics) subTopics = parsed.topics;
+        if (Array.isArray(parsed) && parsed.length >= 1) sectionTitles = parsed;
+        else if (parsed?.subtopics) sectionTitles = parsed.subtopics;
+        else if (parsed?.topics) sectionTitles = parsed.topics;
+        if (sectionTitles.length < 1) throw new Error("AI 無法識別節標題");
+        // 標題掃描定位（與 batchReSplitChapters 一致）
+        let searchFrom = chapter.startPage;
+        const located: Array<{ title: string; summary: string; pdfPage: number }> = [];
+        for (const sec of sectionTitles) {
+          const candidates = [
+            sec.title,
+            sec.title.replace(/[，。、：:]/g, '').trim(),
+            sec.title.slice(0, 10).trim(),
+            sec.title.replace(/^[一二三四五六七八九十百千萬第\d]+[、節]\s*/, '').trim().slice(0, 8),
+          ].filter(k => k.length >= 2);
+          const normalizeStr2 = (s: string) => s.replace(/[\s\-─—　]/g, '');
+          let foundPage: number | null = null;
+          for (const keyword of candidates) {
+            const normalizedKeyword2 = normalizeStr2(keyword);
+            const pages = pageIndexWithText.filter(p => p.page >= searchFrom);
+            for (const p of pages) {
+              if (p.text.includes(keyword) || normalizeStr2(p.text).includes(normalizedKeyword2)) { foundPage = p.page; break; }
+            }
+            if (foundPage !== null) break;
+          }
+          const pdfPage = foundPage ?? searchFrom;
+          located.push({ title: sec.title, summary: sec.summary, pdfPage });
+          searchFrom = pdfPage + 1;
+        }
+        let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = located.map((loc, idx) => ({
+          title: loc.title,
+          summary: loc.summary,
+          startPage: loc.pdfPage,
+          endPage: idx < located.length - 1 ? located[idx + 1].pdfPage - 1 : chapter.endPage,
+        }));
         if (!subTopics || subTopics.length < 2) throw new Error("AI 無法有效拆分");
         await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, chapter.id));
         const existing2 = await db2
