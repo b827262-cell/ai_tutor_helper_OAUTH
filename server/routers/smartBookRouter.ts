@@ -295,9 +295,23 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
 `;
     const tmpScript = path.join(os.tmpdir(), `extract_toc_${Date.now()}.py`);
     fs.writeFileSync(tmpScript, script);
-    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 5 * 1024 * 1024 });
-    fs.unlinkSync(tmpScript);
-    return JSON.parse(stdout.trim());
+    const { stdout, stderr } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 5 * 1024 * 1024 });
+    try { fs.unlinkSync(tmpScript); } catch {}
+    if (stderr) console.warn('[extractPdfToc] stderr:', stderr.slice(0, 500));
+    const trimmed = stdout.trim();
+    if (!trimmed) {
+      console.warn('[extractPdfToc] stdout 為空，書籤可能為空');
+      return [];
+    }
+    // 只取第一行 JSON（避免 stdout 包含其他警告訊息）
+    const jsonLine = trimmed.split('\n').find(l => l.trim().startsWith('['));
+    if (!jsonLine) {
+      console.warn('[extractPdfToc] 找不到 JSON 行, stdout:', trimmed.slice(0, 200));
+      return [];
+    }
+    const result = JSON.parse(jsonLine);
+    console.log(`[extractPdfToc] 成功提取 ${result.length} 個書籤`);
+    return result;
   } catch (e) {
     console.error('[extractPdfToc] 失敗:', e);
     return [];
@@ -893,7 +907,8 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     }).where(eq(smartBooks.id, bookId));
 
     // 偵測章節（優先使用 PDF 書籤，fallback 到 AI）
-    const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, 0);
+    // 傳入已提取的 pdfToc（避免重複提取），同時保留 pdfPath 作為 fallback
+    const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, 0, pdfToc.length > 0 ? pdfToc : undefined);
 
     if (chapters.length > 0) {
       // 兩輪插入：第一輪只插入頂層章節（無 parentIndex），取得真實 DB ID
