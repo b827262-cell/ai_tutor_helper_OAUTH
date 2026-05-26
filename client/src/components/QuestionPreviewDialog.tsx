@@ -549,6 +549,16 @@ export function QuestionPreviewDialog({
                           </div>
                         )}
                         <div>
+                          <label className="text-sm font-medium">解析</label>
+                          <Textarea
+                            value={q.explanation || ""}
+                            onChange={(e) => handleQuestionChange(index, "explanation", e.target.value)}
+                            className="mt-1"
+                            rows={3}
+                            placeholder="輸入答案解析..."
+                          />
+                        </div>
+                        <div>
                           <label className="text-sm font-medium">題目圖片</label>
                           <div className="mt-1">
                             <ImageUploader
