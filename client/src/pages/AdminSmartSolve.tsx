@@ -155,6 +155,14 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 預覽目錄文字
+  const [showTocDialog, setShowTocDialog] = useState(false);
+  const [tocPreviewData, setTocPreviewData] = useState<{ totalPages: number; tocText: string; regexMatchCount: number; regexMatches: Array<{ title: string; startPage: number }> } | null>(null);
+  const getTocPreview = trpc.smartSolveAdmin.getTocPreview.useMutation({
+    onSuccess: (data) => { setTocPreviewData(data); setShowTocDialog(true); },
+    onError: (e) => toast.error(e.message),
+  });
+
   const selectedSession = bookDetail?.sessions?.find(s => s.id === selectedSessionId);
 
   return (
@@ -267,7 +275,16 @@ export default function AdminSmartSolve() {
                   </div>
                   <Button
                     variant="outline"
-                    onClick={() => detectSessions.mutate({ solveBookId: selectedBookId })}
+                    size="sm"
+                    onClick={() => getTocPreview.mutate({ solveBookId: selectedBookId! })}
+                    disabled={getTocPreview.isPending}
+                    title="預覽 PDF 目錄文字（除錯用）"
+                  >
+                    {getTocPreview.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => detectSessions.mutate({ solveBookId: selectedBookId! })}
                     disabled={detectSessions.isPending || ["detecting", "extracting"].includes(bookDetail.book.processingStatus)}
                   >
                     {detectSessions.isPending || bookDetail.book.processingStatus === "detecting" ? (
@@ -510,6 +527,43 @@ export default function AdminSmartSolve() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 目錄文字預覽 Dialog */}
+      <Dialog open={showTocDialog} onOpenChange={(v) => !v && setShowTocDialog(false)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>🔍 PDF 目錄文字預覽（除錯用）</DialogTitle>
+          </DialogHeader>
+          {tocPreviewData && (
+            <div className="space-y-4">
+              <div className="flex gap-4 text-sm">
+                <span className="font-medium">總頁數：{tocPreviewData.totalPages}</span>
+                <span className={`font-medium ${tocPreviewData.regexMatchCount >= 2 ? 'text-green-600' : 'text-red-600'}`}>
+                  Regex 匹配：{tocPreviewData.regexMatchCount} 個場次
+                  {tocPreviewData.regexMatchCount >= 2 ? ' ✅' : ' ❌（將用 AI fallback）'}
+                </span>
+              </div>
+              {tocPreviewData.regexMatchCount >= 2 && (
+                <div>
+                  <p className="text-sm font-medium mb-2">🎯 Regex 匹配結果：</p>
+                  <div className="bg-green-50 dark:bg-green-950/30 rounded p-3 text-xs space-y-1 max-h-40 overflow-y-auto">
+                    {tocPreviewData.regexMatches.map((m, i) => (
+                      <div key={i}><span className="text-green-700 dark:text-green-400">{m.title}</span> → p.{m.startPage}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-medium mb-2">📄 PDF 前 8 頁原始文字：</p>
+                <pre className="bg-muted rounded p-3 text-xs whitespace-pre-wrap max-h-60 overflow-y-auto font-mono">{tocPreviewData.tocText}</pre>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTocDialog(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

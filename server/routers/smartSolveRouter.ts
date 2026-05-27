@@ -785,6 +785,43 @@ export const smartSolveAdminRouter = router({
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
       return book;
     }),
+
+  /** 預覽 PDF 目錄文字（除錯用） */
+  getTocPreview: adminProcedure
+    .input(z.object({ solveBookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      let tmpPath: string | null = null;
+      try {
+        tmpPath = await downloadPdf(book.pdfUrl, `preview-${input.solveBookId}`);
+        const { pageTexts } = await extractPdfText(tmpPath);
+        const totalPages = pageTexts.length;
+        // 取前 8 頁文字（目錄通常在前幾頁）
+        const tocPages = pageTexts.slice(0, 8).map((p, i) => `===== 第${p.page}頁 =====\n${p.text}`).join("\n\n");
+        
+        // 同時執行 Regex 測試
+        const tocLineRegex = /([\d]{2,3}年[^\n\d（(]{2,30}(?:[（(][^）)]{2,20}[）)])?)[\s\.。·…\u2026]*([\d]{1,4})\s*$/gm;
+        const regexMatches: Array<{ title: string; startPage: number }> = [];
+        let m: RegExpExecArray | null;
+        const tocText = pageTexts.slice(0, 8).map(p => p.text).join("\n");
+        while ((m = tocLineRegex.exec(tocText)) !== null) {
+          regexMatches.push({ title: m[1].trim(), startPage: parseInt(m[2], 10) });
+        }
+        
+        return {
+          totalPages,
+          tocText: tocPages.slice(0, 5000), // 取前 5000 字顯示
+          regexMatchCount: regexMatches.length,
+          regexMatches: regexMatches.slice(0, 30),
+        };
+      } finally {
+        if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+      }
+    }),
 });
 
 // ===== 學生端 Router =====
