@@ -49,6 +49,8 @@ interface PdfViewerProps {
   onError?: (error: Error) => void;
   /** 外部控制的頁碼（若提供，元件會跟著跳頁） */
   externalPage?: number;
+  /** 強制跳轉用的時間戳（即使頁碼相同也會重新跳轉） */
+  externalPageTs?: number;
   /** 頁碼變化時通知父層 */
   onPageChange?: (page: number) => void;
   /** 外部控制的縮放比例（若提供，元件會以此為基準） */
@@ -72,6 +74,7 @@ export default function PdfViewer({
   showToolbar = true,
   onError,
   externalPage,
+  externalPageTs,
   onPageChange,
   scale: externalScale,
   watermark,
@@ -106,13 +109,13 @@ export default function PdfViewer({
     return () => observer.disconnect();
   }, []);
 
-  // 外部頁碼同步
+  // 外部頁碼同步（使用 ts 時間戳允許強制跳轉）
   useEffect(() => {
-    if (externalPage && externalPage !== pageNumber) {
+    if (externalPage !== undefined) {
       setPageNumber(externalPage);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalPage]);
+  }, [externalPage, externalPageTs]);
 
   // 使用代理 API 來載入 PDF，繞過 CORS 限制
   const proxyUrl = useMemo(() => {

@@ -286,6 +286,7 @@ function PracticeView({
     aiScore: number | null;
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 }); // 強制跳轉用
   const [showPdf, setShowPdf] = useState(true);
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
@@ -316,6 +317,7 @@ function PracticeView({
     setLastResult(null);
     if (currentQuestion?.pdfPage) {
       setPdfPage(currentQuestion.pdfPage);
+      setPdfPageForce({ page: currentQuestion.pdfPage, ts: Date.now() });
     }
   }, [currentIdx, currentQuestion?.id]);
 
@@ -358,11 +360,27 @@ function PracticeView({
     }
     try {
       toast.info("截圖中...");
+      // 方法 1：直接讀取 PDF.js 已渲染的 canvas（繞過 CORS 沙盒沙限制）
+      const pdfCanvas = pdfContainerRef.current.querySelector("canvas") as HTMLCanvasElement | null;
+      if (pdfCanvas) {
+        try {
+          const dataUrl = pdfCanvas.toDataURL("image/png");
+          if (dataUrl && dataUrl !== "data:,") {
+            setScreenshotTarget(target);
+            setScreenshotSrc(dataUrl);
+            return;
+          }
+        } catch {
+          // canvas 被沙盒沙污染，改用 html2canvas
+        }
+      }
+      // 方法 2：回退到 html2canvas
       const canvas = await html2canvas(pdfContainerRef.current, {
         useCORS: true,
         allowTaint: true,
         scale: 1.5,
         logging: false,
+        foreignObjectRendering: false,
       });
       const dataUrl = canvas.toDataURL("image/png");
       setScreenshotTarget(target);
@@ -514,7 +532,7 @@ function PracticeView({
               </button>
             </div>
             <div ref={pdfContainerRef} className="flex-1 overflow-hidden">
-              <PdfViewer url={pdfUrl} externalPage={pdfPage} onPageChange={setPdfPage} className="h-full" />
+              <PdfViewer url={pdfUrl} externalPage={pdfPageForce.page} externalPageTs={pdfPageForce.ts} onPageChange={setPdfPage} className="h-full" />
             </div>
           </div>
         )}
@@ -563,7 +581,7 @@ function PracticeView({
                 onPrev={() => { if (currentIdx > 0) setCurrentIdx(currentIdx - 1); }}
                 isFirst={currentIdx === 0}
                 isLast={currentIdx === totalQuestions - 1}
-                onJumpToPdfPage={(page) => setPdfPage(page)}
+                onJumpToPdfPage={(page) => { setPdfPage(page); setPdfPageForce({ page, ts: Date.now() }); }}
                 onSaveNote={handleSaveNote}
                 onAskAI={onAskAI ? handleAskAI : undefined}
                 isSavingNote={saveNote.isPending}
