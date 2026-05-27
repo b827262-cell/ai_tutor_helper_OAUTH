@@ -263,8 +263,17 @@ export default function Home() {
             您的24小時隨身助教，快速解決您80%的課業問題
           </p>
 
-          {/* 朗讀開關 */}
-          <div className="flex justify-center mt-3">
+          {/* 助教群答疑按鈕 + 朗讀開關 */}
+          <div className="flex justify-center items-center gap-3 mt-3 flex-wrap">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setLocation('/tutor')}
+              className="gap-2 rounded-full"
+            >
+              <Brain className="w-4 h-4" />
+              助教群答疑
+            </Button>
             <button
               onClick={handleToggleAutoSpeak}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium border transition-all ${
@@ -361,18 +370,9 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 助教群答疑 + 意見回饋按鈕 */}
-        <div className="flex justify-center gap-3 mt-4 mb-0">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => setLocation('/tutor')}
-            className="gap-2"
-          >
-            <Brain className="w-4 h-4" />
-            助教群答疑
-          </Button>
-          {user && (
+        {/* 意見回饋按鈕 */}
+        {user && (
+          <div className="flex justify-center mt-4 mb-0">
             <Button
               variant="outline"
               size="sm"
@@ -382,8 +382,8 @@ export default function Home() {
               <MessageCircle className="w-4 h-4" />
               意見回饋
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </main>
 
       {/* 開新對話確認框 */}
