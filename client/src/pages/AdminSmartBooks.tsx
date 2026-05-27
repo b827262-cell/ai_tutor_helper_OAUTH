@@ -892,24 +892,7 @@ function ChapterEditor({
                                 onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
                                 onKeyDown={e => {
                                   if (e.key === 'Enter') {
-                                    const subs = getSubTopics(st.parentChapterId);
-                                    const idx = subs.findIndex((s: any) => s.id === st.id);
-                                    // 儲存這個子節
-                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
-                                      onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
-                                    });
-                                  } else if (e.key === 'Escape') setEditingSubPageId(null);
-                                }}
-                              />
-                              <span className="text-xs text-gray-400">-</span>
-                              <input
-                                type="number"
-                                className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
-                                value={editingSubEnd}
-                                onChange={e => setEditingSubEnd(parseInt(e.target.value) || 1)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
-                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
+                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
                                       onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                     });
                                   } else if (e.key === 'Escape') setEditingSubPageId(null);
@@ -919,7 +902,7 @@ function ChapterEditor({
                               <button
                                 className="text-xs text-green-600 hover:text-green-800 px-1"
                                 onClick={() => {
-                                  updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubEnd }, {
+                                  updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
                                     onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                   });
                                 }}
@@ -930,9 +913,9 @@ function ChapterEditor({
                             <button
                               className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer text-left"
                               title="點擊編輯頁碼"
-                              onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); setEditingSubEnd(st.endPage); }}
+                              onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); }}
                             >
-                              第 {st.startPage}-{st.endPage} 頁
+                              第 {st.startPage} 頁
                             </button>
                           )}
                           {/* 文字預覽 */}
