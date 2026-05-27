@@ -540,20 +540,15 @@ function ChapterEditor({
     const idx = subs.findIndex((s: any) => s.id === sectionId);
     const target = idx + dir;
     if (target < 0 || target >= subs.length) return;
-    // 先記錄兩個節的原始 pages
-    const idxPages = { startPage: subs[idx].startPage, endPage: subs[idx].endPage };
-    const targetPages = { startPage: subs[target].startPage, endPage: subs[target].endPage };
     // 建立新順序（交換兩個元素）
     const newOrder = [...subs];
     [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
-    // 對每個元素：若是被移動的兩個節，則交換其 startPage/endPage
-    const orders = newOrder.map((s: any, i: number) => {
-      let sp: number | undefined;
-      let ep: number | undefined;
-      if (s.id === subs[idx].id) { sp = targetPages.startPage; ep = targetPages.endPage; }
-      else if (s.id === subs[target].id) { sp = idxPages.startPage; ep = idxPages.endPage; }
-      return { id: s.id, sortOrder: i, chapterNumber: i + 1, startPage: sp, endPage: ep };
-    });
+    // 只更新 sortOrder，不動 startPage/endPage
+    const orders = newOrder.map((s: any, i: number) => ({
+      id: s.id,
+      sortOrder: i,
+      chapterNumber: i + 1,
+    }));
     reorderChapters.mutate({ bookId, orders });
   };
 
