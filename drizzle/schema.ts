@@ -3824,3 +3824,16 @@ export const smartSolveBooks = mysqlTable("smart_solve_books", {
 ]);
 export type SmartSolveBook = typeof smartSolveBooks.$inferSelect;
 export type InsertSmartSolveBook = typeof smartSolveBooks.$inferInsert;
+
+// 解題書 ↔ 教科書 多對多關聯表
+export const smartSolveBookRelations = mysqlTable("smart_solve_book_relations", {
+  id: int("id").autoincrement().primaryKey(),
+  solveBookId: int("solve_book_id").notNull(),   // 關聯到 smart_solve_books
+  smartBookId: int("smart_book_id").notNull(),   // 關聯到 smart_books（教科書）
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ssbr_solveBookId_idx").on(table.solveBookId),
+  index("ssbr_smartBookId_idx").on(table.smartBookId),
+]);
+export type SmartSolveBookRelation = typeof smartSolveBookRelations.$inferSelect;

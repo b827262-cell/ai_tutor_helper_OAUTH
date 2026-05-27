@@ -12,6 +12,7 @@ import {
   smartSolveQuestions,
   smartSolveRecords,
   smartBooks,
+  smartSolveBookRelations,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -791,6 +792,55 @@ export const smartSolveAdminRouter = router({
     return books;
   }),
 
+  /** 取得解題書的多對多教科書關聯 */
+  getBookRelations: adminProcedure
+    .input(z.object({ solveBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const rows = await db2
+        .select({ smartBookId: smartSolveBookRelations.smartBookId })
+        .from(smartSolveBookRelations)
+        .where(eq(smartSolveBookRelations.solveBookId, input.solveBookId));
+      return rows.map(r => r.smartBookId);
+    }),
+
+  /** 新增解題書關聯教科書 */
+  addBookRelation: adminProcedure
+    .input(z.object({ solveBookId: z.number(), smartBookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 避免重複
+      const [existing] = await db2
+        .select({ id: smartSolveBookRelations.id })
+        .from(smartSolveBookRelations)
+        .where(and(
+          eq(smartSolveBookRelations.solveBookId, input.solveBookId),
+          eq(smartSolveBookRelations.smartBookId, input.smartBookId)
+        ));
+      if (existing) return { success: true };
+      await db2.insert(smartSolveBookRelations).values({
+        solveBookId: input.solveBookId,
+        smartBookId: input.smartBookId,
+        createdAt: Date.now(),
+      });
+      return { success: true };
+    }),
+
+  /** 刪除解題書關聯教科書 */
+  removeBookRelation: adminProcedure
+    .input(z.object({ solveBookId: z.number(), smartBookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.delete(smartSolveBookRelations).where(and(
+        eq(smartSolveBookRelations.solveBookId, input.solveBookId),
+        eq(smartSolveBookRelations.smartBookId, input.smartBookId)
+      ));
+      return { success: true };
+    }),
+
   /** 取得解題書處理狀態（輪詢用） */
   getStatus: adminProcedure
     .input(z.object({ id: z.number() }))
@@ -849,20 +899,44 @@ export const smartSolveAdminRouter = router({
 
 // ===== 學生端 Router =====
 export const smartSolveStudentRouter = router({
-  /** 依教科書 ID 取得關聯的解題書列表 */
+  /** 依教科書 ID 取得關聯的解題書列表（同時支援舊單一關聯和新多對多關聯表） */
   getBySmartBookId: protectedProcedure
     .input(z.object({ smartBookId: z.number() }))
     .query(async ({ input, ctx }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const isAdmin = ctx.user.role === "admin";
-      const books = await db2
+      // 方式1：舊的 bookId 直接關聯
+      const booksViaBookId = await db2
         .select()
         .from(smartSolveBooks)
         .where(isAdmin
           ? eq(smartSolveBooks.bookId, input.smartBookId)
           : and(eq(smartSolveBooks.bookId, input.smartBookId), eq(smartSolveBooks.isPublic, 1)))
         .orderBy(desc(smartSolveBooks.year), asc(smartSolveBooks.title));
+      // 方式2：新的多對多關聯表
+      const relRows = await db2
+        .select({ solveBookId: smartSolveBookRelations.solveBookId })
+        .from(smartSolveBookRelations)
+        .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
+      const relSolveBookIds = relRows.map(r => r.solveBookId);
+      let booksViaRelation: typeof booksViaBookId = [];
+      if (relSolveBookIds.length > 0) {
+        booksViaRelation = await db2
+          .select()
+          .from(smartSolveBooks)
+          .where(isAdmin
+            ? inArray(smartSolveBooks.id, relSolveBookIds)
+            : and(inArray(smartSolveBooks.id, relSolveBookIds), eq(smartSolveBooks.isPublic, 1)))
+          .orderBy(desc(smartSolveBooks.year), asc(smartSolveBooks.title));
+      }
+      // 合併去重
+      const seenIds = new Set<number>();
+      const books: typeof booksViaBookId = [];
+      for (const b of [...booksViaBookId, ...booksViaRelation]) {
+        if (!seenIds.has(b.id)) { seenIds.add(b.id); books.push(b); }
+      }
+      books.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title));
       // 取得場次數量
       const bookIds = books.map(b => b.id);
       let sessionCountMap: Record<number, number> = {};

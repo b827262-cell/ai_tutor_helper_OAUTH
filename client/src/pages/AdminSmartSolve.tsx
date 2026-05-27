@@ -133,6 +133,20 @@ export default function AdminSmartSolve() {
   // 可關聯的教科書列表
   const { data: smartBooks } = trpc.smartSolveAdmin.listSmartBooks.useQuery();
 
+  // 解題書的多對多關聯教科書
+  const { data: bookRelations, refetch: refetchRelations } = trpc.smartSolveAdmin.getBookRelations.useQuery(
+    { solveBookId: selectedBookId! },
+    { enabled: !!selectedBookId }
+  );
+  const addBookRelation = trpc.smartSolveAdmin.addBookRelation.useMutation({
+    onSuccess: () => { refetchRelations(); toast.success("關聯已新增"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const removeBookRelation = trpc.smartSolveAdmin.removeBookRelation.useMutation({
+    onSuccess: () => { refetchRelations(); toast.success("關聯已移除"); },
+    onError: (e) => toast.error(e.message),
+  });
+
   // 輪詢處理狀態
   const { data: bookStatus } = trpc.smartSolveAdmin.getStatus.useQuery(
     { id: selectedBookId! },
@@ -323,22 +337,34 @@ export default function AdminSmartSolve() {
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-sm text-muted-foreground">關聯教科書：</span>
-                    <Select
-                      value={String(bookDetail.book.bookId)}
-                      onValueChange={(v) => updateBook.mutate({ id: selectedBookId!, bookId: Number(v) })}
-                    >
-                      <SelectTrigger className="h-7 text-xs w-48">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(smartBooks ?? []).map((sb: any) => (
-                          <SelectItem key={sb.id} value={String(sb.id)}>{sb.title}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <span className="text-sm text-muted-foreground">｜ {bookDetail.book.totalPages} 頁</span>
+                  <p className="text-sm text-muted-foreground mt-1">{bookDetail.book.totalPages} 頁</p>
+                  {/* 多選關聯教科書 */}
+                  <div className="mt-2">
+                    <p className="text-xs font-medium text-muted-foreground mb-1">關聯教科書（可複選）：</p>
+                    <div className="flex flex-wrap gap-2">
+                      {(smartBooks ?? []).map((sb: any) => {
+                        const isLinked = (bookRelations ?? []).includes(sb.id);
+                        return (
+                          <button
+                            key={sb.id}
+                            onClick={() => {
+                              if (isLinked) {
+                                removeBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId: sb.id });
+                              } else {
+                                addBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId: sb.id });
+                              }
+                            }}
+                            className={`px-2 py-1 rounded text-xs border transition-colors ${
+                              isLinked
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-background text-muted-foreground border-border hover:border-primary"
+                            }`}
+                          >
+                            {isLinked ? "✓ " : ""}{sb.title}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
