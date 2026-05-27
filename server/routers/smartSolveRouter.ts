@@ -19,6 +19,19 @@ import { invokeLLM } from "../_core/llm-providers";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { createRequire } from "module";
+// lazy-loaded pdf-parse（在函數內用 require 載入，避免 ESM import() 觸發 debug 模式 ENOENT bug）
+let _pdfParse: any = null;
+async function getPdfParse() {
+  if (_pdfParse) return _pdfParse;
+  try {
+    const req = createRequire(import.meta.url);
+    _pdfParse = req('pdf-parse');
+    return _pdfParse;
+  } catch {
+    return null;
+  }
+}
 
 // ===== 輔助函數 =====
 
@@ -54,7 +67,9 @@ async function extractPdfText(pdfPath: string): Promise<{
   const pageTexts: Array<{ page: number; text: string }> = [];
   let fullText = "";
   try {
-    const pdfParse = (await import("pdf-parse")).default;
+    // 使用 lazy require 載入 pdf-parse（避免 ESM import() 觸發 debug 模式 ENOENT bug）
+    const pdfParse = await getPdfParse();
+    if (!pdfParse) throw new Error('pdf-parse 載入失敗');
     const buf = fs.readFileSync(pdfPath);
     let collectedPages: string[] = [];
     await pdfParse(buf, {
