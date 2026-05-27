@@ -57,7 +57,7 @@ import {
   ClipboardList,
   BookMarked,
 } from "lucide-react";
-import AdminNavbar from "@/components/AdminNavbar";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import PdfViewer from "@/components/PdfViewer";
 
 // ===== 型別 =====
