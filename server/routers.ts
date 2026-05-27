@@ -72,6 +72,7 @@ import { examSetAdminRouter, examSetStudentRouter } from "./routers/examSetRoute
 import { checklistRouter } from "./routers/checklistRouter";
 import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorSubjectVideoCoursesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
 import { watermarkAdminRouter, watermarkPublicRouter, bookVoucherRouter } from "./routers/watermarkRouter";
+import { smartSolveAdminRouter, smartSolveStudentRouter } from "./routers/smartSolveRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -221,6 +222,10 @@ export const appRouter = router({
   smartBookStudent: smartBookStudentRouter,
   smartBookLearning: smartBookLearningRouter,
   smartBookLearningAdmin: smartBookLearningAdminRouter,
+
+  // ==================== 智能解題 ====================
+  smartSolveAdmin: smartSolveAdminRouter,
+  smartSolveStudent: smartSolveStudentRouter,
 
   // ==================== 引導式學習備課系統 ====================
   lessonPointsAdmin: lessonPointsAdminRouter,

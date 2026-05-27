@@ -1,0 +1,1106 @@
+/**
+ * 智能解題模組 Router
+ * 功能：解題書上傳 → AI 場次偵測 → 題目拆解 → 學生作答 → AI 批改 → 錯題本
+ */
+import { z } from "zod";
+import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import {
+  smartSolveBooks,
+  smartSolveSessions,
+  smartSolveQuestions,
+  smartSolveRecords,
+  smartBooks,
+} from "../../drizzle/schema";
+import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
+import { storagePut, storageGet } from "../storage";
+import { invokeLLM } from "../_core/llm-providers";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
+
+// ===== 輔助函數 =====
+
+/** 解析 LLM JSON 回應 */
+function parseLLMJson<T>(rawContent: unknown): T | null {
+  try {
+    const content = Array.isArray(rawContent)
+      ? rawContent.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
+      : (rawContent as string) || "{}";
+    return JSON.parse(content) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** 取得 PDF 頁數（使用 pdf-parse） */
+async function getPdfPageCount(pdfPath: string): Promise<number> {
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const buf = fs.readFileSync(pdfPath);
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    return doc.getPageCount();
+  } catch {
+    return 0;
+  }
+}
+
+/** 提取 PDF 文字（逐頁） */
+async function extractPdfText(pdfPath: string): Promise<{
+  fullText: string;
+  pageTexts: Array<{ page: number; text: string }>;
+}> {
+  const pageTexts: Array<{ page: number; text: string }> = [];
+  let fullText = "";
+  try {
+    const pdfParse = (await import("pdf-parse")).default;
+    const buf = fs.readFileSync(pdfPath);
+    let collectedPages: string[] = [];
+    await pdfParse(buf, {
+      pagerender: (pageData: any) => {
+        return pageData.getTextContent().then((tc: any) => {
+          let lastY: number | null = null;
+          let text = "";
+          for (const item of tc.items) {
+            if (lastY !== null && Math.abs((item as any).transform[5] - lastY) > 5) {
+              text += "\n";
+            }
+            text += (item as any).str;
+            lastY = (item as any).transform[5];
+          }
+          collectedPages.push(text);
+          return text;
+        });
+      },
+    });
+    for (let i = 0; i < collectedPages.length; i++) {
+      const text = collectedPages[i].trim();
+      pageTexts.push({ page: i + 1, text });
+      fullText += text + "\n";
+    }
+  } catch (e) {
+    console.error("[smartSolve] extractPdfText error:", e);
+  }
+  return { fullText, pageTexts };
+}
+
+/** 下載 PDF 到暫存路徑 */
+async function downloadPdf(url: string, suffix: string): Promise<string> {
+  const encodedUrl = url.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, "%20");
+  const response = await fetch(encodedUrl);
+  if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+  const buf = Buffer.from(await response.arrayBuffer());
+  const tmpPath = path.join(os.tmpdir(), `smartsolve-${suffix}-${Date.now()}.pdf`);
+  fs.writeFileSync(tmpPath, buf);
+  return tmpPath;
+}
+
+// ===== 管理後台 Router =====
+export const smartSolveAdminRouter = router({
+  /** 取得所有解題書列表 */
+  list: adminProcedure.query(async () => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const books = await db2
+      .select({
+        id: smartSolveBooks.id,
+        bookId: smartSolveBooks.bookId,
+        title: smartSolveBooks.title,
+        year: smartSolveBooks.year,
+        totalPages: smartSolveBooks.totalPages,
+        processingStatus: smartSolveBooks.processingStatus,
+        processingStep: smartSolveBooks.processingStep,
+        isPublic: smartSolveBooks.isPublic,
+        createdAt: smartSolveBooks.createdAt,
+        updatedAt: smartSolveBooks.updatedAt,
+      })
+      .from(smartSolveBooks)
+      .orderBy(desc(smartSolveBooks.createdAt));
+
+    // 取得關聯教科書標題
+    const bookIds = [...new Set(books.map(b => b.bookId))];
+    let smartBookMap: Record<number, string> = {};
+    if (bookIds.length > 0) {
+      const smartBookRows = await db2
+        .select({ id: smartBooks.id, title: smartBooks.title })
+        .from(smartBooks)
+        .where(inArray(smartBooks.id, bookIds));
+      for (const row of smartBookRows) {
+        smartBookMap[row.id] = row.title;
+      }
+    }
+
+    // 取得每本解題書的場次數量
+    const sessionCounts = await db2
+      .select({ solveBookId: smartSolveSessions.solveBookId, cnt: count() })
+      .from(smartSolveSessions)
+      .groupBy(smartSolveSessions.solveBookId);
+    const sessionCountMap: Record<number, number> = {};
+    for (const row of sessionCounts) {
+      sessionCountMap[row.solveBookId] = Number(row.cnt);
+    }
+
+    return books.map(b => ({
+      ...b,
+      smartBookTitle: smartBookMap[b.bookId] ?? "（未知教科書）",
+      sessionCount: sessionCountMap[b.id] ?? 0,
+    }));
+  }),
+
+  /** 取得單本解題書詳情（含場次） */
+  getById: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.id));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 取得關聯教科書
+      const [smartBook] = await db2
+        .select({ id: smartBooks.id, title: smartBooks.title, pdfUrl: smartBooks.pdfUrl })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, book.bookId));
+
+      // 取得場次列表（含題目數量）
+      const sessions = await db2
+        .select()
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.solveBookId, input.id))
+        .orderBy(asc(smartSolveSessions.sortOrder));
+
+      const sessionIds = sessions.map(s => s.id);
+      let questionCounts: Record<number, number> = {};
+      if (sessionIds.length > 0) {
+        const qcRows = await db2
+          .select({ sessionId: smartSolveQuestions.sessionId, cnt: count() })
+          .from(smartSolveQuestions)
+          .where(inArray(smartSolveQuestions.sessionId, sessionIds))
+          .groupBy(smartSolveQuestions.sessionId);
+        for (const row of qcRows) {
+          questionCounts[row.sessionId] = Number(row.cnt);
+        }
+      }
+
+      // 取得解題書 PDF URL（signed）
+      let pdfUrl = book.pdfUrl;
+      if (book.pdfKey) {
+        try {
+          const { url } = await storageGet(book.pdfKey);
+          pdfUrl = url;
+        } catch {}
+      }
+
+      return {
+        book: { ...book, pdfUrl },
+        smartBook: smartBook ?? null,
+        sessions: sessions.map(s => ({ ...s, questionCount: questionCounts[s.id] ?? 0 })),
+      };
+    }),
+
+  /** 上傳解題書 PDF */
+  upload: adminProcedure
+    .input(z.object({
+      bookId: z.number(),          // 關聯的教科書 ID
+      title: z.string().min(1),
+      year: z.number().optional(),
+      pdfBase64: z.string(),
+      fileName: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 確認教科書存在
+      const [smartBook] = await db2.select({ id: smartBooks.id }).from(smartBooks).where(eq(smartBooks.id, input.bookId));
+      if (!smartBook) throw new TRPCError({ code: "NOT_FOUND", message: "關聯教科書不存在" });
+
+      // 上傳 PDF 到 S3
+      const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+      const pdfKey = `smart-solve-books/${Date.now()}-${input.fileName}`;
+      const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
+
+      // 儲存暫存 PDF
+      const tmpPath = path.join(os.tmpdir(), `smartsolve-upload-${Date.now()}.pdf`);
+      fs.writeFileSync(tmpPath, pdfBuffer);
+
+      // 取得頁數
+      const totalPages = await getPdfPageCount(tmpPath);
+
+      // 建立解題書記錄
+      const [result] = await db2.insert(smartSolveBooks).values({
+        bookId: input.bookId,
+        title: input.title,
+        year: input.year,
+        pdfUrl,
+        pdfKey,
+        totalPages,
+        processingStatus: "pending",
+        processingStep: "等待 AI 場次偵測...",
+        createdBy: ctx.user.id,
+      });
+      const solveBookId = (result as any).insertId;
+
+      // 清除暫存
+      try { fs.unlinkSync(tmpPath); } catch {}
+
+      return { success: true, solveBookId };
+    }),
+
+  /** AI 自動偵測場次（考試年份/場次分割） */
+  detectSessions: adminProcedure
+    .input(z.object({ solveBookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 更新狀態
+      await db2.update(smartSolveBooks).set({
+        processingStatus: "detecting",
+        processingStep: "正在下載 PDF...",
+      }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+      // 背景執行
+      setImmediate(async () => {
+        let tmpPath: string | null = null;
+        try {
+          // 下載 PDF
+          tmpPath = await downloadPdf(book.pdfUrl, `detect-${input.solveBookId}`);
+
+          await db2.update(smartSolveBooks).set({ processingStep: "正在提取文字..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+          // 提取文字
+          const { fullText, pageTexts } = await extractPdfText(tmpPath);
+
+          // 取前 15000 字（通常包含目錄）
+          const tocText = fullText.slice(0, 15000);
+
+          await db2.update(smartSolveBooks).set({ processingStep: "AI 分析場次中..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+          // AI 偵測場次
+          const response = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個考試解題書分析專家。請從解題書的文字中識別所有「考試場次」（如「114年初等考試」「113年地方特考」等）。
+規則：
+1. 識別每個考試場次的標題、起始頁碼、結束頁碼
+2. 如果有科目資訊（如「會計學大意」），也一起提取
+3. 頁碼是 PDF 物理頁碼（從1開始）
+4. 只回傳 JSON，不要其他文字`,
+              },
+              {
+                role: "user",
+                content: `解題書文字（前15000字）：\n\n${tocText}\n\n頁碼索引（每頁前100字）：\n${pageTexts.slice(0, 30).map(p => `第${p.page}頁: ${p.text.slice(0, 100)}`).join("\n")}`,
+              },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "sessions",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    sessions: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          title: { type: "string" },
+                          examCategory: { type: "string" },
+                          examSubject: { type: "string" },
+                          startPage: { type: "integer" },
+                          endPage: { type: "integer" },
+                        },
+                        required: ["title", "examCategory", "examSubject", "startPage", "endPage"],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ["sessions"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const rawContent = response?.choices?.[0]?.message?.content;
+          const parsed = parseLLMJson<{ sessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> }>(rawContent);
+          const aiSessions = parsed?.sessions ?? [];
+
+          // 清除舊場次
+          await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.solveBookId, input.solveBookId));
+
+          // 插入新場次
+          if (aiSessions.length > 0) {
+            await db2.insert(smartSolveSessions).values(
+              aiSessions.map((s, idx) => ({
+                solveBookId: input.solveBookId,
+                bookId: book.bookId,
+                title: s.title,
+                examCategory: s.examCategory || null,
+                examSubject: s.examSubject || null,
+                startPage: s.startPage,
+                endPage: s.endPage,
+                sortOrder: idx,
+                source: "ai_detected" as const,
+              }))
+            );
+          }
+
+          await db2.update(smartSolveBooks).set({
+            processingStatus: "ready",
+            processingStep: `偵測完成，共 ${aiSessions.length} 個場次`,
+          }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+        } catch (e: any) {
+          console.error("[smartSolve] detectSessions error:", e);
+          await db2.update(smartSolveBooks).set({
+            processingStatus: "failed",
+            processingStep: `偵測失敗: ${e?.message ?? "未知錯誤"}`,
+          }).where(eq(smartSolveBooks.id, input.solveBookId));
+        } finally {
+          if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+        }
+      });
+
+      return { success: true, message: "AI 場次偵測已開始，請稍候..." };
+    }),
+
+  /** 手動新增場次 */
+  addSession: adminProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      title: z.string().min(1),
+      examCategory: z.string().optional(),
+      examSubject: z.string().optional(),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select({ bookId: smartSolveBooks.bookId }).from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 取得最大 sortOrder
+      const [maxOrder] = await db2
+        .select({ maxOrder: sql<number>`MAX(sort_order)` })
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.solveBookId, input.solveBookId));
+
+      const [result] = await db2.insert(smartSolveSessions).values({
+        solveBookId: input.solveBookId,
+        bookId: book.bookId,
+        title: input.title,
+        examCategory: input.examCategory ?? null,
+        examSubject: input.examSubject ?? null,
+        startPage: input.startPage,
+        endPage: input.endPage,
+        sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
+        source: "manual",
+      });
+      return { success: true, sessionId: (result as any).insertId };
+    }),
+
+  /** 更新場次 */
+  updateSession: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).optional(),
+      examCategory: z.string().optional(),
+      examSubject: z.string().optional(),
+      startPage: z.number().min(1).optional(),
+      endPage: z.number().min(1).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...fields } = input;
+      const updateData: Record<string, any> = {};
+      if (fields.title !== undefined) updateData.title = fields.title;
+      if (fields.examCategory !== undefined) updateData.examCategory = fields.examCategory;
+      if (fields.examSubject !== undefined) updateData.examSubject = fields.examSubject;
+      if (fields.startPage !== undefined) updateData.startPage = fields.startPage;
+      if (fields.endPage !== undefined) updateData.endPage = fields.endPage;
+      await db2.update(smartSolveSessions).set(updateData).where(eq(smartSolveSessions.id, id));
+      return { success: true };
+    }),
+
+  /** 刪除場次（含題目） */
+  deleteSession: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.id));
+      await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.id, input.id));
+      return { success: true };
+    }),
+
+  /** AI 自動拆解場次題目 */
+  extractQuestions: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [session] = await db2.select().from(smartSolveSessions).where(eq(smartSolveSessions.id, input.sessionId));
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "場次不存在" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, session.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 背景執行
+      setImmediate(async () => {
+        let tmpPath: string | null = null;
+        try {
+          tmpPath = await downloadPdf(book.pdfUrl, `extract-${input.sessionId}`);
+          const { pageTexts } = await extractPdfText(tmpPath);
+
+          // 取場次頁面文字
+          const sessionPages = pageTexts.filter(p => p.page >= (session.startPage ?? 1) && p.page <= (session.endPage ?? 9999));
+          const sessionText = sessionPages.map(p => `[第${p.page}頁]\n${p.text}`).join("\n\n");
+
+          // AI 拆解題目
+          const response = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個考試題目拆解專家。請從考試解題書的文字中提取所有題目。
+規則：
+1. 識別選擇題（有 A/B/C/D 選項）和申論題（簡答題）
+2. 提取題號、題目文字、選項（選擇題）、正確答案、解析
+3. 解析通常在題目後面，包含「解析」「答案解析」「詳解」等關鍵字
+4. 只回傳 JSON，不要其他文字`,
+              },
+              {
+                role: "user",
+                content: `場次：${session.title}\n\n題目文字：\n${sessionText.slice(0, 20000)}`,
+              },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "questions",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    questions: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          questionNumber: { type: "integer" },
+                          questionType: { type: "string" },
+                          questionText: { type: "string" },
+                          optionA: { type: "string" },
+                          optionB: { type: "string" },
+                          optionC: { type: "string" },
+                          optionD: { type: "string" },
+                          correctAnswer: { type: "string" },
+                          explanation: { type: "string" },
+                          modelAnswer: { type: "string" },
+                          pdfPage: { type: "integer" },
+                        },
+                        required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage"],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ["questions"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const rawContent = response?.choices?.[0]?.message?.content;
+          const parsed = parseLLMJson<{ questions: any[] }>(rawContent);
+          const aiQuestions = parsed?.questions ?? [];
+
+          // 清除舊題目
+          await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.sessionId));
+
+          // 插入新題目
+          if (aiQuestions.length > 0) {
+            await db2.insert(smartSolveQuestions).values(
+              aiQuestions.map((q, idx) => ({
+                sessionId: input.sessionId,
+                bookId: session.bookId,
+                questionNumber: q.questionNumber ?? idx + 1,
+                questionType: (q.questionType === "essay" ? "essay" : "multiple_choice") as "multiple_choice" | "essay",
+                questionText: q.questionText ?? "",
+                optionA: q.optionA || null,
+                optionB: q.optionB || null,
+                optionC: q.optionC || null,
+                optionD: q.optionD || null,
+                correctAnswer: q.correctAnswer || null,
+                explanation: q.explanation || null,
+                modelAnswer: q.modelAnswer || null,
+                pdfPage: q.pdfPage || session.startPage,
+                sortOrder: idx,
+              }))
+            );
+          }
+
+          console.log(`[smartSolve] extractQuestions done: session ${input.sessionId}, ${aiQuestions.length} questions`);
+        } catch (e: any) {
+          console.error("[smartSolve] extractQuestions error:", e);
+        } finally {
+          if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+        }
+      });
+
+      return { success: true, message: "AI 題目拆解已開始，請稍候..." };
+    }),
+
+  /** 取得場次題目列表 */
+  getSessionQuestions: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2
+        .select()
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId))
+        .orderBy(asc(smartSolveQuestions.sortOrder));
+      return questions;
+    }),
+
+  /** 更新題目 */
+  updateQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      questionText: z.string().optional(),
+      optionA: z.string().nullable().optional(),
+      optionB: z.string().nullable().optional(),
+      optionC: z.string().nullable().optional(),
+      optionD: z.string().nullable().optional(),
+      correctAnswer: z.string().nullable().optional(),
+      explanation: z.string().nullable().optional(),
+      modelAnswer: z.string().nullable().optional(),
+      pdfPage: z.number().nullable().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...fields } = input;
+      const updateData: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        if (v !== undefined) updateData[k] = v;
+      }
+      await db2.update(smartSolveQuestions).set(updateData).where(eq(smartSolveQuestions.id, id));
+      return { success: true };
+    }),
+
+  /** 刪除題目 */
+  deleteQuestion: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  /** 新增題目 */
+  addQuestion: adminProcedure
+    .input(z.object({
+      sessionId: z.number(),
+      questionType: z.enum(["multiple_choice", "essay"]),
+      questionText: z.string().min(1),
+      optionA: z.string().nullable().optional(),
+      optionB: z.string().nullable().optional(),
+      optionC: z.string().nullable().optional(),
+      optionD: z.string().nullable().optional(),
+      correctAnswer: z.string().nullable().optional(),
+      explanation: z.string().nullable().optional(),
+      modelAnswer: z.string().nullable().optional(),
+      pdfPage: z.number().nullable().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [session] = await db2.select({ bookId: smartSolveSessions.bookId }).from(smartSolveSessions).where(eq(smartSolveSessions.id, input.sessionId));
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "場次不存在" });
+
+      const [maxOrder] = await db2
+        .select({ maxOrder: sql<number>`MAX(sort_order)` })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+
+      const [maxNum] = await db2
+        .select({ maxNum: sql<number>`MAX(question_number)` })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+
+      const [result] = await db2.insert(smartSolveQuestions).values({
+        sessionId: input.sessionId,
+        bookId: session.bookId,
+        questionNumber: (maxNum?.maxNum ?? 0) + 1,
+        questionType: input.questionType,
+        questionText: input.questionText,
+        optionA: input.optionA ?? null,
+        optionB: input.optionB ?? null,
+        optionC: input.optionC ?? null,
+        optionD: input.optionD ?? null,
+        correctAnswer: input.correctAnswer ?? null,
+        explanation: input.explanation ?? null,
+        modelAnswer: input.modelAnswer ?? null,
+        pdfPage: input.pdfPage ?? null,
+        sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
+      });
+      return { success: true, questionId: (result as any).insertId };
+    }),
+
+  /** 更新解題書設定 */
+  updateBook: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().optional(),
+      year: z.number().nullable().optional(),
+      isPublic: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...fields } = input;
+      const updateData: Record<string, any> = {};
+      if (fields.title !== undefined) updateData.title = fields.title;
+      if (fields.year !== undefined) updateData.year = fields.year;
+      if (fields.isPublic !== undefined) updateData.isPublic = fields.isPublic ? 1 : 0;
+      await db2.update(smartSolveBooks).set(updateData).where(eq(smartSolveBooks.id, id));
+      return { success: true };
+    }),
+
+  /** 刪除解題書（含場次、題目） */
+  deleteBook: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 取得所有場次 ID
+      const sessions = await db2
+        .select({ id: smartSolveSessions.id })
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.solveBookId, input.id));
+      const sessionIds = sessions.map(s => s.id);
+      if (sessionIds.length > 0) {
+        await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.sessionId, sessionIds));
+        await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.solveBookId, input.id));
+      }
+      await db2.delete(smartSolveBooks).where(eq(smartSolveBooks.id, input.id));
+      return { success: true };
+    }),
+
+  /** 取得可關聯的教科書列表 */
+  listSmartBooks: adminProcedure.query(async () => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const books = await db2
+      .select({ id: smartBooks.id, title: smartBooks.title, author: smartBooks.author, processingStatus: smartBooks.processingStatus })
+      .from(smartBooks)
+      .where(eq(smartBooks.processingStatus, "ready"))
+      .orderBy(asc(smartBooks.title));
+    return books;
+  }),
+
+  /** 取得解題書處理狀態（輪詢用） */
+  getStatus: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2
+        .select({ processingStatus: smartSolveBooks.processingStatus, processingStep: smartSolveBooks.processingStep })
+        .from(smartSolveBooks)
+        .where(eq(smartSolveBooks.id, input.id));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+      return book;
+    }),
+});
+
+// ===== 學生端 Router =====
+export const smartSolveStudentRouter = router({
+  /** 依教科書 ID 取得關聯的解題書列表 */
+  getBySmartBookId: protectedProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const isAdmin = ctx.user.role === "admin";
+      const books = await db2
+        .select()
+        .from(smartSolveBooks)
+        .where(isAdmin
+          ? eq(smartSolveBooks.bookId, input.smartBookId)
+          : and(eq(smartSolveBooks.bookId, input.smartBookId), eq(smartSolveBooks.isPublic, 1)))
+        .orderBy(desc(smartSolveBooks.year), asc(smartSolveBooks.title));
+      // 取得場次數量
+      const bookIds = books.map(b => b.id);
+      let sessionCountMap: Record<number, number> = {};
+      if (bookIds.length > 0) {
+        const sessionCounts = await db2
+          .select({ solveBookId: smartSolveSessions.solveBookId, cnt: count() })
+          .from(smartSolveSessions)
+          .where(inArray(smartSolveSessions.solveBookId, bookIds))
+          .groupBy(smartSolveSessions.solveBookId);
+        for (const row of sessionCounts) {
+          sessionCountMap[row.solveBookId] = Number(row.cnt);
+        }
+      }
+      return books.map(b => ({
+        id: b.id,
+        bookId: b.bookId,
+        title: b.title,
+        year: b.year,
+        processingStatus: b.processingStatus,
+        sessionCount: sessionCountMap[b.id] ?? 0,
+      }));
+    }),
+  /** 取得公開解題書列表（按教科書分組） */
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const isAdmin = ctx.user.role === "admin";
+    const books = await db2
+      .select()
+      .from(smartSolveBooks)
+      .where(isAdmin ? undefined : eq(smartSolveBooks.isPublic, 1))
+      .orderBy(desc(smartSolveBooks.year), asc(smartSolveBooks.title));
+
+    // 取得關聯教科書標題
+    const bookIds = [...new Set(books.map(b => b.bookId))];
+    let smartBookMap: Record<number, string> = {};
+    if (bookIds.length > 0) {
+      const smartBookRows = await db2
+        .select({ id: smartBooks.id, title: smartBooks.title, coverImageUrl: smartBooks.coverImageUrl })
+        .from(smartBooks)
+        .where(inArray(smartBooks.id, bookIds));
+      for (const row of smartBookRows) {
+        smartBookMap[row.id] = row.title;
+      }
+    }
+
+    // 取得場次數量
+    const sessionCounts = await db2
+      .select({ solveBookId: smartSolveSessions.solveBookId, cnt: count() })
+      .from(smartSolveSessions)
+      .groupBy(smartSolveSessions.solveBookId);
+    const sessionCountMap: Record<number, number> = {};
+    for (const row of sessionCounts) {
+      sessionCountMap[row.solveBookId] = Number(row.cnt);
+    }
+
+    return books.map(b => ({
+      id: b.id,
+      bookId: b.bookId,
+      title: b.title,
+      year: b.year,
+      totalPages: b.totalPages,
+      processingStatus: b.processingStatus,
+      smartBookTitle: smartBookMap[b.bookId] ?? "（未知教科書）",
+      sessionCount: sessionCountMap[b.id] ?? 0,
+    }));
+  }),
+
+  /** 取得解題書詳情（含場次） */
+  getDetail: protectedProcedure
+    .input(z.object({ solveBookId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const isAdmin = ctx.user.role === "admin";
+      const [book] = await db2
+        .select()
+        .from(smartSolveBooks)
+        .where(isAdmin
+          ? eq(smartSolveBooks.id, input.solveBookId)
+          : and(eq(smartSolveBooks.id, input.solveBookId), eq(smartSolveBooks.isPublic, 1)));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 取得 PDF URL（signed）
+      let pdfUrl = book.pdfUrl;
+      if (book.pdfKey) {
+        try {
+          const { url } = await storageGet(book.pdfKey);
+          pdfUrl = url;
+        } catch {}
+      }
+
+      const sessions = await db2
+        .select()
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.solveBookId, input.solveBookId))
+        .orderBy(asc(smartSolveSessions.sortOrder));
+
+      // 取得每個場次的題目數量
+      const sessionIds = sessions.map(s => s.id);
+      let questionCounts: Record<number, number> = {};
+      if (sessionIds.length > 0) {
+        const qcRows = await db2
+          .select({ sessionId: smartSolveQuestions.sessionId, cnt: count() })
+          .from(smartSolveQuestions)
+          .where(inArray(smartSolveQuestions.sessionId, sessionIds))
+          .groupBy(smartSolveQuestions.sessionId);
+        for (const row of qcRows) {
+          questionCounts[row.sessionId] = Number(row.cnt);
+        }
+      }
+
+      // 取得學生的作答記錄統計（每個場次）
+      let recordStats: Record<number, { total: number; correct: number }> = {};
+      if (sessionIds.length > 0) {
+        const records = await db2
+          .select({ sessionId: smartSolveRecords.sessionId, isCorrect: smartSolveRecords.isCorrect })
+          .from(smartSolveRecords)
+          .where(and(
+            eq(smartSolveRecords.userId, ctx.user.id),
+            inArray(smartSolveRecords.sessionId, sessionIds),
+          ));
+        for (const r of records) {
+          if (!recordStats[r.sessionId]) recordStats[r.sessionId] = { total: 0, correct: 0 };
+          recordStats[r.sessionId].total++;
+          if (r.isCorrect === 1) recordStats[r.sessionId].correct++;
+        }
+      }
+
+      return {
+        book: { ...book, pdfUrl },
+        sessions: sessions.map(s => ({
+          ...s,
+          questionCount: questionCounts[s.id] ?? 0,
+          myStats: recordStats[s.id] ?? { total: 0, correct: 0 },
+        })),
+      };
+    }),
+
+  /** 取得場次題目（學生作答用） */
+  getSessionQuestions: protectedProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2
+        .select()
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId))
+        .orderBy(asc(smartSolveQuestions.sortOrder));
+
+      // 取得學生的作答記錄
+      const questionIds = questions.map(q => q.id);
+      let recordMap: Record<number, { userAnswer: string | null; isCorrect: number | null; aiGrading: string | null; aiScore: number | null; isLearned: number }> = {};
+      if (questionIds.length > 0) {
+        const records = await db2
+          .select()
+          .from(smartSolveRecords)
+          .where(and(
+            eq(smartSolveRecords.userId, ctx.user.id),
+            inArray(smartSolveRecords.questionId, questionIds),
+          ))
+          .orderBy(desc(smartSolveRecords.createdAt));
+        // 取每題最新一筆
+        for (const r of records) {
+          if (!recordMap[r.questionId]) {
+            recordMap[r.questionId] = {
+              userAnswer: r.userAnswer,
+              isCorrect: r.isCorrect,
+              aiGrading: r.aiGrading,
+              aiScore: r.aiScore,
+              isLearned: r.isLearned,
+            };
+          }
+        }
+      }
+
+      return questions.map(q => ({
+        ...q,
+        myRecord: recordMap[q.id] ?? null,
+      }));
+    }),
+
+  /** 提交作答（選擇題自動批改，簡答題 AI 批改） */
+  submitAnswer: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      userAnswer: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [question] = await db2.select().from(smartSolveQuestions).where(eq(smartSolveQuestions.id, input.questionId));
+      if (!question) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+
+      let isCorrect: number | null = null;
+      let aiGrading: string | null = null;
+      let aiScore: number | null = null;
+
+      if (question.questionType === "multiple_choice") {
+        // 選擇題：自動批改
+        isCorrect = input.userAnswer.toUpperCase() === (question.correctAnswer ?? "").toUpperCase() ? 1 : 0;
+      } else {
+        // 簡答題：AI 批改
+        try {
+          const response = await invokeLLM({
+            messages: [
+              {
+                role: "system",
+                content: `你是一個公務員考試閱卷老師。請批改學生的申論題答案。
+評分標準：
+1. 給予 0-100 分的分數
+2. 指出答案的優點和缺點
+3. 說明與標準答案的差異
+4. 只回傳 JSON，不要其他文字`,
+              },
+              {
+                role: "user",
+                content: `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`,
+              },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "grading",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: {
+                    score: { type: "integer" },
+                    feedback: { type: "string" },
+                    strengths: { type: "string" },
+                    weaknesses: { type: "string" },
+                  },
+                  required: ["score", "feedback", "strengths", "weaknesses"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+          const rawContent = response?.choices?.[0]?.message?.content;
+          const parsed = parseLLMJson<{ score: number; feedback: string; strengths: string; weaknesses: string }>(rawContent);
+          if (parsed) {
+            aiScore = parsed.score;
+            aiGrading = `**評分：${parsed.score}/100**\n\n${parsed.feedback}\n\n**優點：** ${parsed.strengths}\n\n**待改進：** ${parsed.weaknesses}`;
+          }
+        } catch (e) {
+          console.error("[smartSolve] AI grading error:", e);
+        }
+      }
+
+      // 插入作答記錄
+      await db2.insert(smartSolveRecords).values({
+        userId: ctx.user.id,
+        questionId: input.questionId,
+        sessionId: question.sessionId,
+        bookId: question.bookId,
+        questionType: question.questionType,
+        userAnswer: input.userAnswer,
+        isCorrect,
+        aiGrading,
+        aiScore,
+        isLearned: 0,
+        addedToNote: 0,
+      });
+
+      return {
+        isCorrect,
+        correctAnswer: question.correctAnswer,
+        explanation: question.explanation,
+        aiGrading,
+        aiScore,
+      };
+    }),
+
+  /** 取得錯題本 */
+  getWrongAnswers: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(),
+      solveBookId: z.number().optional(),
+      onlyUnlearned: z.boolean().default(false),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const conditions = [
+        eq(smartSolveRecords.userId, ctx.user.id),
+        eq(smartSolveRecords.isCorrect, 0),
+      ];
+      if (input.bookId) conditions.push(eq(smartSolveRecords.bookId, input.bookId));
+      if (input.onlyUnlearned) conditions.push(eq(smartSolveRecords.isLearned, 0));
+
+      const records = await db2
+        .select()
+        .from(smartSolveRecords)
+        .where(and(...conditions))
+        .orderBy(desc(smartSolveRecords.createdAt))
+        .limit(100);
+
+      // 取得題目詳情
+      const questionIds = [...new Set(records.map(r => r.questionId))];
+      let questionMap: Record<number, any> = {};
+      if (questionIds.length > 0) {
+        const questions = await db2
+          .select()
+          .from(smartSolveQuestions)
+          .where(inArray(smartSolveQuestions.id, questionIds));
+        for (const q of questions) {
+          questionMap[q.id] = q;
+        }
+      }
+
+      return records.map(r => ({
+        ...r,
+        question: questionMap[r.questionId] ?? null,
+      }));
+    }),
+
+  /** 標記錯題為已學會 */
+  markLearned: protectedProcedure
+    .input(z.object({ recordId: z.number(), isLearned: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.update(smartSolveRecords)
+        .set({ isLearned: input.isLearned ? 1 : 0 })
+        .where(and(eq(smartSolveRecords.id, input.recordId), eq(smartSolveRecords.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  /** 取得學習統計 */
+  getStats: protectedProcedure
+    .input(z.object({ solveBookId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select({ bookId: smartSolveBooks.bookId }).from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      const records = await db2
+        .select({ isCorrect: smartSolveRecords.isCorrect, questionType: smartSolveRecords.questionType })
+        .from(smartSolveRecords)
+        .where(and(
+          eq(smartSolveRecords.userId, ctx.user.id),
+          eq(smartSolveRecords.bookId, book.bookId),
+        ));
+
+      const total = records.length;
+      const correct = records.filter(r => r.isCorrect === 1).length;
+      const mcTotal = records.filter(r => r.questionType === "multiple_choice").length;
+      const mcCorrect = records.filter(r => r.questionType === "multiple_choice" && r.isCorrect === 1).length;
+
+      return {
+        total,
+        correct,
+        accuracy: total > 0 ? Math.round((correct / total) * 100) : 0,
+        mcTotal,
+        mcCorrect,
+        mcAccuracy: mcTotal > 0 ? Math.round((mcCorrect / mcTotal) * 100) : 0,
+      };
+    }),
+});

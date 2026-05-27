@@ -117,6 +117,8 @@ import AdminAiSettings from "./pages/AdminAiSettings";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
 import SourceQuestionEditor from "./pages/SourceQuestionEditor";
 import AdminSmartBooks from "./pages/AdminSmartBooks";
+import AdminSmartSolve from "./pages/AdminSmartSolve";
+import SmartSolve from "./pages/SmartSolve";
 import AdminQAManager from "./pages/AdminQAManager";
 import AdminQuizManager from "./pages/AdminQuizManager";
 import AdminSmartBookVerifications from "./pages/AdminSmartBookVerifications";
@@ -252,6 +254,8 @@ function Router() {
       <Route path="/admin/smart-books/:bookId/qa" component={AdminQAManager} />
       <Route path="/admin/smart-books/:bookId/quiz" component={AdminQuizManager} />
       <Route path="/admin/smart-books" component={AdminSmartBooks} />
+      <Route path="/admin/smart-solve" component={AdminSmartSolve} />
+      <Route path="/smart-solve" component={SmartSolve} />
       <Route path="/admin/smart-book-quiz-stats" component={AdminSmartBookQuizStats} />
       <Route path="/admin/smart-book-verifications" component={AdminSmartBookVerifications} />
       <Route path="/admin/smart-book-unit-qa" component={AdminSmartBookUnitQA} />

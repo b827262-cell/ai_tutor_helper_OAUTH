@@ -1,0 +1,860 @@
+/**
+ * 智能解題管理後台
+ * 功能：解題書上傳 → AI 場次偵測 → 題目拆解 → 審核
+ */
+import { useState, useRef, useEffect } from "react";
+import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
+import {
+  BookOpen,
+  Upload,
+  Plus,
+  Trash2,
+  Edit2,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  FileText,
+  Sparkles,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
+  Search,
+  ClipboardList,
+  BookMarked,
+} from "lucide-react";
+import AdminNavbar from "@/components/AdminNavbar";
+import PdfViewer from "@/components/PdfViewer";
+
+// ===== 型別 =====
+type ViewMode = "list" | "detail" | "sessions" | "questions";
+
+// ===== 狀態 badge =====
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+    pending: { label: "待處理", variant: "secondary" },
+    detecting: { label: "偵測中", variant: "default" },
+    extracting: { label: "拆解中", variant: "default" },
+    ready: { label: "就緒", variant: "outline" },
+    failed: { label: "失敗", variant: "destructive" },
+  };
+  const info = map[status] ?? { label: status, variant: "secondary" };
+  return <Badge variant={info.variant}>{info.label}</Badge>;
+}
+
+// ===== 主頁面 =====
+export default function AdminSmartSolve() {
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [showAddSessionDialog, setShowAddSessionDialog] = useState(false);
+  const [showAddQuestionDialog, setShowAddQuestionDialog] = useState(false);
+  const [deleteBookId, setDeleteBookId] = useState<number | null>(null);
+  const [deleteSessionId, setDeleteSessionId] = useState<number | null>(null);
+  const [deleteQuestionId, setDeleteQuestionId] = useState<number | null>(null);
+  const [editQuestion, setEditQuestion] = useState<any | null>(null);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [showPdf, setShowPdf] = useState(false);
+
+  // 書本列表
+  const { data: books, refetch: refetchBooks, isLoading: booksLoading } = trpc.smartSolveAdmin.list.useQuery();
+
+  // 書本詳情
+  const { data: bookDetail, refetch: refetchDetail, isLoading: detailLoading } = trpc.smartSolveAdmin.getById.useQuery(
+    { id: selectedBookId! },
+    { enabled: !!selectedBookId }
+  );
+
+  // 場次題目
+  const { data: sessionQuestions, refetch: refetchQuestions, isLoading: questionsLoading } = trpc.smartSolveAdmin.getSessionQuestions.useQuery(
+    { sessionId: selectedSessionId! },
+    { enabled: !!selectedSessionId }
+  );
+
+  // 可關聯的教科書列表
+  const { data: smartBooks } = trpc.smartSolveAdmin.listSmartBooks.useQuery();
+
+  // 輪詢處理狀態
+  const { data: bookStatus } = trpc.smartSolveAdmin.getStatus.useQuery(
+    { id: selectedBookId! },
+    {
+      enabled: !!selectedBookId && ["detecting", "extracting"].includes(bookDetail?.book?.processingStatus ?? ""),
+      refetchInterval: 3000,
+    }
+  );
+
+  // 當狀態變為 ready 時重新取得詳情
+  useEffect(() => {
+    if (bookStatus?.processingStatus === "ready" || bookStatus?.processingStatus === "failed") {
+      refetchDetail();
+    }
+  }, [bookStatus?.processingStatus]);
+
+  // Mutations
+  const detectSessions = trpc.smartSolveAdmin.detectSessions.useMutation({
+    onSuccess: () => { toast.success("AI 場次偵測已開始"); refetchDetail(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const extractQuestions = trpc.smartSolveAdmin.extractQuestions.useMutation({
+    onSuccess: () => { toast.success("AI 題目拆解已開始"); setTimeout(() => refetchQuestions(), 5000); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteBook = trpc.smartSolveAdmin.deleteBook.useMutation({
+    onSuccess: () => { toast.success("已刪除"); refetchBooks(); setViewMode("list"); setSelectedBookId(null); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteSession = trpc.smartSolveAdmin.deleteSession.useMutation({
+    onSuccess: () => { toast.success("場次已刪除"); refetchDetail(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteQuestion = trpc.smartSolveAdmin.deleteQuestion.useMutation({
+    onSuccess: () => { toast.success("題目已刪除"); refetchQuestions(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateBook = trpc.smartSolveAdmin.updateBook.useMutation({
+    onSuccess: () => { toast.success("已更新"); refetchDetail(); refetchBooks(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateQuestion = trpc.smartSolveAdmin.updateQuestion.useMutation({
+    onSuccess: () => { toast.success("題目已更新"); refetchQuestions(); setEditQuestion(null); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const selectedSession = bookDetail?.sessions?.find(s => s.id === selectedSessionId);
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      <AdminNavbar />
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* 頂部麵包屑 */}
+        <div className="border-b px-6 py-3 flex items-center gap-2 text-sm text-muted-foreground bg-background sticky top-0 z-10">
+          <button onClick={() => { setViewMode("list"); setSelectedBookId(null); setSelectedSessionId(null); }} className="hover:text-foreground transition-colors">
+            智能解題管理
+          </button>
+          {selectedBookId && bookDetail && (
+            <>
+              <ChevronRight className="w-4 h-4" />
+              <button onClick={() => { setViewMode("detail"); setSelectedSessionId(null); }} className="hover:text-foreground transition-colors">
+                {bookDetail.book.title}
+              </button>
+            </>
+          )}
+          {selectedSessionId && selectedSession && (
+            <>
+              <ChevronRight className="w-4 h-4" />
+              <span className="text-foreground">{selectedSession.title}</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex-1 p-6">
+          {/* ===== 書本列表 ===== */}
+          {viewMode === "list" && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="text-2xl font-bold">智能解題管理</h1>
+                  <p className="text-sm text-muted-foreground mt-1">上傳解題書 PDF，AI 自動偵測場次並拆解題目</p>
+                </div>
+                <Button onClick={() => setShowUploadDialog(true)}>
+                  <Upload className="w-4 h-4 mr-2" />
+                  上傳解題書
+                </Button>
+              </div>
+
+              {booksLoading ? (
+                <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>
+              ) : (books?.length ?? 0) === 0 ? (
+                <div className="text-center py-20 text-muted-foreground">
+                  <BookMarked className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                  <p>尚未上傳任何解題書</p>
+                  <Button variant="outline" className="mt-4" onClick={() => setShowUploadDialog(true)}>
+                    <Upload className="w-4 h-4 mr-2" />上傳第一本解題書
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  {books?.map(book => (
+                    <div key={book.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-semibold text-base">{book.title}</h3>
+                            {book.year && <Badge variant="outline">{book.year}年</Badge>}
+                            <StatusBadge status={book.processingStatus} />
+                            {book.isPublic ? (
+                              <Badge variant="secondary" className="text-green-600"><Eye className="w-3 h-3 mr-1" />公開</Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-muted-foreground"><EyeOff className="w-3 h-3 mr-1" />未公開</Badge>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            關聯教科書：{book.smartBookTitle} ｜ {book.totalPages} 頁 ｜ {book.sessionCount} 個場次
+                          </p>
+                          {book.processingStatus !== "ready" && book.processingStatus !== "pending" && (
+                            <p className="text-xs text-blue-600 mt-1">{book.processingStep ?? ""}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button variant="outline" size="sm" onClick={() => { setSelectedBookId(book.id); setViewMode("detail"); }}>
+                            <Edit2 className="w-4 h-4 mr-1" />管理
+                          </Button>
+                          <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteBookId(book.id)}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ===== 書本詳情（場次列表） ===== */}
+          {viewMode === "detail" && selectedBookId && bookDetail && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    關聯：{bookDetail.smartBook?.title ?? "（未知）"} ｜ {bookDetail.book.totalPages} 頁
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {/* 公開/隱藏切換 */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">公開</span>
+                    <Switch
+                      checked={bookDetail.book.isPublic === 1}
+                      onCheckedChange={(v) => updateBook.mutate({ id: selectedBookId, isPublic: v })}
+                    />
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={() => detectSessions.mutate({ solveBookId: selectedBookId })}
+                    disabled={detectSessions.isPending || ["detecting", "extracting"].includes(bookDetail.book.processingStatus)}
+                  >
+                    {detectSessions.isPending || bookDetail.book.processingStatus === "detecting" ? (
+                      <><Loader2 className="w-4 h-4 mr-2 animate-spin" />偵測中...</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4 mr-2" />AI 偵測場次</>
+                    )}
+                  </Button>
+                  <Button onClick={() => setShowAddSessionDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" />手動新增場次
+                  </Button>
+                </div>
+              </div>
+
+              {/* 處理狀態 */}
+              {["detecting", "extracting"].includes(bookDetail.book.processingStatus) && (
+                <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3 mb-4 flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                  <span className="text-sm text-blue-700 dark:text-blue-400">{bookStatus?.processingStep ?? bookDetail.book.processingStep ?? "處理中..."}</span>
+                </div>
+              )}
+              {bookDetail.book.processingStatus === "failed" && (
+                <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-lg p-3 mb-4 flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-red-600" />
+                  <span className="text-sm text-red-700 dark:text-red-400">{bookDetail.book.processingStep}</span>
+                </div>
+              )}
+
+              {/* PDF 預覽（可折疊） */}
+              <div className="mb-4">
+                <Button variant="outline" size="sm" onClick={() => setShowPdf(v => !v)}>
+                  <FileText className="w-4 h-4 mr-2" />{showPdf ? "隱藏 PDF" : "預覽 PDF"}
+                </Button>
+                {showPdf && (
+                  <div className="mt-3 border rounded-lg overflow-hidden" style={{ height: 500 }}>
+                    <PdfViewer url={bookDetail.book.pdfUrl} height={500} externalPage={pdfPage} onPageChange={setPdfPage} />
+                  </div>
+                )}
+              </div>
+
+              {/* 場次列表 */}
+              {detailLoading ? (
+                <div className="flex items-center justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+              ) : bookDetail.sessions.length === 0 ? (
+                <div className="text-center py-10 text-muted-foreground">
+                  <ClipboardList className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                  <p>尚無場次，請使用「AI 偵測場次」或「手動新增場次」</p>
+                </div>
+              ) : (
+                <div className="grid gap-3">
+                  {bookDetail.sessions.map((session, idx) => (
+                    <div key={session.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm text-muted-foreground">#{idx + 1}</span>
+                            <h4 className="font-medium">{session.title}</h4>
+                            {session.examCategory && <Badge variant="outline">{session.examCategory}</Badge>}
+                            {session.examSubject && <Badge variant="secondary">{session.examSubject}</Badge>}
+                          </div>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            PDF 頁：{session.startPage ?? "?"} – {session.endPage ?? "?"} ｜ {session.questionCount} 題
+                            {session.source === "ai_detected" && <span className="ml-2 text-blue-500">（AI 偵測）</span>}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button variant="outline" size="sm" onClick={() => {
+                            setSelectedSessionId(session.id);
+                            setViewMode("questions");
+                          }}>
+                            <BookOpen className="w-4 h-4 mr-1" />題目管理
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => extractQuestions.mutate({ sessionId: session.id })}
+                            disabled={extractQuestions.isPending}
+                          >
+                            <Sparkles className="w-4 h-4 mr-1" />AI 拆解
+                          </Button>
+                          <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteSessionId(session.id)}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ===== 題目管理 ===== */}
+          {viewMode === "questions" && selectedSessionId && (
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-xl font-bold">{selectedSession?.title ?? "場次題目"}</h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {sessionQuestions?.length ?? 0} 題 ｜ PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => extractQuestions.mutate({ sessionId: selectedSessionId })}
+                    disabled={extractQuestions.isPending}
+                  >
+                    {extractQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />拆解中...</> : <><Sparkles className="w-4 h-4 mr-2" />AI 重新拆解</>}
+                  </Button>
+                  <Button onClick={() => setShowAddQuestionDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" />新增題目
+                  </Button>
+                </div>
+              </div>
+
+              {questionsLoading ? (
+                <div className="flex items-center justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+              ) : (sessionQuestions?.length ?? 0) === 0 ? (
+                <div className="text-center py-10 text-muted-foreground">
+                  <Search className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                  <p>尚無題目，請使用「AI 重新拆解」或「新增題目」</p>
+                </div>
+              ) : (
+                <div className="grid gap-3">
+                  {sessionQuestions?.map((q, idx) => (
+                    <div key={q.id} className="border rounded-lg p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="text-sm font-medium text-muted-foreground">第 {q.questionNumber ?? idx + 1} 題</span>
+                            <Badge variant={q.questionType === "multiple_choice" ? "default" : "secondary"}>
+                              {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
+                            </Badge>
+                            {q.pdfPage && <span className="text-xs text-muted-foreground">PDF 第 {q.pdfPage} 頁</span>}
+                          </div>
+                          <p className="text-sm whitespace-pre-wrap line-clamp-3">{q.questionText}</p>
+                          {q.questionType === "multiple_choice" && q.correctAnswer && (
+                            <p className="text-sm text-green-600 mt-1">正確答案：{q.correctAnswer}</p>
+                          )}
+                          {q.explanation && (
+                            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">解析：{q.explanation}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button variant="outline" size="sm" onClick={() => setEditQuestion(q)}>
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteQuestionId(q.id)}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ===== 上傳解題書 Dialog ===== */}
+      <UploadDialog
+        open={showUploadDialog}
+        onClose={() => setShowUploadDialog(false)}
+        smartBooks={smartBooks ?? []}
+        onSuccess={() => { setShowUploadDialog(false); refetchBooks(); toast.success("解題書已上傳"); }}
+      />
+
+      {/* ===== 新增場次 Dialog ===== */}
+      <AddSessionDialog
+        open={showAddSessionDialog}
+        onClose={() => setShowAddSessionDialog(false)}
+        solveBookId={selectedBookId!}
+        onSuccess={() => { setShowAddSessionDialog(false); refetchDetail(); toast.success("場次已新增"); }}
+      />
+
+      {/* ===== 新增題目 Dialog ===== */}
+      <AddQuestionDialog
+        open={showAddQuestionDialog}
+        onClose={() => setShowAddQuestionDialog(false)}
+        sessionId={selectedSessionId!}
+        onSuccess={() => { setShowAddQuestionDialog(false); refetchQuestions(); toast.success("題目已新增"); }}
+      />
+
+      {/* ===== 編輯題目 Dialog ===== */}
+      {editQuestion && (
+        <EditQuestionDialog
+          open={!!editQuestion}
+          question={editQuestion}
+          onClose={() => setEditQuestion(null)}
+          onSave={(data) => updateQuestion.mutate({ id: editQuestion.id, ...data })}
+          isPending={updateQuestion.isPending}
+        />
+      )}
+
+      {/* ===== 刪除確認 ===== */}
+      <AlertDialog open={!!deleteBookId} onOpenChange={(v) => !v && setDeleteBookId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除解題書？</AlertDialogTitle>
+            <AlertDialogDescription>此操作將刪除解題書及所有場次、題目，無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { deleteBook.mutate({ id: deleteBookId! }); setDeleteBookId(null); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteSessionId} onOpenChange={(v) => !v && setDeleteSessionId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除場次？</AlertDialogTitle>
+            <AlertDialogDescription>此操作將刪除場次及所有題目，無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { deleteSession.mutate({ id: deleteSessionId! }); setDeleteSessionId(null); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteQuestionId} onOpenChange={(v) => !v && setDeleteQuestionId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除題目？</AlertDialogTitle>
+            <AlertDialogDescription>此操作無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { deleteQuestion.mutate({ id: deleteQuestionId! }); setDeleteQuestionId(null); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// ===== 上傳解題書 Dialog =====
+function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
+  open: boolean;
+  onClose: () => void;
+  smartBooks: Array<{ id: number; title: string; author: string | null }>;
+  onSuccess: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [year, setYear] = useState("");
+  const [bookId, setBookId] = useState("");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const upload = trpc.smartSolveAdmin.upload.useMutation({
+    onSuccess: () => { onSuccess(); setTitle(""); setYear(""); setBookId(""); setPdfFile(null); },
+    onError: (e) => { toast.error(e.message); setIsUploading(false); },
+  });
+
+  const handleSubmit = async () => {
+    if (!title.trim()) return toast.error("請輸入解題書名稱");
+    if (!bookId) return toast.error("請選擇關聯教科書");
+    if (!pdfFile) return toast.error("請選擇 PDF 檔案");
+    setIsUploading(true);
+    try {
+      const buf = await pdfFile.arrayBuffer();
+      const pdfBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ""));
+      upload.mutate({
+        title: title.trim(),
+        year: year ? parseInt(year) : undefined,
+        bookId: parseInt(bookId),
+        pdfBase64,
+        fileName: pdfFile.name,
+      });
+    } catch (e: any) {
+      toast.error("轉換失敗：" + e.message);
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>上傳解題書</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>解題書名稱 *</Label>
+            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="如：114年公務員考試解題全攻略" className="mt-1" />
+          </div>
+          <div>
+            <Label>年份</Label>
+            <Input value={year} onChange={e => setYear(e.target.value)} placeholder="如：114" type="number" className="mt-1" />
+          </div>
+          <div>
+            <Label>關聯教科書 *</Label>
+            <Select value={bookId} onValueChange={setBookId}>
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="選擇關聯的教科書" />
+              </SelectTrigger>
+              <SelectContent>
+                {smartBooks.map(b => (
+                  <SelectItem key={b.id} value={String(b.id)}>{b.title}{b.author ? ` (${b.author})` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>PDF 檔案 *</Label>
+            <div className="mt-1">
+              <Button variant="outline" className="w-full" onClick={() => fileRef.current?.click()}>
+                <Upload className="w-4 h-4 mr-2" />
+                {pdfFile ? pdfFile.name : "選擇 PDF 檔案"}
+              </Button>
+              <input ref={fileRef} type="file" accept=".pdf" className="hidden" onChange={e => setPdfFile(e.target.files?.[0] ?? null)} />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={handleSubmit} disabled={isUploading || upload.isPending}>
+            {(isUploading || upload.isPending) ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />上傳中...</> : "上傳"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 新增場次 Dialog =====
+function AddSessionDialog({ open, onClose, solveBookId, onSuccess }: {
+  open: boolean;
+  onClose: () => void;
+  solveBookId: number;
+  onSuccess: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [examCategory, setExamCategory] = useState("");
+  const [examSubject, setExamSubject] = useState("");
+  const [startPage, setStartPage] = useState("");
+  const [endPage, setEndPage] = useState("");
+
+  const addSession = trpc.smartSolveAdmin.addSession.useMutation({
+    onSuccess: () => { onSuccess(); setTitle(""); setExamCategory(""); setExamSubject(""); setStartPage(""); setEndPage(""); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>手動新增場次</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>場次標題 *</Label>
+            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="如：114年初等考試" className="mt-1" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>類科</Label>
+              <Input value={examCategory} onChange={e => setExamCategory(e.target.value)} placeholder="如：會計" className="mt-1" />
+            </div>
+            <div>
+              <Label>科目</Label>
+              <Input value={examSubject} onChange={e => setExamSubject(e.target.value)} placeholder="如：會計學大意" className="mt-1" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>起始頁碼 *</Label>
+              <Input value={startPage} onChange={e => setStartPage(e.target.value)} type="number" className="mt-1" />
+            </div>
+            <div>
+              <Label>結束頁碼 *</Label>
+              <Input value={endPage} onChange={e => setEndPage(e.target.value)} type="number" className="mt-1" />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={() => {
+            if (!title.trim()) return toast.error("請輸入場次標題");
+            if (!startPage || !endPage) return toast.error("請輸入頁碼範圍");
+            addSession.mutate({
+              solveBookId,
+              title: title.trim(),
+              examCategory: examCategory || undefined,
+              examSubject: examSubject || undefined,
+              startPage: parseInt(startPage),
+              endPage: parseInt(endPage),
+            });
+          }} disabled={addSession.isPending}>
+            {addSession.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />新增中...</> : "新增"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 新增題目 Dialog =====
+function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
+  open: boolean;
+  onClose: () => void;
+  sessionId: number;
+  onSuccess: () => void;
+}) {
+  const [questionType, setQuestionType] = useState<"multiple_choice" | "essay">("multiple_choice");
+  const [questionText, setQuestionText] = useState("");
+  const [optionA, setOptionA] = useState("");
+  const [optionB, setOptionB] = useState("");
+  const [optionC, setOptionC] = useState("");
+  const [optionD, setOptionD] = useState("");
+  const [correctAnswer, setCorrectAnswer] = useState("");
+  const [explanation, setExplanation] = useState("");
+  const [modelAnswer, setModelAnswer] = useState("");
+
+  const addQuestion = trpc.smartSolveAdmin.addQuestion.useMutation({
+    onSuccess: () => {
+      onSuccess();
+      setQuestionText(""); setOptionA(""); setOptionB(""); setOptionC(""); setOptionD(""); setCorrectAnswer(""); setExplanation(""); setModelAnswer("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>新增題目</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>題型</Label>
+            <Select value={questionType} onValueChange={(v) => setQuestionType(v as any)}>
+              <SelectTrigger className="mt-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="multiple_choice">選擇題</SelectItem>
+                <SelectItem value="essay">申論題</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>題目文字 *</Label>
+            <Textarea value={questionText} onChange={e => setQuestionText(e.target.value)} rows={3} className="mt-1" />
+          </div>
+          {questionType === "multiple_choice" && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>選項 A</Label><Input value={optionA} onChange={e => setOptionA(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 B</Label><Input value={optionB} onChange={e => setOptionB(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 C</Label><Input value={optionC} onChange={e => setOptionC(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 D</Label><Input value={optionD} onChange={e => setOptionD(e.target.value)} className="mt-1" /></div>
+              </div>
+              <div>
+                <Label>正確答案</Label>
+                <Select value={correctAnswer} onValueChange={setCorrectAnswer}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue placeholder="選擇正確答案" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["A", "B", "C", "D"].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>解析</Label>
+                <Textarea value={explanation} onChange={e => setExplanation(e.target.value)} rows={2} className="mt-1" />
+              </div>
+            </>
+          )}
+          {questionType === "essay" && (
+            <div>
+              <Label>標準答案</Label>
+              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" />
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={() => {
+            if (!questionText.trim()) return toast.error("請輸入題目文字");
+            addQuestion.mutate({
+              sessionId,
+              questionType,
+              questionText: questionText.trim(),
+              optionA: optionA || null,
+              optionB: optionB || null,
+              optionC: optionC || null,
+              optionD: optionD || null,
+              correctAnswer: correctAnswer || null,
+              explanation: explanation || null,
+              modelAnswer: modelAnswer || null,
+            });
+          }} disabled={addQuestion.isPending}>
+            {addQuestion.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />新增中...</> : "新增"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 編輯題目 Dialog =====
+function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
+  open: boolean;
+  question: any;
+  onClose: () => void;
+  onSave: (data: any) => void;
+  isPending: boolean;
+}) {
+  const [questionText, setQuestionText] = useState(question.questionText ?? "");
+  const [optionA, setOptionA] = useState(question.optionA ?? "");
+  const [optionB, setOptionB] = useState(question.optionB ?? "");
+  const [optionC, setOptionC] = useState(question.optionC ?? "");
+  const [optionD, setOptionD] = useState(question.optionD ?? "");
+  const [correctAnswer, setCorrectAnswer] = useState(question.correctAnswer ?? "");
+  const [explanation, setExplanation] = useState(question.explanation ?? "");
+  const [modelAnswer, setModelAnswer] = useState(question.modelAnswer ?? "");
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>編輯題目</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>題目文字</Label>
+            <Textarea value={questionText} onChange={e => setQuestionText(e.target.value)} rows={3} className="mt-1" />
+          </div>
+          {question.questionType === "multiple_choice" && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>選項 A</Label><Input value={optionA} onChange={e => setOptionA(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 B</Label><Input value={optionB} onChange={e => setOptionB(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 C</Label><Input value={optionC} onChange={e => setOptionC(e.target.value)} className="mt-1" /></div>
+                <div><Label>選項 D</Label><Input value={optionD} onChange={e => setOptionD(e.target.value)} className="mt-1" /></div>
+              </div>
+              <div>
+                <Label>正確答案</Label>
+                <Select value={correctAnswer} onValueChange={setCorrectAnswer}>
+                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["A", "B", "C", "D"].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>解析</Label>
+                <Textarea value={explanation} onChange={e => setExplanation(e.target.value)} rows={2} className="mt-1" />
+              </div>
+            </>
+          )}
+          {question.questionType === "essay" && (
+            <div>
+              <Label>標準答案</Label>
+              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" />
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={() => onSave({
+            questionText,
+            optionA: optionA || null,
+            optionB: optionB || null,
+            optionC: optionC || null,
+            optionD: optionD || null,
+            correctAnswer: correctAnswer || null,
+            explanation: explanation || null,
+            modelAnswer: modelAnswer || null,
+          })} disabled={isPending}>
+            {isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : "儲存"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

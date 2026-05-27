@@ -23,6 +23,7 @@ import ImageEditorModal from "@/components/ImageEditorModal";
 import { VideoCourseEmbedded } from "@/pages/VideoCourse";
 import { CalendarTab } from "@/pages/CalendarTab";
 import PdfViewer from "@/components/PdfViewer";
+import { SmartSolveTab } from "@/components/SmartSolveTab";
 
 interface Source {
   bookId: number;
@@ -2629,7 +2630,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar">("chat");
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
@@ -3022,6 +3023,7 @@ export default function TutorChat() {
               { key: "chapters", label: "智能書本", icon: BookMarked },
               { key: "lecture", label: "智能函授", icon: GraduationCap },
               { key: "practice", label: "智能練題", icon: ListChecks },
+              { key: "solve", label: "智能解題", icon: Brain },
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "calendar", label: "智能考情", icon: Calendar },
             ] as const).map(({ key, label, icon: Icon }) => (
@@ -3172,12 +3174,17 @@ export default function TutorChat() {
       </div>
 
       {/* 練習題 Tab */}
-      {activeTab === "practice" && (
+            {activeTab === "practice" && (
         <div className="flex-1 overflow-y-auto min-h-0">
           <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
         </div>
       )}
-
+      {/* 智能解題 Tab */}
+      {activeTab === "solve" && (
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <SmartSolveTab smartBookId={bookIdNum} />
+        </div>
+      )}
       {/* 知識點 Tab */}
       {activeTab === "lessonpoints" && (
         <div className="flex-1 overflow-y-auto min-h-0">
