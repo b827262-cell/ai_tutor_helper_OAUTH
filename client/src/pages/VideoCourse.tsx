@@ -2457,9 +2457,9 @@ function CourseDetail({
 }
 
 // ==================== 可嵌入版本（用於 TutorChat 分頁）====================
-export function VideoCourseEmbedded({ subjectId, jumpTo, onJumpConsumed }: { subjectId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
+export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery(
-    subjectId ? { subjectId } : undefined
+    bookId ? { bookId } : subjectId ? { subjectId } : undefined
   );
   const [view, setView] = useState<View>("courses");
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);

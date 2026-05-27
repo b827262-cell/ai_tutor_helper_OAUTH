@@ -2920,6 +2920,7 @@ export const videoCorses = mysqlTable("video_courses", {
   description: text("description"),
   coverImage: text("cover_image"),
   subjectId: int("subject_id"), // 類科 ID（null = 全科目通用）
+  smartBookId: int("smart_book_id"), // 關聯書本 ID（null = 未指定書本）
   sortOrder: int("sort_order").default(0).notNull(),
   isPublished: tinyint("is_published").default(0).notNull(), // 0=草稿, 1=發布
   teacherName: varchar("teacher_name", { length: 100 }), // 授課老師姓名

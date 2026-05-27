@@ -85,6 +85,7 @@ export const videoCourseAdminRouter = router({
       title: z.string().min(1),
       description: z.string().optional(),
       subjectId: z.number().nullable().optional(),
+      smartBookId: z.number().nullable().optional(),
       teacherName: z.string().optional(),
       teacherBio: z.string().optional(),
     }))
@@ -96,6 +97,7 @@ export const videoCourseAdminRouter = router({
         title: input.title,
         description: input.description ?? null,
         subjectId: input.subjectId ?? null,
+        smartBookId: input.smartBookId ?? null,
         teacherName: input.teacherName ?? null,
         teacherBio: input.teacherBio ?? null,
         sortOrder: 0,
@@ -114,6 +116,7 @@ export const videoCourseAdminRouter = router({
       description: z.string().optional(),
       isPublished: z.number().optional(),
       subjectId: z.number().nullable().optional(),
+      smartBookId: z.number().nullable().optional(),
       teacherName: z.string().nullable().optional(),
       teacherBio: z.string().nullable().optional(),
     }))
@@ -1066,14 +1069,22 @@ ${sample}
 export const videoCourseStudentRouter = router({
   // 取得已發布的課程列表（支援按 subjectId 過濾）
   listCourses: protectedProcedure
-    .input(z.object({ subjectId: z.number().optional() }).optional())
+    .input(z.object({ subjectId: z.number().optional(), bookId: z.number().optional() }).optional())
     .query(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
     let courses: any[];
 
-    if (input?.subjectId) {
+    if (input?.bookId) {
+      // 有 bookId：只顯示直接關聯該書本的課程
+      const rows = await db2.execute(
+        sql`SELECT vc.* FROM video_courses vc
+            WHERE vc.smart_book_id = ${input.bookId} AND vc.is_published = 1
+            ORDER BY vc.sort_order ASC, vc.id ASC`
+      );
+      courses = (rows as any[])[0] as any[];
+    } else if (input?.subjectId) {
       // 有 subjectId：查詢 tutor_subject_video_courses 關聯表，只顯示管理員已關聯的課程
       const rows = await db2.execute(
         sql`SELECT vc.* FROM video_courses vc
@@ -1083,7 +1094,7 @@ export const videoCourseStudentRouter = router({
       );
       courses = (rows as any[])[0] as any[];
     } else {
-      // 沒有 subjectId：顯示所有已發布課程（/video-course 頁面用）
+      // 沒有 subjectId 也沒有 bookId：顯示所有已發布課程（/video-course 頁面用）
       courses = await db2
         .select()
         .from(videoCorses)

@@ -382,8 +382,9 @@ export default function AdminVideoCourse() {
   });
 
   const [showCourseDialog, setShowCourseDialog] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string; subjectId?: number | null; teacherName?: string; teacherBio?: string } | null>(null);
+  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string; subjectId?: number | null; smartBookId?: number | null; teacherName?: string; teacherBio?: string } | null>(null);
   const { data: allSubjects } = trpc.tutorSubjectsAdmin.getAll.useQuery();
+  const { data: allBooks } = trpc.smartBookAdmin.list.useQuery();
   const [deleteCourseId, setDeleteCourseId] = useState<number | null>(null);
 
   // ---- SRT 分段工具 ----
@@ -750,7 +751,7 @@ export default function AdminVideoCourse() {
                     {course.isPublished ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => {
-                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "", subjectId: course.subjectId ?? null, teacherName: course.teacherName ?? "", teacherBio: course.teacherBio ?? "" });
+                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "", subjectId: course.subjectId ?? null, smartBookId: (course as any).smartBookId ?? null, teacherName: course.teacherName ?? "", teacherBio: course.teacherBio ?? "" });
                     setShowCourseDialog(true);
                   }}>
                     <Edit2 className="w-4 h-4" />
@@ -825,15 +826,33 @@ export default function AdminVideoCourse() {
                   </SelectContent>
                 </Select>
               </div>
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">關聯書本（選填）</label>
+                <p className="text-xs text-gray-500 mb-1">設定後，學生進入該書本的智能函授只會顯示此課程</p>
+                <Select
+                  value={editingCourse?.smartBookId != null ? String(editingCourse.smartBookId) : "none"}
+                  onValueChange={v => setEditingCourse(prev => prev ? { ...prev, smartBookId: v === "none" ? null : Number(v) } : prev)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇書本" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">未指定書本</SelectItem>
+                    {allBooks?.map((b: any) => (
+                      <SelectItem key={b.id} value={String(b.id)}>{b.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCourseDialog(false)}>取消</Button>
               <Button onClick={() => {
                 if (!editingCourse?.title.trim()) return;
                 if (editingCourse.id) {
-                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, teacherName: editingCourse.teacherName ?? null, teacherBio: editingCourse.teacherBio ?? null });
+                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, smartBookId: editingCourse.smartBookId ?? null, teacherName: editingCourse.teacherName ?? null, teacherBio: editingCourse.teacherBio ?? null });
                 } else {
-                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, teacherName: editingCourse.teacherName, teacherBio: editingCourse.teacherBio });
+                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, smartBookId: editingCourse.smartBookId ?? null, teacherName: editingCourse.teacherName, teacherBio: editingCourse.teacherBio });
                 }
               }} disabled={createCourse.isPending || updateCourse.isPending}>
                 {(createCourse.isPending || updateCourse.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}

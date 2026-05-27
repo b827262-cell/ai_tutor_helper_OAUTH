@@ -3248,7 +3248,7 @@ export default function TutorChat() {
       {/* 智能函授 Tab */}
       {activeTab === "lecture" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <LectureCourseTab subjectId={subjectIdFromUrl} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
+          <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
         </div>
       )}
 
@@ -3417,11 +3417,11 @@ type ConversationItem = {
 // =====================================================
 // LectureCourseTab：智能函授（內嵌版，使用影音課程）
 // =====================================================
-function LectureCourseTab({ subjectId, jumpTo, onJumpConsumed }: { subjectId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
+function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void }) {
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <VideoCourseEmbedded subjectId={subjectId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} />
+      <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} />
     </div>
   );
 }
@@ -4002,27 +4002,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
             </p>
           </div>
 
-          {/* 書本下拉選單（同類科有多本書時顯示，選擇後章節跟著切換） */}
-          {subjectBooks && subjectBooks.length > 1 && (
-            <div className="mb-5 p-4 rounded-xl border border-border bg-muted/30">
-              <div className="flex items-center gap-2 mb-2">
-                <FileText className="w-4 h-4 text-violet-500" />
-                <span className="text-sm font-medium">選擇書本</span>
-                <span className="text-xs text-muted-foreground">選擇不同書本可切換章節內容</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  value={selectedBookId}
-                  onChange={(e) => setSelectedBookId(Number(e.target.value))}
-                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-violet-500"
-                >
-                  {subjectBooks.map(b => (
-                    <option key={b.id} value={b.id!}>{b.title}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
+          {/* 書本下拉選單已移除：智能課堂只顯示當前書本的章節 */}
 
           {chaptersLoading ? (
             <div className="space-y-2">
