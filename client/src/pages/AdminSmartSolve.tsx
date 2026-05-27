@@ -338,34 +338,14 @@ export default function AdminSmartSolve() {
                 <div>
                   <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
                   <p className="text-sm text-muted-foreground mt-1">{bookDetail.book.totalPages} 頁</p>
-                  {/* 多選關聯教科書 */}
-                  <div className="mt-2">
-                    <p className="text-xs font-medium text-muted-foreground mb-1">關聯教科書（可複選）：</p>
-                    <div className="flex flex-wrap gap-2">
-                      {(smartBooks ?? []).map((sb: any) => {
-                        const isLinked = (bookRelations ?? []).includes(sb.id);
-                        return (
-                          <button
-                            key={sb.id}
-                            onClick={() => {
-                              if (isLinked) {
-                                removeBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId: sb.id });
-                              } else {
-                                addBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId: sb.id });
-                              }
-                            }}
-                            className={`px-2 py-1 rounded text-xs border transition-colors ${
-                              isLinked
-                                ? "bg-primary text-primary-foreground border-primary"
-                                : "bg-background text-muted-foreground border-border hover:border-primary"
-                            }`}
-                          >
-                            {isLinked ? "✓ " : ""}{sb.title}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* 關聯教科書：已關聯 tag + 搜尋新增 */}
+                  <BookRelationEditor
+                    solveBookId={selectedBookId!}
+                    bookRelations={bookRelations ?? []}
+                    smartBooks={smartBooks ?? []}
+                    onAdd={(smartBookId) => addBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId })}
+                    onRemove={(smartBookId) => removeBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId })}
+                  />
                 </div>
                 <div className="flex items-center gap-2">
                   {/* 公開/隱藏切換 */}
@@ -1073,5 +1053,79 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ===== 關聯教科書編輯器（搜尋選書 + 已關聯 tag）=====
+function BookRelationEditor({
+  solveBookId,
+  bookRelations,
+  smartBooks,
+  onAdd,
+  onRemove,
+}: {
+  solveBookId: number;
+  bookRelations: number[];
+  smartBooks: Array<{ id: number; title: string; author: string | null }>;
+  onAdd: (smartBookId: number) => void;
+  onRemove: (smartBookId: number) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const linkedBooks = smartBooks.filter(sb => bookRelations.includes(sb.id));
+  const unlinkedBooks = smartBooks.filter(sb => !bookRelations.includes(sb.id));
+  const filtered = unlinkedBooks.filter(sb =>
+    sb.title.toLowerCase().includes(search.toLowerCase()) ||
+    (sb.author ?? "").toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="mt-2">
+      <p className="text-xs font-medium text-muted-foreground mb-1">關聯教科書：</p>
+      {/* 已關聯的書本 tag */}
+      <div className="flex flex-wrap gap-1 mb-2">
+        {linkedBooks.length === 0 && (
+          <span className="text-xs text-muted-foreground">尚未關聯任何教科書</span>
+        )}
+        {linkedBooks.map(sb => (
+          <span
+            key={sb.id}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-primary text-primary-foreground"
+          >
+            {sb.title}
+            <button
+              onClick={() => onRemove(sb.id)}
+              className="ml-0.5 hover:opacity-70 font-bold"
+              title="移除關聯"
+            >×</button>
+          </span>
+        ))}
+      </div>
+      {/* 搜尋新增 */}
+      <div className="relative w-64">
+        <Input
+          placeholder="搜尋書名新增關聯..."
+          value={search}
+          onChange={e => { setSearch(e.target.value); setShowDropdown(true); }}
+          onFocus={() => setShowDropdown(true)}
+          onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
+          className="h-7 text-xs"
+        />
+        {showDropdown && search && filtered.length > 0 && (
+          <div className="absolute z-50 top-full left-0 mt-1 w-full max-h-48 overflow-y-auto bg-popover border rounded shadow-md">
+            {filtered.slice(0, 20).map(sb => (
+              <button
+                key={sb.id}
+                className="w-full text-left px-3 py-1.5 text-xs hover:bg-accent"
+                onMouseDown={() => { onAdd(sb.id); setSearch(""); setShowDropdown(false); }}
+              >
+                {sb.title}{sb.author ? ` (${sb.author})` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
