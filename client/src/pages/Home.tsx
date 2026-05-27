@@ -263,28 +263,17 @@ export default function Home() {
             您的24小時隨身助教，快速解決您80%的課業問題
           </p>
 
-          {/* 助教群答疑按鈕 + 朗讀開關 */}
+          {/* 智能學習按鈕 */}
           <div className="flex justify-center items-center gap-3 mt-3 flex-wrap">
             <Button
               variant="default"
               size="sm"
-              onClick={() => setLocation('/tutor')}
+              onClick={() => setLocation('/')}
               className="gap-2 rounded-full"
             >
               <Brain className="w-4 h-4" />
-              助教群答疑
+              智能學習
             </Button>
-            <button
-              onClick={handleToggleAutoSpeak}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium border transition-all ${
-                autoSpeak
-                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
-                  : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
-              }`}
-            >
-              {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              {autoSpeak ? 'AI 自動朗讀：開啟中' : 'AI 自動朗讀：關閉'}
-            </button>
           </div>
         </div>
 
