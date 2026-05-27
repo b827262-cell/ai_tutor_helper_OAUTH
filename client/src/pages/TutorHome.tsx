@@ -51,8 +51,8 @@ function SubjectList({
             <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-5 h-5 text-primary-foreground" />
             </div>
-            <h1 className="text-xl font-bold text-foreground">iBrain AI 助教</h1>
-            <p className="text-muted-foreground text-xs">智能搜尋書本及講義內容，精準回答問題。</p>
+            <h1 className="text-xl font-bold text-foreground">iBrain 智能學習夥伴</h1>
+            <p className="text-muted-foreground text-xs">書籍・課程・測驗一站搞定</p>
             <button
               onClick={() => setShowCreditRules(true)}
               className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors flex-shrink-0"
