@@ -976,7 +976,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
           style={{
             flex: 1,
             minWidth: 0,
-            display: 'flex',
+            display: pdfMode === 'pdf-only' ? 'none' : 'flex',
             flexDirection: 'column',
             overflow: 'visible'
           }}
