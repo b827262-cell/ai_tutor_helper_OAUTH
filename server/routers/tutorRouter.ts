@@ -3805,22 +3805,66 @@ export const savedNotesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      // 取得筆記內容
+      // 取得筆記內容（含 bookId 用於搜尋書本）
       const [note] = await db
-        .select({ title: smartBookSavedMessages.title, question: smartBookSavedMessages.question, content: smartBookSavedMessages.content, note: smartBookSavedMessages.note })
+        .select({ title: smartBookSavedMessages.title, question: smartBookSavedMessages.question, content: smartBookSavedMessages.content, note: smartBookSavedMessages.note, bookId: smartBookSavedMessages.bookId })
         .from(smartBookSavedMessages)
         .where(and(eq(smartBookSavedMessages.id, input.noteId), eq(smartBookSavedMessages.userId, ctx.user.id)))
         .limit(1);
       if (!note) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // 用關鍵字搜尋書本 pageIndex，找相關頁面內容（與智能問答相同邏輯）
+      let bookContent = "";
+      if (note.bookId) {
+        try {
+          const { smartBooks } = await import("../../drizzle/schema");
+          const [book] = await db
+            .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex })
+            .from(smartBooks)
+            .where(eq(smartBooks.id, note.bookId))
+            .limit(1);
+          if (book?.extractedText && book?.pageIndex) {
+            const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+            const extractedText = book.extractedText;
+            // 從問題和筆記標題提取關鍵字
+            const searchText = `${input.question} ${note.title || ""} ${note.question || ""}`;
+            const rawTokens = searchText.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter(k => k.length >= 2 && k.length <= 10);
+            const keywords: string[] = [...new Set(rawTokens)].slice(0, 8);
+            // 搜尋包含關鍵字的頁面
+            const matchedPages: Array<{ page: number; score: number }> = [];
+            for (const entry of pageIndex) {
+              const pageText = extractedText.slice(entry.startChar, entry.endChar);
+              let score = 0;
+              for (const kw of keywords) {
+                if (pageText.includes(kw)) score++;
+              }
+              if (score > 0) matchedPages.push({ page: entry.page, score });
+            }
+            // 取分數最高的前 3 頁
+            const topPages = matchedPages.sort((a, b) => b.score - a.score).slice(0, 3);
+            for (const { page } of topPages) {
+              const entry = pageIndex.find(p => p.page === page);
+              if (entry) {
+                const text = extractedText.slice(entry.startChar, entry.endChar);
+                bookContent += `[第 ${page} 頁]\n${text}\n\n`;
+              }
+            }
+          }
+        } catch { /* 書本搜尋失敗不影響主要回答 */ }
+      }
+
       const context = `筆記標題：${note.title || "（無標題）"}
 原始問題：${note.question || "（無）"}
 AI 回覆內容：
 ${note.content || "（無）"}
 個人筆記：${note.note || "（無）"}`;
+
+      const bookSection = bookContent ? `\n\n---\n書本相關頁面內容（請優先根據此內容回答）：\n${bookContent.slice(0, 2000)}` : "";
+
       const response = await invokeLLM({
         messages: [
-          { role: "system", content: "你是一位專業的學習助教，學生正在查看一則筆記，並針對筆記內容提問。請根據筆記內容給予精準、清晰的回答（200字以內）。回答全程使用繁體中文，嚴禁出現漢語拼音。" },
-          { role: "user", content: `${context}\n\n學生問：${input.question}` },
+          { role: "system", content: "你是一位專業的學習助教，學生正在查看一則筆記，並針對筆記內容提問。請優先根據「書本相關頁面內容」回答，若書本中找不到，再根據筆記內容回答。回答精準清晰（200字以內），使用繁體中文，嚴禁出現漢語拼音。" },
+          { role: "user", content: `${context}${bookSection}\n\n學生問：${input.question}` },
         ],
       });
       return { answer: response.choices[0]?.message?.content ?? "" };

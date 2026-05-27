@@ -4349,17 +4349,26 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       );
                                     })}
                                   </div>
-                                  {/* 自由提問已移至對話底部獨立輸入框 */}
-                                  {/* 下一題按鈕 */}
-                                  {phase === "feedback" && !isLoading && pendingNextKP && (
-                                    <div className="mt-3 flex justify-end">
-                                      <Button
-                                        size="sm"
-                                        className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
-                                        onClick={handleNextQuestion}
+                                  {/* 下一題按鈕 + 加到智能筆記 */}
+                                  {phase === "feedback" && !isLoading && (
+                                    <div className="mt-3 flex items-center justify-between gap-2">
+                                      <button
+                                        onClick={() => currentKP && handleSaveKPToNotes(currentKP, answeredQuiz ?? undefined, selectedAnswer ?? undefined)}
+                                        disabled={saveNotesMutation.isPending || !currentKP}
+                                        className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors disabled:opacity-50"
                                       >
-                                        下一題 <ArrowRight className="w-3.5 h-3.5" />
-                                      </Button>
+                                        <BookMarked className="w-3.5 h-3.5" />
+                                        {saveNotesMutation.isPending ? "儲存中..." : "有疑問？加到智能筆記"}
+                                      </button>
+                                      {pendingNextKP && (
+                                        <Button
+                                          size="sm"
+                                          className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                                          onClick={handleNextQuestion}
+                                        >
+                                          下一題 <ArrowRight className="w-3.5 h-3.5" />
+                                        </Button>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -4490,33 +4499,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
             </div>
           )}
 
-          {/* 獨立問老師輸入框（考題卡片外面，對話底部） */}
-          {(phase === "quiz" || phase === "feedback") && (
-            <div className="px-4 py-3 border-t border-border bg-background/80 backdrop-blur-sm sticky bottom-0">
-              <div className="flex gap-2">
-                <Input
-                  placeholder="有問題可以問老師..."
-                  value={userInput}
-                  onChange={(e) => setUserInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleAskFreeQuestion()}
-                  className="flex-1 h-10 text-sm"
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleAskFreeQuestion}
-                  disabled={!userInput.trim() || askQuestionMutation.isPending}
-                  className="h-10 px-3"
-                >
-                  {askQuestionMutation.isPending ? (
-                    <span className="text-xs">回覆中...</span>
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </Button>
-              </div>
-            </div>
-          )}
+          {/* 問老師輸入框已移除，改用「加到智能筆記」功能 */}
 
           <div ref={bottomRef} />
         </div>
