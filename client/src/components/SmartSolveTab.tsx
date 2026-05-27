@@ -587,7 +587,6 @@ function PracticeView({
                 onSelectAnswer={handleSelectAnswer}
                 onSubmitEssay={handleSubmitEssay}
                 submitting={submitting}
-                onToggleAnswer={() => setShowAnswer(v => !v)}
                 onNext={() => { if (currentIdx < totalQuestions - 1) setCurrentIdx(currentIdx + 1); }}
                 onPrev={() => { if (currentIdx > 0) setCurrentIdx(currentIdx - 1); }}
                 isFirst={currentIdx === 0}
@@ -617,7 +616,6 @@ function QuestionCard({
   onSelectAnswer,
   onSubmitEssay,
   submitting,
-  onToggleAnswer,
   onNext,
   onPrev,
   isFirst,
@@ -637,7 +635,6 @@ function QuestionCard({
   onSelectAnswer: (option: string) => void;
   onSubmitEssay: () => void;
   submitting: boolean;
-  onToggleAnswer: () => void;
   onNext: () => void;
   onPrev: () => void;
   isFirst: boolean;
@@ -782,12 +779,7 @@ function QuestionCard({
         </div>
       )}
 
-      {/* 選擇題：收起/顯示解析（小按鈕） */}
-      {question.questionType === "multiple_choice" && hasAnswered && (
-        <button onClick={onToggleAnswer} className="text-xs text-muted-foreground hover:text-foreground underline w-full text-center">
-          {showAnswer ? "收起解析" : "顯示解析"}
-        </button>
-      )}
+
 
       {/* 收藏筆記 + 問AI 按鈕 */}
       <div className="flex gap-2">
