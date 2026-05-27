@@ -956,7 +956,7 @@ export const tutorPublicRouter = router({
               .select({ title: smartBookChapters.title })
               .from(smartBookChapters)
               .where(eq(smartBookChapters.bookId, bookId0))
-              .orderBy(smartBookChapters.pageStart)
+              .orderBy(smartBookChapters.startPage)
               .limit(10);
             chapterTitles = chapters.map(c => c.title).filter(Boolean);
           }
@@ -4894,7 +4894,7 @@ ${chapterText || "（無文字內容）"}
         .select({ title: smartBookChapters.title })
         .from(smartBookChapters)
         .where(eq(smartBookChapters.bookId, input.bookId))
-        .orderBy(smartBookChapters.pageStart)
+        .orderBy(smartBookChapters.startPage)
         .limit(10);
       const chapterTitles = chapters.map((c: any) => c.title).filter(Boolean);
       const contextHint = chapterTitles.length > 0 ? `書本章節：${chapterTitles.join('、')}` : '';
