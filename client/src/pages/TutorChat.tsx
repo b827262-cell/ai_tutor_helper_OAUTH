@@ -3411,6 +3411,7 @@ type ConversationItem = {
   quiz?: QuizData; // 已答題的選擇題（用於收合顯示）
   selectedAnswer?: string; // 學生選擇的答案
   isCollapsed?: boolean; // 歷史知識點預設收合
+  isQA?: boolean; // 問老師的回答（不屬於知識點，不觸發考題卡片）
 };
 
 // =====================================================
@@ -3803,7 +3804,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
 
   const askQuestionMutation = trpc.aiClassroom.askQuestion.useMutation({
     onSuccess: (data) => {
-      setConversation(prev => [...prev, { role: "teacher", content: data.content }]);
+      setConversation(prev => [...prev, { role: "teacher", content: data.content, isQA: true }]);
       // 回到 quiz 階段繼續等待學生作答
       setPhase("quiz");
       setUserInput("");
@@ -4212,7 +4213,9 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
           <div className="space-y-4">
             {conversation.map((item, i) => {
               // 判斷是否為最後一個 teacher 訊息（用來嵌入選擇題）
-              const isLastTeacher = item.role === "teacher" && i === conversation.map((c, idx) => c.role === "teacher" ? idx : -1).filter(x => x >= 0).at(-1);
+              // isLastTeacher: 最後一個「知識點」teacher 訊息（排除問老師的 QA 回答）
+              const lastKPTeacherIdx = conversation.map((c, idx) => (c.role === "teacher" && !c.isQA) ? idx : -1).filter(x => x >= 0).at(-1);
+              const isLastTeacher = item.role === "teacher" && !item.isQA && i === lastKPTeacherIdx;
               const showInlineQuiz = isLastTeacher && (phase === "quiz" || phase === "feedback");
               const displayQuiz = phase === "feedback" ? answeredQuiz : currentQuiz;
               const hasAnswered = !!selectedAnswer;
