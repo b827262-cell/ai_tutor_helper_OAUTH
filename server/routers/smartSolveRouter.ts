@@ -274,84 +274,125 @@ export const smartSolveAdminRouter = router({
 
           // 提取文字
           const { fullText, pageTexts } = await extractPdfText(tmpPath);
+          const totalPages = pageTexts.length;
 
-          // 取前 40000 字（包含目錄與前幾個場次）
-          const tocText = fullText.slice(0, 40000);
-          // 建立頁碼索引（每頁前200字，取前60頁）
-          const pageIndex = pageTexts.slice(0, 60).map(p => `第${p.page}頁: ${p.text.slice(0, 200).replace(/\n/g, ' ')}`).join("\n");
+          // ===== 第一步：用 Regex 直接從目錄文字解析 =====
+          // 目錄格式：「考試名稱（科目）…… 頁碼」或「考試名稱（科目） 頁碼」
+          // 取前 5 頁文字（目錄通常在前幾頁）
+          const tocPages = pageTexts.slice(0, 8).map(p => p.text).join("\n");
+          
+          // Regex：匹配「年份+考試名稱（含括號科目）+ 數字頁碼」
+          // 支援格式：「114年初等考試（會計學大意）…… 1」或「114年初等考試（會計學大意）1」
+          const tocLineRegex = /([\d]{2,3}年[^\n\d（(]{2,30}(?:[（(][^）)]{2,20}[）)])?)[\s\.。·…\u2026]*([\d]{1,4})\s*$/gm;
+          const regexMatches: Array<{ title: string; startPage: number }> = [];
+          let m: RegExpExecArray | null;
+          while ((m = tocLineRegex.exec(tocPages)) !== null) {
+            const title = m[1].trim().replace(/[\s\.。·…\u2026]+$/, "");
+            const page = parseInt(m[2], 10);
+            // 過濾掉頁碼不合理的（超過總頁數或為0）
+            if (page > 0 && page <= totalPages + 10) {
+              regexMatches.push({ title, startPage: page });
+            }
+          }
 
-          await db2.update(smartSolveBooks).set({ processingStep: "AI 分析場次中..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+          console.log(`[smartSolve] detectSessions: regex found ${regexMatches.length} sessions from TOC`);
+          console.log(`[smartSolve] TOC text (first 2000 chars):`, tocPages.slice(0, 2000));
 
-          // AI 偵測場次
-          const response = await invokeLLM({
-            messages: [
-              {
-                role: "system",
-                content: `你是一個考試解題書分析專家。請從解題書的目錄文字中識別所有「考試場次」。
+          let aiSessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> = [];
 
-這類解題書的目錄格式通常是：
-「考試名稱（科目）…… 頁碼」
-例如：
-「114年初等考試（會計學大意）…… 1」
-「114年關務人員三等特考（中級會計學）…… 14」
-「114年高考三級（會計學）…… 84」
+          if (regexMatches.length >= 2) {
+            // Regex 成功找到場次，直接使用，不需要 AI
+            // 計算 endPage
+            for (let i = 0; i < regexMatches.length; i++) {
+              const next = regexMatches[i + 1];
+              const endPage = next ? next.startPage - 1 : totalPages;
+              const title = regexMatches[i].title;
+              // 從標題提取 examCategory 和 examSubject
+              const subjectMatch = title.match(/[（(]([^）)]+)[）)]/);
+              const examSubject = subjectMatch ? subjectMatch[1] : "";
+              const examCategory = title.replace(/[（(][^）)]+[）)]/, "").replace(/\d+年/, "").trim();
+              aiSessions.push({
+                title,
+                examCategory,
+                examSubject,
+                startPage: regexMatches[i].startPage,
+                endPage,
+              });
+            }
+            await db2.update(smartSolveBooks).set({ processingStep: `Regex 解析完成，共 ${aiSessions.length} 個場次` }).where(eq(smartSolveBooks.id, input.solveBookId));
+          } else {
+            // Regex 找不到，才用 AI（但嚴格限制只能用文字中出現的內容）
+            await db2.update(smartSolveBooks).set({ processingStep: "AI 分析場次中..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+            
+            // 取前 40000 字
+            const tocText = fullText.slice(0, 40000);
+            const pageIndex = pageTexts.slice(0, 60).map(p => `第${p.page}頁: ${p.text.slice(0, 200).replace(/\n/g, ' ')}`).join("\n");
 
-識別規則：
-1. 每一行「考試名稱 + 頁碼」就是一個場次
-2. 考試名稱通常包含：年份（如114年）+ 考試類型（如初等考試、高考、特考）+ 科目（括號內）
-3. 頁碼是目錄行最後的數字
-4. startPage = 該行的頁碼數字
-5. endPage = 下一個場次的 startPage - 1（最後一個場次的 endPage = 書本總頁數）
-6. 若目錄格式不明，至少回傳 1 個場次（整本書）
+            const response = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: `你是一個考試解題書分析專家。請從以下「實際提取的目錄文字」中識別考試場次。
+
+【重要限制】：
+- 只能使用文字中「實際出現」的考試名稱和頁碼
+- 絕對不能自行推測、補充或捏造任何場次
+- 如果文字中只有114年的考試，就只能回傳114年的場次
+- 每個場次的 startPage 必須是文字中實際出現的數字
+- 若完全找不到場次，回傳 1 個場次（整本書，startPage=1, endPage=${totalPages}）
 
 提取欄位：
-- title：完整考試名稱（含科目），例如「114年初等考試（會計學大意）」
-- examCategory：考試類別，例如「初等考試」「高考三級」「地方特考」
-- examSubject：科目，例如「會計學大意」「中級會計學」「會計學概要」
-- startPage：PDF 物理頁碼（目錄中的頁碼數字）
-- endPage：下一場次 startPage - 1
+- title：文字中實際出現的完整考試名稱
+- examCategory：考試類別（從 title 提取）
+- examSubject：科目（從 title 括號內提取）
+- startPage：文字中實際出現的頁碼數字
+- endPage：下一場次 startPage - 1（最後一個 = ${totalPages}）
 
 只回傳 JSON，不要其他文字`,
-              },
-              {
-                role: "user",
-                content: `解題書名稱：${book.title}\n\n目錄文字（前40000字）：\n\n${tocText}\n\n頁碼索引（每頁前200字，用於確認各頁內容）：\n${pageIndex}`,
-              },
-            ],
-            response_format: {
-              type: "json_schema",
-              json_schema: {
-                name: "sessions",
-                strict: true,
-                schema: {
-                  type: "object",
-                  properties: {
-                    sessions: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          title: { type: "string" },
-                          examCategory: { type: "string" },
-                          examSubject: { type: "string" },
-                          startPage: { type: "integer" },
-                          endPage: { type: "integer" },
+                },
+                {
+                  role: "user",
+                  content: `解題書名稱：${book.title}\n總頁數：${totalPages}\n\n目錄文字（前40000字，請只使用此文字中的內容）：\n\n${tocText}`,
+                },
+              ],
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "sessions",
+                  strict: true,
+                  schema: {
+                    type: "object",
+                    properties: {
+                      sessions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string" },
+                            examCategory: { type: "string" },
+                            examSubject: { type: "string" },
+                            startPage: { type: "integer" },
+                            endPage: { type: "integer" },
+                          },
+                          required: ["title", "examCategory", "examSubject", "startPage", "endPage"],
+                          additionalProperties: false,
                         },
-                        required: ["title", "examCategory", "examSubject", "startPage", "endPage"],
-                        additionalProperties: false,
                       },
                     },
+                    required: ["sessions"],
+                    additionalProperties: false,
                   },
-                  required: ["sessions"],
-                  additionalProperties: false,
                 },
               },
-            },
-          });
+            });
 
-          const rawContent = response?.choices?.[0]?.message?.content;
-          const parsed = parseLLMJson<{ sessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> }>(rawContent);
-          const aiSessions = parsed?.sessions ?? [];
+            const rawContent = response?.choices?.[0]?.message?.content;
+            const parsed = parseLLMJson<{ sessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> }>(rawContent);
+            aiSessions = parsed?.sessions ?? [];
+            
+            // 驗證：過濾掉頁碼超過總頁數的場次（AI 幻覺保護）
+            aiSessions = aiSessions.filter(s => s.startPage > 0 && s.startPage <= totalPages + 10);
+          }
 
           // 清除舊場次
           await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.solveBookId, input.solveBookId));
