@@ -275,7 +275,7 @@ function PracticeView({
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [showAnswer, setShowAnswer] = useState(false);
+  const [showAnswer, setShowAnswer] = useState(true); // 預設顯示解析
   const [essayAnswer, setEssayAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{
@@ -291,7 +291,7 @@ function PracticeView({
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
   const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
-  const pdfContainerRef = useRef<HTMLDivElement>(null);
+  // pdfContainerRef 已不需要，改用 PdfViewer 的 onCapture prop
 
   const saveNote = trpc.savedNotes.save.useMutation({
     onSuccess: () => toast.success("已收藏到智能筆記「智能解題」資料夾"),
@@ -352,42 +352,16 @@ function PracticeView({
     submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: essayAnswer });
   };
 
-  // 截圖 PDF 區域
-  const handleScreenshot = useCallback(async (target: "essay" | "ask") => {
-    if (!pdfContainerRef.current) {
-      toast.error("找不到 PDF 區域");
-      return;
-    }
-    try {
-      toast.info("截圖中...");
-      // 方法 1：直接讀取 PDF.js 已渲染的 canvas（繞過 CORS 沙盒沙限制）
-      const pdfCanvas = pdfContainerRef.current.querySelector("canvas") as HTMLCanvasElement | null;
-      if (pdfCanvas) {
-        try {
-          const dataUrl = pdfCanvas.toDataURL("image/png");
-          if (dataUrl && dataUrl !== "data:,") {
-            setScreenshotTarget(target);
-            setScreenshotSrc(dataUrl);
-            return;
-          }
-        } catch {
-          // canvas 被沙盒沙污染，改用 html2canvas
-        }
-      }
-      // 方法 2：回退到 html2canvas
-      const canvas = await html2canvas(pdfContainerRef.current, {
-        useCORS: true,
-        allowTaint: true,
-        scale: 1.5,
-        logging: false,
-        foreignObjectRendering: false,
-      });
-      const dataUrl = canvas.toDataURL("image/png");
-      setScreenshotTarget(target);
-      setScreenshotSrc(dataUrl);
-    } catch (err) {
-      toast.error("截圖失敗，請重試");
-    }
+  // 截圖：透過 pdfCaptureTs 觸發 PdfViewer 的 onCapture
+  const [pdfCaptureTs, setPdfCaptureTs] = useState(0);
+  const [pendingScreenshotTarget, setPendingScreenshotTarget] = useState<"essay" | "ask">("ask");
+  const handleScreenshot = useCallback((target: "essay" | "ask") => {
+    setPendingScreenshotTarget(target);
+    setScreenshotTarget(target);
+    setPdfCaptureTs(Date.now()); // 觸發 PdfViewer 的 onCapture
+  }, []);
+  const handlePdfCapture = useCallback((dataUrl: string) => {
+    setScreenshotSrc(dataUrl);
   }, []);
 
   // 截圖編輯完成後貼入
@@ -444,12 +418,35 @@ function PracticeView({
     });
   }, [currentQuestion, bookId, subjectName, lastResult, saveNote]);
 
-  // 問AI
-  const handleAskAI = useCallback(() => {
-    if (!currentQuestion || !onAskAI) return;
-    const q = `請幫我解析這道題目：\n${currentQuestion.questionText}`;
-    onAskAI(q);
-  }, [currentQuestion, onAskAI]);
+  // 頁面內 AI 解析
+  const [aiExplanation, setAiExplanation] = useState<string | null>(null);
+  const [aiExplaining, setAiExplaining] = useState(false);
+  const solveQuestion = trpc.smartSolveStudent.solveQuestion.useMutation();
+  const handleAskAI = useCallback(async () => {
+    if (!currentQuestion) return;
+    setAiExplanation(null);
+    setAiExplaining(true);
+    try {
+      const options = ["A", "B", "C", "D"]
+        .map(l => ({ label: l, text: currentQuestion[`option${l}`] ?? "" }))
+        .filter(o => o.text);
+      const result = await solveQuestion.mutateAsync({
+        questionText: currentQuestion.questionText,
+        options: options.length > 0 ? options : undefined,
+        correctAnswer: currentQuestion.correctAnswer ?? undefined,
+        explanation: currentQuestion.explanation ?? undefined,
+        bookTitle: bookDetail?.title ?? undefined,
+        subjectName: subjectName ?? undefined,
+      });
+      setAiExplanation(result.explanation);
+    } catch {
+      toast.error("AI 解析失敗，請稍後再試");
+    } finally {
+      setAiExplaining(false);
+    }
+  }, [currentQuestion, bookDetail, subjectName, solveQuestion]);
+  // 切換題目時清除 AI 解析
+  useEffect(() => { setAiExplanation(null); }, [currentIdx]);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
@@ -531,8 +528,16 @@ function PracticeView({
                 <Camera className="w-3.5 h-3.5" />截圖
               </button>
             </div>
-            <div ref={pdfContainerRef} className="flex-1 overflow-hidden">
-              <PdfViewer url={pdfUrl} externalPage={pdfPageForce.page} externalPageTs={pdfPageForce.ts} onPageChange={setPdfPage} className="h-full" />
+            <div className="flex-1 overflow-hidden">
+              <PdfViewer
+                url={pdfUrl}
+                externalPage={pdfPageForce.page}
+                externalPageTs={pdfPageForce.ts}
+                onPageChange={setPdfPage}
+                captureTs={pdfCaptureTs}
+                onCapture={handlePdfCapture}
+                className="h-full"
+              />
             </div>
           </div>
         )}
@@ -583,7 +588,9 @@ function PracticeView({
                 isLast={currentIdx === totalQuestions - 1}
                 onJumpToPdfPage={(page) => { setPdfPage(page); setPdfPageForce({ page, ts: Date.now() }); }}
                 onSaveNote={handleSaveNote}
-                onAskAI={onAskAI ? handleAskAI : undefined}
+                onAskAI={handleAskAI}
+                aiExplanation={aiExplanation}
+                aiExplaining={aiExplaining}
                 isSavingNote={saveNote.isPending}
               />
             )}
@@ -612,6 +619,8 @@ function QuestionCard({
   onJumpToPdfPage,
   onSaveNote,
   onAskAI,
+  aiExplanation,
+  aiExplaining,
   isSavingNote,
 }: {
   question: any;
@@ -630,6 +639,8 @@ function QuestionCard({
   onJumpToPdfPage: (page: number) => void;
   onSaveNote: () => void;
   onAskAI?: () => void;
+  aiExplanation?: string | null;
+  aiExplaining?: boolean;
   isSavingNote: boolean;
 }) {
   const record = question.myRecord;
@@ -765,11 +776,11 @@ function QuestionCard({
         </div>
       )}
 
-      {/* 選擇題：查看解析 */}
+      {/* 選擇題：收起/顯示解析（小按鈕） */}
       {question.questionType === "multiple_choice" && hasAnswered && (
-        <Button variant="outline" size="sm" onClick={onToggleAnswer} className="w-full">
-          {showAnswer ? <><EyeOff className="w-4 h-4 mr-2" />收起解析</> : <><Eye className="w-4 h-4 mr-2" />查看解析</>}
-        </Button>
+        <button onClick={onToggleAnswer} className="text-xs text-muted-foreground hover:text-foreground underline w-full text-center">
+          {showAnswer ? "收起解析" : "顯示解析"}
+        </button>
       )}
 
       {/* 收藏筆記 + 問AI 按鈕 */}
@@ -789,13 +800,24 @@ function QuestionCard({
             variant="outline"
             size="sm"
             onClick={onAskAI}
+            disabled={aiExplaining}
             className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
           >
-            <MessageCircle className="w-4 h-4 mr-1" />問 AI
+            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <MessageCircle className="w-4 h-4 mr-1" />}
+            {aiExplaining ? "AI 解析中..." : "問 AI"}
           </Button>
         )}
       </div>
-
+      {/* AI 解析內容 */}
+      {aiExplanation && (
+        <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Sparkles className="w-4 h-4 text-blue-600" />
+            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 詳解</span>
+          </div>
+          <div className="text-sm text-blue-900 dark:text-blue-100 whitespace-pre-wrap leading-relaxed">{aiExplanation}</div>
+        </div>
+      )}
       {/* 上一題 / 下一題 */}
       <div className="flex gap-2 pt-1">
         <Button variant="outline" size="sm" onClick={onPrev} disabled={isFirst} className="flex-1">

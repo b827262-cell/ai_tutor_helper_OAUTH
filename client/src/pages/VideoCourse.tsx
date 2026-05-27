@@ -386,6 +386,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   // PDF 智能書本功能（章節目錄、縮放、購書憑證）
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
   const [pdfScale, setPdfScale] = useState(1.0);
+  // PDF 截圖
+  const [pdfCaptureTs, setPdfCaptureTs] = useState<number>(0);
+  const [pdfScreenshotSrc, setPdfScreenshotSrc] = useState<string | null>(null);
   const [showPdfSidebar, setShowPdfSidebar] = useState(true);
   // showPdfChat 已停用：AI 問答統一由右下角發問
   const [showPdfChat] = useState(false);
@@ -1444,6 +1447,14 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                   ><ZoomIn className="w-3 h-3" /></button>
                 </div>
 
+                {/* 截圖按鈕 */}
+                <button
+                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
+                  onClick={() => setPdfCaptureTs(Date.now())}
+                  title="截取當前 PDF 頁面"
+                >
+                  <Camera className="w-3.5 h-3.5" />截圖
+                </button>
                 {/* AI 問答入口提示（由右下角統一發問） */}
                 <span className="text-[10px] text-muted-foreground bg-muted/50 px-2 py-1 rounded-lg flex items-center gap-1">
                   <MessageSquare className="w-3 h-3" />
@@ -1474,6 +1485,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     scale={pdfScale}
                     watermark={watermarkSettings}
                     voucherCode={myWatermarkCode}
+                    captureTs={pdfCaptureTs}
+                    onCapture={(dataUrl) => setPdfScreenshotSrc(dataUrl)}
                   />
                 )}
               </div>
@@ -2286,12 +2299,34 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
               </div>
             </div>
           )}
-        </DialogContent>
+                </DialogContent>
       </Dialog>
+      {/* PDF 截圖裁切強式視窗 */}
+      {pdfScreenshotSrc && (
+        <Dialog open={true} onOpenChange={() => setPdfScreenshotSrc(null)}>
+          <DialogContent className="max-w-4xl w-full h-[90vh] flex flex-col p-0">
+            <DialogHeader className="px-4 py-3 border-b flex-shrink-0">
+              <DialogTitle>截圖裁切</DialogTitle>
+            </DialogHeader>
+            <div className="flex-1 overflow-hidden">
+              <ImageCropper
+                src={pdfScreenshotSrc}
+                onConfirm={(croppedDataUrl) => {
+                  setScreenshotDataUrl(croppedDataUrl);
+                  setQuestionMode('screenshot');
+                  setShowQuestion(true);
+                  setPdfScreenshotSrc(null);
+                  toast.success('截圖已貼入，可直接發問！');
+                }}
+                onCancel={() => setPdfScreenshotSrc(null)}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
-
 // ==================== 課程詳情（單元列表）====================
 function CourseDetail({
   courseId,

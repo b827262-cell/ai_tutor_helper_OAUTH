@@ -1918,6 +1918,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
   const [pdfScale, setPdfScale] = useState<number>(1.0);
+  // 截圖
+  const [bookCaptureTs, setBookCaptureTs] = useState<number>(0);
+  const [bookScreenshotSrc, setBookScreenshotSrc] = useState<string | null>(null);
+  const handleBookCapture = (dataUrl: string) => { setBookScreenshotSrc(dataUrl); };
   // 購書憑證
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
@@ -2368,6 +2372,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <ZoomIn className="w-3 h-3" />
             </button>
           </div>
+                    <button
+            className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
+            onClick={() => setBookCaptureTs(Date.now())}
+            title="截取當前 PDF 頁面"
+          >
+            <Camera className="w-3.5 h-3.5" />截圖
+          </button>
           <button
             className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
               showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
@@ -2377,7 +2388,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <MessageSquare className="w-3.5 h-3.5" />
             {showChat ? '關閉問答' : '開啟 AI 問答'}
           </button>
-
         </div>
         <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
           <PdfViewer
@@ -2389,6 +2399,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             scale={pdfScale}
             watermark={watermarkSettings}
             voucherCode={studentWatermarkCode}
+            captureTs={bookCaptureTs}
+            onCapture={handleBookCapture}
           />
         </div>
       </div>
@@ -2585,11 +2597,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </>
       )}
 
-      {/* 擷取全文快取已静默存入資料庫，不顯示給學生 */}
+            {/* 擷取全文快取已静默存入資料庫，不顯示給學生 */}
+      {/* 截圖裁切強式視窗 */}
+      {bookScreenshotSrc && (
+        <ImageEditorModal
+          src={bookScreenshotSrc}
+          onConfirm={(editedDataUrl) => {
+            setSplitPendingImages(prev => [...prev, editedDataUrl]);
+            setBookScreenshotSrc(null);
+            toast.success('截圖已貼入問答框！');
+          }}
+          onCancel={() => setBookScreenshotSrc(null)}
+        />
+      )}
     </div>
   );
 }
-
 // ─── 點數顯示元件 ─────────────────────────────────────────────────────────────────────────────────
 function CreditsDisplay() {
   const { user } = useAuth();

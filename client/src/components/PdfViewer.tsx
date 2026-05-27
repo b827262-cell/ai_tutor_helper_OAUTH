@@ -65,6 +65,10 @@ interface PdfViewerProps {
   splitPageMode?: boolean;
   /** 單頁模式下的總頁數 */
   splitTotalPages?: number;
+  /** 截圖回調：截取當前頁 canvas 並回傳 base64 dataURL */
+  onCapture?: (dataUrl: string) => void;
+  /** 觸發截圖的時間戳（每次變化時自動截圖） */
+  captureTs?: number;
 }
 
 export default function PdfViewer({
@@ -82,6 +86,8 @@ export default function PdfViewer({
   bookId,
   splitPageMode = false,
   splitTotalPages,
+  onCapture,
+  captureTs,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -93,6 +99,47 @@ export default function PdfViewer({
 
   // 容器寬度自適應
   const containerRef = useRef<HTMLDivElement>(null);
+  const pdfPageRef = useRef<HTMLDivElement>(null); // 指向 PDF Page 渲染容器
+
+  // 截圖函式：直接讀取 PDF.js 渲染的 canvas
+  const captureCurrentPage = useCallback(() => {
+    if (!onCapture) return;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 找到 PDF.js 渲染的主 canvas（在 pdfPageRef 內）
+    const targetRef = pdfPageRef.current ?? containerRef.current;
+    if (!targetRef) return;
+    const canvases = targetRef.querySelectorAll("canvas");
+    // 取最大的 canvas（PDF 主頁面，非縮圖）
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      const area = c.width * c.height;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
+    });
+    if (!mainCanvas) return;
+    try {
+      const dataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      onCapture(dataUrl);
+    } catch {
+      // canvas 被污染，嘗試用 html2canvas 截取整個 PDF 內容區
+      import("html2canvas").then(({ default: html2canvas }) => {
+        html2canvas(targetRef, { useCORS: true, allowTaint: true, scale: 1 }).then(c => {
+          onCapture(c.toDataURL("image/png"));
+        });
+      });
+    }
+  }, [onCapture]);
+
+  // 當 captureTs 變化時自動截圖
+  useEffect(() => {
+    if (captureTs && captureTs > 0) {
+      // 稍微延遲確保 PDF 已渲染完成
+      const timer = setTimeout(() => captureCurrentPage(), 100);
+      return () => clearTimeout(timer);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captureTs]);
+
   const [containerWidth, setContainerWidth] = useState<number>(800);
 
   useEffect(() => {
@@ -361,46 +408,50 @@ export default function PdfViewer({
         {!error && (
           splitPageMode && singlePageUrl ? (
             // 單頁模式：每頁是獨立的單頁 PDF
-            <Document
-              file={singlePageUrl}
-              onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoading(false); setError(null); }}
-              onLoadError={onDocumentLoadError}
-              loading={null}
-              error={null}
-              className="flex flex-col items-center py-2"
-            >
-              <Page
-                pageNumber={1}
-                width={renderWidth}
+            <div ref={pdfPageRef}>
+              <Document
+                file={singlePageUrl}
+                onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoading(false); setError(null); }}
+                onLoadError={onDocumentLoadError}
                 loading={null}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-                className="shadow-lg"
-              />
-            </Document>
+                error={null}
+                className="flex flex-col items-center py-2"
+              >
+                <Page
+                  pageNumber={1}
+                  width={renderWidth}
+                  loading={null}
+                  renderTextLayer={false}
+                  renderAnnotationLayer={false}
+                  className="shadow-lg"
+                />
+              </Document>
+            </div>
           ) : splitPageMode && singlePageLoading ? (
             <div className="flex items-center justify-center h-full">
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
             </div>
           ) : !splitPageMode ? (
             // 完整 PDF 模式
-            <Document
-              file={proxyUrl}
-              onLoadSuccess={onDocumentLoadSuccess}
-              onLoadError={onDocumentLoadError}
-              loading={null}
-              error={null}
-              className="flex flex-col items-center py-2"
-            >
-              <Page
-                pageNumber={pageNumber}
-                width={renderWidth}
+            <div ref={pdfPageRef}>
+              <Document
+                file={proxyUrl}
+                onLoadSuccess={onDocumentLoadSuccess}
+                onLoadError={onDocumentLoadError}
                 loading={null}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-                className="shadow-lg"
-              />
-            </Document>
+                error={null}
+                className="flex flex-col items-center py-2"
+              >
+                <Page
+                  pageNumber={pageNumber}
+                  width={renderWidth}
+                  loading={null}
+                  renderTextLayer={false}
+                  renderAnnotationLayer={false}
+                  className="shadow-lg"
+                />
+              </Document>
+            </div>
           ) : null
         )}
       </div>
