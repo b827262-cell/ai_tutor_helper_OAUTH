@@ -1412,19 +1412,28 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
 
                 <div className="flex-1" />
 
-                {/* 購書憑證按鈕 */}
-                {!voucherCode && (
+                {/* 頁碼控制 */}
+                <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
                   <button
-                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg border border-amber-400/60 text-amber-600 hover:bg-amber-50 transition-colors"
-                    onClick={() => setVoucherDialogOpen(true)}
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    {(selectedBook as any)?.contentType === 'handout' ? '學員驗證' : '購書憑證'}
-                  </button>
-                )}
-                {voucherCode && (
-                  <span className="text-[10px] text-green-600 bg-green-50 px-2 py-1 rounded-full border border-green-200">✓ 已驗證</span>
-                )}
+                    onClick={() => { if (pdfCurrentPage > 1) setPdfCurrentPage(p => p - 1); }}
+                    disabled={pdfCurrentPage <= 1}
+                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                    title="上一頁"
+                  ><ChevronLeft className="w-3.5 h-3.5" /></button>
+                  <input
+                    type="number"
+                    min={1}
+                    value={pdfCurrentPage}
+                    onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v) && v >= 1) setPdfCurrentPage(v); }}
+                    className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                  <span className="text-xs text-muted-foreground">頁</span>
+                  <button
+                    onClick={() => setPdfCurrentPage(p => p + 1)}
+                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
+                    title="下一頁"
+                  ><ChevronRight className="w-3.5 h-3.5" /></button>
+                </div>
 
                 {/* 縮放控制 */}
                 <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
