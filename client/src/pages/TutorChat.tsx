@@ -3805,8 +3805,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const askQuestionMutation = trpc.aiClassroom.askQuestion.useMutation({
     onSuccess: (data) => {
       setConversation(prev => [...prev, { role: "teacher", content: data.content, isQA: true }]);
-      // 回到 quiz 階段繼續等待學生作答
-      setPhase("quiz");
+      // 問完老師後維持原本的 phase（不強制設回 quiz，避免覆蓋 feedback 階段的「下一題」按鈕）
       setUserInput("");
       scrollToBottom();
     },
