@@ -1789,11 +1789,13 @@ export const tutorChatRouter = router({
 - 書名：${book.title}
 - 作者：${book.author ?? "未知"}
 - 類科：${book.examType ?? "未知"}
+${(book as any).description ? `- 書本介紹：${(book as any).description}` : ''}
 ${book.author ? `
 【作者資訊（必須嚴格遵守）】
 - 本書作者：${book.author}
 - 當學生詢問「作者是誰」、「老師是誰」、「這本書是誰寫的」等問題時，必須直接回答「這本書的作者是 ${book.author} 老師」，不可自行猜測或使用其他名字。
-- 回答書本內容時，可以說「${book.author} 老師在書中提到」或「根據 ${book.author} 老師的著作」。` : '【作者資訊】本書作者未登記，若學生詢問作者，請回答「這本書的作者資訊尚未登記，請洽詢課程平台」。'}
+- 回答書本內容時，可以說「${book.author} 老師在書中提到」或「根據 ${book.author} 老師的著作」。
+${(book as any).teacherBio ? `- 老師介紹：${(book as any).teacherBio}` : ''}` : '【作者資訊】本書作者未登記，若學生詢問作者，請回答「這本書的作者資訊尚未登記，請洽詢課程平台」。'}
 
 【語言規定】
 - 回答全程使用繁體中文
@@ -4430,7 +4432,7 @@ export const aiClassroomRouter = router({
         .limit(1);
 
       const [book] = await db
-        .select({ pageIndex: smartBooks.pageIndex, author: smartBooks.author, title: smartBooks.title, extractedText: smartBooks.extractedText })
+        .select({ pageIndex: smartBooks.pageIndex, author: smartBooks.author, title: smartBooks.title, extractedText: smartBooks.extractedText, description: smartBooks.description, teacherBio: smartBooks.teacherBio })
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId))
         .limit(1);
@@ -4445,13 +4447,17 @@ export const aiClassroomRouter = router({
         chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
       }
 
-      const authorInfo = book?.author ? `\n\n❗本書「${book.title}」的作者是「${book.author}」老師，不是其他人。若學生詢問作者或老師，必須回答「${book.author}」老師。` : "";
+      const teacherBioInfo = (book as any)?.teacherBio ? `
+- 老師介紹：${(book as any).teacherBio}` : "";
+      const bookDescInfo = (book as any)?.description ? `
+- 書本介紹：${(book as any).description}` : "";
+      const authorInfo = book?.author ? `\n\n❗本書「${book.title}」的作者是「${book.author}」老師，不是其他人。若學生詢問作者或老師，必須回答「${book.author}」老師。${teacherBioInfo}` : "";
 
       const response = await invokeLLM({
         messages: [
           {
             role: "system",
-            content: `你是一位專業的補習班老師，正在上課中。學生提出了一個問題。
+            content: `你是一位專業的補習班老師，正在上課中。學生提出了一個問題。${bookDescInfo}
 
 重要規則：
 1. 請完全根據下方提供的「章節內容」來回答，不要使用課本以外的知識

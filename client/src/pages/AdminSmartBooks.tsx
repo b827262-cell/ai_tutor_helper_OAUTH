@@ -1675,6 +1675,8 @@ function BookSettingsDialog({
   const [purchaseGiftCredits, setPurchaseGiftCredits] = useState<string>(String((book as any)?.purchaseGiftCredits ?? 0));
   const [contentType, setContentType] = useState<"book" | "handout">((book as any)?.contentType || "book");
   const [memberJoinUrl, setMemberJoinUrl] = useState<string>((book as any)?.memberJoinUrl || "");
+  const [bookDescription, setBookDescription] = useState<string>((book as any)?.description || "");
+  const [teacherBio, setTeacherBio] = useState<string>((book as any)?.teacherBio || "");
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -1698,6 +1700,8 @@ function BookSettingsDialog({
       setPurchaseGiftCredits(String((book as any)?.purchaseGiftCredits ?? 0));
       setContentType((book as any)?.contentType || "book");
       setMemberJoinUrl((book as any)?.memberJoinUrl || "");
+      setBookDescription((book as any)?.description || "");
+      setTeacherBio((book as any)?.teacherBio || "");
     }
   }, [book]);
 
@@ -1753,6 +1757,8 @@ function BookSettingsDialog({
         purchaseGiftCredits: parseInt(purchaseGiftCredits) || 0,
         contentType,
         memberJoinUrl: memberJoinUrl.trim() || undefined,
+        description: bookDescription.trim() || undefined,
+        teacherBio: teacherBio.trim() || undefined,
       });
     } finally {
       setUploadingCover(false);
@@ -1980,6 +1986,32 @@ function BookSettingsDialog({
             <p className="text-xs text-gray-500 mt-1">學生點擊後可前往加入公司會員系統取得學員編號（可不填）</p>
           </div>
           )}
+
+          {/* 書本介紹 */}
+          <div>
+            <Label className="text-sm font-medium">📚 書本介紹</Label>
+            <Textarea
+              value={bookDescription}
+              onChange={e => setBookDescription(e.target.value)}
+              placeholder="輸入書本簡介，供學生了解書本內容范圍..."
+              className="mt-1 text-sm"
+              rows={3}
+            />
+            <p className="text-xs text-gray-500 mt-1">AI 問答會參考此介紹，可不填</p>
+          </div>
+
+          {/* 老師介紹 */}
+          <div>
+            <Label className="text-sm font-medium">👨‍🏫 老師介紹</Label>
+            <Textarea
+              value={teacherBio}
+              onChange={e => setTeacherBio(e.target.value)}
+              placeholder="輸入老師簡介，供 AI 問答時使用（如：學歷、經歷、專長領域）..."
+              className="mt-1 text-sm"
+              rows={3}
+            />
+            <p className="text-xs text-gray-500 mt-1">當學生詢問「老師是誰」時，AI 會引用此介紹回答</p>
+          </div>
 
           {/* 首次解鎖贈點數 */}
           <div>

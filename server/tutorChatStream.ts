@@ -274,10 +274,12 @@ export async function handleTutorChatStream(req: Request, res: Response) {
     } catch { /* 考古題搜尋失敗不影響主要回答 */ }
 
     // 9. 組合 system prompt
+    const bookDescNote = (book as any).description ? `\n- 書本介紹：${(book as any).description}` : "";
+    const teacherBioNote = (book as any).teacherBio ? `\n- 老師介紹：${(book as any).teacherBio}` : "";
     const systemPrompt = isCasual
       ? `你是『iBrain 智匯』 AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
       : isBriefMode
-      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。${book.author ? `\n\n❗【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 若學生詢問「作者是誰」、「老師是誰」等，必須直接回答「${book.author}」老師，絕對不可使用其他名字。` : ''}
+      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。${book.author ? `\n\n❗【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 若學生詢問「作者是誰」、「老師是誰」等，必須直接回答「${book.author}」老師，絕對不可使用其他名字。${teacherBioNote}` : ''}${bookDescNote}
 
 《簡答模式》：用 2-4 句精準回答學生問題。
 - 直接給答案，不要序言、不要複述問題
@@ -289,8 +291,9 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
 書本資訊：
 - 書名：${book.title}
-- 作者：${book.author ?? "未知"}
-- 類科：${book.examType ?? "未知"}
+- 作者：${book.author ?? "未知"}${teacherBioNote}
+- 類科：${book.examType ?? "未知"}${bookDescNote}
+${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 當學生詢問「作者是誰」、「老師是誰」等問題時，必須直接回答「${book.author}」老師，不可自行猜測。` : ''}
 
 回答規則：
 1. 優先根據提供的講義內容回答，並在回答中標注『📖 第 X 頁』

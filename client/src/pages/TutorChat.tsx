@@ -3087,12 +3087,12 @@ export default function TutorChat() {
               <p className="text-sm text-muted-foreground">載入對話記錄中...</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                <Bot className="w-8 h-8 text-primary" />
+            <div className="text-center py-4">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
+                <Bot className="w-6 h-6 text-primary" />
               </div>
-              <h2 className="text-xl font-bold text-foreground mb-2">{displayTitle ?? book?.title ?? "AI 助教"}</h2>
-              <p className="text-muted-foreground mb-8 max-w-md mx-auto">
+              <h2 className="text-lg font-bold text-foreground mb-1">{displayTitle ?? book?.title ?? "AI 助教"}</h2>
+              <p className="text-muted-foreground mb-4 max-w-md mx-auto text-sm">
                 精準搜尋書本講義回答問題
               </p>
               {/* 推薦問題區 */}
