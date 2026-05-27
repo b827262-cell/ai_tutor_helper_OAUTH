@@ -2109,7 +2109,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     <div className="relative">
       <button
         onClick={() => setShowBookPicker(!showBookPicker)}
-        className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors max-w-[200px]"
+        className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors w-full max-w-full"
         title="切換書本"
       >
         <BookOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
@@ -2297,7 +2297,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0">
           {/* 第一排：目錄 + 書本選擇 + AI問答開關 */}
-          <div className="flex items-center gap-2 px-3 pt-2 pb-1">
+          <div className="flex items-center gap-2 px-3 pt-2 pb-1 min-w-0">
             <button
               className="p-2 rounded-lg hover:bg-muted transition-colors flex-shrink-0"
               onClick={() => setShowSidebar(!showSidebar)}
@@ -2305,39 +2305,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             >
               <BookMarked className="w-4 h-4 text-muted-foreground" />
             </button>
-            <div className="flex-1 min-w-0">{bookPickerUI}</div>
-            {/* 分割比例按鈕（只在開啟問答時顯示） */}
-            {showChat && (
-              <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
-                {(['7:3', '1:1', '3:7'] as const).map(ratio => (
-                  <button
-                    key={ratio}
-                    onClick={() => setSplitRatio(ratio)}
-                    className={`text-[10px] px-2 py-1.5 rounded-md font-medium transition-colors ${
-                      splitRatio === ratio
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                    }`}
-                    title={ratio === '7:3' ? 'PDF 大（PDF:AI = 7:3）' : ratio === '1:1' ? '各半（1:1）' : 'AI 大（PDF:AI = 3:7）'}
-                  >
-                    {ratio}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex-1 min-w-0 overflow-hidden">{bookPickerUI}</div>
             <button
-              className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg transition-colors flex-shrink-0 ${
+              className={`flex items-center gap-1 text-xs px-2.5 py-2 rounded-lg transition-colors flex-shrink-0 ${
                 showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
               }`}
               onClick={() => setShowChat(!showChat)}
               title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
             >
               <MessageSquare className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{showChat ? '關閉問答' : 'AI 問答'}</span>
             </button>
           </div>
-          {/* 第二排：頁碼 + 縮放 + 截圖 */}
-          <div className="flex items-center gap-2 px-3 pb-2">
+          {/* 第二排：頁碼 + 縮放 + 截圖 + 分割比例 */}
+          <div className="flex items-center gap-2 px-3 pb-2 flex-wrap">
             {/* 頁碼控制 */}
             <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1">
               <button
@@ -2399,6 +2379,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-4 h-4" />
               <span>截圖</span>
             </button>
+            {/* 分割比例按鈕（只在開啟問答時顯示） */}
+            {showChat && (
+              <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-auto">
+                {(['7:3', '1:1', '3:7'] as const).map(ratio => (
+                  <button
+                    key={ratio}
+                    onClick={() => setSplitRatio(ratio)}
+                    className={`text-[10px] px-2 py-1.5 rounded-md font-medium transition-colors ${
+                      splitRatio === ratio
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title={ratio === '7:3' ? 'PDF 大（PDF:AI = 7:3）' : ratio === '1:1' ? '各半（1:1）' : 'AI 大（PDF:AI = 3:7）'}
+                  >
+                    {ratio}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
