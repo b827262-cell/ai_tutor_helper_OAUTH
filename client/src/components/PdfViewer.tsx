@@ -235,6 +235,35 @@ export default function PdfViewer({
   // 計算實際渲染寬度：容器寬度 * scale（留 8px padding 兩側）
   const renderWidth = Math.max(200, (containerWidth - 8) * scale);
 
+  // Touch swipe 手勢翻頁（PAD 友善）
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    const dy = e.changedTouches[0].clientY - touchStartY.current;
+    // 只有水平滑動距離 > 50px 且水平位移大於垂直位移時才翻頁
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0) {
+        // 左滑：下一頁
+        const next = Math.min(pageNumber + 1, numPages);
+        setPageNumber(next);
+        onPageChange?.(next);
+      } else {
+        // 右滑：上一頁
+        const next = Math.max(pageNumber - 1, 1);
+        setPageNumber(next);
+        onPageChange?.(next);
+      }
+    }
+    touchStartX.current = null;
+    touchStartY.current = null;
+  };
+
   if (!url) {
     return (
       <div
@@ -333,6 +362,8 @@ export default function PdfViewer({
         className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative select-none ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
         style={{ minHeight: 0 }}
         onContextMenu={(e) => e.preventDefault()}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
       >
         {/* 浮水印層 */}
         {watermark && watermark.isEnabled === 1 && (

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   BookOpen,
@@ -31,8 +32,6 @@ import {
   Bookmark,
   MessageCircle,
   Camera,
-  ChevronUp,
-  ChevronDown,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -281,7 +280,7 @@ function PracticeView({
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [showAnswer, setShowAnswer] = useState(true); // 預設顯示解析
+  const [showAnswer, setShowAnswer] = useState(false); // 預設不顯示解析，作答後再顯示
   const [essayAnswer, setEssayAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{
@@ -318,14 +317,15 @@ function PracticeView({
   const pdfUrl = bookDetail?.book?.pdfUrl;
 
   useEffect(() => {
-    setShowAnswer(false);
+    // 已作答過的題目自動顯示解析，未作答的題目隱藏解析
+    setShowAnswer(!!currentQuestion?.myRecord);
     setEssayAnswer("");
     setLastResult(null);
     if (currentQuestion?.pdfPage) {
       setPdfPage(currentQuestion.pdfPage);
       setPdfPageForce({ page: currentQuestion.pdfPage, ts: Date.now() });
     }
-  }, [currentIdx, currentQuestion?.id]);
+  }, [currentIdx, currentQuestion?.id, currentQuestion?.myRecord]);
 
   // 鍵盤左右鍵翻題
   useEffect(() => {
@@ -424,14 +424,19 @@ function PracticeView({
     });
   }, [currentQuestion, bookId, subjectName, lastResult, saveNote]);
 
-  // 頁面內 AI 解析
-  const [aiExplanation, setAiExplanation] = useState<string | null>(null);
-  const [aiExplaining, setAiExplaining] = useState(false);
+  // 預先定義 solveQuestion mutation
   const solveQuestion = trpc.smartSolveStudent.solveQuestion.useMutation();
-  const handleAskAI = useCallback(async () => {
+
+  // 智能詳解 Modal
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [modalAiContent, setModalAiContent] = useState<string | null>(null);
+  const [modalAiLoading, setModalAiLoading] = useState(false);
+
+  const handleOpenDetailModal = useCallback(async () => {
     if (!currentQuestion) return;
-    setAiExplanation(null);
-    setAiExplaining(true);
+    setShowDetailModal(true);
+    setModalAiContent(null);
+    setModalAiLoading(true);
     try {
       const options = ["A", "B", "C", "D"]
         .map(l => ({ label: l, text: currentQuestion[`option${l}`] ?? "" }))
@@ -444,15 +449,21 @@ function PracticeView({
         bookTitle: bookDetail?.title ?? undefined,
         subjectName: subjectName ?? undefined,
       });
-      setAiExplanation(result.explanation);
+      setModalAiContent(result.explanation);
     } catch {
       toast.error("AI 解析失敗，請稍後再試");
+      setShowDetailModal(false);
     } finally {
-      setAiExplaining(false);
+      setModalAiLoading(false);
     }
   }, [currentQuestion, bookDetail, subjectName, solveQuestion]);
-  // 切換題目時清除 AI 解析
-  useEffect(() => { setAiExplanation(null); }, [currentIdx]);
+
+  // 切換題目時關閉 Modal
+  useEffect(() => { setShowDetailModal(false); setModalAiContent(null); }, [currentIdx]);
+
+  // 頁面內 AI 解析（保留變數供舊版 QuestionCard prop 相容）
+  const [aiExplanation] = useState<string | null>(null);
+  const [aiExplaining] = useState(false);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
@@ -484,6 +495,45 @@ function PracticeView({
         />
       )}
 
+      {/* 智能詳解 Modal */}
+      <Dialog open={showDetailModal} onOpenChange={setShowDetailModal}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="w-4 h-4 text-blue-500" />智能詳解
+            </DialogTitle>
+          </DialogHeader>
+          {currentQuestion && (
+            <div className="space-y-4">
+              <div className="bg-muted/30 rounded-lg p-3">
+                <p className="text-xs font-medium text-muted-foreground mb-1">題目</p>
+                <p className="text-sm leading-relaxed">{currentQuestion.questionText}</p>
+              </div>
+              {currentQuestion.explanation && (
+                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
+                  <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
+                  <p className="text-sm text-blue-800 dark:text-blue-200 whitespace-pre-wrap">{currentQuestion.explanation}</p>
+                </div>
+              )}
+              <div className="border-t pt-3">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <Sparkles className="w-4 h-4 text-purple-500" />
+                  <span className="text-xs font-medium text-purple-700 dark:text-purple-400">AI 詳解</span>
+                </div>
+                {modalAiLoading ? (
+                  <div className="flex items-center gap-2 py-4 text-muted-foreground">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span className="text-sm">AI 正在生成詳解中...</span>
+                  </div>
+                ) : modalAiContent ? (
+                  <div className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">{modalAiContent}</div>
+                ) : null}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* 頂部工具列 */}
       <div className="border-b px-4 py-2 flex items-center gap-3 bg-background shrink-0">
         <button onClick={onBack} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -504,26 +554,9 @@ function PracticeView({
 
       {/* 主內容區（左右分割） */}
       <div className={`flex-1 flex overflow-hidden ${showPdf ? "flex-row" : "flex-col"}`}>
-        {/* 左側：PDF 檢視 + PAD 大按鈕 */}
+        {/* 左側：PDF 檢視（左右滑動手勢翻頁） */}
         {showPdf && pdfUrl && (
           <div className="w-1/2 border-r flex flex-col overflow-hidden relative">
-            {/* PDF 大型翻頁按鈕（PAD 友善，疊加在 PDF 兩側） */}
-            <div className="absolute left-1 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
-              <button
-                onClick={() => setPdfPage(p => Math.max(p - 1, 1))}
-                className="w-10 h-14 bg-black/30 hover:bg-black/50 text-white rounded-lg flex items-center justify-center transition-all active:scale-95"
-                title="上一頁"
-              >
-                <ChevronUp className="w-6 h-6" />
-              </button>
-              <button
-                onClick={() => setPdfPage(p => p + 1)}
-                className="w-10 h-14 bg-black/30 hover:bg-black/50 text-white rounded-lg flex items-center justify-center transition-all active:scale-95"
-                title="下一頁"
-              >
-                <ChevronDown className="w-6 h-6" />
-              </button>
-            </div>
             {/* 截圖按鈕（右上角） */}
             <div className="absolute right-2 top-12 z-20 flex flex-col gap-1">
               <button
@@ -593,9 +626,9 @@ function PracticeView({
                 isLast={currentIdx === totalQuestions - 1}
                 onJumpToPdfPage={(page) => { setPdfPage(page); setPdfPageForce({ page, ts: Date.now() }); }}
                 onSaveNote={handleSaveNote}
-                onAskAI={handleAskAI}
+                onAskAI={handleOpenDetailModal}
                 aiExplanation={aiExplanation}
-                aiExplaining={aiExplaining}
+                aiExplaining={modalAiLoading}
                 isSavingNote={saveNote.isPending}
               />
             )}
@@ -801,8 +834,8 @@ function QuestionCard({
             disabled={aiExplaining}
             className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
           >
-            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <MessageCircle className="w-4 h-4 mr-1" />}
-            {aiExplaining ? "AI 解析中..." : "問 AI"}
+            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
+            {aiExplaining ? "AI 詳解中..." : "智能詳解"}
           </Button>
         )}
       </div>
