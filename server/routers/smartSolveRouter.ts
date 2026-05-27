@@ -1131,6 +1131,9 @@ export const smartSolveStudentRouter = router({
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const [question] = await db2.select().from(smartSolveQuestions).where(eq(smartSolveQuestions.id, input.questionId));
       if (!question) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+      // 取得解題書 ID（經由 session 查詢）
+      const [session] = await db2.select({ solveBookId: smartSolveSessions.solveBookId }).from(smartSolveSessions).where(eq(smartSolveSessions.id, question.sessionId));
+      const solveBookId = session?.solveBookId ?? question.bookId;
 
       let isCorrect: number | null = null;
       let aiGrading: string | null = null;
@@ -1188,12 +1191,12 @@ export const smartSolveStudentRouter = router({
         }
       }
 
-      // 插入作答記錄
+      // 插入作答記錄（bookId 儲存解題書 ID，讓紀錄跟著使用者而非教科書）
       await db2.insert(smartSolveRecords).values({
         userId: ctx.user.id,
         questionId: input.questionId,
         sessionId: question.sessionId,
-        bookId: question.bookId,
+        bookId: solveBookId,
         questionType: question.questionType,
         userAnswer: input.userAnswer,
         isCorrect,
@@ -1227,7 +1230,9 @@ export const smartSolveStudentRouter = router({
         eq(smartSolveRecords.userId, ctx.user.id),
         eq(smartSolveRecords.isCorrect, 0),
       ];
-      if (input.bookId) conditions.push(eq(smartSolveRecords.bookId, input.bookId));
+      // bookId 字段現在儲存解題書 ID，支援舊教科書 ID 查詢（向下相容）
+      if (input.solveBookId) conditions.push(eq(smartSolveRecords.bookId, input.solveBookId));
+      else if (input.bookId) conditions.push(eq(smartSolveRecords.bookId, input.bookId));
       if (input.onlyUnlearned) conditions.push(eq(smartSolveRecords.isLearned, 0));
 
       const records = await db2
@@ -1282,7 +1287,7 @@ export const smartSolveStudentRouter = router({
         .from(smartSolveRecords)
         .where(and(
           eq(smartSolveRecords.userId, ctx.user.id),
-          eq(smartSolveRecords.bookId, book.bookId),
+          eq(smartSolveRecords.bookId, input.solveBookId), // 現在 bookId 儲存解題書 ID
         ));
 
       const total = records.length;
