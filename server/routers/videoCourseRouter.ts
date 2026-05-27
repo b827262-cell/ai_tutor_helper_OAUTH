@@ -85,6 +85,8 @@ export const videoCourseAdminRouter = router({
       title: z.string().min(1),
       description: z.string().optional(),
       subjectId: z.number().nullable().optional(),
+      teacherName: z.string().optional(),
+      teacherBio: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -94,6 +96,8 @@ export const videoCourseAdminRouter = router({
         title: input.title,
         description: input.description ?? null,
         subjectId: input.subjectId ?? null,
+        teacherName: input.teacherName ?? null,
+        teacherBio: input.teacherBio ?? null,
         sortOrder: 0,
         isPublished: 0,
         createdAt: now,
@@ -110,6 +114,8 @@ export const videoCourseAdminRouter = router({
       description: z.string().optional(),
       isPublished: z.number().optional(),
       subjectId: z.number().nullable().optional(),
+      teacherName: z.string().nullable().optional(),
+      teacherBio: z.string().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1229,6 +1235,16 @@ export const videoCourseStudentRouter = router({
       const [unit] = await db2.select().from(videoUnits).where(eq(videoUnits.id, input.unitId));
       if (!unit) throw new TRPCError({ code: "NOT_FOUND" });
 
+      // 取得課程資訊（包含老師姓名和介紹）
+      const [course] = await db2.select({ teacherName: videoCorses.teacherName, teacherBio: videoCorses.teacherBio, title: videoCorses.title })
+        .from(videoCorses).where(eq(videoCorses.id, unit.courseId));
+      const teacherName = course?.teacherName ?? null;
+      const teacherBio = course?.teacherBio ?? null;
+      const teacherInfo = teacherName
+        ? `\n\n【課程老師資訊】這門課程的老師是 ${teacherName}。${teacherBio ? `\n${teacherBio}` : ""}
+當同學詢問「這位是哪個老師」或「老師是誰」時，請直接回答「這位是 ${teacherName}」，不要說「這本書的作者是」。`
+        : "";
+
       // 問講義模式：直接用書本 PDF 作為上下文
       if (input.bookId && input.bookPdfUrl) {
         const bookTitle = input.bookTitle ?? "書本";
@@ -1274,9 +1290,9 @@ export const videoCourseStudentRouter = router({
 
 請結合上方課程內容與學生提供的截圖（如有）來回答問題。課程內容是老師的口頭說明，截圖是學生看到的畫面，兩者互補。
 回答時若引用老師說過的內容，請自然地說「老師在課程中提到」，不要透露你是從字幕或文字紀錄中取得資訊。
-回答要簡潔清楚，適合學生理解。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。${teacherStyleNote}`
+回答要簡潔清楚，適合學生理解。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。${teacherStyleNote}${teacherInfo}`
         : `你是「${unit.title}」課程的 AI 助教，代替老師回答學生的問題。學生正在觀看影片，目前播放到 ${timeStr}，並提供了截圖。
-請根據截圖內容回答學生的問題，回答要簡潔清楚，適合學生理解。${teacherStyleNote}`;
+請根據截圖內容回答學生的問題，回答要簡潔清楚，適合學生理解。${teacherStyleNote}${teacherInfo}`;
 
       const resp = await invokeLLM({
         messages: [

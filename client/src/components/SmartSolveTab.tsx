@@ -36,6 +36,7 @@ import {
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import html2canvas from "html2canvas";
+import { Streamdown } from "streamdown";
 
 type SubView = "books" | "sessions" | "practice" | "wrong-answers";
 
@@ -526,7 +527,9 @@ function PracticeView({
                     <span className="text-sm">AI 正在生成詳解中...</span>
                   </div>
                 ) : modalAiContent ? (
-                  <div className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">{modalAiContent}</div>
+                  <div className="text-sm leading-relaxed text-foreground prose prose-sm dark:prose-invert max-w-none">
+                    <Streamdown>{modalAiContent}</Streamdown>
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -846,7 +849,9 @@ function QuestionCard({
             <Sparkles className="w-4 h-4 text-blue-600" />
             <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 詳解</span>
           </div>
-          <div className="text-sm text-blue-900 dark:text-blue-100 whitespace-pre-wrap leading-relaxed">{aiExplanation}</div>
+          <div className="text-sm text-blue-900 dark:text-blue-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+            <Streamdown>{aiExplanation}</Streamdown>
+          </div>
         </div>
       )}
       {/* 上一題 / 下一題 */}

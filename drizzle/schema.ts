@@ -2921,6 +2921,8 @@ export const videoCorses = mysqlTable("video_courses", {
   subjectId: int("subject_id"), // 類科 ID（null = 全科目通用）
   sortOrder: int("sort_order").default(0).notNull(),
   isPublished: tinyint("is_published").default(0).notNull(), // 0=草稿, 1=發布
+  teacherName: varchar("teacher_name", { length: 100 }), // 授課老師姓名
+  teacherBio: text("teacher_bio"), // 老師介紹（學歷、經歷等）
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 });

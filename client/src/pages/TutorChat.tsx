@@ -4347,21 +4347,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       );
                                     })}
                                   </div>
-                                  {/* 自由提問 */}
-                                  {phase === "quiz" && (
-                                    <div className="mt-3 flex gap-2">
-                                      <Input
-                                        placeholder="有問題可以問老師..."
-                                        value={userInput}
-                                        onChange={(e) => setUserInput(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
-                                        className="flex-1 h-9 text-sm"
-                                      />
-                                      <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
-                                        <Send className="w-3.5 h-3.5" />
-                                      </Button>
-                                    </div>
-                                  )}
+                                  {/* 自由提問已移至對話底部，避免干擾考題渲染 */}
                                   {/* 下一題按鈕 */}
                                   {phase === "feedback" && !isLoading && pendingNextKP && (
                                     <div className="mt-3 flex justify-end">
@@ -4475,6 +4461,22 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
           </div>
 
           {/* 選擇題已移入最後一個 teacher 訊息卡片內部 */}
+
+          {/* 獨立問老師輸入框：在 quiz 階段顯示於對話底部，與考題完全分離 */}
+          {(phase === "quiz" || phase === "feedback") && !isLoading && (
+            <div className="mt-4 flex gap-2 items-center">
+              <Input
+                placeholder="有問題可以問老師..."
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleAskFreeQuestion()}
+                className="flex-1 h-9 text-sm"
+              />
+              <Button size="sm" variant="outline" onClick={handleAskFreeQuestion} disabled={!userInput.trim()} className="h-9">
+                <Send className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          )}
 
           {/* 課程結束 */}
           {phase === "summary" && !isLoading && (

@@ -1379,7 +1379,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
             {/* PDF 主區域 */}
             <div className="flex flex-col overflow-hidden" style={{ flex: showPdfChat ? (pdfSplitRatio === '7:3' ? 7 : pdfSplitRatio === '3:7' ? 3 : 1) : 1, minWidth: 0, minHeight: 0 }}>
               {/* PDF 工具列 */}
-              <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background flex-shrink-0">
+              <div className="flex flex-col border-b border-border bg-background flex-shrink-0">
+                {/* 第一排：目錄 + 書本選擇 + 比例 */}
+                <div className="flex items-center gap-2 px-3 py-1.5">
                 <button
                   className="p-1.5 rounded-lg hover:bg-muted transition-colors"
                   onClick={() => setShowPdfSidebar(!showPdfSidebar)}
@@ -1389,10 +1391,10 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                 </button>
 
                 {/* 書本選擇器 */}
-                <div className="relative">
+                <div className="relative flex-1 min-w-0">
                   <button
                     onClick={() => setShowBookPicker(!showBookPicker)}
-                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors max-w-[160px]"
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors w-full max-w-[200px]"
                     title="切換書本"
                   >
                     <BookOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
@@ -1447,69 +1449,69 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                   </div>
                 )}
 
-                <div className="flex-1" />
+                </div>{/* 第一排結束 */}
 
-                {/* 頁碼控制 */}
-                <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
-                  <button
-                    onClick={() => { if (pdfCurrentPage > 1) setPdfCurrentPage(p => p - 1); }}
-                    disabled={pdfCurrentPage <= 1}
-                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                    title="上一頁"
-                  ><ChevronLeft className="w-3.5 h-3.5" /></button>
-                  <input
-                    type="number"
-                    min={1}
-                    value={pdfCurrentPage}
-                    onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v) && v >= 1) setPdfCurrentPage(v); }}
-                    className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
-                  <span className="text-xs text-muted-foreground">頁</span>
-                  <button
-                    onClick={() => setPdfCurrentPage(p => p + 1)}
-                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
-                    title="下一頁"
-                  ><ChevronRight className="w-3.5 h-3.5" /></button>
-                </div>
+                {/* 第二排：頁碼 + 縮放 + 截圖 + AI提示 */}
+                <div className="flex items-center gap-2 px-3 py-1.5 border-t border-border/50">
+                  {/* 頁碼控制 */}
+                  <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
+                    <button
+                      onClick={() => { if (pdfCurrentPage > 1) setPdfCurrentPage(p => p - 1); }}
+                      disabled={pdfCurrentPage <= 1}
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                      title="上一頁"
+                    ><ChevronLeft className="w-4 h-4" /></button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={pdfCurrentPage}
+                      onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v) && v >= 1) setPdfCurrentPage(v); }}
+                      className="w-12 h-7 text-sm text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                    <span className="text-xs text-muted-foreground">頁</span>
+                    <button
+                      onClick={() => setPdfCurrentPage(p => p + 1)}
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
+                      title="下一頁"
+                    ><ChevronRight className="w-4 h-4" /></button>
+                  </div>
 
-                {/* 縮放控制 */}
-                <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
-                  <button
-                    onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
-                    disabled={pdfScale <= 0.5}
-                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                    title="縮小"
-                  ><ZoomOut className="w-3 h-3" /></button>
-                  <button
-                    onClick={() => setPdfScale(1.0)}
-                    className="text-[10px] text-muted-foreground min-w-[34px] text-center hover:text-foreground transition-colors"
-                    title="重設縮放"
-                  >{Math.round(pdfScale * 100)}%</button>
-                  <button
-                    onClick={() => setPdfScale(s => Math.min(s + 0.25, 3.0))}
-                    disabled={pdfScale >= 3.0}
-                    className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                    title="放大"
-                  ><ZoomIn className="w-3 h-3" /></button>
-                </div>
+                  {/* 縮放控制 */}
+                  <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+                    <button
+                      onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
+                      disabled={pdfScale <= 0.5}
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                      title="縮小"
+                    ><ZoomOut className="w-4 h-4" /></button>
+                    <button
+                      onClick={() => setPdfScale(1.0)}
+                      className="text-xs text-muted-foreground min-w-[38px] text-center hover:text-foreground transition-colors"
+                      title="重設縮放"
+                    >{Math.round(pdfScale * 100)}%</button>
+                    <button
+                      onClick={() => setPdfScale(s => Math.min(s + 0.25, 3.0))}
+                      disabled={pdfScale >= 3.0}
+                      className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                      title="放大"
+                    ><ZoomIn className="w-4 h-4" /></button>
+                  </div>
 
-                {/* 截圖按鈕 */}
-                <button
-                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
-                  onClick={() => setPdfCaptureTs(Date.now())}
-                  title="截取當前 PDF 頁面"
-                >
-                  <Camera className="w-3.5 h-3.5" />截圖
-                </button>
-                {/* AI 問答入口提示（由右下角統一發問） */}
-                <span className="text-[10px] text-muted-foreground bg-muted/50 px-2 py-1 rounded-lg flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3" />
-                  由右下角 AI 發問
-                </span>
+                  <div className="flex-1" />
 
-                {pdfMode === 'pdf-only' && (
-                  <span className="text-[10px] text-gray-500 bg-gray-100 px-2 py-1 rounded-full">🔊 影片播放中</span>
-                )}
+                  {/* 截圖按鈕 */}
+                  <button
+                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
+                    onClick={() => setPdfCaptureTs(Date.now())}
+                    title="截取當前 PDF 頁面"
+                  >
+                    <Camera className="w-4 h-4" />截圖問 AI
+                  </button>
+
+                  {pdfMode === 'pdf-only' && (
+                    <span className="text-[10px] text-gray-500 bg-gray-100 px-2 py-1 rounded-full">🔊 影片播放中</span>
+                  )}
+                </div>{/* 第二排結束 */}
               </div>
 
               {/* PDF 內容區 */}

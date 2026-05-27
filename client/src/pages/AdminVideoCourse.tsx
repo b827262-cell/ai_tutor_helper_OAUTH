@@ -382,7 +382,7 @@ export default function AdminVideoCourse() {
   });
 
   const [showCourseDialog, setShowCourseDialog] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string; subjectId?: number | null } | null>(null);
+  const [editingCourse, setEditingCourse] = useState<{ id?: number; title: string; description: string; subjectId?: number | null; teacherName?: string; teacherBio?: string } | null>(null);
   const { data: allSubjects } = trpc.tutorSubjectsAdmin.getAll.useQuery();
   const [deleteCourseId, setDeleteCourseId] = useState<number | null>(null);
 
@@ -750,7 +750,7 @@ export default function AdminVideoCourse() {
                     {course.isPublished ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => {
-                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "", subjectId: course.subjectId ?? null });
+                    setEditingCourse({ id: course.id, title: course.title, description: course.description ?? "", subjectId: course.subjectId ?? null, teacherName: course.teacherName ?? "", teacherBio: course.teacherBio ?? "" });
                     setShowCourseDialog(true);
                   }}>
                     <Edit2 className="w-4 h-4" />
@@ -792,6 +792,23 @@ export default function AdminVideoCourse() {
                 />
               </div>
               <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">授課老師姓名（選填）</label>
+                <Input
+                  value={editingCourse?.teacherName ?? ""}
+                  onChange={e => setEditingCourse(prev => prev ? { ...prev, teacherName: e.target.value } : prev)}
+                  placeholder="例：陳大明老師"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">老師介紹（選填）</label>
+                <Textarea
+                  value={editingCourse?.teacherBio ?? ""}
+                  onChange={e => setEditingCourse(prev => prev ? { ...prev, teacherBio: e.target.value } : prev)}
+                  placeholder="老師學歷、經歷、專長等介紹..."
+                  rows={4}
+                />
+              </div>
+              <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">類科（選填）</label>
                 <Select
                   value={editingCourse?.subjectId != null ? String(editingCourse.subjectId) : "all"}
@@ -814,9 +831,9 @@ export default function AdminVideoCourse() {
               <Button onClick={() => {
                 if (!editingCourse?.title.trim()) return;
                 if (editingCourse.id) {
-                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null });
+                  updateCourse.mutate({ id: editingCourse.id, title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, teacherName: editingCourse.teacherName ?? null, teacherBio: editingCourse.teacherBio ?? null });
                 } else {
-                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null });
+                  createCourse.mutate({ title: editingCourse.title, description: editingCourse.description, subjectId: editingCourse.subjectId ?? null, teacherName: editingCourse.teacherName, teacherBio: editingCourse.teacherBio });
                 }
               }} disabled={createCourse.isPending || updateCourse.isPending}>
                 {(createCourse.isPending || updateCourse.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
