@@ -1077,10 +1077,19 @@ export const videoCourseStudentRouter = router({
     let courses: any[];
 
     if (input?.bookId) {
-      // 有 bookId：只顯示直接關聯該書本的課程
+      // 有 bookId：查詢方式一：直接關聯該書本的課程（smart_book_id）
+      // 查詢方式二：透過書本所屬類科關聯的課程（tutor_subject_video_courses）
+      // 兩者合並去重
       const rows = await db2.execute(
-        sql`SELECT vc.* FROM video_courses vc
-            WHERE vc.smart_book_id = ${input.bookId} AND vc.is_published = 1
+        sql`SELECT DISTINCT vc.* FROM video_courses vc
+            WHERE vc.is_published = 1 AND (
+              vc.smart_book_id = ${input.bookId}
+              OR vc.id IN (
+                SELECT tsvc.video_course_id FROM tutor_subject_video_courses tsvc
+                INNER JOIN tutor_subject_books tsb ON tsb.subject_id = tsvc.subject_id
+                WHERE tsb.smart_book_id = ${input.bookId}
+              )
+            )
             ORDER BY vc.sort_order ASC, vc.id ASC`
       );
       courses = (rows as any[])[0] as any[];
