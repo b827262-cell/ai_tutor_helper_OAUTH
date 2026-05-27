@@ -4760,14 +4760,7 @@ ${chapterText || "（無文字內容）"}
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { smartBooks } = await import("../../drizzle/schema");
-
-      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
-        id: integer("id").primaryKey({ autoIncrement: true }),
-        bookId: integer("book_id").notNull(),
-        question: text("question").notNull(),
-        createdAt: integer("created_at").notNull(),
-      });
+      const { smartBooks, bookSuggestionCache } = await import("../../drizzle/schema");
 
       const conditions: SQL[] = [];
       if (input.bookId) conditions.push(eq(bookSuggestionCache.bookId, input.bookId));
@@ -4817,14 +4810,7 @@ ${chapterText || "（無文字內容）"}
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
-      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
-        id: integer("id").primaryKey({ autoIncrement: true }),
-        bookId: integer("book_id").notNull(),
-        question: text("question").notNull(),
-        createdAt: integer("created_at").notNull(),
-      });
-
+      const { bookSuggestionCache } = await import("../../drizzle/schema");
       await db.delete(bookSuggestionCache).where(eq(bookSuggestionCache.id, input.id));
       return { success: true };
     }),
@@ -4838,14 +4824,7 @@ ${chapterText || "（無文字內容）"}
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
-      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
-        id: integer("id").primaryKey({ autoIncrement: true }),
-        bookId: integer("book_id").notNull(),
-        question: text("question").notNull(),
-        createdAt: integer("created_at").notNull(),
-      });
-
+      const { bookSuggestionCache } = await import("../../drizzle/schema");
       if (input.ids.length === 0) return { success: true, deleted: 0 };
       await db.delete(bookSuggestionCache).where(inArrayDrizzle(bookSuggestionCache.id, input.ids));
       return { success: true, deleted: input.ids.length };
@@ -4860,14 +4839,7 @@ ${chapterText || "（無文字內容）"}
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
-      const bookSuggestionCache = sqliteTable("book_suggestion_cache", {
-        id: integer("id").primaryKey({ autoIncrement: true }),
-        bookId: integer("book_id").notNull(),
-        question: text("question").notNull(),
-        createdAt: integer("created_at").notNull(),
-      });
-
+      const { bookSuggestionCache } = await import("../../drizzle/schema");
       if (input.bookId) {
         await db.delete(bookSuggestionCache).where(eq(bookSuggestionCache.bookId, input.bookId));
       } else {
