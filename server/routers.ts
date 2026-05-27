@@ -4133,17 +4133,19 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         if (!input.forceExtract) {
           // 優先偵測選擇題關鍵字（若有則直接跳過申論題警告）
           const hasMultipleChoiceKeywords = /單選題|複選題|選擇題|所列的四個選項|請選出.*正確|請選出.*適當|下列.*何者正確|下列.*何者錯誤|下列.*何者適當|下列.*何者不/.test(textContent);
+          // 偵測簡答題關鍵字（簡答題應允許拆解，不視為申論題）
+          const hasShortAnswerKeywords = /簡答題|簡答|名詞解釋|填充題|計算題|計算|分錄|試作|試編|試計算|試列示/.test(textContent);
           // 偵測選擇題選項格式（支援多種格式）
-          const multipleChoiceMatches = (textContent.match(/[（(（][A-Da-dＡ-Ｄ][）)）]|^[A-Da-d]\.|^[A-Da-d]\s|[Ａ-Ｄ]\.|\([A-D]\)/gm) || []).length;
+          const multipleChoiceMatches = (textContent.match(/[（(（][A-Da-dＡ-Ｄ][）)）]|^[A-Da-d]\.|^[A-Da-d]\s|[Ａ-Ｄ]\.\|\([A-D]\)/gm) || []).length;
           const essayMatches = (textContent.match(/[（(][一二三四五六七八九十][）)]|^[一二三四五六七八九十][、]/gm) || []).length;
           const hasEssayKeywords = /試申述|試說明|試分析|試論述|請說明|請分析|請論述|請申述/.test(textContent);
-          // 若有選擇題關鍵字，或選項數量足夠，則不顯示警告
-          const isEssayDominated = !hasMultipleChoiceKeywords && multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
-          console.log(`[extractQuestions] 題型偵測: 選擇題關鍵字=${hasMultipleChoiceKeywords}, 選擇題選項數=${multipleChoiceMatches}, 申論題標記數=${essayMatches}, 申論關鍵字=${hasEssayKeywords}, 判定為申論題=${isEssayDominated}`);
+          // 若有選擇題關鍵字、簡答題關鍵字，或選項數量足夠，則不顯示警告
+          const isEssayDominated = !hasMultipleChoiceKeywords && !hasShortAnswerKeywords && multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
+          console.log(`[extractQuestions] 題型偵測: 選擇題關鍵字=${hasMultipleChoiceKeywords}, 簡答題關鍵字=${hasShortAnswerKeywords}, 選擇題選項數=${multipleChoiceMatches}, 申論題標記數=${essayMatches}, 申論關鍵字=${hasEssayKeywords}, 判定為申論題=${isEssayDominated}`);
           if (isEssayDominated) {
             return {
               warning: 'essay_dominated',
-              warningMessage: `此 PDF 的內容主要為申論題（偵測到 ${essayMatches} 個申論題標記，選擇題選項僅 ${multipleChoiceMatches} 個）。目前系統以選擇題練習為主，申論題無法加入練習系統。是否仍要繼續拆解？`,
+              warningMessage: `此 PDF 的內容主要為申論題（偵測到 ${essayMatches} 個申論題標記，選擇題選項僅 ${multipleChoiceMatches} 個）。申論題無法加入選擇題練習系統，但仍可拆解儲存供 AI 問答使用。是否仍要繼續拆解？`,
               previewData: null,
               extractedTitle: null,
             };
@@ -4249,7 +4251,14 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
    - 獨立公式格式：\`\$\$...\$\$\` 或 \`\\[...\\]\`（例如：\`\$\$\\int_0^\\infty e^{-x^2} dx\$\$\`）
    - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
 
-6. **高點考古題格式識別**（如果有）：
+6. **簡答題/計算題/分錄題格式識別**（非常重要！）：
+   - **題型判斷**：若題目包含「試作分錄」、「試作」、「計算」、「分錄」、「試計算」、「試列示」、「試編」等字樣，則 type = "short_answer"
+   - **大題與小題**：若一大題包含多個小題（如 (1)(2)(3) 或 ①②③），將整大題存為一題，題目內容包含所有小題的題目，選項欄位留空
+   - **簡答題答案**：「【解答】」或「答：」後的內容完整提取到 **explanation** 欄位，包含分錄、計算過程、文字說明等
+   - **correctAnswer 欄位**：選擇題填 A/B/C/D；簡答題則填「見 explanation」或简短答案摘要（如：「分錄：存貨 XXX」）
+   - **數學公式**：計算過程中的公式用 LaTeX 格式保留（如 \$150{,}000 \times \$50{,}000\$）
+
+7. **高點考古題格式識別**（如果有）：
    - **試題評析**：提取到 **questionAnalysis** 欄位
    - **考點命中**：提取到 **keyPoints** 欄位
    - **答案/解析**：標題為「答：」，提取到 **explanation** 欄位`,
