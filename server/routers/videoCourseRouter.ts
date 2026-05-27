@@ -1245,15 +1245,57 @@ export const videoCourseStudentRouter = router({
 當同學詢問「這位是哪個老師」或「老師是誰」時，請直接回答「這位是 ${teacherName}」，不要說「這本書的作者是」。`
         : "";
 
-      // 問講義模式：直接用書本 PDF 作為上下文
-      if (input.bookId && input.bookPdfUrl) {
+      // 問講義模式：搜尋書本 pageIndex 文字內容 + 作者資訊
+      if (input.bookId) {
         const bookTitle = input.bookTitle ?? "書本";
         const pageInfo = input.bookCurrentPage ? `（目前在第 ${input.bookCurrentPage} 頁）` : "";
+
+        // 從資料庫查詢書本的 pageIndex 和作者
+        let bookPageContent = "";
+        let bookAuthor = "";
+        try {
+          const [bookData] = await db2.select({ pageIndex: smartBooks.pageIndex, extractedText: smartBooks.extractedText, author: smartBooks.author })
+            .from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+          if (bookData) {
+            bookAuthor = bookData.author ?? "";
+            if (bookData.pageIndex && bookData.extractedText) {
+              type PageEntry = { page: number; startChar: number; endChar: number };
+              const pageIndex = bookData.pageIndex as PageEntry[];
+              const extractedText = bookData.extractedText;
+              // 優先搜尋目前頁面
+              const targetPages: number[] = [];
+              if (input.bookCurrentPage) targetPages.push(input.bookCurrentPage);
+              // 關鍵字搜尋相關頁面
+              const keywords = input.question.split(/[\s，。？！、：；,.?!;（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10).slice(0, 5);
+              if (keywords.length > 0) {
+                const scored = pageIndex.map((pi: PageEntry) => {
+                  const text = extractedText.slice(pi.startChar, pi.endChar);
+                  const score = keywords.filter((k: string) => text.includes(k)).length;
+                  return { page: pi.page, score, startChar: pi.startChar, endChar: pi.endChar };
+                }).filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 3);
+                for (const p of scored) {
+                  if (!targetPages.includes(p.page)) targetPages.push(p.page);
+                }
+              }
+              // 提取頁面內容
+              for (const pg of targetPages.slice(0, 4)) {
+                const pi = pageIndex.find((x: PageEntry) => x.page === pg);
+                if (pi) {
+                  const text = extractedText.slice(pi.startChar, pi.endChar).trim().slice(0, 1000);
+                  if (text) bookPageContent += `\n\n【第 ${pg} 頁】\n${text}`;
+                }
+              }
+            }
+          }
+        } catch { /* 書本搜尋失敗不影響回答 */ }
+
+        const authorNote = bookAuthor ? `\n\n❗本書「${bookTitle}」的作者是「${bookAuthor}」老師，不是其他人。若學生詢問作者，必須回答「${bookAuthor}」老師。` : "";
         const systemContent = `你是一位書本助教，正在協助學生閱讀「${bookTitle}」${pageInfo}。
-請根據學生的問題，結合書本內容（如有提供截圖）給予清楚的解說。
-回答要簡潔清楚，適合學生理解。如果問題超出書本範圍，可以補充相關知識，但要說明是額外補充。`;
+請根據學生的問題，優先根據下方提供的書本頁面內容回答，結合截圖（如有）給予清楚的解說。
+回答要簡潔清楚，適合學生理解。如果書本內容不足，可以補充相關知識，但要說明是額外補充。${authorNote}`;
+
         const userContent: any[] = [
-          { type: "text" as const, text: input.question || "請幫我解釋這段內容" },
+          { type: "text" as const, text: `${input.question || "請幫我解釋這段內容"}${bookPageContent ? `\n\n【相關書本內容】${bookPageContent.slice(0, 2500)}` : ""}${bookAuthor ? `\n\n❗「${bookTitle}」的作者是「${bookAuthor}」老師。` : ""}` },
         ];
         if (input.imageUrl) {
           userContent.push({ type: "image_url" as const, image_url: { url: input.imageUrl, detail: "high" as const } });

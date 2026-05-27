@@ -277,13 +277,14 @@ export async function handleTutorChatStream(req: Request, res: Response) {
     const systemPrompt = isCasual
       ? `你是『iBrain 智匯』 AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
       : isBriefMode
-      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。
+      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。${book.author ? `\n\n❗【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 若學生詢問「作者是誰」、「老師是誰」等，必須直接回答「${book.author}」老師，絕對不可使用其他名字。` : ''}
 
 《簡答模式》：用 2-4 句精準回答學生問題。
 - 直接給答案，不要序言、不要複述問題
+- 優先根據下方提供的書本講義內容回答，不可使用書本以外的知識
 - 如有書本頁碼可以簡短標注（如：見第 10 頁）
 - 回答不超過 100 字
-- 使用繁體中文`
+- 使用繁體中文，嚴禁漢語拼音`
       : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
@@ -306,9 +307,11 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       content: h.content,
     }));
 
+    const authorNote = book.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師，不是其他人。` : "";
+
     const baseUserText = isCasual
       ? question
-      : `學生問題：${question}\n\n${
+      : `學生問題：${question}${authorNote}\n\n${
           bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
