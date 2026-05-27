@@ -3060,6 +3060,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         <div className="flex-1 min-w-0">
           <h2 className="font-semibold text-sm truncate">{book.title}</h2>
           <p className="text-xs text-gray-500">
+            {book.author ? <span className="mr-1 text-blue-600 font-medium">✍ {book.author} 老師</span> : <span className="mr-1 text-red-500">⚠ 作者未填</span>} ·
             {book.totalPages} 頁 ·
             <span className={`ml-1 ${
               book.processingStatus === "ready" ? "text-green-600" :
@@ -4300,7 +4301,10 @@ export default function AdminSmartBooks() {
                   ) : null;
                 })()}
                 <h3 className="font-semibold text-sm line-clamp-2 mb-1">{book.title}</h3>
-                {book.author && <p className="text-xs text-gray-500 mb-2">{book.author}</p>}
+                {book.author
+                  ? <p className="text-xs text-blue-600 font-medium mb-2">✍ {book.author} 老師</p>
+                  : <p className="text-xs text-red-500 mb-2">⚠ 作者未填，AI 可能亂答</p>
+                }
                 <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
                   {book.processingStatus === 'failed' ? (
                     <span className="text-red-500 font-medium">✗ 處理失敗</span>

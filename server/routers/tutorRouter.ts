@@ -1814,9 +1814,12 @@ ${book.author ? `
       const historyMessages = (input.history ?? []).map(h => ({ role: h.role as "user" | "assistant", content: h.content }));
 
       // 組合使用者訊息（可能含圖片）
+      // 作者資訊強制提示（在 user message 層級注入，避免 AI 忽視 system prompt）
+      const authorNote = book.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師，不是其他人。` : "";
+
       const baseUserText = isCasual
         ? input.question
-        : `學生問題：${input.question}\n\n${
+        : `學生問題：${input.question}${authorNote}\n\n${
             bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
           }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
 
@@ -1828,7 +1831,7 @@ ${book.author ? `
 
       const baseUserTextWithImageHint = isCasual
         ? input.question
-        : `${imageHint}學生問題：${input.question}\n\n${
+        : `${imageHint}學生問題：${input.question}${authorNote}\n\n${
             bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : (input.isFollowUp ? "（講義頁面未精確匹配，請根據下方知識點內容和書本主題回答）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）")
           }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
 
@@ -4422,7 +4425,7 @@ export const aiClassroomRouter = router({
         .limit(1);
 
       const [book] = await db
-        .select({ pageIndex: smartBooks.pageIndex })
+        .select({ pageIndex: smartBooks.pageIndex, author: smartBooks.author, title: smartBooks.title, extractedText: smartBooks.extractedText })
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId))
         .limit(1);
@@ -4437,6 +4440,8 @@ export const aiClassroomRouter = router({
         chapterText = pages.map(p => p.text).join("\n").slice(0, 3000);
       }
 
+      const authorInfo = book?.author ? `\n\n❗本書「${book.title}」的作者是「${book.author}」老師，不是其他人。若學生詢問作者或老師，必須回答「${book.author}」老師。` : "";
+
       const response = await invokeLLM({
         messages: [
           {
@@ -4446,15 +4451,15 @@ export const aiClassroomRouter = router({
 重要規則：
 1. 請完全根據下方提供的「章節內容」來回答，不要使用課本以外的知識
 2. 如果課本內容中找不到相關資訊，請說「這個問題在課本中沒有直接說明，建議參考老師的課堂講解」
-3. 回答請簡潔清晰（100-200字）
-4. 回答完毕後請說「好，我們繼續上課！」`,
+3. 回答請簡潔清晰（100-200字），使用繁體中文，嚴禁漢語拼音
+4. 回答完畢後請說「好，我們繼續上課！」${authorInfo}`,
           },
           {
             role: "user",
             content: `章節：${chapter?.title ?? ""}
 課本內容：${chapterText.slice(0, 1500) || "（無內容）"}
 
-學生問：${input.question}`,
+學生問：${input.question}${book?.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師。` : ""}`,
           },
         ],
       });
