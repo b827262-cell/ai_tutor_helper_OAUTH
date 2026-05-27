@@ -3015,7 +3015,7 @@ export default function TutorChat() {
       {/* Tab 切換列 */}
       <div className="sticky top-14 z-10 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-4xl mx-auto px-4">
-          <div className="flex">
+          <div className="flex overflow-x-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
             {([
               { key: "chat", label: "智能問答", icon: MessageSquare },
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
@@ -3030,7 +3030,7 @@ export default function TutorChat() {
               <button
                 key={key}
                 onClick={() => setActiveTab(key)}
-                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === key
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
