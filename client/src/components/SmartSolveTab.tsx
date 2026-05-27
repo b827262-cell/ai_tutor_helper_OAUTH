@@ -88,20 +88,24 @@ export function SmartSolveTab({
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col overflow-hidden">
       {subView === "books" && (
-        <BooksView
-          books={books}
-          onSelectBook={(id) => { setSelectedSolveBookId(id); setSubView("sessions"); }}
-        />
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <BooksView
+            books={books}
+            onSelectBook={(id) => { setSelectedSolveBookId(id); setSubView("sessions"); }}
+          />
+        </div>
       )}
       {subView === "sessions" && selectedSolveBookId && (
-        <SessionsView
-          solveBookId={selectedSolveBookId}
-          onBack={books.length > 1 ? () => setSubView("books") : undefined}
-          onSelectSession={(id) => { setSelectedSessionId(id); setSubView("practice"); }}
-          onWrongAnswers={() => setSubView("wrong-answers")}
-        />
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <SessionsView
+            solveBookId={selectedSolveBookId}
+            onBack={books.length > 1 ? () => setSubView("books") : undefined}
+            onSelectSession={(id) => { setSelectedSessionId(id); setSubView("practice"); }}
+            onWrongAnswers={() => setSubView("wrong-answers")}
+          />
+        </div>
       )}
       {subView === "practice" && selectedSolveBookId && selectedSessionId && (
         <PracticeView
@@ -114,10 +118,12 @@ export function SmartSolveTab({
         />
       )}
       {subView === "wrong-answers" && selectedSolveBookId && (
-        <WrongAnswersView
-          solveBookId={selectedSolveBookId}
-          onBack={() => setSubView("sessions")}
-        />
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <WrongAnswersView
+            solveBookId={selectedSolveBookId}
+            onBack={() => setSubView("sessions")}
+          />
+        </div>
       )}
     </div>
   );
@@ -468,7 +474,7 @@ function PracticeView({
   const correctCount = questions.filter(q => q.myRecord?.isCorrect === 1).length;
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col" style={{ height: '100%', minHeight: 0 }}>
       {/* 截圖編輯器 */}
       {screenshotSrc && (
         <ImageEditorModal
