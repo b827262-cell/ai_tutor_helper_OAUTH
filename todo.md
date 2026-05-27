@@ -956,3 +956,73 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - 過濾邏輯在 `tutorRouter.ts` 的 `cleanQ` 函數
 - 必須過濾：大綱標題格式（「一、」「二、」等）、結尾冒號、括號殘缺
 - 已加入後台管理頁面：`/admin/suggestion-questions`
+
+## 🆕 智能解題功能（2026-05-27）
+
+### Phase 1：資料庫 schema + 後端 API
+- [ ] 新增 examPdfSessions 表（考試場次：id, examPdfId, title, examType, startPage, endPage, sortOrder）
+- [ ] 新增 examSolveRecords 表（解題記錄：id, userId, questionId, userAnswer, isCorrect, aiGrading, createdAt）
+- [ ] 後端 API：getExamSessions（取得某本書的考試場次列表）
+- [ ] 後端 API：getSessionQuestions（取得某場次的題目，選擇題/簡答題分開）
+- [ ] 後端 API：submitAnswer（提交答案，選擇題自動批改，簡答題呼叫 AI 比對）
+- [ ] 後端 API：aiGradeEssay（AI 批改簡答題，對照標準答案做差異比較）
+- [ ] 後端 API：getExamSolveHistory（取得解題歷史記錄）
+- [ ] 執行 pnpm db:push
+
+### Phase 2：智能解題主頁面（解題模式）
+- [ ] 新建 SmartSolve.tsx 頁面（/smart-solve/:bookId）
+- [ ] 左側 PDF 預覽（預設收起，可展開，自動跳頁到對應題目）
+- [ ] 右側上方：下拉選單選擇考試場次
+- [ ] 右側下方：逐題作答介面
+  - [ ] 選擇題：A/B/C/D 選項，答完顯示答案 + 解析
+  - [ ] 簡答題：文字輸入框，提交後 AI 批改並顯示差異比較
+  - [ ] 每題下方可直接問 AI
+  - [ ] 加入智能筆記按鈕（資料夾：智能解題）
+  - [ ] 上一題/下一題導航
+- [ ] 在智能專區加入「智能解題」入口卡片
+
+### Phase 3：模擬考模式 + 錯題本 + 智能筆記
+- [ ] 模擬考設定頁面（考試範圍：單一場次/全系列隨機、題數、每題思考時間）
+- [ ] 模擬考作答頁面（與智能練題相同介面）
+- [ ] 模擬考結果頁（正確率、錯題列表、解析）
+- [ ] 錯題本整合（答錯的題目加入錯題本）
+- [ ] 智能筆記新增「智能解題」資料夾
+
+### Phase 4：路由整合與收尾
+- [ ] 在 App.tsx 加入 /smart-solve 路由
+- [ ] 在智能專區（TutorHome）加入「智能解題」入口
+- [ ] 管理後台：考試場次管理（可手動新增/編輯場次標題）
+- [ ] 儲存 checkpoint
+
+## 🆕 智能解題功能詳細規格（2026-05-27 確認）
+
+### 導覽層級
+- 書本詳情頁 → 新增「智能解題」Tab（放在「智能練題」後面）
+- Tab 內：列出關聯的解題書（可多本，如 114年/113年解題全攻略）
+- 點進解題書 → 場次列表（初等考試、高考二級等）
+- 點進場次 → 解題模式（左 PDF 預設收起 + 右逐題作答）
+
+### 解題書 schema 補充
+- [ ] smartSolveBooks 表：解題書（bookId=關聯教科書, pdfUrl, title, year 等）
+- [ ] smartSolveSessions 關聯到 smartSolveBooks（而非直接關聯 smartBooks）
+- [ ] 更新 schema 並執行 db:push
+
+### 管理後台
+- [ ] 新增「解題書管理」頁面（/admin/smart-solve-books）
+- [ ] 上傳解題書 PDF + 選擇關聯教科書
+- [ ] AI 自動偵測場次（從目錄/標題識別考試場次）
+- [ ] 管理員確認/編輯場次列表
+- [ ] AI 拆解每個場次的題目（選擇題 + 簡答題）
+- [ ] 快速模式：一鍵批次直接拆解，跳過預覽直接存入資料庫
+- [ ] 題目審核頁面
+
+### 學生端
+- [ ] 書本詳情頁新增「智能解題」Tab（智能練題後面）
+- [ ] Tab 內顯示關聯解題書列表
+- [ ] 解題模式：左 PDF（預設收起）+ 右側場次選擇 + 逐題作答
+- [ ] 選擇題：答完顯示答案 + 解析
+- [ ] 簡答題：輸入答案 → AI 對照標準答案批改 + 差異比較
+- [ ] 每題下方可問 AI
+- [ ] 加入智能筆記（資料夾：智能解題）
+- [ ] 模擬考模式：選場次/全系列隨機、設定題數和時間
+- [ ] 錯題本整合

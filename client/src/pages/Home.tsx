@@ -256,7 +256,7 @@ export default function Home() {
               <Brain className="w-5 h-5 text-primary" />
             </div>
             <h2 className="text-2xl md:text-3xl font-bold">
-              iBrain 智匯
+              iBrain 助教群
             </h2>
           </div>
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">

@@ -3703,3 +3703,119 @@ export const smartBookPages = mysqlTable("smart_book_pages", {
 ]);
 export type SmartBookPage = typeof smartBookPages.$inferSelect;
 export type InsertSmartBookPage = typeof smartBookPages.$inferInsert;
+
+// ===== 智能解題模組 =====
+
+// 考試場次表：書本中的每個考試（如「114年初等考試」）
+export const smartSolveSessions = mysqlTable("smart_solve_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  solveBookId: int("solve_book_id").notNull(), // 關聯到 smart_solve_books（解題書）
+  bookId: int("book_id").notNull(),           // 關聯到 smart_books（教科書，冗餘儲存方便查詢）
+  title: varchar("title", { length: 300 }).notNull(), // 場次標題，如「114年初等考試」
+  examCategory: varchar("exam_category", { length: 200 }), // 類科，如「會計」
+  examSubject: varchar("exam_subject", { length: 200 }),   // 科目，如「會計學大意」
+  startPage: int("start_page"),               // PDF 起始頁碼
+  endPage: int("end_page"),                   // PDF 結束頁碼
+  sortOrder: int("sort_order").default(0).notNull(), // 排序
+  source: mysqlEnum("source", ['ai_detected', 'manual']).default('ai_detected').notNull(), // 來源
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sss_bookId_idx").on(table.bookId),
+  index("sss_bookId_sortOrder_idx").on(table.bookId, table.sortOrder),
+]);
+export type SmartSolveSession = typeof smartSolveSessions.$inferSelect;
+export type InsertSmartSolveSession = typeof smartSolveSessions.$inferInsert;
+
+// 解題題目表：從 examQuestions 延伸，關聯到場次
+export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("session_id").notNull(),     // 關聯到 smart_solve_sessions
+  bookId: int("book_id").notNull(),
+  questionNumber: int("question_number"),     // 題號（在場次中的順序）
+  questionType: mysqlEnum("question_type", ['multiple_choice', 'essay']).notNull(),
+  questionText: text("question_text").notNull(),
+  optionA: text("option_a"),
+  optionB: text("option_b"),
+  optionC: text("option_c"),
+  optionD: text("option_d"),
+  correctAnswer: varchar("correct_answer", { length: 10 }), // 選擇題：A/B/C/D
+  explanation: text("explanation"),           // 解析
+  modelAnswer: text("model_answer"),          // 簡答題標準答案
+  pdfPage: int("pdf_page"),                   // 對應 PDF 頁碼
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("ssq_sessionId_idx").on(table.sessionId),
+  index("ssq_bookId_idx").on(table.bookId),
+  index("ssq_sessionId_sortOrder_idx").on(table.sessionId, table.sortOrder),
+]);
+export type SmartSolveQuestion = typeof smartSolveQuestions.$inferSelect;
+export type InsertSmartSolveQuestion = typeof smartSolveQuestions.$inferInsert;
+
+// 解題記錄表：學生的作答記錄
+export const smartSolveRecords = mysqlTable("smart_solve_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(),   // 關聯到 smart_solve_questions
+  sessionId: int("session_id").notNull(),
+  bookId: int("book_id").notNull(),
+  questionType: mysqlEnum("question_type", ['multiple_choice', 'essay']).notNull(),
+  userAnswer: text("user_answer"),            // 學生答案（選擇題：A/B/C/D，簡答題：文字）
+  isCorrect: tinyint("is_correct"),           // 選擇題：0/1，簡答題：null（由 AI 批改）
+  aiGrading: text("ai_grading"),             // AI 批改結果（簡答題）
+  aiScore: int("ai_score"),                   // AI 給分（0-100）
+  isLearned: tinyint("is_learned").default(0).notNull(), // 是否已加入錯題本並學會
+  addedToNote: tinyint("added_to_note").default(0).notNull(), // 是否加入智能筆記
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("ssr_userId_bookId_idx").on(table.userId, table.bookId),
+  index("ssr_userId_questionId_idx").on(table.userId, table.questionId),
+  index("ssr_userId_isCorrect_idx").on(table.userId, table.isCorrect),
+]);
+export type SmartSolveRecord = typeof smartSolveRecords.$inferSelect;
+export type InsertSmartSolveRecord = typeof smartSolveRecords.$inferInsert;
+
+// 解題模擬考記錄
+export const smartSolveMockExams = mysqlTable("smart_solve_mock_exams", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  sessionId: int("session_id"),               // null = 全系列隨機
+  totalQuestions: int("total_questions").notNull(),
+  correctCount: int("correct_count").default(0).notNull(),
+  status: mysqlEnum("status", ['in_progress', 'completed']).default('in_progress').notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at", { mode: 'string' }),
+},
+(table) => [
+  index("ssme_userId_bookId_idx").on(table.userId, table.bookId),
+]);
+export type SmartSolveMockExam = typeof smartSolveMockExams.$inferSelect;
+export type InsertSmartSolveMockExam = typeof smartSolveMockExams.$inferInsert;
+
+// 解題書表：一本解題書關聯到一本教科書
+export const smartSolveBooks = mysqlTable("smart_solve_books", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),           // 關聯到 smart_books（教科書）
+  title: varchar("title", { length: 300 }).notNull(), // 解題書標題，如「114年解題全攻略」
+  year: int("year"),                          // 年份，如 114
+  pdfUrl: varchar("pdf_url", { length: 1000 }).notNull(),
+  pdfKey: varchar("pdf_key", { length: 500 }).notNull(),
+  totalPages: int("total_pages").default(0).notNull(),
+  processingStatus: mysqlEnum("processing_status", ['pending', 'detecting', 'extracting', 'ready', 'failed']).default('pending').notNull(),
+  processingStep: varchar("processing_step", { length: 500 }),
+  isPublic: tinyint("is_public").default(0).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("ssb_bookId_idx").on(table.bookId),
+  index("ssb_isPublic_idx").on(table.isPublic),
+]);
+export type SmartSolveBook = typeof smartSolveBooks.$inferSelect;
+export type InsertSmartSolveBook = typeof smartSolveBooks.$inferInsert;
