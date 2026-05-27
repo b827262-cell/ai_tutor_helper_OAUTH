@@ -4347,7 +4347,11 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       );
                                     })}
                                   </div>
+<<<<<<< Updated upstream
                                   {/* 自由提問已移至對話底部，避免干擾考題渲染 */}
+=======
+                                  {/* 自由提問已移至對話底部獨立輸入框 */}
+>>>>>>> Stashed changes
                                   {/* 下一題按鈕 */}
                                   {phase === "feedback" && !isLoading && pendingNextKP && (
                                     <div className="mt-3 flex justify-end">
@@ -4497,6 +4501,34 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                 <Button variant="outline" onClick={handleRestart}>選擇其他章節</Button>
                 <Button onClick={() => handleStartLesson(selectedChapterId!, selectedChapterTitle)}>
                   再上一次
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* 獨立問老師輸入框（考題卡片外面，對話底部） */}
+          {(phase === "quiz" || phase === "feedback") && (
+            <div className="px-4 py-3 border-t border-border bg-background/80 backdrop-blur-sm sticky bottom-0">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="有問題可以問老師..."
+                  value={userInput}
+                  onChange={(e) => setUserInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleAskFreeQuestion()}
+                  className="flex-1 h-10 text-sm"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleAskFreeQuestion}
+                  disabled={!userInput.trim() || askQuestionMutation.isPending}
+                  className="h-10 px-3"
+                >
+                  {askQuestionMutation.isPending ? (
+                    <span className="text-xs">回覆中...</span>
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
                 </Button>
               </div>
             </div>
