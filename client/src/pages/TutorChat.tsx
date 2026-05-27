@@ -4347,11 +4347,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       );
                                     })}
                                   </div>
-<<<<<<< Updated upstream
-                                  {/* 自由提問已移至對話底部，避免干擾考題渲染 */}
-=======
                                   {/* 自由提問已移至對話底部獨立輸入框 */}
->>>>>>> Stashed changes
                                   {/* 下一題按鈕 */}
                                   {phase === "feedback" && !isLoading && pendingNextKP && (
                                     <div className="mt-3 flex justify-end">
