@@ -1324,6 +1324,7 @@ export const smartBookAdminRouter = router({
     purchaseGiftCredits: z.number().min(0).max(9999).optional(), // 購書憑證贈點數
     contentType: z.enum(["book", "handout"]).optional(), // 內容類型
     memberJoinUrl: z.string().optional(), // 講義用：加入會員連結
+    teacherBio: z.string().optional(), // 老師介紹
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     clearCover: z.boolean().optional(), // true = 刪除封面
@@ -1348,6 +1349,7 @@ export const smartBookAdminRouter = router({
     if (updates.purchaseGiftCredits !== undefined) updateData.purchaseGiftCredits = updates.purchaseGiftCredits;
     if (updates.contentType !== undefined) updateData.contentType = updates.contentType;
     if (updates.memberJoinUrl !== undefined) updateData.memberJoinUrl = updates.memberJoinUrl || null;
+    if (updates.teacherBio !== undefined) updateData.teacherBio = updates.teacherBio || null;
 
     // 如果要清除封面
     if (input.clearCover) {

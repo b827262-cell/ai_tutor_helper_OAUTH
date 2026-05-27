@@ -2384,6 +2384,7 @@ export const smartBooks = mysqlTable("smart_books", {
   purchaseGiftCredits: int("purchase_gift_credits").default(0).notNull(), // 購書憑證驗證成功贈點數（0=不贈點）
   contentType: mysqlEnum("content_type", ['book', 'handout']).default('book').notNull(), // 內容類型：book=書本, handout=講義
   memberJoinUrl: varchar("member_join_url", { length: 1000 }), // 講義用：加入會員系統網址
+  teacherBio: text("teacher_bio"), // 老師介紹，供 AI 問答使用
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

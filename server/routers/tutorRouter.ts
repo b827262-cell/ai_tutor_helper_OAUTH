@@ -541,7 +541,7 @@ export const tutorPublicRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
       if (input.subjectId) {
-        // 特定類科的書本
+        // 特定類科的書本（只顯示公開書本）
         const rows = await db
           .select({
             id: smartBooks.id,
@@ -554,11 +554,11 @@ export const tutorPublicRouter = router({
           })
           .from(tutorSubjectBooks)
           .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
-          .where(eq(tutorSubjectBooks.subjectId, input.subjectId))
+          .where(and(eq(tutorSubjectBooks.subjectId, input.subjectId), eq(smartBooks.isPublic, 1)))
           .orderBy(asc(tutorSubjectBooks.sortOrder));
         return rows.filter((r) => r.id !== null);
       } else {
-        // 所有有關聯類科的書本（去重）
+        // 所有公開書本（去重）
         const rows = await db
           .select({
             id: smartBooks.id,
@@ -571,6 +571,7 @@ export const tutorPublicRouter = router({
           })
           .from(tutorSubjectBooks)
           .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+          .where(eq(smartBooks.isPublic, 1))
           .orderBy(asc(tutorSubjectBooks.sortOrder));
         // 去重（同一本書可能在多個類科）
         const seen = new Set<number>();
@@ -590,7 +591,7 @@ export const tutorPublicRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
       if (!input.keyword.trim()) {
-        // 無關鍵字：回傳所有有關聯的書本
+        // 無關鍵字：回傳所有公開書本
         const rows = await db
           .select({
             id: smartBooks.id,
@@ -601,7 +602,8 @@ export const tutorPublicRouter = router({
             subjectId: tutorSubjectBooks.subjectId,
           })
           .from(tutorSubjectBooks)
-          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id));
+          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+          .where(eq(smartBooks.isPublic, 1));
         const seen = new Set<number>();
         return rows.filter((r) => {
           if (!r.id || seen.has(r.id)) return false;
@@ -622,10 +624,13 @@ export const tutorPublicRouter = router({
         .from(tutorSubjectBooks)
         .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
         .where(
-          or(
-            like(smartBooks.title, kw),
-            like(smartBooks.author, kw),
-            like(smartBooks.examType, kw)
+          and(
+            eq(smartBooks.isPublic, 1),
+            or(
+              like(smartBooks.title, kw),
+              like(smartBooks.author, kw),
+              like(smartBooks.examType, kw)
+            )
           )
         );
       const seen = new Set<number>();

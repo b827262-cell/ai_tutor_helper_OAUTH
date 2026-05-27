@@ -21,7 +21,7 @@ function BookImg({ className = "" }: { className?: string }) {
   );
 }
 
-// ===== 第一層：大類科卡片列表 =====
+// ===== 第一層：大書本卡片列表（直接顯示所有書本，點擊進入問答）=====
 function SubjectList({
   onSelectSubject,
 }: {
@@ -32,8 +32,9 @@ function SubjectList({
   const [showCreditRules, setShowCreditRules] = useState(false);
   const [, navigate] = useLocation();
 
-  const { data: subjects = [], isLoading: subjectsLoading } = trpc.tutorPublic.getSubjects.useQuery(
-    undefined,
+  // 直接取得所有書本（不分類科）
+  const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getBooksBySubject.useQuery(
+    {},
     { enabled: !!user }
   );
   const { data: searchResults = [], isLoading: searchLoading } = trpc.tutorPublic.searchBooks.useQuery(
@@ -122,7 +123,7 @@ function SubjectList({
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 py-6 flex flex-col items-center">
+      <div className="max-w-4xl mx-auto px-4 py-6">
         {searchKeyword.trim() ? (
           <>
             <div className="flex items-center justify-between mb-4">
@@ -137,21 +138,21 @@ function SubjectList({
                 <p>找不到相關書本</p>
               </div>
             ) : (
-              <div className="flex flex-wrap justify-center gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
                     onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                    className="group flex flex-col items-center w-32"
+                    className="group flex flex-col items-center text-left"
                   >
-                    <div className="w-full aspect-square rounded-2xl border-2 border-gray-200 bg-white group-hover:border-primary/50 group-hover:shadow-md transition-all group-hover:-translate-y-0.5 flex items-center justify-center p-4">
+                    <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
                       {book.coverImageUrl ? (
-                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain rounded-xl" />
+                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-2" />
                       ) : (
-                        <BookImg className="w-full h-full" />
+                        <BookImg className="w-16 h-16 opacity-30" />
                       )}
                     </div>
-                    <div className="mt-2 w-full text-center">
+                    <div className="mt-2 w-full">
                       <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
                       {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
                     </div>
@@ -162,32 +163,37 @@ function SubjectList({
           </>
         ) : (
           <>
-            {subjectsLoading ? (
-              <div className="flex flex-wrap justify-center gap-6">
+            {booksLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="w-32 aspect-square rounded-2xl bg-gray-100 animate-pulse" />
+                  <div key={i} className="aspect-[3/4] rounded-2xl bg-gray-100 animate-pulse" />
                 ))}
               </div>
-            ) : subjects.length === 0 ? (
+            ) : allBooks.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
                 <BookImg className="w-16 h-16 mx-auto mb-3 opacity-30" />
-                <p>目前沒有可用的類科</p>
+                <p>目前沒有可用的書本</p>
               </div>
             ) : (
-              <div className="flex flex-wrap justify-center gap-6">
-                {subjects.map((subject) => (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
+                {allBooks.map((book) => (
                   <button
-                    key={subject.id}
-                    onClick={() => onSelectSubject(subject)}
-                    className="group flex flex-col items-center w-32"
+                    key={book.id}
+                    onClick={() => navigate(`/tutor/chat/${book.id}`)}
+                    className="group flex flex-col items-center text-left"
                   >
-                    {/* 卡片：正方形、有邊框、書本圖示置中 */}
-                    <div className="w-full aspect-square rounded-2xl border-2 border-gray-200 bg-white group-hover:border-primary/50 group-hover:shadow-md transition-all group-hover:-translate-y-0.5 flex items-center justify-center p-5">
-                      <BookImg className="w-full h-full" />
+                    {/* 書本封面卡片（3:4 比例，像真實書本） */}
+                    <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
+                      {book.coverImageUrl ? (
+                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-2" />
+                      ) : (
+                        <BookImg className="w-16 h-16 opacity-30" />
+                      )}
                     </div>
-                    {/* 文字置中 */}
-                    <div className="mt-2 w-full text-center">
-                      <p className="font-bold text-sm text-foreground leading-snug line-clamp-2">{subject.name}</p>
+                    {/* 書名 + 作者 */}
+                    <div className="mt-2 w-full">
+                      <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
+                      {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
                     </div>
                   </button>
                 ))}
