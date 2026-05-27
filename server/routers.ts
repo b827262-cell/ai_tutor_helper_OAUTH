@@ -6528,11 +6528,8 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         
         if (isExamQuestion) {
           // 嘗試從 examQuestions 表查詢
-          const { getDb } = await import("./_core/db");
           const dbConn = await getDb();
           if (!dbConn) throw new Error("資料庫連線失敗");
-          const { examQuestions } = await import("../drizzle/schema");
-          const { eq } = await import("drizzle-orm");
           const [examQ] = await dbConn.select().from(examQuestions).where(eq(examQuestions.id, id)).limit(1);
           if (!examQ) throw new Error("題目不存在");
           // 更新 examQuestions 表（欄位映射）

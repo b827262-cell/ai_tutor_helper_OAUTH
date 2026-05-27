@@ -275,8 +275,10 @@ export const smartSolveAdminRouter = router({
           // 提取文字
           const { fullText, pageTexts } = await extractPdfText(tmpPath);
 
-          // 取前 15000 字（通常包含目錄）
-          const tocText = fullText.slice(0, 15000);
+          // 取前 40000 字（包含目錄與前幾個場次）
+          const tocText = fullText.slice(0, 40000);
+          // 建立頁碼索引（每頁前200字，取前60頁）
+          const pageIndex = pageTexts.slice(0, 60).map(p => `第${p.page}頁: ${p.text.slice(0, 200).replace(/\n/g, ' ')}`).join("\n");
 
           await db2.update(smartSolveBooks).set({ processingStep: "AI 分析場次中..." }).where(eq(smartSolveBooks.id, input.solveBookId));
 
@@ -285,16 +287,26 @@ export const smartSolveAdminRouter = router({
             messages: [
               {
                 role: "system",
-                content: `你是一個考試解題書分析專家。請從解題書的文字中識別所有「考試場次」（如「114年初等考試」「113年地方特考」等）。
-規則：
-1. 識別每個考試場次的標題、起始頁碼、結束頁碼
-2. 如果有科目資訊（如「會計學大意」），也一起提取
-3. 頁碼是 PDF 物理頁碼（從1開始）
-4. 只回傳 JSON，不要其他文字`,
+                content: `你是一個考試解題書分析專家。請從解題書的文字中識別所有「考試場次」或「考試年份區塊」。
+
+場次識別規則（以下任一格式均算場次）：
+1. 年份+考試名稱，如「114年初等考試」「113年地方特考三等」「112年高考三級」
+2. 年份+月份，如「114年3月」「113年7月」
+3. 回次，如「第一回」「第二回」「第1回模擬考」
+4. 章節式，如「第一章」「Chapter 1」（若無其他場次格式）
+5. 若完全找不到場次分隔，則將整本書視為一個場次，startPage=1, endPage=最後頁
+
+提取規則：
+- 標題(title)：場次完整名稱
+- examCategory：考試類別（如「初等考試」「地方特考」「高考」「模擬考」，找不到填空字串）
+- examSubject：科目（如「會計學大意」「法學緒論」，找不到填空字串）
+- startPage/endPage：PDF 物理頁碼（從1開始）
+- 必須至少回傳 1 個場次
+- 只回傳 JSON，不要其他文字`,
               },
               {
                 role: "user",
-                content: `解題書文字（前15000字）：\n\n${tocText}\n\n頁碼索引（每頁前100字）：\n${pageTexts.slice(0, 30).map(p => `第${p.page}頁: ${p.text.slice(0, 100)}`).join("\n")}`,
+                content: `解題書名稱：${book.title}\n\n解題書文字（前40000字）：\n\n${tocText}\n\n頁碼索引（每頁前200字）：\n${pageIndex}`,
               },
             ],
             response_format: {
