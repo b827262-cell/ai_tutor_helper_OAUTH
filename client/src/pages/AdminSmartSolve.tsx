@@ -323,9 +323,23 @@ export default function AdminSmartSolve() {
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    關聯：{bookDetail.smartBook?.title ?? "（未知）"} ｜ {bookDetail.book.totalPages} 頁
-                  </p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-sm text-muted-foreground">關聯教科書：</span>
+                    <Select
+                      value={String(bookDetail.book.bookId)}
+                      onValueChange={(v) => updateBook.mutate({ id: selectedBookId!, bookId: Number(v) })}
+                    >
+                      <SelectTrigger className="h-7 text-xs w-48">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(smartBooks ?? []).map((sb: any) => (
+                          <SelectItem key={sb.id} value={String(sb.id)}>{sb.title}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <span className="text-sm text-muted-foreground">｜ {bookDetail.book.totalPages} 頁</span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {/* 公開/隱藏切換 */}

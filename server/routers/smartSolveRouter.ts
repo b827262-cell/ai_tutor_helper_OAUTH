@@ -744,6 +744,7 @@ export const smartSolveAdminRouter = router({
       title: z.string().optional(),
       year: z.number().nullable().optional(),
       isPublic: z.boolean().optional(),
+      bookId: z.number().optional(),  // 更改關聯教科書
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -753,6 +754,7 @@ export const smartSolveAdminRouter = router({
       if (fields.title !== undefined) updateData.title = fields.title;
       if (fields.year !== undefined) updateData.year = fields.year;
       if (fields.isPublic !== undefined) updateData.isPublic = fields.isPublic ? 1 : 0;
+      if (fields.bookId !== undefined) updateData.bookId = fields.bookId;
       await db2.update(smartSolveBooks).set(updateData).where(eq(smartSolveBooks.id, id));
       return { success: true };
     }),
