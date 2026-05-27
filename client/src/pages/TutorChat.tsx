@@ -2247,9 +2247,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
       {/* 左側章節列表 */}
       {showSidebar && (
-        <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${fontSize}px` }}>
+        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
           <div className="p-3">
-            <p className="font-semibold text-muted-foreground mb-2 uppercase tracking-wide" style={{ fontSize: `${Math.max(10, fontSize - 4)}px` }}>章節目錄</p>
+            <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>章節目錄</p>
             {isLoading ? (
               <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
             ) : (
@@ -2257,7 +2257,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {topChapters.map((chapter) => (
                   <div key={chapter.id}>
                     <button
-                      className={`w-full text-left px-2 py-2 rounded-lg transition-colors hover:bg-primary/10 hover:text-primary ${
+                      className={`w-full text-left px-2 py-1 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
                         currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : 'text-foreground'
                       }`}
                       onClick={() => {
@@ -2266,7 +2266,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         setSelectedChapterTitle(chapter.title);
                       }}
                     >
-                      <span className="block break-words whitespace-normal leading-snug">{chapter.title}</span>
+                      <span className="block break-words whitespace-normal leading-snug" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
                       {chapter.startPage && (
                         <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
                       )}
@@ -2274,10 +2274,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
-                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
+                        className="w-full text-left pl-3 pr-2 py-0.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                         onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
-                        <span className="block break-words whitespace-normal leading-snug">▸ {sub.title}</span>
+                        <span className="block break-words whitespace-normal leading-snug" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
                       </button>
                     ))}
                   </div>
