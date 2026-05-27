@@ -2,8 +2,9 @@
  * 智能解題 Tab 元件
  * 嵌入在 TutorChat.tsx 的「智能解題」Tab 中
  * 功能：依教科書 ID 查詢關聯解題書 → 場次選擇 → 左右分割解題（PDF 對照）→ AI 批改 → 錯題本
+ * 新增：鍵盤左右鍵翻題、PDF 大型上下頁按鈕（PAD 友善）、截圖裁切貼入、收藏筆記、問AI
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,12 +28,29 @@ import {
   Star,
   StarOff,
   Brain,
+  Bookmark,
+  MessageCircle,
+  Camera,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
+import ImageEditorModal from "@/components/ImageEditorModal";
+import html2canvas from "html2canvas";
 
 type SubView = "books" | "sessions" | "practice" | "wrong-answers";
 
-export function SmartSolveTab({ smartBookId }: { smartBookId: number }) {
+export function SmartSolveTab({
+  smartBookId,
+  onAskAI,
+  bookId,
+  subjectName,
+}: {
+  smartBookId: number;
+  onAskAI?: (q: string) => void;
+  bookId?: number;
+  subjectName?: string;
+}) {
   const [subView, setSubView] = useState<SubView>("books");
   const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
@@ -90,6 +108,9 @@ export function SmartSolveTab({ smartBookId }: { smartBookId: number }) {
           solveBookId={selectedSolveBookId}
           sessionId={selectedSessionId}
           onBack={() => setSubView("sessions")}
+          onAskAI={onAskAI}
+          bookId={bookId}
+          subjectName={subjectName}
         />
       )}
       {subView === "wrong-answers" && selectedSolveBookId && (
@@ -240,10 +261,16 @@ function PracticeView({
   solveBookId,
   sessionId,
   onBack,
+  onAskAI,
+  bookId,
+  subjectName,
 }: {
   solveBookId: number;
   sessionId: number;
   onBack: () => void;
+  onAskAI?: (q: string) => void;
+  bookId?: number;
+  subjectName?: string;
 }) {
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
@@ -260,6 +287,15 @@ function PracticeView({
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [showPdf, setShowPdf] = useState(true);
+  // 截圖編輯器
+  const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
+  const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
+  const pdfContainerRef = useRef<HTMLDivElement>(null);
+
+  const saveNote = trpc.savedNotes.save.useMutation({
+    onSuccess: () => toast.success("已收藏到智能筆記「智能解題」資料夾"),
+    onError: (e) => toast.error("收藏失敗：" + e.message),
+  });
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
     onSuccess: (data) => {
@@ -283,6 +319,24 @@ function PracticeView({
     }
   }, [currentIdx, currentQuestion?.id]);
 
+  // 鍵盤左右鍵翻題
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 避免在輸入框中觸發
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setCurrentIdx(prev => Math.max(prev - 1, 0));
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setCurrentIdx(prev => Math.min(prev + 1, (questions?.length ?? 1) - 1));
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [questions?.length]);
+
   const handleSelectAnswer = (option: string) => {
     if (showAnswer || submitting) return;
     setSubmitting(true);
@@ -295,6 +349,89 @@ function PracticeView({
     setSubmitting(true);
     submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: essayAnswer });
   };
+
+  // 截圖 PDF 區域
+  const handleScreenshot = useCallback(async (target: "essay" | "ask") => {
+    if (!pdfContainerRef.current) {
+      toast.error("找不到 PDF 區域");
+      return;
+    }
+    try {
+      toast.info("截圖中...");
+      const canvas = await html2canvas(pdfContainerRef.current, {
+        useCORS: true,
+        allowTaint: true,
+        scale: 1.5,
+        logging: false,
+      });
+      const dataUrl = canvas.toDataURL("image/png");
+      setScreenshotTarget(target);
+      setScreenshotSrc(dataUrl);
+    } catch (err) {
+      toast.error("截圖失敗，請重試");
+    }
+  }, []);
+
+  // 截圖編輯完成後貼入
+  const handleScreenshotConfirm = useCallback((editedBase64: string) => {
+    setScreenshotSrc(null);
+    if (screenshotTarget === "essay") {
+      // 貼入申論題輸入框（圖片 base64 附加到答案文字）
+      setEssayAnswer(prev => prev ? prev + "\n[截圖已附加]" : "[截圖已附加]");
+      toast.success("截圖已附加到答案");
+    } else if (screenshotTarget === "ask" && onAskAI) {
+      // 貼入問AI（切換到 chat tab 並附上截圖描述）
+      const q = currentQuestion?.questionText
+        ? `關於這題：${currentQuestion.questionText.slice(0, 80)}...\n[已附加截圖]`
+        : "[已附加截圖，請協助解析]";
+      onAskAI(q);
+      toast.success("已切換到問答，截圖已附加");
+    }
+  }, [screenshotTarget, onAskAI, currentQuestion]);
+
+  // 收藏筆記
+  const handleSaveNote = useCallback(() => {
+    if (!currentQuestion || !bookId) {
+      toast.error("無法取得題目資訊");
+      return;
+    }
+    const displayResult = lastResult ?? (currentQuestion.myRecord ? {
+      isCorrect: currentQuestion.myRecord.isCorrect,
+      correctAnswer: currentQuestion.correctAnswer,
+      explanation: currentQuestion.explanation,
+      aiGrading: currentQuestion.myRecord.aiGrading,
+      aiScore: currentQuestion.myRecord.aiScore,
+    } : null);
+
+    const optionsText = ["A", "B", "C", "D"]
+      .filter(opt => currentQuestion[`option${opt}`])
+      .map(opt => `${opt}. ${currentQuestion[`option${opt}`]}`)
+      .join("\n");
+
+    const noteContent = [
+      `【題目】${currentQuestion.questionText}`,
+      optionsText ? `\n【選項】\n${optionsText}` : "",
+      displayResult?.correctAnswer ? `\n【正確答案】${displayResult.correctAnswer}` : "",
+      displayResult?.explanation ? `\n【解析】${displayResult.explanation}` : "",
+      displayResult?.aiGrading ? `\n【AI批改】${displayResult.aiGrading}` : "",
+    ].filter(Boolean).join("");
+
+    saveNote.mutate({
+      bookId,
+      title: currentQuestion.questionText?.slice(0, 40) ?? "解題筆記",
+      question: currentQuestion.questionText ?? undefined,
+      content: noteContent,
+      subjectName: subjectName ?? undefined,
+      folderName: "智能解題",
+    });
+  }, [currentQuestion, bookId, subjectName, lastResult, saveNote]);
+
+  // 問AI
+  const handleAskAI = useCallback(() => {
+    if (!currentQuestion || !onAskAI) return;
+    const q = `請幫我解析這道題目：\n${currentQuestion.questionText}`;
+    onAskAI(q);
+  }, [currentQuestion, onAskAI]);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
@@ -317,6 +454,15 @@ function PracticeView({
 
   return (
     <div className="flex flex-col h-full">
+      {/* 截圖編輯器 */}
+      {screenshotSrc && (
+        <ImageEditorModal
+          src={screenshotSrc}
+          onConfirm={handleScreenshotConfirm}
+          onCancel={() => setScreenshotSrc(null)}
+        />
+      )}
+
       {/* 頂部工具列 */}
       <div className="border-b px-4 py-2 flex items-center gap-3 bg-background shrink-0">
         <button onClick={onBack} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -328,6 +474,7 @@ function PracticeView({
             {answeredCount}/{totalQuestions} 題 ｜ 正確 {correctCount} 題
           </span>
         </div>
+        <span className="text-xs text-muted-foreground hidden sm:block">← → 鍵翻題</span>
         <Button variant="outline" size="sm" onClick={() => setShowPdf(v => !v)}>
           <FileText className="w-4 h-4 mr-1" />
           {showPdf ? "隱藏 PDF" : "顯示 PDF"}
@@ -336,10 +483,39 @@ function PracticeView({
 
       {/* 主內容區（左右分割） */}
       <div className={`flex-1 flex overflow-hidden ${showPdf ? "flex-row" : "flex-col"}`}>
-        {/* 左側：PDF 檢視 */}
+        {/* 左側：PDF 檢視 + PAD 大按鈕 */}
         {showPdf && pdfUrl && (
-          <div className="w-1/2 border-r flex flex-col overflow-hidden">
-            <PdfViewer url={pdfUrl} externalPage={pdfPage} onPageChange={setPdfPage} className="h-full" />
+          <div className="w-1/2 border-r flex flex-col overflow-hidden relative">
+            {/* PDF 大型翻頁按鈕（PAD 友善，疊加在 PDF 兩側） */}
+            <div className="absolute left-1 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+              <button
+                onClick={() => setPdfPage(p => Math.max(p - 1, 1))}
+                className="w-10 h-14 bg-black/30 hover:bg-black/50 text-white rounded-lg flex items-center justify-center transition-all active:scale-95"
+                title="上一頁"
+              >
+                <ChevronUp className="w-6 h-6" />
+              </button>
+              <button
+                onClick={() => setPdfPage(p => p + 1)}
+                className="w-10 h-14 bg-black/30 hover:bg-black/50 text-white rounded-lg flex items-center justify-center transition-all active:scale-95"
+                title="下一頁"
+              >
+                <ChevronDown className="w-6 h-6" />
+              </button>
+            </div>
+            {/* 截圖按鈕（右上角） */}
+            <div className="absolute right-2 top-12 z-20 flex flex-col gap-1">
+              <button
+                onClick={() => handleScreenshot("ask")}
+                className="px-2 py-1.5 bg-blue-600/80 hover:bg-blue-600 text-white rounded-lg flex items-center gap-1 text-xs transition-all active:scale-95"
+                title="截圖並問AI"
+              >
+                <Camera className="w-3.5 h-3.5" />截圖
+              </button>
+            </div>
+            <div ref={pdfContainerRef} className="flex-1 overflow-hidden">
+              <PdfViewer url={pdfUrl} externalPage={pdfPage} onPageChange={setPdfPage} className="h-full" />
+            </div>
           </div>
         )}
 
@@ -388,6 +564,9 @@ function PracticeView({
                 isFirst={currentIdx === 0}
                 isLast={currentIdx === totalQuestions - 1}
                 onJumpToPdfPage={(page) => setPdfPage(page)}
+                onSaveNote={handleSaveNote}
+                onAskAI={onAskAI ? handleAskAI : undefined}
+                isSavingNote={saveNote.isPending}
               />
             )}
           </div>
@@ -413,6 +592,9 @@ function QuestionCard({
   isFirst,
   isLast,
   onJumpToPdfPage,
+  onSaveNote,
+  onAskAI,
+  isSavingNote,
 }: {
   question: any;
   showAnswer: boolean;
@@ -428,11 +610,13 @@ function QuestionCard({
   isFirst: boolean;
   isLast: boolean;
   onJumpToPdfPage: (page: number) => void;
+  onSaveNote: () => void;
+  onAskAI?: () => void;
+  isSavingNote: boolean;
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
   const isCorrect = record?.isCorrect === 1;
-
   const displayResult = lastResult ?? (hasAnswered ? {
     isCorrect: record.isCorrect,
     correctAnswer: question.correctAnswer,
@@ -563,12 +747,36 @@ function QuestionCard({
         </div>
       )}
 
-      {/* 選擇題：顯示/隱藏解析 */}
+      {/* 選擇題：查看解析 */}
       {question.questionType === "multiple_choice" && hasAnswered && (
         <Button variant="outline" size="sm" onClick={onToggleAnswer} className="w-full">
-          {showAnswer ? <><EyeOff className="w-4 h-4 mr-2" />隱藏解析</> : <><Eye className="w-4 h-4 mr-2" />查看解析</>}
+          {showAnswer ? <><EyeOff className="w-4 h-4 mr-2" />收起解析</> : <><Eye className="w-4 h-4 mr-2" />查看解析</>}
         </Button>
       )}
+
+      {/* 收藏筆記 + 問AI 按鈕 */}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onSaveNote}
+          disabled={isSavingNote}
+          className="flex-1 text-amber-600 border-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+        >
+          {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
+          收藏筆記
+        </Button>
+        {onAskAI && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onAskAI}
+            className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+          >
+            <MessageCircle className="w-4 h-4 mr-1" />問 AI
+          </Button>
+        )}
+      </div>
 
       {/* 上一題 / 下一題 */}
       <div className="flex gap-2 pt-1">

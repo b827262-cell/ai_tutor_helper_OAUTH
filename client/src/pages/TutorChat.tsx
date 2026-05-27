@@ -3181,8 +3181,13 @@ export default function TutorChat() {
       )}
       {/* 智能解題 Tab */}
       {activeTab === "solve" && (
-        <div className="flex-1 overflow-y-auto min-h-0">
-          <SmartSolveTab smartBookId={bookIdNum} />
+        <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
+          <SmartSolveTab
+            smartBookId={bookIdNum}
+            bookId={bookIdNum}
+            subjectName={subjectName || undefined}
+            onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }}
+          />
         </div>
       )}
       {/* 知識點 Tab */}
@@ -4521,6 +4526,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [showVideoSavedQA, setShowVideoSavedQA] = useState(initialShowVideoQA ?? true);
   // AI 回覆內容收合
   const [aiContentCollapsed, setAiContentCollapsed] = useState(false);
+  // 側欄收合
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -5006,12 +5013,22 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   return (
     <div className="flex h-full min-h-[500px]">
       {/* ── 左側 ── */}
+      {sidebarCollapsed ? (
+        <div className="w-8 flex-shrink-0 border-r border-border flex flex-col items-center py-2 bg-card gap-2">
+          <button onClick={() => setSidebarCollapsed(false)} className="p-1 rounded hover:bg-muted text-muted-foreground" title="展開側欄">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
       <div className="w-72 flex-shrink-0 border-r border-border flex flex-col bg-card">
         {/* 頂部：批次管理 */}
         <div className="px-3 py-2 border-b border-border flex items-center gap-2">
           <NotebookPen className="w-4 h-4 text-primary" />
           <span className="text-sm font-medium flex-1">智能筆記</span>
           <Badge variant="secondary" className="text-xs">{totalCountData?.count ?? notes.length}</Badge>
+          <button onClick={() => setSidebarCollapsed(true)} className="p-1 rounded hover:bg-muted text-muted-foreground" title="收合側欄">
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
           {!selectMode ? (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSelectMode(true)}><CheckSquare className="w-3.5 h-3.5" /></Button>
           ) : (
@@ -5040,7 +5057,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
 
           {(() => {
-            const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題'];
+            const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題', '智能解題'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
             // 只顯示系統資料夾（移除自訂資料夾功能，因為無法移動筆記到自訂資料夾）
             return SYSTEM_FOLDER_ORDER.filter(f => allFolders.includes(f));
@@ -5093,7 +5110,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           </div>
         )}
       </div>
-
+      )}
       {/* ── 右側詳情 ── */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* 函授收藏模式 */}
