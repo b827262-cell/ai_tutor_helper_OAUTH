@@ -1430,10 +1430,12 @@ export const smartBookAdminRouter = router({
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    console.log('[reorderChapters] bookId:', input.bookId, 'orders:', JSON.stringify(input.orders));
     for (const item of input.orders) {
       const updateFields: Record<string, any> = { sortOrder: item.sortOrder, chapterNumber: item.chapterNumber };
       if (item.startPage !== undefined) updateFields.startPage = item.startPage;
       if (item.endPage !== undefined) updateFields.endPage = item.endPage;
+      console.log('[reorderChapters] updating id:', item.id, 'fields:', JSON.stringify(updateFields));
       await db2.update(smartBookChapters)
         .set(updateFields)
         .where(and(eq(smartBookChapters.id, item.id), eq(smartBookChapters.bookId, input.bookId)));

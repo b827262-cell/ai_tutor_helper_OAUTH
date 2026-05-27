@@ -96,18 +96,28 @@ function SubjectList({
               </div>
             </div>
           )}
-          {/* 搜尋欄 */}
-          <div className="relative w-full max-w-xl">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              className="pl-10 h-10 text-sm rounded-lg border-gray-200 bg-white"
-              placeholder="搜尋科目、老師名稱..."
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-            />
-            {searchLoading && (
-              <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
-            )}
+          {/* 搜尋欄 + 助教群答疑按鈕 */}
+          <div className="flex items-center gap-2 w-full max-w-2xl">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                className="pl-10 h-10 text-sm rounded-lg border-gray-200 bg-white"
+                placeholder="搜尋科目、老師名稱..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+              />
+              {searchLoading && (
+                <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
+              )}
+            </div>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => navigate('/home-old')}
+              className="h-10 px-4 text-sm shrink-0 flex items-center gap-1.5"
+            >
+              💬 助教群答疑
+            </Button>
           </div>
         </div>
       </div>
