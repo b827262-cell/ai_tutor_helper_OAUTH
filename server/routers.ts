@@ -6517,10 +6517,37 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
 
         const { id, ...data } = input;
         
-        // 獲取更新前的題目資料
+        // 獲取更新前的題目資料（先查 questionBank，找不到再查 examQuestions）
         const oldQuestion = await db.getQuestionBankById(id);
-        if (!oldQuestion) {
-          throw new Error("題目不存在");
+        const isExamQuestion = !oldQuestion;
+        
+        if (isExamQuestion) {
+          // 嘗試從 examQuestions 表查詢
+          const { getDb } = await import("./_core/db");
+          const dbConn = await getDb();
+          if (!dbConn) throw new Error("資料庫連線失敗");
+          const { examQuestions } = await import("../drizzle/schema");
+          const { eq } = await import("drizzle-orm");
+          const [examQ] = await dbConn.select().from(examQuestions).where(eq(examQuestions.id, id)).limit(1);
+          if (!examQ) throw new Error("題目不存在");
+          // 更新 examQuestions 表（欄位映射）
+          const examUpdateData: any = {};
+          if (data.question !== undefined) examUpdateData.questionText = data.question;
+          if (data.correctAnswer !== undefined) examUpdateData.correctAnswer = data.correctAnswer;
+          if (data.explanation !== undefined) examUpdateData.explanation = data.explanation;
+          if (data.questionAnalysis !== undefined) examUpdateData.questionAnalysis = data.questionAnalysis;
+          if (data.difficulty !== undefined) examUpdateData.difficulty = data.difficulty;
+          if (data.type !== undefined) examUpdateData.questionType = data.type === 'multiple_choice' ? 'multiple_choice' : 'essay';
+          if (data.options && typeof data.options === 'object') {
+            if (data.options.A !== undefined) examUpdateData.optionA = data.options.A;
+            if (data.options.B !== undefined) examUpdateData.optionB = data.options.B;
+            if (data.options.C !== undefined) examUpdateData.optionC = data.options.C;
+            if (data.options.D !== undefined) examUpdateData.optionD = data.options.D;
+          }
+          if (Object.keys(examUpdateData).length > 0) {
+            await dbConn.update(examQuestions).set(examUpdateData).where(eq(examQuestions.id, id));
+          }
+          return { success: true };
         }
         
         // 處理 Base64 圖片：將 Base64 圖片上傳到 S3 並替換為 URL
