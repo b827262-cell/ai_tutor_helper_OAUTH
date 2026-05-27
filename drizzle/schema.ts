@@ -1,4 +1,4 @@
-import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint, mediumtext } from "drizzle-orm/mysql-core"
+import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, uniqueIndex, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint, mediumtext } from "drizzle-orm/mysql-core"
 import { sql } from "drizzle-orm"
 
 export const announcementReads = mysqlTable("announcement_reads", {
@@ -3684,6 +3684,7 @@ export const bookCustomSuggestions = mysqlTable("book_custom_suggestions", {
 (table) => [
   index("bcs_book_idx").on(table.bookId),
   index("bcs_book_active_idx").on(table.bookId, table.isActive),
+  uniqueIndex("bcs_book_question_unique").on(table.bookId, table.question),
 ]);
 export type BookCustomSuggestion = typeof bookCustomSuggestions.$inferSelect;
 export type InsertBookCustomSuggestion = typeof bookCustomSuggestions.$inferInsert;

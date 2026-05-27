@@ -4895,14 +4895,19 @@ ${chapterText || "（無文字內容）"}
       const aiQuestions: string[] = (parsed.questions ?? []).slice(0, 8).filter((q: string) => q && q.length >= 8);
       if (aiQuestions.length === 0) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 未能生成問題，請稍後再試' });
 
-      // 先刪除此書本舊的 ai_generated 問題，再插入新的
-      await db.execute(sql`DELETE FROM book_custom_suggestions WHERE book_id = ${input.bookId} AND source = 'ai_generated'`);
+      // 累積生成：取得目前最大 sort_order，新問題接在後面；用 INSERT IGNORE 避免重複
+      const [maxOrderRow] = await db.execute(
+        sql`SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM book_custom_suggestions WHERE book_id = ${input.bookId}`
+      ) as any;
+      const baseOrder = (maxOrderRow?.[0]?.maxOrder ?? -1) + 1;
       const now = Date.now();
+      let inserted = 0;
       for (let i = 0; i < aiQuestions.length; i++) {
-        await db.execute(
-          sql`INSERT INTO book_custom_suggestions (book_id, question, sort_order, is_active, source, created_at, updated_at) VALUES (${input.bookId}, ${aiQuestions[i]}, ${i}, 1, 'ai_generated', ${now}, ${now})`
-        );
+        const result = await db.execute(
+          sql`INSERT IGNORE INTO book_custom_suggestions (book_id, question, sort_order, is_active, source, created_at, updated_at) VALUES (${input.bookId}, ${aiQuestions[i]}, ${baseOrder + i}, 1, 'ai_generated', ${now}, ${now})`
+        ) as any;
+        if (result?.[0]?.affectedRows > 0) inserted++;
       }
-      return { success: true, count: aiQuestions.length, questions: aiQuestions };
+      return { success: true, count: inserted, questions: aiQuestions };
     }),
 });
