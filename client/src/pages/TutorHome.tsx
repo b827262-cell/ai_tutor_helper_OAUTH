@@ -175,12 +175,15 @@ function SubjectList({
                 <p>目前沒有可用的書本</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
+              <div className={`flex flex-wrap gap-5 ${
+                allBooks.length <= 4 ? 'justify-center' : ''
+              }`}>
                 {allBooks.map((book) => (
                   <button
                     key={book.id}
                     onClick={() => navigate(`/tutor/chat/${book.id}`)}
                     className="group flex flex-col items-center text-left"
+                    style={{ width: 'calc(25% - 15px)', minWidth: '140px', maxWidth: '200px' }}
                   >
                     {/* 書本封面卡片（3:4 比例，像真實書本） */}
                     <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
