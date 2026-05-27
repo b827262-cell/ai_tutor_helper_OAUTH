@@ -93,26 +93,28 @@ function ImageCropper({
     return null;
   };
 
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
+  // 統一取得相對座標（支援 mouse 和 touch）
+  const getRelPos = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const handle = getHandle(mx, my);
+    if (!rect) return null;
+    return { mx: clientX - rect.left, my: clientY - rect.top };
+  };
+
+  const startDrag = useCallback((clientX: number, clientY: number) => {
+    const pos = getRelPos(clientX, clientY);
+    if (!pos) return;
+    const handle = getHandle(pos.mx, pos.my);
     if (handle) {
-      e.preventDefault();
-      setDragging({ type: handle, startX: mx, startY: my, origCrop: { ...crop } });
+      setDragging({ type: handle, startX: pos.mx, startY: pos.my, origCrop: { ...crop } });
     }
   }, [crop]);
 
-  const onMouseMove = useCallback((e: React.MouseEvent) => {
+  const moveDrag = useCallback((clientX: number, clientY: number) => {
     if (!dragging) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const dx = mx - dragging.startX;
-    const dy = my - dragging.startY;
+    const pos = getRelPos(clientX, clientY);
+    if (!pos) return;
+    const dx = pos.mx - dragging.startX;
+    const dy = pos.my - dragging.startY;
     const { x, y, w, h } = dragging.origCrop;
     const minSize = 30;
     if (dragging.type === "move") {
@@ -136,7 +138,33 @@ function ImageCropper({
     }
   }, [dragging, imgSize]);
 
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    startDrag(e.clientX, e.clientY);
+  }, [startDrag]);
+
+  const onMouseMove = useCallback((e: React.MouseEvent) => {
+    moveDrag(e.clientX, e.clientY);
+  }, [moveDrag]);
+
   const onMouseUp = useCallback(() => setDragging(null), []);
+
+  // Touch 事件（PAD 支援）
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    startDrag(t.clientX, t.clientY);
+  }, [startDrag]);
+
+  const onTouchMove = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    moveDrag(t.clientX, t.clientY);
+  }, [moveDrag]);
+
+  const onTouchEnd = useCallback(() => setDragging(null), []);
 
   const handleConfirm = () => {
     const img = imgRef.current;
@@ -165,11 +193,15 @@ function ImageCropper({
       <div
         ref={containerRef}
         className="relative select-none overflow-hidden rounded-lg border border-gray-300 bg-gray-100 shrink-0"
-        style={{ width: imgSize.w || "100%", height: imgSize.h || 400, cursor: dragging ? "grabbing" : "crosshair" }}
+
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onMouseLeave={onMouseUp}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        style={{ width: imgSize.w || "100%", height: imgSize.h || 400, cursor: dragging ? "grabbing" : "crosshair", touchAction: "none" }}
       >
         <img ref={imgRef} src={src} alt="截圖" style={{ width: "100%", height: imgSize.h, display: "block", userSelect: "none", pointerEvents: "none" }} />
         {/* 暗色遮罩 */}
@@ -187,7 +219,12 @@ function ImageCropper({
           <rect width={imgSize.w} height={imgSize.h} fill="rgba(0,0,0,0.45)" mask="url(#crop-mask)" />
           <rect x={x} y={y} width={w} height={h} fill="none" stroke="#f97316" strokeWidth={2} />
           {handles.map(hd => (
-            <rect key={hd.id} x={hd.cx - 6} y={hd.cy - 6} width={12} height={12} fill="#f97316" rx={2} />
+            <g key={hd.id}>
+              {/* 視覚控制點 */}
+              <rect x={hd.cx - 8} y={hd.cy - 8} width={16} height={16} fill="#f97316" rx={3} />
+              {/* 改大觸控範圍（透明） */}
+              <rect x={hd.cx - 20} y={hd.cy - 20} width={40} height={40} fill="transparent" />
+            </g>
           ))}
         </svg>
       </div>

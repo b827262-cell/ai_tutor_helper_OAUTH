@@ -1784,6 +1784,8 @@ export const tutorChatRouter = router({
 - 書名：${book.title}
 - 作者：${book.author ?? "未知"}
 - 類科：${book.examType ?? "未知"}
+${book.author ? `
+【老師著作說明】這本書是「${book.author}」老師的著作。回答學生問題時，可以自然地說「這本書的作者 ${book.author} 老師在書中提到」或「${book.author} 老師的著作中說明」，讓學生感受到 AI 導讀的是老師自己的著作。` : ''}
 
 【語言規定】
 - 回答全程使用繁體中文

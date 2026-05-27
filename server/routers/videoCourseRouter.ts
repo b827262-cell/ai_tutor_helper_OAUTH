@@ -38,6 +38,25 @@ function secToSrtTime(sec: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},000`;
 }
 
+/** 從 SRT 字幕中提取老師說話風格樣本（取中段 5-8 句，避免開場白）*/
+function extractTeacherStyleSamples(srtContent: string, maxSamples = 6): string {
+  const entries = parseSRT(srtContent);
+  if (entries.length === 0) return "";
+  // 取中段（跳過前 20% 和後 10%，避免開場白和結尾）
+  const start = Math.floor(entries.length * 0.2);
+  const end = Math.floor(entries.length * 0.9);
+  const midEntries = entries.slice(start, end);
+  // 每隔一段取一句，確保多樣性
+  const step = Math.max(1, Math.floor(midEntries.length / maxSamples));
+  const samples: string[] = [];
+  for (let i = 0; i < midEntries.length && samples.length < maxSamples; i += step) {
+    const text = midEntries[i].text.trim();
+    // 過濾太短的句子（少於 10 字）
+    if (text.length >= 10) samples.push(text);
+  }
+  return samples.join('\n');
+}
+
 /** 從 YouTube URL 提取 video ID */
 function extractYouTubeId(url: string): string | null {
   const match = url.match(
@@ -1242,16 +1261,22 @@ export const videoCourseStudentRouter = router({
       const timeStr = `第 ${Math.floor(input.currentSec / 60)} 分 ${input.currentSec % 60} 秒`;
       const hasContext = contextText.trim().length > 0;
 
+      // 從 SRT 提取老師說話風格樣本
+      const teacherStyleSamples = srt ? extractTeacherStyleSamples(srt) : "";
+      const teacherStyleNote = teacherStyleSamples
+        ? `\n\n【老師說話風格樣本】以下是這位老師在課程中的說話方式，請模仿這種口吻和語氣來回答學生（不要直接引用這些句子，只是參考語氣風格）：\n${teacherStyleSamples}`
+        : "";
+
       const systemContent = hasContext
-        ? `你是一位課程助教。學生正在觀看影片，目前播放到 ${timeStr}。
+        ? `你是「${unit.title}」課程的 AI 助教，代替老師回答學生的問題。學生正在觀看影片，目前播放到 ${timeStr}。
 以下是老師在這段課程中講解的內容：
 「${contextText}」
 
 請結合上方課程內容與學生提供的截圖（如有）來回答問題。課程內容是老師的口頭說明，截圖是學生看到的畫面，兩者互補。
 回答時若引用老師說過的內容，請自然地說「老師在課程中提到」，不要透露你是從字幕或文字紀錄中取得資訊。
-回答要簡潔清楚，適合學生理解。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。`
-        : `你是一位課程助教。學生正在觀看影片，目前播放到 ${timeStr}，並提供了截圖。
-請根據截圖內容回答學生的問題，回答要簡潔清楚，適合學生理解。`;
+回答要簡潔清楚，適合學生理解。如果問題超出這段內容的範圍，可以補充相關知識，但要說明是額外補充。${teacherStyleNote}`
+        : `你是「${unit.title}」課程的 AI 助教，代替老師回答學生的問題。學生正在觀看影片，目前播放到 ${timeStr}，並提供了截圖。
+請根據截圖內容回答學生的問題，回答要簡潔清楚，適合學生理解。${teacherStyleNote}`;
 
       const resp = await invokeLLM({
         messages: [
