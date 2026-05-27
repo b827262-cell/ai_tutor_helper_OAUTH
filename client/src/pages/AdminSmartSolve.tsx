@@ -90,6 +90,9 @@ export default function AdminSmartSolve() {
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [showPdf, setShowPdf] = useState(false);
+  // 批次拆解狀態
+  const [batchExtracting, setBatchExtracting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
 
   // 書本列表
   const { data: books, refetch: refetchBooks, isLoading: booksLoading } = trpc.smartSolveAdmin.list.useQuery();
@@ -102,8 +105,8 @@ export default function AdminSmartSolve() {
 
   // 場次題目
   const { data: sessionQuestions, refetch: refetchQuestions, isLoading: questionsLoading } = trpc.smartSolveAdmin.getSessionQuestions.useQuery(
-    { sessionId: selectedSessionId! },
-    { enabled: !!selectedSessionId }
+    { sessionId: selectedSessionId ?? -1 },
+    { enabled: !!selectedSessionId && selectedSessionId > 0 }
   );
 
   // 可關聯的教科書列表
@@ -134,6 +137,37 @@ export default function AdminSmartSolve() {
     onSuccess: () => { toast.success("AI 題目拆解已開始"); setTimeout(() => refetchQuestions(), 5000); },
     onError: (e) => toast.error(e.message),
   });
+  // 批次依序拆解所有場次
+  const handleBatchExtract = async () => {
+    if (!bookDetail || bookDetail.sessions.length === 0) return;
+    const sessions = bookDetail.sessions;
+    setBatchExtracting(true);
+    setBatchProgress({ current: 0, total: sessions.length });
+    let successCount = 0;
+    let failCount = 0;
+    for (let i = 0; i < sessions.length; i++) {
+      setBatchProgress({ current: i + 1, total: sessions.length });
+      try {
+        await extractQuestions.mutateAsync({ sessionId: sessions[i].id });
+        successCount++;
+      } catch (e: any) {
+        failCount++;
+        console.error(`批次拆解第 ${i + 1} 個場次失敗:`, e);
+      }
+      // 每個場次之間稍作間隔，避免伺服器過載
+      if (i < sessions.length - 1) {
+        await new Promise(r => setTimeout(r, 800));
+      }
+    }
+    setBatchExtracting(false);
+    setBatchProgress(null);
+    if (failCount === 0) {
+      toast.success(`批次拆解完成！已送出 ${successCount} 個場次的拆解任務，請稍候 AI 完成處理。`);
+    } else {
+      toast.warning(`批次拆解完成：${successCount} 個成功，${failCount} 個失敗。`);
+    }
+    setTimeout(() => refetchDetail(), 5000);
+  };
   const deleteBook = trpc.smartSolveAdmin.deleteBook.useMutation({
     onSuccess: () => { toast.success("已刪除"); refetchBooks(); setViewMode("list"); setSelectedBookId(null); },
     onError: (e) => toast.error(e.message),
@@ -335,6 +369,29 @@ export default function AdminSmartSolve() {
                 </div>
               ) : (
                 <div className="grid gap-3">
+                  {/* 批次拆解工具列 */}
+                  <div className="flex items-center justify-between p-3 bg-muted/40 rounded-lg border">
+                    <span className="text-sm text-muted-foreground">
+                      共 {bookDetail.sessions.length} 個場次
+                      {batchProgress && (
+                        <span className="ml-2 text-blue-600 font-medium">
+                          — 正在拆解第 {batchProgress.current}/{batchProgress.total} 個場次...
+                        </span>
+                      )}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleBatchExtract}
+                      disabled={batchExtracting || extractQuestions.isPending}
+                    >
+                      {batchExtracting ? (
+                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" />批次拆解中 ({batchProgress?.current}/{batchProgress?.total})...</>
+                      ) : (
+                        <><Sparkles className="w-4 h-4 mr-2" />批次 AI 拆解所有場次</>
+                      )}
+                    </Button>
+                  </div>
                   {bookDetail.sessions.map((session, idx) => (
                     <div key={session.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors">
                       <div className="flex items-start justify-between gap-4">
