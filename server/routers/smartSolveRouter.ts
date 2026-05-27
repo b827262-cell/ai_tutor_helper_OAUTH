@@ -281,17 +281,19 @@ export const smartSolveAdminRouter = router({
           // 取前 5 頁文字（目錄通常在前幾頁）
           const tocPages = pageTexts.slice(0, 8).map(p => p.text).join("\n");
           
-          // Regex：匹配「年份+考試名稱（含括號科目）+ 數字頁碼」
-          // 支援格式：「114年初等考試（會計學大意）…… 1」或「114年初等考試（會計學大意）1」
-          const tocLineRegex = /([\d]{2,3}年[^\n\d（(]{2,30}(?:[（(][^）)]{2,20}[）)])?)[\s\.。·…\u2026]*([\d]{1,4})\s*$/gm;
+          // Regex：匹配「年份+考試名稱 + 點線 + 頁碼」
+          // 實際格式：「114年初等考試（會計學大意） ...........  1 \n」
+          // 策略：匹配「年」開頭的行，對应行尾的數字頁碼
+          const tocLineRegex = /(\d{2,3}年[^\n]+?)\s+(\d{1,4})\s*(?:\n|$)/g;
           const regexMatches: Array<{ title: string; startPage: number }> = [];
           let m: RegExpExecArray | null;
           while ((m = tocLineRegex.exec(tocPages)) !== null) {
-            const title = m[1].trim().replace(/[\s\.。·…\u2026]+$/, "");
+            // 清除 title 中的點線（連續的點號和空白）
+            const rawTitle = m[1].trim().replace(/[\s\.]{3,}$/, "").trim();
             const page = parseInt(m[2], 10);
-            // 過濾掉頁碼不合理的（超過總頁數或為0）
-            if (page > 0 && page <= totalPages + 10) {
-              regexMatches.push({ title, startPage: page });
+            // 只保留包含「年」字且頁碼合理的行
+            if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
+              regexMatches.push({ title: rawTitle, startPage: page });
             }
           }
 
@@ -803,13 +805,17 @@ export const smartSolveAdminRouter = router({
         // 取前 8 頁文字（目錄通常在前幾頁）
         const tocPages = pageTexts.slice(0, 8).map((p, i) => `===== 第${p.page}頁 =====\n${p.text}`).join("\n\n");
         
-        // 同時執行 Regex 測試
-        const tocLineRegex = /([\d]{2,3}年[^\n\d（(]{2,30}(?:[（(][^）)]{2,20}[）)])?)[\s\.。·…\u2026]*([\d]{1,4})\s*$/gm;
+        // 同時執行 Regex 測試（與 detectSessions 保持一致）
+        const tocText = pageTexts.slice(0, 8).map(p => p.text).join("\n");
+        const tocLineRegex = /(\d{2,3}年[^\n]+?)\s+(\d{1,4})\s*(?:\n|$)/g;
         const regexMatches: Array<{ title: string; startPage: number }> = [];
         let m: RegExpExecArray | null;
-        const tocText = pageTexts.slice(0, 8).map(p => p.text).join("\n");
         while ((m = tocLineRegex.exec(tocText)) !== null) {
-          regexMatches.push({ title: m[1].trim(), startPage: parseInt(m[2], 10) });
+          const rawTitle = m[1].trim().replace(/[\s\.]{3,}$/, "").trim();
+          const page = parseInt(m[2], 10);
+          if (rawTitle.includes("年") && page > 0) {
+            regexMatches.push({ title: rawTitle, startPage: page });
+          }
         }
         
         return {
