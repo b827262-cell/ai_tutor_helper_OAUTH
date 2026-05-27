@@ -93,6 +93,27 @@ export default function AdminSmartSolve() {
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  // 勾選場次（用於批次拆解）
+  const [checkedSessionIds, setCheckedSessionIds] = useState<Set<number>>(new Set());
+  // 切換單一場次勾選
+  const toggleSession = (id: number) => {
+    setCheckedSessionIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  // 全選 / 取消全選（只選未拆解的）
+  const toggleSelectAll = () => {
+    if (!bookDetail) return;
+    const unextracted = bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).map(s => s.id);
+    const allChecked = unextracted.every(id => checkedSessionIds.has(id));
+    if (allChecked) {
+      setCheckedSessionIds(new Set());
+    } else {
+      setCheckedSessionIds(new Set(unextracted));
+    }
+  };
 
   // 書本列表
   const { data: books, refetch: refetchBooks, isLoading: booksLoading } = trpc.smartSolveAdmin.list.useQuery();
@@ -137,30 +158,38 @@ export default function AdminSmartSolve() {
     onSuccess: () => { toast.success("AI 題目拆解已開始"); setTimeout(() => refetchQuestions(), 5000); },
     onError: (e) => toast.error(e.message),
   });
-  // 批次依序拆解所有場次
+  // 批次依序拆解勾選的場次（跳過已有題目的場次）
   const handleBatchExtract = async () => {
     if (!bookDetail || bookDetail.sessions.length === 0) return;
-    const sessions = bookDetail.sessions;
+    // 若有勾選，只拆解勾選的；否則拆解所有未拆解的
+    const toExtract = checkedSessionIds.size > 0
+      ? bookDetail.sessions.filter(s => checkedSessionIds.has(s.id))
+      : bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0);
+    if (toExtract.length === 0) {
+      toast.info("所有場次都已拆解完畢，無需重新拆解。若要強制重拆，請手動勾選場次。");
+      return;
+    }
     setBatchExtracting(true);
-    setBatchProgress({ current: 0, total: sessions.length });
+    setBatchProgress({ current: 0, total: toExtract.length });
     let successCount = 0;
     let failCount = 0;
-    for (let i = 0; i < sessions.length; i++) {
-      setBatchProgress({ current: i + 1, total: sessions.length });
+    for (let i = 0; i < toExtract.length; i++) {
+      setBatchProgress({ current: i + 1, total: toExtract.length });
       try {
-        await extractQuestions.mutateAsync({ sessionId: sessions[i].id });
+        await extractQuestions.mutateAsync({ sessionId: toExtract[i].id });
         successCount++;
       } catch (e: any) {
         failCount++;
         console.error(`批次拆解第 ${i + 1} 個場次失敗:`, e);
       }
       // 每個場次之間稍作間隔，避免伺服器過載
-      if (i < sessions.length - 1) {
+      if (i < toExtract.length - 1) {
         await new Promise(r => setTimeout(r, 800));
       }
     }
     setBatchExtracting(false);
     setBatchProgress(null);
+    setCheckedSessionIds(new Set());
     if (failCount === 0) {
       toast.success(`批次拆解完成！已送出 ${successCount} 個場次的拆解任務，請稍候 AI 完成處理。`);
     } else {
@@ -370,15 +399,27 @@ export default function AdminSmartSolve() {
               ) : (
                 <div className="grid gap-3">
                   {/* 批次拆解工具列 */}
-                  <div className="flex items-center justify-between p-3 bg-muted/40 rounded-lg border">
-                    <span className="text-sm text-muted-foreground">
-                      共 {bookDetail.sessions.length} 個場次
-                      {batchProgress && (
-                        <span className="ml-2 text-blue-600 font-medium">
-                          — 正在拆解第 {batchProgress.current}/{batchProgress.total} 個場次...
-                        </span>
-                      )}
-                    </span>
+                  <div className="flex items-center justify-between p-3 bg-muted/40 rounded-lg border gap-3">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className="w-4 h-4 cursor-pointer"
+                        title="全選未拆解場次"
+                        checked={bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).length > 0 &&
+                          bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).every(s => checkedSessionIds.has(s.id))}
+                        onChange={toggleSelectAll}
+                      />
+                      <span className="text-sm text-muted-foreground">
+                        {checkedSessionIds.size > 0
+                          ? <span className="text-blue-600 font-medium">已勾選 {checkedSessionIds.size} 個場次</span>
+                          : <>共 {bookDetail.sessions.length} 個場次，已拆解 {bookDetail.sessions.filter(s => (s.questionCount ?? 0) > 0).length} 個</>}
+                        {batchProgress && (
+                          <span className="ml-2 text-blue-600 font-medium">
+                            — 正在拆解第 {batchProgress.current}/{batchProgress.total} 個...
+                          </span>
+                        )}
+                      </span>
+                    </div>
                     <Button
                       variant="outline"
                       size="sm"
@@ -386,26 +427,50 @@ export default function AdminSmartSolve() {
                       disabled={batchExtracting || extractQuestions.isPending}
                     >
                       {batchExtracting ? (
-                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" />批次拆解中 ({batchProgress?.current}/{batchProgress?.total})...</>
+                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" />拆解中 ({batchProgress?.current}/{batchProgress?.total})...</>
+                      ) : checkedSessionIds.size > 0 ? (
+                        <><Sparkles className="w-4 h-4 mr-2" />拆解勾選場次 ({checkedSessionIds.size})</>
                       ) : (
-                        <><Sparkles className="w-4 h-4 mr-2" />批次 AI 拆解所有場次</>
+                        <><Sparkles className="w-4 h-4 mr-2" />批次拆解未拆解場次</>
                       )}
                     </Button>
                   </div>
-                  {bookDetail.sessions.map((session, idx) => (
-                    <div key={session.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors">
+                  {bookDetail.sessions.map((session, idx) => {
+                    const isDone = (session.questionCount ?? 0) > 0;
+                    const isChecked = checkedSessionIds.has(session.id);
+                    return (
+                    <div key={session.id} className={`border rounded-lg p-4 transition-colors ${
+                      isChecked ? 'border-blue-400 bg-blue-50/40 dark:bg-blue-950/20' :
+                      isDone ? 'bg-green-50/30 dark:bg-green-950/10 border-green-200 dark:border-green-900' :
+                      'hover:bg-muted/30'
+                    }`}>
                       <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm text-muted-foreground">#{idx + 1}</span>
-                            <h4 className="font-medium">{session.title}</h4>
-                            {session.examCategory && <Badge variant="outline">{session.examCategory}</Badge>}
-                            {session.examSubject && <Badge variant="secondary">{session.examSubject}</Badge>}
+                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                          {/* 勾選框 */}
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 mt-1 cursor-pointer shrink-0"
+                            checked={isChecked}
+                            onChange={() => toggleSession(session.id)}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm text-muted-foreground">#{idx + 1}</span>
+                              <h4 className="font-medium">{session.title}</h4>
+                              {session.examCategory && <Badge variant="outline">{session.examCategory}</Badge>}
+                              {session.examSubject && <Badge variant="secondary">{session.examSubject}</Badge>}
+                              {isDone && (
+                                <Badge variant="outline" className="text-green-600 border-green-400">
+                                  <CheckCircle className="w-3 h-3 mr-1" />{session.questionCount} 題
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              PDF 頁：{session.startPage ?? "?"} – {session.endPage ?? "?"}
+                              {!isDone && <span className="ml-2 text-orange-500">未拆解</span>}
+                              {session.source === "ai_detected" && <span className="ml-2 text-blue-500">（AI 偵測）</span>}
+                            </p>
                           </div>
-                          <p className="text-sm text-muted-foreground mt-1">
-                            PDF 頁：{session.startPage ?? "?"} – {session.endPage ?? "?"} ｜ {session.questionCount} 題
-                            {session.source === "ai_detected" && <span className="ml-2 text-blue-500">（AI 偵測）</span>}
-                          </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <Button variant="outline" size="sm" onClick={() => {
@@ -418,9 +483,9 @@ export default function AdminSmartSolve() {
                             variant="outline"
                             size="sm"
                             onClick={() => extractQuestions.mutate({ sessionId: session.id })}
-                            disabled={extractQuestions.isPending}
+                            disabled={extractQuestions.isPending || batchExtracting}
                           >
-                            <Sparkles className="w-4 h-4 mr-1" />AI 拆解
+                            <Sparkles className="w-4 h-4 mr-1" />{isDone ? 'AI 重拆' : 'AI 拆解'}
                           </Button>
                           <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteSessionId(session.id)}>
                             <Trash2 className="w-4 h-4" />
@@ -428,7 +493,8 @@ export default function AdminSmartSolve() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
