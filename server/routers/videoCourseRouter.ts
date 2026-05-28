@@ -2,7 +2,7 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa, videoUnitQuestions, tutorSubjectBooks, smartBooks } from "../../drizzle/schema";
+import { videoCorses, videoUnits, videoKnowledgePoints, videoProgress, savedQa, videoUnitQuestions, tutorSubjectBooks, smartBooks, tutorSubjectVideoCourses } from "../../drizzle/schema";
 import { eq, asc, and, desc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
@@ -1184,6 +1184,13 @@ export const videoCourseStudentRouter = router({
         ))
         .orderBy(asc(videoUnitQuestions.sortOrder), asc(videoUnitQuestions.id));
 
+      // 透過 courseId 查詢 subjectId（用於書本選擇）
+      const [subjectVideoRow] = await db2.select({ subjectId: tutorSubjectVideoCourses.subjectId })
+        .from(tutorSubjectVideoCourses)
+        .where(eq(tutorSubjectVideoCourses.videoCourseId, unit.courseId))
+        .limit(1);
+      const unitSubjectId = subjectVideoRow?.subjectId ?? null;
+
       return {
         ...unit,
         // 學生端使用 correctedSrt，若無則 fallback 到原始 srtContent
@@ -1193,6 +1200,7 @@ export const videoCourseStudentRouter = router({
         qaList,
         lastPositionSec: progress?.lastPositionSec ?? 0,
         completedPointIds: progress?.completedPointIds ? JSON.parse(progress.completedPointIds) : [],
+        subjectId: unitSubjectId,
       };
     }),
 

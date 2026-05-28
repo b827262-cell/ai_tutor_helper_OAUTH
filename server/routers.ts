@@ -74,6 +74,7 @@ import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExa
 import { watermarkAdminRouter, watermarkPublicRouter, bookVoucherRouter } from "./routers/watermarkRouter";
 import { smartSolveAdminRouter, smartSolveStudentRouter } from "./routers/smartSolveRouter";
 import { pdfHighlightsRouter } from "./routers/pdfHighlightsRouter";
+import { aiMsgHighlightsRouter } from "./routers/aiMsgHighlightsRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -267,6 +268,8 @@ export const appRouter = router({
 
   // ==================== PDF 螢光筆 ====================
   pdfHighlights: pdfHighlightsRouter,
+  // ==================== AI 訊息螢光筆 ====================
+  aiMsgHighlights: aiMsgHighlightsRouter,
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,
   watermarkPublic: watermarkPublicRouter,

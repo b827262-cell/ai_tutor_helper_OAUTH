@@ -366,9 +366,11 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
     { enabled: false } // 只在點擊小測驗時手動觸發
   );
   // 取得類科關聯書本列表（PDF 分割畫面用）
+  // 優先使用 props 傳入的 subjectId，fallback 到 unit 資料中的 subjectId（透過 courseId 查詢）
+  const effectiveSubjectId = subjectId ?? (unit as any)?.subjectId ?? null;
   const { data: subjectBooks } = trpc.videoCourseStudent.getSubjectBooks.useQuery(
-    { subjectId: subjectId! },
-    { enabled: !!subjectId }
+    { subjectId: effectiveSubjectId! },
+    { enabled: !!effectiveSubjectId }
   );
 
   const [currentSec, setCurrentSec] = useState(0);
@@ -1805,7 +1807,20 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
       }}>
         <DialogContent
           className="rounded-none p-0 flex flex-col border-0"
-          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh', maxWidth: '100vw', maxHeight: '100vh', transform: 'none', translate: 'none' }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100dvh',
+            maxWidth: '100vw',
+            maxHeight: '100dvh',
+            transform: 'none',
+            translate: 'none',
+            paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          }}
           onPaste={handlePaste}
         >
           <DialogTitle className="sr-only">{questionMode === "screenshot" ? "截圖發問" : "我有問題"}</DialogTitle>

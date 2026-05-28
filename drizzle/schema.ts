@@ -3878,3 +3878,20 @@ export const pdfHighlights = mysqlTable("pdf_highlights", {
 ]);
 export type PdfHighlight = typeof pdfHighlights.$inferSelect;
 export type InsertPdfHighlight = typeof pdfHighlights.$inferInsert;
+
+// AI 課堂訊息螢光筆標記
+export const aiMsgHighlights = mysqlTable("ai_msg_highlights", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  sessionId: varchar("session_id", { length: 100 }).notNull(), // 課堂 session 識別（bookId_chapterId）
+  msgIndex: int("msg_index").notNull(), // 訊息在對話中的索引
+  highlights: json("highlights").notNull(), // [{ start, end, color, text }]
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("amh_userId_session_idx").on(table.userId, table.sessionId),
+  index("amh_session_msg_idx").on(table.sessionId, table.msgIndex),
+]);
+export type AiMsgHighlight = typeof aiMsgHighlights.$inferSelect;
+export type InsertAiMsgHighlight = typeof aiMsgHighlights.$inferInsert;

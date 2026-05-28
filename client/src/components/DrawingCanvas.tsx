@@ -331,7 +331,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const [imageItems, setImageItems] = useState<ImageItem[]>([]);
   const imageItemsRef = useRef<ImageItem[]>([]);
   const dragImgRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
-  const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number } | null>(null);
+  const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number; aspectRatio: number } | null>(null);
 
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
@@ -624,7 +624,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         if (selImg) {
           const rx = selImg.x + selImg.w, by = selImg.y + selImg.h;
           if (Math.abs(pos.x - rx) <= 10 && Math.abs(pos.y - by) <= 10) {
-            resizeImgRef.current = { id: selId, startX: e.clientX, startY: e.clientY, startW: selImg.w, startH: selImg.h };
+            resizeImgRef.current = { id: selId, startX: e.clientX, startY: e.clientY, startW: selImg.w, startH: selImg.h, aspectRatio: selImg.w / selImg.h };
             isDrawingRef.current = true;
             return;
           }
@@ -720,12 +720,22 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       redrawAll(); return;
     }
 
-    // 圖片縮放
+    // 圖片縮放（預設等比例，按住 Shift 可自由縮放）
     if (resizeImgRef.current) {
-      const { id, startX, startY, startW, startH } = resizeImgRef.current;
+      const { id, startX, startY, startW, startH, aspectRatio } = resizeImgRef.current;
       const dx = (e.clientX - startX) / zoomRef.current;
       const dy = (e.clientY - startY) / zoomRef.current;
-      const newW = Math.max(40, startW + dx), newH = Math.max(30, startH + dy);
+      let newW: number, newH: number;
+      if (e.shiftKey) {
+        // 按住 Shift：自由縮放
+        newW = Math.max(40, startW + dx);
+        newH = Math.max(30, startH + dy);
+      } else {
+        // 預設：等比例縮放（以寬度變化為主）
+        newW = Math.max(40, startW + dx);
+        newH = newW / aspectRatio;
+        if (newH < 30) { newH = 30; newW = newH * aspectRatio; }
+      }
       const updated = imageItemsRef.current.map(i => i.id === id ? { ...i, w: newW, h: newH } : i);
       imageItemsRef.current = updated; setImageItems([...updated]);
       itemsRef.current = itemsRef.current.map(i => i.type === "image" && i.id === id ? { ...i, w: newW, h: newH } : i);

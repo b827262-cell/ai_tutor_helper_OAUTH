@@ -1949,15 +1949,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const clearAllHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
   const { data: savedHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
     { bookId: bookId ?? 0 },
-    { enabled: !!bookId }
+    { enabled: !!bookId, staleTime: 0 }
   );
-  // bookId 切換時清空 pageHighlights，避免殘留舊書標記
-  React.useEffect(() => {
-    setPageHighlights({});
-  }, [bookId]);
 
+  // savedHighlights 載入時完全覆寫 pageHighlights（包含 bookId 切換時的清空處理）
+  const lastBookIdRef = React.useRef<number | null>(null);
   React.useEffect(() => {
-    if (savedHighlights) {
+    if (savedHighlights !== undefined) {
+      // savedHighlights 有資料：展開到 pageHighlights
       const grouped: Record<number, HighlightMark[]> = {};
       for (const h of savedHighlights) {
         if (!grouped[h.pageNumber]) grouped[h.pageNumber] = [];
@@ -1968,8 +1967,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         }
       }
       setPageHighlights(grouped);
+      lastBookIdRef.current = bookId ?? null;
+    } else if (bookId !== lastBookIdRef.current) {
+      // bookId 切換且尚未載入新資料：先清空避免殘留舊書標記
+      setPageHighlights({});
     }
-  }, [savedHighlights]);
+  }, [savedHighlights, bookId]);
   const handleHighlightsChange = React.useCallback((marks: HighlightMark[], skipUndo = false) => {
     // 推入 undo stack：儲存變更前的快照（限制 50 層防止記憶體溢出）
     if (!skipUndo) {
