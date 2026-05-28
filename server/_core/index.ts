@@ -220,6 +220,44 @@ async function startServer() {
     });
   });
 
+  // 解題書封面圖上傳 API
+  const coverImageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+    fileFilter: (_req, file, cb) => {
+      if (file.mimetype.startsWith('image/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援圖片檔案'));
+      }
+    }
+  });
+  app.post('/api/smart-solve/upload-cover', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    coverImageUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const ext = req.file.mimetype.split('/')[1] || 'jpg';
+        const key = `solve-book-covers/${ctx.user!.id}_${Date.now()}.${ext}`;
+        const { url } = await storagePut(key, req.file.buffer, req.file.mimetype);
+        res.json({ url, key });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
   // 智能題庫素材上傳 API（PDF/Word 檔案）
   const questionSourceUpload = multer({
     storage: multer.memoryStorage(),

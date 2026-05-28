@@ -746,6 +746,7 @@ export const smartSolveAdminRouter = router({
       year: z.number().nullable().optional(),
       isPublic: z.boolean().optional(),
       bookId: z.number().optional(),  // 更改關聯教科書
+      coverUrl: z.string().nullable().optional(),  // 封面圖 URL
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -756,6 +757,7 @@ export const smartSolveAdminRouter = router({
       if (fields.year !== undefined) updateData.year = fields.year;
       if (fields.isPublic !== undefined) updateData.isPublic = fields.isPublic ? 1 : 0;
       if (fields.bookId !== undefined) updateData.bookId = fields.bookId;
+      if (fields.coverUrl !== undefined) updateData.coverUrl = fields.coverUrl;
       await db2.update(smartSolveBooks).set(updateData).where(eq(smartSolveBooks.id, id));
       return { success: true };
     }),
@@ -957,6 +959,7 @@ export const smartSolveStudentRouter = router({
         year: b.year,
         processingStatus: b.processingStatus,
         sessionCount: sessionCountMap[b.id] ?? 0,
+        coverUrl: b.coverUrl ?? null,
       }));
     }),
   /** 取得公開解題書列表（按教科書分組） */
@@ -1118,6 +1121,45 @@ export const smartSolveStudentRouter = router({
         ...q,
         myRecord: recordMap[q.id] ?? null,
       }));
+    }),
+
+  /** 取得多個場次的題目（計時練習用） */
+  getMultiSessionQuestions: protectedProcedure
+    .input(z.object({ sessionIds: z.array(z.number()) }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      if (input.sessionIds.length === 0) return [];
+      const questions = await db2
+        .select()
+        .from(smartSolveQuestions)
+        .where(inArray(smartSolveQuestions.sessionId, input.sessionIds))
+        .orderBy(asc(smartSolveQuestions.sessionId), asc(smartSolveQuestions.sortOrder));
+
+      const questionIds = questions.map(q => q.id);
+      let recordMap: Record<number, { userAnswer: string | null; isCorrect: number | null; aiGrading: string | null; aiScore: number | null; isLearned: number }> = {};
+      if (questionIds.length > 0) {
+        const records = await db2
+          .select()
+          .from(smartSolveRecords)
+          .where(and(
+            eq(smartSolveRecords.userId, ctx.user.id),
+            inArray(smartSolveRecords.questionId, questionIds),
+          ))
+          .orderBy(desc(smartSolveRecords.createdAt));
+        for (const r of records) {
+          if (!recordMap[r.questionId]) {
+            recordMap[r.questionId] = {
+              userAnswer: r.userAnswer,
+              isCorrect: r.isCorrect,
+              aiGrading: r.aiGrading,
+              aiScore: r.aiScore,
+              isLearned: r.isLearned,
+            };
+          }
+        }
+      }
+      return questions.map(q => ({ ...q, myRecord: recordMap[q.id] ?? null }));
     }),
 
   /** 提交作答（選擇題自動批改，簡答題 AI 批改） */

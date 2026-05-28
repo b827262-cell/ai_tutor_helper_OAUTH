@@ -334,8 +334,55 @@ export default function AdminSmartSolve() {
           {/* ===== 書本詳情（場次列表） ===== */}
           {viewMode === "detail" && selectedBookId && bookDetail && (
             <div>
-              <div className="flex items-center justify-between mb-6">
-                <div>
+              <div className="flex items-start justify-between mb-6">
+                <div className="flex gap-4">
+                  {/* 封面圖區塊 */}
+                  <div className="shrink-0">
+                    <div
+                      className="w-20 h-28 rounded-lg overflow-hidden border bg-muted cursor-pointer hover:opacity-80 transition-opacity relative group"
+                      onClick={() => document.getElementById('cover-upload-input')?.click()}
+                      title="點擊上傳封面圖"
+                    >
+                      {bookDetail.book.coverUrl ? (
+                        <img src={bookDetail.book.coverUrl} alt="封面" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-1">
+                          <Upload className="w-5 h-5 text-muted-foreground/50" />
+                          <span className="text-xs text-muted-foreground/50">封面</span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Upload className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                    <input
+                      id="cover-upload-input"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !selectedBookId) return;
+                        const formData = new FormData();
+                        formData.append('file', file);
+                        formData.append('solveBookId', String(selectedBookId));
+                        try {
+                          const res = await fetch('/api/smart-solve/upload-cover', { method: 'POST', body: formData });
+                          const json = await res.json();
+                          if (json.url) {
+                            updateBook.mutate({ id: selectedBookId, coverUrl: json.url });
+                            toast.success('封面圖已更新');
+                          } else {
+                            toast.error('上傳失敗');
+                          }
+                        } catch {
+                          toast.error('上傳失敗');
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                  <div>
                   <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
                   <p className="text-sm text-muted-foreground mt-1">{bookDetail.book.totalPages} 頁</p>
                   {/* 關聯教科書：已關聯 tag + 搜尋新增 */}
@@ -346,8 +393,9 @@ export default function AdminSmartSolve() {
                     onAdd={(smartBookId) => addBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId })}
                     onRemove={(smartBookId) => removeBookRelation.mutate({ solveBookId: selectedBookId!, smartBookId })}
                   />
-                </div>
-                <div className="flex items-center gap-2">
+                  </div>{/* end title/relation div */}
+                </div>{/* end flex gap-4 */}
+                <div className="flex items-center gap-2 shrink-0">
                   {/* 公開/隱藏切換 */}
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">公開</span>
@@ -380,7 +428,7 @@ export default function AdminSmartSolve() {
                     <Plus className="w-4 h-4 mr-2" />手動新增場次
                   </Button>
                 </div>
-              </div>
+              </div>{/* end flex items-start justify-between */}
 
               {/* 處理狀態 */}
               {["detecting", "extracting"].includes(bookDetail.book.processingStatus) && (
