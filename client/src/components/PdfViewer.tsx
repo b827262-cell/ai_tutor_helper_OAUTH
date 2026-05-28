@@ -359,8 +359,7 @@ export default function PdfViewer({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    // 只接受 Apple Pencil 或滑鼠，忽略手掌觸碰（棕櫚拒絕）
-    if (e.pointerType === "touch") return;
+    // 接受 Apple Pencil、滑鼠、手指觸碰（移除 touch 過濾）
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
     const pos = getRelativePos(e);
@@ -369,7 +368,6 @@ export default function PdfViewer({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode || !isDrawingRef.current) return;
-    if (e.pointerType === "touch") return;
     const pos = getRelativePos(e);
     if (!pos || !pdfCanvasSize) return;
     const stroke = currentStrokeRef.current;
@@ -398,7 +396,6 @@ export default function PdfViewer({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode || !isDrawingRef.current) return;
-    if (e.pointerType === "touch") return;
     isDrawingRef.current = false;
     const stroke = currentStrokeRef.current;
     if (stroke.length < 2) { currentStrokeRef.current = []; return; }
@@ -639,7 +636,7 @@ export default function PdfViewer({
             ) : null}
 
             {/* 螢光筆 canvas overlay（在 PDF 上方，接受 pointer events） */}
-            {highlightMode && pdfCanvasSize && (
+            {highlightMode && (
               <canvas
                 ref={highlightCanvasRef}
                 style={{
@@ -651,11 +648,14 @@ export default function PdfViewer({
                   zIndex: 20,
                   cursor: 'crosshair',
                   touchAction: 'none',
-                }}
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
+                } as React.CSSProperties}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
+                onContextMenu={e => e.preventDefault()}
               />
             )}
           </div>
