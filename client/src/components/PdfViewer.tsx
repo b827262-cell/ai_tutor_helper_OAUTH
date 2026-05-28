@@ -153,6 +153,9 @@ export default function PdfViewer({
   const [internalScale, setInternalScale] = useState<number>(1.0);
   // 若外部傳入 scale，使用外部的；否則使用內部的
   const scale = externalScale ?? internalScale;
+  // 用 ref 追蹤最新 scale，避免雙指縮放的 closure 讀到舊値
+  const scaleRef = useRef<number>(scale);
+  useEffect(() => { scaleRef.current = scale; }, [scale]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -247,6 +250,14 @@ export default function PdfViewer({
   // 雙指快速點擊（tap）Undo：在 highlightMode 下偵測雙指同時觸碰
   const lastTwoFingerTapRef = useRef<number>(0);
 
+  // 縮放狀態：縮放期間隱藏 canvas overlay，避免閃爍和跑位
+  const [isScaling, setIsScaling] = useState(false);
+  const scalingEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // onScaleChange 節流：避免 PDF.js 過於頻繁重新渲染
+  const lastScaleChangeTimeRef = useRef<number>(0);
+  const pendingScaleRef = useRef<number | null>(null);
+  const scaleThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // 外部頁碼同步（使用 ts 時間戳允許強制跳轉）
   useEffect(() => {
     if (externalPage !== undefined) {
@@ -319,13 +330,24 @@ export default function PdfViewer({
     onPageChange?.(next);
   };
 
+<<<<<<< Updated upstream
   const zoomIn = () => {
     const next = Math.min(internalScale + 0.25, 3.0);
+=======
+  const MAX_SCALE = 1.5; // 最大 150%
+  const MIN_SCALE = 0.7; // 最小 70%
+  const zoomIn = () => {
+    const next = Math.min(internalScale + 0.25, MAX_SCALE);
+>>>>>>> Stashed changes
     setInternalScale(next);
     onScaleChange?.(next);
   };
   const zoomOut = () => {
+<<<<<<< Updated upstream
     const next = Math.max(internalScale - 0.25, 0.5);
+=======
+    const next = Math.max(internalScale - 0.25, MIN_SCALE);
+>>>>>>> Stashed changes
     setInternalScale(next);
     onScaleChange?.(next);
   };
@@ -342,6 +364,8 @@ export default function PdfViewer({
   const touchStartY = useRef<number | null>(null);
   const pinchStartDist = useRef<number | null>(null);
   const pinchStartScale = useRef<number>(1);
+  // 雙指步進縮放：記錄上次觸發步進的距離，避免連續累積
+  const pinchLastStepDist = useRef<number | null>(null);
   const getTouchDist = (touches: React.TouchList) => {
     if (touches.length < 2) return null;
     const dx = touches[0].clientX - touches[1].clientX;
@@ -367,6 +391,7 @@ export default function PdfViewer({
       }
       // 雙指縮放開始
       pinchStartDist.current = getTouchDist(e.touches);
+      pinchLastStepDist.current = null; // 重置步進基準
       pinchStartScale.current = scale;
       touchStartX.current = null;
       return;
@@ -381,8 +406,45 @@ export default function PdfViewer({
       e.preventDefault();
       const dist = getTouchDist(e.touches);
       if (dist === null) return;
-      const ratio = dist / pinchStartDist.current;
-      const newScale = Math.min(3.0, Math.max(0.5, pinchStartScale.current * ratio));
+
+      // 步進式縮放：以上次觸發步進的距離為基準
+      // 兩指距離變化超過閾値（約 8% 的距離變化）才觸發一次 10% 步進
+      const lastDist = pinchLastStepDist.current ?? pinchStartDist.current;
+      const changeRatio = dist / lastDist;
+      const STEP_THRESHOLD = 0.08; // 距離變化超過 8% 才觸發
+      const STEP_SIZE = 0.10;      // 每步 10%
+
+      // 用 scaleRef.current 讀取最新 scale，避免雙指縮放 closure 讀到舊値
+      const currentScale = scaleRef.current;
+      let newScale = currentScale;
+      if (changeRatio > 1 + STEP_THRESHOLD) {
+        // 兩指張開：放大 10%
+        newScale = Math.min(1.5, currentScale + STEP_SIZE); // 最大 150%
+        pinchLastStepDist.current = dist;
+      } else if (changeRatio < 1 - STEP_THRESHOLD) {
+        // 兩指小小：縮小 10%
+        newScale = Math.max(0.7, currentScale - STEP_SIZE); // 最小 70%
+        pinchLastStepDist.current = dist;
+      } else {
+        // 尚未達到閾値，不觸發縮放
+        return;
+      }
+
+      if (newScale === currentScale) return; // 已經到達極限
+
+      // 縮放期間標記 isScaling（隱藏 overlay 避免閃爍）
+      setIsScaling(true);
+      // 重置縮放結束計時器
+      if (scalingEndTimerRef.current) clearTimeout(scalingEndTimerRef.current);
+      scalingEndTimerRef.current = setTimeout(() => {
+        // 縮放結束：更新 canvas 位置後再顯示 overlay
+        const delays = [100, 300, 600, 1000];
+        delays.forEach(delay => setTimeout(() => updatePdfCanvasRect(0), delay));
+        setTimeout(() => setIsScaling(false), 700);
+      }, 300);
+
+      // 更新 scale：同時更新 ref（避免下次觸發前等待 state 更新）
+      scaleRef.current = newScale;
       setInternalScale(newScale);
       onScaleChange?.(newScale);
     }
@@ -390,6 +452,15 @@ export default function PdfViewer({
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (e.touches.length < 2 && pinchStartDist.current !== null) {
       pinchStartDist.current = null;
+      // 縮放結束：通知父層最終 scale
+      if (pendingScaleRef.current !== null) {
+        onScaleChange?.(pendingScaleRef.current);
+        pendingScaleRef.current = null;
+      }
+      if (scaleThrottleTimerRef.current) {
+        clearTimeout(scaleThrottleTimerRef.current);
+        scaleThrottleTimerRef.current = null;
+      }
       // 縮放結束：恢復書寫模式
       if (highlightMode) onPanModeChange?.(false);
       return;
@@ -636,7 +707,7 @@ export default function PdfViewer({
       drawStrokeGroup(ctx, marks, size);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlights]);
+  }, [highlights, pdfCanvasRect]); // 加入 pdfCanvasRect 依賴，縮放後 canvas 尺寸更新時自動重繪
 
   // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
   // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
@@ -862,13 +933,17 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={zoomOut}
-              disabled={scale <= 0.5 || loading}
+              disabled={scale <= 0.7 || loading}
               className="h-7 w-7"
               title="縮小 (-25%)"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </Button>
+<<<<<<< Updated upstream
             {/* 縮放百分比顯示，點擊回到 100% */}
+=======
+            {/* 縮放百分比，點擊回到 100% */}
+>>>>>>> Stashed changes
             <button
               onClick={resetZoom}
               className={`text-xs min-w-[44px] text-center transition-colors px-1 py-0.5 rounded ${
@@ -884,7 +959,7 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={zoomIn}
-              disabled={scale >= 3.0 || loading}
+              disabled={scale >= 1.5 || loading}
               className="h-7 w-7"
               title="放大 (+25%)"
             >
@@ -1064,6 +1139,10 @@ export default function PdfViewer({
                   width: pdfCanvasRect.w,
                   height: pdfCanvasRect.h,
                   zIndex: 20,
+                  // 縮放期間隱藏 overlay，避免閃爍和跑位
+                  opacity: isScaling ? 0 : 1,
+                  transition: isScaling ? 'none' : 'opacity 0.15s ease',
+                  willChange: 'opacity',  // 提示瀏覽器用 GPU 合成，避免重繪
                   // 拖曳模式：pointer-events none 讓觸控穿透到 PDF 容器
                   pointerEvents: isPanMode ? 'none' : 'auto',
                   // 橡皮擦模式：動態 SVG 圓形游標（大小對應 eraserSize）

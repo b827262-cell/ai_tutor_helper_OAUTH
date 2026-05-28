@@ -1927,7 +1927,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
   const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
   const [penColor, setPenColor] = useState("#000000");
-  const [penLineWidth, setPenLineWidth] = useState(3);
+  const [penLineWidth, setPenLineWidth] = useState(1); // 預設細字
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
@@ -2465,25 +2465,30 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 縮放控制 */}
             <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-1">
               <button
-                onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
-                disabled={pdfScale <= 0.5}
+                onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.7))}
+                disabled={pdfScale <= 0.7}
                 className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                title="縮小"
+                title="縮小 (-25%)"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
+              {/* 百分比按鈕：點擊回到 100%，非 100% 時顯示為主色 */}
               <button
                 onClick={() => setPdfScale(1.0)}
-                className="text-xs text-muted-foreground min-w-[36px] text-center hover:text-foreground transition-colors"
-                title="重設縮放"
+                className={`text-xs min-w-[40px] text-center transition-colors px-1 py-0.5 rounded ${
+                  Math.round(pdfScale * 100) !== 100
+                    ? 'text-primary font-semibold hover:bg-primary/10'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                title="點擊回到 100%"
               >
                 {Math.round(pdfScale * 100)}%
               </button>
               <button
-                onClick={() => setPdfScale(s => Math.min(s + 0.25, 3.0))}
-                disabled={pdfScale >= 3.0}
+                onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
+                disabled={pdfScale >= 1.5}
                 className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                title="放大"
+                title="放大 (+25%)"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
@@ -2677,7 +2682,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {/* 一般筆粗細選擇 */}
               {highlightMode && annotationMode === "pen" && (
                 <div className="flex items-center gap-0.5 ml-1">
-                  {[{ size: 2, label: '細' }, { size: 4, label: '標準' }, { size: 8, label: '粗' }].map(s => (
+                  {[{ size: 1, label: '細' }, { size: 2.5, label: '標準' }, { size: 5, label: '粗' }].map(s => (
                     <button
                       key={s.size}
                       onClick={() => setPenLineWidth(s.size)}
