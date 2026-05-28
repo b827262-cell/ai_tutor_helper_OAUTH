@@ -1084,7 +1084,20 @@ function TimedPracticeView({
     { sessionIds },
     { enabled: sessionIds.length > 0 }
   );
-  const allQuestions = multiQuestions ?? [];
+
+  // 隨機排序（只在資料第一次載入時 shuffle 一次）
+  const [shuffledQuestions, setShuffledQuestions] = useState<typeof multiQuestions>([]);
+  useEffect(() => {
+    if (multiQuestions && multiQuestions.length > 0 && shuffledQuestions.length === 0) {
+      const arr = [...multiQuestions];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      setShuffledQuestions(arr);
+    }
+  }, [multiQuestions]);
+  const allQuestions = shuffledQuestions.length > 0 ? shuffledQuestions : (multiQuestions ?? []);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -1093,7 +1106,7 @@ function TimedPracticeView({
   const [lastResult, setLastResult] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState(totalMinutes * 60); // 秒
   const [isFinished, setIsFinished] = useState(false);
-  const [showPdf, setShowPdf] = useState(true);
+  const [showPdf, setShowPdf] = useState(false);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 });
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
