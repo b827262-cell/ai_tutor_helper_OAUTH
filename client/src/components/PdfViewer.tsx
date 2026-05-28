@@ -582,15 +582,11 @@ export default function PdfViewer({
   // 直接讀 overlay canvas 的 offsetWidth/offsetHeight（即時，不需等 pdfCanvasRect 更新）
   // overlay 是 width:100%; height:100% 覆蓋 PDF canvas，尺寸永遠和 PDF canvas 一致
   const getCanvasPixelSize = () => {
-<<<<<<< Updated upstream
-    // 優先直接讀 PDF.js canvas 的當前顯示尺寸（縮放後立即正確，不需等 pdfCanvasRect 更新）
-=======
     const canvas = highlightCanvasRef.current;
     if (canvas && canvas.offsetWidth > 0 && canvas.offsetHeight > 0) {
       return { w: canvas.offsetWidth, h: canvas.offsetHeight };
     }
     // fallback：用 PDF.js canvas 的 getBoundingClientRect
->>>>>>> Stashed changes
     const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
     if (pdfCanvases && pdfCanvases.length > 0) {
       let mainCanvas: HTMLCanvasElement | null = null;
@@ -604,22 +600,11 @@ export default function PdfViewer({
         if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
       }
     }
-<<<<<<< Updated upstream
-    // fallback：用 pdfCanvasRect
-    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
-      return { w: pdfCanvasRect.w, h: pdfCanvasRect.h };
-    }
-    const canvas = highlightCanvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    return { w: rect.width, h: rect.height };
-=======
     if (canvas) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
     }
     return null;
->>>>>>> Stashed changes
   };
 
   // 在 highlightMode 下，只對 canvas（書寫層）加入 non-passive touchstart/touchmove
@@ -735,10 +720,14 @@ export default function PdfViewer({
   // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
   // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
   // 注意：移除 highlightMode 限制，縮放後即使不在書寫模式也要重繪（避免縮放後筆跡消失）
   useEffect(() => {
     // 稍微延遲確保 canvas 已掜載並取得正確尺寸
 <<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
+    // 稍微延遲確保 canvas 已掜載並取得正確尺寸
 >>>>>>> Stashed changes
 =======
   // 注意：不限制 highlightMode，縮放後即使不在書寫模式也要重繪（避免筆跡消失）
