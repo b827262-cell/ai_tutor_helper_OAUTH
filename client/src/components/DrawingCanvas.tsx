@@ -1,65 +1,65 @@
 /**
- * DrawingCanvas v3 — 全功能繪圖板
- * 工具：筆、橡皮擦（可調大小）、直線、矩形、圓/橢圓、單箭頭、雙箭頭、文字、數學符號、匯入圖片
- * 修復：Catmull-Rom 平滑筆跡（不再斷線）、直接操作 canvas 消除 re-render 延遲
+ * DrawingCanvas v4 — 全功能繪圖板
+ * 新增：選取工具（形狀/圖片可點選/移動/刪除）、防 iOS 長按選單
+ * 修復：筆跡平滑（getCoalescedEvents + Catmull-Rom）、橡皮擦游標
  */
 import { useRef, useState, useEffect, useCallback, useLayoutEffect } from "react";
 import {
   Pen, Eraser, Trash2, RotateCcw, Check, X,
   ChevronDown, ChevronUp, Type, Minus, Square,
   Circle, ArrowRight, Image as ImageIcon, Sigma,
-  Redo2, Move
+  Redo2, MousePointer2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export interface DrawingCanvasProps {
   questionText?: string;
-  /** 完成後回傳 base64 PNG */
   onSubmit: (imageDataUrl: string) => void;
   onCancel: () => void;
-  /** 獨立筆記模式（隱藏題目列和「送出 AI 批改」文字） */
   noteMode?: boolean;
-  /** 送出按鈕文字 */
   submitLabel?: string;
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
-type ToolType = "pen" | "eraser" | "line" | "rect" | "circle" | "ellipse"
+type ToolType = "select" | "pen" | "eraser" | "line" | "rect" | "circle" | "ellipse"
   | "arrow" | "arrow2" | "text" | "symbol" | "image";
 
 type Point = { x: number; y: number; pressure: number };
 
 interface Stroke {
+  id: string;
   type: "pen";
   points: Point[];
   color: string;
   width: number;
 }
 interface EraserStroke {
+  id: string;
   type: "eraser";
   points: Point[];
   width: number;
 }
 interface ShapeItem {
+  id: string;
   type: "line" | "rect" | "circle" | "ellipse" | "arrow" | "arrow2";
   x1: number; y1: number; x2: number; y2: number;
   color: string;
   width: number;
 }
 interface TextItem {
-  type: "text";
   id: string;
+  type: "text";
   x: number; y: number;
   text: string;
   color: string;
   fontSize: number;
 }
 interface ImageItem {
-  type: "image";
   id: string;
+  type: "image";
   x: number; y: number;
   w: number; h: number;
-  src: string; // dataURL
+  src: string;
 }
 
 type DrawItem = Stroke | EraserStroke | ShapeItem | TextItem | ImageItem;
@@ -164,13 +164,17 @@ function drawArrowHead(ctx: CanvasRenderingContext2D, fromX: number, fromY: numb
   ctx.stroke();
 }
 
-function drawShape(ctx: CanvasRenderingContext2D, item: ShapeItem) {
+function drawShape(ctx: CanvasRenderingContext2D, item: ShapeItem, highlight = false) {
   ctx.save();
   ctx.strokeStyle = item.color;
   ctx.lineWidth = item.width;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.globalCompositeOperation = "source-over";
+  if (highlight) {
+    ctx.shadowColor = "#3b82f6";
+    ctx.shadowBlur = 8;
+  }
   const { x1, y1, x2, y2 } = item;
   const arrowSize = Math.max(10, item.width * 4);
   switch (item.type) {
@@ -227,6 +231,48 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
   ctx.restore();
 }
 
+// ─── 選取命中測試 ──────────────────────────────────────────────────────────
+function hitTestShape(item: ShapeItem, px: number, py: number): boolean {
+  const tol = Math.max(8, item.width + 4);
+  switch (item.type) {
+    case "line":
+    case "arrow":
+    case "arrow2": {
+      const { x1, y1, x2, y2 } = item;
+      const len = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+      if (len < 1) return false;
+      const t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / (len * len);
+      const tc = Math.max(0, Math.min(1, t));
+      const dx = px - (x1 + tc * (x2 - x1));
+      const dy = py - (y1 + tc * (y2 - y1));
+      return Math.sqrt(dx * dx + dy * dy) <= tol;
+    }
+    case "rect": {
+      const lx = Math.min(item.x1, item.x2), rx = Math.max(item.x1, item.x2);
+      const ty2 = Math.min(item.y1, item.y2), by = Math.max(item.y1, item.y2);
+      const onLeft = Math.abs(px - lx) <= tol && py >= ty2 - tol && py <= by + tol;
+      const onRight = Math.abs(px - rx) <= tol && py >= ty2 - tol && py <= by + tol;
+      const onTop = Math.abs(py - ty2) <= tol && px >= lx - tol && px <= rx + tol;
+      const onBot = Math.abs(py - by) <= tol && px >= lx - tol && px <= rx + tol;
+      return onLeft || onRight || onTop || onBot;
+    }
+    case "circle": {
+      const r = Math.sqrt((item.x2 - item.x1) ** 2 + (item.y2 - item.y1) ** 2);
+      const dist = Math.sqrt((px - item.x1) ** 2 + (py - item.y1) ** 2);
+      return Math.abs(dist - r) <= tol;
+    }
+    case "ellipse": {
+      const rx = Math.abs(item.x2 - item.x1) / 2, ry = Math.abs(item.y2 - item.y1) / 2;
+      const cx = (item.x1 + item.x2) / 2, cy = (item.y1 + item.y2) / 2;
+      if (rx < 1 || ry < 1) return false;
+      const nx = (px - cx) / rx, ny = (py - cy) / ry;
+      const val = Math.sqrt(nx * nx + ny * ny);
+      return Math.abs(val - 1) <= tol / Math.min(rx, ry);
+    }
+  }
+  return false;
+}
+
 // ─── 主元件 ────────────────────────────────────────────────────────────────
 export default function DrawingCanvas({
   questionText, onSubmit, onCancel, noteMode = false, submitLabel
@@ -235,29 +281,31 @@ export default function DrawingCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 所有繪圖項目（用 ref 避免 re-render 延遲）
   const itemsRef = useRef<DrawItem[]>([]);
   const redoRef = useRef<DrawItem[]>([]);
   const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
-  // 當前繪製中的筆畫/形狀
   const currentStrokeRef = useRef<Stroke | EraserStroke | null>(null);
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
   const currentShapeRef = useRef<ShapeItem | null>(null);
   const isDrawingRef = useRef(false);
 
-  // 橡皮擦游標位置
+  // 選取狀態
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  const dragSelectRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
+
+  // 橡皮擦游標
   const [eraserPos, setEraserPos] = useState<{ x: number; y: number } | null>(null);
 
-  // 文字方塊（需要 DOM 渲染）
+  // 文字方塊
   const [textItems, setTextItems] = useState<TextItem[]>([]);
   const textItemsRef = useRef<TextItem[]>([]);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
 
-  // 圖片項目（需要 DOM 渲染選取框）
+  // 圖片項目
   const [imageItems, setImageItems] = useState<ImageItem[]>([]);
   const imageItemsRef = useRef<ImageItem[]>([]);
-  const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const dragImgRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
   const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number } | null>(null);
 
@@ -272,6 +320,9 @@ export default function DrawingCanvas({
   const [hasContent, setHasContent] = useState(false);
   const [showSymbolPanel, setShowSymbolPanel] = useState(false);
   const [showEraserSizes, setShowEraserSizes] = useState(false);
+
+  // 同步 selectedId 到 ref
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -310,13 +361,29 @@ export default function DrawingCanvas({
     ctx.clearRect(0, 0, w, h);
     drawBackground(ctx, w, h);
 
+    const selId = selectedIdRef.current;
+
     for (const item of itemsRef.current) {
+      const isSelected = item.id === selId;
       if (item.type === "pen") {
         drawCatmullRom(ctx, item.points, item.color, item.width, false);
       } else if (item.type === "eraser") {
         drawCatmullRom(ctx, item.points, "", item.width, true);
       } else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) {
-        drawShape(ctx, item as ShapeItem);
+        drawShape(ctx, item as ShapeItem, isSelected);
+        // 選取時畫控制點
+        if (isSelected) {
+          const s = item as ShapeItem;
+          ctx.save();
+          ctx.fillStyle = "#3b82f6";
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.5;
+          [[s.x1, s.y1], [s.x2, s.y2], [(s.x1+s.x2)/2, (s.y1+s.y2)/2]].forEach(([cx, cy]) => {
+            ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+          });
+          ctx.restore();
+        }
       } else if (item.type === "text") {
         drawTextItem(ctx, item as TextItem);
       } else if (item.type === "image") {
@@ -324,14 +391,11 @@ export default function DrawingCanvas({
       }
     }
 
-    // 當前筆畫
     if (currentStrokeRef.current) {
       const s = currentStrokeRef.current;
       if (s.type === "pen") drawCatmullRom(ctx, s.points, s.color, s.width, false);
       else if (s.type === "eraser") drawCatmullRom(ctx, s.points, "", s.width, true);
     }
-
-    // 預覽形狀
     if (previewShape) drawShape(ctx, previewShape);
   }, [canvasSize]);
 
@@ -342,18 +406,59 @@ export default function DrawingCanvas({
   };
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.pointerType === "touch") return;
+    // 只接受 pen 或 mouse，touch 由 touchAction:none 阻擋滾動但仍需處理
+    if (e.pointerType === "touch" && tool !== "select") return;
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const pos = getPos(e);
     setShowSymbolPanel(false);
     setShowEraserSizes(false);
-    setSelectedImageId(null);
+
+    // ── 選取工具 ──
+    if (tool === "select") {
+      // 先找圖片
+      const imgs = [...imageItemsRef.current].reverse();
+      for (const img of imgs) {
+        if (pos.x >= img.x && pos.x <= img.x + img.w && pos.y >= img.y && pos.y <= img.y + img.h) {
+          setSelectedId(img.id);
+          selectedIdRef.current = img.id;
+          dragSelectRef.current = { id: img.id, offX: pos.x - img.x, offY: pos.y - img.y };
+          isDrawingRef.current = true;
+          redrawAll();
+          return;
+        }
+      }
+      // 再找形狀（從最後畫的開始）
+      const shapes = [...itemsRef.current].reverse();
+      for (const item of shapes) {
+        if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) {
+          const s = item as ShapeItem;
+          if (hitTestShape(s, pos.x, pos.y)) {
+            setSelectedId(s.id);
+            selectedIdRef.current = s.id;
+            dragSelectRef.current = { id: s.id, offX: pos.x, offY: pos.y };
+            isDrawingRef.current = true;
+            redrawAll();
+            return;
+          }
+        }
+      }
+      // 點空白處取消選取
+      setSelectedId(null);
+      selectedIdRef.current = null;
+      redrawAll();
+      return;
+    }
+
+    // ── 非選取工具：清除選取 ──
+    setSelectedId(null);
+    selectedIdRef.current = null;
     setEditingTextId(null);
 
     if (tool === "text") {
       const newItem: TextItem = {
-        type: "text", id: `t-${Date.now()}`,
+        id: `t-${Date.now()}`,
+        type: "text",
         x: pos.x, y: pos.y, text: "", color, fontSize,
       };
       const updated = [...textItemsRef.current, newItem];
@@ -370,29 +475,28 @@ export default function DrawingCanvas({
       isDrawingRef.current = true;
       redoRef.current = [];
       currentStrokeRef.current = tool === "pen"
-        ? { type: "pen", points: [pos], color, width }
-        : { type: "eraser", points: [pos], width: eraserSize };
+        ? { id: `s-${Date.now()}`, type: "pen", points: [pos], color, width }
+        : { id: `e-${Date.now()}`, type: "eraser", points: [pos], width: eraserSize };
       return;
     }
 
-    // 形狀工具
     if (["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) {
       isDrawingRef.current = true;
       redoRef.current = [];
       shapeStartRef.current = { x: pos.x, y: pos.y };
       currentShapeRef.current = {
+        id: `sh-${Date.now()}`,
         type: tool as ShapeItem["type"],
         x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y,
         color, width,
       };
     }
-  }, [tool, color, width, eraserSize, fontSize]);
+  }, [tool, color, width, eraserSize, fontSize, redrawAll]);
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.pointerType === "touch") return;
+    if (e.pointerType === "touch" && tool !== "select") return;
     const pos = getPos(e);
 
-    // 橡皮擦游標
     if (tool === "eraser") {
       setEraserPos({ x: pos.x, y: pos.y });
     } else {
@@ -401,6 +505,38 @@ export default function DrawingCanvas({
 
     if (!isDrawingRef.current) return;
     e.preventDefault();
+
+    // ── 選取工具拖曳 ──
+    if (tool === "select" && dragSelectRef.current) {
+      const { id, offX, offY } = dragSelectRef.current;
+      // 圖片移動
+      const imgIdx = imageItemsRef.current.findIndex(i => i.id === id);
+      if (imgIdx >= 0) {
+        const newX = pos.x - offX, newY = pos.y - offY;
+        const updated = imageItemsRef.current.map(i => i.id === id ? { ...i, x: newX, y: newY } : i);
+        imageItemsRef.current = updated;
+        setImageItems([...updated]);
+        itemsRef.current = itemsRef.current.map(i => i.type === "image" && i.id === id ? { ...i, x: newX, y: newY } : i);
+        redrawAll();
+        return;
+      }
+      // 形狀移動
+      const shapeIdx = itemsRef.current.findIndex(i => i.id === id);
+      if (shapeIdx >= 0) {
+        const s = itemsRef.current[shapeIdx] as ShapeItem;
+        const dx = pos.x - offX, dy = pos.y - offY;
+        const updated = itemsRef.current.map(i => {
+          if (i.id !== id) return i;
+          const sh = i as ShapeItem;
+          return { ...sh, x1: sh.x1 + dx, y1: sh.y1 + dy, x2: sh.x2 + dx, y2: sh.y2 + dy };
+        });
+        itemsRef.current = updated;
+        dragSelectRef.current = { id, offX: pos.x, offY: pos.y };
+        redrawAll();
+        return;
+      }
+      return;
+    }
 
     if (tool === "pen" || tool === "eraser") {
       if (!currentStrokeRef.current) return;
@@ -413,7 +549,6 @@ export default function DrawingCanvas({
           pressure: ev.pressure > 0 ? ev.pressure : 0.5,
         });
       }
-      // 增量繪製
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -428,21 +563,18 @@ export default function DrawingCanvas({
       return;
     }
 
-    // 形狀預覽
     if (currentShapeRef.current && shapeStartRef.current) {
-      currentShapeRef.current = {
-        ...currentShapeRef.current,
-        x2: pos.x, y2: pos.y,
-      };
+      currentShapeRef.current = { ...currentShapeRef.current, x2: pos.x, y2: pos.y };
       redrawAll(currentShapeRef.current);
     }
   }, [tool, redrawAll]);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "touch" && tool !== "select") return;
     if (!isDrawingRef.current) return;
-    if (e.pointerType === "touch") return;
     e.preventDefault();
     isDrawingRef.current = false;
+    dragSelectRef.current = null;
 
     if (tool === "pen" || tool === "eraser") {
       const s = currentStrokeRef.current;
@@ -473,9 +605,33 @@ export default function DrawingCanvas({
     onPointerUp(e);
   }, [onPointerUp]);
 
+  // ── 鍵盤刪除選取物件 ──────────────────────────────────────────────────────
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const id = selectedIdRef.current;
+        if (!id) return;
+        // 刪除圖片
+        const imgUpdated = imageItemsRef.current.filter(i => i.id !== id);
+        if (imgUpdated.length !== imageItemsRef.current.length) {
+          imageItemsRef.current = imgUpdated;
+          setImageItems([...imgUpdated]);
+          imgCacheRef.current.delete(id);
+        }
+        // 刪除形狀/筆畫
+        itemsRef.current = itemsRef.current.filter(i => i.id !== id);
+        setSelectedId(null);
+        selectedIdRef.current = null;
+        setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || imageItemsRef.current.length > 0);
+        redrawAll();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [redrawAll]);
+
   // ── 插入符號 ──────────────────────────────────────────────────────────────
   const insertSymbol = (sym: string) => {
-    // 插入到最後一個文字方塊，或建立新的
     if (editingTextId) {
       const updated = textItemsRef.current.map(t =>
         t.id === editingTextId ? { ...t, text: t.text + sym } : t
@@ -486,7 +642,8 @@ export default function DrawingCanvas({
       const w = canvasSize.w || 400;
       const h = canvasSize.h || 300;
       const newItem: TextItem = {
-        type: "text", id: `t-${Date.now()}`,
+        id: `t-${Date.now()}`,
+        type: "text",
         x: w / 2 - 20, y: h / 2,
         text: sym, color, fontSize,
       };
@@ -515,7 +672,7 @@ export default function DrawingCanvas({
         const id = `img-${Date.now()}`;
         imgCacheRef.current.set(id, img);
         const newItem: ImageItem = {
-          type: "image", id,
+          id, type: "image",
           x: ((canvasSize.w || 800) - w) / 2,
           y: ((canvasSize.h || 600) - h) / 2,
           w, h, src,
@@ -526,7 +683,9 @@ export default function DrawingCanvas({
         itemsRef.current = [...itemsRef.current, newItem];
         setHasContent(true);
         redrawAll();
-        setSelectedImageId(id);
+        setSelectedId(id);
+        selectedIdRef.current = id;
+        setTool("select");
       };
       img.src = src;
     };
@@ -534,7 +693,7 @@ export default function DrawingCanvas({
     e.target.value = "";
   };
 
-  // ── 圖片拖曳 ──────────────────────────────────────────────────────────────
+  // ── 圖片拖曳（選取工具以外的舊有邏輯，保留給 DOM overlay）──────────────
   const onImgPointerDown = (e: React.PointerEvent<HTMLDivElement>, id: string, isResize = false) => {
     e.stopPropagation();
     e.preventDefault();
@@ -546,7 +705,8 @@ export default function DrawingCanvas({
     } else {
       dragImgRef.current = { id, offX: e.clientX - item.x, offY: e.clientY - item.y };
     }
-    setSelectedImageId(id);
+    setSelectedId(id);
+    selectedIdRef.current = id;
   };
 
   const onImgPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -571,10 +731,7 @@ export default function DrawingCanvas({
     }
   };
 
-  const onImgPointerUp = () => {
-    dragImgRef.current = null;
-    resizeImgRef.current = null;
-  };
+  const onImgPointerUp = () => { dragImgRef.current = null; resizeImgRef.current = null; };
 
   // ── 文字方塊拖曳 ──────────────────────────────────────────────────────────
   const [draggingTextId, setDraggingTextId] = useState<string | null>(null);
@@ -615,13 +772,29 @@ export default function DrawingCanvas({
     setHasContent(itemsRef.current.length > 0 || updated.length > 0 || imageItemsRef.current.length > 0);
   };
 
-  // ── 復原 / 清除 ───────────────────────────────────────────────────────────
+  // ── 刪除選取的形狀/圖片 ───────────────────────────────────────────────────
+  const deleteSelected = () => {
+    const id = selectedId;
+    if (!id) return;
+    const imgUpdated = imageItemsRef.current.filter(i => i.id !== id);
+    if (imgUpdated.length !== imageItemsRef.current.length) {
+      imageItemsRef.current = imgUpdated;
+      setImageItems([...imgUpdated]);
+      imgCacheRef.current.delete(id);
+    }
+    itemsRef.current = itemsRef.current.filter(i => i.id !== id);
+    setSelectedId(null);
+    selectedIdRef.current = null;
+    setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || imageItemsRef.current.length > 0);
+    redrawAll();
+  };
+
+  // ── 復原 / 重做 / 清除 ───────────────────────────────────────────────────
   const handleUndo = () => {
     if (itemsRef.current.length > 0) {
       const last = itemsRef.current[itemsRef.current.length - 1];
       redoRef.current = [...redoRef.current, last];
       itemsRef.current = itemsRef.current.slice(0, -1);
-      // 同步文字/圖片 state
       if (last.type === "text") {
         const updated = textItemsRef.current.filter(t => t.id !== (last as TextItem).id);
         textItemsRef.current = updated; setTextItems(updated);
@@ -660,7 +833,8 @@ export default function DrawingCanvas({
     imageItemsRef.current = []; setImageItems([]);
     imgCacheRef.current.clear();
     currentStrokeRef.current = null; currentShapeRef.current = null;
-    setHasContent(false); setEditingTextId(null); setSelectedImageId(null);
+    setHasContent(false); setEditingTextId(null);
+    setSelectedId(null); selectedIdRef.current = null;
     redrawAll();
   };
 
@@ -668,7 +842,6 @@ export default function DrawingCanvas({
   const handleSubmit = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // 把文字方塊也繪製到 canvas
     const ctx = canvas.getContext("2d");
     if (ctx) {
       for (const t of textItemsRef.current) drawTextItem(ctx, t);
@@ -678,6 +851,12 @@ export default function DrawingCanvas({
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
   const toolGroups = [
+    {
+      label: "操作",
+      tools: [
+        { id: "select" as ToolType, icon: <MousePointer2 className="w-3.5 h-3.5" />, label: "選取" },
+      ]
+    },
     {
       label: "繪圖",
       tools: [
@@ -712,24 +891,30 @@ export default function DrawingCanvas({
   ];
 
   const getCursor = () => {
+    if (tool === "select") return "default";
     if (tool === "eraser") return "none";
     if (tool === "text") return "text";
-    if (tool === "symbol") return "default";
-    if (tool === "image") return "default";
+    if (tool === "symbol" || tool === "image") return "default";
     return "crosshair";
   };
 
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-zinc-900"
-      style={{ touchAction: "none" }}
+      style={{
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        // @ts-ignore
+        WebkitTouchCallout: "none",
+      }}
       onPointerMove={e => { onImgPointerMove(e as any); onTextPointerMove(e as any); }}
       onPointerUp={() => { onImgPointerUp(); onTextPointerUp(); }}
+      onContextMenu={e => e.preventDefault()}
     >
-      {/* 隱藏的 file input */}
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageImport} />
 
-      {/* ── 頂部：題目摘要列（筆記模式隱藏）─────────────────────────── */}
+      {/* ── 頂部：題目列 ──────────────────────────────────────────────── */}
       {!noteMode && questionText && (
         <div className="shrink-0 border-b bg-amber-50 dark:bg-amber-950/30">
           <button
@@ -738,10 +923,12 @@ export default function DrawingCanvas({
           >
             <span className="text-xs font-semibold text-amber-700 shrink-0">題目</span>
             <span
-              className={`flex-1 text-xs text-amber-800 leading-relaxed ${questionCollapsed ? "line-clamp-1" : "line-clamp-3"}`}
+              className={`flex-1 text-xs text-amber-800 leading-relaxed ${questionCollapsed ? "line-clamp-1" : "line-clamp-4"}`}
               dangerouslySetInnerHTML={{ __html: questionText }}
             />
-            {questionCollapsed ? <ChevronDown className="w-4 h-4 text-amber-500 shrink-0" /> : <ChevronUp className="w-4 h-4 text-amber-500 shrink-0" />}
+            {questionCollapsed
+              ? <ChevronDown className="w-4 h-4 text-amber-500 shrink-0" />
+              : <ChevronUp className="w-4 h-4 text-amber-500 shrink-0" />}
           </button>
         </div>
       )}
@@ -757,6 +944,7 @@ export default function DrawingCanvas({
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerLeave}
           onPointerCancel={onPointerLeave}
+          onContextMenu={e => e.preventDefault()}
         />
 
         {/* 橡皮擦游標圓圈 */}
@@ -766,19 +954,69 @@ export default function DrawingCanvas({
             style={{
               left: eraserPos.x - eraserSize / 2,
               top: eraserPos.y - eraserSize / 2,
-              width: eraserSize,
-              height: eraserSize,
+              width: eraserSize, height: eraserSize,
               background: "rgba(200,200,200,0.3)",
             }}
           />
         )}
 
+        {/* 選取工具：選取的圖片顯示 DOM overlay */}
+        {tool === "select" && imageItems.map(img => img.id === selectedId && (
+          <div
+            key={img.id}
+            className="absolute border-2 border-blue-500 pointer-events-none"
+            style={{ left: img.x, top: img.y, width: img.w, height: img.h, zIndex: 11 }}
+          >
+            <button
+              className="absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center pointer-events-auto"
+              onPointerDown={e => { e.stopPropagation(); deleteSelected(); }}
+            >×</button>
+          </div>
+        ))}
+
+        {/* 非選取工具：圖片可直接拖曳 */}
+        {tool !== "select" && imageItems.map(img => (
+          <div
+            key={img.id}
+            className="absolute"
+            style={{ left: img.x, top: img.y, width: img.w, height: img.h, zIndex: 11, cursor: "move" }}
+            onPointerDown={e => onImgPointerDown(e, img.id)}
+          >
+            {selectedId === img.id && (
+              <>
+                <div className="absolute inset-0 border-2 border-blue-500 pointer-events-none" />
+                <div
+                  className="absolute bottom-0 right-0 w-4 h-4 bg-blue-500 cursor-se-resize"
+                  onPointerDown={e => { e.stopPropagation(); onImgPointerDown(e, img.id, true); }}
+                />
+                <button
+                  className="absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center"
+                  onPointerDown={e => {
+                    e.stopPropagation();
+                    const updated = imageItemsRef.current.filter(i => i.id !== img.id);
+                    imageItemsRef.current = updated; setImageItems(updated);
+                    itemsRef.current = itemsRef.current.filter(i => !(i.type === "image" && (i as ImageItem).id === img.id));
+                    imgCacheRef.current.delete(img.id);
+                    setSelectedId(null); selectedIdRef.current = null;
+                    setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || updated.length > 0);
+                    redrawAll();
+                  }}
+                >×</button>
+              </>
+            )}
+          </div>
+        ))}
+
         {/* 文字方塊 overlay */}
         {textItems.map(tb => (
           <div
             key={tb.id}
-            className="absolute select-none"
-            style={{ left: tb.x, top: tb.y, zIndex: 10, cursor: editingTextId === tb.id ? "text" : "move" }}
+            className="absolute"
+            style={{
+              left: tb.x, top: tb.y, zIndex: 10,
+              cursor: editingTextId === tb.id ? "text" : "move",
+              userSelect: "none", WebkitUserSelect: "none",
+            }}
             onPointerDown={e => onTextPointerDown(e, tb.id)}
             onDoubleClick={() => setEditingTextId(tb.id)}
           >
@@ -809,36 +1047,6 @@ export default function DrawingCanvas({
           </div>
         ))}
 
-        {/* 圖片選取框 */}
-        {imageItems.map(img => selectedImageId === img.id && (
-          <div
-            key={img.id}
-            className="absolute border-2 border-blue-500"
-            style={{ left: img.x, top: img.y, width: img.w, height: img.h, zIndex: 11, cursor: "move" }}
-            onPointerDown={e => onImgPointerDown(e, img.id)}
-          >
-            {/* 右下角縮放把手 */}
-            <div
-              className="absolute bottom-0 right-0 w-4 h-4 bg-blue-500 cursor-se-resize"
-              onPointerDown={e => { e.stopPropagation(); onImgPointerDown(e, img.id, true); }}
-            />
-            {/* 刪除按鈕 */}
-            <button
-              className="absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center"
-              onPointerDown={e => {
-                e.stopPropagation();
-                const updated = imageItemsRef.current.filter(i => i.id !== img.id);
-                imageItemsRef.current = updated; setImageItems(updated);
-                itemsRef.current = itemsRef.current.filter(i => !(i.type === "image" && (i as ImageItem).id === img.id));
-                imgCacheRef.current.delete(img.id);
-                setSelectedImageId(null);
-                setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || updated.length > 0);
-                redrawAll();
-              }}
-            >×</button>
-          </div>
-        ))}
-
         {/* 數學符號面板 */}
         {showSymbolPanel && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-800 border rounded-xl shadow-xl p-3 z-20 w-[420px] max-w-[95vw]">
@@ -857,23 +1065,17 @@ export default function DrawingCanvas({
           </div>
         )}
 
-        {/* 橡皮擦大小選擇 */}
-        {showEraserSizes && (
-          <div className="absolute bottom-16 left-4 bg-white dark:bg-zinc-800 border rounded-xl shadow-xl p-3 z-20">
-            <div className="text-xs font-semibold text-gray-500 mb-2">橡皮擦大小</div>
-            <div className="flex gap-2 items-center">
-              {ERASER_SIZES.map(s => (
-                <button
-                  key={s}
-                  onClick={() => { setEraserSize(s); setShowEraserSizes(false); }}
-                  className={`flex items-center justify-center rounded-full border-2 transition-all ${eraserSize === s ? "border-blue-500 bg-blue-50" : "border-gray-300"}`}
-                  style={{ width: Math.min(s, 48) + 8, height: Math.min(s, 48) + 8 }}
-                  title={`${s}px`}
-                >
-                  <div className="rounded-full bg-gray-400" style={{ width: Math.min(s / 2, 20), height: Math.min(s / 2, 20) }} />
-                </button>
-              ))}
-            </div>
+        {/* 選取工具提示：選取後顯示刪除按鈕 */}
+        {tool === "select" && selectedId && !imageItems.find(i => i.id === selectedId) && (
+          <div
+            className="absolute top-2 right-2 z-20"
+          >
+            <button
+              className="flex items-center gap-1 px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs shadow-lg"
+              onClick={deleteSelected}
+            >
+              <Trash2 className="w-3 h-3" />刪除
+            </button>
           </div>
         )}
 
@@ -907,6 +1109,7 @@ export default function DrawingCanvas({
                       if (t.id === "eraser") { setShowEraserSizes(v => !v); }
                       setTool(t.id);
                       setShowSymbolPanel(false);
+                      if (t.id !== "select") { setSelectedId(null); selectedIdRef.current = null; redrawAll(); }
                     }}
                     className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium transition-colors ${tool === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
                     title={t.label}
