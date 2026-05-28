@@ -39,6 +39,7 @@ import {
   Hash,
   PenLine,
   ImagePlus,
+  X,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -787,8 +788,9 @@ function QuestionCard({
   const record = question.myRecord;
   const hasAnswered = !!record;
   // 申論題作答模式：text | drawing | photo
-  const [essayInputMode, setEssayInputMode] = useState<"text" | "drawing" | "photo">("text");
+  // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
+  const [essayAttachImage, setEssayAttachImage] = useState<string | null>(null); // base64 輔助圖
   const photoInputRef = useRef<HTMLInputElement>(null);
   const isCorrect = record?.isCorrect === 1;
   const displayResult = lastResult ?? (hasAnswered ? {
@@ -866,146 +868,120 @@ function QuestionCard({
                   className="flex-1 text-left prose prose-sm max-w-none dark:prose-invert"
                   dangerouslySetInnerHTML={{ __html: optText }}
                 />
-                {showAnswer && isCorrectOpt && <CheckCircle className="w-3.5 h-3.5 text-green-600 inline ml-2 shrink-0" />}
-                {showAnswer && isSelected && !isCorrectOpt && <XCircle className="w-3.5 h-3.5 text-red-500 inline ml-2 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 申論題輸入 */}
+      {/* 申論題輸入：文字為主，繪圖/拍照為輔助附件 */}
       {question.questionType === "essay" && !hasAnswered && (
         <div className="space-y-2">
+          {/* 文字輸入框（主要作答） */}
           <Textarea
             value={essayAnswer}
             onChange={e => onEssayChange(e.target.value)}
-            placeholder="請輸入您的答案..."
+            placeholder="請輸入您的答案...（可附加手寫圖或拍照作為輔助）"
             rows={5}
             className="text-sm"
           />
-          <Button onClick={onSubmitEssay} disabled={submitting || !essayAnswer.trim()} className="w-full" size="sm">
-            {submitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />AI 批改中...</> : <><Sparkles className="w-4 h-4 mr-2" />送出並 AI 批改</>}
-          </Button>
-        </div>
-      )}
 
-      {/* 已作答的申論題 */}
-      {question.questionType === "essay" && hasAnswered && (
-        <div className="bg-muted/20 rounded-lg p-3">
-          <p className="text-xs text-muted-foreground mb-1">我的答案</p>
-          {/* 圖片作答（手寫/拍照）顯示圖片，文字作答顯示文字 */}
-          {record.userAnswer?.startsWith("data:image/") ? (
-            <img
-              src={record.userAnswer}
-              alt="作答圖片"
-              className="w-full rounded border border-border object-contain max-h-64 mt-1"
-            />
-          ) : (
-            <p className="text-sm whitespace-pre-wrap">{record.userAnswer}</p>
-          )}
-        </div>
-      )}
-
-      {/* 解答區域：順序為 1.老師解答 2.AI批改結果 3.選擇題解析 */}
-      {(showAnswer || hasAnswered) && displayResult && (
-        <div className="space-y-2 border-t pt-3">
-          {/* 1. 老師參考答案（申論題，最先顯示） */}
-          {question.questionType === "essay" && question.modelAnswer && (
-            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1 flex items-center gap-1">
-                <CheckCircle className="w-3 h-3" />老師參考答案
-              </p>
-              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
-            </div>
-          )}
-          {/* 2. AI 批改結果（申論題） */}
-          {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
-            <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" />AI 批改結果
-              </p>
-              <div className="text-sm text-purple-800 dark:text-purple-300 whitespace-pre-wrap">
-                {displayResult.aiGrading ?? record?.aiGrading}
+          {/* 輔助圖區域：繪圖板 / 拍照 */}
+          <div className="border rounded-lg p-2 bg-muted/20">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs text-muted-foreground font-medium">輔助圖（選用）</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setShowDrawingCanvas(true)}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    essayAttachImage ? "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400" : "bg-muted text-muted-foreground hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-950/20"
+                  }`}
+                >
+                  <PenLine className="w-3 h-3" />{essayAttachImage ? "重新繪製" : "手寫繪圖"}
+                </button>
+                <button
+                  onClick={() => photoInputRef.current?.click()}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-muted text-muted-foreground hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/20 transition-colors"
+                >
+                  <ImagePlus className="w-3 h-3" />拍照上傳
+                </button>
+                {essayAttachImage && (
+                  <button
+                    onClick={() => setEssayAttachImage(null)}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                  >
+                    <X className="w-3 h-3" />移除
+                  </button>
+                )}
               </div>
             </div>
-          )}
-          {/* 3. 選擇題解析 */}
-          {question.questionType === "multiple_choice" && displayResult.explanation && (
-            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">老師解析</p>
-              <div
-                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
+
+            {/* 輔助圖預覽 */}
+            {essayAttachImage ? (
+              <img
+                src={essayAttachImage}
+                alt="輔助圖"
+                className="w-full rounded border border-border object-contain max-h-48"
               />
-            </div>
+            ) : (
+              <p className="text-xs text-muted-foreground/60 text-center py-2">
+                可附加手寫圖表、計算過程或拍照，輔助 AI 更準確批改
+              </p>
+            )}
+          </div>
+
+          {/* 隱藏的拍照輸入 */}
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={e => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = ev => setEssayAttachImage(ev.target?.result as string);
+              reader.readAsDataURL(file);
+              e.target.value = "";
+            }}
+          />
+
+          {/* 送出按鈕：文字或輔助圖任一有內容即可送出 */}
+          {(essayAnswer.trim() || essayAttachImage) && (
+            <Button
+              onClick={() => {
+                if (essayAttachImage) {
+                  const combined = essayAnswer.trim()
+                    ? `${essayAnswer.trim()}\n\n[IMAGE:${essayAttachImage}]`
+                    : essayAttachImage;
+                  onEssayChange(combined);
+                  setTimeout(() => onSubmitEssay(), 50);
+                } else {
+                  onSubmitEssay();
+                }
+              }}
+              disabled={submitting}
+              className="w-full"
+              size="sm"
+            >
+              {submitting
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />AI 批改中...</>
+                : <><Sparkles className="w-4 h-4 mr-2" />送出並 AI 批改
+                    {essayAttachImage && <span className="ml-1 text-xs opacity-80">(含輔助圖)</span>}
+                  </>
+              }
+            </Button>
+          )}
+
+          {/* 全螢幕繪圖板 */}
+          {showDrawingCanvas && (
+            <DrawingCanvas
+              questionText={question.questionText}
+              onSubmit={(dataUrl) => {
+                setEssayAttachImage(dataUrl);
+                setShowDrawingCanvas(false);
+              }}
+              onCancel={() => setShowDrawingCanvas(false)}
+            />
           )}
         </div>
       )}
 
-
-
-      {/* 收藏筆記 + 問AI 按鈕 */}
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onSaveNote}
-          disabled={isSavingNote}
-          className="flex-1 text-amber-600 border-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/20"
-        >
-          {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
-          收藏筆記
-        </Button>
-        {onAskAI && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAskAI}
-            disabled={aiExplaining}
-            className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
-          >
-            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
-            {aiExplaining ? "AI 詳解中..." : "智能詳解"}
-          </Button>
-        )}
-      </div>
-      {/* AI 解析內容 */}
-      {aiExplanation && (
-        <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
-          <div className="flex items-center gap-1.5 mb-2">
-            <Sparkles className="w-4 h-4 text-blue-600" />
-            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 詳解</span>
-          </div>
-          <div className="text-sm text-blue-900 dark:text-blue-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
-            <Streamdown>{aiExplanation}</Streamdown>
-          </div>
-        </div>
-      )}
-      {/* 上一題 / 下一題 */}
-      <div className="flex gap-2 pt-1">
-        <Button variant="outline" size="sm" onClick={onPrev} disabled={isFirst} className="flex-1">
-          <ChevronLeft className="w-4 h-4 mr-1" />上一題
-        </Button>
-        <Button variant="outline" size="sm" onClick={onNext} disabled={isLast} className="flex-1">
-          下一題<ChevronRight className="w-4 h-4 ml-1" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// ===== 計時練習設定頁 =====
-function TimedPracticeSetupView({
-  solveBookId,
-  onBack,
-  onStart,
-}: {
-  solveBookId: number;
-  onBack: () => void;
-  onStart: (sessionIds: number[], minutes: number, limitCount: number | null) => void;
-}) {
-  const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [minutes, setMinutes] = useState(30);
   const [limitCount, setLimitCount] = useState<number | null>(null); // null = 不限制
