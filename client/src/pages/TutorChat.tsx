@@ -2598,9 +2598,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   ))}
                 </div>
               )}
-              {/* 儲存中提示 */}
+              {/* 儲存中提示：用 fixed 定位，不佔排版空間，不影響寫字操作 */}
               {isSavingHighlights && (
-                <span className="text-[10px] text-muted-foreground animate-pulse ml-1">儲存中...</span>
+                <span className="fixed bottom-4 right-4 z-50 text-[11px] text-muted-foreground bg-background/90 border border-border rounded px-2 py-1 shadow-sm animate-pulse pointer-events-none">
+                  ✓ 儲存中...
+                </span>
               )}
               {/* 螢光筆顏色選擇 */}
               {highlightMode && annotationMode === "highlighter" && HIGHLIGHT_COLORS.map(c => (

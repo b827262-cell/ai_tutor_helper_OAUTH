@@ -330,24 +330,15 @@ export default function PdfViewer({
     onPageChange?.(next);
   };
 
-<<<<<<< Updated upstream
-  const zoomIn = () => {
-    const next = Math.min(internalScale + 0.25, 3.0);
-=======
   const MAX_SCALE = 1.5; // 最大 150%
   const MIN_SCALE = 0.7; // 最小 70%
   const zoomIn = () => {
     const next = Math.min(internalScale + 0.25, MAX_SCALE);
->>>>>>> Stashed changes
     setInternalScale(next);
     onScaleChange?.(next);
   };
   const zoomOut = () => {
-<<<<<<< Updated upstream
-    const next = Math.max(internalScale - 0.25, 0.5);
-=======
     const next = Math.max(internalScale - 0.25, MIN_SCALE);
->>>>>>> Stashed changes
     setInternalScale(next);
     onScaleChange?.(next);
   };
@@ -939,11 +930,7 @@ export default function PdfViewer({
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </Button>
-<<<<<<< Updated upstream
-            {/* 縮放百分比顯示，點擊回到 100% */}
-=======
             {/* 縮放百分比，點擊回到 100% */}
->>>>>>> Stashed changes
             <button
               onClick={resetZoom}
               className={`text-xs min-w-[44px] text-center transition-colors px-1 py-0.5 rounded ${
