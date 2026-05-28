@@ -1694,38 +1694,20 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                   {/* 縮放控制 */}
                   <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
                     <button
-<<<<<<< Updated upstream
-                      onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.7))}
-                      disabled={pdfScale <= 0.7}
-=======
                       onClick={() => setPdfScale(s => Math.max(+(s - 0.10).toFixed(2), 0.70))}
                       disabled={pdfScale <= 0.70}
->>>>>>> Stashed changes
                       className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                       title="縮小 (-25%)"
                     ><ZoomOut className="w-4 h-4" /></button>
                     {/* 百分比點擊回到 100% */}
                     <button
                       onClick={() => setPdfScale(1.0)}
-<<<<<<< Updated upstream
-                      className={`text-xs min-w-[38px] text-center transition-colors px-1 py-0.5 rounded ${
-                        Math.round(pdfScale * 100) !== 100
-                          ? 'text-primary font-semibold hover:bg-primary/10'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                      title="點擊回到 100%"
-                    >{Math.round(pdfScale * 100)}%</button>
-                    <button
-                      onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
-                      disabled={pdfScale >= 1.5}
-=======
                       className={`text-xs min-w-[38px] text-center transition-colors ${pdfScale !== 1.0 ? 'font-bold text-primary hover:text-primary/80' : 'text-muted-foreground hover:text-foreground'}`}
                       title="點擊回到 100%"
                     >{Math.round(pdfScale * 100)}%</button>
                     <button
                       onClick={() => setPdfScale(s => Math.min(+(s + 0.10).toFixed(2), 1.50))}
                       disabled={pdfScale >= 1.50}
->>>>>>> Stashed changes
                       className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                       title="放大 (+25%)"
                     ><ZoomIn className="w-4 h-4" /></button>

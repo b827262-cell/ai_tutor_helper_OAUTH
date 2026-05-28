@@ -725,11 +725,7 @@ export default function PdfViewer({
       drawStrokeGroup(ctx, marks, size);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-<<<<<<< Updated upstream
-  }, [highlights, pdfCanvasRect]); // 加入 pdfCanvasRect 依賴，縮放後 canvas 尺寸更新時自動重繪
-=======
   }, [highlights, pdfCanvasRect]);
->>>>>>> Stashed changes
 
   // 用 ref 追蹤最新的 redrawHighlights（避免 timer closure 讀到舊版本）
   useEffect(() => {
@@ -741,16 +737,15 @@ export default function PdfViewer({
 <<<<<<< Updated upstream
   // 注意：移除 highlightMode 限制，縮放後即使不在書寫模式也要重繪（避免縮放後筆跡消失）
   useEffect(() => {
-<<<<<<< Updated upstream
-    if (!highlightMode) return;
-    // 稍微延遲確保 canvas 已揟載並取得正確尺寸
-=======
     // 稍微延遲確保 canvas 已掜載並取得正確尺寸
+<<<<<<< Updated upstream
 >>>>>>> Stashed changes
 =======
   // 注意：不限制 highlightMode，縮放後即使不在書寫模式也要重繪（避免筆跡消失）
   useEffect(() => {
     // 稍微延遲確保 canvas 已載入並取得正確尺寸
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
     const timer = setTimeout(() => redrawHighlights(), 50);
     return () => clearTimeout(timer);
