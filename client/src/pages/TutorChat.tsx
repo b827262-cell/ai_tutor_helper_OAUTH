@@ -4053,6 +4053,26 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const [selectionPopup, setSelectionPopup] = useState<{ x: number; y: number; msgIdx: number; text: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // 套用螢光筆標記
+  const handleApplyHighlight = (msgIdx: number, text: string, color: string) => {
+    setMsgHighlights(prev => ({
+      ...prev,
+      [msgIdx]: [...(prev[msgIdx] ?? []), { text, color }],
+    }));
+    setSelectionPopup(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  // HighlightedContent：將高亮文字包裹 mark 標籤
+  function HighlightedContent({ content, highlights }: { content: string; highlights: { text: string; color: string }[] }) {
+    let html = content;
+    highlights.forEach(({ text, color }) => {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      html = html.replace(new RegExp(escaped, 'g'), `<mark style="background:${color};padding:0 2px;border-radius:2px">${text}</mark>`);
+    });
+    return <div className="prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+
   const scrollToBottom = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
 
   const utils = trpc.useUtils();
@@ -4325,7 +4345,24 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const toggleExpand = (id: number) => setExpandedChapters(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4" onClick={() => { if (selectionPopup) setSelectionPopup(null); }}>
+      {/* 螢光筆選取 Popup */}
+      {selectionPopup && (
+        <div
+          className="fixed z-50 flex gap-1 bg-white dark:bg-zinc-800 border border-border rounded-xl shadow-lg px-2 py-1.5"
+          style={{ left: selectionPopup.x, top: selectionPopup.y, transform: 'translate(-50%, -100%)' }}
+          onClick={e => e.stopPropagation()}
+        >
+          {["#FFFF00", "#90EE90", "#FFB6C1", "#87CEEB", "#FFA500"].map(c => (
+            <button
+              key={c}
+              className="w-6 h-6 rounded-full border-2 border-white shadow-sm hover:scale-110 transition-transform"
+              style={{ background: c }}
+              onClick={() => handleApplyHighlight(selectionPopup.msgIdx, selectionPopup.text, c)}
+            />
+          ))}
+        </div>
+      )}
       {/* 選擇章節 */}
       {phase === "select" && (
         <div>
@@ -4519,6 +4556,15 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                   <span className="text-xs text-muted-foreground ml-1">{knowledgePointIndex}/{totalKPs}</span>
                 </div>
               )}
+              <button
+                onClick={() => setHlMode(v => !v)}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  hlMode ? 'bg-yellow-300 text-yellow-900' : 'bg-muted text-muted-foreground hover:bg-yellow-100'
+                }`}
+                title="螢光筆模式：選取文字後可標記"
+              >
+                ✒️ {hlMode ? '螢光筆開啟' : '螢光筆'}
+              </button>
               <Button variant="ghost" size="sm" className="text-xs gap-1" onClick={handleRestart}>
                 <ArrowLeft className="w-3.5 h-3.5" />換章節
               </Button>

@@ -775,7 +775,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       ctx.scale(zoomRef.current, zoomRef.current);
       const isHL = s.type === "highlighter";
       const hlColor = isHL ? (s as HighlighterStroke).color : "";
-      if (pts.length >= 4) drawCatmullRom(ctx, pts.slice(-4), s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
+      // 增量繪製：取最後 3 個點（包含前一個點以保持連續性）
+      if (pts.length >= 3) drawCatmullRom(ctx, pts.slice(-3), s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
       else if (pts.length >= 2) drawCatmullRom(ctx, pts, s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
       ctx.restore();
       return;
