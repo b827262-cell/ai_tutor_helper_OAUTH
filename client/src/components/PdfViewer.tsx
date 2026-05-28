@@ -111,6 +111,8 @@ interface PdfViewerProps {
   isPanMode?: boolean;
   /** 拖曳模式變化回調（iPad 雙指縮放自動切換） */
   onPanModeChange?: (isPan: boolean) => void;
+  /** 縮放比例變化回調（雙指捏合縮放時通知父層） */
+  onScaleChange?: (scale: number) => void;
 }
 
 export default function PdfViewer({
@@ -144,6 +146,7 @@ export default function PdfViewer({
   onUndo,
   isPanMode = false,
   onPanModeChange,
+  onScaleChange,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -370,6 +373,7 @@ export default function PdfViewer({
       const ratio = dist / pinchStartDist.current;
       const newScale = Math.min(3.0, Math.max(0.5, pinchStartScale.current * ratio));
       setInternalScale(newScale);
+      onScaleChange?.(newScale);
     }
   };
   const handleTouchEnd = (e: React.TouchEvent) => {
@@ -410,30 +414,36 @@ export default function PdfViewer({
     if (!container) return;
     const canvases = container.querySelectorAll('canvas');
     if (!canvases.length) {
-      // PDF.js 還沒渲染完成，稍後重試
       if (retryCount < 5) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 100);
       return;
     }
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
     canvases.forEach(c => {
-      // 用 getBoundingClientRect 而非 offsetWidth，避免對齊問題
       const rect = c.getBoundingClientRect();
       const area = rect.width * rect.height;
       if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
     if (!mainCanvas) return;
-    const containerRect = container.getBoundingClientRect();
+    // 用 getBoundingClientRect 取得顯示尺寸（含 CSS 縮放）
     const canvasRect = mainCanvas.getBoundingClientRect();
-    // 如果 canvas 尺寸為 0（還在渲染中），重試
     if (canvasRect.width === 0 || canvasRect.height === 0) {
       if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
       return;
     }
-    // 計算相對於父容器的位置
+    // 用 offsetTop/offsetLeft 計算相對於 pdfRelativeContainerRef 的位置
+    // 這樣不受 containerRef 的 scrollTop 影響，position:absolute 定位才正確
+    let offsetTop = 0;
+    let offsetLeft = 0;
+    let el: HTMLElement | null = mainCanvas as HTMLElement;
+    while (el && el !== container) {
+      offsetTop += el.offsetTop;
+      offsetLeft += el.offsetLeft;
+      el = el.offsetParent as HTMLElement | null;
+    }
     setPdfCanvasRect({
-      top: canvasRect.top - containerRect.top,
-      left: canvasRect.left - containerRect.left,
+      top: offsetTop,
+      left: offsetLeft,
       w: canvasRect.width,
       h: canvasRect.height,
     });
@@ -891,8 +901,9 @@ export default function PdfViewer({
           // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）
           WebkitUserSelect: (allowTextSelection && !highlightMode) ? undefined : 'none',
           WebkitTouchCallout: 'none',
-          // 書寫模式下保留垂直滾動（pan-y），禁止水平滾動和系統縮放
-          touchAction: highlightMode ? 'pan-y' : undefined,
+          // 拖曳模式：允許完整滾動（pan-x pan-y）
+          // 書寫模式：只允許垂直滾動（pan-y），禁止水平滾動和系統縮放
+          touchAction: highlightMode ? (isPanMode ? 'pan-x pan-y' : 'pan-y') : undefined,
         } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}

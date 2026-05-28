@@ -2784,6 +2784,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onUndo={handleUndo}
             isPanMode={isPanMode}
             onPanModeChange={setIsPanMode}
+            onScaleChange={setPdfScale}
           />
         </div>
       </div>
@@ -3617,12 +3618,10 @@ export default function TutorChat() {
         </div>
       )}
 
-      {/* 智能函授 Tab */}
-      {activeTab === "lecture" && (
-        <div className="flex-1 overflow-hidden min-h-0">
-          <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
-        </div>
-      )}
+      {/* 智能函授 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
+      <div className="flex-1 overflow-hidden min-h-0" style={{ display: activeTab === 'lecture' ? 'flex' : 'none', flexDirection: 'column' }}>
+        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} />
+      </div>
 
       {/* 智能考情 Tab */}
       {activeTab === "calendar" && (

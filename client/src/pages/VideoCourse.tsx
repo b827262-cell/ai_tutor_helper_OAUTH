@@ -43,6 +43,7 @@ import {
   Pencil,
   Eraser,
   Undo2,
+  Hand,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -467,6 +468,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
     { value: '#7e3af2', label: '紫色' },
   ];
   const [pdfHighlightMode, setPdfHighlightMode] = useState(false);
+  const [pdfIsPanMode, setPdfIsPanMode] = useState(false);
+  const [pdfPenLineWidth, setPdfPenLineWidth] = useState(3);
   const [pdfHighlightColor, setPdfHighlightColor] = useState('#FFFF00');
   const [pdfAnnotationMode, setPdfAnnotationMode] = useState<'highlighter' | 'pen' | 'eraser'>('highlighter');
   const [pdfPenColor, setPdfPenColor] = useState('#000000');
@@ -1539,7 +1542,132 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
 
                 </div>{/* 第一排結束 */}
 
-                {/* 第二排：頁碼 + 縮放 + 截圖 + AI提示 */}
+                {/* 螢光筆工具列（第二排，只在開啟螢光筆時顯示完整工具） */}
+                <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-t border-border/50 min-h-[40px]">
+                  {/* 螢光筆開關 */}
+                  <button
+                    onClick={() => { setPdfHighlightMode(m => !m); if (pdfIsPanMode) setPdfIsPanMode(false); }}
+                    className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg font-medium transition-colors ${
+                      pdfHighlightMode ? 'bg-yellow-400 text-yellow-900' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                    }`}
+                    title="開啟/關閉螢光筆工具"
+                  >
+                    <Highlighter className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">螢光筆</span>
+                  </button>
+
+                  {pdfHighlightMode && (<>
+                    {/* 拖曳模式 */}
+                    <button
+                      onClick={() => setPdfIsPanMode(m => !m)}
+                      className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors ${
+                        pdfIsPanMode ? 'bg-blue-500 text-white' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                      title={pdfIsPanMode ? '拖曳模式（點擊切回書寫）' : '切換拖曳模式'}
+                    >
+                      <Hand className="w-3.5 h-3.5" />
+                    </button>
+                    {/* 螢光筆 */}
+                    <button
+                      onClick={() => { setPdfAnnotationMode('highlighter'); setPdfIsPanMode(false); }}
+                      className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors ${
+                        pdfAnnotationMode === 'highlighter' && !pdfIsPanMode ? 'bg-yellow-300 text-yellow-900' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                      title="螢光筆"
+                    >
+                      <Highlighter className="w-3.5 h-3.5" />
+                    </button>
+                    {/* 一般筆 */}
+                    <button
+                      onClick={() => { setPdfAnnotationMode('pen'); setPdfIsPanMode(false); }}
+                      className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors ${
+                        pdfAnnotationMode === 'pen' && !pdfIsPanMode ? 'bg-gray-700 text-white' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                      title="一般筆"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    {/* 橡皮擦 */}
+                    <button
+                      onClick={() => { setPdfAnnotationMode('eraser'); setPdfIsPanMode(false); }}
+                      className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors ${
+                        pdfAnnotationMode === 'eraser' && !pdfIsPanMode ? 'bg-red-100 text-red-700' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                      title="橡皮擦"
+                    >
+                      <Eraser className="w-3.5 h-3.5" />
+                    </button>
+                    {/* 撤銷 */}
+                    <button
+                      onClick={handlePdfUndo}
+                      disabled={pdfUndoCount === 0}
+                      className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 transition-colors"
+                      title="撤銷"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                    </button>
+                    {/* 螢光筆粗細 */}
+                    {pdfAnnotationMode === 'highlighter' && (
+                      <div className="flex items-center gap-0.5">
+                        {[{ size: 12, label: '細' }, { size: 20, label: '標準' }, { size: 32, label: '粗' }].map(s => (
+                          <button key={s.size} onClick={() => setPdfHighlightLineWidth(s.size)}
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                              pdfHighlightLineWidth === s.size ? 'bg-yellow-400 text-yellow-900' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                            }`}>{s.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {/* 一般筆粗細 */}
+                    {pdfAnnotationMode === 'pen' && (
+                      <div className="flex items-center gap-0.5">
+                        {[{ size: 2, label: '細' }, { size: 4, label: '標準' }, { size: 8, label: '粗' }].map(s => (
+                          <button key={s.size} onClick={() => setPdfPenLineWidth(s.size)}
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                              pdfPenLineWidth === s.size ? 'bg-gray-700 text-white' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                            }`}>{s.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {/* 橡皮擦大小 */}
+                    {pdfAnnotationMode === 'eraser' && (
+                      <div className="flex items-center gap-0.5">
+                        {[{ size: 15, label: '細' }, { size: 30, label: '標準' }, { size: 55, label: '粗' }].map(s => (
+                          <button key={s.size} onClick={() => setPdfEraserSize(s.size)}
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                              pdfEraserSize === s.size ? 'bg-red-200 text-red-800' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                            }`}>{s.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {/* 螢光筆顏色 */}
+                    {pdfAnnotationMode === 'highlighter' && LECTURE_HIGHLIGHT_COLORS.map(c => (
+                      <button key={c.value} onClick={() => setPdfHighlightColor(c.value)}
+                        className={`w-5 h-5 rounded-full border-2 transition-all ${
+                          pdfHighlightColor === c.value ? 'border-foreground scale-110' : 'border-transparent hover:border-muted-foreground'
+                        }`}
+                        style={{ background: c.value }} title={c.label} />
+                    ))}
+                    {/* 一般筆顏色 */}
+                    {pdfAnnotationMode === 'pen' && LECTURE_PEN_COLORS.map(c => (
+                      <button key={c.value} onClick={() => setPdfPenColor(c.value)}
+                        className={`w-5 h-5 rounded-full border-2 transition-all ${
+                          pdfPenColor === c.value ? 'border-foreground scale-110' : 'border-transparent hover:border-muted-foreground'
+                        }`}
+                        style={{ background: c.value }} title={c.label} />
+                    ))}
+                    {/* 儲存中提示 */}
+                    {isSavingPdfHighlights && <span className="text-[10px] text-muted-foreground animate-pulse">儲存中...</span>}
+                    {/* 清除本頁 */}
+                    {(pdfPageHighlights[pdfCurrentPage]?.length ?? 0) > 0 && (
+                      <button
+                        onClick={() => { if (confirm('清除本頁所有筆記標記？')) { handlePdfHighlightsChange([]); } }}
+                        className="text-[10px] text-red-500 hover:text-red-700 px-1"
+                      >清除</button>
+                    )}
+                  </>)}
+                </div>
+
+                {/* 第三排：頁碼 + 縮放 + 截圖 + AI提示 */}
                 <div className="flex items-center gap-2 px-3 py-1.5 border-t border-border/50">
                   {/* 頁碼控制 */}
                   <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
@@ -1623,6 +1751,19 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     voucherCode={myWatermarkCode}
                     captureTs={pdfCaptureTs}
                     onCapture={(dataUrl) => setPdfScreenshotSrc(dataUrl)}
+                    highlightMode={pdfHighlightMode}
+                    annotationMode={pdfAnnotationMode}
+                    highlightColor={pdfHighlightColor}
+                    penColor={pdfPenColor}
+                    eraserSize={pdfEraserSize}
+                    eraserColor={pdfEraserColor}
+                    highlightLineWidth={pdfHighlightLineWidth}
+                    penLineWidth={pdfPenLineWidth}
+                    pageHighlights={pdfPageHighlights}
+                    onHighlightsChange={handlePdfHighlightsChange}
+                    isPanMode={pdfIsPanMode}
+                    onPanModeChange={setPdfIsPanMode}
+                    onScaleChange={setPdfScale}
                   />
                 )}
               </div>
