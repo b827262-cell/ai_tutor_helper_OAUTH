@@ -4,6 +4,7 @@
  * 透過後端代理 API 繞過 CORS 限制
  * 支援容器自適應寬度、完整頁面顯示、放大縮小
  * 不提供下載、列印、另開新分頁功能
+ * 支援螢光筆 canvas overlay（Apple Pencil 棕櫚拒絕）
  */
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
@@ -41,6 +42,12 @@ interface WatermarkConfig {
   repeatY: number;
 }
 
+/** 螢光筆標記（比例座標 0-1） */
+export interface HighlightMark {
+  x0: number; y0: number; x1: number; y1: number;
+  color: string; lineWidth: number;
+}
+
 interface PdfViewerProps {
   url: string | null | undefined;
   className?: string;
@@ -59,7 +66,7 @@ interface PdfViewerProps {
   watermark?: WatermarkConfig | null;
   /** 購書憑證編號（用於替換浮水印文字中的 {voucherCode}） */
   voucherCode?: string | null;
-  /** 書本 ID（用於單頁模式） */
+  /** 書本 ID（用於單頁模式 & 螢光筆儲存） */
   bookId?: number;
   /** 是否啟用單頁模式（已拆頁時使用） */
   splitPageMode?: boolean;
@@ -71,6 +78,16 @@ interface PdfViewerProps {
   captureTs?: number;
   /** 是否允許文字選取複製（後台編輯模式使用，預設 false） */
   allowTextSelection?: boolean;
+  /** 是否啟用螢光筆模式（Apple Pencil 標記） */
+  highlightMode?: boolean;
+  /** 螢光筆顏色（預設黃色） */
+  highlightColor?: string;
+  /** 螢光筆線寬（預設 18） */
+  highlightLineWidth?: number;
+  /** 當前頁的螢光筆標記（由父層管理） */
+  highlights?: HighlightMark[];
+  /** 螢光筆標記變更回調（由父層儲存） */
+  onHighlightsChange?: (marks: HighlightMark[]) => void;
 }
 
 export default function PdfViewer({
@@ -91,6 +108,11 @@ export default function PdfViewer({
   onCapture,
   captureTs,
   allowTextSelection = false,
+  highlightMode = false,
+  highlightColor = "#FFFF00",
+  highlightLineWidth = 18,
+  highlights = [],
+  onHighlightsChange,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -103,6 +125,14 @@ export default function PdfViewer({
   // 容器寬度自適應
   const containerRef = useRef<HTMLDivElement>(null);
   const pdfPageRef = useRef<HTMLDivElement>(null); // 指向 PDF Page 渲染容器
+
+  // 螢光筆 canvas overlay
+  const highlightCanvasRef = useRef<HTMLCanvasElement>(null);
+  // 當前正在繪製的筆劃（比例座標點序列）
+  const isDrawingRef = useRef(false);
+  const currentStrokeRef = useRef<{ x: number; y: number }[]>([]);
+  // PDF canvas 的實際尺寸（用於座標轉換）
+  const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
 
   // 截圖函式：直接讀取 PDF.js 渲染的 canvas
   const captureCurrentPage = useCallback(() => {
@@ -242,10 +272,12 @@ export default function PdfViewer({
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (highlightMode) return; // 螢光筆模式下不翻頁
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
   };
   const handleTouchEnd = (e: React.TouchEvent) => {
+    if (highlightMode) return;
     if (touchStartX.current === null || touchStartY.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     const dy = e.changedTouches[0].clientY - touchStartY.current;
@@ -265,6 +297,123 @@ export default function PdfViewer({
     }
     touchStartX.current = null;
     touchStartY.current = null;
+  };
+
+  // ===== 螢光筆 canvas overlay 邏輯 =====
+
+  // 監聽 PDF canvas 尺寸（PDF 渲染完成後更新）
+  useEffect(() => {
+    if (!pdfPageRef.current) return;
+    const observer = new MutationObserver(() => {
+      const canvases = pdfPageRef.current?.querySelectorAll("canvas");
+      if (!canvases?.length) return;
+      let mainCanvas: HTMLCanvasElement | null = null;
+      let maxArea = 0;
+      canvases.forEach(c => {
+        const area = c.width * c.height;
+        if (area > maxArea) { maxArea = area; mainCanvas = c; }
+      });
+      if (mainCanvas) {
+        setPdfCanvasSize({ w: mainCanvas.offsetWidth, h: mainCanvas.offsetHeight });
+      }
+    });
+    observer.observe(pdfPageRef.current, { childList: true, subtree: true, attributes: true });
+    return () => observer.disconnect();
+  }, []);
+
+  // 當 highlights 或 pdfCanvasSize 變化時，重繪 canvas
+  useEffect(() => {
+    const canvas = highlightCanvasRef.current;
+    if (!canvas || !pdfCanvasSize) return;
+    canvas.width = pdfCanvasSize.w;
+    canvas.height = pdfCanvasSize.h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // 繪製所有標記
+    for (const mark of highlights) {
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = mark.color;
+      ctx.lineWidth = mark.lineWidth * (pdfCanvasSize.w / 1000); // 比例線寬
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(mark.x0 * pdfCanvasSize.w, mark.y0 * pdfCanvasSize.h);
+      ctx.lineTo(mark.x1 * pdfCanvasSize.w, mark.y1 * pdfCanvasSize.h);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [highlights, pdfCanvasSize]);
+
+  // 取得 canvas 相對座標（比例 0-1）
+  const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = highlightCanvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!highlightMode) return;
+    // 只接受 Apple Pencil 或滑鼠，忽略手掌觸碰（棕櫚拒絕）
+    if (e.pointerType === "touch") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isDrawingRef.current = true;
+    const pos = getRelativePos(e);
+    if (pos) currentStrokeRef.current = [pos];
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!highlightMode || !isDrawingRef.current) return;
+    if (e.pointerType === "touch") return;
+    const pos = getRelativePos(e);
+    if (!pos || !pdfCanvasSize) return;
+    const stroke = currentStrokeRef.current;
+    if (stroke.length === 0) { stroke.push(pos); return; }
+    const prev = stroke[stroke.length - 1];
+    // 即時繪製到 canvas
+    const canvas = highlightCanvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.save();
+        ctx.globalAlpha = 0.4;
+        ctx.strokeStyle = highlightColor;
+        ctx.lineWidth = highlightLineWidth * (pdfCanvasSize.w / 1000);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(prev.x * pdfCanvasSize.w, prev.y * pdfCanvasSize.h);
+        ctx.lineTo(pos.x * pdfCanvasSize.w, pos.y * pdfCanvasSize.h);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    stroke.push(pos);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!highlightMode || !isDrawingRef.current) return;
+    if (e.pointerType === "touch") return;
+    isDrawingRef.current = false;
+    const stroke = currentStrokeRef.current;
+    if (stroke.length < 2) { currentStrokeRef.current = []; return; }
+    // 將筆劃轉換為線段標記（每兩個相鄰點一條線段）
+    const newMarks: HighlightMark[] = [];
+    for (let i = 0; i < stroke.length - 1; i++) {
+      newMarks.push({
+        x0: stroke[i].x, y0: stroke[i].y,
+        x1: stroke[i + 1].x, y1: stroke[i + 1].y,
+        color: highlightColor,
+        lineWidth: highlightLineWidth,
+      });
+    }
+    currentStrokeRef.current = [];
+    onHighlightsChange?.([...highlights, ...newMarks]);
   };
 
   if (!url) {
@@ -440,53 +589,76 @@ export default function PdfViewer({
 
         {/* PDF 文件 */}
         {!error && (
-          splitPageMode && singlePageUrl ? (
-            // 單頁模式：每頁是獨立的單頁 PDF
-            <div ref={pdfPageRef}>
-              <Document
-                file={singlePageUrl}
-                onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoading(false); setError(null); }}
-                onLoadError={onDocumentLoadError}
-                loading={null}
-                error={null}
-                className="flex flex-col items-center py-2"
-              >
-                <Page
-                  pageNumber={1}
-                  width={renderWidth}
+          <div className="relative">
+            {splitPageMode && singlePageUrl ? (
+              // 單頁模式：每頁是獨立的單頁 PDF
+              <div ref={pdfPageRef}>
+                <Document
+                  file={singlePageUrl}
+                  onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoading(false); setError(null); }}
+                  onLoadError={onDocumentLoadError}
                   loading={null}
-                  renderTextLayer={false}
-                  renderAnnotationLayer={false}
-                  className="shadow-lg"
-                />
-              </Document>
-            </div>
-          ) : splitPageMode && singlePageLoading ? (
-            <div className="flex items-center justify-center h-full">
-              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : !splitPageMode ? (
-            // 完整 PDF 模式
-            <div ref={pdfPageRef}>
-              <Document
-                file={proxyUrl}
-                onLoadSuccess={onDocumentLoadSuccess}
-                onLoadError={onDocumentLoadError}
-                loading={null}
-                error={null}
-                className="flex flex-col items-center py-2"
-              >
-                <Page
-                  pageNumber={pageNumber}
-                  width={renderWidth}
+                  error={null}
+                  className="flex flex-col items-center py-2"
+                >
+                  <Page
+                    pageNumber={1}
+                    width={renderWidth}
+                    loading={null}
+                    renderTextLayer={false}
+                    renderAnnotationLayer={false}
+                    className="shadow-lg"
+                  />
+                </Document>
+              </div>
+            ) : splitPageMode && singlePageLoading ? (
+              <div className="flex items-center justify-center h-full">
+                <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+              </div>
+            ) : !splitPageMode ? (
+              // 完整 PDF 模式
+              <div ref={pdfPageRef}>
+                <Document
+                  file={proxyUrl}
+                  onLoadSuccess={onDocumentLoadSuccess}
+                  onLoadError={onDocumentLoadError}
                   loading={null}
-                  renderTextLayer={false}
-                  renderAnnotationLayer={false}
-                  className="shadow-lg"
-                />
-              </Document>
-            </div>
-          ) : null
+                  error={null}
+                  className="flex flex-col items-center py-2"
+                >
+                  <Page
+                    pageNumber={pageNumber}
+                    width={renderWidth}
+                    loading={null}
+                    renderTextLayer={false}
+                    renderAnnotationLayer={false}
+                    className="shadow-lg"
+                  />
+                </Document>
+              </div>
+            ) : null}
+
+            {/* 螢光筆 canvas overlay（在 PDF 上方，接受 pointer events） */}
+            {highlightMode && pdfCanvasSize && (
+              <canvas
+                ref={highlightCanvasRef}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  zIndex: 20,
+                  cursor: 'crosshair',
+                  touchAction: 'none',
+                }}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+              />
+            )}
+          </div>
         )}
       </div>
     </div>

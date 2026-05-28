@@ -1026,3 +1026,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [ ] 加入智能筆記（資料夾：智能解題）
 - [ ] 模擬考模式：選場次/全系列隨機、設定題數和時間
 - [ ] 錯題本整合
+
+## 🆕 螢光筆功能（2026-05-28）
+
+- [x] 智能筆記螢光筆：書本閱讀頁加入螢光筆工具列（Apple Pencil 標記、5色選擇、清除功能）
+- [x] 螢光筆 canvas overlay：PdfViewer.tsx 加入透明 canvas，支援 Apple Pencil（pointerType=pen）繪製，棕櫚拒絕
+- [x] 螢光筆資料庫：建立 pdf_highlights 表，儲存用戶/書本/頁碼/顏色/路徑
+- [x] 螢光筆後端 API：pdfHighlights router（getHighlights/saveHighlights/clearHighlights）
+- [x] 螢光筆持久化：標記自動儲存到資料庫，重新開啟書本時自動載入

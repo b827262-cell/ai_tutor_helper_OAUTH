@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import { VideoCourseEmbedded } from "@/pages/VideoCourse";
 import { CalendarTab } from "@/pages/CalendarTab";
-import PdfViewer from "@/components/PdfViewer";
+import PdfViewer, { HighlightMark } from "@/components/PdfViewer";
 import { SmartSolveTab } from "@/components/SmartSolveTab";
 
 interface Source {
@@ -1918,6 +1918,39 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
   const [pdfScale, setPdfScale] = useState<number>(1.0);
+  // 螢光筆
+  const [highlightMode, setHighlightMode] = useState(false);
+  const [highlightColor, setHighlightColor] = useState("#FFFF00");
+  const [pageHighlights, setPageHighlights] = useState<Record<number, HighlightMark[]>>({});
+  const saveHighlightsMutation = trpc.pdfHighlights.saveHighlights.useMutation();
+  const clearHighlightsMutation = trpc.pdfHighlights.clearHighlights.useMutation();
+  const { data: savedHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
+    { bookId: bookId ?? 0 },
+    { enabled: !!bookId }
+  );
+  React.useEffect(() => {
+    if (savedHighlights) {
+      const grouped: Record<number, HighlightMark[]> = {};
+      for (const h of savedHighlights) {
+        if (!grouped[h.pageNumber]) grouped[h.pageNumber] = [];
+        grouped[h.pageNumber].push({ id: h.id.toString(), color: h.color, paths: h.paths as HighlightMark['paths'] });
+      }
+      setPageHighlights(grouped);
+    }
+  }, [savedHighlights]);
+  const handleHighlightsChange = React.useCallback((marks: HighlightMark[]) => {
+    setPageHighlights(prev => ({ ...prev, [currentPage]: marks }));
+    if (bookId) {
+      saveHighlightsMutation.mutate({ bookId, pageNumber: currentPage, marks });
+    }
+  }, [bookId, currentPage, saveHighlightsMutation]);
+  const HIGHLIGHT_COLORS = [
+    { value: '#FFFF00', label: '黃色' },
+    { value: '#90EE90', label: '綠色' },
+    { value: '#87CEEB', label: '藍色' },
+    { value: '#FFB6C1', label: '粉紅' },
+    { value: '#FFA500', label: '橙色' },
+  ];
   // 截圖
   const [bookCaptureTs, setBookCaptureTs] = useState<number>(0);
   const [bookScreenshotSrc, setBookScreenshotSrc] = useState<string | null>(null);
@@ -2379,6 +2412,48 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-4 h-4" />
               <span>截圖</span>
             </button>
+            {/* 螢光筆工具列 */}
+            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1">
+              <button
+                onClick={() => setHighlightMode(!highlightMode)}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode
+                    ? 'bg-yellow-400 text-yellow-900 shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title={highlightMode ? '關閉螢光筆' : '開啟螢光筆（Apple Pencil 標記）'}
+              >
+                <Highlighter className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">螢光筆</span>
+              </button>
+              {highlightMode && HIGHLIGHT_COLORS.map(c => (
+                <button
+                  key={c.value}
+                  onClick={() => setHighlightColor(c.value)}
+                  className={`w-5 h-5 rounded-full border-2 transition-all ${
+                    highlightColor === c.value
+                      ? 'border-foreground scale-110'
+                      : 'border-transparent hover:border-muted-foreground'
+                  }`}
+                  style={{ background: c.value }}
+                  title={c.label}
+                />
+              ))}
+              {highlightMode && (pageHighlights[currentPage]?.length ?? 0) > 0 && (
+                <button
+                  onClick={() => {
+                    if (confirm('清除本頁所有螢光筆標記？')) {
+                      handleHighlightsChange([]);
+                      if (bookId) clearHighlightsMutation.mutate({ bookId, pageNumber: currentPage });
+                    }
+                  }}
+                  className="text-[10px] text-red-500 hover:text-red-700 px-1"
+                  title="清除本頁標記"
+                >
+                  清除
+                </button>
+              )}
+            </div>
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-auto">
@@ -2412,6 +2487,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             voucherCode={studentWatermarkCode}
             captureTs={bookCaptureTs}
             onCapture={handleBookCapture}
+            highlightMode={highlightMode}
+            highlightColor={highlightColor}
+            highlights={pageHighlights[currentPage] ?? []}
+            onHighlightsChange={handleHighlightsChange}
           />
         </div>
       </div>

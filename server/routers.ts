@@ -73,6 +73,7 @@ import { checklistRouter } from "./routers/checklistRouter";
 import { tutorSubjectsAdminRouter, tutorSubjectBooksAdminRouter, tutorSubjectExamSourcesAdminRouter, tutorSubjectVideoCoursesAdminRouter, tutorPublicRouter, tutorChatRouter, tutorAdminRecordsRouter, savedNotesRouter, aiClassroomRouter, aiClassroomAdminRouter } from "./routers/tutorRouter";
 import { watermarkAdminRouter, watermarkPublicRouter, bookVoucherRouter } from "./routers/watermarkRouter";
 import { smartSolveAdminRouter, smartSolveStudentRouter } from "./routers/smartSolveRouter";
+import { pdfHighlightsRouter } from "./routers/pdfHighlightsRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -264,6 +265,8 @@ export const appRouter = router({
   aiClassroom: aiClassroomRouter,
   aiClassroomAdmin: aiClassroomAdminRouter,
 
+  // ==================== PDF 螢光筆 ====================
+  pdfHighlights: pdfHighlightsRouter,
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,
   watermarkPublic: watermarkPublicRouter,

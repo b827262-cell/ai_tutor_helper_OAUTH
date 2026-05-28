@@ -3860,3 +3860,21 @@ export const smartSolveTimedRecords = mysqlTable("smart_solve_timed_records", {
 ]);
 export type SmartSolveTimedRecord = typeof smartSolveTimedRecords.$inferSelect;
 export type InsertSmartSolveTimedRecord = typeof smartSolveTimedRecords.$inferInsert;
+
+// PDF 螢光筆標記表
+export const pdfHighlights = mysqlTable("pdf_highlights", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  pageNumber: int("page_number").notNull(),
+  color: varchar("color", { length: 20 }).notNull().default("#FFFF00"),
+  paths: json("paths").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("ph_userId_bookId_idx").on(table.userId, table.bookId),
+  index("ph_bookId_page_idx").on(table.bookId, table.pageNumber),
+]);
+export type PdfHighlight = typeof pdfHighlights.$inferSelect;
+export type InsertPdfHighlight = typeof pdfHighlights.$inferInsert;

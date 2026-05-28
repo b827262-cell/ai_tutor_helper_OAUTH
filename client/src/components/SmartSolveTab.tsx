@@ -1032,18 +1032,37 @@ function QuestionCard({
           {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
           收藏筆記
         </Button>
-        {onAskAI && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAskAI}
-            disabled={aiExplaining}
-            className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
-          >
-            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
-            {aiExplaining ? "AI 詳解中..." : "智能詳解"}
-          </Button>
-        )}
+        {onAskAI && (() => {
+          // 申論題：必須先作答才能解鎖；選擇題：必須顯示答案後才能解鎖
+          const essayLocked = question.questionType === "essay" && !hasAnswered;
+          const mcLocked = question.questionType === "multiple_choice" && !showAnswer && !hasAnswered;
+          const isLocked = essayLocked || mcLocked;
+          const lockTip = essayLocked ? "請先作答，再使用智能詳解" : mcLocked ? "請先作答或查看答案，再使用智能詳解" : "";
+          return (
+            <div className="flex-1 relative group">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={isLocked ? undefined : onAskAI}
+                disabled={aiExplaining || isLocked}
+                className={`w-full ${
+                  isLocked
+                    ? "text-muted-foreground border-border opacity-50 cursor-not-allowed"
+                    : "text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+                }`}
+              >
+                {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
+                {aiExplaining ? "AI 詳解中..." : isLocked ? "智能詳解（鎖定）" : "智能詳解"}
+              </Button>
+              {isLocked && lockTip && (
+                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 bg-gray-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-10 transition-opacity">
+                  {lockTip}
+                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-800" />
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
       {/* AI 解析內容 */}
       {aiExplanation && (
@@ -1069,7 +1088,6 @@ function QuestionCard({
     </div>
   );
 }
-
 
 // ===== 計時練習設定頁 =====
 interface TimedPracticeSetupViewProps {
