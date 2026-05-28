@@ -914,46 +914,6 @@ export default function PdfViewer({
         <FileText className="w-12 h-12 text-muted-foreground mb-2" />
         <p className="text-muted-foreground">尚無 PDF 檔案</p>
       </div>
-    );
-  }
-
-  //     <canvas
-      ref={highlightCanvasRef}
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        zIndex: 20,
-        // 縮放期間隱藏 overlay，避免閃爍
-        opacity: isScaling ? 0 : 1,
-        transition: isScaling ? 'none' : 'opacity 0.15s ease',
-        willChange: 'opacity',
-        pointerEvents: isPanMode ? 'none' : 'auto',
-        cursor: isPanMode ? 'grab'
-          : annotationMode === 'eraser'
-          ? (() => {
-              const r = Math.max(8, eraserSize / 2);
-              const d = r * 2;
-              const color = eraserColor ? eraserColor.replace('#', '%23') : '%23888888';
-              const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${d}' height='${d}'><circle cx='${r}' cy='${r}' r='${r - 1}' fill='none' stroke='${color}' stroke-width='1.5' stroke-dasharray='4 2' opacity='0.8'/></svg>`;
-              return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
-            })()
-          : 'crosshair',
-        touchAction: isPanMode ? 'auto' : 'none',
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-        WebkitTouchCallout: 'none',
-      } as React.CSSProperties}
-      onPointerDown={isPanMode ? undefined : handlePointerDown}
-      onPointerMove={isPanMode ? undefined : handlePointerMove}
-      onPointerUp={isPanMode ? undefined : handlePointerUp}
-      onPointerCancel={isPanMode ? undefined : handlePointerUp}
-      onContextMenu={e => e.preventDefault()}
-    />
-  );
-
   return (
     <div
       className={`flex flex-col ${className}`}
