@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import PdfViewer from "@/components/PdfViewer";
+import RichTextEditor from "@/components/RichTextEditor";
 
 // ===== 型別 =====
 type ViewMode = "list" | "detail" | "sessions" | "questions";
@@ -90,6 +91,11 @@ export default function AdminSmartSolve() {
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [showPdf, setShowPdf] = useState(false);
+  // 題型篩選（questions viewMode）
+  const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
+  // 行內編輯（分割畫面）
+  const [inlineEditId, setInlineEditId] = useState<number | null>(null);
+  const [inlineEditData, setInlineEditData] = useState<any>(null);
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -228,7 +234,11 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
   const updateQuestion = trpc.smartSolveAdmin.updateQuestion.useMutation({
-    onSuccess: () => { toast.success("題目已更新"); refetchQuestions(); setEditQuestion(null); },
+    onSuccess: () => { toast.success("題目已更新"); refetchQuestions(); setEditQuestion(null); setInlineEditId(null); setInlineEditData(null); },
+    onError: (e) => toast.error(e.message),
+  });
+  const batchReclassify = trpc.smartSolveAdmin.batchReclassify.useMutation({
+    onSuccess: (data) => { toast.success(`批次重新分類完成！共將 ${data.updated} 題改為申論題`); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -267,7 +277,149 @@ export default function AdminSmartSolve() {
           )}
         </div>
 
-        <div className="flex-1 p-6">
+        {/* ===== 題目管理（分割畫面）===== */}
+        {viewMode === "questions" && selectedSessionId && (
+          <div className="flex flex-1 min-h-0 overflow-hidden" style={{ height: 'calc(100vh - 49px)' }}>
+            {/* 左側 PDF */}
+            <div className="w-1/2 border-r flex flex-col min-h-0">
+              <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0">
+                <span className="text-sm font-medium text-muted-foreground">試題 PDF</span>
+                <span className="text-xs text-muted-foreground">PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}</span>
+              </div>
+              <div className="flex-1 min-h-0">
+                {bookDetail?.book?.pdfUrl ? (
+                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} className="h-full" />
+                ) : (
+                  <div className="flex items-center justify-center h-full text-muted-foreground text-sm">無 PDF</div>
+                )}
+              </div>
+            </div>
+            {/* 右側題目列表 */}
+            <div className="w-1/2 flex flex-col min-h-0">
+              {/* 右側頂部工具列 */}
+              <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0 gap-2">
+                <div className="flex items-center gap-1">
+                  <button onClick={() => setQuestionTypeFilter("all")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "all" ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}>全部 ({sessionQuestions?.length ?? 0})</button>
+                  <button onClick={() => setQuestionTypeFilter("multiple_choice")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "multiple_choice" ? "bg-blue-600 text-white" : "hover:bg-muted text-muted-foreground"}`}>選擇題 ({sessionQuestions?.filter(q => q.questionType === "multiple_choice").length ?? 0})</button>
+                  <button onClick={() => setQuestionTypeFilter("essay")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "essay" ? "bg-orange-500 text-white" : "hover:bg-muted text-muted-foreground"}`}>申論題 ({sessionQuestions?.filter(q => q.questionType === "essay").length ?? 0})</button>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ sessionId: selectedSessionId })} disabled={batchReclassify.isPending} title="將沒有選項的題目自動改為申論題">
+                    {batchReclassify.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    <span className="ml-1 hidden sm:inline">批次重新分類</span>
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => extractQuestions.mutate({ sessionId: selectedSessionId })} disabled={extractQuestions.isPending}>
+                    {extractQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span className="ml-1 hidden sm:inline">AI 重新拆解</span>
+                  </Button>
+                  <Button size="sm" onClick={() => setShowAddQuestionDialog(true)}>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span className="ml-1 hidden sm:inline">新增</span>
+                  </Button>
+                </div>
+              </div>
+              {/* 題目列表 */}
+              <div className="flex-1 overflow-y-auto">
+                {questionsLoading ? (
+                  <div className="flex items-center justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                ) : (sessionQuestions?.length ?? 0) === 0 ? (
+                  <div className="text-center py-10 text-muted-foreground">
+                    <Search className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                    <p className="text-sm">尚無題目，請使用「AI 重新拆解」或「新增題目」</p>
+                  </div>
+                ) : (
+                  <div className="divide-y">
+                    {(sessionQuestions ?? []).filter(q => questionTypeFilter === "all" || q.questionType === questionTypeFilter).map((q, idx) => (
+                      <div key={q.id} className={`p-3 ${inlineEditId === q.id ? "bg-blue-50 dark:bg-blue-950/20" : "hover:bg-muted/30"}`}>
+                        {inlineEditId === q.id && inlineEditData ? (
+                          /* 行內編輯模式 */
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className="text-xs font-medium text-muted-foreground">第 {q.questionNumber ?? idx + 1} 題</span>
+                              <div className="flex gap-1">
+                                <button onClick={() => setInlineEditData((d: any) => ({ ...d, questionType: "multiple_choice" }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "multiple_choice" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary/50"}`}>選擇題</button>
+                                <button onClick={() => setInlineEditData((d: any) => ({ ...d, questionType: "essay" }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "essay" ? "bg-orange-500 text-white border-orange-500" : "border-border hover:border-primary/50"}`}>申論題</button>
+                              </div>
+                              {inlineEditData.questionType !== q.questionType && <span className="text-xs text-orange-600">⚠️ 題型已變更</span>}
+                            </div>
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">題目文字</p>
+                              <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" />
+                            </div>
+                            {inlineEditData.questionType === "multiple_choice" && (
+                              <div className="grid grid-cols-2 gap-2">
+                                {["A","B","C","D"].map(opt => (
+                                  <div key={opt}>
+                                    <p className="text-xs text-muted-foreground mb-0.5">選項 {opt}</p>
+                                    <input value={inlineEditData[`option${opt}`] ?? ""} onChange={e => setInlineEditData((d: any) => ({ ...d, [`option${opt}`]: e.target.value }))} className="w-full border rounded px-2 py-1 text-sm bg-background" />
+                                  </div>
+                                ))}
+                                <div>
+                                  <p className="text-xs text-muted-foreground mb-0.5">正確答案</p>
+                                  <select value={inlineEditData.correctAnswer ?? ""} onChange={e => setInlineEditData((d: any) => ({ ...d, correctAnswer: e.target.value }))} className="w-full border rounded px-2 py-1 text-sm bg-background">
+                                    <option value="">選擇</option>
+                                    {["A","B","C","D"].map(v => <option key={v} value={v}>{v}</option>)}
+                                  </select>
+                                </div>
+                              </div>
+                            )}
+                            {inlineEditData.questionType === "multiple_choice" && (
+                              <div>
+                                <p className="text-xs text-muted-foreground mb-1">解析</p>
+                                <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
+                              </div>
+                            )}
+                            {inlineEditData.questionType === "essay" && (
+                              <div>
+                                <p className="text-xs text-muted-foreground mb-1">標準答案 / 解題提示</p>
+                                <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" />
+                              </div>
+                            )}
+                            <div className="flex gap-2 pt-1">
+                              <Button size="sm" onClick={() => updateQuestion.mutate({ id: q.id, ...inlineEditData })} disabled={updateQuestion.isPending}>
+                                {updateQuestion.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "儲存"}
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => { setInlineEditId(null); setInlineEditData(null); }}>取消</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          /* 預覽模式 */
+                          <div className="flex items-start gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <span className="text-xs font-medium text-muted-foreground">#{q.questionNumber ?? idx + 1}</span>
+                                <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${q.questionType === "multiple_choice" ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300" : "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300"}`}>
+                                  {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
+                                </span>
+                                {q.pdfPage && (
+                                  <button onClick={() => setPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
+                                )}
+                              </div>
+                              <p className="text-sm line-clamp-2 text-foreground" dangerouslySetInnerHTML={{ __html: q.questionText }} />
+                              {q.questionType === "multiple_choice" && q.correctAnswer && (
+                                <p className="text-xs text-green-600 mt-0.5">答案：{q.correctAnswer}</p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => setDeleteQuestionId(q.id)} className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-destructive transition-colors" title="刪除">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 p-6" style={{ display: viewMode === 'questions' ? 'none' : undefined }}>
           {/* ===== 書本列表 ===== */}
           {viewMode === "list" && (
             <div>
@@ -568,73 +720,7 @@ export default function AdminSmartSolve() {
             </div>
           )}
 
-          {/* ===== 題目管理 ===== */}
-          {viewMode === "questions" && selectedSessionId && (
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="text-xl font-bold">{selectedSession?.title ?? "場次題目"}</h2>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {sessionQuestions?.length ?? 0} 題 ｜ PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => extractQuestions.mutate({ sessionId: selectedSessionId })}
-                    disabled={extractQuestions.isPending}
-                  >
-                    {extractQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />拆解中...</> : <><Sparkles className="w-4 h-4 mr-2" />AI 重新拆解</>}
-                  </Button>
-                  <Button onClick={() => setShowAddQuestionDialog(true)}>
-                    <Plus className="w-4 h-4 mr-2" />新增題目
-                  </Button>
-                </div>
-              </div>
-
-              {questionsLoading ? (
-                <div className="flex items-center justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-              ) : (sessionQuestions?.length ?? 0) === 0 ? (
-                <div className="text-center py-10 text-muted-foreground">
-                  <Search className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                  <p>尚無題目，請使用「AI 重新拆解」或「新增題目」</p>
-                </div>
-              ) : (
-                <div className="grid gap-3">
-                  {sessionQuestions?.map((q, idx) => (
-                    <div key={q.id} className="border rounded-lg p-4">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-2">
-                            <span className="text-sm font-medium text-muted-foreground">第 {q.questionNumber ?? idx + 1} 題</span>
-                            <Badge variant={q.questionType === "multiple_choice" ? "default" : "secondary"}>
-                              {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
-                            </Badge>
-                            {q.pdfPage && <span className="text-xs text-muted-foreground">PDF 第 {q.pdfPage} 頁</span>}
-                          </div>
-                          <p className="text-sm whitespace-pre-wrap line-clamp-3">{q.questionText}</p>
-                          {q.questionType === "multiple_choice" && q.correctAnswer && (
-                            <p className="text-sm text-green-600 mt-1">正確答案：{q.correctAnswer}</p>
-                          )}
-                          {q.explanation && (
-                            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">解析：{q.explanation}</p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Button variant="outline" size="sm" onClick={() => setEditQuestion(q)}>
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                          <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteQuestionId(q.id)}>
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {/* questions viewMode 已移至分割畫面（上方） */}
         </div>
       </div>
 

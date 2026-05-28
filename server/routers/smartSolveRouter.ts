@@ -656,6 +656,7 @@ export const smartSolveAdminRouter = router({
   updateQuestion: adminProcedure
     .input(z.object({
       id: z.number(),
+      questionType: z.enum(["multiple_choice", "essay"]).optional(),
       questionText: z.string().optional(),
       optionA: z.string().nullable().optional(),
       optionB: z.string().nullable().optional(),
@@ -897,6 +898,29 @@ export const smartSolveAdminRouter = router({
         if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
       }
     }),
+
+  /** 批次重新分類：將沒有選項的題目自動改為申論題 */
+  batchReclassify: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 找出該場次中沒有選項的題目（optionA 為 null 或空字串）
+      const questions = await db2
+        .select({ id: smartSolveQuestions.id, questionType: smartSolveQuestions.questionType, optionA: smartSolveQuestions.optionA })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+      const toReclassify = questions.filter(q =>
+        q.questionType === "multiple_choice" && (!q.optionA || q.optionA.trim() === "")
+      );
+      if (toReclassify.length === 0) return { updated: 0 };
+      const ids = toReclassify.map(q => q.id);
+      await db2.update(smartSolveQuestions)
+        .set({ questionType: "essay" })
+        .where(inArray(smartSolveQuestions.id, ids));
+      return { updated: ids.length };
+    }),
+
 });
 
 // ===== 學生端 Router =====

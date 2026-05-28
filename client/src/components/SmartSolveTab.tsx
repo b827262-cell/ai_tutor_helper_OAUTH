@@ -1200,11 +1200,7 @@ function TimedPracticeView({
   const timePercent = (timeLeft / (totalMinutes * 60)) * 100;
   const isUrgent = timeLeft < 300; // 5 分鐘以下顯示紅色
 
-  if (isLoading) {
-    return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
-  }
-
-  // 自動儲存計時練習記錄（只儲存一次）
+  // 自動儲存計時練習記錄（只儲存一次）— 必須在所有 return 之前呼叫
   const isCompleted = isFinished || (totalQuestions > 0 && answeredCount === totalQuestions);
   useEffect(() => {
     if (isCompleted && !recordSaved && allQuestions.length > 0) {
@@ -1222,6 +1218,10 @@ function TimedPracticeView({
       });
     }
   }, [isCompleted]);
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
+  }
 
   if (isCompleted) {
     const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
