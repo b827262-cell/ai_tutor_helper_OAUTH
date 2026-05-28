@@ -3868,7 +3868,7 @@ export const pdfHighlights = mysqlTable("pdf_highlights", {
   bookId: int("book_id").notNull(),
   pageNumber: int("page_number").notNull(),
   color: varchar("color", { length: 20 }).notNull().default("#FFFF00"),
-  paths: json("paths").notNull(),
+  paths: json("mark_data").notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },

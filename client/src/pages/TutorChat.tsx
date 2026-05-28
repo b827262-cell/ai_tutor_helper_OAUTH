@@ -1927,7 +1927,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
   const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
   const [penColor, setPenColor] = useState("#000000");
-  const [penLineWidth] = useState(3);
+  const [penLineWidth, setPenLineWidth] = useState(3);
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
@@ -2674,6 +2674,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   ))}
                 </div>
               )}
+              {/* 一般筆粗細選擇 */}
+              {highlightMode && annotationMode === "pen" && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  {[{ size: 2, label: '細' }, { size: 4, label: '標準' }, { size: 8, label: '粗' }].map(s => (
+                    <button
+                      key={s.size}
+                      onClick={() => setPenLineWidth(s.size)}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                        penLineWidth === s.size
+                          ? 'bg-gray-700 text-white'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                      }`}
+                      title={`筆${s.label}（${s.size}px）`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {/* 一般筆顏色選擇 */}
               {highlightMode && annotationMode === "pen" && PEN_COLORS.map(c => (
                 <button
@@ -2764,6 +2783,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onHighlightsChange={handleHighlightsChange}
             onUndo={handleUndo}
             isPanMode={isPanMode}
+            onPanModeChange={setIsPanMode}
           />
         </div>
       </div>

@@ -109,6 +109,8 @@ interface PdfViewerProps {
   onUndo?: () => void;
   /** 拖曳模式：canvas pointer-events 設為 none，讓觸控穿透到 PDF 容器（可拖曳） */
   isPanMode?: boolean;
+  /** 拖曳模式變化回調（iPad 雙指縮放自動切換） */
+  onPanModeChange?: (isPan: boolean) => void;
 }
 
 export default function PdfViewer({
@@ -141,6 +143,7 @@ export default function PdfViewer({
   onHighlightsChange,
   onUndo,
   isPanMode = false,
+  onPanModeChange,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -345,6 +348,8 @@ export default function PdfViewer({
           }
           return;
         }
+        // 雙指縮放開始：自動切換到拖曳模式（讓 canvas 不攔截觸控）
+        onPanModeChange?.(true);
       }
       // 雙指縮放開始
       pinchStartDist.current = getTouchDist(e.touches);
@@ -370,6 +375,8 @@ export default function PdfViewer({
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (e.touches.length < 2 && pinchStartDist.current !== null) {
       pinchStartDist.current = null;
+      // 縮放結束：恢復書寫模式
+      if (highlightMode) onPanModeChange?.(false);
       return;
     }
     if (highlightMode) return;
@@ -524,7 +531,65 @@ export default function PdfViewer({
     };
   }, [highlightMode]);
 
-  // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆）
+  // ─── Catmull-Rom 貝茲曲線繪製輔助（同 DrawingCanvas，讓書寫流暢圓順）
+  const drawStrokeGroup = (ctx: CanvasRenderingContext2D, marks: HighlightMark[], size: { w: number; h: number }) => {
+    if (marks.length === 0) return;
+    const first = marks[0];
+    const markType = first.type ?? "highlighter";
+    const lw = first.lineWidth * (size.w / 1000);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (markType === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(0,0,0,1)";
+      ctx.lineWidth = lw;
+    } else if (markType === "pen") {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = first.color;
+      ctx.lineWidth = lw;
+    } else {
+      ctx.globalCompositeOperation = "multiply";
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = first.color;
+      ctx.lineWidth = lw;
+    }
+    // 收集所有點（x0,y0 of first + all x1,y1）
+    const pts: { x: number; y: number }[] = [
+      { x: marks[0].x0 * size.w, y: marks[0].y0 * size.h },
+      ...marks.map(m => ({ x: m.x1 * size.w, y: m.y1 * size.h })),
+    ];
+    if (pts.length < 2) { ctx.restore(); return; }
+    if (pts.length === 2) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    // Catmull-Rom 轉 Bezier（虛擬首尾點）
+    const p = [
+      { x: pts[0].x * 2 - pts[1].x, y: pts[0].y * 2 - pts[1].y },
+      ...pts,
+      { x: pts[pts.length-1].x * 2 - pts[pts.length-2].x, y: pts[pts.length-1].y * 2 - pts[pts.length-2].y },
+    ];
+    ctx.beginPath();
+    ctx.moveTo(p[1].x, p[1].y);
+    for (let i = 1; i < p.length - 2; i++) {
+      const p0 = p[i-1], p1 = p[i], p2 = p[i+1], p3 = p[i+2];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆，使用貝茲曲線）
   const redrawHighlights = useCallback(() => {
     const canvas = highlightCanvasRef.current;
     if (!canvas) return;
@@ -537,7 +602,7 @@ export default function PdfViewer({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
-    // 按 strokeId 分組，讓同一筆劃的所有線段用一個 beginPath 畫完（避免 multiply 疊加）
+    // 按 strokeId 分組，讓同一筆劃的所有線段用 Catmull-Rom 貝茲曲線畫完
     const strokeGroups = new Map<string, HighlightMark[]>();
     let fallbackId = 0;
     for (const mark of highlights) {
@@ -546,34 +611,7 @@ export default function PdfViewer({
       strokeGroups.get(sid)!.push(mark);
     }
     for (const [, marks] of strokeGroups) {
-      if (marks.length === 0) continue;
-      const first = marks[0];
-      const markType = first.type ?? "highlighter";
-      ctx.save();
-      if (markType === "eraser") {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = "rgba(0,0,0,1)";
-        ctx.lineWidth = first.lineWidth * (size.w / 1000);
-      } else if (markType === "pen") {
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = first.color;
-        ctx.lineWidth = first.lineWidth * (size.w / 1000);
-      } else {
-        ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = 0.45;
-        ctx.strokeStyle = first.color;
-        ctx.lineWidth = first.lineWidth * (size.w / 1000);
-      }
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      ctx.moveTo(marks[0].x0 * size.w, marks[0].y0 * size.h);
-      for (const m of marks) {
-        ctx.lineTo(m.x1 * size.w, m.y1 * size.h);
-      }
-      ctx.stroke();
-      ctx.restore();
+      drawStrokeGroup(ctx, marks, size);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlights]);
@@ -674,60 +712,23 @@ export default function PdfViewer({
             if (!liveGroups.has(sid)) liveGroups.set(sid, []);
             liveGroups.get(sid)!.push(mark);
           }
+          // 重繪已儲存的筆劃（貝茲曲線）
           for (const [, marks] of liveGroups) {
-            if (marks.length === 0) continue;
-            const first = marks[0];
-            const markType = first.type ?? "highlighter";
-            ctx.save();
-            if (markType === "eraser") {
-              ctx.globalCompositeOperation = "destination-out";
-              ctx.globalAlpha = 1;
-              ctx.strokeStyle = "rgba(0,0,0,1)";
-              ctx.lineWidth = first.lineWidth * (size.w / 1000);
-            } else if (markType === "pen") {
-              ctx.globalAlpha = 1;
-              ctx.strokeStyle = first.color;
-              ctx.lineWidth = first.lineWidth * (size.w / 1000);
-            } else {
-              ctx.globalCompositeOperation = "multiply";
-              ctx.globalAlpha = 0.45;
-              ctx.strokeStyle = first.color;
-              ctx.lineWidth = first.lineWidth * (size.w / 1000);
-            }
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            ctx.moveTo(marks[0].x0 * size.w, marks[0].y0 * size.h);
-            for (const m of marks) ctx.lineTo(m.x1 * size.w, m.y1 * size.h);
-            ctx.stroke();
-            ctx.restore();
+            drawStrokeGroup(ctx, marks, size);
           }
-          // 畫當前筆劃（整條路徑一次畫完，避免 multiply 疊加）
-          ctx.save();
-          if (annotationMode === "eraser") {
-            ctx.globalCompositeOperation = "destination-out";
-            ctx.globalAlpha = 1;
-            ctx.strokeStyle = "rgba(0,0,0,1)";
-            ctx.lineWidth = eraserSize * (size.w / 1000);
-          } else if (annotationMode === "pen") {
-            ctx.globalAlpha = 1;
-            ctx.strokeStyle = penColor;
-            ctx.lineWidth = penLineWidth * (size.w / 1000);
-          } else {
-            ctx.globalCompositeOperation = "multiply";
-            ctx.globalAlpha = 0.45;
-            ctx.strokeStyle = highlightColor;
-            ctx.lineWidth = highlightLineWidth * (size.w / 1000);
-          }
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-          ctx.beginPath();
-          ctx.moveTo(stroke[0].x * size.w, stroke[0].y * size.h);
-          for (let i = 1; i < stroke.length; i++) {
-            ctx.lineTo(stroke[i].x * size.w, stroke[i].y * size.h);
-          }
-          ctx.stroke();
-          ctx.restore();
+          // 畫當前筆劃（貝茲曲線，整條路徑一次畫完，避免 multiply 疊加）
+          const lw = annotationMode === "eraser" ? eraserSize
+            : annotationMode === "pen" ? penLineWidth
+            : highlightLineWidth;
+          const fakeMarks: HighlightMark[] = stroke.slice(0, -1).map((pt, i) => ({
+            x0: pt.x, y0: pt.y,
+            x1: stroke[i + 1].x, y1: stroke[i + 1].y,
+            color: annotationMode === "pen" ? penColor : highlightColor,
+            lineWidth: lw,
+            type: annotationMode,
+            strokeId: currentStrokeIdRef.current,
+          }));
+          if (fakeMarks.length > 0) drawStrokeGroup(ctx, fakeMarks, size);
         }
       }
     }
