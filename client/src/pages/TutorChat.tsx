@@ -5591,16 +5591,20 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
         ) : null}
       </div>
     </div>
-    {/* 繪圖板覆蓋層 */}
+    {/* 繪圖板覆蓋層 — 全螢幕 fixed */}
     {showNoteDrawing && (
-      <DrawingCanvas
-        onSubmit={async (dataUrl) => {
-          setShowNoteDrawing(false);
-          if (!selectedId) return;
-          await uploadImageBase64(dataUrl, 'image/png');
-        }}
-        onCancel={() => setShowNoteDrawing(false)}
-      />
+      <div className="fixed inset-0 z-[200] bg-white dark:bg-zinc-900 flex flex-col">
+        <DrawingCanvas
+          noteMode
+          submitLabel="儲存筆記圖片"
+          onSubmit={async (dataUrl) => {
+            setShowNoteDrawing(false);
+            if (!selectedId) return;
+            await uploadImageBase64(dataUrl, 'image/png');
+          }}
+          onCancel={() => setShowNoteDrawing(false)}
+        />
+      </div>
     )}
     </>
   );

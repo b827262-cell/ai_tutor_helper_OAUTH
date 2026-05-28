@@ -975,16 +975,18 @@ function QuestionCard({
             </Button>
           )}
 
-          {/* 全螢幕繪圖板 */}
+          {/* 全螢幕繪圖板 — fixed overlay */}
           {showDrawingCanvas && (
-            <DrawingCanvas
-              questionText={question.questionText}
-              onSubmit={(dataUrl) => {
-                setEssayAttachImage(dataUrl);
-                setShowDrawingCanvas(false);
-              }}
-              onCancel={() => setShowDrawingCanvas(false)}
-            />
+            <div className="fixed inset-0 z-[200] bg-white dark:bg-zinc-900 flex flex-col">
+              <DrawingCanvas
+                questionText={question.questionText}
+                onSubmit={(dataUrl) => {
+                  setEssayAttachImage(dataUrl);
+                  setShowDrawingCanvas(false);
+                }}
+                onCancel={() => setShowDrawingCanvas(false)}
+              />
+            </div>
           )}
         </div>
       )}
