@@ -42,10 +42,15 @@ interface WatermarkConfig {
   repeatY: number;
 }
 
-/** 螢光筆標記（比例座標 0-1） */
+/** 筆記標記類型 */
+export type AnnotationType = "highlighter" | "pen" | "eraser";
+
+/** 筆記標記（比例座標 0-1） */
 export interface HighlightMark {
   x0: number; y0: number; x1: number; y1: number;
   color: string; lineWidth: number;
+  /** 標記類型：螢光筆/一般筆/橡皮擦（預設 highlighter） */
+  type?: AnnotationType;
 }
 
 interface PdfViewerProps {
@@ -84,6 +89,14 @@ interface PdfViewerProps {
   highlightColor?: string;
   /** 螢光筆線寬（預設 18） */
   highlightLineWidth?: number;
+  /** 筆記工具模式：螢光筆/一般筆/橡皮擦（預設 highlighter） */
+  annotationMode?: AnnotationType;
+  /** 一般筆顏色（預設黑色） */
+  penColor?: string;
+  /** 一般筆線寬（預設 3） */
+  penLineWidth?: number;
+  /** 橡皮擦大小（預設 30） */
+  eraserSize?: number;
   /** 當前頁的螢光筆標記（由父層管理） */
   highlights?: HighlightMark[];
   /** 螢光筆標記變更回調（由父層儲存） */
@@ -111,6 +124,10 @@ export default function PdfViewer({
   highlightMode = false,
   highlightColor = "#FFFF00",
   highlightLineWidth = 18,
+  annotationMode = "highlighter",
+  penColor = "#000000",
+  penLineWidth = 3,
+  eraserSize = 30,
   highlights = [],
   onHighlightsChange,
 }: PdfViewerProps) {
@@ -271,17 +288,47 @@ export default function PdfViewer({
   // Touch swipe 手勢翻頁（PAD 友善）
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartScale = useRef<number>(1);
+  const getTouchDist = (touches: React.TouchList) => {
+    if (touches.length < 2) return null;
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (highlightMode) return; // 螢光筆模式下不翻頁
+    if (e.touches.length === 2) {
+      // 雙指縮放開始
+      pinchStartDist.current = getTouchDist(e.touches);
+      pinchStartScale.current = scale;
+      touchStartX.current = null;
+      return;
+    }
+    // 螢光筆模式下手指不翹頁（Apple Pencil 由 pointer events 處理）
+    if (highlightMode) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
   };
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartDist.current !== null) {
+      e.preventDefault();
+      const dist = getTouchDist(e.touches);
+      if (dist === null) return;
+      const ratio = dist / pinchStartDist.current;
+      const newScale = Math.min(3.0, Math.max(0.5, pinchStartScale.current * ratio));
+      setInternalScale(newScale);
+    }
+  };
   const handleTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length < 2 && pinchStartDist.current !== null) {
+      pinchStartDist.current = null;
+      return;
+    }
     if (highlightMode) return;
     if (touchStartX.current === null || touchStartY.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     const dy = e.changedTouches[0].clientY - touchStartY.current;
-    // 只有水平滑動距離 > 50px 且水平位移大於垂直位移時才翻頁
+    // 只有水平滑動距離 > 50px 且水平位移大於垂直位移時才翹頁
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       if (dx < 0) {
         // 左滑：下一頁
@@ -329,25 +376,39 @@ export default function PdfViewer({
     return { w: rect.width, h: rect.height };
   };
 
-  // 重繪所有已儲存的螢光筆標記
+  // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆）
   const redrawHighlights = useCallback(() => {
     const canvas = highlightCanvasRef.current;
     if (!canvas) return;
     const size = getCanvasPixelSize();
     if (!size || size.w === 0 || size.h === 0) return;
-    // 設定 canvas 解析度（配合 devicePixelRatio 避免模糊）
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size.w * dpr;
     canvas.height = size.h * dpr;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
     for (const mark of highlights) {
+      const markType = mark.type ?? "highlighter";
       ctx.save();
-      ctx.globalAlpha = 0.4;
-      ctx.strokeStyle = mark.color;
-      ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+      if (markType === "eraser") {
+        // 橡皮擦：用 destination-out 清除區域
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+      } else if (markType === "pen") {
+        // 一般筆：不透明
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = mark.color;
+        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+      } else {
+        // 螢光筆：半透明
+        ctx.globalAlpha = 0.4;
+        ctx.strokeStyle = mark.color;
+        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+      }
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
@@ -380,7 +441,9 @@ export default function PdfViewer({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    // 接受 Apple Pencil、滑鼠、手指觸碰（移除 touch 過濾）
+    // Palm Rejection：只有 Apple Pencil 才画圖（pointerType === "pen"）
+    // 手指（touch）用於雙指縮放，不画圖
+    if (e.pointerType === "touch") return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
     const pos = getRelativePos(e);
@@ -389,12 +452,13 @@ export default function PdfViewer({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode || !isDrawingRef.current) return;
+    if (e.pointerType === "touch") return; // Palm Rejection
     const pos = getRelativePos(e);
     if (!pos) return;
     const stroke = currentStrokeRef.current;
     if (stroke.length === 0) { stroke.push(pos); return; }
     const prev = stroke[stroke.length - 1];
-    // 即時繪製到 canvas（用 getBoundingClientRect 取尺寸）
+    // 即時繪製到 canvas
     const canvas = highlightCanvasRef.current;
     if (canvas) {
       const size = getCanvasPixelSize();
@@ -402,15 +466,27 @@ export default function PdfViewer({
         const ctx = canvas.getContext("2d");
         if (ctx) {
           const dpr = window.devicePixelRatio || 1;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.save();
-          ctx.globalAlpha = 0.4;
-          ctx.strokeStyle = highlightColor;
-          ctx.lineWidth = highlightLineWidth * (size.w / 1000) * dpr;
+          if (annotationMode === "eraser") {
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = "rgba(0,0,0,1)";
+            ctx.lineWidth = eraserSize * (size.w / 1000);
+          } else if (annotationMode === "pen") {
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = penColor;
+            ctx.lineWidth = penLineWidth * (size.w / 1000);
+          } else {
+            ctx.globalAlpha = 0.4;
+            ctx.strokeStyle = highlightColor;
+            ctx.lineWidth = highlightLineWidth * (size.w / 1000);
+          }
           ctx.lineCap = "round";
           ctx.lineJoin = "round";
           ctx.beginPath();
-          ctx.moveTo(prev.x * size.w * dpr, prev.y * size.h * dpr);
-          ctx.lineTo(pos.x * size.w * dpr, pos.y * size.h * dpr);
+          ctx.moveTo(prev.x * size.w, prev.y * size.h);
+          ctx.lineTo(pos.x * size.w, pos.y * size.h);
           ctx.stroke();
           ctx.restore();
         }
@@ -421,17 +497,47 @@ export default function PdfViewer({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode || !isDrawingRef.current) return;
+    if (e.pointerType === "touch") return; // Palm Rejection
     isDrawingRef.current = false;
     const stroke = currentStrokeRef.current;
     if (stroke.length < 2) { currentStrokeRef.current = []; return; }
-    // 將筆劃轉換為線段標記（每兩個相鄰點一條線段）
+    // 橡皮擦模式：計算橡皮擦路徑與哪些 mark 相交，從 highlights 移除
+    if (annotationMode === "eraser") {
+      const eraserRadius = eraserSize / 2000; // 橡皮擦半徑（相對坐標）
+      const eraserPath = stroke;
+      const remaining = highlights.filter(mark => {
+        // 檢查 mark 的線段是否被橡皮擦路徑中的任一點觸碰
+        for (const ep of eraserPath) {
+          // 點到線段的距離
+          const dx = mark.x1 - mark.x0;
+          const dy = mark.y1 - mark.y0;
+          const len2 = dx * dx + dy * dy;
+          let t = 0;
+          if (len2 > 0) {
+            t = Math.max(0, Math.min(1, ((ep.x - mark.x0) * dx + (ep.y - mark.y0) * dy) / len2));
+          }
+          const nearX = mark.x0 + t * dx;
+          const nearY = mark.y0 + t * dy;
+          const dist = Math.sqrt((ep.x - nearX) ** 2 + (ep.y - nearY) ** 2);
+          if (dist < eraserRadius) return false; // 被橡皮擦擦到
+        }
+        return true;
+      });
+      currentStrokeRef.current = [];
+      onHighlightsChange?.(remaining);
+      return;
+    }
+    // 筆/螢光筆：將筆劃轉換為線段標記
     const newMarks: HighlightMark[] = [];
+    const color = annotationMode === "pen" ? penColor : highlightColor;
+    const lw = annotationMode === "pen" ? penLineWidth : highlightLineWidth;
     for (let i = 0; i < stroke.length - 1; i++) {
       newMarks.push({
         x0: stroke[i].x, y0: stroke[i].y,
         x1: stroke[i + 1].x, y1: stroke[i + 1].y,
-        color: highlightColor,
-        lineWidth: highlightLineWidth,
+        color,
+        lineWidth: lw,
+        type: annotationMode,
       });
     }
     currentStrokeRef.current = [];
@@ -537,6 +643,7 @@ export default function PdfViewer({
         style={{ minHeight: 0, WebkitUserSelect: allowTextSelection ? undefined : 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
         {/* 浮水印層 */}
@@ -671,10 +778,13 @@ export default function PdfViewer({
                   width: '100%',
                   height: '100%',
                   zIndex: 20,
-                  cursor: 'crosshair',
-                  touchAction: 'none',
+                  cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
+                  // touchAction: 'none' 會防止手指雙指縮放傳遞父層
+                  // 用 'pan-x pan-y' 讓手指可以滚動和縮放，Pencil 由 pointer events 處理
+                  touchAction: 'pan-x pan-y pinch-zoom',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
                 } as React.CSSProperties}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}

@@ -8,7 +8,7 @@ import {
   Pen, Eraser, Trash2, RotateCcw, X,
   Type, Minus, Square, Circle, ArrowRight,
   Image as ImageIcon, Sigma, Redo2, MousePointer2,
-  Plus, ZoomIn, ZoomOut, Maximize2
+  Plus, ZoomIn, ZoomOut, Maximize2, Highlighter
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -21,7 +21,7 @@ export interface DrawingCanvasProps {
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
-type ToolType = "select" | "pen" | "eraser" | "line" | "rect" | "circle" | "ellipse"
+type ToolType = "select" | "pen" | "highlighter" | "eraser" | "line" | "rect" | "circle" | "ellipse"
   | "arrow" | "arrow2" | "text" | "symbol" | "image";
 
 type Point = { x: number; y: number; pressure: number };
@@ -33,6 +33,10 @@ interface Stroke {
 interface EraserStroke {
   id: string; type: "eraser";
   points: Point[]; width: number;
+}
+interface HighlighterStroke {
+  id: string; type: "highlighter";
+  points: Point[]; color: string; width: number;
 }
 interface ShapeItem {
   id: string;
@@ -49,7 +53,7 @@ interface ImageItem {
   id: string; type: "image";
   x: number; y: number; w: number; h: number; src: string;
 }
-type DrawItem = Stroke | EraserStroke | ShapeItem | TextItem | ImageItem;
+type DrawItem = Stroke | EraserStroke | HighlighterStroke | ShapeItem | TextItem | ImageItem;
 
 // 每頁資料
 interface PageData {
@@ -100,13 +104,18 @@ function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.beginPath(); ctx.moveTo(48, 0); ctx.lineTo(48, h); ctx.stroke();
 }
 
-function drawCatmullRom(ctx: CanvasRenderingContext2D, points: Point[], color: string, baseWidth: number, isEraser: boolean) {
+function drawCatmullRom(ctx: CanvasRenderingContext2D, points: Point[], color: string, baseWidth: number, isEraser: boolean, isHighlighter = false) {
   if (points.length < 2) return;
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   if (isEraser) {
     ctx.globalCompositeOperation = "destination-out";
     ctx.strokeStyle = "rgba(0,0,0,1)";
+    ctx.lineWidth = baseWidth;
+  } else if (isHighlighter) {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = color;
     ctx.lineWidth = baseWidth;
   } else {
     ctx.globalCompositeOperation = "source-over";
@@ -382,6 +391,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       const isSel = item.id === selId;
       if (item.type === "pen") drawCatmullRom(ctx, item.points, item.color, item.width, false);
       else if (item.type === "eraser") drawCatmullRom(ctx, item.points, "", item.width, true);
+      else if (item.type === "highlighter") drawCatmullRom(ctx, item.points, (item as HighlighterStroke).color, (item as HighlighterStroke).width, false, true);
       else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) {
         const s = item as ShapeItem;
         drawShape(ctx, s, isSel);
@@ -410,6 +420,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       const s = currentStrokeRef.current;
       if (s.type === "pen") drawCatmullRom(ctx, s.points, s.color, s.width, false);
       else if (s.type === "eraser") drawCatmullRom(ctx, s.points, "", s.width, true);
+      else if (s.type === "highlighter") drawCatmullRom(ctx, s.points, (s as HighlighterStroke).color, (s as HighlighterStroke).width, false, true);
     }
     if (previewShape) drawShape(ctx, previewShape);
     ctx.restore();
@@ -640,11 +651,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     }
     if (currentTool === "symbol") return;
 
-    if (currentTool === "pen" || currentTool === "eraser") {
+    if (currentTool === "pen" || currentTool === "eraser" || currentTool === "highlighter") {
       isDrawingRef.current = true; redoRef.current = [];
-      currentStrokeRef.current = currentTool === "pen"
-        ? { id: `s-${Date.now()}`, type: "pen", points: [pos], color, width }
-        : { id: `e-${Date.now()}`, type: "eraser", points: [pos], width: eraserSize };
+      if (currentTool === "pen") currentStrokeRef.current = { id: `s-${Date.now()}`, type: "pen", points: [pos], color, width };
+      else if (currentTool === "eraser") currentStrokeRef.current = { id: `e-${Date.now()}`, type: "eraser", points: [pos], width: eraserSize };
+      else currentStrokeRef.current = { id: `h-${Date.now()}`, type: "highlighter", points: [pos], color, width: Math.max(width * 3, 18) };
       return;
     }
 
@@ -730,7 +741,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       return;
     }
 
-    if (currentTool === "pen" || currentTool === "eraser") {
+    if (currentTool === "pen" || currentTool === "eraser" || currentTool === "highlighter") {
       if (!currentStrokeRef.current) return;
       const events = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent];
       const r = canvasRef.current!.getBoundingClientRect();
@@ -747,8 +758,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       ctx.save();
       ctx.translate(panOffsetRef.current.x, panOffsetRef.current.y);
       ctx.scale(zoomRef.current, zoomRef.current);
-      if (pts.length >= 4) drawCatmullRom(ctx, pts.slice(-4), s.type === "pen" ? (s as Stroke).color : "", s.width, s.type === "eraser");
-      else if (pts.length >= 2) drawCatmullRom(ctx, pts, s.type === "pen" ? (s as Stroke).color : "", s.width, s.type === "eraser");
+      const isHL = s.type === "highlighter";
+      const hlColor = isHL ? (s as HighlighterStroke).color : "";
+      if (pts.length >= 4) drawCatmullRom(ctx, pts.slice(-4), s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
+      else if (pts.length >= 2) drawCatmullRom(ctx, pts, s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
       ctx.restore();
       return;
     }
@@ -771,7 +784,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     isDrawingRef.current = false;
     dragSelectRef.current = null;
 
-    if (currentTool === "pen" || currentTool === "eraser") {
+    if (currentTool === "pen" || currentTool === "eraser" || currentTool === "highlighter") {
       const s = currentStrokeRef.current;
       if (s && s.points.length >= 2) { itemsRef.current = [...itemsRef.current, s]; setHasContent(true); }
       currentStrokeRef.current = null; redrawAll(); return;
@@ -969,6 +982,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     { label: "操作", tools: [{ id: "select" as ToolType, icon: <MousePointer2 className="w-3.5 h-3.5" />, label: "選取" }] },
     { label: "繪圖", tools: [
       { id: "pen" as ToolType, icon: <Pen className="w-3.5 h-3.5" />, label: "筆" },
+      { id: "highlighter" as ToolType, icon: <Highlighter className="w-3.5 h-3.5" />, label: "螢光筆" },
       { id: "eraser" as ToolType, icon: <Eraser className="w-3.5 h-3.5" />, label: "橡皮" },
     ]},
     { label: "形狀", tools: [

@@ -1922,6 +1922,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
+  const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
+  const [penColor, setPenColor] = useState("#000000");
+  const [penLineWidth] = useState(3);
+  const [eraserSize] = useState(30);
+  const PEN_COLORS = [
+    { value: '#000000', label: '黑色' },
+    { value: '#1a56db', label: '藍色' },
+    { value: '#e02424', label: '紅色' },
+    { value: '#057a55', label: '綠色' },
+    { value: '#7e3af2', label: '紫色' },
+  ];
   const [pageHighlights, setPageHighlights] = useState<Record<number, HighlightMark[]>>({});
   const saveHighlightsMutation = trpc.pdfHighlights.saveHighlights.useMutation();
   const clearHighlightsMutation = trpc.pdfHighlights.clearHighlights.useMutation();
@@ -2413,21 +2424,59 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-4 h-4" />
               <span>截圖</span>
             </button>
-            {/* 螢光筆工具列 */}
-            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1">
+            {/* 筆記工具列 */}
+            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 flex-wrap">
+              {/* 螢光筆按鈕 */}
               <button
-                onClick={() => setHighlightMode(!highlightMode)}
+                onClick={() => { setHighlightMode(true); setAnnotationMode("highlighter"); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  highlightMode
+                  highlightMode && annotationMode === "highlighter"
                     ? 'bg-yellow-400 text-yellow-900 shadow-sm'
                     : 'text-muted-foreground hover:text-foreground hover:bg-background'
                 }`}
-                title={highlightMode ? '關閉螢光筆' : '開啟螢光筆（Apple Pencil 標記）'}
+                title="螢光筆"
               >
                 <Highlighter className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">螢光筆</span>
               </button>
-              {highlightMode && HIGHLIGHT_COLORS.map(c => (
+              {/* 一般筆按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("pen"); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "pen"
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="一般筆"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">筆</span>
+              </button>
+              {/* 橡皮擦按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("eraser"); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "eraser"
+                    ? 'bg-gray-400 text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="橡皮擦"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">橡皮擦</span>
+              </button>
+              {/* 關閉筆記模式 */}
+              {highlightMode && (
+                <button
+                  onClick={() => setHighlightMode(false)}
+                  className="text-xs px-2 py-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background"
+                  title="關閉筆記"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {/* 螢光筆顏色選擇 */}
+              {highlightMode && annotationMode === "highlighter" && HIGHLIGHT_COLORS.map(c => (
                 <button
                   key={c.value}
                   onClick={() => setHighlightColor(c.value)}
@@ -2440,10 +2489,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   title={c.label}
                 />
               ))}
+              {/* 一般筆顏色選擇 */}
+              {highlightMode && annotationMode === "pen" && PEN_COLORS.map(c => (
+                <button
+                  key={c.value}
+                  onClick={() => setPenColor(c.value)}
+                  className={`w-5 h-5 rounded-full border-2 transition-all ${
+                    penColor === c.value
+                      ? 'border-foreground scale-110'
+                      : 'border-transparent hover:border-muted-foreground'
+                  }`}
+                  style={{ background: c.value }}
+                  title={c.label}
+                />
+              ))}
+              {/* 清除本頁標記 */}
               {highlightMode && (pageHighlights[currentPage]?.length ?? 0) > 0 && (
                 <button
                   onClick={() => {
-                    if (confirm('清除本頁所有螢光筆標記？')) {
+                    if (confirm('清除本頁所有筆記標記？')) {
                       handleHighlightsChange([]);
                       if (bookId) clearHighlightsMutation.mutate({ bookId, pageNumber: currentPage });
                     }
@@ -2490,6 +2554,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onCapture={handleBookCapture}
             highlightMode={highlightMode}
             highlightColor={highlightColor}
+            annotationMode={annotationMode}
+            penColor={penColor}
+            penLineWidth={penLineWidth}
+            eraserSize={eraserSize}
             highlights={pageHighlights[currentPage] ?? []}
             onHighlightsChange={handleHighlightsChange}
           />
