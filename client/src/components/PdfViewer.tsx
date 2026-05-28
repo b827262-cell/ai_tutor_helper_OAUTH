@@ -572,10 +572,7 @@ export default function PdfViewer({
 
   // 取得 highlight canvas 的實際像素尺寸（用 pdfCanvasRect）
   const getCanvasPixelSize = () => {
-    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
-      return { w: pdfCanvasRect.w, h: pdfCanvasRect.h };
-    }
-    // fallback：用 PDF.js canvas 的 getBoundingClientRect
+    // 優先直接讀 PDF.js canvas 的當前顯示尺寸（縮放後立即正確，不需等 pdfCanvasRect 更新）
     const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
     if (pdfCanvases && pdfCanvases.length > 0) {
       let mainCanvas: HTMLCanvasElement | null = null;
@@ -588,6 +585,10 @@ export default function PdfViewer({
         const rect = mainCanvas.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
       }
+    }
+    // fallback：用 pdfCanvasRect
+    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
+      return { w: pdfCanvasRect.w, h: pdfCanvasRect.h };
     }
     const canvas = highlightCanvasRef.current;
     if (!canvas) return null;
@@ -698,13 +699,22 @@ export default function PdfViewer({
       drawStrokeGroup(ctx, marks, size);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+<<<<<<< Updated upstream
   }, [highlights, pdfCanvasRect]); // 加入 pdfCanvasRect 依賴，縮放後 canvas 尺寸更新時自動重繪
+=======
+  }, [highlights, pdfCanvasRect]);
+>>>>>>> Stashed changes
 
   // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
   // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
+  // 注意：移除 highlightMode 限制，縮放後即使不在書寫模式也要重繪（避免縮放後筆跡消失）
   useEffect(() => {
+<<<<<<< Updated upstream
     if (!highlightMode) return;
     // 稍微延遲確保 canvas 已揟載並取得正確尺寸
+=======
+    // 稍微延遲確保 canvas 已掜載並取得正確尺寸
+>>>>>>> Stashed changes
     const timer = setTimeout(() => redrawHighlights(), 50);
     return () => clearTimeout(timer);
   }, [highlights, highlightMode, pdfCanvasRect, redrawHighlights]);
@@ -898,6 +908,43 @@ export default function PdfViewer({
       </div>
     );
   }
+
+  //     <canvas
+      ref={highlightCanvasRef}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '100%',
+        height: '100%',
+        zIndex: 20,
+        // 縮放期間隱藏 overlay，避免閃爍
+        opacity: isScaling ? 0 : 1,
+        transition: isScaling ? 'none' : 'opacity 0.15s ease',
+        willChange: 'opacity',
+        pointerEvents: isPanMode ? 'none' : 'auto',
+        cursor: isPanMode ? 'grab'
+          : annotationMode === 'eraser'
+          ? (() => {
+              const r = Math.max(8, eraserSize / 2);
+              const d = r * 2;
+              const color = eraserColor ? eraserColor.replace('#', '%23') : '%23888888';
+              const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${d}' height='${d}'><circle cx='${r}' cy='${r}' r='${r - 1}' fill='none' stroke='${color}' stroke-width='1.5' stroke-dasharray='4 2' opacity='0.8'/></svg>`;
+              return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
+            })()
+          : 'crosshair',
+        touchAction: isPanMode ? 'auto' : 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+      } as React.CSSProperties}
+      onPointerDown={isPanMode ? undefined : handlePointerDown}
+      onPointerMove={isPanMode ? undefined : handlePointerMove}
+      onPointerUp={isPanMode ? undefined : handlePointerUp}
+      onPointerCancel={isPanMode ? undefined : handlePointerUp}
+      onContextMenu={e => e.preventDefault()}
+    />
+  );
 
   return (
     <div
