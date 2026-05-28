@@ -469,7 +469,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   ];
   const [pdfHighlightMode, setPdfHighlightMode] = useState(false);
   const [pdfIsPanMode, setPdfIsPanMode] = useState(false);
-  const [pdfPenLineWidth, setPdfPenLineWidth] = useState(3);
+  const [pdfPenLineWidth, setPdfPenLineWidth] = useState(1); // 預設細字
   const [pdfHighlightColor, setPdfHighlightColor] = useState('#FFFF00');
   const [pdfAnnotationMode, setPdfAnnotationMode] = useState<'highlighter' | 'pen' | 'eraser'>('highlighter');
   const [pdfPenColor, setPdfPenColor] = useState('#000000');
@@ -1620,7 +1620,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     {/* 一般筆粗細 */}
                     {pdfAnnotationMode === 'pen' && (
                       <div className="flex items-center gap-0.5">
-                        {[{ size: 2, label: '細' }, { size: 4, label: '標準' }, { size: 8, label: '粗' }].map(s => (
+                         {[{ size: 1, label: '細' }, { size: 2.5, label: '標準' }, { size: 5, label: '粗' }].map(s => (
                           <button key={s.size} onClick={() => setPdfPenLineWidth(s.size)}
                             className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
                               pdfPenLineWidth === s.size ? 'bg-gray-700 text-white' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -1763,10 +1763,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     onHighlightsChange={handlePdfHighlightsChange}
                     isPanMode={pdfIsPanMode}
                     onPanModeChange={setPdfIsPanMode}
-<<<<<<< Updated upstream
                     onScaleChange={setPdfScale}
-=======
->>>>>>> Stashed changes
                   />
                 )}
               </div>

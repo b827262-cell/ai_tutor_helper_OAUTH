@@ -557,7 +557,8 @@ export default function PdfViewer({
     if (marks.length === 0) return;
     const first = marks[0];
     const markType = first.type ?? "highlighter";
-    const lw = first.lineWidth * (size.w / 1000);
+    // 線寬比例：以 800px 為基準（常見 iPad 寬度），讓線寬在不同縮放下相對一致
+    const lw = first.lineWidth * (size.w / 800);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
