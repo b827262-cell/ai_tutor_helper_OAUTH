@@ -321,30 +321,51 @@ export default function PdfViewer({
     return () => observer.disconnect();
   }, []);
 
-  // 當 highlights 或 pdfCanvasSize 變化時，重繪 canvas
-  useEffect(() => {
+  // 取得 highlight canvas 的實際像素尺寸（用 getBoundingClientRect，不依賴 pdfCanvasSize）
+  const getCanvasPixelSize = () => {
     const canvas = highlightCanvasRef.current;
-    if (!canvas || !pdfCanvasSize) return;
-    canvas.width = pdfCanvasSize.w;
-    canvas.height = pdfCanvasSize.h;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { w: rect.width, h: rect.height };
+  };
+
+  // 重繪所有已儲存的螢光筆標記
+  const redrawHighlights = useCallback(() => {
+    const canvas = highlightCanvasRef.current;
+    if (!canvas) return;
+    const size = getCanvasPixelSize();
+    if (!size || size.w === 0 || size.h === 0) return;
+    // 設定 canvas 解析度（配合 devicePixelRatio 避免模糊）
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = size.w * dpr;
+    canvas.height = size.h * dpr;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // 繪製所有標記
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, size.w, size.h);
     for (const mark of highlights) {
       ctx.save();
       ctx.globalAlpha = 0.4;
       ctx.strokeStyle = mark.color;
-      ctx.lineWidth = mark.lineWidth * (pdfCanvasSize.w / 1000); // 比例線寬
+      ctx.lineWidth = mark.lineWidth * (size.w / 1000);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(mark.x0 * pdfCanvasSize.w, mark.y0 * pdfCanvasSize.h);
-      ctx.lineTo(mark.x1 * pdfCanvasSize.w, mark.y1 * pdfCanvasSize.h);
+      ctx.moveTo(mark.x0 * size.w, mark.y0 * size.h);
+      ctx.lineTo(mark.x1 * size.w, mark.y1 * size.h);
       ctx.stroke();
       ctx.restore();
     }
-  }, [highlights, pdfCanvasSize]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlights]);
+
+  // 當 highlights 或 highlightMode 變化時，重繪 canvas
+  useEffect(() => {
+    if (!highlightMode) return;
+    // 稍微延遲確保 canvas 已掛載並取得正確尺寸
+    const timer = setTimeout(() => redrawHighlights(), 50);
+    return () => clearTimeout(timer);
+  }, [highlights, highlightMode, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -369,26 +390,30 @@ export default function PdfViewer({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode || !isDrawingRef.current) return;
     const pos = getRelativePos(e);
-    if (!pos || !pdfCanvasSize) return;
+    if (!pos) return;
     const stroke = currentStrokeRef.current;
     if (stroke.length === 0) { stroke.push(pos); return; }
     const prev = stroke[stroke.length - 1];
-    // 即時繪製到 canvas
+    // 即時繪製到 canvas（用 getBoundingClientRect 取尺寸）
     const canvas = highlightCanvasRef.current;
     if (canvas) {
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.save();
-        ctx.globalAlpha = 0.4;
-        ctx.strokeStyle = highlightColor;
-        ctx.lineWidth = highlightLineWidth * (pdfCanvasSize.w / 1000);
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(prev.x * pdfCanvasSize.w, prev.y * pdfCanvasSize.h);
-        ctx.lineTo(pos.x * pdfCanvasSize.w, pos.y * pdfCanvasSize.h);
-        ctx.stroke();
-        ctx.restore();
+      const size = getCanvasPixelSize();
+      if (size && size.w > 0) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const dpr = window.devicePixelRatio || 1;
+          ctx.save();
+          ctx.globalAlpha = 0.4;
+          ctx.strokeStyle = highlightColor;
+          ctx.lineWidth = highlightLineWidth * (size.w / 1000) * dpr;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(prev.x * size.w * dpr, prev.y * size.h * dpr);
+          ctx.lineTo(pos.x * size.w * dpr, pos.y * size.h * dpr);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
     stroke.push(pos);
@@ -509,8 +534,8 @@ export default function PdfViewer({
       <div
         ref={containerRef}
         className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative ${allowTextSelection ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
-        style={{ minHeight: 0 }}
-        onContextMenu={allowTextSelection ? undefined : (e) => e.preventDefault()}
+        style={{ minHeight: 0, WebkitUserSelect: allowTextSelection ? undefined : 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}
+        onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
