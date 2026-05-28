@@ -440,6 +440,26 @@ export default function PdfViewer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightMode]);
 
+  // 在 highlightMode 下，對 canvas 和容器加入 non-passive touchstart/touchmove
+  // 防止 iOS Safari 將这些事件註冊為 passive，導致 preventDefault() 無效
+  useEffect(() => {
+    if (!highlightMode) return;
+    const canvas = highlightCanvasRef.current;
+    const container = containerRef.current;
+    const preventDefault = (e: TouchEvent) => { e.preventDefault(); };
+    const opts = { passive: false } as AddEventListenerOptions;
+    canvas?.addEventListener('touchstart', preventDefault, opts);
+    canvas?.addEventListener('touchmove', preventDefault, opts);
+    container?.addEventListener('touchstart', preventDefault, opts);
+    container?.addEventListener('touchmove', preventDefault, opts);
+    return () => {
+      canvas?.removeEventListener('touchstart', preventDefault);
+      canvas?.removeEventListener('touchmove', preventDefault);
+      container?.removeEventListener('touchstart', preventDefault);
+      container?.removeEventListener('touchmove', preventDefault);
+    };
+  }, [highlightMode]);
+
   // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆）
   const redrawHighlights = useCallback(() => {
     const canvas = highlightCanvasRef.current;
@@ -516,8 +536,10 @@ export default function PdfViewer({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    // Palm Rejection：只有 Apple Pencil 才画圖（pointerType === "pen"）
-    // 手指（touch）用於雙指縮放，不画圖
+    // 防止 iOS 觸發系統選取選單、頁面滾動或縮放
+    e.preventDefault();
+    // Palm Rejection：只有 Apple Pencil 才畫圖（pointerType === "pen"）
+    // 才指（touch）用於雙指縮放，不畫圖
     if (e.pointerType === "touch") return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
@@ -528,7 +550,10 @@ export default function PdfViewer({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!highlightMode || !isDrawingRef.current) return;
+    if (!highlightMode) return;
+    // 防止 iOS 在移動時觸發頁面滾動
+    e.preventDefault();
+    if (!isDrawingRef.current) return;
     if (e.pointerType === "touch") return; // Palm Rejection
     const pos = getRelativePos(e);
     if (!pos) return;

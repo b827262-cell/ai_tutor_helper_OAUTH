@@ -2399,7 +2399,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{ flex: pdfFlex, minWidth: 0, minHeight: 0 }}>
         {/* 工具列：兩排設計，PAD 友善 */}
-        <div className="flex flex-col border-b border-border bg-background flex-shrink-0">
+        <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
           {/* 第一排：目錄 + 書本選擇 + AI問答開關 */}
           <div className="flex items-center gap-2 px-3 pt-2 pb-1 min-w-0">
             <button
@@ -2421,7 +2421,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </button>
           </div>
           {/* 第二排：頁碼 + 縮放 + 截圖 + 分割比例 */}
-          <div className="flex items-center gap-2 px-3 pb-2 flex-wrap">
+          <div className="flex items-center gap-2 px-3 pb-2 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
             {/* 頁碼控制 */}
             <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1">
               <button
