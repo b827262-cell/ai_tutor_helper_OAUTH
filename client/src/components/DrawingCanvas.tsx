@@ -14,10 +14,11 @@ import { Button } from "@/components/ui/button";
 
 export interface DrawingCanvasProps {
   questionText?: string;
-  onSubmit: (imageDataUrl: string) => void;
+  onSubmit: (imageDataUrl: string, pagesJson?: string) => void;
   onCancel: () => void;
   noteMode?: boolean;
   submitLabel?: string;
+  initialPagesJson?: string; // JSON string of PageData[] for restoring saved drawing
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -280,7 +281,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1000,7 +1001,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.restore();
     }
 
-    onSubmit(mergeCanvas.toDataURL("image/png"));
+    // 同時傳出 pagesJson（向量資料，用於恢復繪圖板）
+    const pagesJson = JSON.stringify(pagesRef.current);
+    onSubmit(mergeCanvas.toDataURL("image/png"), pagesJson);
   };
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────

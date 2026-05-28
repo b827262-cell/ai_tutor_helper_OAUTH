@@ -2730,6 +2730,7 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   highlights: text("highlights"),            // 螢光筆標記 JSON：[{ start, end, color }]
   note: text("note"),                        // 學生自己打的筆記
   noteImages: text("note_images"),             // 截圖 URL 陣列 JSON（存 S3 URL）
+  drawingItems: longtext("drawing_items"),        // 繪圖板向量資料 JSON（DrawItem[]）
   subjectName: varchar("subject_name", { length: 100 }), // 科目名稱（方便顯示）
   folderName: varchar("folder_name", { length: 100 }),   // 自訂資料夾名稱
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),

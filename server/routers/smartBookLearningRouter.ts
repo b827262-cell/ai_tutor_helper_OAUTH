@@ -935,6 +935,8 @@ export const smartBookLearningRouter = router({
           content: smartBookSavedMessages.content,
           highlights: smartBookSavedMessages.highlights,
           note: smartBookSavedMessages.note,
+          drawingItems: smartBookSavedMessages.drawingItems,
+          noteImages: smartBookSavedMessages.noteImages,
           createdAt: smartBookSavedMessages.createdAt,
           chapterTitle: smartBookChapters.title,
         })
@@ -968,6 +970,30 @@ export const smartBookLearningRouter = router({
       await db
         .update(smartBookSavedMessages)
         .set({ note: input.note })
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
+    }),
+
+  updateDrawingItems: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      drawingItems: z.string(), // JSON string of PageData[]
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ drawingItems: input.drawingItems })
         .where(eq(smartBookSavedMessages.id, input.id));
       return { success: true };
     }),

@@ -485,7 +485,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   const clearAllPdfHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
   const { data: savedPdfHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
     { bookId: selectedBookId ?? 0 },
-    { enabled: !!selectedBookId, staleTime: 0 }
+    { enabled: !!selectedBookId, staleTime: Infinity }
   );
   const lastHighlightBookIdRef = React.useRef<number | null>(null);
   React.useEffect(() => {
