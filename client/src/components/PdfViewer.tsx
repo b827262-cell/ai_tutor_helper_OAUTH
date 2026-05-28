@@ -165,6 +165,10 @@ export default function PdfViewer({
   const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
   // highlight canvas 的顯示尺寸（由 ResizeObserver 追蹤，尺寸變化時觸發重繪）
   const [canvasDisplaySize, setCanvasDisplaySize] = useState<{ w: number; h: number } | null>(null);
+  // PDF.js canvas 相對於父容器（position:relative div）的精確位置，用於 overlay 對齊
+  const [pdfCanvasRect, setPdfCanvasRect] = useState<{ top: number; left: number; w: number; h: number } | null>(null);
+  // 父容器（position:relative div）的 ref，用於計算相對位置
+  const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
   // 截圖函式：直接讀取 PDF.js 渲染的 canvas
   const captureCurrentPage = useCallback(() => {
@@ -392,30 +396,62 @@ export default function PdfViewer({
 
   // ===== 螢光筆 canvas overlay 邏輯 =====
 
-  // 監聽 PDF canvas 尺寸（PDF 渲染完成後更新）
-  useEffect(() => {
-    if (!pdfPageRef.current) return;
-    const observer = new MutationObserver(() => {
-      const canvases = pdfPageRef.current?.querySelectorAll("canvas");
-      if (!canvases?.length) return;
-      let mainCanvas: HTMLCanvasElement | null = null;
-      let maxArea = 0;
-      canvases.forEach(c => {
-        const area = c.width * c.height;
-        if (area > maxArea) { maxArea = area; mainCanvas = c; }
-      });
-      if (mainCanvas) {
-        setPdfCanvasSize({ w: mainCanvas.offsetWidth, h: mainCanvas.offsetHeight });
-      }
+  // 用 ResizeObserver 追蹤 PDF.js 渲染的主 canvas 的實際位置和尺寸
+  // 讓 canvas overlay 可以精確對齊 PDF 頁面（不管縮放比例是多少）
+  const updatePdfCanvasRect = useCallback(() => {
+    const container = pdfRelativeContainerRef.current;
+    if (!container) return;
+    const canvases = container.querySelectorAll('canvas');
+    if (!canvases.length) return;
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      const area = c.offsetWidth * c.offsetHeight;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
-    observer.observe(pdfPageRef.current, { childList: true, subtree: true, attributes: true });
-    return () => observer.disconnect();
+    if (!mainCanvas || mainCanvas.offsetWidth === 0) return;
+    // 計算相對於父容器的位置
+    const containerRect = container.getBoundingClientRect();
+    const canvasRect = mainCanvas.getBoundingClientRect();
+    setPdfCanvasRect({
+      top: canvasRect.top - containerRect.top,
+      left: canvasRect.left - containerRect.left,
+      w: canvasRect.width,
+      h: canvasRect.height,
+    });
+    setPdfCanvasSize({ w: canvasRect.width, h: canvasRect.height });
+    setCanvasDisplaySize({ w: canvasRect.width, h: canvasRect.height });
   }, []);
 
-  // 取得 highlight canvas 的實際像素尺寸
-  // 優先用 PDF 頁面 canvas 的 rect（確保縮放後座標正確），fallback 到 highlight canvas
+  // MutationObserver：監聴 PDF 渲染完成（canvas 新增時更新位置）
+  useEffect(() => {
+    const container = pdfRelativeContainerRef.current;
+    if (!container) return;
+    const mutObs = new MutationObserver(() => {
+      // 延遲一小段確保 PDF.js 完成渲染
+      setTimeout(updatePdfCanvasRect, 80);
+    });
+    mutObs.observe(container, { childList: true, subtree: true, attributes: true });
+    // ResizeObserver：監聴容器尺寸變化（縮放時觸發）
+    const resObs = new ResizeObserver(() => setTimeout(updatePdfCanvasRect, 80));
+    resObs.observe(container);
+    // 初始化
+    setTimeout(updatePdfCanvasRect, 100);
+    return () => { mutObs.disconnect(); resObs.disconnect(); };
+  }, [updatePdfCanvasRect]);
+
+  // 當 scale 變化時重新計算（縮放按鈕會觸發）
+  useEffect(() => {
+    const timer = setTimeout(updatePdfCanvasRect, 150);
+    return () => clearTimeout(timer);
+  }, [scale, updatePdfCanvasRect]);
+
+  // 取得 highlight canvas 的實際像素尺寸（用 pdfCanvasRect）
   const getCanvasPixelSize = () => {
-    // 找 PDF.js 渲染的主 canvas（最大的那個）
+    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
+      return { w: pdfCanvasRect.w, h: pdfCanvasRect.h };
+    }
+    // fallback：用 PDF.js canvas 的 getBoundingClientRect
     const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
     if (pdfCanvases && pdfCanvases.length > 0) {
       let mainCanvas: HTMLCanvasElement | null = null;
@@ -429,35 +465,11 @@ export default function PdfViewer({
         if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
       }
     }
-    // fallback：用 highlight canvas 自身的 rect
     const canvas = highlightCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     return { w: rect.width, h: rect.height };
   };
-
-  // ResizeObserver：監聽 highlight canvas 尺寸變化，PDF 縮放後自動重繪筆跡
-  useEffect(() => {
-    const canvas = highlightCanvasRef.current;
-    if (!canvas) return;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 0 && height > 0) {
-          setCanvasDisplaySize({ w: width, h: height });
-        }
-      }
-    });
-    observer.observe(canvas);
-    // 初始化一次（canvas 剛掛載時可能已有尺寸）
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      setCanvasDisplaySize({ w: rect.width, h: rect.height });
-    }
-    return () => observer.disconnect();
-  // highlightMode 改變時需重新掛載 observer（canvas 可能重新渲染）
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightMode]);
 
   // 在 highlightMode 下，只對 canvas（書寫層）加入 non-passive touchstart/touchmove
   // 不加在 container 上，讓容器保持可單指滾動（放大後可上下拖曳）
@@ -532,19 +544,33 @@ export default function PdfViewer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlights]);
 
-  // 當 highlights、highlightMode 或 canvasDisplaySize 變化時，重繪 canvas
-  // canvasDisplaySize 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
+  // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
+  // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
   useEffect(() => {
     if (!highlightMode) return;
-    // 稍微延遲確保 canvas 已掛載並取得正確尺寸
+    // 稍微延遲確保 canvas 已掟載並取得正確尺寸
     const timer = setTimeout(() => redrawHighlights(), 50);
     return () => clearTimeout(timer);
-  }, [highlights, highlightMode, canvasDisplaySize, redrawHighlights]);
+  }, [highlights, highlightMode, pdfCanvasRect, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
-  // 使用 PDF 頁面 canvas 的 rect 確保縮放後座標正確
+  // 使用 pdfCanvasRect（PDF.js canvas 的實際位置）確保縮放後座標正確
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // 找 PDF.js 渲染的主 canvas
+    // 優先用已計算的 pdfCanvasRect
+    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
+      const container = pdfRelativeContainerRef.current;
+      if (container) {
+        const containerRect = container.getBoundingClientRect();
+        // 計算相對於 PDF.js canvas 的座標
+        const pdfLeft = containerRect.left + pdfCanvasRect.left;
+        const pdfTop = containerRect.top + pdfCanvasRect.top;
+        return {
+          x: (e.clientX - pdfLeft) / pdfCanvasRect.w,
+          y: (e.clientY - pdfTop) / pdfCanvasRect.h,
+        };
+      }
+    }
+    // fallback：直接用 PDF.js canvas 的 getBoundingClientRect
     const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
     let refRect: DOMRect | null = null;
     if (pdfCanvases && pdfCanvases.length > 0) {
@@ -911,6 +937,7 @@ export default function PdfViewer({
         {/* PDF 文件 */}
         {!error && (
           <div
+            ref={pdfRelativeContainerRef}
             className="relative"
             style={{
               // 書寫模式下全面禁止文字選取
@@ -968,16 +995,16 @@ export default function PdfViewer({
               </div>
             ) : null}
 
-            {/* 螢光筆 canvas overlay（在 PDF 上方） */}
-            {highlightMode && (
+            {/* 螢光筆 canvas overlay（精確對齊 PDF.js canvas） */}
+            {highlightMode && pdfCanvasRect && (
               <canvas
                 ref={highlightCanvasRef}
                 style={{
                   position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  height: '100%',
+                  top: pdfCanvasRect.top,
+                  left: pdfCanvasRect.left,
+                  width: pdfCanvasRect.w,
+                  height: pdfCanvasRect.h,
                   zIndex: 20,
                   // 拖曳模式：pointer-events none 讓觸控穿透到 PDF 容器
                   pointerEvents: isPanMode ? 'none' : 'auto',
