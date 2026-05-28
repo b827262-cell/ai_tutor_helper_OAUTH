@@ -1928,6 +1928,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [penColor, setPenColor] = useState("#000000");
   const [penLineWidth] = useState(3);
   const [eraserSize] = useState(30);
+  // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
+  const [eraserColor, setEraserColor] = useState<string | null>(null);
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
   const PEN_COLORS = [
@@ -2534,6 +2536,50 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   title={c.label}
                 />
               ))}
+              {/* 橡皮擦顏色選擇：可選擇只擦特定顏色 */}
+              {highlightMode && annotationMode === "eraser" && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  <span className="text-[10px] text-muted-foreground mr-0.5">擦：</span>
+                  {/* 全部 */}
+                  <button
+                    onClick={() => setEraserColor(null)}
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors border ${
+                      eraserColor === null
+                        ? 'bg-gray-400 text-white border-gray-500'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background border-transparent'
+                    }`}
+                    title="擦除全部顏色"
+                  >全部</button>
+                  {/* 各螢光筆顏色 */}
+                  {HIGHLIGHT_COLORS.map(c => (
+                    <button
+                      key={c.value}
+                      onClick={() => setEraserColor(c.value)}
+                      className={`w-5 h-5 rounded-full border-2 transition-all ${
+                        eraserColor === c.value
+                          ? 'border-foreground scale-110'
+                          : 'border-transparent hover:border-muted-foreground'
+                      }`}
+                      style={{ background: c.value }}
+                      title={`只擦${c.label}`}
+                    />
+                  ))}
+                  {/* 一般筆顏色 */}
+                  {PEN_COLORS.map(c => (
+                    <button
+                      key={c.value}
+                      onClick={() => setEraserColor(c.value)}
+                      className={`w-5 h-5 rounded-full border-2 transition-all ${
+                        eraserColor === c.value
+                          ? 'border-foreground scale-110'
+                          : 'border-transparent hover:border-muted-foreground'
+                      }`}
+                      style={{ background: c.value }}
+                      title={`只擦${c.label}`}
+                    />
+                  ))}
+                </div>
+              )}
               {/* 一般筆顏色選擇 */}
               {highlightMode && annotationMode === "pen" && PEN_COLORS.map(c => (
                 <button
@@ -2603,8 +2649,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             annotationMode={annotationMode}
             penColor={penColor}
             penLineWidth={penLineWidth}
-            eraserSize={eraserSize}
-            highlights={pageHighlights[currentPage] ?? []}
+             eraserSize={eraserSize}
+             eraserColor={eraserColor}
+             highlights={pageHighlights[currentPage] ?? []}
             onHighlightsChange={handleHighlightsChange}
           />
         </div>

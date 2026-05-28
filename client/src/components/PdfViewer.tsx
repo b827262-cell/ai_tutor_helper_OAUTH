@@ -99,6 +99,8 @@ interface PdfViewerProps {
   penLineWidth?: number;
   /** 橡皮擦大小（預設 30） */
   eraserSize?: number;
+  /** 橡皮擦顏色筛選：null = 擦除全部，字串 = 只擦該顏色 */
+  eraserColor?: string | null;
   /** 當前頁的螢光筆標記（由父層管理） */
   highlights?: HighlightMark[];
   /** 螢光筆標記變更回調（由父層儲存） */
@@ -130,6 +132,7 @@ export default function PdfViewer({
   penColor = "#000000",
   penLineWidth = 3,
   eraserSize = 30,
+  eraserColor = null,
   highlights = [],
   onHighlightsChange,
 }: PdfViewerProps) {
@@ -590,7 +593,12 @@ export default function PdfViewer({
       const eraserRadius = eraserSize / 2000; // 橡皮擦半徑（相對坐標）
       const eraserPath = stroke;
       const remaining = highlights.filter(mark => {
-        // 檢查 mark 的線段是否被橡皮擦路徑中的任一點觸碰
+        // 顏色橡皮擦：若設定了 eraserColor，只擦該顏色的標記
+        if (eraserColor !== null && eraserColor !== undefined) {
+          // 顏色不符的直接保留
+          if (mark.color !== eraserColor) return true;
+        }
+        // 檢查 mark 的線段是否被橡皮擦路徑中的任一點觸碘
         for (const ep of eraserPath) {
           // 點到線段的距離
           const dx = mark.x1 - mark.x0;
@@ -880,7 +888,16 @@ export default function PdfViewer({
                   width: '100%',
                   height: '100%',
                   zIndex: 20,
-                  cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
+                  // 橡皮擦模式：動態 SVG 圓形游標（大小對應 eraserSize）
+                  cursor: annotationMode === 'eraser'
+                    ? (() => {
+                        const r = Math.max(8, eraserSize / 2);
+                        const d = r * 2;
+                        const color = eraserColor ? eraserColor.replace('#', '%23') : '%23888888';
+                        const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${d}' height='${d}'><circle cx='${r}' cy='${r}' r='${r - 1}' fill='none' stroke='${color}' stroke-width='1.5' stroke-dasharray='4 2' opacity='0.8'/></svg>`;
+                        return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
+                      })()
+                    : 'crosshair',
                   // 書寫模式下鎖定 touchAction 防止 iOS 滾動頁面
                   touchAction: 'none',
                   userSelect: 'none',
