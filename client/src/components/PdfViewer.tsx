@@ -154,6 +154,8 @@ export default function PdfViewer({
   const currentStrokeIdRef = useRef<string>(`stroke_${Date.now()}_${Math.random()}`);
   // PDF canvas 的實際尺寸（用於座標轉換）
   const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
+  // highlight canvas 的顯示尺寸（由 ResizeObserver 追蹤，尺寸變化時觸發重繪）
+  const [canvasDisplaySize, setCanvasDisplaySize] = useState<{ w: number; h: number } | null>(null);
 
   // 截圖函式：直接讀取 PDF.js 渲染的 canvas
   const captureCurrentPage = useCallback(() => {
@@ -380,6 +382,29 @@ export default function PdfViewer({
     return { w: rect.width, h: rect.height };
   };
 
+  // ResizeObserver：監聽 highlight canvas 尺寸變化，PDF 縮放後自動重繪筆跡
+  useEffect(() => {
+    const canvas = highlightCanvasRef.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          setCanvasDisplaySize({ w: width, h: height });
+        }
+      }
+    });
+    observer.observe(canvas);
+    // 初始化一次（canvas 剛掛載時可能已有尺寸）
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setCanvasDisplaySize({ w: rect.width, h: rect.height });
+    }
+    return () => observer.disconnect();
+  // highlightMode 改變時需重新掛載 observer（canvas 可能重新渲染）
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightMode]);
+
   // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆）
   const redrawHighlights = useCallback(() => {
     const canvas = highlightCanvasRef.current;
@@ -434,13 +459,14 @@ export default function PdfViewer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlights]);
 
-  // 當 highlights 或 highlightMode 變化時，重繪 canvas
+  // 當 highlights、highlightMode 或 canvasDisplaySize 變化時，重繪 canvas
+  // canvasDisplaySize 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
   useEffect(() => {
     if (!highlightMode) return;
     // 稍微延遲確保 canvas 已掛載並取得正確尺寸
     const timer = setTimeout(() => redrawHighlights(), 50);
     return () => clearTimeout(timer);
-  }, [highlights, highlightMode, redrawHighlights]);
+  }, [highlights, highlightMode, canvasDisplaySize, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
