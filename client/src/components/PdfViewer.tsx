@@ -457,9 +457,9 @@ export default function PdfViewer({
     const pos = getRelativePos(e);
     if (!pos) return;
     const stroke = currentStrokeRef.current;
-    if (stroke.length === 0) { stroke.push(pos); return; }
-    const prev = stroke[stroke.length - 1];
-    // 即時繪製到 canvas
+    stroke.push(pos);
+    if (stroke.length < 2) return;
+    // 即時繪製：先重繪所有已儲存標記，再畫當前筆劃（避免 multiply 疊加越來越濃）
     const canvas = highlightCanvasRef.current;
     if (canvas) {
       const size = getCanvasPixelSize();
@@ -467,7 +467,38 @@ export default function PdfViewer({
         const ctx = canvas.getContext("2d");
         if (ctx) {
           const dpr = window.devicePixelRatio || 1;
+          // 清除並重繪已儲存標記
+          canvas.width = size.w * dpr;
+          canvas.height = size.h * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, size.w, size.h);
+          for (const mark of highlights) {
+            const markType = mark.type ?? "highlighter";
+            ctx.save();
+            if (markType === "eraser") {
+              ctx.globalCompositeOperation = "destination-out";
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = "rgba(0,0,0,1)";
+              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+            } else if (markType === "pen") {
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = mark.color;
+              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+            } else {
+              ctx.globalCompositeOperation = "multiply";
+              ctx.globalAlpha = 0.45;
+              ctx.strokeStyle = mark.color;
+              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+            }
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            ctx.moveTo(mark.x0 * size.w, mark.y0 * size.h);
+            ctx.lineTo(mark.x1 * size.w, mark.y1 * size.h);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // 畫當前筆劃（整條路徑一次畫完，避免 multiply 疊加）
           ctx.save();
           if (annotationMode === "eraser") {
             ctx.globalCompositeOperation = "destination-out";
@@ -479,7 +510,6 @@ export default function PdfViewer({
             ctx.strokeStyle = penColor;
             ctx.lineWidth = penLineWidth * (size.w / 1000);
           } else {
-            // 螢光筆：用 multiply 模式，不遇蓋文字
             ctx.globalCompositeOperation = "multiply";
             ctx.globalAlpha = 0.45;
             ctx.strokeStyle = highlightColor;
@@ -488,14 +518,15 @@ export default function PdfViewer({
           ctx.lineCap = "round";
           ctx.lineJoin = "round";
           ctx.beginPath();
-          ctx.moveTo(prev.x * size.w, prev.y * size.h);
-          ctx.lineTo(pos.x * size.w, pos.y * size.h);
+          ctx.moveTo(stroke[0].x * size.w, stroke[0].y * size.h);
+          for (let i = 1; i < stroke.length; i++) {
+            ctx.lineTo(stroke[i].x * size.w, stroke[i].y * size.h);
+          }
           ctx.stroke();
           ctx.restore();
         }
       }
     }
-    stroke.push(pos);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {

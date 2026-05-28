@@ -113,8 +113,8 @@ function drawCatmullRom(ctx: CanvasRenderingContext2D, points: Point[], color: s
     ctx.strokeStyle = "rgba(0,0,0,1)";
     ctx.lineWidth = baseWidth;
   } else if (isHighlighter) {
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 0.35;
+    ctx.globalCompositeOperation = "multiply";
+    ctx.globalAlpha = 0.45;
     ctx.strokeStyle = color;
     ctx.lineWidth = baseWidth;
   } else {
