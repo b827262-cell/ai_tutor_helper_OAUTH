@@ -398,21 +398,32 @@ export default function PdfViewer({
 
   // 用 ResizeObserver 追蹤 PDF.js 渲染的主 canvas 的實際位置和尺寸
   // 讓 canvas overlay 可以精確對齊 PDF 頁面（不管縮放比例是多少）
-  const updatePdfCanvasRect = useCallback(() => {
+  const updatePdfCanvasRect = useCallback((retryCount = 0) => {
     const container = pdfRelativeContainerRef.current;
     if (!container) return;
     const canvases = container.querySelectorAll('canvas');
-    if (!canvases.length) return;
+    if (!canvases.length) {
+      // PDF.js 還沒渲染完成，稍後重試
+      if (retryCount < 5) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 100);
+      return;
+    }
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
     canvases.forEach(c => {
-      const area = c.offsetWidth * c.offsetHeight;
+      // 用 getBoundingClientRect 而非 offsetWidth，避免對齊問題
+      const rect = c.getBoundingClientRect();
+      const area = rect.width * rect.height;
       if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
-    if (!mainCanvas || mainCanvas.offsetWidth === 0) return;
-    // 計算相對於父容器的位置
+    if (!mainCanvas) return;
     const containerRect = container.getBoundingClientRect();
     const canvasRect = mainCanvas.getBoundingClientRect();
+    // 如果 canvas 尺寸為 0（還在渲染中），重試
+    if (canvasRect.width === 0 || canvasRect.height === 0) {
+      if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
+      return;
+    }
+    // 計算相對於父容器的位置
     setPdfCanvasRect({
       top: canvasRect.top - containerRect.top,
       left: canvasRect.left - containerRect.left,
@@ -421,29 +432,52 @@ export default function PdfViewer({
     });
     setPdfCanvasSize({ w: canvasRect.width, h: canvasRect.height });
     setCanvasDisplaySize({ w: canvasRect.width, h: canvasRect.height });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // MutationObserver：監聴 PDF 渲染完成（canvas 新增時更新位置）
+  // MutationObserver：監聴 PDF 渲染完成（canvas 新增或屬性變化時更新位置）
   useEffect(() => {
     const container = pdfRelativeContainerRef.current;
     if (!container) return;
-    const mutObs = new MutationObserver(() => {
-      // 延遲一小段確保 PDF.js 完成渲染
-      setTimeout(updatePdfCanvasRect, 80);
-    });
-    mutObs.observe(container, { childList: true, subtree: true, attributes: true });
-    // ResizeObserver：監聴容器尺寸變化（縮放時觸發）
-    const resObs = new ResizeObserver(() => setTimeout(updatePdfCanvasRect, 80));
+    let rafId: number | null = null;
+    const scheduleUpdate = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      // 用 rAF 確保瀏覽器 layout 完成後再讀取位置
+      rafId = requestAnimationFrame(() => {
+        rafId = requestAnimationFrame(() => {
+          updatePdfCanvasRect(0);
+        });
+      });
+    };
+    const mutObs = new MutationObserver(scheduleUpdate);
+    mutObs.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['width', 'height', 'style'] });
+    // ResizeObserver：監聴 canvas 尺寸變化（縮放時觸發）
+    const resObs = new ResizeObserver(scheduleUpdate);
     resObs.observe(container);
+    // 監聴容器內所有 canvas（直接追蹤 canvas 尺寸變化）
+    const observeCanvases = () => {
+      container.querySelectorAll('canvas').forEach(c => resObs.observe(c));
+    };
+    observeCanvases();
     // 初始化
-    setTimeout(updatePdfCanvasRect, 100);
-    return () => { mutObs.disconnect(); resObs.disconnect(); };
+    scheduleUpdate();
+    return () => {
+      mutObs.disconnect();
+      resObs.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [updatePdfCanvasRect]);
 
   // 當 scale 變化時重新計算（縮放按鈕會觸發）
+  // PDF.js 重新渲染需要時間，特別是縮小時舊 canvas 被移除後新 canvas 還沒有尺寸
+  // 用多次延遲確保捕捉到渲染完成的狀態
   useEffect(() => {
-    const timer = setTimeout(updatePdfCanvasRect, 150);
-    return () => clearTimeout(timer);
+    const timers = [
+      setTimeout(() => updatePdfCanvasRect(0), 100),
+      setTimeout(() => updatePdfCanvasRect(0), 300),
+      setTimeout(() => updatePdfCanvasRect(0), 600),
+    ];
+    return () => timers.forEach(clearTimeout);
   }, [scale, updatePdfCanvasRect]);
 
   // 取得 highlight canvas 的實際像素尺寸（用 pdfCanvasRect）
