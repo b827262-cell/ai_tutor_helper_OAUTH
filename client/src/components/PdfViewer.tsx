@@ -319,9 +319,20 @@ export default function PdfViewer({
     onPageChange?.(next);
   };
 
-  const zoomIn = () => setInternalScale((prev) => Math.min(prev + 0.25, 3.0));
-  const zoomOut = () => setInternalScale((prev) => Math.max(prev - 0.25, 0.5));
-  const resetZoom = () => setInternalScale(1.0);
+  const zoomIn = () => {
+    const next = Math.min(internalScale + 0.25, 3.0);
+    setInternalScale(next);
+    onScaleChange?.(next);
+  };
+  const zoomOut = () => {
+    const next = Math.max(internalScale - 0.25, 0.5);
+    setInternalScale(next);
+    onScaleChange?.(next);
+  };
+  const resetZoom = () => {
+    setInternalScale(1.0);
+    onScaleChange?.(1.0);
+  };
 
   // 計算實際渲染寬度：容器寬度 * scale（留 8px padding 兩側）
   const renderWidth = Math.max(200, (containerWidth - 8) * scale);
@@ -636,39 +647,34 @@ export default function PdfViewer({
   }, [highlights, highlightMode, pdfCanvasRect, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
-  // 使用 pdfCanvasRect（PDF.js canvas 的實際位置）確保縮放後座標正確
+  // 直接用 PDF.js canvas 的 getBoundingClientRect（viewport 相對位置）
+  // 這樣不受 scrollTop 影響，且不依賴 pdfCanvasRect 的 top/left
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // 優先用已計算的 pdfCanvasRect
-    if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
-      const container = pdfRelativeContainerRef.current;
-      if (container) {
-        const containerRect = container.getBoundingClientRect();
-        // 計算相對於 PDF.js canvas 的座標
-        const pdfLeft = containerRect.left + pdfCanvasRect.left;
-        const pdfTop = containerRect.top + pdfCanvasRect.top;
-        return {
-          x: (e.clientX - pdfLeft) / pdfCanvasRect.w,
-          y: (e.clientY - pdfTop) / pdfCanvasRect.h,
-        };
-      }
-    }
-    // fallback：直接用 PDF.js canvas 的 getBoundingClientRect
-    const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
-    let refRect: DOMRect | null = null;
-    if (pdfCanvases && pdfCanvases.length > 0) {
+    // 直接查找 PDF.js canvas（最大面積的 canvas）的 viewport 位置
+    const container = pdfRelativeContainerRef.current;
+    if (container) {
+      const canvases = container.querySelectorAll('canvas');
       let mainCanvas: HTMLCanvasElement | null = null;
       let maxArea = 0;
-      pdfCanvases.forEach(c => {
-        const area = c.offsetWidth * c.offsetHeight;
+      canvases.forEach(c => {
+        const r = c.getBoundingClientRect();
+        const area = r.width * r.height;
         if (area > maxArea) { maxArea = area; mainCanvas = c; }
       });
-      if (mainCanvas) refRect = mainCanvas.getBoundingClientRect();
+      if (mainCanvas) {
+        const rect = mainCanvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          return {
+            x: (e.clientX - rect.left) / rect.width,
+            y: (e.clientY - rect.top) / rect.height,
+          };
+        }
+      }
     }
-    if (!refRect) {
-      const canvas = highlightCanvasRef.current;
-      if (!canvas) return null;
-      refRect = canvas.getBoundingClientRect();
-    }
+    // fallback：用 highlight canvas 的 getBoundingClientRect
+    const canvas = highlightCanvasRef.current;
+    if (!canvas) return null;
+    const refRect = canvas.getBoundingClientRect();
     if (refRect.width === 0 || refRect.height === 0) return null;
     return {
       x: (e.clientX - refRect.left) / refRect.width,
@@ -857,14 +863,19 @@ export default function PdfViewer({
               onClick={zoomOut}
               disabled={scale <= 0.5 || loading}
               className="h-7 w-7"
-              title="縮小"
+              title="縮小 (-25%)"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </Button>
+            {/* 縮放百分比顯示，點擊回到 100% */}
             <button
               onClick={resetZoom}
-              className="text-xs text-muted-foreground min-w-[44px] text-center hover:text-foreground transition-colors"
-              title="點擊重設縮放"
+              className={`text-xs min-w-[44px] text-center transition-colors px-1 py-0.5 rounded ${
+                Math.round(scale * 100) !== 100
+                  ? 'text-primary font-semibold hover:bg-primary/10'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+              title="點擊回到 100%"
             >
               {Math.round(scale * 100)}%
             </button>
@@ -874,7 +885,7 @@ export default function PdfViewer({
               onClick={zoomIn}
               disabled={scale >= 3.0 || loading}
               className="h-7 w-7"
-              title="放大"
+              title="放大 (+25%)"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </Button>
@@ -884,7 +895,7 @@ export default function PdfViewer({
               onClick={resetZoom}
               disabled={loading}
               className="h-7 w-7"
-              title="適合寬度（重設縮放）"
+              title="回到 100%"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </Button>

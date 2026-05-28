@@ -1763,7 +1763,10 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
                     onHighlightsChange={handlePdfHighlightsChange}
                     isPanMode={pdfIsPanMode}
                     onPanModeChange={setPdfIsPanMode}
+<<<<<<< Updated upstream
                     onScaleChange={setPdfScale}
+=======
+>>>>>>> Stashed changes
                   />
                 )}
               </div>
