@@ -1034,3 +1034,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 螢光筆資料庫：建立 pdf_highlights 表，儲存用戶/書本/頁碼/顏色/路徑
 - [x] 螢光筆後端 API：pdfHighlights router（getHighlights/saveHighlights/clearHighlights）
 - [x] 螢光筆持久化：標記自動儲存到資料庫，重新開啟書本時自動載入
+- [x] 繪圖板升級：修復線條平滑（Catmull-Rom 插值）
+- [x] 繪圖板升級：可調大小橡皮擦（移動時顯示圓圈游標）
+- [x] 繪圖板升級：形狀工具（直線、矩形、圓形、橢圓）
+- [x] 繪圖板升級：箭頭工具（單箭頭、雙箭頭）
+- [x] 繪圖板升級：數學符號面板（∫ ∂ ∑ ∞ √ π ± × ÷ ≤ ≥ ≠ ∈ ∀ ∃ 等）
+- [x] 繪圖板升級：文字工具（可輸入、拖曳移動）
+- [x] 繪圖板升級：匯入圖片（從相簿/檔案選圖，貼到畫布可拖曳移動）
+- [x] 智能筆記：加入「開啟繪圖板」按鈕，繪圖結果自動加入筆記圖片

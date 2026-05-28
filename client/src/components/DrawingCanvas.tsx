@@ -1,66 +1,291 @@
 /**
- * DrawingCanvas — 全螢幕手寫繪圖板
- * 設計原則：
- * - 全螢幕蓋板（fixed inset-0 z-50），最大化書寫空間
- * - 頂部：題目摘要（可折疊）
- * - 底部：工具列（筆/橡皮、顏色、線寬、復原、清除）+ 送出按鈕
- * - 棕櫚拒絕：只接受 Apple Pencil (pointerType="pen") 和滑鼠，忽略手掌觸碰
- * - 壓感：Apple Pencil pressure → 動態線寬
- * - 橫線背景：像筆記本，幫助對齊
+ * DrawingCanvas v3 — 全功能繪圖板
+ * 工具：筆、橡皮擦（可調大小）、直線、矩形、圓/橢圓、單箭頭、雙箭頭、文字、數學符號、匯入圖片
+ * 修復：Catmull-Rom 平滑筆跡（不再斷線）、直接操作 canvas 消除 re-render 延遲
  */
 import { useRef, useState, useEffect, useCallback, useLayoutEffect } from "react";
-import { Pen, Eraser, Trash2, RotateCcw, Check, X, ChevronDown, ChevronUp, Minus } from "lucide-react";
+import {
+  Pen, Eraser, Trash2, RotateCcw, Check, X,
+  ChevronDown, ChevronUp, Type, Minus, Square,
+  Circle, ArrowRight, Image as ImageIcon, Sigma,
+  Redo2, Move
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-interface DrawingCanvasProps {
-  /** 題目文字（顯示在頂部摘要列） */
+export interface DrawingCanvasProps {
   questionText?: string;
-  /** 完成後回傳 base64 PNG，並關閉 */
+  /** 完成後回傳 base64 PNG */
   onSubmit: (imageDataUrl: string) => void;
-  /** 取消/關閉 */
   onCancel: () => void;
+  /** 獨立筆記模式（隱藏題目列和「送出 AI 批改」文字） */
+  noteMode?: boolean;
+  /** 送出按鈕文字 */
+  submitLabel?: string;
 }
 
+// ─── 型別 ──────────────────────────────────────────────────────────────────
+type ToolType = "pen" | "eraser" | "line" | "rect" | "circle" | "ellipse"
+  | "arrow" | "arrow2" | "text" | "symbol" | "image";
+
+type Point = { x: number; y: number; pressure: number };
+
+interface Stroke {
+  type: "pen";
+  points: Point[];
+  color: string;
+  width: number;
+}
+interface EraserStroke {
+  type: "eraser";
+  points: Point[];
+  width: number;
+}
+interface ShapeItem {
+  type: "line" | "rect" | "circle" | "ellipse" | "arrow" | "arrow2";
+  x1: number; y1: number; x2: number; y2: number;
+  color: string;
+  width: number;
+}
+interface TextItem {
+  type: "text";
+  id: string;
+  x: number; y: number;
+  text: string;
+  color: string;
+  fontSize: number;
+}
+interface ImageItem {
+  type: "image";
+  id: string;
+  x: number; y: number;
+  w: number; h: number;
+  src: string; // dataURL
+}
+
+type DrawItem = Stroke | EraserStroke | ShapeItem | TextItem | ImageItem;
+
+// ─── 常數 ──────────────────────────────────────────────────────────────────
 const COLORS = [
   { value: "#1a1a1a", label: "黑" },
   { value: "#1d4ed8", label: "藍" },
   { value: "#dc2626", label: "紅" },
   { value: "#16a34a", label: "綠" },
   { value: "#9333ea", label: "紫" },
+  { value: "#d97706", label: "橙" },
+];
+const WIDTHS = [1, 2, 4, 7];
+const ERASER_SIZES = [10, 20, 40, 70];
+
+const MATH_SYMBOLS = [
+  "∫", "∬", "∭", "∮", "∂", "∇", "∑", "∏",
+  "√", "∛", "∞", "π", "ε", "δ", "θ", "λ",
+  "μ", "σ", "φ", "ω", "α", "β", "γ",
+  "±", "×", "÷", "≤", "≥", "≠", "≈", "≡",
+  "∈", "∉", "⊂", "⊃", "∪", "∩", "∀", "∃",
+  "→", "←", "↔", "⇒", "⇐", "⇔",
+  "¹", "²", "³", "ⁿ", "₁", "₂", "₃", "ₙ",
+  "°", "′", "″", "‖", "⊥", "∠", "△", "□",
+  "lim", "log", "ln", "sin", "cos", "tan",
+  "dx", "dy", "dt", "Δx", "Δy",
 ];
 
-const WIDTHS = [1, 2, 4, 7];
+// ─── 繪圖輔助函式 ──────────────────────────────────────────────────────────
+function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#e5e7eb";
+  ctx.lineWidth = 0.5;
+  for (let y = 36; y < h; y += 36) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.strokeStyle = "#fca5a5";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(48, 0); ctx.lineTo(48, h); ctx.stroke();
+}
 
-type Point = { x: number; y: number; pressure: number };
-type Stroke = { points: Point[]; color: string; width: number; isEraser: boolean };
+function drawCatmullRom(
+  ctx: CanvasRenderingContext2D,
+  points: Point[],
+  color: string,
+  baseWidth: number,
+  isEraser: boolean
+) {
+  if (points.length < 2) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (isEraser) {
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.strokeStyle = "rgba(0,0,0,1)";
+    ctx.lineWidth = baseWidth;
+  } else {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = color;
+  }
+  if (points.length === 2) {
+    const p = isEraser ? 0.5 : (points[1].pressure > 0 ? points[1].pressure : 0.5);
+    if (!isEraser) ctx.lineWidth = baseWidth * (0.5 + p);
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    ctx.lineTo(points[1].x, points[1].y);
+    ctx.stroke();
+    ctx.restore(); return;
+  }
+  const pts = [
+    { x: points[0].x * 2 - points[1].x, y: points[0].y * 2 - points[1].y, pressure: points[0].pressure },
+    ...points,
+    { x: points[points.length - 1].x * 2 - points[points.length - 2].x, y: points[points.length - 1].y * 2 - points[points.length - 2].y, pressure: points[points.length - 1].pressure },
+  ];
+  ctx.beginPath();
+  ctx.moveTo(pts[1].x, pts[1].y);
+  for (let i = 1; i < pts.length - 2; i++) {
+    const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    if (!isEraser) {
+      const pr = p2.pressure > 0 ? p2.pressure : 0.5;
+      ctx.lineWidth = baseWidth * (0.5 + pr);
+    }
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
 
-export default function DrawingCanvas({ questionText, onSubmit, onCancel }: DrawingCanvasProps) {
+function drawArrowHead(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, size: number) {
+  const angle = Math.atan2(toY - fromY, toX - fromX);
+  ctx.beginPath();
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - size * Math.cos(angle - Math.PI / 6), toY - size * Math.sin(angle - Math.PI / 6));
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - size * Math.cos(angle + Math.PI / 6), toY - size * Math.sin(angle + Math.PI / 6));
+  ctx.stroke();
+}
+
+function drawShape(ctx: CanvasRenderingContext2D, item: ShapeItem) {
+  ctx.save();
+  ctx.strokeStyle = item.color;
+  ctx.lineWidth = item.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.globalCompositeOperation = "source-over";
+  const { x1, y1, x2, y2 } = item;
+  const arrowSize = Math.max(10, item.width * 4);
+  switch (item.type) {
+    case "line":
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      break;
+    case "rect":
+      ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+      break;
+    case "circle": {
+      const r = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+      ctx.beginPath(); ctx.arc(x1, y1, r, 0, Math.PI * 2); ctx.stroke();
+      break;
+    }
+    case "ellipse": {
+      const rx = Math.abs(x2 - x1) / 2, ry = Math.abs(y2 - y1) / 2;
+      const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      break;
+    }
+    case "arrow":
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      drawArrowHead(ctx, x1, y1, x2, y2, arrowSize);
+      break;
+    case "arrow2":
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      drawArrowHead(ctx, x1, y1, x2, y2, arrowSize);
+      drawArrowHead(ctx, x2, y2, x1, y1, arrowSize);
+      break;
+  }
+  ctx.restore();
+}
+
+function drawTextItem(ctx: CanvasRenderingContext2D, item: TextItem) {
+  if (!item.text) return;
+  ctx.save();
+  ctx.font = `${item.fontSize}px "Noto Sans TC", "Helvetica Neue", sans-serif`;
+  ctx.fillStyle = item.color;
+  ctx.textBaseline = "top";
+  ctx.globalCompositeOperation = "source-over";
+  const lines = item.text.split("\n");
+  lines.forEach((line, i) => {
+    ctx.fillText(line, item.x, item.y + i * (item.fontSize * 1.4));
+  });
+  ctx.restore();
+}
+
+function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache: Map<string, HTMLImageElement>) {
+  const img = imgCache.get(item.id);
+  if (!img) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(img, item.x, item.y, item.w, item.h);
+  ctx.restore();
+}
+
+// ─── 主元件 ────────────────────────────────────────────────────────────────
+export default function DrawingCanvas({
+  questionText, onSubmit, onCancel, noteMode = false, submitLabel
+}: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const [redoStack, setRedoStack] = useState<Stroke[]>([]);
-  const currentStrokeRef = useRef<Stroke | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 所有繪圖項目（用 ref 避免 re-render 延遲）
+  const itemsRef = useRef<DrawItem[]>([]);
+  const redoRef = useRef<DrawItem[]>([]);
+  const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+
+  // 當前繪製中的筆畫/形狀
+  const currentStrokeRef = useRef<Stroke | EraserStroke | null>(null);
+  const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const currentShapeRef = useRef<ShapeItem | null>(null);
   const isDrawingRef = useRef(false);
-  const [tool, setTool] = useState<"pen" | "eraser">("pen");
+
+  // 橡皮擦游標位置
+  const [eraserPos, setEraserPos] = useState<{ x: number; y: number } | null>(null);
+
+  // 文字方塊（需要 DOM 渲染）
+  const [textItems, setTextItems] = useState<TextItem[]>([]);
+  const textItemsRef = useRef<TextItem[]>([]);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+
+  // 圖片項目（需要 DOM 渲染選取框）
+  const [imageItems, setImageItems] = useState<ImageItem[]>([]);
+  const imageItemsRef = useRef<ImageItem[]>([]);
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+  const dragImgRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
+  const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number } | null>(null);
+
+  // UI 狀態
+  const [tool, setTool] = useState<ToolType>("pen");
   const [color, setColor] = useState("#1a1a1a");
   const [width, setWidth] = useState(2);
+  const [eraserSize, setEraserSize] = useState(20);
+  const [fontSize, setFontSize] = useState(18);
   const [questionCollapsed, setQuestionCollapsed] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
+  const [hasContent, setHasContent] = useState(false);
+  const [showSymbolPanel, setShowSymbolPanel] = useState(false);
+  const [showEraserSizes, setShowEraserSizes] = useState(false);
 
-  // ── 畫布尺寸初始化 ──────────────────────────────────────────
+  // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
-    const updateSize = () => {
-      const container = containerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      setCanvasSize({ w: rect.width, h: rect.height });
+    const update = () => {
+      const c = containerRef.current;
+      if (!c) return;
+      const r = c.getBoundingClientRect();
+      setCanvasSize({ w: r.width, h: r.height });
     };
-    updateSize();
-    window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
   }, [questionCollapsed]);
 
-  // ── 設定 canvas 實際像素尺寸（DPR 適配）──────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || canvasSize.w === 0) return;
@@ -71,292 +296,698 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel }: Draw
     canvas.style.height = `${canvasSize.h}px`;
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.scale(dpr, dpr);
-    redrawAll(strokes, null);
+    redrawAll();
   }, [canvasSize]);
 
-  // ── 重繪所有筆畫 ──────────────────────────────────────────────
-  const redrawAll = useCallback((allStrokes: Stroke[], active: Stroke | null) => {
+  // ── 重繪 ──────────────────────────────────────────────────────────────────
+  const redrawAll = useCallback((previewShape?: ShapeItem) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const w = canvasSize.w || canvas.offsetWidth;
     const h = canvasSize.h || canvas.offsetHeight;
-
     ctx.clearRect(0, 0, w, h);
+    drawBackground(ctx, w, h);
 
-    // 白色背景
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, w, h);
-
-    // 橫線背景（筆記本風格）
-    ctx.strokeStyle = "#e5e7eb";
-    ctx.lineWidth = 0.5;
-    for (let y = 36; y < h; y += 36) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    // 左側紅色邊線（像筆記本）
-    ctx.strokeStyle = "#fca5a5";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(48, 0);
-    ctx.lineTo(48, h);
-    ctx.stroke();
-
-    const drawStroke = (stroke: Stroke) => {
-      if (stroke.points.length < 2) return;
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      if (stroke.isEraser) {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.strokeStyle = "rgba(0,0,0,1)";
-        ctx.lineWidth = stroke.width * 5;
-        ctx.beginPath();
-        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-        for (let i = 1; i < stroke.points.length; i++) {
-          const p0 = stroke.points[i - 1];
-          const p1 = stroke.points[i];
-          ctx.quadraticCurveTo(p0.x, p0.y, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
-        }
-        ctx.stroke();
-      } else {
-        ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = stroke.color;
-        // 逐段繪製，支援壓感動態線寬
-        for (let i = 1; i < stroke.points.length; i++) {
-          const p0 = stroke.points[i - 1];
-          const p1 = stroke.points[i];
-          const pressure = p1.pressure > 0 ? p1.pressure : 0.5;
-          ctx.lineWidth = stroke.width * (0.4 + pressure * 1.2);
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.quadraticCurveTo(p0.x, p0.y, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
-          ctx.stroke();
-        }
+    for (const item of itemsRef.current) {
+      if (item.type === "pen") {
+        drawCatmullRom(ctx, item.points, item.color, item.width, false);
+      } else if (item.type === "eraser") {
+        drawCatmullRom(ctx, item.points, "", item.width, true);
+      } else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) {
+        drawShape(ctx, item as ShapeItem);
+      } else if (item.type === "text") {
+        drawTextItem(ctx, item as TextItem);
+      } else if (item.type === "image") {
+        drawImageItem(ctx, item as ImageItem, imgCacheRef.current);
       }
-      ctx.restore();
-    };
+    }
 
-    allStrokes.forEach(drawStroke);
-    if (active) drawStroke(active);
+    // 當前筆畫
+    if (currentStrokeRef.current) {
+      const s = currentStrokeRef.current;
+      if (s.type === "pen") drawCatmullRom(ctx, s.points, s.color, s.width, false);
+      else if (s.type === "eraser") drawCatmullRom(ctx, s.points, "", s.width, true);
+    }
+
+    // 預覽形狀
+    if (previewShape) drawShape(ctx, previewShape);
   }, [canvasSize]);
 
-  // strokes 變化時重繪
-  useEffect(() => {
-    redrawAll(strokes, currentStrokeRef.current);
-  }, [strokes, redrawAll]);
-
-  // ── Pointer 事件（棕櫚拒絕）────────────────────────────────────
+  // ── Pointer 事件 ──────────────────────────────────────────────────────────
   const getPos = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-      pressure: e.pressure > 0 ? e.pressure : 0.5,
-    };
+    const r = canvasRef.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, pressure: e.pressure > 0 ? e.pressure : 0.5 };
   };
 
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // 棕櫚拒絕：只接受 pen（Apple Pencil）和 mouse，忽略 touch（手掌/手指）
+  const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "touch") return;
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    isDrawingRef.current = true;
     const pos = getPos(e);
-    const stroke: Stroke = {
-      points: [pos],
-      color,
-      width,
-      isEraser: tool === "eraser",
-    };
-    currentStrokeRef.current = stroke;
-    setRedoStack([]); // 新筆畫清空 redo
-  };
+    setShowSymbolPanel(false);
+    setShowEraserSizes(false);
+    setSelectedImageId(null);
+    setEditingTextId(null);
 
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current || !currentStrokeRef.current) return;
+    if (tool === "text") {
+      const newItem: TextItem = {
+        type: "text", id: `t-${Date.now()}`,
+        x: pos.x, y: pos.y, text: "", color, fontSize,
+      };
+      const updated = [...textItemsRef.current, newItem];
+      textItemsRef.current = updated;
+      setTextItems(updated);
+      setEditingTextId(newItem.id);
+      setHasContent(true);
+      return;
+    }
+
+    if (tool === "symbol") return;
+
+    if (tool === "pen" || tool === "eraser") {
+      isDrawingRef.current = true;
+      redoRef.current = [];
+      currentStrokeRef.current = tool === "pen"
+        ? { type: "pen", points: [pos], color, width }
+        : { type: "eraser", points: [pos], width: eraserSize };
+      return;
+    }
+
+    // 形狀工具
+    if (["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) {
+      isDrawingRef.current = true;
+      redoRef.current = [];
+      shapeStartRef.current = { x: pos.x, y: pos.y };
+      currentShapeRef.current = {
+        type: tool as ShapeItem["type"],
+        x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y,
+        color, width,
+      };
+    }
+  }, [tool, color, width, eraserSize, fontSize]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "touch") return;
-    e.preventDefault();
     const pos = getPos(e);
-    currentStrokeRef.current = {
-      ...currentStrokeRef.current,
-      points: [...currentStrokeRef.current.points, pos],
-    };
-    redrawAll(strokes, currentStrokeRef.current);
-  };
 
-  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // 橡皮擦游標
+    if (tool === "eraser") {
+      setEraserPos({ x: pos.x, y: pos.y });
+    } else {
+      setEraserPos(null);
+    }
+
+    if (!isDrawingRef.current) return;
+    e.preventDefault();
+
+    if (tool === "pen" || tool === "eraser") {
+      if (!currentStrokeRef.current) return;
+      const events = e.nativeEvent.getCoalescedEvents
+        ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent];
+      const r = canvasRef.current!.getBoundingClientRect();
+      for (const ev of events) {
+        currentStrokeRef.current.points.push({
+          x: ev.clientX - r.left, y: ev.clientY - r.top,
+          pressure: ev.pressure > 0 ? ev.pressure : 0.5,
+        });
+      }
+      // 增量繪製
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const s = currentStrokeRef.current;
+      const pts = s.points;
+      if (pts.length >= 4) {
+        drawCatmullRom(ctx, pts.slice(-4), s.type === "pen" ? (s as Stroke).color : "", s.width, s.type === "eraser");
+      } else if (pts.length >= 2) {
+        drawCatmullRom(ctx, pts, s.type === "pen" ? (s as Stroke).color : "", s.width, s.type === "eraser");
+      }
+      return;
+    }
+
+    // 形狀預覽
+    if (currentShapeRef.current && shapeStartRef.current) {
+      currentShapeRef.current = {
+        ...currentShapeRef.current,
+        x2: pos.x, y2: pos.y,
+      };
+      redrawAll(currentShapeRef.current);
+    }
+  }, [tool, redrawAll]);
+
+  const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current) return;
     if (e.pointerType === "touch") return;
     e.preventDefault();
     isDrawingRef.current = false;
-    const finished = currentStrokeRef.current;
-    if (finished && finished.points.length > 1) {
-      setStrokes(prev => [...prev, finished]);
+
+    if (tool === "pen" || tool === "eraser") {
+      const s = currentStrokeRef.current;
+      if (s && s.points.length >= 2) {
+        itemsRef.current = [...itemsRef.current, s];
+        setHasContent(true);
+      }
+      currentStrokeRef.current = null;
+      redrawAll();
+      return;
     }
-    currentStrokeRef.current = null;
+
+    if (currentShapeRef.current) {
+      const shape = currentShapeRef.current;
+      const dx = Math.abs(shape.x2 - shape.x1), dy = Math.abs(shape.y2 - shape.y1);
+      if (dx > 3 || dy > 3) {
+        itemsRef.current = [...itemsRef.current, shape];
+        setHasContent(true);
+      }
+      currentShapeRef.current = null;
+      shapeStartRef.current = null;
+      redrawAll();
+    }
+  }, [tool, redrawAll]);
+
+  const onPointerLeave = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    setEraserPos(null);
+    onPointerUp(e);
+  }, [onPointerUp]);
+
+  // ── 插入符號 ──────────────────────────────────────────────────────────────
+  const insertSymbol = (sym: string) => {
+    // 插入到最後一個文字方塊，或建立新的
+    if (editingTextId) {
+      const updated = textItemsRef.current.map(t =>
+        t.id === editingTextId ? { ...t, text: t.text + sym } : t
+      );
+      textItemsRef.current = updated;
+      setTextItems(updated);
+    } else {
+      const w = canvasSize.w || 400;
+      const h = canvasSize.h || 300;
+      const newItem: TextItem = {
+        type: "text", id: `t-${Date.now()}`,
+        x: w / 2 - 20, y: h / 2,
+        text: sym, color, fontSize,
+      };
+      const updated = [...textItemsRef.current, newItem];
+      textItemsRef.current = updated;
+      setTextItems(updated);
+      setEditingTextId(newItem.id);
+      setHasContent(true);
+    }
   };
 
-  // ── 工具操作 ────────────────────────────────────────────────────
+  // ── 匯入圖片 ──────────────────────────────────────────────────────────────
+  const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const src = ev.target?.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const maxW = (canvasSize.w || 800) * 0.6;
+        const maxH = (canvasSize.h || 600) * 0.6;
+        let w = img.naturalWidth, h = img.naturalHeight;
+        if (w > maxW) { h = h * maxW / w; w = maxW; }
+        if (h > maxH) { w = w * maxH / h; h = maxH; }
+        const id = `img-${Date.now()}`;
+        imgCacheRef.current.set(id, img);
+        const newItem: ImageItem = {
+          type: "image", id,
+          x: ((canvasSize.w || 800) - w) / 2,
+          y: ((canvasSize.h || 600) - h) / 2,
+          w, h, src,
+        };
+        const updated = [...imageItemsRef.current, newItem];
+        imageItemsRef.current = updated;
+        setImageItems(updated);
+        itemsRef.current = [...itemsRef.current, newItem];
+        setHasContent(true);
+        redrawAll();
+        setSelectedImageId(id);
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  // ── 圖片拖曳 ──────────────────────────────────────────────────────────────
+  const onImgPointerDown = (e: React.PointerEvent<HTMLDivElement>, id: string, isResize = false) => {
+    e.stopPropagation();
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const item = imageItemsRef.current.find(i => i.id === id);
+    if (!item) return;
+    if (isResize) {
+      resizeImgRef.current = { id, startX: e.clientX, startY: e.clientY, startW: item.w, startH: item.h };
+    } else {
+      dragImgRef.current = { id, offX: e.clientX - item.x, offY: e.clientY - item.y };
+    }
+    setSelectedImageId(id);
+  };
+
+  const onImgPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragImgRef.current) {
+      const { id, offX, offY } = dragImgRef.current;
+      const newX = e.clientX - offX, newY = e.clientY - offY;
+      const updated = imageItemsRef.current.map(i => i.id === id ? { ...i, x: newX, y: newY } : i);
+      imageItemsRef.current = updated;
+      setImageItems([...updated]);
+      itemsRef.current = itemsRef.current.map(i => i.type === "image" && i.id === id ? { ...i, x: newX, y: newY } : i);
+      redrawAll();
+    }
+    if (resizeImgRef.current) {
+      const { id, startX, startY, startW, startH } = resizeImgRef.current;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      const newW = Math.max(40, startW + dx), newH = Math.max(30, startH + dy);
+      const updated = imageItemsRef.current.map(i => i.id === id ? { ...i, w: newW, h: newH } : i);
+      imageItemsRef.current = updated;
+      setImageItems([...updated]);
+      itemsRef.current = itemsRef.current.map(i => i.type === "image" && i.id === id ? { ...i, w: newW, h: newH } : i);
+      redrawAll();
+    }
+  };
+
+  const onImgPointerUp = () => {
+    dragImgRef.current = null;
+    resizeImgRef.current = null;
+  };
+
+  // ── 文字方塊拖曳 ──────────────────────────────────────────────────────────
+  const [draggingTextId, setDraggingTextId] = useState<string | null>(null);
+  const textDragOffRef = useRef({ x: 0, y: 0 });
+
+  const onTextPointerDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    if (editingTextId === id) return;
+    e.stopPropagation(); e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDraggingTextId(id);
+    const t = textItemsRef.current.find(x => x.id === id);
+    if (t) textDragOffRef.current = { x: e.clientX - t.x, y: e.clientY - t.y };
+  };
+
+  const onTextPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingTextId) return;
+    const newX = e.clientX - textDragOffRef.current.x;
+    const newY = e.clientY - textDragOffRef.current.y;
+    const updated = textItemsRef.current.map(t => t.id === draggingTextId ? { ...t, x: newX, y: newY } : t);
+    textItemsRef.current = updated;
+    setTextItems([...updated]);
+  };
+
+  const onTextPointerUp = () => setDraggingTextId(null);
+
+  const updateTextContent = (id: string, text: string) => {
+    const updated = textItemsRef.current.map(t => t.id === id ? { ...t, text } : t);
+    textItemsRef.current = updated;
+    setTextItems(updated);
+    setHasContent(true);
+  };
+
+  const deleteTextItem = (id: string) => {
+    const updated = textItemsRef.current.filter(t => t.id !== id);
+    textItemsRef.current = updated;
+    setTextItems(updated);
+    setEditingTextId(null);
+    setHasContent(itemsRef.current.length > 0 || updated.length > 0 || imageItemsRef.current.length > 0);
+  };
+
+  // ── 復原 / 清除 ───────────────────────────────────────────────────────────
   const handleUndo = () => {
-    if (strokes.length === 0) return;
-    const last = strokes[strokes.length - 1];
-    setStrokes(prev => prev.slice(0, -1));
-    setRedoStack(prev => [...prev, last]);
+    if (itemsRef.current.length > 0) {
+      const last = itemsRef.current[itemsRef.current.length - 1];
+      redoRef.current = [...redoRef.current, last];
+      itemsRef.current = itemsRef.current.slice(0, -1);
+      // 同步文字/圖片 state
+      if (last.type === "text") {
+        const updated = textItemsRef.current.filter(t => t.id !== (last as TextItem).id);
+        textItemsRef.current = updated; setTextItems(updated);
+      } else if (last.type === "image") {
+        const updated = imageItemsRef.current.filter(i => i.id !== (last as ImageItem).id);
+        imageItemsRef.current = updated; setImageItems(updated);
+      }
+      setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || imageItemsRef.current.length > 0);
+      redrawAll();
+    } else if (textItemsRef.current.length > 0) {
+      const updated = textItemsRef.current.slice(0, -1);
+      textItemsRef.current = updated; setTextItems(updated);
+      setHasContent(updated.length > 0);
+    }
   };
 
   const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const last = redoStack[redoStack.length - 1];
-    setRedoStack(prev => prev.slice(0, -1));
-    setStrokes(prev => [...prev, last]);
+    if (redoRef.current.length === 0) return;
+    const item = redoRef.current[redoRef.current.length - 1];
+    redoRef.current = redoRef.current.slice(0, -1);
+    itemsRef.current = [...itemsRef.current, item];
+    if (item.type === "text") {
+      const updated = [...textItemsRef.current, item as TextItem];
+      textItemsRef.current = updated; setTextItems(updated);
+    } else if (item.type === "image") {
+      const updated = [...imageItemsRef.current, item as ImageItem];
+      imageItemsRef.current = updated; setImageItems(updated);
+    }
+    setHasContent(true);
+    redrawAll();
   };
 
   const handleClear = () => {
-    setStrokes([]);
-    setRedoStack([]);
-    currentStrokeRef.current = null;
-    redrawAll([], null);
+    itemsRef.current = []; redoRef.current = [];
+    textItemsRef.current = []; setTextItems([]);
+    imageItemsRef.current = []; setImageItems([]);
+    imgCacheRef.current.clear();
+    currentStrokeRef.current = null; currentShapeRef.current = null;
+    setHasContent(false); setEditingTextId(null); setSelectedImageId(null);
+    redrawAll();
   };
 
+  // ── 送出 ──────────────────────────────────────────────────────────────────
   const handleSubmit = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    redrawAll(strokes, null);
-    const dataUrl = canvas.toDataURL("image/png");
-    onSubmit(dataUrl);
+    // 把文字方塊也繪製到 canvas
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      for (const t of textItemsRef.current) drawTextItem(ctx, t);
+    }
+    onSubmit(canvas.toDataURL("image/png"));
   };
 
-  const isEmpty = strokes.length === 0;
+  // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
+  const toolGroups = [
+    {
+      label: "繪圖",
+      tools: [
+        { id: "pen" as ToolType, icon: <Pen className="w-3.5 h-3.5" />, label: "筆" },
+        { id: "eraser" as ToolType, icon: <Eraser className="w-3.5 h-3.5" />, label: "橡皮" },
+      ]
+    },
+    {
+      label: "形狀",
+      tools: [
+        { id: "line" as ToolType, icon: <Minus className="w-3.5 h-3.5" />, label: "直線" },
+        { id: "rect" as ToolType, icon: <Square className="w-3.5 h-3.5" />, label: "矩形" },
+        { id: "circle" as ToolType, icon: <Circle className="w-3.5 h-3.5" />, label: "圓" },
+        { id: "ellipse" as ToolType, icon: <span className="text-xs font-bold">⬭</span>, label: "橢圓" },
+      ]
+    },
+    {
+      label: "箭頭",
+      tools: [
+        { id: "arrow" as ToolType, icon: <ArrowRight className="w-3.5 h-3.5" />, label: "→" },
+        { id: "arrow2" as ToolType, icon: <span className="text-xs font-bold">↔</span>, label: "↔" },
+      ]
+    },
+    {
+      label: "其他",
+      tools: [
+        { id: "text" as ToolType, icon: <Type className="w-3.5 h-3.5" />, label: "文字" },
+        { id: "symbol" as ToolType, icon: <Sigma className="w-3.5 h-3.5" />, label: "符號" },
+        { id: "image" as ToolType, icon: <ImageIcon className="w-3.5 h-3.5" />, label: "圖片" },
+      ]
+    },
+  ];
+
+  const getCursor = () => {
+    if (tool === "eraser") return "none";
+    if (tool === "text") return "text";
+    if (tool === "symbol") return "default";
+    if (tool === "image") return "default";
+    return "crosshair";
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-zinc-900" style={{ touchAction: "none" }}>
-      {/* ── 頂部：題目摘要列 ─────────────────────────────────────── */}
-      <div className="shrink-0 border-b bg-amber-50 dark:bg-amber-950/30">
-        <button
-          className="w-full flex items-center gap-2 px-4 py-2.5 text-left"
-          onClick={() => setQuestionCollapsed(v => !v)}
-        >
-          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 shrink-0">題目</span>
-          <span
-            className={`flex-1 text-xs text-amber-800 dark:text-amber-300 leading-relaxed line-clamp-${questionCollapsed ? "1" : "3"}`}
-            dangerouslySetInnerHTML={{ __html: questionText ?? "" }}
-          />
-          {questionCollapsed
-            ? <ChevronDown className="w-4 h-4 text-amber-500 shrink-0" />
-            : <ChevronUp className="w-4 h-4 text-amber-500 shrink-0" />
-          }
-        </button>
-      </div>
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-zinc-900"
+      style={{ touchAction: "none" }}
+      onPointerMove={e => { onImgPointerMove(e as any); onTextPointerMove(e as any); }}
+      onPointerUp={() => { onImgPointerUp(); onTextPointerUp(); }}
+    >
+      {/* 隱藏的 file input */}
+      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageImport} />
 
-      {/* ── 中間：畫布區域（佔滿剩餘空間）──────────────────────────── */}
-      <div
-        ref={containerRef}
-        className="flex-1 relative overflow-hidden"
-        style={{ touchAction: "none" }}
-      >
+      {/* ── 頂部：題目摘要列（筆記模式隱藏）─────────────────────────── */}
+      {!noteMode && questionText && (
+        <div className="shrink-0 border-b bg-amber-50 dark:bg-amber-950/30">
+          <button
+            className="w-full flex items-center gap-2 px-4 py-2 text-left"
+            onClick={() => setQuestionCollapsed(v => !v)}
+          >
+            <span className="text-xs font-semibold text-amber-700 shrink-0">題目</span>
+            <span
+              className={`flex-1 text-xs text-amber-800 leading-relaxed ${questionCollapsed ? "line-clamp-1" : "line-clamp-3"}`}
+              dangerouslySetInnerHTML={{ __html: questionText }}
+            />
+            {questionCollapsed ? <ChevronDown className="w-4 h-4 text-amber-500 shrink-0" /> : <ChevronUp className="w-4 h-4 text-amber-500 shrink-0" />}
+          </button>
+        </div>
+      )}
+
+      {/* ── 中間：畫布 ──────────────────────────────────────────────── */}
+      <div ref={containerRef} className="flex-1 relative overflow-hidden" style={{ touchAction: "none" }}>
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 cursor-crosshair"
-          style={{ touchAction: "none" }}
+          className="absolute inset-0"
+          style={{ touchAction: "none", cursor: getCursor() }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerLeave={onPointerUp}
-          onPointerCancel={onPointerUp}
+          onPointerLeave={onPointerLeave}
+          onPointerCancel={onPointerLeave}
         />
-        {isEmpty && (
+
+        {/* 橡皮擦游標圓圈 */}
+        {tool === "eraser" && eraserPos && (
+          <div
+            className="absolute pointer-events-none border-2 border-gray-500 rounded-full"
+            style={{
+              left: eraserPos.x - eraserSize / 2,
+              top: eraserPos.y - eraserSize / 2,
+              width: eraserSize,
+              height: eraserSize,
+              background: "rgba(200,200,200,0.3)",
+            }}
+          />
+        )}
+
+        {/* 文字方塊 overlay */}
+        {textItems.map(tb => (
+          <div
+            key={tb.id}
+            className="absolute select-none"
+            style={{ left: tb.x, top: tb.y, zIndex: 10, cursor: editingTextId === tb.id ? "text" : "move" }}
+            onPointerDown={e => onTextPointerDown(e, tb.id)}
+            onDoubleClick={() => setEditingTextId(tb.id)}
+          >
+            {editingTextId === tb.id ? (
+              <div className="relative">
+                <textarea
+                  autoFocus
+                  value={tb.text}
+                  onChange={e => updateTextContent(tb.id, e.target.value)}
+                  onBlur={() => { if (!tb.text) deleteTextItem(tb.id); else setEditingTextId(null); }}
+                  className="min-w-[100px] min-h-[28px] bg-white/95 border-2 border-blue-400 rounded px-1 outline-none resize"
+                  style={{ fontSize: tb.fontSize, color: tb.color, fontFamily: '"Noto Sans TC", sans-serif', lineHeight: 1.4 }}
+                  placeholder="輸入文字..."
+                />
+                <button
+                  className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center"
+                  onPointerDown={e => { e.stopPropagation(); deleteTextItem(tb.id); }}
+                >×</button>
+              </div>
+            ) : (
+              <div
+                className="px-1 border border-dashed border-gray-300 hover:border-blue-400 rounded whitespace-pre-wrap"
+                style={{ fontSize: tb.fontSize, color: tb.color, fontFamily: '"Noto Sans TC", sans-serif', lineHeight: 1.4, background: "rgba(255,255,255,0.7)", minWidth: 30, minHeight: 20 }}
+              >
+                {tb.text || <span className="text-gray-300 text-sm">A</span>}
+              </div>
+            )}
+          </div>
+        ))}
+
+        {/* 圖片選取框 */}
+        {imageItems.map(img => selectedImageId === img.id && (
+          <div
+            key={img.id}
+            className="absolute border-2 border-blue-500"
+            style={{ left: img.x, top: img.y, width: img.w, height: img.h, zIndex: 11, cursor: "move" }}
+            onPointerDown={e => onImgPointerDown(e, img.id)}
+          >
+            {/* 右下角縮放把手 */}
+            <div
+              className="absolute bottom-0 right-0 w-4 h-4 bg-blue-500 cursor-se-resize"
+              onPointerDown={e => { e.stopPropagation(); onImgPointerDown(e, img.id, true); }}
+            />
+            {/* 刪除按鈕 */}
+            <button
+              className="absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full text-xs flex items-center justify-center"
+              onPointerDown={e => {
+                e.stopPropagation();
+                const updated = imageItemsRef.current.filter(i => i.id !== img.id);
+                imageItemsRef.current = updated; setImageItems(updated);
+                itemsRef.current = itemsRef.current.filter(i => !(i.type === "image" && (i as ImageItem).id === img.id));
+                imgCacheRef.current.delete(img.id);
+                setSelectedImageId(null);
+                setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || updated.length > 0);
+                redrawAll();
+              }}
+            >×</button>
+          </div>
+        ))}
+
+        {/* 數學符號面板 */}
+        {showSymbolPanel && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-800 border rounded-xl shadow-xl p-3 z-20 w-[420px] max-w-[95vw]">
+            <div className="text-xs font-semibold text-gray-500 mb-2">數學符號（點擊插入）</div>
+            <div className="grid grid-cols-10 gap-1">
+              {MATH_SYMBOLS.map(sym => (
+                <button
+                  key={sym}
+                  onClick={() => insertSymbol(sym)}
+                  className="h-8 text-sm hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded border border-gray-200 dark:border-gray-600 font-mono"
+                  title={sym}
+                >{sym}</button>
+              ))}
+            </div>
+            <button className="mt-2 text-xs text-gray-400 hover:text-gray-600" onClick={() => setShowSymbolPanel(false)}>關閉</button>
+          </div>
+        )}
+
+        {/* 橡皮擦大小選擇 */}
+        {showEraserSizes && (
+          <div className="absolute bottom-16 left-4 bg-white dark:bg-zinc-800 border rounded-xl shadow-xl p-3 z-20">
+            <div className="text-xs font-semibold text-gray-500 mb-2">橡皮擦大小</div>
+            <div className="flex gap-2 items-center">
+              {ERASER_SIZES.map(s => (
+                <button
+                  key={s}
+                  onClick={() => { setEraserSize(s); setShowEraserSizes(false); }}
+                  className={`flex items-center justify-center rounded-full border-2 transition-all ${eraserSize === s ? "border-blue-500 bg-blue-50" : "border-gray-300"}`}
+                  style={{ width: Math.min(s, 48) + 8, height: Math.min(s, 48) + 8 }}
+                  title={`${s}px`}
+                >
+                  <div className="rounded-full bg-gray-400" style={{ width: Math.min(s / 2, 20), height: Math.min(s / 2, 20) }} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!hasContent && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
               <Pen className="w-10 h-10 mx-auto mb-2 text-gray-200" />
-              <p className="text-sm text-gray-300 select-none">在此手寫作答</p>
-              <p className="text-xs text-gray-200 mt-1 select-none">支援 Apple Pencil（手掌放在螢幕上不會誤觸）</p>
+              <p className="text-sm text-gray-300 select-none">在此手寫・繪圖・打字</p>
+              <p className="text-xs text-gray-200 mt-1 select-none">支援 Apple Pencil・形狀・箭頭・數學符號・匯入圖片</p>
             </div>
           </div>
         )}
       </div>
 
-      {/* ── 底部：工具列 ─────────────────────────────────────────── */}
+      {/* ── 底部工具列 ──────────────────────────────────────────────── */}
       <div
-        className="shrink-0 border-t bg-white dark:bg-zinc-900 px-3 py-2 space-y-2"
-        style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}
+        className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1.5"
+        style={{ paddingBottom: "max(6px, env(safe-area-inset-bottom))" }}
       >
-        {/* 第一行：工具 + 顏色 + 線寬 + 復原/清除 */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* 筆 / 橡皮擦 */}
-          <div className="flex items-center border rounded-lg overflow-hidden">
-            <button
-              onClick={() => setTool("pen")}
-              className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium transition-colors ${tool === "pen" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              <Pen className="w-3.5 h-3.5" />筆
-            </button>
-            <div className="w-px bg-border" />
-            <button
-              onClick={() => setTool("eraser")}
-              className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium transition-colors ${tool === "eraser" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-            >
-              <Eraser className="w-3.5 h-3.5" />橡皮
-            </button>
-          </div>
+        {/* 第一行：工具群組 */}
+        <div className="flex items-center gap-1 flex-wrap mb-1.5">
+          {toolGroups.map(group => (
+            <div key={group.label} className="flex items-center border rounded-lg overflow-hidden">
+              {group.tools.map((t, i) => (
+                <div key={t.id} className="flex">
+                  {i > 0 && <div className="w-px bg-border" />}
+                  <button
+                    onClick={() => {
+                      if (t.id === "image") { fileInputRef.current?.click(); return; }
+                      if (t.id === "symbol") { setShowSymbolPanel(v => !v); setTool("symbol"); return; }
+                      if (t.id === "eraser") { setShowEraserSizes(v => !v); }
+                      setTool(t.id);
+                      setShowSymbolPanel(false);
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium transition-colors ${tool === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                    title={t.label}
+                  >
+                    {t.icon}
+                    <span className="hidden sm:inline">{t.label}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
 
-          {/* 顏色選擇 */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex-1" />
+
+          {/* 復原 / 重做 / 清除 */}
+          <button onClick={handleUndo} disabled={!hasContent} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="復原">
+            <RotateCcw className="w-4 h-4" />
+          </button>
+          <button onClick={handleRedo} disabled={redoRef.current.length === 0} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="重做">
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button onClick={handleClear} disabled={!hasContent} className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30 text-red-500" title="清除全部">
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* 第二行：顏色 + 線寬 + 字體大小 */}
+        <div className="flex items-center gap-2 flex-wrap mb-1.5">
+          <div className="flex items-center gap-1">
             {COLORS.map(c => (
               <button
                 key={c.value}
-                onClick={() => { setColor(c.value); setTool("pen"); }}
+                onClick={() => setColor(c.value)}
                 title={c.label}
-                className={`w-6 h-6 rounded-full border-2 transition-all ${color === c.value && tool === "pen" ? "border-gray-800 dark:border-white scale-125" : "border-transparent scale-100"}`}
+                className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
                 style={{ backgroundColor: c.value }}
               />
             ))}
           </div>
 
-          {/* 線寬 */}
-          <div className="flex items-center gap-1">
-            {WIDTHS.map(w => (
-              <button
-                key={w}
-                onClick={() => { setWidth(w); setTool("pen"); }}
-                className={`flex items-center justify-center w-7 h-7 rounded transition-colors ${width === w && tool === "pen" ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
-                title={`線寬 ${w}`}
-              >
-                <div
-                  className="rounded-full bg-foreground"
-                  style={{ width: Math.min(w * 2 + 2, 16), height: Math.min(w * 2 + 2, 16) }}
-                />
-              </button>
-            ))}
-          </div>
+          {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
+            <div className="flex items-center gap-1">
+              {WIDTHS.map(w => (
+                <button
+                  key={w}
+                  onClick={() => setWidth(w)}
+                  className={`flex items-center justify-center w-6 h-6 rounded transition-colors ${width === w ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
+                  title={`線寬 ${w}`}
+                >
+                  <div className="rounded-full bg-foreground" style={{ width: Math.min(w * 2 + 1, 14), height: Math.min(w * 2 + 1, 14) }} />
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="flex-1" />
+          {tool === "text" && (
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">字體:</span>
+              {[14, 18, 24, 32].map(s => (
+                <button
+                  key={s}
+                  onClick={() => setFontSize(s)}
+                  className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
+                >{s}</button>
+              ))}
+            </div>
+          )}
 
-          {/* 復原 / 重做 / 清除 */}
-          <button
-            onClick={handleUndo}
-            disabled={strokes.length === 0}
-            className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground"
-            title="復原"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleClear}
-            disabled={isEmpty}
-            className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30 text-red-500"
-            title="清除全部"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {tool === "eraser" && (
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">橡皮大小: {eraserSize}px</span>
+              <input
+                type="range" min={5} max={80} value={eraserSize}
+                onChange={e => setEraserSize(Number(e.target.value))}
+                className="w-24 h-2 accent-primary"
+              />
+            </div>
+          )}
         </div>
 
-        {/* 第二行：取消 + 送出 */}
+        {/* 第三行：取消 + 送出 */}
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>
             <X className="w-4 h-4 mr-1" />取消
@@ -365,9 +996,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel }: Draw
             size="sm"
             className="flex-2 bg-orange-500 hover:bg-orange-600 text-white px-6"
             onClick={handleSubmit}
-            disabled={isEmpty}
+            disabled={!hasContent}
           >
-            <Check className="w-4 h-4 mr-1" />完成並送出 AI 批改
+            <Check className="w-4 h-4 mr-1" />
+            {submitLabel ?? (noteMode ? "儲存筆記" : "完成並送出 AI 批改")}
           </Button>
         </div>
       </div>

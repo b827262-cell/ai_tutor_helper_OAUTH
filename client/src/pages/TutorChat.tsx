@@ -24,6 +24,7 @@ import { VideoCourseEmbedded } from "@/pages/VideoCourse";
 import { CalendarTab } from "@/pages/CalendarTab";
 import PdfViewer, { HighlightMark } from "@/components/PdfViewer";
 import { SmartSolveTab } from "@/components/SmartSolveTab";
+import DrawingCanvas from "@/components/DrawingCanvas";
 
 interface Source {
   bookId: number;
@@ -4622,6 +4623,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [aiContentCollapsed, setAiContentCollapsed] = useState(false);
   // 側欄收合
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // 繪圖板
+  const [showNoteDrawing, setShowNoteDrawing] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -5105,6 +5108,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   }
 
   return (
+    <>
     <div className="flex h-full min-h-[500px]">
       {/* ── 左側 ── */}
       {sidebarCollapsed ? (
@@ -5510,6 +5514,9 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   </button>
                   <button onClick={() => imageInputRef.current?.click()} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="上傳圖片"><ImagePlus className="w-3.5 h-3.5" />上傳圖片</button>
                   <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageUpload} />
+                  <button onClick={() => setShowNoteDrawing(true)} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="開啟繪圖板">
+                    <NotebookPen className="w-3.5 h-3.5" />開啟繪圖板
+                  </button>
                   {!editingNote && <button onClick={() => { setNoteInput(selectedNote.note || ""); setEditingNote(true); }} className="text-xs text-primary hover:underline flex items-center gap-1"><Pencil className="w-3 h-3" />{selectedNote.note ? "編輯" : "新增筆記"}</button>}
                 </div>
               </div>
@@ -5584,5 +5591,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
         ) : null}
       </div>
     </div>
+    {/* 繪圖板覆蓋層 */}
+    {showNoteDrawing && (
+      <DrawingCanvas
+        onSubmit={async (dataUrl) => {
+          setShowNoteDrawing(false);
+          if (!selectedId) return;
+          await uploadImageBase64(dataUrl, 'image/png');
+        }}
+        onCancel={() => setShowNoteDrawing(false)}
+      />
+    )}
+    </>
   );
 }
