@@ -3080,14 +3080,14 @@ export default function TutorChat() {
 
       {/* 訊息區域 */}
       <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column", fontSize: `${chatFontSize}px` }}>
-        <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+        <div className="max-w-4xl mx-auto px-4 py-6 space-y-6 w-full flex-1 flex flex-col">
           {loadingHistory ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
               <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               <p className="text-sm text-muted-foreground">載入對話記錄中...</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="text-center py-4">
+            <div className="text-center pt-4 pb-2">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
                 <Bot className="w-6 h-6 text-primary" />
               </div>
