@@ -719,16 +719,7 @@ export default function PdfViewer({
 
   // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
   // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-  // 注意：移除 highlightMode 限制，縮放後即使不在書寫模式也要重繪（避免縮放後筆跡消失）
-  useEffect(() => {
     // 稍微延遲確保 canvas 已掜載並取得正確尺寸
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
-    // 稍微延遲確保 canvas 已掜載並取得正確尺寸
->>>>>>> Stashed changes
 =======
   // 注意：不限制 highlightMode，縮放後即使不在書寫模式也要重繪（避免筆跡消失）
   useEffect(() => {
