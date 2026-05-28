@@ -982,6 +982,17 @@ function QuestionCard({
         </div>
       )}
 
+// ===== 計時練習設定頁 =====
+function TimedPracticeSetupView({
+  solveBookId,
+  onBack,
+  onStart,
+}: {
+  solveBookId: number;
+  onBack: () => void;
+  onStart: (sessionIds: number[], minutes: number, limitCount: number | null) => void;
+}) {
+  const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [minutes, setMinutes] = useState(30);
   const [limitCount, setLimitCount] = useState<number | null>(null); // null = 不限制
