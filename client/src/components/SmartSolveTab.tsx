@@ -868,6 +868,13 @@ function QuestionCard({
                   className="flex-1 text-left prose prose-sm max-w-none dark:prose-invert"
                   dangerouslySetInnerHTML={{ __html: optText }}
                 />
+                {showAnswer && isCorrectOpt && <CheckCircle className="w-3.5 h-3.5 text-green-600 inline ml-2 shrink-0" />}
+                {showAnswer && isSelected && !isCorrectOpt && <XCircle className="w-3.5 h-3.5 text-red-500 inline ml-2 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {/* 申論題輸入：文字為主，繪圖/拍照為輔助附件 */}
       {question.questionType === "essay" && !hasAnswered && (
         <div className="space-y-2">
@@ -981,17 +988,96 @@ function QuestionCard({
           )}
         </div>
       )}
+      {(showAnswer || hasAnswered) && displayResult && (
+        <div className="space-y-2 border-t pt-3">
+          {question.questionType === "multiple_choice" && displayResult.explanation && (
+            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
+              <div
+                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
+                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
+              />
+            </div>
+          )}
+          {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
+            <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />AI 批改結果
+              </p>
+              <div className="text-sm text-purple-800 dark:text-purple-300 whitespace-pre-wrap">
+                {displayResult.aiGrading ?? record?.aiGrading}
+              </div>
+            </div>
+          )}
+          {question.questionType === "essay" && question.modelAnswer && (
+            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">參考答案</p>
+              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+
+
+      {/* 收藏筆記 + 問AI 按鈕 */}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onSaveNote}
+          disabled={isSavingNote}
+          className="flex-1 text-amber-600 border-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+        >
+          {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
+          收藏筆記
+        </Button>
+        {onAskAI && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onAskAI}
+            disabled={aiExplaining}
+            className="flex-1 text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+          >
+            {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
+            {aiExplaining ? "AI 詳解中..." : "智能詳解"}
+          </Button>
+        )}
+      </div>
+      {/* AI 解析內容 */}
+      {aiExplanation && (
+        <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Sparkles className="w-4 h-4 text-blue-600" />
+            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 詳解</span>
+          </div>
+          <div className="text-sm text-blue-900 dark:text-blue-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+            <Streamdown>{aiExplanation}</Streamdown>
+          </div>
+        </div>
+      )}
+      {/* 上一題 / 下一題 */}
+      <div className="flex gap-2 pt-1">
+        <Button variant="outline" size="sm" onClick={onPrev} disabled={isFirst} className="flex-1">
+          <ChevronLeft className="w-4 h-4 mr-1" />上一題
+        </Button>
+        <Button variant="outline" size="sm" onClick={onNext} disabled={isLast} className="flex-1">
+          下一題<ChevronRight className="w-4 h-4 ml-1" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 
 // ===== 計時練習設定頁 =====
-function TimedPracticeSetupView({
-  solveBookId,
-  onBack,
-  onStart,
-}: {
+interface TimedPracticeSetupViewProps {
   solveBookId: number;
   onBack: () => void;
   onStart: (sessionIds: number[], minutes: number, limitCount: number | null) => void;
-}) {
+}
+function TimedPracticeSetupView({ solveBookId, onBack, onStart }: TimedPracticeSetupViewProps) {
   const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [minutes, setMinutes] = useState(30);
