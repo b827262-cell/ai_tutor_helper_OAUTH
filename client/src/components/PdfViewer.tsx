@@ -725,8 +725,15 @@ export default function PdfViewer({
       {/* PDF 內容區：flex-1 撐滿剩餘高度，overflow-auto 讓放大後可滾動 */}
       <div
         ref={containerRef}
-        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative ${allowTextSelection ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
-        style={{ minHeight: 0, WebkitUserSelect: allowTextSelection ? undefined : 'none', WebkitTouchCallout: 'none' } as React.CSSProperties}
+        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative ${allowTextSelection && !highlightMode ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
+        style={{
+          minHeight: 0,
+          // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）
+          WebkitUserSelect: (allowTextSelection && !highlightMode) ? undefined : 'none',
+          WebkitTouchCallout: 'none',
+          // 書寫模式下鎖定 touch，防止滾動干擾書寫
+          touchAction: highlightMode ? 'none' : undefined,
+        } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -804,7 +811,16 @@ export default function PdfViewer({
 
         {/* PDF 文件 */}
         {!error && (
-          <div className="relative">
+          <div
+            className="relative"
+            style={{
+              // 書寫模式下全面禁止文字選取
+              userSelect: highlightMode ? 'none' : undefined,
+              WebkitUserSelect: highlightMode ? 'none' : undefined,
+              WebkitTouchCallout: highlightMode ? 'none' : undefined,
+            } as React.CSSProperties}
+            onContextMenu={(e) => { if (highlightMode) e.preventDefault(); }}
+          >
             {splitPageMode && singlePageUrl ? (
               // 單頁模式：每頁是獨立的單頁 PDF
               <div ref={pdfPageRef}>
@@ -865,9 +881,8 @@ export default function PdfViewer({
                   height: '100%',
                   zIndex: 20,
                   cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
-                  // 書寫模式下鎖定 touchAction 防止 iOS 滚動頁面
-                  // 手指雙指縮放由 touch events 處理，不需要 touchAction 支援
-                  touchAction: annotationMode !== 'none' ? 'none' : 'pan-x pan-y pinch-zoom',
+                  // 書寫模式下鎖定 touchAction 防止 iOS 滾動頁面
+                  touchAction: 'none',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
                   WebkitTouchCallout: 'none',
@@ -877,6 +892,33 @@ export default function PdfViewer({
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
                 onContextMenu={e => e.preventDefault()}
+              />
+            )}
+            {/* 書寫模式全覆蓋透明擋截層：防止 Apple Pencil 在 canvas 以外的區域觸發 iOS 文字選取選單
+                 此層 zIndex:19 在 canvas(20) 之下，覆蓋整個容器區域（包含 PDF 頁面下方的空白區）
+                 canvas 區域的事件由 canvas 處理，其餘區域被此層擋截防止選取 */}
+            {highlightMode && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  // 至少覆蓋到容器底部（包含 PDF 頁面下方的空白區）
+                  minHeight: '100%',
+                  zIndex: 19,
+                  background: 'transparent',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
+                  touchAction: 'none',
+                  pointerEvents: 'auto',
+                  cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
+                } as React.CSSProperties}
+                onContextMenu={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); e.stopPropagation(); }}
+                onPointerMove={e => { e.preventDefault(); e.stopPropagation(); }}
+                onPointerUp={e => { e.preventDefault(); e.stopPropagation(); }}
               />
             )}
           </div>
