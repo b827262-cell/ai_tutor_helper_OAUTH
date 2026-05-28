@@ -1124,15 +1124,15 @@ export default function PdfViewer({
                     className="shadow-lg"
                   />
                 </Document>
-                {highlightMode && (
+                {highlightMode && pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: '100%',
+                      top: pdfCanvasRect.top,
+                      left: pdfCanvasRect.left,
+                      width: pdfCanvasRect.w,
+                      height: pdfCanvasRect.h,
                       zIndex: 20,
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
@@ -1185,15 +1185,15 @@ export default function PdfViewer({
                     className="shadow-lg"
                   />
                 </Document>
-                {highlightMode && (
+                {highlightMode && pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: '100%',
+                      top: pdfCanvasRect.top,
+                      left: pdfCanvasRect.left,
+                      width: pdfCanvasRect.w,
+                      height: pdfCanvasRect.h,
                       zIndex: 20,
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
