@@ -1998,6 +1998,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       );
     }
   }, [bookId, currentPage, saveHighlightsMutation]);
+
+  const handleUndo = React.useCallback(() => {
+    if (undoStackRef.current.length === 0) return;
+    const prev = undoStackRef.current.pop()!;
+    setUndoCount(undoStackRef.current.length);
+    // 將整個 pageHighlights 回復到快照狀態
     setPageHighlights(prev);
     // 將當前頁的標記同步儲存到伺服器
     const prevPageMarks = prev[currentPage] ?? [];
