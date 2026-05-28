@@ -512,19 +512,14 @@ export default function PdfViewer({
       if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
       return;
     }
-    // 用 offsetTop/offsetLeft 計算相對於 pdfRelativeContainerRef 的位置
-    // 這樣不受 containerRef 的 scrollTop 影響，position:absolute 定位才正確
-    let offsetTop = 0;
-    let offsetLeft = 0;
-    let el: HTMLElement | null = mainCanvas as HTMLElement;
-    while (el && el !== container) {
-      offsetTop += el.offsetTop;
-      offsetLeft += el.offsetLeft;
-      el = el.offsetParent as HTMLElement | null;
-    }
+    // 用 getBoundingClientRect 相對計算，解決 iPad offsetTop/offsetLeft 不準確的問題
+    // 特別是在直式/橫式切換、CSS transform、或 viewport 縮放時都能正確計算
+    const containerRect = container.getBoundingClientRect();
+    const relTop = canvasRect.top - containerRect.top + container.scrollTop;
+    const relLeft = canvasRect.left - containerRect.left + container.scrollLeft;
     setPdfCanvasRect({
-      top: offsetTop,
-      left: offsetLeft,
+      top: relTop,
+      left: relLeft,
       w: canvasRect.width,
       h: canvasRect.height,
     });
@@ -577,6 +572,27 @@ export default function PdfViewer({
     ];
     return () => timers.forEach(clearTimeout);
   }, [scale, updatePdfCanvasRect]);
+
+  // iPad 直式/橫式切換時重新計算 pdfCanvasRect
+  // orientationchange 觸發後需稍延，等待瀏覽器完成 layout 再計算
+  useEffect(() => {
+    const handleOrientationChange = () => {
+      // 旋轉後等待 300ms 讓瀏覽器完成 layout，再重計算多次確保捕捉到最終尺寸
+      setTimeout(() => updatePdfCanvasRect(0), 300);
+      setTimeout(() => updatePdfCanvasRect(0), 600);
+      setTimeout(() => updatePdfCanvasRect(0), 1000);
+    };
+    const handleResize = () => {
+      // resize 包含 iPad 旋轉、分割視圖變化等情況
+      updatePdfCanvasRect(0);
+    };
+    window.addEventListener('orientationchange', handleOrientationChange);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('orientationchange', handleOrientationChange);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [updatePdfCanvasRect]);
 
   // 取得 highlight canvas 的實際顯示尺寸
   // 直接讀 overlay canvas 的 offsetWidth/offsetHeight（即時，不需等 pdfCanvasRect 更新）
@@ -804,6 +820,15 @@ export default function PdfViewer({
     const pos = getRelativePos(e);
     if (!pos) return;
     const stroke = currentStrokeRef.current;
+    // 最小距離過濾：避免輕微抖動產生很多極短線段看起來像點
+    // 0.003 = 0.3% 的相對座標，在 800px 寬的 canvas 上約 2.4px
+    const MIN_MOVE = 0.003;
+    if (stroke.length > 0) {
+      const last = stroke[stroke.length - 1];
+      const dx = pos.x - last.x;
+      const dy = pos.y - last.y;
+      if (Math.sqrt(dx * dx + dy * dy) < MIN_MOVE) return;
+    }
     stroke.push(pos);
     if (stroke.length < 2) return;
     // 即時繪製：先重繪所有已儲存標記，再畫當前筆劃（避免 multiply 疊加越來越濃）
@@ -853,7 +878,22 @@ export default function PdfViewer({
     if (e.pointerType === "touch") return; // Palm Rejection
     isDrawingRef.current = false;
     const stroke = currentStrokeRef.current;
-    if (stroke.length < 2) { currentStrokeRef.current = []; return; }
+    // stroke 只有 1 個點時：畫一個圓點（dot），避免點擊無反應
+    if (stroke.length < 2) {
+      if (stroke.length === 1 && annotationMode !== 'eraser') {
+        const pt = stroke[0];
+        const color = annotationMode === 'pen' ? penColor : highlightColor;
+        const lw = annotationMode === 'pen' ? penLineWidth : highlightLineWidth;
+        const sid = currentStrokeIdRef.current;
+        // 用極短線段模擬圓點（x0/x1 相同，y0/y1 相同）
+        const dotMark: HighlightMark = { x0: pt.x, y0: pt.y, x1: pt.x + 0.0001, y1: pt.y + 0.0001, color, lineWidth: lw, type: annotationMode, strokeId: sid };
+        currentStrokeRef.current = [];
+        onHighlightsChange?.([...highlights, dotMark]);
+      } else {
+        currentStrokeRef.current = [];
+      }
+      return;
+    }
     // 橡皮擦模式：計算橡皮擦路徑與哪些 mark 相交，從 highlights 移除
     if (annotationMode === "eraser") {
       const eraserRadius = eraserSize / 2000; // 橡皮擦半徑（相對坐標）
