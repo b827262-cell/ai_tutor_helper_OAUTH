@@ -51,6 +51,8 @@ export interface HighlightMark {
   color: string; lineWidth: number;
   /** 標記類型：螢光筆/一般筆/橡皮擦（預設 highlighter） */
   type?: AnnotationType;
+  /** 同一筆劃的 ID（用於重繪時分組，避免 multiply 疊加） */
+  strokeId?: string;
 }
 
 interface PdfViewerProps {
@@ -148,6 +150,8 @@ export default function PdfViewer({
   // 當前正在繪製的筆劃（比例座標點序列）
   const isDrawingRef = useRef(false);
   const currentStrokeRef = useRef<{ x: number; y: number }[]>([]);
+  // 當前筆劃的唯一 ID（用於重繪時分組，避免 multiply 疊加）
+  const currentStrokeIdRef = useRef<string>(`stroke_${Date.now()}_${Math.random()}`);
   // PDF canvas 的實際尺寸（用於座標轉換）
   const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -389,32 +393,41 @@ export default function PdfViewer({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
+    // 按 strokeId 分組，讓同一筆劃的所有線段用一個 beginPath 畫完（避免 multiply 疊加）
+    const strokeGroups = new Map<string, HighlightMark[]>();
+    let fallbackId = 0;
     for (const mark of highlights) {
-      const markType = mark.type ?? "highlighter";
+      const sid = mark.strokeId ?? `_solo_${fallbackId++}`;
+      if (!strokeGroups.has(sid)) strokeGroups.set(sid, []);
+      strokeGroups.get(sid)!.push(mark);
+    }
+    for (const [, marks] of strokeGroups) {
+      if (marks.length === 0) continue;
+      const first = marks[0];
+      const markType = first.type ?? "highlighter";
       ctx.save();
       if (markType === "eraser") {
-        // 橡皮擦：用 destination-out 清除區域
         ctx.globalCompositeOperation = "destination-out";
         ctx.globalAlpha = 1;
         ctx.strokeStyle = "rgba(0,0,0,1)";
-        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+        ctx.lineWidth = first.lineWidth * (size.w / 1000);
       } else if (markType === "pen") {
-        // 一般筆：不透明
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = mark.color;
-        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+        ctx.strokeStyle = first.color;
+        ctx.lineWidth = first.lineWidth * (size.w / 1000);
       } else {
-        // 螢光筆：用 multiply 模式，不遇蓋文字
         ctx.globalCompositeOperation = "multiply";
         ctx.globalAlpha = 0.45;
-        ctx.strokeStyle = mark.color;
-        ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+        ctx.strokeStyle = first.color;
+        ctx.lineWidth = first.lineWidth * (size.w / 1000);
       }
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(mark.x0 * size.w, mark.y0 * size.h);
-      ctx.lineTo(mark.x1 * size.w, mark.y1 * size.h);
+      ctx.moveTo(marks[0].x0 * size.w, marks[0].y0 * size.h);
+      for (const m of marks) {
+        ctx.lineTo(m.x1 * size.w, m.y1 * size.h);
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -447,6 +460,8 @@ export default function PdfViewer({
     if (e.pointerType === "touch") return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
+    // 每次新筆劃產生唯一 ID
+    currentStrokeIdRef.current = `stroke_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const pos = getRelativePos(e);
     if (pos) currentStrokeRef.current = [pos];
   };
@@ -467,34 +482,43 @@ export default function PdfViewer({
         const ctx = canvas.getContext("2d");
         if (ctx) {
           const dpr = window.devicePixelRatio || 1;
-          // 清除並重繪已儲存標記
+          // 清除並重繪已儲存標記（按 strokeId 分組，避免 multiply 疊加）
           canvas.width = size.w * dpr;
           canvas.height = size.h * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, size.w, size.h);
+          const liveGroups = new Map<string, HighlightMark[]>();
+          let liveFallbackId = 0;
           for (const mark of highlights) {
-            const markType = mark.type ?? "highlighter";
+            const sid = mark.strokeId ?? `_solo_${liveFallbackId++}`;
+            if (!liveGroups.has(sid)) liveGroups.set(sid, []);
+            liveGroups.get(sid)!.push(mark);
+          }
+          for (const [, marks] of liveGroups) {
+            if (marks.length === 0) continue;
+            const first = marks[0];
+            const markType = first.type ?? "highlighter";
             ctx.save();
             if (markType === "eraser") {
               ctx.globalCompositeOperation = "destination-out";
               ctx.globalAlpha = 1;
               ctx.strokeStyle = "rgba(0,0,0,1)";
-              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+              ctx.lineWidth = first.lineWidth * (size.w / 1000);
             } else if (markType === "pen") {
               ctx.globalAlpha = 1;
-              ctx.strokeStyle = mark.color;
-              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+              ctx.strokeStyle = first.color;
+              ctx.lineWidth = first.lineWidth * (size.w / 1000);
             } else {
               ctx.globalCompositeOperation = "multiply";
               ctx.globalAlpha = 0.45;
-              ctx.strokeStyle = mark.color;
-              ctx.lineWidth = mark.lineWidth * (size.w / 1000);
+              ctx.strokeStyle = first.color;
+              ctx.lineWidth = first.lineWidth * (size.w / 1000);
             }
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
             ctx.beginPath();
-            ctx.moveTo(mark.x0 * size.w, mark.y0 * size.h);
-            ctx.lineTo(mark.x1 * size.w, mark.y1 * size.h);
+            ctx.moveTo(marks[0].x0 * size.w, marks[0].y0 * size.h);
+            for (const m of marks) ctx.lineTo(m.x1 * size.w, m.y1 * size.h);
             ctx.stroke();
             ctx.restore();
           }
@@ -565,6 +589,7 @@ export default function PdfViewer({
     const newMarks: HighlightMark[] = [];
     const color = annotationMode === "pen" ? penColor : highlightColor;
     const lw = annotationMode === "pen" ? penLineWidth : highlightLineWidth;
+    const sid = currentStrokeIdRef.current; // 同一筆劃的所有線段共用同一 strokeId
     for (let i = 0; i < stroke.length - 1; i++) {
       newMarks.push({
         x0: stroke[i].x, y0: stroke[i].y,
@@ -572,6 +597,7 @@ export default function PdfViewer({
         color,
         lineWidth: lw,
         type: annotationMode,
+        strokeId: sid,
       });
     }
     currentStrokeRef.current = [];

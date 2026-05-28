@@ -804,7 +804,8 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
             {/* 知識點列表 */}
             {isOpen && (
               <div className="divide-y divide-border">
-                {group.points.map((lp) => (
+                {group.points.map((lp) => {
+                  return (
                   <div key={lp.id} className="px-4 py-2">
                     <div className="flex items-start gap-2">
                       <button
@@ -846,7 +847,8 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1926,6 +1928,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [penColor, setPenColor] = useState("#000000");
   const [penLineWidth] = useState(3);
   const [eraserSize] = useState(30);
+  const [highlightLineWidth, setHighlightLineWidth] = useState(20);
+  const [isSavingHighlights, setIsSavingHighlights] = useState(false);
   const PEN_COLORS = [
     { value: '#000000', label: '黑色' },
     { value: '#1a56db', label: '藍色' },
@@ -1953,7 +1957,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const handleHighlightsChange = React.useCallback((marks: HighlightMark[]) => {
     setPageHighlights(prev => ({ ...prev, [currentPage]: marks }));
     if (bookId) {
-      saveHighlightsMutation.mutate({ bookId, pageNumber: currentPage, marks });
+      setIsSavingHighlights(true);
+      saveHighlightsMutation.mutate(
+        { bookId, pageNumber: currentPage, marks },
+        { onSettled: () => setTimeout(() => setIsSavingHighlights(false), 800) }
+      );
     }
   }, [bookId, currentPage, saveHighlightsMutation]);
   const HIGHLIGHT_COLORS = [
@@ -2303,7 +2311,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
             ) : (
               <div className="space-y-0.5">
-                {topChapters.map((chapter) => (
+                {topChapters.map((chapter) => {
+                  // 計算此章節範圍內有螢光筆標記的頁數
+                  const chStart = chapter.startPage ?? 1;
+                  const chEnd = chapter.endPage ?? chStart;
+                  const markedPages = Object.entries(pageHighlights).filter(([pg, marks]) => {
+                    const p = Number(pg);
+                    return p >= chStart && p <= chEnd && marks.length > 0;
+                  }).length;
+                  return (
                   <div key={chapter.id}>
                     <button
                       className={`w-full text-left px-2 py-1 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
@@ -2315,7 +2331,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         setSelectedChapterTitle(chapter.title);
                       }}
                     >
-                      <span className="block break-words whitespace-normal leading-snug" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="block break-words whitespace-normal leading-snug flex-1" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
+                        {markedPages > 0 && (
+                          <span className="flex-shrink-0 bg-yellow-400 text-yellow-900 text-[9px] font-bold px-1 py-0.5 rounded-full leading-none" title={`${markedPages} 頁有螢光筆標記`}>{markedPages}</span>
+                        )}
+                      </div>
                       {chapter.startPage && (
                         <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
                       )}
@@ -2330,7 +2351,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       </button>
                     ))}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -2475,6 +2497,29 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
+              {/* 螢光筆粗細選擇 */}
+              {highlightMode && annotationMode === "highlighter" && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  {[{ size: 12, label: '細' }, { size: 20, label: '標準' }, { size: 32, label: '粗' }].map(s => (
+                    <button
+                      key={s.size}
+                      onClick={() => setHighlightLineWidth(s.size)}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                        highlightLineWidth === s.size
+                          ? 'bg-yellow-400 text-yellow-900'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                      }`}
+                      title={`螢光筆${s.label}（${s.size}px）`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {/* 儲存中提示 */}
+              {isSavingHighlights && (
+                <span className="text-[10px] text-muted-foreground animate-pulse ml-1">儲存中...</span>
+              )}
               {/* 螢光筆顏色選擇 */}
               {highlightMode && annotationMode === "highlighter" && HIGHLIGHT_COLORS.map(c => (
                 <button
@@ -2554,6 +2599,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onCapture={handleBookCapture}
             highlightMode={highlightMode}
             highlightColor={highlightColor}
+            highlightLineWidth={highlightLineWidth}
             annotationMode={annotationMode}
             penColor={penColor}
             penLineWidth={penLineWidth}
