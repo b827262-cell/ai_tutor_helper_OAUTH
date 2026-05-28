@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import PdfViewer from "@/components/PdfViewer";
+import PdfViewer, { type HighlightMark } from "@/components/PdfViewer";
 import {
   ChevronLeft,
   ChevronRight,
@@ -39,6 +39,10 @@ import {
   MessageSquare,
   Check,
   ChevronDown,
+  Highlighter,
+  Pencil,
+  Eraser,
+  Undo2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -446,6 +450,88 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec }: {
   const [expandedPdfMsgs, setExpandedPdfMsgs] = React.useState<Set<number>>(new Set());
   const [showBookPicker, setShowBookPicker] = useState(false);
   const pdfChatEndRef = useRef<HTMLDivElement>(null);
+
+  // ── 螢光筆相關 state ──────────────────────────────────────────────────────
+  const LECTURE_HIGHLIGHT_COLORS = [
+    { value: '#FFFF00', label: '黃色' },
+    { value: '#90EE90', label: '綠色' },
+    { value: '#87CEEB', label: '藍色' },
+    { value: '#FFB6C1', label: '粉紅' },
+    { value: '#FFA500', label: '橙色' },
+  ];
+  const LECTURE_PEN_COLORS = [
+    { value: '#000000', label: '黑色' },
+    { value: '#1a56db', label: '藍色' },
+    { value: '#e02424', label: '紅色' },
+    { value: '#057a55', label: '綠色' },
+    { value: '#7e3af2', label: '紫色' },
+  ];
+  const [pdfHighlightMode, setPdfHighlightMode] = useState(false);
+  const [pdfHighlightColor, setPdfHighlightColor] = useState('#FFFF00');
+  const [pdfAnnotationMode, setPdfAnnotationMode] = useState<'highlighter' | 'pen' | 'eraser'>('highlighter');
+  const [pdfPenColor, setPdfPenColor] = useState('#000000');
+  const [pdfEraserSize, setPdfEraserSize] = useState(30);
+  const [pdfEraserColor, setPdfEraserColor] = useState<string | null>(null);
+  const [pdfHighlightLineWidth, setPdfHighlightLineWidth] = useState(20);
+  const [pdfPageHighlights, setPdfPageHighlights] = useState<Record<number, HighlightMark[]>>({});
+  const [isSavingPdfHighlights, setIsSavingPdfHighlights] = useState(false);
+  const pdfUndoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
+  const [pdfUndoCount, setPdfUndoCount] = useState(0);
+  const savePdfHighlightsMutation = trpc.pdfHighlights.saveHighlights.useMutation();
+  const clearPdfHighlightsMutation = trpc.pdfHighlights.clearHighlights.useMutation();
+  const clearAllPdfHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
+  const { data: savedPdfHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
+    { bookId: selectedBookId ?? 0 },
+    { enabled: !!selectedBookId, staleTime: 0 }
+  );
+  const lastHighlightBookIdRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (savedPdfHighlights !== undefined) {
+      const grouped: Record<number, HighlightMark[]> = {};
+      for (const h of savedPdfHighlights) {
+        if (!grouped[h.pageNumber]) grouped[h.pageNumber] = [];
+        const marks = h.paths as HighlightMark[];
+        if (Array.isArray(marks)) grouped[h.pageNumber].push(...marks);
+      }
+      setPdfPageHighlights(grouped);
+      lastHighlightBookIdRef.current = selectedBookId ?? null;
+    } else if (selectedBookId !== lastHighlightBookIdRef.current) {
+      setPdfPageHighlights({});
+    }
+  }, [savedPdfHighlights, selectedBookId]);
+  const handlePdfHighlightsChange = React.useCallback((marks: HighlightMark[], skipUndo = false) => {
+    if (!skipUndo) {
+      pdfUndoStackRef.current = [...pdfUndoStackRef.current.slice(-49), {}];
+      setPdfPageHighlights(prev => {
+        pdfUndoStackRef.current[pdfUndoStackRef.current.length - 1] = { ...prev };
+        setPdfUndoCount(pdfUndoStackRef.current.length);
+        return { ...prev, [pdfCurrentPage]: marks };
+      });
+    } else {
+      setPdfPageHighlights(prev => ({ ...prev, [pdfCurrentPage]: marks }));
+    }
+    if (selectedBookId) {
+      setIsSavingPdfHighlights(true);
+      savePdfHighlightsMutation.mutate(
+        { bookId: selectedBookId, pageNumber: pdfCurrentPage, marks },
+        { onSettled: () => setTimeout(() => setIsSavingPdfHighlights(false), 800) }
+      );
+    }
+  }, [selectedBookId, pdfCurrentPage, savePdfHighlightsMutation]);
+  const handlePdfUndo = React.useCallback(() => {
+    if (pdfUndoStackRef.current.length === 0) return;
+    const prev = pdfUndoStackRef.current.pop()!;
+    setPdfUndoCount(pdfUndoStackRef.current.length);
+    setPdfPageHighlights(prev);
+    const prevPageMarks = prev[pdfCurrentPage] ?? [];
+    if (selectedBookId) {
+      setIsSavingPdfHighlights(true);
+      savePdfHighlightsMutation.mutate(
+        { bookId: selectedBookId, pageNumber: pdfCurrentPage, marks: prevPageMarks },
+        { onSettled: () => setTimeout(() => setIsSavingPdfHighlights(false), 800) }
+      );
+    }
+  }, [selectedBookId, pdfCurrentPage, savePdfHighlightsMutation]);
 
   // PDF 書本相關 queries
   const { data: watermarkSettings } = trpc.watermarkPublic.getPublicSettings.useQuery();

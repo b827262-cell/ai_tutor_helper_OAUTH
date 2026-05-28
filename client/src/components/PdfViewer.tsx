@@ -107,6 +107,8 @@ interface PdfViewerProps {
   onHighlightsChange?: (marks: HighlightMark[]) => void;
   /** Undo 撤銷回調（由父層管理 undo stack） */
   onUndo?: () => void;
+  /** 拖曳模式：canvas pointer-events 設為 none，讓觸控穿透到 PDF 容器（可拖曳） */
+  isPanMode?: boolean;
 }
 
 export default function PdfViewer({
@@ -138,6 +140,7 @@ export default function PdfViewer({
   highlights = [],
   onHighlightsChange,
   onUndo,
+  isPanMode = false,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -409,8 +412,24 @@ export default function PdfViewer({
     return () => observer.disconnect();
   }, []);
 
-  // 取得 highlight canvas 的實際像素尺寸（用 getBoundingClientRect，不依賴 pdfCanvasSize）
+  // 取得 highlight canvas 的實際像素尺寸
+  // 優先用 PDF 頁面 canvas 的 rect（確保縮放後座標正確），fallback 到 highlight canvas
   const getCanvasPixelSize = () => {
+    // 找 PDF.js 渲染的主 canvas（最大的那個）
+    const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
+    if (pdfCanvases && pdfCanvases.length > 0) {
+      let mainCanvas: HTMLCanvasElement | null = null;
+      let maxArea = 0;
+      pdfCanvases.forEach(c => {
+        const area = c.offsetWidth * c.offsetHeight;
+        if (area > maxArea) { maxArea = area; mainCanvas = c; }
+      });
+      if (mainCanvas) {
+        const rect = mainCanvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
+      }
+    }
+    // fallback：用 highlight canvas 自身的 rect
     const canvas = highlightCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
@@ -523,13 +542,29 @@ export default function PdfViewer({
   }, [highlights, highlightMode, canvasDisplaySize, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
+  // 使用 PDF 頁面 canvas 的 rect 確保縮放後座標正確
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = highlightCanvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
+    // 找 PDF.js 渲染的主 canvas
+    const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
+    let refRect: DOMRect | null = null;
+    if (pdfCanvases && pdfCanvases.length > 0) {
+      let mainCanvas: HTMLCanvasElement | null = null;
+      let maxArea = 0;
+      pdfCanvases.forEach(c => {
+        const area = c.offsetWidth * c.offsetHeight;
+        if (area > maxArea) { maxArea = area; mainCanvas = c; }
+      });
+      if (mainCanvas) refRect = mainCanvas.getBoundingClientRect();
+    }
+    if (!refRect) {
+      const canvas = highlightCanvasRef.current;
+      if (!canvas) return null;
+      refRect = canvas.getBoundingClientRect();
+    }
+    if (refRect.width === 0 || refRect.height === 0) return null;
     return {
-      x: (e.clientX - rect.left) / rect.width,
-      y: (e.clientY - rect.top) / rect.height,
+      x: (e.clientX - refRect.left) / refRect.width,
+      y: (e.clientY - refRect.top) / refRect.height,
     };
   };
 
@@ -933,7 +968,7 @@ export default function PdfViewer({
               </div>
             ) : null}
 
-            {/* 螢光筆 canvas overlay（在 PDF 上方，接受 pointer events） */}
+            {/* 螢光筆 canvas overlay（在 PDF 上方） */}
             {highlightMode && (
               <canvas
                 ref={highlightCanvasRef}
@@ -944,8 +979,11 @@ export default function PdfViewer({
                   width: '100%',
                   height: '100%',
                   zIndex: 20,
+                  // 拖曳模式：pointer-events none 讓觸控穿透到 PDF 容器
+                  pointerEvents: isPanMode ? 'none' : 'auto',
                   // 橡皮擦模式：動態 SVG 圓形游標（大小對應 eraserSize）
-                  cursor: annotationMode === 'eraser'
+                  cursor: isPanMode ? 'grab'
+                    : annotationMode === 'eraser'
                     ? (() => {
                         const r = Math.max(8, eraserSize / 2);
                         const d = r * 2;
@@ -954,44 +992,17 @@ export default function PdfViewer({
                         return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
                       })()
                     : 'crosshair',
-                  // 書寫模式下鎖定 touchAction 防止 iOS 滾動頁面
-                  touchAction: 'none',
+                  // 書寫模式下鎖定 touchAction 防止 iOS 滾動頁面（拖曳模式允許 pan）
+                  touchAction: isPanMode ? 'auto' : 'none',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
                   WebkitTouchCallout: 'none',
                 } as React.CSSProperties}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
+                onPointerDown={isPanMode ? undefined : handlePointerDown}
+                onPointerMove={isPanMode ? undefined : handlePointerMove}
+                onPointerUp={isPanMode ? undefined : handlePointerUp}
+                onPointerCancel={isPanMode ? undefined : handlePointerUp}
                 onContextMenu={e => e.preventDefault()}
-              />
-            )}
-            {/* 書寫模式全覆蓋透明擋截層：防止 Apple Pencil 在 canvas 以外的區域觸發 iOS 文字選取選單
-                 此層 zIndex:19 在 canvas(20) 之下，覆蓋整個容器區域（包含 PDF 頁面下方的空白區）
-                 canvas 區域的事件由 canvas 處理，其餘區域被此層擋截防止選取 */}
-            {highlightMode && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  // 至少覆蓋到容器底部（包含 PDF 頁面下方的空白區）
-                  minHeight: '100%',
-                  zIndex: 19,
-                  background: 'transparent',
-                  userSelect: 'none',
-                  WebkitUserSelect: 'none',
-                  WebkitTouchCallout: 'none',
-                  touchAction: 'none',
-                  pointerEvents: 'auto',
-                  cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
-                } as React.CSSProperties}
-                onContextMenu={e => e.preventDefault()}
-                onPointerDown={e => { e.preventDefault(); e.stopPropagation(); }}
-                onPointerMove={e => { e.preventDefault(); e.stopPropagation(); }}
-                onPointerUp={e => { e.preventDefault(); e.stopPropagation(); }}
               />
             )}
           </div>

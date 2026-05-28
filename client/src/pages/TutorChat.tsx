@@ -15,7 +15,7 @@ import {
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
-  Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2,
+  Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -1923,6 +1923,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfScale, setPdfScale] = useState<number>(1.0);
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
+  const [isPanMode, setIsPanMode] = useState(false); // 拖曳模式：canvas 穿透，可拖曳 PDF
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
   const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
   const [penColor, setPenColor] = useState("#000000");
@@ -2498,9 +2499,24 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </button>
             {/* 筆記工具列 */}
             <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+              {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
+              {highlightMode && (
+                <button
+                  onClick={() => setIsPanMode(p => !p)}
+                  className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                    isPanMode
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                  }`}
+                  title={isPanMode ? '拖曳模式（點擊切回書寫）' : '切換拖曳模式'}
+                >
+                  <Hand className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{isPanMode ? '拖曳' : '拖曳'}</span>
+                </button>
+              )}
               {/* 螢光筆按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("highlighter"); }}
+                onClick={() => { setHighlightMode(true); setAnnotationMode("highlighter"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "highlighter"
                     ? 'bg-yellow-400 text-yellow-900 shadow-sm'
@@ -2513,7 +2529,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               </button>
               {/* 一般筆按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("pen"); }}
+                onClick={() => { setHighlightMode(true); setAnnotationMode("pen"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "pen"
                     ? 'bg-primary text-primary-foreground shadow-sm'
@@ -2526,7 +2542,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               </button>
               {/* 橡皮擦按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("eraser"); }}
+                onClick={() => { setHighlightMode(true); setAnnotationMode("eraser"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "eraser"
                     ? 'bg-gray-400 text-white shadow-sm'
@@ -2747,6 +2763,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
              highlights={pageHighlights[currentPage] ?? []}
             onHighlightsChange={handleHighlightsChange}
             onUndo={handleUndo}
+            isPanMode={isPanMode}
           />
         </div>
       </div>
