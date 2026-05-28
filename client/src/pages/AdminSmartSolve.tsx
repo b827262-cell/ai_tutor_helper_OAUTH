@@ -304,7 +304,7 @@ export default function AdminSmartSolve() {
                   <button onClick={() => setQuestionTypeFilter("essay")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "essay" ? "bg-orange-500 text-white" : "hover:bg-muted text-muted-foreground"}`}>申論題 ({sessionQuestions?.filter(q => q.questionType === "essay").length ?? 0})</button>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ sessionId: selectedSessionId })} disabled={batchReclassify.isPending} title="將沒有選項的題目自動改為申論題">
+                  <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ bookId: selectedBookId! })} disabled={batchReclassify.isPending} title="掃描整本書所有題目，將沒有選項的題目自動改為申論題">
                     {batchReclassify.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                     <span className="ml-1 hidden sm:inline">批次重新分類</span>
                   </Button>

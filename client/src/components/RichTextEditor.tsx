@@ -386,7 +386,7 @@ export default function RichTextEditor({
             <span className="text-base font-bold leading-none">①</span>
           </Button>
           {isCircleNumOpen && (
-            <div className="absolute top-full left-0 z-50 mt-1 bg-white border rounded-lg shadow-lg p-2 w-52">
+            <div className="absolute top-full right-0 z-50 mt-1 bg-white border rounded-lg shadow-lg p-2 w-64">
               <div className="text-xs text-gray-500 mb-1 px-1">空心圈圈數字</div>
               <div className="grid grid-cols-10 gap-0.5 mb-2">
                 {circleNumbers.slice(0, 20).map((char) => (

@@ -62,6 +62,7 @@ export function SmartSolveTab({
   const [timedSessionIds, setTimedSessionIds] = useState<number[]>([]);
   const [timedMinutes, setTimedMinutes] = useState<number>(30);
   const [timedLimitCount, setTimedLimitCount] = useState<number | null>(null);
+  const [practiceTypeFilter, setPracticeTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
 
   // 查詢關聯解題書
   const { data: books, isLoading } = trpc.smartSolveStudent.getBySmartBookId.useQuery(
@@ -102,7 +103,7 @@ export function SmartSolveTab({
           <SessionsView
             solveBookId={selectedSolveBookId}
             onBack={books.length > 1 ? () => setSubView("books") : undefined}
-            onSelectSession={(id) => { setSelectedSessionId(id); setSubView("practice"); }}
+            onSelectSession={(id, typeFilter) => { setSelectedSessionId(id); setPracticeTypeFilter(typeFilter ?? "all"); setSubView("practice"); }}
             onWrongAnswers={() => setSubView("wrong-answers")}
             onTimedPractice={() => setSubView("timed-setup")}
           />
@@ -116,6 +117,7 @@ export function SmartSolveTab({
           onAskAI={onAskAI}
           bookId={bookId}
           subjectName={subjectName}
+          typeFilter={practiceTypeFilter}
         />
       )}
       {subView === "wrong-answers" && selectedSolveBookId && (
@@ -219,7 +221,7 @@ function SessionsView({
 }: {
   solveBookId: number;
   onBack?: () => void;
-  onSelectSession: (id: number) => void;
+  onSelectSession: (id: number, typeFilter?: "all" | "multiple_choice" | "essay") => void;
   onWrongAnswers: () => void;
   onTimedPractice?: () => void;
 }) {
@@ -279,10 +281,10 @@ function SessionsView({
                 ? Math.round((session.myStats.correct / session.myStats.total) * 100)
                 : null;
               return (
+                <div key={session.id} className="border rounded-xl overflow-hidden hover:border-primary/50 transition-all group">
                 <button
-                  key={session.id}
-                  onClick={() => onSelectSession(session.id)}
-                  className="text-left border rounded-xl p-3 hover:bg-muted/40 hover:border-primary/50 transition-all group"
+                  onClick={() => onSelectSession(session.id, "all")}
+                  className="text-left w-full p-3 hover:bg-muted/40 transition-all"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
@@ -291,7 +293,15 @@ function SessionsView({
                         <span className="font-medium text-sm group-hover:text-primary transition-colors">{session.title}</span>
                         {session.examCategory && <Badge variant="outline" className="text-xs">{session.examCategory}</Badge>}
                       </div>
-                      <p className="text-xs text-muted-foreground">{session.questionCount} 題</p>
+                      <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                        <span className="text-xs text-muted-foreground">{session.questionCount} 題</span>
+                        {(session as any).mcCount > 0 && (
+                          <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded-full">選擇 {(session as any).mcCount}</span>
+                        )}
+                        {(session as any).essayCount > 0 && (
+                          <span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full">申論 {(session as any).essayCount}</span>
+                        )}
+                      </div>
                       {session.myStats.total > 0 && (
                         <div className="mt-1.5">
                           <div className="flex items-center justify-between text-xs text-muted-foreground mb-0.5">
@@ -307,6 +317,31 @@ function SessionsView({
                     <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary/50 shrink-0 mt-1" />
                   </div>
                 </button>
+                {/* 分開練習快速入口 */}
+                {((session as any).mcCount > 0 || (session as any).essayCount > 0) && (
+                  <div className="flex border-t">
+                    {(session as any).mcCount > 0 && (
+                      <button
+                        onClick={() => onSelectSession(session.id, "multiple_choice")}
+                        className="flex-1 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors font-medium"
+                      >
+                        只練選擇題
+                      </button>
+                    )}
+                    {(session as any).mcCount > 0 && (session as any).essayCount > 0 && (
+                      <div className="w-px bg-border" />
+                    )}
+                    {(session as any).essayCount > 0 && (
+                      <button
+                        onClick={() => onSelectSession(session.id, "essay")}
+                        className="flex-1 py-1.5 text-xs text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30 transition-colors font-medium"
+                      >
+                        只練申論題
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               );
             })}
           </div>
@@ -324,6 +359,7 @@ function PracticeView({
   onAskAI,
   bookId,
   subjectName,
+  typeFilter = "all",
 }: {
   solveBookId: number;
   sessionId: number;
@@ -331,6 +367,7 @@ function PracticeView({
   onAskAI?: (q: string) => void;
   bookId?: number;
   subjectName?: string;
+  typeFilter?: "all" | "multiple_choice" | "essay";
 }) {
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
@@ -368,7 +405,11 @@ function PracticeView({
     onError: (e) => { toast.error(e.message); setSubmitting(false); },
   });
 
-  const currentQuestion = questions?.[currentIdx];
+  // 根據題型篩選
+  const filteredQuestions = typeFilter === "all"
+    ? questions
+    : questions?.filter(q => q.questionType === typeFilter);
+  const currentQuestion = filteredQuestions?.[currentIdx];
   const pdfUrl = bookDetail?.book?.pdfUrl;
 
   useEffect(() => {
@@ -393,12 +434,12 @@ function PracticeView({
         setCurrentIdx(prev => Math.max(prev - 1, 0));
       } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         e.preventDefault();
-        setCurrentIdx(prev => Math.min(prev + 1, (questions?.length ?? 1) - 1));
+        setCurrentIdx(prev => Math.min(prev + 1, (filteredQuestions?.length ?? 1) - 1));
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [questions?.length]);
+  }, [filteredQuestions?.length]);
 
   const handleSelectAnswer = (option: string) => {
     if (showAnswer || submitting) return;
@@ -535,9 +576,10 @@ function PracticeView({
   }
 
   const session = bookDetail?.sessions?.find(s => s.id === sessionId);
-  const totalQuestions = questions.length;
-  const answeredCount = questions.filter(q => q.myRecord).length;
-  const correctCount = questions.filter(q => q.myRecord?.isCorrect === 1).length;
+  const totalQuestions = filteredQuestions?.length ?? 0;
+  const answeredCount = filteredQuestions?.filter(q => q.myRecord).length ?? 0;
+  const correctCount = filteredQuestions?.filter(q => q.myRecord?.isCorrect === 1).length ?? 0;
+  const typeFilterLabel = typeFilter === "multiple_choice" ? "選擇題" : typeFilter === "essay" ? "申論題" : null;
 
   return (
     <div className="flex flex-col" style={{ height: '100%', minHeight: 0 }}>
@@ -598,7 +640,10 @@ function PracticeView({
         </button>
         <div className="flex-1 min-w-0">
           <span className="text-sm font-medium truncate">{session?.title ?? "練習"}</span>
-          <span className="text-xs text-muted-foreground ml-2">
+          {typeFilterLabel && (
+            <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 shrink-0">{typeFilterLabel}</span>
+          )}
+          <span className="text-xs text-muted-foreground ml-1">
             {answeredCount}/{totalQuestions} 題 ｜ 正確 {correctCount} 題
           </span>
         </div>
@@ -642,7 +687,7 @@ function PracticeView({
         <div className={`${showPdf ? "w-1/2" : "w-full"} flex flex-col overflow-hidden`}>
           {/* 題目導覽 */}
           <div className="border-b px-3 py-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
-            {questions.map((q, idx) => {
+            {(filteredQuestions ?? []).map((q, idx) => {
               const record = q.myRecord;
               const isCorrect = record?.isCorrect === 1;
               const isWrong = record?.isCorrect === 0;

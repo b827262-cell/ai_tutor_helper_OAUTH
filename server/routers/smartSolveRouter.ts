@@ -901,24 +901,31 @@ export const smartSolveAdminRouter = router({
 
   /** 批次重新分類：將沒有選項的題目自動改為申論題 */
   batchReclassify: adminProcedure
-    .input(z.object({ sessionId: z.number() }))
+    .input(z.object({ bookId: z.number() }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      // 找出該場次中沒有選項的題目（optionA 為 null 或空字串）
+      // 取得該書所有場次的 ID
+      const sessions = await db2
+        .select({ id: smartSolveSessions.id })
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.bookId, input.bookId));
+      if (sessions.length === 0) return { updated: 0, total: 0 };
+      const sessionIds = sessions.map(s => s.id);
+      // 找出所有場次中沒有選項的題目（optionA 為 null 或空字串）
       const questions = await db2
         .select({ id: smartSolveQuestions.id, questionType: smartSolveQuestions.questionType, optionA: smartSolveQuestions.optionA })
         .from(smartSolveQuestions)
-        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+        .where(inArray(smartSolveQuestions.sessionId, sessionIds));
       const toReclassify = questions.filter(q =>
         q.questionType === "multiple_choice" && (!q.optionA || q.optionA.trim() === "")
       );
-      if (toReclassify.length === 0) return { updated: 0 };
+      if (toReclassify.length === 0) return { updated: 0, total: questions.length };
       const ids = toReclassify.map(q => q.id);
       await db2.update(smartSolveQuestions)
         .set({ questionType: "essay" })
         .where(inArray(smartSolveQuestions.id, ids));
-      return { updated: ids.length };
+      return { updated: ids.length, total: questions.length };
     }),
 
 });
@@ -1065,6 +1072,8 @@ export const smartSolveStudentRouter = router({
       // 取得每個場次的題目數量
       const sessionIds = sessions.map(s => s.id);
       let questionCounts: Record<number, number> = {};
+      let mcCounts: Record<number, number> = {};
+      let essayCounts: Record<number, number> = {};
       if (sessionIds.length > 0) {
         const qcRows = await db2
           .select({ sessionId: smartSolveQuestions.sessionId, cnt: count() })
@@ -1073,6 +1082,24 @@ export const smartSolveStudentRouter = router({
           .groupBy(smartSolveQuestions.sessionId);
         for (const row of qcRows) {
           questionCounts[row.sessionId] = Number(row.cnt);
+        }
+        // 選擇題數量
+        const mcRows = await db2
+          .select({ sessionId: smartSolveQuestions.sessionId, cnt: count() })
+          .from(smartSolveQuestions)
+          .where(and(inArray(smartSolveQuestions.sessionId, sessionIds), eq(smartSolveQuestions.questionType, "multiple_choice")))
+          .groupBy(smartSolveQuestions.sessionId);
+        for (const row of mcRows) {
+          mcCounts[row.sessionId] = Number(row.cnt);
+        }
+        // 申論題數量
+        const essayRows = await db2
+          .select({ sessionId: smartSolveQuestions.sessionId, cnt: count() })
+          .from(smartSolveQuestions)
+          .where(and(inArray(smartSolveQuestions.sessionId, sessionIds), eq(smartSolveQuestions.questionType, "essay")))
+          .groupBy(smartSolveQuestions.sessionId);
+        for (const row of essayRows) {
+          essayCounts[row.sessionId] = Number(row.cnt);
         }
       }
 
@@ -1098,6 +1125,8 @@ export const smartSolveStudentRouter = router({
         sessions: sessions.map(s => ({
           ...s,
           questionCount: questionCounts[s.id] ?? 0,
+          mcCount: mcCounts[s.id] ?? 0,
+          essayCount: essayCounts[s.id] ?? 0,
           myStats: recordStats[s.id] ?? { total: 0, correct: 0 },
         })),
       };
