@@ -253,6 +253,8 @@ export default function PdfViewer({
   // 縮放狀態：縮放期間隱藏 canvas overlay，避免閃爍和跑位
   const [isScaling, setIsScaling] = useState(false);
   const scalingEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 用 ref 追蹤最新的 redrawHighlights（避免 timer closure 讀到舊版本）
+  const redrawHighlightsRef = useRef<(() => void) | null>(null);
   // onScaleChange 節流：避免 PDF.js 過於頻繁重新渲染
   const lastScaleChangeTimeRef = useRef<number>(0);
   const pendingScaleRef = useRef<number | null>(null);
@@ -431,7 +433,13 @@ export default function PdfViewer({
         // 縮放結束：更新 canvas 位置後再顯示 overlay
         const delays = [100, 300, 600, 1000];
         delays.forEach(delay => setTimeout(() => updatePdfCanvasRect(0), delay));
-        setTimeout(() => setIsScaling(false), 700);
+        // 在顯示 overlay 前強制用最新尺寸重繪筆跡（避免筆跡位置不對）
+        setTimeout(() => {
+          redrawHighlightsRef.current?.();
+          setIsScaling(false);
+        }, 700);
+        // 1000ms 後再重繪一次（確保 PDF.js 完全渲染後筆跡正確）
+        setTimeout(() => redrawHighlightsRef.current?.(), 1100);
       }, 300);
 
       // 更新 scale：同時更新 ref（避免下次觸發前等待 state 更新）
@@ -570,9 +578,19 @@ export default function PdfViewer({
     return () => timers.forEach(clearTimeout);
   }, [scale, updatePdfCanvasRect]);
 
-  // 取得 highlight canvas 的實際像素尺寸（用 pdfCanvasRect）
+  // 取得 highlight canvas 的實際顯示尺寸
+  // 直接讀 overlay canvas 的 offsetWidth/offsetHeight（即時，不需等 pdfCanvasRect 更新）
+  // overlay 是 width:100%; height:100% 覆蓋 PDF canvas，尺寸永遠和 PDF canvas 一致
   const getCanvasPixelSize = () => {
+<<<<<<< Updated upstream
     // 優先直接讀 PDF.js canvas 的當前顯示尺寸（縮放後立即正確，不需等 pdfCanvasRect 更新）
+=======
+    const canvas = highlightCanvasRef.current;
+    if (canvas && canvas.offsetWidth > 0 && canvas.offsetHeight > 0) {
+      return { w: canvas.offsetWidth, h: canvas.offsetHeight };
+    }
+    // fallback：用 PDF.js canvas 的 getBoundingClientRect
+>>>>>>> Stashed changes
     const pdfCanvases = pdfPageRef.current?.querySelectorAll('canvas');
     if (pdfCanvases && pdfCanvases.length > 0) {
       let mainCanvas: HTMLCanvasElement | null = null;
@@ -581,11 +599,12 @@ export default function PdfViewer({
         const area = c.offsetWidth * c.offsetHeight;
         if (area > maxArea) { maxArea = area; mainCanvas = c; }
       });
-      if (mainCanvas) {
+      if (mainCanvas && mainCanvas !== canvas) {
         const rect = mainCanvas.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
       }
     }
+<<<<<<< Updated upstream
     // fallback：用 pdfCanvasRect
     if (pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0) {
       return { w: pdfCanvasRect.w, h: pdfCanvasRect.h };
@@ -594,6 +613,13 @@ export default function PdfViewer({
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     return { w: rect.width, h: rect.height };
+=======
+    if (canvas) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
+    }
+    return null;
+>>>>>>> Stashed changes
   };
 
   // 在 highlightMode 下，只對 canvas（書寫層）加入 non-passive touchstart/touchmove
@@ -705,8 +731,14 @@ export default function PdfViewer({
   }, [highlights, pdfCanvasRect]);
 >>>>>>> Stashed changes
 
+  // 用 ref 追蹤最新的 redrawHighlights（避免 timer closure 讀到舊版本）
+  useEffect(() => {
+    redrawHighlightsRef.current = redrawHighlights;
+  }, [redrawHighlights]);
+
   // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
   // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
+<<<<<<< Updated upstream
   // 注意：移除 highlightMode 限制，縮放後即使不在書寫模式也要重繪（避免縮放後筆跡消失）
   useEffect(() => {
 <<<<<<< Updated upstream
@@ -714,6 +746,11 @@ export default function PdfViewer({
     // 稍微延遲確保 canvas 已揟載並取得正確尺寸
 =======
     // 稍微延遲確保 canvas 已掜載並取得正確尺寸
+>>>>>>> Stashed changes
+=======
+  // 注意：不限制 highlightMode，縮放後即使不在書寫模式也要重繪（避免筆跡消失）
+  useEffect(() => {
+    // 稍微延遲確保 canvas 已載入並取得正確尺寸
 >>>>>>> Stashed changes
     const timer = setTimeout(() => redrawHighlights(), 50);
     return () => clearTimeout(timer);
