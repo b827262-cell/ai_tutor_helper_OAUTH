@@ -1946,6 +1946,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pageHighlights, setPageHighlights] = useState<Record<number, HighlightMark[]>>({});
   const saveHighlightsMutation = trpc.pdfHighlights.saveHighlights.useMutation();
   const clearHighlightsMutation = trpc.pdfHighlights.clearHighlights.useMutation();
+  const clearAllHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
   const { data: savedHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
     { bookId: bookId ?? 0 },
     { enabled: !!bookId }
@@ -2493,7 +2494,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <span>截圖</span>
             </button>
             {/* 筆記工具列 */}
-            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 flex-wrap">
+            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
               {/* 螢光筆按鈕 */}
               <button
                 onClick={() => { setHighlightMode(true); setAnnotationMode("highlighter"); }}
@@ -2677,10 +2678,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       if (bookId) clearHighlightsMutation.mutate({ bookId, pageNumber: currentPage });
                     }
                   }}
-                  className="text-[10px] text-red-500 hover:text-red-700 px-1"
+                  className="text-[10px] text-red-500 hover:text-red-700 px-1 whitespace-nowrap"
                   title="清除本頁標記"
                 >
                   清除
+                </button>
+              )}
+              {/* 清除本書所有標記（用於清除舊版格式資料） */}
+              {highlightMode && bookId && Object.values(pageHighlights).some(m => m.length > 0) && (
+                <button
+                  onClick={() => {
+                    if (confirm('清除本書所有頁的螢光筆和筆跡？此操作不可復原。')) {
+                      setPageHighlights({});
+                      clearAllHighlightsMutation.mutate({ bookId });
+                    }
+                  }}
+                  className="text-[10px] text-red-600 hover:text-red-800 px-1 whitespace-nowrap border border-red-300 rounded"
+                  title="清除本書所有頁的螢光筆和筆跡"
+                >
+                  清除全書
                 </button>
               )}
             </div>

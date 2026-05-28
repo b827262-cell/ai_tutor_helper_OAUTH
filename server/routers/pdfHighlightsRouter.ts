@@ -82,6 +82,22 @@ export const pdfHighlightsRouter = router({
       return { success: true };
     }),
 
+  // 清除某本書所有頁的所有標記（用於清除舊版格式資料）
+  clearAllHighlights: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      await db
+        .delete(pdfHighlights)
+        .where(
+          and(
+            eq(pdfHighlights.userId, ctx.user.id),
+            eq(pdfHighlights.bookId, input.bookId)
+          )
+        );
+      return { success: true };
+    }),
+
   // 清除某頁的所有螢光筆標記
   clearHighlights: protectedProcedure
     .input(z.object({

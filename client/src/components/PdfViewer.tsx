@@ -440,23 +440,22 @@ export default function PdfViewer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightMode]);
 
-  // 在 highlightMode 下，對 canvas 和容器加入 non-passive touchstart/touchmove
-  // 防止 iOS Safari 將这些事件註冊為 passive，導致 preventDefault() 無效
+  // 在 highlightMode 下，只對 canvas（書寫層）加入 non-passive touchstart/touchmove
+  // 不加在 container 上，讓容器保持可單指滾動（放大後可上下拖曳）
   useEffect(() => {
     if (!highlightMode) return;
     const canvas = highlightCanvasRef.current;
-    const container = containerRef.current;
-    const preventDefault = (e: TouchEvent) => { e.preventDefault(); };
+    // 只在 canvas 上阻止預設行為（防止 iOS 選取/縮放），container 保持可滾動
+    const preventDefault = (e: TouchEvent) => {
+      // 雙指縮放（2 個觸控點）交給 handleTouchStart/Move 處理，不在此阻止
+      if (e.touches.length === 1) e.preventDefault();
+    };
     const opts = { passive: false } as AddEventListenerOptions;
     canvas?.addEventListener('touchstart', preventDefault, opts);
     canvas?.addEventListener('touchmove', preventDefault, opts);
-    container?.addEventListener('touchstart', preventDefault, opts);
-    container?.addEventListener('touchmove', preventDefault, opts);
     return () => {
       canvas?.removeEventListener('touchstart', preventDefault);
       canvas?.removeEventListener('touchmove', preventDefault);
-      container?.removeEventListener('touchstart', preventDefault);
-      container?.removeEventListener('touchmove', preventDefault);
     };
   }, [highlightMode]);
 
@@ -796,8 +795,8 @@ export default function PdfViewer({
           // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）
           WebkitUserSelect: (allowTextSelection && !highlightMode) ? undefined : 'none',
           WebkitTouchCallout: 'none',
-          // 書寫模式下鎖定 touch，防止滾動干擾書寫
-          touchAction: highlightMode ? 'none' : undefined,
+          // 書寫模式下保留垂直滾動（pan-y），禁止水平滾動和系統縮放
+          touchAction: highlightMode ? 'pan-y' : undefined,
         } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}
