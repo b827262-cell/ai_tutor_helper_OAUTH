@@ -779,9 +779,10 @@ function QuestionCard({
       </div>
 
       {/* 題目文字 */}
-      <div className="text-sm leading-relaxed whitespace-pre-wrap bg-muted/20 rounded-lg p-3">
-        {question.questionText}
-      </div>
+      <div
+        className="text-sm leading-relaxed bg-muted/20 rounded-lg p-3 prose prose-sm max-w-none dark:prose-invert"
+        dangerouslySetInnerHTML={{ __html: question.questionText ?? "" }}
+      />
 
       {/* 選擇題選項 */}
       {question.questionType === "multiple_choice" && (
@@ -791,7 +792,7 @@ function QuestionCard({
             if (!optText) return null;
             const isSelected = record?.userAnswer?.toUpperCase() === opt;
             const isCorrectOpt = displayResult?.correctAnswer?.toUpperCase() === opt;
-            let optClass = "border rounded-lg p-2.5 text-sm cursor-pointer transition-all w-full text-left ";
+            let optClass = "border rounded-lg p-2.5 text-sm cursor-pointer transition-all w-full text-left flex items-start gap-1 ";
             if (showAnswer && displayResult) {
               if (isCorrectOpt) optClass += "border-green-500 bg-green-50 dark:bg-green-950/30 text-green-800 dark:text-green-300";
               else if (isSelected && !isCorrectOpt) optClass += "border-red-400 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300";
@@ -808,9 +809,13 @@ function QuestionCard({
                 onClick={() => !hasAnswered && onSelectAnswer(opt)}
                 disabled={hasAnswered || submitting}
               >
-                <span className="font-medium mr-2">{opt}.</span>{optText}
-                {showAnswer && isCorrectOpt && <CheckCircle className="w-3.5 h-3.5 text-green-600 inline ml-2" />}
-                {showAnswer && isSelected && !isCorrectOpt && <XCircle className="w-3.5 h-3.5 text-red-500 inline ml-2" />}
+                <span className="font-medium mr-2 shrink-0">{opt}.</span>
+                <span
+                  className="flex-1 text-left prose prose-sm max-w-none dark:prose-invert"
+                  dangerouslySetInnerHTML={{ __html: optText }}
+                />
+                {showAnswer && isCorrectOpt && <CheckCircle className="w-3.5 h-3.5 text-green-600 inline ml-2 shrink-0" />}
+                {showAnswer && isSelected && !isCorrectOpt && <XCircle className="w-3.5 h-3.5 text-red-500 inline ml-2 shrink-0" />}
               </button>
             );
           })}
@@ -847,7 +852,10 @@ function QuestionCard({
           {question.questionType === "multiple_choice" && displayResult.explanation && (
             <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
-              <p className="text-sm text-blue-800 dark:text-blue-300 whitespace-pre-wrap">{displayResult.explanation}</p>
+              <div
+                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
+                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
+              />
             </div>
           )}
           {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
