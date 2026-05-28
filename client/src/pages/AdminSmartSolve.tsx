@@ -288,7 +288,7 @@ export default function AdminSmartSolve() {
               </div>
               <div className="flex-1 overflow-auto">
                 {bookDetail?.book?.pdfUrl ? (
-                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} />
+                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} allowTextSelection={true} />
                 ) : (
                   <div className="flex items-center justify-center h-full text-muted-foreground text-sm">無 PDF</div>
                 )}

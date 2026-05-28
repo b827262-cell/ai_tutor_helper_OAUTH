@@ -69,6 +69,8 @@ interface PdfViewerProps {
   onCapture?: (dataUrl: string) => void;
   /** 觸發截圖的時間戳（每次變化時自動截圖） */
   captureTs?: number;
+  /** 是否允許文字選取複製（後台編輯模式使用，預設 false） */
+  allowTextSelection?: boolean;
 }
 
 export default function PdfViewer({
@@ -88,6 +90,7 @@ export default function PdfViewer({
   splitTotalPages,
   onCapture,
   captureTs,
+  allowTextSelection = false,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -359,9 +362,9 @@ export default function PdfViewer({
       {/* PDF 內容區：flex-1 撐滿剩餘高度，overflow-auto 讓放大後可滾動 */}
       <div
         ref={containerRef}
-        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative select-none ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
+        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative ${allowTextSelection ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
         style={{ minHeight: 0 }}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={allowTextSelection ? undefined : (e) => e.preventDefault()}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
