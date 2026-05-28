@@ -170,6 +170,8 @@ export default function PdfViewer({
   const currentStrokeRef = useRef<{ x: number; y: number }[]>([]);
   // 當前筆劃的唯一 ID（用於重繪時分組，避免 multiply 疊加）
   const currentStrokeIdRef = useRef<string>(`stroke_${Date.now()}_${Math.random()}`);
+  // RAF 節流：避免每個 pointermove 都重繪，每個動畫幀只重繪一次（iPad 流暢度關鍵）
+  const drawRafRef = useRef<number | null>(null);
   // PDF canvas 的實際尺寸（用於座標轉換）
   const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
   // highlight canvas 的顯示尺寸（由 ResizeObserver 追蹤，尺寸變化時觸發重繪）
@@ -831,46 +833,53 @@ export default function PdfViewer({
     }
     stroke.push(pos);
     if (stroke.length < 2) return;
-    // 即時繪製：先重繪所有已儲存標記，再畫當前筆劃（避免 multiply 疊加越來越濃）
-    const canvas = highlightCanvasRef.current;
-    if (canvas) {
-      const size = getCanvasPixelSize();
-      if (size && size.w > 0) {
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          const dpr = window.devicePixelRatio || 1;
-          // 清除並重繪已儲存標記（按 strokeId 分組，避免 multiply 疊加）
-          canvas.width = size.w * dpr;
-          canvas.height = size.h * dpr;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, size.w, size.h);
-          const liveGroups = new Map<string, HighlightMark[]>();
-          let liveFallbackId = 0;
-          for (const mark of highlights) {
-            const sid = mark.strokeId ?? `_solo_${liveFallbackId++}`;
-            if (!liveGroups.has(sid)) liveGroups.set(sid, []);
-            liveGroups.get(sid)!.push(mark);
+    // RAF 節流：避免每個 pointermove 都重繪，每個動畫幀只重繪一次（iPad 流暢度關鍵）
+    if (drawRafRef.current !== null) return; // 已有待執行的 RAF，跳過
+    drawRafRef.current = requestAnimationFrame(() => {
+      drawRafRef.current = null;
+      // 即時繪製：先重繪所有已儲存標記，再畫當前筆劃（避免 multiply 疊加）
+      const canvas = highlightCanvasRef.current;
+      if (canvas) {
+        const size = getCanvasPixelSize();
+        if (size && size.w > 0) {
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            const dpr = window.devicePixelRatio || 1;
+            // 清除並重繪已儲存標記（按 strokeId 分組，避免 multiply 疊加）
+            canvas.width = size.w * dpr;
+            canvas.height = size.h * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, size.w, size.h);
+            const liveGroups = new Map<string, HighlightMark[]>();
+            let liveFallbackId = 0;
+            const currentHighlights = highlights;
+            for (const mark of currentHighlights) {
+              const sid = mark.strokeId ?? `_solo_${liveFallbackId++}`;
+              if (!liveGroups.has(sid)) liveGroups.set(sid, []);
+              liveGroups.get(sid)!.push(mark);
+            }
+            // 重繪已儲存的筆劃（貝茲曲線）
+            for (const [, marks] of liveGroups) {
+              drawStrokeGroup(ctx, marks, size);
+            }
+            // 畫當前筆劃（貝茲曲線，整條路徑一次畫完，避免 multiply 疊加）
+            const currentStroke = currentStrokeRef.current;
+            const lw = annotationMode === "eraser" ? eraserSize
+              : annotationMode === "pen" ? penLineWidth
+              : highlightLineWidth;
+            const fakeMarks: HighlightMark[] = currentStroke.slice(0, -1).map((pt, i) => ({
+              x0: pt.x, y0: pt.y,
+              x1: currentStroke[i + 1].x, y1: currentStroke[i + 1].y,
+              color: annotationMode === "pen" ? penColor : highlightColor,
+              lineWidth: lw,
+              type: annotationMode,
+              strokeId: currentStrokeIdRef.current,
+            }));
+            if (fakeMarks.length > 0) drawStrokeGroup(ctx, fakeMarks, size);
           }
-          // 重繪已儲存的筆劃（貝茲曲線）
-          for (const [, marks] of liveGroups) {
-            drawStrokeGroup(ctx, marks, size);
-          }
-          // 畫當前筆劃（貝茲曲線，整條路徑一次畫完，避免 multiply 疊加）
-          const lw = annotationMode === "eraser" ? eraserSize
-            : annotationMode === "pen" ? penLineWidth
-            : highlightLineWidth;
-          const fakeMarks: HighlightMark[] = stroke.slice(0, -1).map((pt, i) => ({
-            x0: pt.x, y0: pt.y,
-            x1: stroke[i + 1].x, y1: stroke[i + 1].y,
-            color: annotationMode === "pen" ? penColor : highlightColor,
-            lineWidth: lw,
-            type: annotationMode,
-            strokeId: currentStrokeIdRef.current,
-          }));
-          if (fakeMarks.length > 0) drawStrokeGroup(ctx, fakeMarks, size);
         }
       }
-    }
+    });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {

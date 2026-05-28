@@ -1898,6 +1898,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const pdfUrl = selectedBook?.pdfUrl ?? initialPdfUrl;
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
   const [showSidebar, setShowSidebar] = useState(true);
   const [showChat, setShowChat] = useState(true);
   // 比例模式: '1:1' | '3:7' | '7:3'
@@ -1950,7 +1951,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const clearAllHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
   const { data: savedHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
     { bookId: bookId ?? 0 },
-    { enabled: !!bookId, staleTime: 0 }
+    { enabled: !!bookId, staleTime: Infinity } // Infinity: 只在 bookId 變化時重新查詢，避免 mutation 後自動重查覆蓋已畫的標記
   );
 
   // savedHighlights 載入時完全覆寫 pageHighlights（包含 bookId 切換時的清空處理）
@@ -2174,7 +2175,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   };
 
-  const jumpToPage = (page: number) => setCurrentPage(page);
+  const jumpToPage = (page: number) => { setCurrentPage(page); setPageInputValue(String(page)); };
+
+  // 頁碼變化時同步輸入框顯示値（鍵盤翻頁、外部跳頁等）
+  useEffect(() => { setPageInputValue(String(currentPage)); }, [currentPage]);
 
   // 頁碼變化時自動靈默預擷取前後頁快取
   useEffect(() => {
@@ -2445,14 +2449,26 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 title="上一頁"
               ><ChevronLeft className="w-4 h-4" /></button>
               <input
-                type="number"
-                min={1}
-                value={currentPage}
-                onChange={e => {
-                  const v = parseInt(e.target.value);
-                  if (!isNaN(v) && v >= 1) setCurrentPage(v);
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={pageInputValue}
+                onChange={e => setPageInputValue(e.target.value)}
+                onFocus={e => e.target.select()}
+                onBlur={() => {
+                  const v = parseInt(pageInputValue);
+                  if (!isNaN(v) && v >= 1) { setCurrentPage(v); setPageInputValue(String(v)); }
+                  else setPageInputValue(String(currentPage));
                 }}
-                className="w-12 h-7 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    const v = parseInt(pageInputValue);
+                    if (!isNaN(v) && v >= 1) { setCurrentPage(v); setPageInputValue(String(v)); }
+                    else setPageInputValue(String(currentPage));
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                className="w-12 h-7 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                 title="目前頁碼（可手動輸入跳頁）"
               />
               <span className="text-xs text-muted-foreground">頁</span>
@@ -5149,6 +5165,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       setEditingTitle(false); setEditingNote(false);
     },
   });
+  // 專用於螢光筆儲存，無副作用（不觸發 setEditingTitle/setEditingNote）
+  const updateHighlightsMutation = trpc.savedNotes.updateHighlights.useMutation();
   const deleteMutation = trpc.savedNotes.delete.useMutation({
     onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate(); setSelectedId(null); toast.success("已刪除"); },
   });
@@ -5206,17 +5224,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       const next = [...prev, h];
       if (highlightSaveTimer.current) clearTimeout(highlightSaveTimer.current);
       highlightSaveTimer.current = setTimeout(() => {
-        if (selectedId) updateMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
+        if (selectedId) updateHighlightsMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
       }, 800);
       return next;
     });
     toast.success("標記已儲存", { duration: 1200 });
-  }, [selectedId]);
+  }, [selectedId, updateHighlightsMutation]);
 
   const removeHighlight = (id: string) => {
     setHighlights((prev) => {
       const next = prev.filter((h) => h.id !== id);
-      if (selectedId) updateMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
+      if (selectedId) updateHighlightsMutation.mutate({ id: selectedId, highlights: JSON.stringify(next) });
       return next;
     });
   };
