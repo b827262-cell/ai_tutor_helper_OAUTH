@@ -105,6 +105,8 @@ interface PdfViewerProps {
   highlights?: HighlightMark[];
   /** 螢光筆標記變更回調（由父層儲存） */
   onHighlightsChange?: (marks: HighlightMark[]) => void;
+  /** Undo 撤銷回調（由父層管理 undo stack） */
+  onUndo?: () => void;
 }
 
 export default function PdfViewer({
@@ -135,6 +137,7 @@ export default function PdfViewer({
   eraserColor = null,
   highlights = [],
   onHighlightsChange,
+  onUndo,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -214,6 +217,22 @@ export default function PdfViewer({
     setContainerWidth(el.clientWidth || 800);
     return () => observer.disconnect();
   }, []);
+
+  // Ctrl+Z 鍵盤監聽：在 highlightMode 下撤銷最後一筆
+  useEffect(() => {
+    if (!highlightMode) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+        e.preventDefault();
+        onUndo?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [highlightMode, onUndo]);
+
+  // 雙指快速點擊（tap）Undo：在 highlightMode 下偵測雙指同時觸碰
+  const lastTwoFingerTapRef = useRef<number>(0);
 
   // 外部頁碼同步（使用 ts 時間戳允許強制跳轉）
   useEffect(() => {
@@ -307,6 +326,19 @@ export default function PdfViewer({
   };
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
+      // 雙指快速點擊 Undo：兩指距離 < 60px（點擊，非縮放）且在 highlightMode 下
+      if (highlightMode) {
+        const dist = getTouchDist(e.touches);
+        if (dist !== null && dist < 60) {
+          const now = Date.now();
+          // 防止連續觸發：300ms 內只觸發一次
+          if (now - lastTwoFingerTapRef.current > 300) {
+            lastTwoFingerTapRef.current = now;
+            onUndo?.();
+          }
+          return;
+        }
+      }
       // 雙指縮放開始
       pinchStartDist.current = getTouchDist(e.touches);
       pinchStartScale.current = scale;

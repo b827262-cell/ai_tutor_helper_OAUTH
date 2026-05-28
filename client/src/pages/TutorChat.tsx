@@ -15,7 +15,7 @@ import {
   ExternalLink, CheckSquare, Square, Eraser, ImageIcon,
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
-  Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart,
+  Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -1927,9 +1927,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
   const [penColor, setPenColor] = useState("#000000");
   const [penLineWidth] = useState(3);
-  const [eraserSize] = useState(30);
+  const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
+  // Undo stack：儲存每次筆劃前的 highlights 快照
+  const undoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
+  // undoCount 跟蹤 stack 長度（用於觸發重新渲染）
+  const [undoCount, setUndoCount] = useState(0);
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
   const PEN_COLORS = [
@@ -1956,12 +1960,43 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setPageHighlights(grouped);
     }
   }, [savedHighlights]);
-  const handleHighlightsChange = React.useCallback((marks: HighlightMark[]) => {
-    setPageHighlights(prev => ({ ...prev, [currentPage]: marks }));
+  const handleHighlightsChange = React.useCallback((marks: HighlightMark[], skipUndo = false) => {
+    // 推入 undo stack：儲存變更前的快照（限制 50 層防止記憶體溢出）
+    if (!skipUndo) {
+      undoStackRef.current = [
+        ...undoStackRef.current.slice(-49),
+        { ...undoStackRef.current[undoStackRef.current.length - 1] } // 將在下方 setPageHighlights 前先快照
+      ];
+      // 實際快照當前頁的標記（在 setPageHighlights 前記錄）
+      setPageHighlights(prev => {
+        undoStackRef.current[undoStackRef.current.length - 1] = { ...prev };
+        setUndoCount(undoStackRef.current.length);
+        return { ...prev, [currentPage]: marks };
+      });
+    } else {
+      setPageHighlights(prev => ({ ...prev, [currentPage]: marks }));
+    }
     if (bookId) {
       setIsSavingHighlights(true);
       saveHighlightsMutation.mutate(
         { bookId, pageNumber: currentPage, marks },
+        { onSettled: () => setTimeout(() => setIsSavingHighlights(false), 800) }
+      );
+    }
+  }, [bookId, currentPage, saveHighlightsMutation]);
+
+  const handleUndo = React.useCallback(() => {
+    if (undoStackRef.current.length === 0) return;
+    const prev = undoStackRef.current.pop()!;
+    setUndoCount(undoStackRef.current.length);
+    // 將整個 pageHighlights 回復到快照狀態
+    setPageHighlights(prev);
+    // 將當前頁的標記同步儲存到伺服器
+    const prevPageMarks = prev[currentPage] ?? [];
+    if (bookId) {
+      setIsSavingHighlights(true);
+      saveHighlightsMutation.mutate(
+        { bookId, pageNumber: currentPage, marks: prevPageMarks },
         { onSettled: () => setTimeout(() => setIsSavingHighlights(false), 800) }
       );
     }
@@ -2489,6 +2524,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <Eraser className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">橡皮擦</span>
               </button>
+              {/* Undo 撤銷按鈕（有筆劃历史時顯示） */}
+              {highlightMode && undoCount > 0 && (
+                <button
+                  onClick={handleUndo}
+                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-background"
+                  title="撤銷上一筆（Ctrl+Z）"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">撤銷</span>
+                </button>
+              )}
               {/* 關閉筆記模式 */}
               {highlightMode && (
                 <button
@@ -2536,6 +2582,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   title={c.label}
                 />
               ))}
+              {/* 橡皮擦大小選擇：細/標準/粗 */}
+              {highlightMode && annotationMode === "eraser" && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  {[{ size: 15, label: '細' }, { size: 30, label: '標準' }, { size: 55, label: '粗' }].map(s => (
+                    <button
+                      key={s.size}
+                      onClick={() => setEraserSize(s.size)}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                        eraserSize === s.size
+                          ? 'bg-gray-400 text-white'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                      }`}
+                      title={`橡皮擦${s.label}（${s.size}px）`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {/* 橡皮擦顏色選擇：可選擇只擦特定顏色 */}
               {highlightMode && annotationMode === "eraser" && (
                 <div className="flex items-center gap-0.5 ml-1">
@@ -2653,6 +2718,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
              eraserColor={eraserColor}
              highlights={pageHighlights[currentPage] ?? []}
             onHighlightsChange={handleHighlightsChange}
+            onUndo={handleUndo}
           />
         </div>
       </div>
