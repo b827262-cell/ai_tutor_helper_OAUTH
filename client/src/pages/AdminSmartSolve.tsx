@@ -253,11 +253,11 @@ export default function AdminSmartSolve() {
   const selectedSession = bookDetail?.sessions?.find(s => s.id === selectedSessionId);
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-screen overflow-hidden bg-background">
       <AdminNavbar />
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* 頂部麵包屑 */}
-        <div className="border-b px-6 py-3 flex items-center gap-2 text-sm text-muted-foreground bg-background sticky top-0 z-10">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* 頂部麥包屑 */}
+        <div className="border-b px-6 py-3 flex items-center gap-2 text-sm text-muted-foreground bg-background shrink-0 z-10">
           <button onClick={() => { setViewMode("list"); setSelectedBookId(null); setSelectedSessionId(null); }} className="hover:text-foreground transition-colors">
             智能解題管理
           </button>
@@ -279,23 +279,23 @@ export default function AdminSmartSolve() {
 
         {/* ===== 題目管理（分割畫面）===== */}
         {viewMode === "questions" && selectedSessionId && (
-          <div className="flex flex-1 min-h-0 overflow-hidden" style={{ height: 'calc(100vh - 49px)' }}>
-            {/* 左側 PDF */}
-            <div className="w-1/2 border-r flex flex-col min-h-0">
+          <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
+            {/* 左側 PDF — 独立捲動 */}
+            <div className="w-1/2 border-r flex flex-col overflow-hidden">
               <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0">
                 <span className="text-sm font-medium text-muted-foreground">試題 PDF</span>
                 <span className="text-xs text-muted-foreground">PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}</span>
               </div>
-              <div className="flex-1 min-h-0">
+              <div className="flex-1 overflow-auto">
                 {bookDetail?.book?.pdfUrl ? (
-                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} className="h-full" />
+                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} />
                 ) : (
                   <div className="flex items-center justify-center h-full text-muted-foreground text-sm">無 PDF</div>
                 )}
               </div>
             </div>
-            {/* 右側題目列表 */}
-            <div className="w-1/2 flex flex-col min-h-0">
+            {/* 右側題目列表 — 独立捲動 */}
+            <div className="w-1/2 flex flex-col overflow-hidden">
               {/* 右側頂部工具列 */}
               <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0 gap-2">
                 <div className="flex items-center gap-1">
@@ -318,8 +318,8 @@ export default function AdminSmartSolve() {
                   </Button>
                 </div>
               </div>
-              {/* 題目列表 */}
-              <div className="flex-1 overflow-y-auto">
+              {/* 題目列表 — 独立捲動 */}
+              <div className="flex-1 overflow-y-auto min-h-0">
                 {questionsLoading ? (
                   <div className="flex items-center justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
                 ) : (sessionQuestions?.length ?? 0) === 0 ? (
@@ -419,7 +419,7 @@ export default function AdminSmartSolve() {
           </div>
         )}
 
-        <div className="flex-1 p-6" style={{ display: viewMode === 'questions' ? 'none' : undefined }}>
+        <div className="flex-1 overflow-y-auto p-6" style={{ display: viewMode === 'questions' ? 'none' : undefined }}>
           {/* ===== 書本列表 ===== */}
           {viewMode === "list" && (
             <div>
