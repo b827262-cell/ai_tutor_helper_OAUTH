@@ -291,3 +291,22 @@
 * {
   font-feature-settings: "kern" 1, "liga" 1;
 }
+
+/* ==================== Safe Area 適配（iPhone/iPad Home Bar）==================== */
+/* 讓 sticky/fixed 底部元素不被 Home Bar 遮住 */
+/* DrawingCanvas 底部工具列已在元件內直接使用 env(safe-area-inset-bottom) */
+
+/* 全域：讓 body 底部有 safe area 留白 */
+body {
+  /* iOS Safari 在全螢幕 PWA 模式下需要此設定 */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* 針對 sticky bottom 元素的 safe area 工具類 */
+.pb-safe {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.pb-safe-lg {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}

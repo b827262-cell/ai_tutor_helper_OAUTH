@@ -1239,7 +1239,16 @@ export const smartSolveStudentRouter = router({
         isCorrect = input.userAnswer.toUpperCase() === (question.correctAnswer ?? "").toUpperCase() ? 1 : 0;
       } else {
         // 簡答題：AI 批改
+        const isImageAnswer = input.userAnswer.startsWith("data:image/");
         try {
+          // 圖片作答（手寫/拍照）：用視覺模型批改
+          const userContent = isImageAnswer
+            ? [
+                { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n請批改學生的手寫作答（圖片）：` },
+                { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
+              ]
+            : `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
+
           const response = await invokeLLM({
             messages: [
               {
@@ -1253,7 +1262,7 @@ export const smartSolveStudentRouter = router({
               },
               {
                 role: "user",
-                content: `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`,
+                content: userContent,
               },
             ],
             response_format: {

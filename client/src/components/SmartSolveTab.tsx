@@ -37,9 +37,12 @@ import {
   RotateCcw,
   Clock,
   Hash,
+  PenLine,
+  ImagePlus,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
+import DrawingCanvas from "@/components/DrawingCanvas";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 
@@ -783,6 +786,10 @@ function QuestionCard({
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
+  // 申論題作答模式：text | drawing | photo
+  const [essayInputMode, setEssayInputMode] = useState<"text" | "drawing" | "photo">("text");
+  const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const isCorrect = record?.isCorrect === 1;
   const displayResult = lastResult ?? (hasAnswered ? {
     isCorrect: record.isCorrect,
@@ -887,22 +894,32 @@ function QuestionCard({
       {question.questionType === "essay" && hasAnswered && (
         <div className="bg-muted/20 rounded-lg p-3">
           <p className="text-xs text-muted-foreground mb-1">我的答案</p>
-          <p className="text-sm whitespace-pre-wrap">{record.userAnswer}</p>
+          {/* 圖片作答（手寫/拍照）顯示圖片，文字作答顯示文字 */}
+          {record.userAnswer?.startsWith("data:image/") ? (
+            <img
+              src={record.userAnswer}
+              alt="作答圖片"
+              className="w-full rounded border border-border object-contain max-h-64 mt-1"
+            />
+          ) : (
+            <p className="text-sm whitespace-pre-wrap">{record.userAnswer}</p>
+          )}
         </div>
       )}
 
-      {/* 解答區域 */}
+      {/* 解答區域：順序為 1.老師解答 2.AI批改結果 3.選擇題解析 */}
       {(showAnswer || hasAnswered) && displayResult && (
         <div className="space-y-2 border-t pt-3">
-          {question.questionType === "multiple_choice" && displayResult.explanation && (
-            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
-              <div
-                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
-              />
+          {/* 1. 老師參考答案（申論題，最先顯示） */}
+          {question.questionType === "essay" && question.modelAnswer && (
+            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1 flex items-center gap-1">
+                <CheckCircle className="w-3 h-3" />老師參考答案
+              </p>
+              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
             </div>
           )}
+          {/* 2. AI 批改結果（申論題） */}
           {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
             <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
@@ -913,10 +930,14 @@ function QuestionCard({
               </div>
             </div>
           )}
-          {question.questionType === "essay" && question.modelAnswer && (
-            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">參考答案</p>
-              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
+          {/* 3. 選擇題解析 */}
+          {question.questionType === "multiple_choice" && displayResult.explanation && (
+            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">老師解析</p>
+              <div
+                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
+                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
+              />
             </div>
           )}
         </div>
