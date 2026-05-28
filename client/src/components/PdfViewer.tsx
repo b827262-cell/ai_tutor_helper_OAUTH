@@ -406,7 +406,7 @@ export default function PdfViewer({
       } else {
         // 螢光筆：用 multiply 模式，不遇蓋文字
         ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = 0.45;
         ctx.strokeStyle = mark.color;
         ctx.lineWidth = mark.lineWidth * (size.w / 1000);
       }
@@ -481,7 +481,7 @@ export default function PdfViewer({
           } else {
             // 螢光筆：用 multiply 模式，不遇蓋文字
             ctx.globalCompositeOperation = "multiply";
-            ctx.globalAlpha = 0.85;
+            ctx.globalAlpha = 0.45;
             ctx.strokeStyle = highlightColor;
             ctx.lineWidth = highlightLineWidth * (size.w / 1000);
           }
