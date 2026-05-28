@@ -74,6 +74,14 @@ const COLORS = [
   { value: "#9333ea", label: "紫" },
   { value: "#d97706", label: "橙" },
 ];
+// 螢光筆專用顏色（真正的螢光色）
+const HIGHLIGHT_COLORS = [
+  { value: "#FFFF00", label: "螢光黃" },
+  { value: "#00FF7F", label: "螢光綠" },
+  { value: "#FF69B4", label: "螢光粉" },
+  { value: "#00BFFF", label: "螢光藍" },
+  { value: "#FF6600", label: "螢光橙" },
+];
 const WIDTHS = [1, 2, 4, 7];
 const HANDLE_SIZE = 6;
 
@@ -329,6 +337,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const [tool, setTool] = useState<ToolType>("pen");
   const toolRef = useRef<ToolType>("pen");
   const [color, setColor] = useState("#1a1a1a");
+  const colorRef = useRef("#1a1a1a");
+  const [highlightColor, setHighlightColor] = useState("#FFFF00");
+  const highlightColorRef = useRef("#FFFF00");
   const [width, setWidth] = useState(2);
   const [fontSize, setFontSize] = useState(18);
   const [questionCollapsed, setQuestionCollapsed] = useState(false);
@@ -341,6 +352,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   useEffect(() => { toolRef.current = tool; }, [tool]);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { panOffsetRef.current = panOffset; }, [panOffset]);
+  useEffect(() => { highlightColorRef.current = highlightColor; }, [highlightColor]);
+  useEffect(() => { colorRef.current = color; }, [color]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -491,6 +504,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onTouchStart = (e: TouchEvent) => {
+      // 單指書寫時阻止 iOS 系統選取/長按選單
+      e.preventDefault();
       if (e.touches.length === 2) {
         const t1 = e.touches[0], t2 = e.touches[1];
         lastTouchDistRef.current = Math.sqrt((t2.clientX-t1.clientX)**2+(t2.clientY-t1.clientY)**2);
@@ -653,9 +668,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
     if (currentTool === "pen" || currentTool === "eraser" || currentTool === "highlighter") {
       isDrawingRef.current = true; redoRef.current = [];
-      if (currentTool === "pen") currentStrokeRef.current = { id: `s-${Date.now()}`, type: "pen", points: [pos], color, width };
+      if (currentTool === "pen") currentStrokeRef.current = { id: `s-${Date.now()}`, type: "pen", points: [pos], color: colorRef.current, width };
       else if (currentTool === "eraser") currentStrokeRef.current = { id: `e-${Date.now()}`, type: "eraser", points: [pos], width: eraserSize };
-      else currentStrokeRef.current = { id: `h-${Date.now()}`, type: "highlighter", points: [pos], color, width: Math.max(width * 3, 18) };
+      else currentStrokeRef.current = { id: `h-${Date.now()}`, type: "highlighter", points: [pos], color: highlightColorRef.current, width: Math.max(width * 3, 18) };
       return;
     }
 
@@ -664,7 +679,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       shapeStartRef.current = { x: pos.x, y: pos.y };
       currentShapeRef.current = { id: `sh-${Date.now()}`, type: currentTool as ShapeItem["type"], x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y, color, width };
     }
-  }, [getPos, color, width, eraserSize, fontSize, redrawAll]);
+  }, [getPos, width, eraserSize, fontSize, redrawAll]);
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
@@ -1218,6 +1233,16 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               {[14, 18, 24, 32].map(s => (
                 <button key={s} onClick={() => setFontSize(s)}
                   className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}>{s}</button>
+              ))}
+            </div>
+          )}
+          {tool === "highlighter" && (
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">螢光:</span>
+              {HIGHLIGHT_COLORS.map(c => (
+                <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
+                  className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                  style={{ backgroundColor: c.value }} />
               ))}
             </div>
           )}

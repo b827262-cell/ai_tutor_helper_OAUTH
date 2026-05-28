@@ -1950,12 +1950,21 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     { bookId: bookId ?? 0 },
     { enabled: !!bookId }
   );
+  // bookId 切換時清空 pageHighlights，避免殘留舊書標記
+  React.useEffect(() => {
+    setPageHighlights({});
+  }, [bookId]);
+
   React.useEffect(() => {
     if (savedHighlights) {
       const grouped: Record<number, HighlightMark[]> = {};
       for (const h of savedHighlights) {
         if (!grouped[h.pageNumber]) grouped[h.pageNumber] = [];
-        grouped[h.pageNumber].push({ id: h.id.toString(), color: h.color, paths: h.paths as HighlightMark['paths'] });
+        // DB 儲的 paths 欄位是線段陣列（新版格式），直接展開到頁面的 marks 陣列
+        const marks = h.paths as HighlightMark[];
+        if (Array.isArray(marks)) {
+          grouped[h.pageNumber].push(...marks);
+        }
       }
       setPageHighlights(grouped);
     }
@@ -4021,6 +4030,11 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const [answeredQuiz, setAnsweredQuiz] = useState<QuizData | null>(null); // 保存已答題的選擇題，feedback 階段用
   const [pendingNextKP, setPendingNextKP] = useState<{ kp: KnowledgePointData; quiz: QuizData | null; index: number; total: number } | null>(null); // 等同學按「下一題」才顯示的下一個知識點
   const [selectedBookId, setSelectedBookId] = useState<number>(bookId); // 目前選擇的書本（預設為傳入的 bookId）
+  // 訊息螢光筆高亮：key=conversation index, value=高亮文字陣列
+  const [msgHighlights, setMsgHighlights] = useState<Record<number, { text: string; color: string }[]>>({});
+  const [hlMode, setHlMode] = useState(false); // 螢光筆模式開關
+  const [hlColor, setHlColor] = useState("#FFFF00"); // 目前螢光筆顏色
+  const [selectionPopup, setSelectionPopup] = useState<{ x: number; y: number; msgIdx: number; text: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -4564,7 +4578,39 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                 <span className="text-muted-foreground/60">▼ 展開</span>
                               </button>
                             ) : (
-                              <Streamdown>{item.content}</Streamdown>
+                              <div
+                                className="relative"
+                                onMouseUp={(e) => {
+                                  if (!hlMode) return;
+                                  const sel = window.getSelection();
+                                  if (!sel || sel.isCollapsed || !sel.toString().trim()) { setSelectionPopup(null); return; }
+                                  const text = sel.toString().trim();
+                                  const range = sel.getRangeAt(0);
+                                  const rect = range.getBoundingClientRect();
+                                  setSelectionPopup({ x: rect.left + rect.width / 2, y: rect.top - 8, msgIdx: i, text });
+                                }}
+                                onTouchEnd={(e) => {
+                                  if (!hlMode) return;
+                                  setTimeout(() => {
+                                    const sel = window.getSelection();
+                                    if (!sel || sel.isCollapsed || !sel.toString().trim()) { setSelectionPopup(null); return; }
+                                    const text = sel.toString().trim();
+                                    const range = sel.getRangeAt(0);
+                                    const rect = range.getBoundingClientRect();
+                                    setSelectionPopup({ x: rect.left + rect.width / 2, y: rect.top - 8, msgIdx: i, text });
+                                  }, 50);
+                                }}
+                              >
+                                {/* 螢光筆模式：將高亮文字包裹 mark 標籤 */}
+                                {hlMode && msgHighlights[i]?.length > 0 ? (
+                                  <HighlightedContent
+                                    content={item.content}
+                                    highlights={msgHighlights[i]}
+                                  />
+                                ) : (
+                                  <Streamdown>{item.content}</Streamdown>
+                                )}
+                              </div>
                             )}
                             {/* 嵌入式選擇題：只在最後一個 teacher 訊息且 quiz/feedback 階段顯示 */}
                             {showInlineQuiz && displayQuiz && !(phase === "quiz" && isLoading) && (

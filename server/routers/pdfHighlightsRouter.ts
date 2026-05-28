@@ -4,16 +4,16 @@ import { getDb } from "../db";
 import { pdfHighlights } from "../../drizzle/schema";
 import { and, eq } from "drizzle-orm";
 
-const HighlightPathSchema = z.object({
-  x: z.number(),
-  y: z.number(),
-  pressure: z.number().optional(),
-});
-
+// 新版線段格式（對應 PdfViewer.tsx 的 HighlightMark 介面）
 const HighlightMarkSchema = z.object({
-  id: z.string(),
+  x0: z.number(),
+  y0: z.number(),
+  x1: z.number(),
+  y1: z.number(),
   color: z.string(),
-  paths: z.array(z.array(HighlightPathSchema)),
+  lineWidth: z.number(),
+  type: z.enum(["highlighter", "pen", "eraser"]).optional(),
+  strokeId: z.string().optional(),
 });
 
 export const pdfHighlightsRouter = router({
@@ -56,15 +56,23 @@ export const pdfHighlightsRouter = router({
           )
         );
 
-      // 插入新標記
+      // 插入新標記（每個 mark 一筆，color 欄位取第一個 mark 的顏色作為代表）
       if (input.marks.length > 0) {
+        // 按 strokeId 分組，每個筆劃存一筆（paths 欄位存整個筆劃的所有線段）
+        const strokeGroups = new Map<string, typeof input.marks>();
+        for (const mark of input.marks) {
+          const sid = mark.strokeId ?? `single_${mark.x0}_${mark.y0}`;
+          if (!strokeGroups.has(sid)) strokeGroups.set(sid, []);
+          strokeGroups.get(sid)!.push(mark);
+        }
+
         await db.insert(pdfHighlights).values(
-          input.marks.map((mark) => ({
+          Array.from(strokeGroups.entries()).map(([, marks]) => ({
             userId: ctx.user.id,
             bookId: input.bookId,
             pageNumber: input.pageNumber,
-            color: mark.color,
-            paths: mark.paths,
+            color: marks[0].color,
+            paths: marks, // 儲存整個筆劃的所有線段（新版格式）
             createdAt: now,
             updatedAt: now,
           }))
