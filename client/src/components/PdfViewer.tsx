@@ -404,8 +404,9 @@ export default function PdfViewer({
         ctx.strokeStyle = mark.color;
         ctx.lineWidth = mark.lineWidth * (size.w / 1000);
       } else {
-        // 螢光筆：半透明
-        ctx.globalAlpha = 0.4;
+        // 螢光筆：用 multiply 模式，不遇蓋文字
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = 0.85;
         ctx.strokeStyle = mark.color;
         ctx.lineWidth = mark.lineWidth * (size.w / 1000);
       }
@@ -478,7 +479,9 @@ export default function PdfViewer({
             ctx.strokeStyle = penColor;
             ctx.lineWidth = penLineWidth * (size.w / 1000);
           } else {
-            ctx.globalAlpha = 0.4;
+            // 螢光筆：用 multiply 模式，不遇蓋文字
+            ctx.globalCompositeOperation = "multiply";
+            ctx.globalAlpha = 0.85;
             ctx.strokeStyle = highlightColor;
             ctx.lineWidth = highlightLineWidth * (size.w / 1000);
           }
@@ -779,9 +782,9 @@ export default function PdfViewer({
                   height: '100%',
                   zIndex: 20,
                   cursor: annotationMode === 'eraser' ? 'cell' : 'crosshair',
-                  // touchAction: 'none' 會防止手指雙指縮放傳遞父層
-                  // 用 'pan-x pan-y' 讓手指可以滚動和縮放，Pencil 由 pointer events 處理
-                  touchAction: 'pan-x pan-y pinch-zoom',
+                  // 書寫模式下鎖定 touchAction 防止 iOS 滚動頁面
+                  // 手指雙指縮放由 touch events 處理，不需要 touchAction 支援
+                  touchAction: annotationMode !== 'none' ? 'none' : 'pan-x pan-y pinch-zoom',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
                   WebkitTouchCallout: 'none',
