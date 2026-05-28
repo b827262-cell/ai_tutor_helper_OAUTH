@@ -36,6 +36,7 @@ import {
   Play,
   RotateCcw,
   Clock,
+  Hash,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -60,20 +61,13 @@ export function SmartSolveTab({
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [timedSessionIds, setTimedSessionIds] = useState<number[]>([]);
   const [timedMinutes, setTimedMinutes] = useState<number>(30);
+  const [timedLimitCount, setTimedLimitCount] = useState<number | null>(null);
 
   // 查詢關聯解題書
   const { data: books, isLoading } = trpc.smartSolveStudent.getBySmartBookId.useQuery(
     { smartBookId },
     { enabled: !!smartBookId }
   );
-
-  // 如果只有一本解題書，自動進入場次列表
-  useEffect(() => {
-    if (books && books.length === 1 && subView === "books") {
-      setSelectedSolveBookId(books[0].id);
-      setSubView("sessions");
-    }
-  }, [books]);
 
   if (isLoading) {
     return (
@@ -137,9 +131,10 @@ export function SmartSolveTab({
           <TimedPracticeSetupView
             solveBookId={selectedSolveBookId}
             onBack={() => setSubView("sessions")}
-            onStart={(sessionIds, minutes) => {
+            onStart={(sessionIds, minutes, limitCount) => {
               setTimedSessionIds(sessionIds);
               setTimedMinutes(minutes);
+              setTimedLimitCount(limitCount);
               setSubView("timed-practice");
             }}
           />
@@ -150,6 +145,7 @@ export function SmartSolveTab({
           solveBookId={selectedSolveBookId}
           sessionIds={timedSessionIds}
           totalMinutes={timedMinutes}
+          limitCount={timedLimitCount}
           onBack={() => setSubView("sessions")}
           onAskAI={onAskAI}
           bookId={bookId}
@@ -933,11 +929,12 @@ function TimedPracticeSetupView({
 }: {
   solveBookId: number;
   onBack: () => void;
-  onStart: (sessionIds: number[], minutes: number) => void;
+  onStart: (sessionIds: number[], minutes: number, limitCount: number | null) => void;
 }) {
   const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [minutes, setMinutes] = useState(30);
+  const [limitCount, setLimitCount] = useState<number | null>(null); // null = 不限制
 
   const sessions = data?.sessions ?? [];
   const readySessions = sessions.filter(s => s.questionCount > 0);
@@ -954,6 +951,7 @@ function TimedPracticeSetupView({
   const totalQuestions = readySessions
     .filter(s => selectedIds.includes(s.id))
     .reduce((sum, s) => sum + s.questionCount, 0);
+  const actualCount = limitCount !== null ? Math.min(limitCount, totalQuestions) : totalQuestions;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
@@ -1038,16 +1036,53 @@ function TimedPracticeSetupView({
             </div>
           </div>
 
+          {/* 限制題數 */}
+          <div className="bg-muted/30 rounded-xl p-4 mb-5">
+            <p className="text-sm font-medium mb-3 flex items-center gap-2">
+              <Hash className="w-4 h-4 text-orange-500" />限制題數（隨機抗）
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setLimitCount(null)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
+                  limitCount === null
+                    ? "bg-orange-500 text-white border-orange-500"
+                    : "border-border hover:border-orange-400 hover:text-orange-600"
+                }`}
+              >
+                不限制
+              </button>
+              {[10, 20, 30, 40, 50].map(n => (
+                <button
+                  key={n}
+                  onClick={() => setLimitCount(n)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
+                    limitCount === n
+                      ? "bg-orange-500 text-white border-orange-500"
+                      : "border-border hover:border-orange-400 hover:text-orange-600"
+                  }`}
+                >
+                  {n} 題
+                </button>
+              ))}
+            </div>
+            {limitCount !== null && totalQuestions > 0 && (
+              <p className="text-xs text-muted-foreground mt-2">
+                將從 {totalQuestions} 題中隨機抗取 {actualCount} 題
+              </p>
+            )}
+          </div>
+
           {/* 開始按鈕 */}
           <div className="bg-muted/20 rounded-xl p-4 flex items-center justify-between">
             <div>
               <p className="text-sm font-medium">
-                已選 {selectedIds.length} 個場次，共 {totalQuestions} 題
+                已選 {selectedIds.length} 個場次，將作答 {actualCount} 題
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">作答時間：{minutes} 分鐘</p>
             </div>
             <Button
-              onClick={() => onStart(selectedIds, minutes)}
+              onClick={() => onStart(selectedIds, minutes, limitCount)}
               disabled={selectedIds.length === 0}
               className="bg-orange-500 hover:bg-orange-600 text-white"
             >
@@ -1065,6 +1100,7 @@ function TimedPracticeView({
   solveBookId,
   sessionIds,
   totalMinutes,
+  limitCount,
   onBack,
   onAskAI,
   bookId,
@@ -1073,6 +1109,7 @@ function TimedPracticeView({
   solveBookId: number;
   sessionIds: number[];
   totalMinutes: number;
+  limitCount: number | null;
   onBack: () => void;
   onAskAI?: (q: string) => void;
   bookId?: number;
@@ -1085,7 +1122,7 @@ function TimedPracticeView({
     { enabled: sessionIds.length > 0 }
   );
 
-  // 隨機排序（只在資料第一次載入時 shuffle 一次）
+  // 隨機排序 + 限制題數（只在資料第一次載入時處理一次）
   const [shuffledQuestions, setShuffledQuestions] = useState<typeof multiQuestions>([]);
   useEffect(() => {
     if (multiQuestions && multiQuestions.length > 0 && shuffledQuestions.length === 0) {
@@ -1094,7 +1131,9 @@ function TimedPracticeView({
         const j = Math.floor(Math.random() * (i + 1));
         [arr[i], arr[j]] = [arr[j], arr[i]];
       }
-      setShuffledQuestions(arr);
+      // 限制題數：如果設定了 limitCount，只取前 N 題
+      const limited = limitCount !== null ? arr.slice(0, limitCount) : arr;
+      setShuffledQuestions(limited);
     }
   }, [multiQuestions]);
   const allQuestions = shuffledQuestions.length > 0 ? shuffledQuestions : (multiQuestions ?? []);
@@ -1117,6 +1156,9 @@ function TimedPracticeView({
     },
     onError: (e) => { toast.error(e.message); setSubmitting(false); },
   });
+
+  const saveTimedRecord = trpc.smartSolveStudent.saveTimedRecord.useMutation();
+  const [recordSaved, setRecordSaved] = useState(false);
 
   // 倒數計時
   useEffect(() => {
@@ -1162,30 +1204,101 @@ function TimedPracticeView({
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
   }
 
-  if (isFinished || (totalQuestions > 0 && answeredCount === totalQuestions)) {
+  // 自動儲存計時練習記錄（只儲存一次）
+  const isCompleted = isFinished || (totalQuestions > 0 && answeredCount === totalQuestions);
+  useEffect(() => {
+    if (isCompleted && !recordSaved && allQuestions.length > 0) {
+      setRecordSaved(true);
+      saveTimedRecord.mutate({
+        solveBookId,
+        sessionIds,
+        totalMinutes,
+        limitCount: limitCount ?? null,
+        totalQuestions: allQuestions.length,
+        answeredCount,
+        correctCount,
+        usedSeconds: totalMinutes * 60 - timeLeft,
+        isTimeout: isFinished,
+      });
+    }
+  }, [isCompleted]);
+
+  if (isCompleted) {
     const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
+    const usedSeconds = totalMinutes * 60 - timeLeft;
+
+    // 各場次分項成績
+    const sessionBreakdown = bookDetail?.sessions
+      .filter(s => sessionIds.includes(s.id))
+      .map(s => {
+        const qs = allQuestions.filter(q => q.sessionId === s.id);
+        const answered = qs.filter(q => q.myRecord).length;
+        const correct = qs.filter(q => q.myRecord?.isCorrect === 1).length;
+        return { title: s.title, total: qs.length, answered, correct };
+      })
+      .filter(s => s.total > 0) ?? [];
+
     return (
-      <div className="max-w-lg mx-auto px-4 py-16 text-center">
-        <Trophy className="w-16 h-16 mx-auto mb-4 text-yellow-500" />
-        <h3 className="text-2xl font-bold mb-2">{isFinished ? "時間到！" : "完成！"}</h3>
-        <p className="text-muted-foreground mb-6">計時練習結束</p>
-        <div className="grid grid-cols-3 gap-4 mb-8 bg-muted/30 rounded-xl p-4">
-          <div>
+      <div className="max-w-lg mx-auto px-4 py-10 overflow-y-auto">
+        <div className="text-center mb-6">
+          <Trophy className="w-14 h-14 mx-auto mb-3 text-yellow-500" />
+          <h3 className="text-2xl font-bold mb-1">{isFinished ? "時間到！" : "完成！"}</h3>
+          <p className="text-muted-foreground text-sm">計時練習結束</p>
+        </div>
+
+        {/* 總成績 */}
+        <div className="grid grid-cols-3 gap-3 mb-6 bg-muted/30 rounded-xl p-4">
+          <div className="text-center">
             <p className="text-2xl font-bold text-primary">{answeredCount}</p>
             <p className="text-xs text-muted-foreground">作答題數</p>
           </div>
-          <div>
-            <p className="text-2xl font-bold text-green-600">{accuracy}%</p>
+          <div className="text-center">
+            <p className={`text-2xl font-bold ${accuracy >= 70 ? "text-green-600" : accuracy >= 50 ? "text-yellow-600" : "text-red-600"}`}>{accuracy}%</p>
             <p className="text-xs text-muted-foreground">正確率</p>
           </div>
-          <div>
-            <p className="text-2xl font-bold text-orange-500">{formatTime(totalMinutes * 60 - timeLeft)}</p>
+          <div className="text-center">
+            <p className="text-2xl font-bold text-orange-500">{formatTime(usedSeconds)}</p>
             <p className="text-xs text-muted-foreground">使用時間</p>
           </div>
         </div>
-        <Button onClick={onBack} className="w-full">
-          <RotateCcw className="w-4 h-4 mr-2" />返回場次列表
-        </Button>
+
+        {/* 各場次分項成績 */}
+        {sessionBreakdown.length > 1 && (
+          <div className="mb-6">
+            <p className="text-sm font-medium mb-3">各場次分項成績</p>
+            <div className="grid gap-2">
+              {sessionBreakdown.map((s, i) => {
+                const acc = s.answered > 0 ? Math.round((s.correct / s.answered) * 100) : 0;
+                const barColor = acc >= 70 ? "bg-green-500" : acc >= 50 ? "bg-yellow-500" : "bg-red-500";
+                return (
+                  <div key={i} className="border rounded-xl p-3">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-sm font-medium truncate flex-1 mr-2">{s.title}</span>
+                      <span className={`text-sm font-bold ${
+                        acc >= 70 ? "text-green-600" : acc >= 50 ? "text-yellow-600" : "text-red-600"
+                      }`}>{acc}%</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div className={`h-full ${barColor} rounded-full`} style={{ width: `${acc}%` }} />
+                      </div>
+                      <span className="text-xs text-muted-foreground shrink-0">{s.correct}/{s.answered} 題</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="outline" onClick={onBack} className="w-full">
+            <RotateCcw className="w-4 h-4 mr-2" />返回場次
+          </Button>
+          <Button onClick={onBack} className="w-full">
+            返回場次列表
+          </Button>
+        </div>
       </div>
     );
   }

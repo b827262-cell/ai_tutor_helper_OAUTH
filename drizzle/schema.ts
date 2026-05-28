@@ -3838,3 +3838,25 @@ export const smartSolveBookRelations = mysqlTable("smart_solve_book_relations", 
   index("ssbr_smartBookId_idx").on(table.smartBookId),
 ]);
 export type SmartSolveBookRelation = typeof smartSolveBookRelations.$inferSelect;
+
+// 計時練習記錄表
+export const smartSolveTimedRecords = mysqlTable("smart_solve_timed_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  solveBookId: int("solve_book_id").notNull(),
+  sessionIds: text("session_ids").notNull(),    // JSON array of session IDs
+  totalMinutes: int("total_minutes").notNull(),
+  limitCount: int("limit_count"),               // null = 不限制
+  totalQuestions: int("total_questions").notNull(),
+  answeredCount: int("answered_count").notNull(),
+  correctCount: int("correct_count").notNull(),
+  usedSeconds: int("used_seconds").notNull(),
+  isTimeout: tinyint("is_timeout").default(0).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("sstr_userId_idx").on(table.userId),
+  index("sstr_solveBookId_idx").on(table.solveBookId),
+]);
+export type SmartSolveTimedRecord = typeof smartSolveTimedRecords.$inferSelect;
+export type InsertSmartSolveTimedRecord = typeof smartSolveTimedRecords.$inferInsert;

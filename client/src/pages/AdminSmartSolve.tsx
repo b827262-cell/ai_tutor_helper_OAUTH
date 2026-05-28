@@ -1034,6 +1034,7 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
   onSave: (data: any) => void;
   isPending: boolean;
 }) {
+  const [questionType, setQuestionType] = useState<"multiple_choice" | "essay">(question.questionType ?? "multiple_choice");
   const [questionText, setQuestionText] = useState(question.questionText ?? "");
   const [optionA, setOptionA] = useState(question.optionA ?? "");
   const [optionB, setOptionB] = useState(question.optionB ?? "");
@@ -1050,11 +1051,40 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
           <DialogTitle>編輯題目</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
+          {/* 題型切換 */}
+          <div>
+            <Label>題型</Label>
+            <div className="flex gap-2 mt-1">
+              <button
+                onClick={() => setQuestionType("multiple_choice")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-all ${
+                  questionType === "multiple_choice"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border hover:border-primary/50"
+                }`}
+              >
+                選擇題
+              </button>
+              <button
+                onClick={() => setQuestionType("essay")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-all ${
+                  questionType === "essay"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border hover:border-primary/50"
+                }`}
+              >
+                申論題
+              </button>
+            </div>
+            {questionType !== question.questionType && (
+              <p className="text-xs text-orange-600 mt-1">⚠️ 題型已變更，儲存後將更新顯示方式</p>
+            )}
+          </div>
           <div>
             <Label>題目文字</Label>
             <Textarea value={questionText} onChange={e => setQuestionText(e.target.value)} rows={3} className="mt-1" />
           </div>
-          {question.questionType === "multiple_choice" && (
+          {questionType === "multiple_choice" && (
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>選項 A</Label><Input value={optionA} onChange={e => setOptionA(e.target.value)} className="mt-1" /></div>
@@ -1077,16 +1107,17 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
               </div>
             </>
           )}
-          {question.questionType === "essay" && (
+          {questionType === "essay" && (
             <div>
-              <Label>標準答案</Label>
-              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" />
+              <Label>標準答案 / 解题提示</Label>
+              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" placeholder="輸入標準答案或解題提示（學生作答後可看到）" />
             </div>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>取消</Button>
           <Button onClick={() => onSave({
+            questionType,
             questionText,
             optionA: optionA || null,
             optionB: optionB || null,

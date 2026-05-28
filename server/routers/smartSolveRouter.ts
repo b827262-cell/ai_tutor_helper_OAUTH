@@ -1389,4 +1389,56 @@ export const smartSolveStudentRouter = router({
       const explanation = response?.choices?.[0]?.message?.content ?? "AI 解析暫時無法使用，請稍後再試。";
       return { explanation };
     }),
+
+  /** 儲存計時練習記錄 */
+  saveTimedRecord: protectedProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      sessionIds: z.array(z.number()),
+      totalMinutes: z.number(),
+      limitCount: z.number().nullable(),
+      totalQuestions: z.number(),
+      answeredCount: z.number(),
+      correctCount: z.number(),
+      usedSeconds: z.number(),
+      isTimeout: z.boolean(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { smartSolveTimedRecords } = await import("../../drizzle/schema");
+      await db2.insert(smartSolveTimedRecords).values({
+        userId: ctx.user.id,
+        solveBookId: input.solveBookId,
+        sessionIds: JSON.stringify(input.sessionIds),
+        totalMinutes: input.totalMinutes,
+        limitCount: input.limitCount,
+        totalQuestions: input.totalQuestions,
+        answeredCount: input.answeredCount,
+        correctCount: input.correctCount,
+        usedSeconds: input.usedSeconds,
+        isTimeout: input.isTimeout ? 1 : 0,
+        createdAt: Date.now(),
+      });
+      return { success: true };
+    }),
+
+  /** 取得計時練習歷史記錄 */
+  getTimedHistory: protectedProcedure
+    .input(z.object({ solveBookId: z.number(), limit: z.number().default(20) }))
+    .query(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { smartSolveTimedRecords } = await import("../../drizzle/schema");
+      const records = await db2
+        .select()
+        .from(smartSolveTimedRecords)
+        .where(and(
+          eq(smartSolveTimedRecords.userId, ctx.user.id),
+          eq(smartSolveTimedRecords.solveBookId, input.solveBookId),
+        ))
+        .orderBy(desc(smartSolveTimedRecords.createdAt))
+        .limit(input.limit);
+      return records;
+    }),
 });
