@@ -1545,12 +1545,11 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                 </div>{/* 第一排結束 */}
 
-                {/* 手寫筆記工具列 */}
-                <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-t border-border/50 min-h-[40px]">
+                                {/* 第三排：手寫筆記 + 頁碼 + 縮放 + 截圖 + AI提示 */}
+                <div className="flex items-center gap-2 px-3 py-1.5 border-t border-border/50 flex-wrap">
                   {onOpenHandwriting && (
                     <button
                       onClick={() => {
-                        // 若有開啟 PDF 分割畫面，先截圖當前 PDF 頁作為手寫筆記背景
                         if ((pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && pdfCaptureFnRef.current) {
                           const bgImage = pdfCaptureFnRef.current();
                           onOpenHandwriting(bgImage ?? undefined, pdfCurrentPage);
@@ -1558,18 +1557,13 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                           onOpenHandwriting(undefined, undefined);
                         }
                       }}
-                      className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors"
+                      className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors flex-shrink-0"
                       title="開啟手寫筆記"
                     >
                       <PenLine className="w-3.5 h-3.5" />
                       <span>手寫筆記</span>
                     </button>
                   )}
-
-                </div>
-
-                {/* 第三排：頁碼 + 縮放 + 截圖 + AI提示 */}
-                <div className="flex items-center gap-2 px-3 py-1.5 border-t border-border/50">
                   {/* 頁碼控制 */}
                   <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
                     <button
