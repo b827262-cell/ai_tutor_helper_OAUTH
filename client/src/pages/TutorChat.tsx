@@ -3759,7 +3759,7 @@ export default function TutorChat() {
 
       {/* 訊息區域 */}
       <div className="flex-1 overflow-y-auto min-h-0" style={{ display: activeTab === "chat" ? "flex" : "none", flexDirection: "column", fontSize: `${chatFontSize}px` }}>
-        <div className="max-w-4xl mx-auto px-4 py-6 gap-6 w-full flex-1 flex flex-col">
+        <div className="max-w-4xl mx-auto px-4 py-6 w-full flex flex-col gap-6">
           {loadingHistory ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
               <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
