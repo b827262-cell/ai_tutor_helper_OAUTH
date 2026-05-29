@@ -343,12 +343,13 @@ export default function PdfViewer({
   const MAX_SCALE = 1.5; // 最大 150%
   const MIN_SCALE = 0.7; // 最小 70%
   const zoomIn = () => {
-    const next = Math.min(internalScale + 0.25, MAX_SCALE);
+    // 用 scale（externalScale ?? internalScale）計算，避免外部調整後 internalScale 與 scale 不同步
+    const next = Math.min(scale + 0.25, MAX_SCALE);
     setInternalScale(next);
     onScaleChange?.(next);
   };
   const zoomOut = () => {
-    const next = Math.max(internalScale - 0.25, MIN_SCALE);
+    const next = Math.max(scale - 0.25, MIN_SCALE);
     setInternalScale(next);
     onScaleChange?.(next);
   };
@@ -583,6 +584,26 @@ export default function PdfViewer({
     ];
     return () => timers.forEach(clearTimeout);
   }, [scale, updatePdfCanvasRect]);
+
+  // IntersectionObserver：偵測 PdfViewer 元素從不可見變成可見（如 display:none 切換回來）
+  // 觸發時重新計算 pdfCanvasRect，確保筆跡正確顯示
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') return;
+    let wasInvisible = false;
+    const obs = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && wasInvisible) {
+          // 元素重新可見：重新計算 pdfCanvasRect 並觸發重繪
+          setTimeout(() => updatePdfCanvasRect(0), 50);
+          setTimeout(() => updatePdfCanvasRect(0), 200);
+        }
+        wasInvisible = !entry.isIntersecting;
+      }
+    }, { threshold: 0 });
+    obs.observe(container);
+    return () => obs.disconnect();
+  }, [updatePdfCanvasRect]);
 
   // iPad 直式/橫式切換時重新計算 pdfCanvasRect
   // orientationchange 觸發後需稍延，等待瀏覽器完成 layout 再計算

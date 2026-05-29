@@ -3624,12 +3624,10 @@ export default function TutorChat() {
         </div>
       )}
 
-      {/* 章節瀏覽 Tab */}
-      {activeTab === "chapters" && (
-        <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-          <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} />
-        </div>
-      )}
+      {/* 章節瀏覽 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
+      <div className="flex-1 overflow-hidden min-h-0 flex flex-col" style={{ display: activeTab === 'chapters' ? 'flex' : 'none' }}>
+        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} />
+      </div>
 
       {/* AI 課堂 Tab */}
       {activeTab === "classroom" && (
