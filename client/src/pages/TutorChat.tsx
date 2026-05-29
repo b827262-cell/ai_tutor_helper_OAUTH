@@ -3692,8 +3692,9 @@ export default function TutorChat() {
       <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center gap-3">
           {/* 歷史側欄按鈕 */}
-          <Button variant="ghost" size="icon" className="flex-shrink-0" onClick={() => setSidebarOpen(true)} title="對話歷史">
-            <PanelLeftOpen className="w-5 h-5" />
+          <Button variant="ghost" className="flex-shrink-0 text-sm gap-1.5 px-2.5" onClick={() => setSidebarOpen(true)} title="對話歷史">
+            <PanelLeftOpen className="w-4 h-4" />
+            <span>歷史對話</span>
           </Button>
           <Button variant="ghost" size="icon" className="flex-shrink-0" onClick={() => navigate("/tutor")}>
             <ArrowLeft className="w-5 h-5" />
