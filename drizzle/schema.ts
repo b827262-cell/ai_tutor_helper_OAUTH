@@ -3775,6 +3775,7 @@ export const smartSolveRecords = mysqlTable("smart_solve_records", {
   aiScore: int("ai_score"),                   // AI 給分（0-100）
   isLearned: tinyint("is_learned").default(0).notNull(), // 是否已加入錯題本並學會
   addedToNote: tinyint("added_to_note").default(0).notNull(), // 是否加入智能筆記
+  helperImageUrl: text("helper_image_url"),   // 輔助圖 S3 URL
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
 (table) => [

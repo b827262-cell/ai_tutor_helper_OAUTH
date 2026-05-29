@@ -2536,7 +2536,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {isLoading ? (
               <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
             ) : (
-              <div className="space-y-0.5">
+              <div className="space-y-1.5">
                 {topChapters.map((chapter) => {
                   // 計算此章節範圍內有螢光筆標記的頁數
                   const chStart = chapter.startPage ?? 1;
@@ -2548,8 +2548,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   return (
                   <div key={chapter.id}>
                     <button
-                      className={`w-full text-left px-2 py-1 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
-                        currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : 'text-foreground'
+                      className={`w-full text-left px-2 py-1.5 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
+                        currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : ''
                       }`}
                       onClick={() => {
                         if (chapter.startPage) jumpToPage(chapter.startPage);
@@ -2558,19 +2558,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="block break-words whitespace-normal leading-snug flex-1" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
+                        <span className="block break-words whitespace-normal leading-snug flex-1 font-semibold text-primary" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
                         {markedPages > 0 && (
                           <span className="flex-shrink-0 bg-yellow-400 text-yellow-900 text-[9px] font-bold px-1 py-0.5 rounded-full leading-none" title={`${markedPages} 頁有螢光筆標記`}>{markedPages}</span>
                         )}
                       </div>
                       {chapter.startPage && (
-                        <span className="text-muted-foreground text-[10px]">p.{chapter.startPage}</span>
+                        <span className="text-orange-500 dark:text-orange-400 text-[10px] font-medium">p.{chapter.startPage}</span>
                       )}
                     </button>
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
-                        className="w-full text-left pl-3 pr-2 py-0.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
+                        className="w-full text-left pl-3 pr-2 py-1 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                         onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
                         <span className="block break-words whitespace-normal leading-snug" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
