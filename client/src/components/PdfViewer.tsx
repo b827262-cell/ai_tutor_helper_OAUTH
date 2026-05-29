@@ -273,13 +273,18 @@ export default function PdfViewer({
     }
   }, [onCaptureReady, captureForParent]);
 
-  // 當 captureTs 變化時自動截圖
+  // 當 captureTs 變化時自動截圖（使用 useRef 記錄上次的値，避免元件挂載時自動觸發）
+  const prevCaptureTsRef = useRef<number>(captureTs ?? 0);
   useEffect(() => {
-    if (captureTs && captureTs > 0) {
+    // 只在値真正變化時才截圖（不是初始挂載）
+    if (captureTs && captureTs > 0 && captureTs !== prevCaptureTsRef.current) {
+      prevCaptureTsRef.current = captureTs;
       // 稍微延遲確保 PDF 已渲染完成
       const timer = setTimeout(() => captureCurrentPage(), 100);
       return () => clearTimeout(timer);
     }
+    // 更新 ref（包括初始化）
+    prevCaptureTsRef.current = captureTs ?? 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureTs]);
 
