@@ -3863,7 +3863,14 @@ export default function TutorChat() {
       {/* 智能筆記 Tab */}
       {activeTab === "notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <InlineNotesTab bookId={bookIdNum} subjectId={subjectIdFromUrl} subjectName={subjectName || undefined} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
+          <InlineNotesTab
+            bookId={bookIdNum}
+            subjectId={subjectIdFromUrl}
+            subjectName={subjectName || undefined}
+            onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }}
+            onGoToBook={(pg) => { setCurrentPage(pg); setActiveTab('chapters'); }}
+            onGoToLecture={(_pg) => { setActiveTab('lecture'); }}
+          />
         </div>
       )}
 
@@ -5182,7 +5189,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean }) {
+function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA, onGoToBook, onGoToLecture }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean; onGoToBook?: (page: number) => void; onGoToLecture?: (page: number) => void }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
@@ -5866,9 +5873,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <p className="text-xs text-muted-foreground/60 mt-1">在智能書本頁面點「畫板筆記」開始書寫</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 p-3">
+              <div className="grid grid-cols-3 gap-2 p-3">
                 {drawingNotesList.map((note: any) => (
                   <div key={note.id} className="relative group rounded-lg overflow-hidden border border-border bg-card hover:shadow-md transition-shadow">
+                    {/* 縮圖（點擊放大） */}
                     {note.imageUrl ? (
                       <img
                         src={note.imageUrl}
@@ -5877,14 +5885,31 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                         onClick={() => setDrawingLightboxUrl(note.imageUrl)}
                       />
                     ) : (
-                      <div className="w-full aspect-[4/3] bg-muted flex items-center justify-center cursor-pointer" onClick={() => {}}>
-                        <PenLine className="w-8 h-8 text-muted-foreground/30" />
+                      <div className="w-full aspect-[4/3] bg-muted flex items-center justify-center cursor-pointer">
+                        <PenLine className="w-6 h-6 text-muted-foreground/30" />
                       </div>
                     )}
-                    <div className="p-2">
+                    {/* 頁碼 + 時間 */}
+                    <div className="px-1.5 pt-1">
                       <p className="text-xs font-medium text-foreground">第 {note.pageNumber} 頁</p>
-                      <p className="text-xs text-muted-foreground">{new Date(note.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
+                      <p className="text-[10px] text-muted-foreground">{new Date(note.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
+                    {/* 跳轉按鈕列 */}
+                    <div className="flex gap-1 px-1.5 pb-1.5 pt-1">
+                      {onGoToBook && (
+                        <button
+                          onClick={() => onGoToBook(note.pageNumber)}
+                          className="flex-1 text-[10px] py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 font-medium"
+                        >書本</button>
+                      )}
+                      {onGoToLecture && (
+                        <button
+                          onClick={() => onGoToLecture(note.pageNumber)}
+                          className="flex-1 text-[10px] py-0.5 rounded bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 font-medium"
+                        >函授</button>
+                      )}
+                    </div>
+                    {/* 刪除按鈕 */}
                     <button
                       onClick={() => { if (confirm('確定刪除這則畫板筆記？')) deleteDrawingNoteMutation.mutate({ id: note.id }); }}
                       className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
