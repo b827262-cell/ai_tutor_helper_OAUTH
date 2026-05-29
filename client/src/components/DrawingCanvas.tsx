@@ -1412,7 +1412,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
         {/* 縮放按鈕已移除，避免書寫時比例跑版 */}
 
-        {!hasContent && (
+        {!hasContent && !backgroundImage && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
               <Pen className="w-10 h-10 mx-auto mb-2 text-gray-200" />
