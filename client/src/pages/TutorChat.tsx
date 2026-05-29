@@ -3715,42 +3715,45 @@ export default function TutorChat() {
         </div>
       </div>
 
-      {/* Tab 切換列 - 兩行 */}
+      {/* Tab 切換列 - 一行滿版可滞動 */}
       <div className="sticky top-14 z-10 bg-background/95 backdrop-blur border-b border-border">
-        <div className="max-w-4xl mx-auto px-4">
-          {([
-            [
+        <div className="relative">
+          {/* 左漸層提示 */}
+          <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 z-10 bg-gradient-to-r from-background/95 to-transparent flex items-center justify-start pl-1">
+            <ChevronLeft className="w-4 h-4 text-muted-foreground/60" />
+          </div>
+          {/* 右漸層提示 */}
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 z-10 bg-gradient-to-l from-background/95 to-transparent flex items-center justify-end pr-1">
+            <ChevronRight className="w-4 h-4 text-muted-foreground/60" />
+          </div>
+          <div className="flex overflow-x-auto w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+            {([
               { key: "chat", label: "智能問答", icon: MessageSquare },
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
               { key: "lessonpoints", label: "智能知識", icon: BookOpen },
               { key: "chapters", label: "智能書本", icon: BookMarked },
               { key: "lecture", label: "智能函授", icon: GraduationCap },
-            ],
-            [
               { key: "practice", label: "智能練題", icon: ListChecks },
               { key: "solve", label: "智能解題", icon: Brain },
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "drawing_notes", label: "智能手稿", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
-            ],
-          ] as const).map((row, rowIdx) => (
-            <div key={rowIdx} className={`flex ${rowIdx === 0 ? 'border-b border-border/50' : ''}`}>
-              {(row as readonly { key: string; label: string; icon: React.ComponentType<{ className?: string }> }[]).map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  onClick={() => setActiveTab(key as typeof activeTab)}
-                  className={`flex items-center gap-1.5 flex-1 justify-center py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    activeTab === key
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          ))}
+            ] as const).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={`flex items-center gap-1 px-2 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-1 justify-center min-w-[72px] ${
+                  activeTab === key
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{label}</span>
+                <span className="sm:hidden text-[10px]">{label.replace('智能', '')}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
