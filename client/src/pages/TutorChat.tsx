@@ -2984,8 +2984,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             saveLabel="儲存筆記"
             onSave={(imageDataUrl, pagesJson) => handlePdfDrawingSave(imageDataUrl, pagesJson)}
             onSubmit={(imageDataUrl, pagesJson) => {
-              handlePdfDrawingSave(imageDataUrl, pagesJson);
-              handlePdfDrawingClose();
+              // 先儲存，等 mutation 完成再關閉（避免元件被卸載導致中斷）
+              if (!bookId) { handlePdfDrawingClose(); return; }
+              savePdfImageNoteMutation.mutate(
+                {
+                  bookId,
+                  pageNumber: pdfDrawingPage,
+                  imageDataUrl,
+                  drawingJson: pagesJson,
+                  overwriteId: pdfDrawingNoteId ?? undefined,
+                },
+                { onSettled: () => handlePdfDrawingClose() }
+              );
+              setPdfDrawingJson(pagesJson);
             }}
             onCancel={handlePdfDrawingClose}
             onNewNote={handlePdfDrawingNewNote}

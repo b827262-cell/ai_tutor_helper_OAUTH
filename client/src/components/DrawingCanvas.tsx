@@ -319,9 +319,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const dragSelectRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
   const resizeHandleRef = useRef<{ id: string; dir: HandleDir; origShape: ShapeItem } | null>(null);
 
-  // ── 畫布縮放/平移 ─────────────────────────────────────────────────────────
-  const [zoom, setZoom] = useState(1);
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  // ── 畫布縮放/平移（已停用，固定 1:1 避免跑版）─────────────────────────────
+  const zoom = 1;
+  const panOffset = { x: 0, y: 0 };
   const zoomRef = useRef(1);
   const panOffsetRef = useRef({ x: 0, y: 0 });
   const isPanningRef = useRef(false);
@@ -374,8 +374,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // 同步 ref
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
   useEffect(() => { toolRef.current = tool; }, [tool]);
-  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
-  useEffect(() => { panOffsetRef.current = panOffset; }, [panOffset]);
+  // zoom/pan 固定不變，無需同步 ref
   useEffect(() => { highlightColorRef.current = highlightColor; }, [highlightColor]);
   useEffect(() => { colorRef.current = color; }, [color]);
 
@@ -434,11 +433,29 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     ctx.translate(pan.x, pan.y);
     ctx.scale(z, z);
 
-    // 背景：有截圖就畫截圖，否則畫預設網格
+    // 背景：有截圖就畫截圖（object-fit:contain 保持比例，白底置中），否則畫預設網格
     if (bgImageRef.current) {
+      const cw = w / z, ch = h / z;
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, w / z, h / z);
-      ctx.drawImage(bgImageRef.current, 0, 0, w / z, h / z);
+      ctx.fillRect(0, 0, cw, ch);
+      const img = bgImageRef.current;
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      const canvasAspect = cw / ch;
+      let drawW: number, drawH: number, drawX: number, drawY: number;
+      if (imgAspect > canvasAspect) {
+        // 圖片較寬：以寬度為基準
+        drawW = cw;
+        drawH = cw / imgAspect;
+        drawX = 0;
+        drawY = (ch - drawH) / 2;
+      } else {
+        // 圖片較高：以高度為基準
+        drawH = ch;
+        drawW = ch * imgAspect;
+        drawX = (cw - drawW) / 2;
+        drawY = 0;
+      }
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
     } else {
       drawBackground(ctx, w / z, h / z);
     }
@@ -496,29 +513,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     return { x, y, pressure: e.pressure > 0 ? e.pressure : 0.5 };
   }, [screenToCanvas]);
 
-  // ── 滑鼠滾輪縮放 ──────────────────────────────────────────────────────────
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      const r = canvas.getBoundingClientRect();
-      const mx = e.clientX - r.left, my = e.clientY - r.top;
-      const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      const newZoom = Math.max(0.2, Math.min(5, zoomRef.current * delta));
-      const pan = panOffsetRef.current;
-      const newPanX = mx - (mx - pan.x) * (newZoom / zoomRef.current);
-      const newPanY = my - (my - pan.y) * (newZoom / zoomRef.current);
-      zoomRef.current = newZoom;
-      panOffsetRef.current = { x: newPanX, y: newPanY };
-      setZoom(newZoom);
-      setPanOffset({ x: newPanX, y: newPanY });
-      redrawAll();
-    };
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
-  }, [redrawAll]);
+  // 滑鼠滾輪縮放已停用（避免跑版）
 
   // ── 空白鍵平移 ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -543,51 +538,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); };
   }, [redrawAll]);
 
-  // ── iPad 雙指縮放 ─────────────────────────────────────────────────────────
+  // ── iPad 雙指觸控：阻止系統手勢，但不做縮放（避免跑版）─────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onTouchStart = (e: TouchEvent) => {
-      // 單指書寫時阻止 iOS 系統選取/長按選單
+      // 阻止 iOS 系統選取/長按選單；雙指觸控也阻止（不做縮放）
       e.preventDefault();
-      if (e.touches.length === 2) {
-        const t1 = e.touches[0], t2 = e.touches[1];
-        lastTouchDistRef.current = Math.sqrt((t2.clientX-t1.clientX)**2+(t2.clientY-t1.clientY)**2);
-        lastTouchCenterRef.current = { x: (t1.clientX+t2.clientX)/2, y: (t1.clientY+t2.clientY)/2 };
-      }
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && lastTouchDistRef.current !== null) {
-        e.preventDefault();
-        const t1 = e.touches[0], t2 = e.touches[1];
-        const dist = Math.sqrt((t2.clientX-t1.clientX)**2+(t2.clientY-t1.clientY)**2);
-        const center = { x: (t1.clientX+t2.clientX)/2, y: (t1.clientY+t2.clientY)/2 };
-        const r = canvas.getBoundingClientRect();
-        const mx = center.x - r.left, my = center.y - r.top;
-        const scale = dist / lastTouchDistRef.current;
-        const newZoom = Math.max(0.2, Math.min(5, zoomRef.current * scale));
-        const pan = panOffsetRef.current;
-        const newPanX = mx - (mx - pan.x) * (newZoom / zoomRef.current);
-        const newPanY = my - (my - pan.y) * (newZoom / zoomRef.current);
-        zoomRef.current = newZoom;
-        panOffsetRef.current = { x: newPanX, y: newPanY };
-        setZoom(newZoom);
-        setPanOffset({ x: newPanX, y: newPanY });
-        lastTouchDistRef.current = dist;
-        lastTouchCenterRef.current = center;
-        redrawAll();
-      }
+      // 阻止頁面捲動，但不做縮放
+      e.preventDefault();
     };
-    const onTouchEnd = () => { lastTouchDistRef.current = null; lastTouchCenterRef.current = null; };
     canvas.addEventListener("touchstart", onTouchStart, { passive: false });
     canvas.addEventListener("touchmove", onTouchMove, { passive: false });
-    canvas.addEventListener("touchend", onTouchEnd);
     return () => {
       canvas.removeEventListener("touchstart", onTouchStart);
       canvas.removeEventListener("touchmove", onTouchMove);
-      canvas.removeEventListener("touchend", onTouchEnd);
     };
-  }, [redrawAll]);
+  }, []);
 
   // ── 多頁：切換頁面 ────────────────────────────────────────────────────────
   const switchPage = useCallback((newPage: number) => {
@@ -641,12 +610,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const pos = getPos(e);
     setShowSymbolPanel(false);
 
-    // 中鍵 or 空白鍵 → 平移
-    if (e.button === 1 || spaceDownRef.current) {
-      isPanningRef.current = true;
-      panStartRef.current = { x: e.clientX, y: e.clientY, ox: panOffsetRef.current.x, oy: panOffsetRef.current.y };
-      return;
-    }
+    // 中鍵平移已停用（避免跑版）
 
     // ── 選取工具 ──
     if (currentTool === "select") {
@@ -729,15 +693,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const currentTool = toolRef.current;
     // 不過濾 touch，讓手指也能書寫
 
-    // 平移
-    if (isPanningRef.current) {
-      const dx = e.clientX - panStartRef.current.x;
-      const dy = e.clientY - panStartRef.current.y;
-      const newPan = { x: panStartRef.current.ox + dx, y: panStartRef.current.oy + dy };
-      panOffsetRef.current = newPan;
-      setPanOffset(newPan);
-      redrawAll(); return;
-    }
+    // 平移已停用
 
     const pos = getPos(e);
 
@@ -846,7 +802,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const currentTool = toolRef.current;
     // 不過濾 touch，讓手指也能書寫
 
-    if (isPanningRef.current) { isPanningRef.current = false; return; }
+    // 平移已停用
     if (resizeHandleRef.current) { resizeHandleRef.current = null; isDrawingRef.current = false; redrawAll(); return; }
     if (resizeImgRef.current) { resizeImgRef.current = null; isDrawingRef.current = false; return; }
     if (!isDrawingRef.current) return;
@@ -995,8 +951,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItems: [...imageItemsRef.current],
     };
 
-    const PAGE_W = canvasSize.w || 800;
-    const PAGE_H = canvasSize.h || 600;
+    const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
+    const PAGE_H = canvasSize.h || canvasRef.current?.offsetHeight || 600;
     const totalPagesCount = pagesRef.current.length;
 
     // 建立合併 canvas（使用 CSS 顯示尺寸，不含 DPR 倍率，避免圖片過大）
@@ -1011,11 +967,22 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.save();
       mctx.translate(0, offsetY);
 
-      // 畫背景
+      // 畫背景（object-fit:contain 保持比例，白底置中）
       if (bgImageRef.current && p === 0) {
         mctx.fillStyle = "#ffffff";
         mctx.fillRect(0, 0, PAGE_W, PAGE_H);
-        mctx.drawImage(bgImageRef.current, 0, 0, PAGE_W, PAGE_H);
+        const img = bgImageRef.current;
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const canvasAspect = PAGE_W / PAGE_H;
+        let drawW: number, drawH: number, drawX: number, drawY: number;
+        if (imgAspect > canvasAspect) {
+          drawW = PAGE_W; drawH = PAGE_W / imgAspect;
+          drawX = 0; drawY = (PAGE_H - drawH) / 2;
+        } else {
+          drawH = PAGE_H; drawW = PAGE_H * imgAspect;
+          drawX = (PAGE_W - drawW) / 2; drawY = 0;
+        }
+        mctx.drawImage(img, drawX, drawY, drawW, drawH);
       } else {
         drawBackground(mctx, PAGE_W, PAGE_H);
       }
@@ -1063,17 +1030,28 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItems: [...imageItemsRef.current],
     };
     // 使用 CSS 顯示尺寸（不含 DPR 倍率），避免圖片過大
-    const PAGE_W = canvasSize.w || 800;
-    const PAGE_H = canvasSize.h || 600;
+    const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
+    const PAGE_H = canvasSize.h || canvasRef.current?.offsetHeight || 600;
     const saveCanvas = document.createElement("canvas");
     saveCanvas.width = PAGE_W;
     saveCanvas.height = PAGE_H;
     const sctx = saveCanvas.getContext("2d")!;
-    // 背景
+    // 背景（object-fit:contain 保持比例，白底置中）
     if (bgImageRef.current) {
       sctx.fillStyle = "#ffffff";
       sctx.fillRect(0, 0, PAGE_W, PAGE_H);
-      sctx.drawImage(bgImageRef.current, 0, 0, PAGE_W, PAGE_H);
+      const img = bgImageRef.current;
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      const canvasAspect = PAGE_W / PAGE_H;
+      let drawW: number, drawH: number, drawX: number, drawY: number;
+      if (imgAspect > canvasAspect) {
+        drawW = PAGE_W; drawH = PAGE_W / imgAspect;
+        drawX = 0; drawY = (PAGE_H - drawH) / 2;
+      } else {
+        drawH = PAGE_H; drawW = PAGE_H * imgAspect;
+        drawX = (PAGE_W - drawW) / 2; drawY = 0;
+      }
+      sctx.drawImage(img, drawX, drawY, drawW, drawH);
     } else {
       drawBackground(sctx, PAGE_W, PAGE_H);
     }
@@ -1116,7 +1094,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   ];
 
   const getCursor = () => {
-    if (isPanningRef.current || spaceDownRef.current) return "grab";
+    // 平移游標已停用
     if (tool === "select") return "default";
     if (tool === "eraser") return "none";
     if (tool === "text") return "text";
@@ -1293,21 +1271,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
         )}
 
-        {/* 縮放比例顯示 */}
-        <div className="absolute bottom-2 right-2 z-10 flex items-center gap-1">
-          <button onClick={() => { const nz = Math.max(0.2, zoom/1.2); zoomRef.current=nz; setZoom(nz); redrawAll(); }} className="w-6 h-6 flex items-center justify-center rounded bg-white/80 border text-gray-600 hover:bg-gray-100 text-xs shadow">
-            <ZoomOut className="w-3 h-3" />
-          </button>
-          <button onClick={() => { zoomRef.current=1; panOffsetRef.current={x:0,y:0}; setZoom(1); setPanOffset({x:0,y:0}); redrawAll(); }} className="px-1.5 h-6 flex items-center rounded bg-white/80 border text-gray-600 hover:bg-gray-100 text-xs shadow min-w-[42px] justify-center">
-            {Math.round(zoom*100)}%
-          </button>
-          <button onClick={() => { const nz = Math.min(5, zoom*1.2); zoomRef.current=nz; setZoom(nz); redrawAll(); }} className="w-6 h-6 flex items-center justify-center rounded bg-white/80 border text-gray-600 hover:bg-gray-100 text-xs shadow">
-            <ZoomIn className="w-3 h-3" />
-          </button>
-          <button onClick={() => { zoomRef.current=1; panOffsetRef.current={x:0,y:0}; setZoom(1); setPanOffset({x:0,y:0}); redrawAll(); }} className="w-6 h-6 flex items-center justify-center rounded bg-white/80 border text-gray-600 hover:bg-gray-100 text-xs shadow" title="重置視圖">
-            <Maximize2 className="w-3 h-3" />
-          </button>
-        </div>
+        {/* 縮放按鈕已移除，避免書寫時比例跑版 */}
 
         {!hasContent && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

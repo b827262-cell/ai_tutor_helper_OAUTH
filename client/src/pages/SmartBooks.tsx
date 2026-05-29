@@ -3181,17 +3181,25 @@ function BookDetail({
                 });
               }}
               onSubmit={(imageDataUrl, pagesJson) => {
-                // 儲存後關閉
-                if (imageDataUrl && pagesJson) {
-                  saveSplitNoteMutation.mutate({
-                    bookId: book.id,
-                    pageNumber: splitNotePage,
-                    imageDataUrl,
-                    drawingJson: pagesJson,
-                    id: splitNoteId ?? undefined,
-                  });
+                // 先儲存再關閉（等 mutation 完成再關閉，避免元件被卸載導致中斷）
+                if (imageDataUrl) {
+                  saveSplitNoteMutation.mutate(
+                    {
+                      bookId: book.id,
+                      pageNumber: splitNotePage,
+                      imageDataUrl,
+                      drawingJson: pagesJson,
+                      id: splitNoteId ?? undefined,
+                    },
+                    {
+                      onSettled: () => {
+                        setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined);
+                      }
+                    }
+                  );
+                } else {
+                  setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined);
                 }
-                setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined);
               }}
               onCancel={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); }}
               onNewNote={() => { setSplitNoteId(null); setSplitNoteJson(undefined); }}
