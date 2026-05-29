@@ -1240,14 +1240,28 @@ export const smartSolveStudentRouter = router({
       } else {
         // 簡答題：AI 批改
         const isImageAnswer = input.userAnswer.startsWith("data:image/");
+        // 解析 [IMAGE:...] 標記（文字+輔助圖混合格式）
+        const imageTagMatch = input.userAnswer.match(/^([\s\S]*)\[IMAGE:(data:image\/[^\]]+)\]\s*$/);
+        const hasImageTag = !!imageTagMatch;
+        const textPart = imageTagMatch ? imageTagMatch[1].trim() : input.userAnswer;
+        const imagePart = imageTagMatch ? imageTagMatch[2] : null;
         try {
           // 圖片作答（手寫/拍照）：用視覺模型批改
-          const userContent = isImageAnswer
-            ? [
-                { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n請批改學生的手寫作答（圖片）：` },
-                { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
-              ]
-            : `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
+          let userContent: string | Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }>;
+          if (isImageAnswer) {
+            userContent = [
+              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n請批改學生的手寫作答（圖片）：` },
+              { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
+            ];
+          } else if (hasImageTag && imagePart) {
+            // 文字 + 輔助圖混合
+            userContent = [
+              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${textPart || "（無文字）"}\n請一併參考下方輔助圖來批改：` },
+              { type: "image_url" as const, image_url: { url: imagePart, detail: "high" as const } },
+            ];
+          } else {
+            userContent = `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
+          }
 
           const response = await invokeLLM({
             messages: [

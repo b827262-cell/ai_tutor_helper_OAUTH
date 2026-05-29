@@ -1648,7 +1648,7 @@ function WrongAnswersView({
                   </div>
                   <p className="text-sm font-medium line-clamp-2">{record.question?.questionText}</p>
                   <div className="mt-1 text-xs text-muted-foreground">
-                    <span>我的答案：{record.userAnswer}</span>
+                    <span>我的答案：{record.userAnswer?.startsWith('data:image/') ? '［手寫圖片］' : record.userAnswer?.replace(/\[IMAGE:data:image\/[^\]]+\]/g, '［輔助圖］').trim()}</span>
                     {record.questionType === "multiple_choice" && record.question?.correctAnswer && (
                       <span className="ml-3 text-green-600">正確答案：{record.question.correctAnswer}</span>
                     )}
