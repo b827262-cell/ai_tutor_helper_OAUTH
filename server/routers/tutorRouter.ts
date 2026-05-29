@@ -2043,7 +2043,7 @@ ${aiAnswer.slice(0, 1500)}
       await db.update(tutorChatSessions)
         .set({ isHiddenByUser: 1 })
         .where(and(
-          sql`${tutorChatSessions.id} IN (${input.sessionIds.join(',')})`,
+          inArrayDrizzle(tutorChatSessions.id, input.sessionIds),
           eq(tutorChatSessions.userId, ctx.user.id)
         ));
       return { success: true, count: input.sessionIds.length };
