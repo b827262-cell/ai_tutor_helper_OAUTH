@@ -232,7 +232,20 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return null;
     try {
-      return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      // 用 CSS 顯示尺寸截圖，確保比例與畫面一致（PDF.js canvas 含 DPR 倍率）
+      const rect = (mainCanvas as HTMLCanvasElement).getBoundingClientRect();
+      const displayW = Math.round(rect.width);
+      const displayH = Math.round(rect.height);
+      if (displayW <= 0 || displayH <= 0) {
+        return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      }
+      const tmpCanvas = document.createElement("canvas");
+      tmpCanvas.width = displayW;
+      tmpCanvas.height = displayH;
+      const tmpCtx = tmpCanvas.getContext("2d");
+      if (!tmpCtx) return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      tmpCtx.drawImage(mainCanvas as HTMLCanvasElement, 0, 0, displayW, displayH);
+      return tmpCanvas.toDataURL("image/png");
     } catch {
       return null;
     }

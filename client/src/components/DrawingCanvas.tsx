@@ -634,8 +634,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── Pointer 事件 ──────────────────────────────────────────────────────────
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 雙指觸控交給 touch handler
-    if (e.pointerType === "touch" && currentTool !== "select") return;
+    // 雙指觸控（兩根手指）交給 touch handler 處理縮放/平移；單指或 pen 允許書寫
+    // 注意：不過濾 touch，讓手指也能書寫（Android 平板）
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const pos = getPos(e);
@@ -727,7 +727,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    if (e.pointerType === "touch" && currentTool !== "select") return;
+    // 不過濾 touch，讓手指也能書寫
 
     // 平移
     if (isPanningRef.current) {
@@ -844,7 +844,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    if (e.pointerType === "touch" && currentTool !== "select") return;
+    // 不過濾 touch，讓手指也能書寫
 
     if (isPanningRef.current) { isPanningRef.current = false; return; }
     if (resizeHandleRef.current) { resizeHandleRef.current = null; isDrawingRef.current = false; redrawAll(); return; }

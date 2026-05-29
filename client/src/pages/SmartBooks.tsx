@@ -52,6 +52,7 @@ import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
+import DrawingCanvas from "@/components/DrawingCanvas";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -2159,7 +2160,14 @@ function escapeHtml(s: string) {
 
 function SavedNotebook({ bookId }: { bookId: number }) {
   const utils = trpc.useUtils();
+  const [notebookTab, setNotebookTab] = useState<'text' | 'image'>('text');
   const { data: saved, isLoading } = trpc.smartBookLearning.getSavedMessages.useQuery({ bookId });
+  // 圖片筆記
+  const { data: imageNotes, isLoading: imageNotesLoading, refetch: refetchImageNotes } = trpc.pdfImageNotes.listByBook.useQuery({ bookId });
+  const deleteImageNoteMutation = trpc.pdfImageNotes.delete.useMutation({
+    onSuccess: () => { refetchImageNotes(); toast.success('已刪除圖片筆記'); },
+  });
+  const [editingImageNote, setEditingImageNote] = useState<{ id: number; imageUrl: string; drawingJson: string | null; pageNumber: number } | null>(null);
   const updateNoteMutation = trpc.smartBookLearning.updateSavedNote.useMutation({
     onSuccess: () => utils.smartBookLearning.getSavedMessages.invalidate({ bookId }),
   });
@@ -2317,8 +2325,129 @@ function SavedNotebook({ bookId }: { bookId: number }) {
     </div>
   );
 
+  // 按頁碼分組圖片筆記
+  const groupedByPage = (imageNotes || []).reduce((acc: Record<number, typeof imageNotes>, note: any) => {
+    const key = note.pageNumber as number;
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(note);
+    return acc;
+  }, {} as Record<number, any[]>);
+
+  const saveImageNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: () => { refetchImageNotes(); toast.success('圖片筆記已儲存'); },
+  });
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* Sub-tab 切換 */}
+      <div className="flex gap-2 border-b border-gray-100 pb-2">
+        <button
+          onClick={() => setNotebookTab('text')}
+          className={`text-sm px-4 py-1.5 rounded-t-lg transition-colors ${
+            notebookTab === 'text'
+              ? 'bg-purple-100 text-purple-700 font-medium'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          📝 文字筆記
+        </button>
+        <button
+          onClick={() => setNotebookTab('image')}
+          className={`text-sm px-4 py-1.5 rounded-t-lg transition-colors ${
+            notebookTab === 'image'
+              ? 'bg-blue-100 text-blue-700 font-medium'
+              : 'text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          🖼️ 圖片筆記
+        </button>
+      </div>
+
+      {/* 圖片筆記 Tab */}
+      {notebookTab === 'image' && (
+        <div className="space-y-4">
+          {imageNotesLoading ? (
+            <div className="text-center py-8 text-gray-400">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+              <p className="text-sm">載入中…</p>
+            </div>
+          ) : !imageNotes || imageNotes.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <ImageIcon className="w-12 h-12 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">尚無圖片筆記</p>
+              <p className="text-xs mt-1">在 PDF 閱讀器中點擊「畫板筆記」即可截圖書寫</p>
+            </div>
+          ) : (
+            Object.entries(groupedByPage)
+              .sort(([a], [b]) => Number(a) - Number(b))
+              .map(([pageNum, notes]) => (
+                <div key={pageNum} className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
+                    <FileText className="w-3.5 h-3.5" />
+                    第 {pageNum} 頁
+                    <span className="text-gray-300">({(notes as any[]).length} 張)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(notes as any[]).map((note: any) => (
+                      <div key={note.id} className="relative group rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
+                        <img
+                          src={note.imageUrl}
+                          alt={`第${pageNum}頁筆記`}
+                          className="w-full object-contain cursor-pointer"
+                          style={{ maxHeight: 180 }}
+                          onClick={() => setEditingImageNote({ id: note.id, imageUrl: note.imageUrl, drawingJson: note.drawingJson, pageNumber: note.pageNumber })}
+                        />
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
+                          <button
+                            onClick={() => setEditingImageNote({ id: note.id, imageUrl: note.imageUrl, drawingJson: note.drawingJson, pageNumber: note.pageNumber })}
+                            className="bg-white/90 text-blue-600 text-xs px-2 py-1 rounded-lg flex items-center gap-1"
+                          >
+                            <Pencil className="w-3 h-3" />編輯
+                          </button>
+                          <button
+                            onClick={() => { if (confirm('確定刪除此筆記？')) deleteImageNoteMutation.mutate({ id: note.id }); }}
+                            className="bg-white/90 text-red-500 text-xs px-2 py-1 rounded-lg flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" />刪除
+                          </button>
+                        </div>
+                        <p className="text-xs text-gray-400 px-2 py-1 truncate">
+                          {new Date(typeof note.createdAt === 'string' && !note.createdAt.endsWith('Z') ? note.createdAt + 'Z' : note.createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+          )}
+        </div>
+      )}
+
+      {/* 編輯圖片筆記的全螢幕 DrawingCanvas Modal */}
+      {editingImageNote && (
+        <div className="fixed inset-0 z-[100] bg-black">
+          <DrawingCanvas
+            backgroundImage={editingImageNote.imageUrl}
+            initialPagesJson={editingImageNote.drawingJson || undefined}
+            onSave={(pagesJson, imageDataUrl) => {
+              saveImageNoteMutation.mutate({
+                bookId,
+                pageNumber: editingImageNote.pageNumber,
+                imageUrl: editingImageNote.imageUrl,
+                drawingJson: pagesJson,
+                thumbnailUrl: imageDataUrl,
+                id: editingImageNote.id,
+              });
+            }}
+            onCancel={() => setEditingImageNote(null)}
+            saveLabel="儲存筆記"
+          />
+        </div>
+      )}
+
+      {/* 文字筆記 Tab */}
+      {notebookTab === 'text' && (
+      <div className="space-y-6">
       {/* 批次操作工具列 */}
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
         <div className="flex items-center gap-2">
@@ -2545,6 +2674,8 @@ function SavedNotebook({ bookId }: { bookId: number }) {
           </div>
         </div>
       ))}
+    </div>
+      )}
     </div>
   );
 }

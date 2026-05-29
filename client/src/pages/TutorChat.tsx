@@ -2662,8 +2662,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <MessageSquare className="w-3.5 h-3.5" />
             </button>
           </div>
-          {/* 第二排：筆記工具列 */}
-          <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+          {/* 第二排：筆記工具列（已隱藏，改用畫板筆記功能） */}
+          <div className="hidden flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
           <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
               {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
               {highlightMode && (

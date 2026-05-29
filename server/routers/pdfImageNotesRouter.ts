@@ -15,6 +15,25 @@ function randomSuffix() {
 }
 
 export const pdfImageNotesRouter = router({
+  // 取得某書本所有圖片筆記
+  listByBook: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const notes = await db
+        .select()
+        .from(pdfImageNotes)
+        .where(
+          and(
+            eq(pdfImageNotes.userId, ctx.user.id),
+            eq(pdfImageNotes.bookId, input.bookId)
+          )
+        )
+        .orderBy(desc(pdfImageNotes.pageNumber), desc(pdfImageNotes.createdAt));
+      return notes;
+    }),
+
   // 取得某書本某頁的所有圖片筆記
   getByPage: protectedProcedure
     .input(z.object({ bookId: z.number(), pageNumber: z.number() }))
@@ -59,10 +78,14 @@ export const pdfImageNotesRouter = router({
       z.object({
         bookId: z.number(),
         pageNumber: z.number(),
-        imageDataUrl: z.string(), // base64 data URL
+        // 支援兩種輸入方式：
+        imageDataUrl: z.string().optional(), // base64 data URL（新截圖）
+        imageUrl: z.string().optional(),     // 已有 S3 URL（編輯既有筆記時）
+        thumbnailUrl: z.string().optional(), // 縮略圖（可選）
         drawingJson: z.string().optional(), // DrawItem[] JSON
         title: z.string().optional(),
-        overwriteId: z.number().optional(), // 若有則覆蓋，否則新增
+        id: z.number().optional(),          // 若有則覆蓋，否則新增
+        overwriteId: z.number().optional(), // 對映舊版參數名
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -70,14 +93,24 @@ export const pdfImageNotesRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const now = Date.now();
 
-      // 上傳圖片到 S3
-      const base64 = input.imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
-      const buffer = Buffer.from(base64, "base64");
-      const fileKey = `pdf-image-notes/${ctx.user.id}/${input.bookId}/page${input.pageNumber}-${randomSuffix()}.png`;
-      const { url: imageUrl } = await storagePut(fileKey, buffer, "image/png");
+      let imageUrl: string;
+
+      if (input.imageUrl) {
+        // 編輯既有筆記：保留原有截圖 URL
+        imageUrl = input.imageUrl;
+      } else if (input.imageDataUrl) {
+        // 上傳新截圖到 S3
+        const base64 = input.imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
+        const buffer = Buffer.from(base64, "base64");
+        const fileKey = `pdf-image-notes/${ctx.user.id}/${input.bookId}/page${input.pageNumber}-${randomSuffix()}.png`;
+        const result = await storagePut(fileKey, buffer, "image/png");
+        imageUrl = result.url;
+      } else {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "imageDataUrl 或 imageUrl 必須提供其一" });
+      }
 
       // 計算現有筆記數量（用於標題）
-      const existingCount = await db
+      const existingRows = await db
         .select({ id: pdfImageNotes.id })
         .from(pdfImageNotes)
         .where(
@@ -87,9 +120,10 @@ export const pdfImageNotesRouter = router({
             eq(pdfImageNotes.pageNumber, input.pageNumber)
           )
         );
-      const title = input.title || `第 ${input.pageNumber} 頁 筆記 ${existingCount.length + 1}`;
+      const title = input.title || `第 ${input.pageNumber} 頁 筆記 ${existingRows.length + 1}`;
 
-      if (input.overwriteId) {
+      const overwriteId = input.id ?? input.overwriteId;
+      if (overwriteId) {
         // 覆蓋現有筆記
         await db
           .update(pdfImageNotes)
@@ -101,11 +135,11 @@ export const pdfImageNotesRouter = router({
           })
           .where(
             and(
-              eq(pdfImageNotes.id, input.overwriteId),
+              eq(pdfImageNotes.id, overwriteId),
               eq(pdfImageNotes.userId, ctx.user.id)
             )
           );
-        return { id: input.overwriteId, imageUrl };
+        return { id: overwriteId, imageUrl };
       } else {
         // 新增筆記
         const [result] = await db.insert(pdfImageNotes).values({
@@ -115,7 +149,7 @@ export const pdfImageNotesRouter = router({
           title,
           imageUrl,
           drawingJson: input.drawingJson ?? null,
-          sortOrder: existingCount.length,
+          sortOrder: existingRows.length,
           createdAt: now,
           updatedAt: now,
         });
