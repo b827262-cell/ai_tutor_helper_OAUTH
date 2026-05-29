@@ -3322,6 +3322,8 @@ export default function TutorChat() {
   const [lectureDrawingOpen, setLectureDrawingOpen] = useState(false);
   // 函授手寫筆記 PDF 截圖背景
   const [lectureDrawingBgImage, setLectureDrawingBgImage] = useState<string | undefined>(undefined);
+  // 函授手寫筆記對應的 PDF 頁碼（0 = 未指定）
+  const [lectureDrawingPdfPage, setLectureDrawingPdfPage] = useState<number>(0);
   // 函授手寫筆記儲存 mutation
   const lectureDrawingSaveMutation = trpc.pdfImageNotes.save.useMutation({
     onSuccess: () => { toast.success('手寫筆記已儲存'); },
@@ -3673,13 +3675,13 @@ export default function TutorChat() {
               if (!bookIdNum) return;
               lectureDrawingSaveMutation.mutate({
                 bookId: bookIdNum,
-                pageNumber: 0,
+                pageNumber: lectureDrawingPdfPage,  // 自動對應 PDF 頁碼
                 source: "lecture",
                 imageDataUrl,
                 drawingJson: pagesJson,
               });
             }}
-            onCancel={() => { setLectureDrawingOpen(false); setLectureDrawingBgImage(undefined); }}
+            onCancel={() => { setLectureDrawingOpen(false); setLectureDrawingBgImage(undefined); setLectureDrawingPdfPage(0); }}
           />
         </div>
       )}
@@ -3926,7 +3928,7 @@ export default function TutorChat() {
 
       {/* 智能函授 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0" style={{ display: activeTab === 'lecture' ? 'flex' : 'none', flexDirection: 'column' }}>
-        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)}         onOpenHandwriting={(bgImage) => { setLectureDrawingBgImage(bgImage); setLectureDrawingOpen(true); }} />
+        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)}         onOpenHandwriting={(bgImage, pdfPage) => { setLectureDrawingBgImage(bgImage); setLectureDrawingPdfPage(pdfPage ?? 0); setLectureDrawingOpen(true); }} />
       </div>
 
       {/* 智能考情 Tab */}
@@ -4108,7 +4110,7 @@ type ConversationItem = {
 // =====================================================
 // LectureCourseTab：智能函授（內嵌版，使用影音課程）
 // =====================================================
-function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string) => void }) {
+function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string, pdfPage?: number) => void }) {
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -6408,6 +6410,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: (page: number) => void }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
+  // 燈笥對應的筆記資料（用於燈笥中的編輯按鈕）
+  const [lightboxNote, setLightboxNote] = useState<{ id: number; pageNumber: number; imageUrl: string; drawingJson?: string | null; source?: string } | null>(null);
   // 繼續編輯的筆記資料
   const [editingNote, setEditingNote] = useState<{ id: number; pageNumber: number; imageUrl: string; drawingJson?: string | null; source?: string } | null>(null);
   const utils = trpc.useUtils();
@@ -6465,7 +6469,7 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
               {/* 縮圖 */}
               <div
                 className="aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
-                onClick={() => { setLightboxUrl(note.imageUrl); setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`); }}
+                onClick={() => { setLightboxUrl(note.imageUrl); setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`); setLightboxNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source }); }}
               >
                 <img
                   src={note.imageUrl}
@@ -6529,16 +6533,29 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
       {lightboxUrl && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setLightboxUrl(null)}
+          onClick={() => { setLightboxUrl(null); setLightboxNote(null); }}
         >
           <div className="relative max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
+            {/* 關閉按鈕 */}
             <button
               className="absolute -top-10 right-0 text-white/80 hover:text-white"
-              onClick={() => setLightboxUrl(null)}
+              onClick={() => { setLightboxUrl(null); setLightboxNote(null); }}
             >
               <X className="w-6 h-6" />
             </button>
-            <p className="text-white text-sm mb-2 text-center">{lightboxTitle}</p>
+            {/* 標題 + 編輯按鈕 */}
+            <div className="flex items-center justify-center gap-3 mb-2">
+              <p className="text-white text-sm">{lightboxTitle}</p>
+              {lightboxNote && (
+                <button
+                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-medium transition-colors"
+                  onClick={() => { setEditingNote(lightboxNote); setLightboxUrl(null); setLightboxNote(null); }}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  編輯
+                </button>
+              )}
+            </div>
             <img src={lightboxUrl} alt={lightboxTitle} className="w-full rounded-lg shadow-2xl" />
           </div>
         </div>

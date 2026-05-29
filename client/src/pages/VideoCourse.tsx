@@ -358,7 +358,7 @@ function KnowledgePointCard({
 }
 
 // ==================== 影片播放器元件 ====================
-function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onOpenHandwriting }: { unitId: number; subjectId?: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number; onOpenHandwriting?: (bgImage?: string) => void }) {
+function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onOpenHandwriting }: { unitId: number; subjectId?: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number; onOpenHandwriting?: (bgImage?: string, pdfPage?: number) => void }) {
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
@@ -1553,9 +1553,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         // 若有開啟 PDF 分割畫面，先截圖當前 PDF 頁作為手寫筆記背景
                         if ((pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && pdfCaptureFnRef.current) {
                           const bgImage = pdfCaptureFnRef.current();
-                          onOpenHandwriting(bgImage ?? undefined);
+                          onOpenHandwriting(bgImage ?? undefined, pdfCurrentPage);
                         } else {
-                          onOpenHandwriting(undefined);
+                          onOpenHandwriting(undefined, undefined);
                         }
                       }}
                       className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors"
@@ -2609,7 +2609,7 @@ function CourseDetail({
 }
 
 // ==================== 可嵌入版本（用於 TutorChat 分頁）====================
-export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string) => void }) {
+export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string, pdfPage?: number) => void }) {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery(
     bookId ? { bookId } : subjectId ? { subjectId } : undefined
   );
