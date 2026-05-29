@@ -2035,27 +2035,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   }, [currentPage, pdfDrawingOpen, pdfDrawingBg]);
 
-  // 回到有筆記的頁面時，自動開啟畫板
-  React.useEffect(() => {
-    if (!pdfDrawingOpen && bookId && pdfNotePages.includes(currentPage)) {
-      // 該頁有筆記，自動截圖並開啟畫板
-      const captureFn = pdfCanvasCaptureFnRef.current;
-      const dataUrl = captureFn ? captureFn() : null;
-      if (dataUrl) {
-        // 載入最新筆記
-        utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
-          if (notes.length > 0) {
-            const latest = notes[0];
-            setPdfDrawingBg(dataUrl);
-            setPdfDrawingNoteId(latest.id);
-            setPdfDrawingJson(latest.drawingJson ?? undefined);
-            setPdfDrawingPage(currentPage);
-            setPdfDrawingOpen(true);
-          }
-        }).catch(() => {});
-      }
-    }
-  }, [currentPage, bookId, pdfNotePages]);
+  // 注意：移除「回到有筆記頁面自動開啟畫板」的逻輯，改為由使用者主動點擊手寫筆記按鈕才開啟
   const PEN_COLORS = [
     { value: '#000000', label: '黑色' },
     { value: '#1a56db', label: '藍色' },
