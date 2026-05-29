@@ -3726,7 +3726,7 @@ export default function TutorChat() {
           <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 z-10 bg-gradient-to-l from-background/95 to-transparent flex items-center justify-end pr-1">
             <ChevronRight className="w-4 h-4 text-muted-foreground/60" />
           </div>
-          <div className="flex overflow-x-auto w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <div className="flex justify-center overflow-x-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
             {([
               { key: "chat", label: "智能問答", icon: MessageSquare },
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
@@ -3742,15 +3742,14 @@ export default function TutorChat() {
               <button
                 key={key}
                 onClick={() => setActiveTab(key)}
-                className={`flex items-center gap-1 px-2 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-1 justify-center min-w-[72px] ${
+                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === key
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{label}</span>
-                <span className="sm:hidden text-[10px]">{label.replace('智能', '')}</span>
+                <Icon className="w-3.5 h-3.5" />
+                {label}
               </button>
             ))}
           </div>
