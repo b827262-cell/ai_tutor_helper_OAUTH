@@ -1938,6 +1938,113 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [undoCount, setUndoCount] = useState(0);
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
+
+  // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
+  const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
+  const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 截圖）
+  const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
+  const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
+  const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
+  const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
+
+  // 取得某書本所有有筆記的頁碼
+  const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
+    { bookId: bookId! },
+    { enabled: !!bookId, staleTime: 30_000 }
+  );
+
+  // 取得當前頁的筆記列表
+  const { data: pdfPageNotes = [], refetch: refetchPageNotes } = trpc.pdfImageNotes.getByPage.useQuery(
+    { bookId: bookId!, pageNumber: currentPage },
+    { enabled: !!bookId && pdfDrawingOpen, staleTime: 0 }
+  );
+
+  // 儲存圖片筆記 mutation
+  const savePdfImageNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: (data) => {
+      setPdfDrawingNoteId(data.id);
+      utils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId: bookId! });
+      utils.pdfImageNotes.getByPage.invalidate({ bookId: bookId!, pageNumber: pdfDrawingPage });
+      toast.success('筆記已儲存到智能筆記');
+    },
+    onError: () => toast.error('儲存失敗，請稍後再試'),
+  });
+
+  // 截圖並開啟畫板
+  const openPdfDrawingCanvas = React.useCallback((capturedDataUrl: string) => {
+    setPdfDrawingBg(capturedDataUrl);
+    setPdfDrawingOpen(true);
+    setPdfDrawingPage(currentPage);
+    setPdfDrawingNoteId(null);
+    setPdfDrawingJson(undefined);
+  }, [currentPage]);
+
+  // 儲存畫板內容（不關閉）
+  const handlePdfDrawingSave = React.useCallback((imageDataUrl: string, pagesJson: string) => {
+    if (!bookId) return;
+    savePdfImageNoteMutation.mutate({
+      bookId,
+      pageNumber: pdfDrawingPage,
+      imageDataUrl,
+      drawingJson: pagesJson,
+      overwriteId: pdfDrawingNoteId ?? undefined,
+    });
+    setPdfDrawingJson(pagesJson);
+  }, [bookId, pdfDrawingPage, pdfDrawingNoteId, savePdfImageNoteMutation]);
+
+  // 完成並關閉畫板
+  const handlePdfDrawingClose = React.useCallback(() => {
+    setPdfDrawingOpen(false);
+    setPdfDrawingBg(null);
+    setPdfDrawingNoteId(null);
+    setPdfDrawingJson(undefined);
+  }, []);
+
+  // 新增筆記（清除畫板，重新截圖）
+  const handlePdfDrawingNewNote = React.useCallback(() => {
+    const captureFn = pdfCanvasCaptureFnRef.current;
+    const dataUrl = captureFn ? captureFn() : null;
+    if (dataUrl) {
+      setPdfDrawingBg(dataUrl);
+      setPdfDrawingNoteId(null);
+      setPdfDrawingJson(undefined);
+    }
+  }, []);
+
+  // 換頁時自動儲存畫板
+  const prevPdfDrawingPageRef = React.useRef<number>(1);
+  React.useEffect(() => {
+    if (prevPdfDrawingPageRef.current !== currentPage) {
+      prevPdfDrawingPageRef.current = currentPage;
+      if (pdfDrawingOpen && pdfDrawingBg) {
+        // 自動儲存當前頁筆記（由 handlePdfDrawingSave 处理）
+        // 對於換頁，就關閉畫板，等待新頁的自動開啟邏輯
+        setPdfDrawingOpen(false);
+      }
+    }
+  }, [currentPage, pdfDrawingOpen, pdfDrawingBg]);
+
+  // 回到有筆記的頁面時，自動開啟畫板
+  React.useEffect(() => {
+    if (!pdfDrawingOpen && bookId && pdfNotePages.includes(currentPage)) {
+      // 該頁有筆記，自動截圖並開啟畫板
+      const captureFn = pdfCanvasCaptureFnRef.current;
+      const dataUrl = captureFn ? captureFn() : null;
+      if (dataUrl) {
+        // 載入最新筆記
+        trpc.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
+          if (notes.length > 0) {
+            const latest = notes[0];
+            setPdfDrawingBg(dataUrl);
+            setPdfDrawingNoteId(latest.id);
+            setPdfDrawingJson(latest.drawingJson ?? undefined);
+            setPdfDrawingPage(currentPage);
+            setPdfDrawingOpen(true);
+          }
+        }).catch(() => {});
+      }
+    }
+  }, [currentPage, bookId, pdfNotePages]);
   const PEN_COLORS = [
     { value: '#000000', label: '黑色' },
     { value: '#1a56db', label: '藍色' },
@@ -2506,6 +2613,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
             </button>
+            {/* 筆記畫板按鈕 */}
+            <button
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
+              onClick={() => {
+                const dataUrl = pdfCanvasCaptureFnRef.current?.() ?? null;
+                if (dataUrl) {
+                  openPdfDrawingCanvas(dataUrl);
+                } else {
+                  toast.error('截圖失敗，請稍後再試');
+                }
+              }}
+              title="截圖並開啟畫板書寫"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+              <span>畫板筆記</span>
+            </button>
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
@@ -2805,9 +2928,58 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             isPanMode={isPanMode}
             onPanModeChange={setIsPanMode}
             onScaleChange={setPdfScale}
+            onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
           />
+
+          {/* PDF 旁的圖片筆記圖示 */}
+          {bookId && pdfNotePages.includes(currentPage) && !pdfDrawingOpen && (
+            <div className="absolute bottom-4 right-4 z-10">
+              <button
+                onClick={() => {
+                  const dataUrl = pdfCanvasCaptureFnRef.current?.() ?? null;
+                  if (dataUrl) {
+                    trpc.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
+                      if (notes.length > 0) {
+                        const latest = notes[0];
+                        setPdfDrawingBg(dataUrl);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingOpen(true);
+                      }
+                    }).catch(() => {});
+                  }
+                }}
+                className="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-500 text-white text-xs font-medium px-3 py-2 rounded-full shadow-lg"
+                title="開啟此頁圖片筆記"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                查看筆記
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* PDF 圖片筆記全螢幕畫板覆蓋層 */}
+      {pdfDrawingOpen && pdfDrawingBg && (
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          <DrawingCanvas
+            backgroundImage={pdfDrawingBg}
+            initialPagesJson={pdfDrawingJson}
+            noteMode={true}
+            submitLabel="完成並關閉"
+            saveLabel="儲存筆記"
+            onSave={(imageDataUrl, pagesJson) => handlePdfDrawingSave(imageDataUrl, pagesJson)}
+            onSubmit={(imageDataUrl, pagesJson) => {
+              handlePdfDrawingSave(imageDataUrl, pagesJson);
+              handlePdfDrawingClose();
+            }}
+            onCancel={handlePdfDrawingClose}
+            onNewNote={handlePdfDrawingNewNote}
+          />
+        </div>
+      )}
 
       {/* 右側 AI 問答面板 */}
       {showChat && (

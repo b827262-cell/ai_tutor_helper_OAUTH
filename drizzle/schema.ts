@@ -3896,3 +3896,23 @@ export const aiMsgHighlights = mysqlTable("ai_msg_highlights", {
 ]);
 export type AiMsgHighlight = typeof aiMsgHighlights.$inferSelect;
 export type InsertAiMsgHighlight = typeof aiMsgHighlights.$inferInsert;
+
+// PDF 頁面圖片筆記（截圖 + 繪圖板書寫，按書本/頁碼分類）
+export const pdfImageNotes = mysqlTable("pdf_image_notes", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  pageNumber: int("page_number").notNull(),      // PDF 頁碼
+  title: varchar("title", { length: 200 }),       // 筆記標題（預設「第 N 頁 筆記 M」）
+  imageUrl: varchar("image_url", { length: 1000 }).notNull(), // S3 URL（截圖 + 筆跡合併圖）
+  drawingJson: longtext("drawing_json"),           // 繪圖板向量資料 JSON（DrawItem[]），供繼續編輯
+  sortOrder: int("sort_order").default(0).notNull(), // 同頁排序
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+},
+(table) => [
+  index("pin_userId_bookId_idx").on(table.userId, table.bookId),
+  index("pin_userId_bookId_page_idx").on(table.userId, table.bookId, table.pageNumber),
+]);
+export type PdfImageNote = typeof pdfImageNotes.$inferSelect;
+export type InsertPdfImageNote = typeof pdfImageNotes.$inferInsert;

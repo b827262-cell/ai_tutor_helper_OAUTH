@@ -8,7 +8,7 @@ import {
   Pen, Eraser, Trash2, RotateCcw, X,
   Type, Minus, Square, Circle, ArrowRight,
   Image as ImageIcon, Sigma, Redo2, MousePointer2,
-  Plus, ZoomIn, ZoomOut, Maximize2, Highlighter
+  Plus, ZoomIn, ZoomOut, Maximize2, Highlighter, StickyNote, ChevronDown, ChevronUp
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -19,6 +19,10 @@ export interface DrawingCanvasProps {
   noteMode?: boolean;
   submitLabel?: string;
   initialPagesJson?: string; // JSON string of PageData[] for restoring saved drawing
+  backgroundImage?: string; // data URL or S3 URL — drawn as background before strokes
+  onSave?: (imageDataUrl: string, pagesJson: string) => void; // save without closing
+  saveLabel?: string; // label for the save button
+  onNewNote?: () => void; // clear canvas and start fresh (new note)
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -55,6 +59,15 @@ interface ImageItem {
   x: number; y: number; w: number; h: number; src: string;
 }
 type DrawItem = Stroke | EraserStroke | HighlighterStroke | ShapeItem | TextItem | ImageItem;
+
+// 便利貼
+interface StickyNoteItem {
+  id: string;
+  x: number; y: number;
+  text: string;
+  color: string; // 背景色
+  collapsed: boolean;
+}
 
 // 每頁資料
 interface PageData {
@@ -281,7 +294,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -334,6 +347,16 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const dragImgRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
   const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number; aspectRatio: number } | null>(null);
 
+  // ── 便利貼 ────────────────────────────────────────────────────────────────
+  const [stickyNotes, setStickyNotes] = useState<StickyNoteItem[]>([]);
+  const [editingStickyId, setEditingStickyId] = useState<string | null>(null);
+  const [draggingStickyId, setDraggingStickyId] = useState<string | null>(null);
+  const stickyDragOffRef = useRef({ x: 0, y: 0 });
+
+  // ── 背景圖 ────────────────────────────────────────────────────────────────
+  const bgImageRef = useRef<HTMLImageElement | null>(null);
+  const [bgImageLoaded, setBgImageLoaded] = useState(false);
+
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
   const toolRef = useRef<ToolType>("pen");
@@ -355,6 +378,19 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   useEffect(() => { panOffsetRef.current = panOffset; }, [panOffset]);
   useEffect(() => { highlightColorRef.current = highlightColor; }, [highlightColor]);
   useEffect(() => { colorRef.current = color; }, [color]);
+
+  // ── 背景圖載入
+  useEffect(() => {
+    if (!backgroundImage) { bgImageRef.current = null; setBgImageLoaded(false); return; }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => { bgImageRef.current = img; setBgImageLoaded(true); };
+    img.onerror = () => { bgImageRef.current = null; setBgImageLoaded(false); };
+    img.src = backgroundImage;
+  }, [backgroundImage]);
+
+  // 背景圖載入完成後觸發重繪
+  useEffect(() => { if (bgImageLoaded) redrawAll(); }, [bgImageLoaded]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -398,7 +434,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     ctx.translate(pan.x, pan.y);
     ctx.scale(z, z);
 
-    drawBackground(ctx, w / z, h / z);
+    // 背景：有截圖就畫截圖，否則畫預設網格
+    if (bgImageRef.current) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w / z, h / z);
+      ctx.drawImage(bgImageRef.current, 0, 0, w / z, h / z);
+    } else {
+      drawBackground(ctx, w / z, h / z);
+    }
 
     const selId = selectedIdRef.current;
     for (const item of itemsRef.current) {
@@ -971,7 +1014,13 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.translate(0, offsetY);
 
       // 畫背景
-      drawBackground(mctx, PAGE_W, PAGE_H);
+      if (bgImageRef.current && p === 0) {
+        mctx.fillStyle = "#ffffff";
+        mctx.fillRect(0, 0, PAGE_W, PAGE_H);
+        mctx.drawImage(bgImageRef.current, 0, 0, PAGE_W, PAGE_H);
+      } else {
+        drawBackground(mctx, PAGE_W, PAGE_H);
+      }
 
       // 畫筆跡和形狀
       for (const item of page.items) {
@@ -1004,6 +1053,42 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     // 同時傳出 pagesJson（向量資料，用於恢復繪圖板）
     const pagesJson = JSON.stringify(pagesRef.current);
     onSubmit(mergeCanvas.toDataURL("image/png"), pagesJson);
+  };
+
+  // ── 儲存（不關閉畫板） ───────────────────────────────────────────────────────────────
+  const handleSave = () => {
+    if (!onSave) return;
+    pagesRef.current[currentPage] = {
+      items: [...itemsRef.current],
+      textItems: [...textItemsRef.current],
+      imageItems: [...imageItemsRef.current],
+    };
+    const PAGE_W = canvasSize.w || 800;
+    const PAGE_H = canvasSize.h || 600;
+    const saveCanvas = document.createElement("canvas");
+    const dpr = window.devicePixelRatio || 1;
+    saveCanvas.width = PAGE_W * dpr;
+    saveCanvas.height = PAGE_H * dpr;
+    const sctx = saveCanvas.getContext("2d")!;
+    sctx.scale(dpr, dpr);
+    // 背景
+    if (bgImageRef.current) {
+      sctx.fillStyle = "#ffffff";
+      sctx.fillRect(0, 0, PAGE_W, PAGE_H);
+      sctx.drawImage(bgImageRef.current, 0, 0, PAGE_W, PAGE_H);
+    } else {
+      drawBackground(sctx, PAGE_W, PAGE_H);
+    }
+    // 筆跡和形狀
+    for (const item of pagesRef.current[currentPage].items) {
+      if (item.type === "pen") drawCatmullRom(sctx, item.points, item.color, item.width, false);
+      else if (item.type === "eraser") drawCatmullRom(sctx, item.points, "", item.width, true);
+      else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) drawShape(sctx, item as ShapeItem);
+      else if (item.type === "image") drawImageItem(sctx, item as ImageItem, imgCacheRef.current);
+    }
+    for (const t of pagesRef.current[currentPage].textItems) drawTextItem(sctx, t);
+    const pagesJson = JSON.stringify(pagesRef.current);
+    onSave(saveCanvas.toDataURL("image/png"), pagesJson);
   };
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
@@ -1136,6 +1221,57 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           );
         })}
 
+        {/* 便利貼 overlay */}
+        {stickyNotes.map(note => (
+          <div
+            key={note.id}
+            className="absolute select-none"
+            style={{ left: note.x, top: note.y, zIndex: 20, minWidth: 160, maxWidth: 280 }}
+            onPointerDown={e => {
+              if ((e.target as HTMLElement).tagName === "TEXTAREA" || (e.target as HTMLElement).tagName === "BUTTON") return;
+              setDraggingStickyId(note.id);
+              stickyDragOffRef.current = { x: e.clientX - note.x, y: e.clientY - note.y };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={e => {
+              if (draggingStickyId !== note.id) return;
+              setStickyNotes(prev => prev.map(n => n.id === note.id ? { ...n, x: e.clientX - stickyDragOffRef.current.x, y: e.clientY - stickyDragOffRef.current.y } : n));
+            }}
+            onPointerUp={() => setDraggingStickyId(null)}
+          >
+            <div className="rounded-lg shadow-lg border" style={{ backgroundColor: note.color }}>
+              {/* 標題列 */}
+              <div className="flex items-center justify-between px-2 py-1 cursor-move" style={{ backgroundColor: note.color, borderRadius: "8px 8px 0 0", borderBottom: "1px solid rgba(0,0,0,0.1)" }}>
+                <StickyNote className="w-3.5 h-3.5 opacity-60" />
+                <div className="flex gap-1">
+                  <button
+                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-black/10 text-xs"
+                    onClick={() => setStickyNotes(prev => prev.map(n => n.id === note.id ? { ...n, collapsed: !n.collapsed } : n))}
+                  >
+                    {note.collapsed ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+                  </button>
+                  <button
+                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-red-200 text-xs text-red-600"
+                    onClick={() => setStickyNotes(prev => prev.filter(n => n.id !== note.id))}
+                  >×</button>
+                </div>
+              </div>
+              {/* 內容 */}
+              {!note.collapsed && (
+                <textarea
+                  className="w-full p-2 text-sm bg-transparent border-none outline-none resize-none"
+                  style={{ minHeight: 80, color: "#1a1a1a", fontFamily: '"Noto Sans TC", sans-serif' }}
+                  value={note.text}
+                  placeholder="在這裡輸入筆記..."
+                  onChange={e => setStickyNotes(prev => prev.map(n => n.id === note.id ? { ...n, text: e.target.value } : n))}
+                  onFocus={() => setEditingStickyId(note.id)}
+                  onBlur={() => setEditingStickyId(null)}
+                />
+              )}
+            </div>
+          </div>
+        ))}
+
         {/* 數學符號面板 */}
         {showSymbolPanel && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-800 border rounded-xl shadow-xl p-3 z-20 w-[420px] max-w-[95vw]">
@@ -1215,6 +1351,26 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
           <div className="flex-1" />
 
+          {/* 便利貼按鈕 */}
+          <button
+            onClick={() => {
+              const STICKY_COLORS = ["#FFF9C4", "#C8E6C9", "#BBDEFB", "#F8BBD0", "#FFE0B2"];
+              const color = STICKY_COLORS[stickyNotes.length % STICKY_COLORS.length];
+              setStickyNotes(prev => [...prev, {
+                id: Date.now().toString(),
+                x: 80 + (stickyNotes.length % 5) * 20,
+                y: 80 + (stickyNotes.length % 5) * 20,
+                text: "",
+                color,
+                collapsed: false,
+              }]);
+            }}
+            className="p-1.5 rounded hover:bg-yellow-50 dark:hover:bg-yellow-900/30 text-yellow-600"
+            title="新增便利貼"
+          >
+            <StickyNote className="w-4 h-4" />
+          </button>
+
           {/* 復原 / 重做 / 清除 */}
           <button onClick={handleUndo} disabled={!hasContent} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="復原"><RotateCcw className="w-4 h-4" /></button>
           <button onClick={handleRedo} disabled={redoRef.current.length === 0} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="重做"><Redo2 className="w-4 h-4" /></button>
@@ -1291,9 +1447,24 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </button>
           </div>
 
+          {onNewNote && (
+            <Button variant="outline" size="sm" onClick={onNewNote} title="清除畫板開始新筆記">
+              <Plus className="w-4 h-4 mr-1" />新筆記
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>
-            <X className="w-4 h-4 mr-1" />取消
+            <X className="w-4 h-4 mr-1" />{backgroundImage ? "完成" : "取消"}
           </Button>
+          {onSave && (
+            <Button
+              size="sm"
+              className="flex-2 bg-blue-500 hover:bg-blue-600 text-white px-4"
+              onClick={handleSave}
+            >
+              <span className="mr-1">💾</span>
+              {saveLabel || "儲存筆記"}
+            </Button>
+          )}
           <Button
             size="sm"
             className="flex-2 bg-orange-500 hover:bg-orange-600 text-white px-6"

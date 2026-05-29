@@ -113,6 +113,8 @@ interface PdfViewerProps {
   onPanModeChange?: (isPan: boolean) => void;
   /** 縮放比例變化回調（雙指捏合縮放時通知父層） */
   onScaleChange?: (scale: number) => void;
+  /** 截圖函數準備就緒回調（將截圖函數暴露給父層） */
+  onCaptureReady?: (captureFn: () => string | null) => void;
 }
 
 export default function PdfViewer({
@@ -147,6 +149,7 @@ export default function PdfViewer({
   isPanMode = false,
   onPanModeChange,
   onScaleChange,
+  onCaptureReady,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -215,6 +218,32 @@ export default function PdfViewer({
       });
     }
   }, [onCapture]);
+
+  // 暴露給父層的截圖函數（不依賴 onCapture prop）
+  const captureForParent = useCallback((): string | null => {
+    const targetRef = pdfPageRef.current ?? containerRef.current;
+    if (!targetRef) return null;
+    const canvases = targetRef.querySelectorAll("canvas");
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      const area = c.width * c.height;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
+    });
+    if (!mainCanvas) return null;
+    try {
+      return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // 將 captureForParent 暴露給父層
+  useEffect(() => {
+    if (onCaptureReady) {
+      onCaptureReady(captureForParent);
+    }
+  }, [onCaptureReady, captureForParent]);
 
   // 當 captureTs 變化時自動截圖
   useEffect(() => {
