@@ -53,6 +53,7 @@ import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
 import DrawingCanvas from "@/components/DrawingCanvas";
+import PdfViewer from "@/components/PdfViewer";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -2168,6 +2169,10 @@ function SavedNotebook({ bookId }: { bookId: number }) {
     onSuccess: () => { refetchImageNotes(); toast.success('已刪除圖片筆記'); },
   });
   const [editingImageNote, setEditingImageNote] = useState<{ id: number; imageUrl: string; drawingJson: string | null; pageNumber: number } | null>(null);
+  // 新增空白筆記
+  const [newBlankNoteOpen, setNewBlankNoteOpen] = useState(false);
+  const [newBlankPageInput, setNewBlankPageInput] = useState('1');
+  const [blankNoteCanvas, setBlankNoteCanvas] = useState<{ pageNumber: number } | null>(null);
   const updateNoteMutation = trpc.smartBookLearning.updateSavedNote.useMutation({
     onSuccess: () => utils.smartBookLearning.getSavedMessages.invalidate({ bookId }),
   });
@@ -3082,6 +3087,22 @@ function BookDetail({
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
   const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa' | 'exam'>('chapters');
+  // 邊看 PDF 邊寫筆記模式
+  const [splitNoteMode, setSplitNoteMode] = useState(false);
+  const [splitNotePage, setSplitNotePage] = useState(1);
+  const [splitNoteCaptureFn, setSplitNoteCaptureFn] = useState<(() => string | null) | null>(null);
+  const [splitNoteId, setSplitNoteId] = useState<number | null>(null);
+  const [splitNoteJson, setSplitNoteJson] = useState<string | undefined>(undefined);
+  const [splitNoteBg, setSplitNoteBg] = useState<string | null>(null);
+  const splitNoteUtils = trpc.useUtils();
+  const saveSplitNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: (d) => {
+      setSplitNoteId(d.id);
+      splitNoteUtils.pdfImageNotes.listByBook.invalidate({ bookId: book.id });
+      toast.success('筆記已儲存');
+    },
+    onError: () => toast.error('儲存失敗'),
+  });
   const [quizTabKey, setQuizTabKey] = useState(0); // 每次點精選考題 tab 遞增，強制 BookQuizTab 重新掛載以重置 mode
   const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
     { bookId: book.id, page: 1, pageSize: 30 },
@@ -3103,6 +3124,76 @@ function BookDetail({
   const handleQACreditsChange = () => {
     utils.smartBookLearning.getCredits.invalidate({ bookId: book.id });
   };
+
+  // 如果是「邊看 PDF 邊寫筆記」模式，顯示全螢幕分割版面
+  if (splitNoteMode && book.pdfUrl) {
+    return (
+      <div className="fixed inset-0 z-50 bg-background flex flex-col">
+        {/* 頂部工具列 */}
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/40 flex-shrink-0">
+          <button
+            onClick={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); }}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-muted"
+          >
+            <X className="w-4 h-4" />
+            <span>隱藏</span>
+          </button>
+          <span className="text-sm font-medium text-foreground flex-1 text-center truncate">{book.title} — 邊看 PDF 邊寫筆記</span>
+          <span className="text-xs text-muted-foreground">P.{splitNotePage}</span>
+        </div>
+        {/* 左 PDF + 右畫板 */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* 左側 PDF */}
+          <div className="flex-1 overflow-hidden border-r border-border" style={{ minWidth: 0 }}>
+            <PdfViewer
+              url={book.pdfUrl}
+              showToolbar={true}
+              externalPage={splitNotePage}
+              onPageChange={(p) => {
+                setSplitNotePage(p);
+                // 換頁時更新背景截圖
+                setTimeout(() => {
+                  const bg = splitNoteCaptureFn?.() ?? null;
+                  if (bg) setSplitNoteBg(bg);
+                }, 300);
+              }}
+              onCaptureReady={(fn) => {
+                setSplitNoteCaptureFn(() => fn);
+                // 初始化背景
+                setTimeout(() => {
+                  const bg = fn();
+                  if (bg) setSplitNoteBg(bg);
+                }, 500);
+              }}
+            />
+          </div>
+          {/* 右側畫板 */}
+          <div className="flex flex-col" style={{ width: '50%', minWidth: 320, maxWidth: 700 }}>
+            <DrawingCanvas
+              backgroundImage={splitNoteBg ?? undefined}
+              initialPagesJson={splitNoteJson}
+              noteMode={true}
+              submitLabel="完成並關閉"
+              saveLabel="儲存筆記"
+              onSave={(imageDataUrl, pagesJson) => {
+                setSplitNoteJson(pagesJson);
+                saveSplitNoteMutation.mutate({
+                  bookId: book.id,
+                  pageNumber: splitNotePage,
+                  imageDataUrl,
+                  drawingJson: pagesJson,
+                  id: splitNoteId ?? undefined,
+                });
+              }}
+              onSubmit={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); }}
+              onCancel={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); }}
+              onNewNote={() => { setSplitNoteId(null); setSplitNoteJson(undefined); }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-gray-50">
@@ -3343,7 +3434,21 @@ function BookDetail({
         ) : activeTab === 'exam' ? (
           <BookExamTab bookId={book.id} />
         ) : (
-          <SavedNotebook bookId={book.id} />
+          <>
+            {book.pdfUrl && (
+              <div className="mb-4">
+                <button
+                  onClick={() => { setSplitNoteMode(true); setSplitNotePage(1); setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteBg(null); }}
+                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white text-sm font-medium py-3 rounded-xl shadow-sm transition-all"
+                >
+                  <NotebookPen className="w-4 h-4" />
+                  邊看 PDF 邊寫筆記
+                  <span className="text-xs opacity-80">(左 PDF 右畫板)</span>
+                </button>
+              </div>
+            )}
+            <SavedNotebook bookId={book.id} />
+          </>
         )}
       </div>
 
