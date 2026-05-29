@@ -518,11 +518,12 @@ export default function PdfViewer({
       if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
       return;
     }
-    // 用 getBoundingClientRect 相對計算，解決 iPad offsetTop/offsetLeft 不準確的問題
-    // 特別是在直式/橫式切換、CSS transform、或 viewport 縮放時都能正確計算
-    const containerRect = container.getBoundingClientRect();
-    const relTop = canvasRect.top - containerRect.top + container.scrollTop;
-    const relLeft = canvasRect.left - containerRect.left + container.scrollLeft;
+    // 用 getBoundingClientRect 相對計算，相對於 pdfPageRef（overlay canvas 的 position: absolute 參考點）
+    // 不用 pdfRelativeContainerRef，避免兩者層級不同導致的偏移
+    const pageRef = pdfPageRef.current;
+    const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
+    const relTop = canvasRect.top - pageRect.top;
+    const relLeft = canvasRect.left - pageRect.left;
     setPdfCanvasRect({
       top: relTop,
       left: relLeft,
@@ -793,38 +794,17 @@ export default function PdfViewer({
   }, [highlightMode, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
-  // 直接用 PDF.js canvas 的 getBoundingClientRect（viewport 相對位置）
-  // 這樣不受 scrollTop 影響，且不依賴 pdfCanvasRect 的 top/left
+  // 直接用 overlay canvas（highlightCanvasRef）自身的 getBoundingClientRect
+  // 這樣書寫座標和繪製座標（drawStrokeGroup 用 size.w/h 還原）完全一致
+  // 不再用 PDF.js canvas，避免兩者尺寸不同導致的偏移
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // 直接查找 PDF.js canvas（最大面積的 canvas）的 viewport 位置
-    const container = pdfRelativeContainerRef.current;
-    if (container) {
-      const canvases = container.querySelectorAll('canvas');
-      let mainCanvas: HTMLCanvasElement | null = null;
-      let maxArea = 0;
-      canvases.forEach(c => {
-        const r = c.getBoundingClientRect();
-        const area = r.width * r.height;
-        if (area > maxArea) { maxArea = area; mainCanvas = c; }
-      });
-      if (mainCanvas) {
-        const rect = mainCanvas.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          return {
-            x: (e.clientX - rect.left) / rect.width,
-            y: (e.clientY - rect.top) / rect.height,
-          };
-        }
-      }
-    }
-    // fallback：用 highlight canvas 的 getBoundingClientRect
     const canvas = highlightCanvasRef.current;
     if (!canvas) return null;
-    const refRect = canvas.getBoundingClientRect();
-    if (refRect.width === 0 || refRect.height === 0) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
     return {
-      x: (e.clientX - refRect.left) / refRect.width,
-      y: (e.clientY - refRect.top) / refRect.height,
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
     };
   };
 

@@ -2483,6 +2483,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 }`}
                 title="點擊回到 100%"
               >{Math.round(pdfScale * 100)}%</button>
+              {Math.round(pdfScale * 100) !== 100 && (
+                <button
+                  onClick={() => setPdfScale(1.0)}
+                  className="text-xs px-1.5 py-0.5 rounded bg-primary text-primary-foreground font-bold hover:bg-primary/80 transition-colors flex-shrink-0"
+                  title="一鍵回到 100%"
+                >100%</button>
+              )}
               <button
                 onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
                 disabled={pdfScale >= 1.5}
