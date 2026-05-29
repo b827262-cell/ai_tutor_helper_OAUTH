@@ -3715,36 +3715,42 @@ export default function TutorChat() {
         </div>
       </div>
 
-      {/* Tab 切換列 */}
+      {/* Tab 切換列 - 兩行 */}
       <div className="sticky top-14 z-10 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-4xl mx-auto px-4">
-          <div className="flex overflow-x-auto" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            {([
+          {([
+            [
               { key: "chat", label: "智能問答", icon: MessageSquare },
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
               { key: "lessonpoints", label: "智能知識", icon: BookOpen },
               { key: "chapters", label: "智能書本", icon: BookMarked },
               { key: "lecture", label: "智能函授", icon: GraduationCap },
+            ],
+            [
               { key: "practice", label: "智能練題", icon: ListChecks },
               { key: "solve", label: "智能解題", icon: Brain },
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "drawing_notes", label: "智能手稿", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
-            ] as const).map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                onClick={() => setActiveTab(key)}
-                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                  activeTab === key
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
+            ],
+          ] as const).map((row, rowIdx) => (
+            <div key={rowIdx} className={`flex ${rowIdx === 0 ? 'border-b border-border/50' : ''}`}>
+              {(row as readonly { key: string; label: string; icon: React.ComponentType<{ className?: string }> }[]).map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  onClick={() => setActiveTab(key as typeof activeTab)}
+                  className={`flex items-center gap-1.5 flex-1 justify-center py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+                    activeTab === key
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
 
