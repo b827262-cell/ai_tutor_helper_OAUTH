@@ -2136,7 +2136,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 截圖
   const [bookCaptureTs, setBookCaptureTs] = useState<number>(0);
   const [bookScreenshotSrc, setBookScreenshotSrc] = useState<string | null>(null);
-  const handleBookCapture = (dataUrl: string) => { setBookScreenshotSrc(dataUrl); };
+  // 畫板筆記截圖模式：用 captureTs 觸發，在 onCapture 回調中開啟畫板
+  const [pendingDrawingCapture, setPendingDrawingCapture] = useState(false);
+  const handleBookCapture = (dataUrl: string) => {
+    if (pendingDrawingCapture) {
+      setPendingDrawingCapture(false);
+      openPdfDrawingCanvas(dataUrl);
+    } else {
+      setBookScreenshotSrc(dataUrl);
+    }
+  };
   // 購書憑證
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
@@ -2623,12 +2632,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
               onClick={() => {
-                const dataUrl = pdfCanvasCaptureFnRef.current?.() ?? null;
-                if (dataUrl) {
-                  openPdfDrawingCanvas(dataUrl);
-                } else {
-                  toast.error('截圖失敗，請稍後再試');
-                }
+                // 改用 captureTs 觸發（與截圖按鈕相同方式，確保高解析度且不會因 canvas 尚未渲染而失敗）
+                setPendingDrawingCapture(true);
+                setBookCaptureTs(Date.now());
               }}
               title="截圖並開啟畫板書寫"
             >

@@ -3090,7 +3090,7 @@ function BookDetail({
   // 邊看 PDF 邊寫筆記模式
   const [splitNoteMode, setSplitNoteMode] = useState(false);
   const [splitNotePage, setSplitNotePage] = useState(1);
-  const [splitNoteCaptureFn, setSplitNoteCaptureFn] = useState<(() => string | null) | null>(null);
+  const [splitNoteCaptureTs, setSplitNoteCaptureTs] = useState(0);
   const [splitNoteId, setSplitNoteId] = useState<number | null>(null);
   const [splitNoteJson, setSplitNoteJson] = useState<string | undefined>(undefined);
   const [splitNoteBg, setSplitNoteBg] = useState<string | null>(null);
@@ -3149,21 +3149,16 @@ function BookDetail({
               url={book.pdfUrl}
               showToolbar={true}
               externalPage={splitNotePage}
+              captureTs={splitNoteCaptureTs}
+              onCapture={(dataUrl) => setSplitNoteBg(dataUrl)}
               onPageChange={(p) => {
                 setSplitNotePage(p);
-                // 換頁時更新背景截圖
-                setTimeout(() => {
-                  const bg = splitNoteCaptureFn?.() ?? null;
-                  if (bg) setSplitNoteBg(bg);
-                }, 300);
+                // 換頁後稍延觸發截圖（確保 PDF 已渲染完成）
+                setTimeout(() => setSplitNoteCaptureTs(Date.now()), 400);
               }}
-              onCaptureReady={(fn) => {
-                setSplitNoteCaptureFn(() => fn);
-                // 初始化背景
-                setTimeout(() => {
-                  const bg = fn();
-                  if (bg) setSplitNoteBg(bg);
-                }, 500);
+              onCaptureReady={() => {
+                // PDF 渲染完成後自動截圖一次作為畫板背景
+                setTimeout(() => setSplitNoteCaptureTs(Date.now()), 600);
               }}
             />
           </div>

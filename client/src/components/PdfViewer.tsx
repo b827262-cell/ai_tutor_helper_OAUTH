@@ -220,6 +220,7 @@ export default function PdfViewer({
   }, [onCapture]);
 
   // 暴露給父層的截圖函數（不依賴 onCapture prop）
+  // 直接輸出 PDF.js 原始高解析度 canvas（與截圖按鈕一致，清晰不模糊）
   const captureForParent = useCallback((): string | null => {
     const targetRef = pdfPageRef.current ?? containerRef.current;
     if (!targetRef) return null;
@@ -232,20 +233,8 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return null;
     try {
-      // 用 CSS 顯示尺寸截圖，確保比例與畫面一致（PDF.js canvas 含 DPR 倍率）
-      const rect = (mainCanvas as HTMLCanvasElement).getBoundingClientRect();
-      const displayW = Math.round(rect.width);
-      const displayH = Math.round(rect.height);
-      if (displayW <= 0 || displayH <= 0) {
-        return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
-      }
-      const tmpCanvas = document.createElement("canvas");
-      tmpCanvas.width = displayW;
-      tmpCanvas.height = displayH;
-      const tmpCtx = tmpCanvas.getContext("2d");
-      if (!tmpCtx) return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
-      tmpCtx.drawImage(mainCanvas as HTMLCanvasElement, 0, 0, displayW, displayH);
-      return tmpCanvas.toDataURL("image/png");
+      // 直接輸出原始高解析度（PDF.js 已含 DPR 倍率，不縮小）
+      return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
     } catch {
       return null;
     }
