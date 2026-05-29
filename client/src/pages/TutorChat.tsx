@@ -2418,8 +2418,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       <div className="flex flex-col overflow-hidden" style={{ flex: pdfFlex, minWidth: 0, minHeight: 0 }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
-          {/* 第一排：目錄 + 書本選擇 + AI問答開關 */}
-          <div className="flex items-center gap-2 px-3 pt-2 pb-1 min-w-0">
+          {/* 第一排：目錄 + 書本選擇 + 頁碼 + 縮放 + 截圖 + AI問答開關 */}
+          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 min-w-0 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
             <button
               className="p-2 rounded-lg hover:bg-muted transition-colors flex-shrink-0"
               onClick={() => setShowSidebar(!showSidebar)}
@@ -2427,27 +2427,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             >
               <BookMarked className="w-4 h-4 text-muted-foreground" />
             </button>
-            <div className="flex-1 min-w-0 overflow-hidden">{bookPickerUI}</div>
-            <button
-              className={`flex items-center gap-1 text-xs px-2.5 py-2 rounded-lg transition-colors flex-shrink-0 ${
-                showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
-              }`}
-              onClick={() => setShowChat(!showChat)}
-              title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {/* 第二排：頁碼 + 縮放 + 截圖 + 分割比例 */}
-          <div className="flex items-center gap-2 px-3 pb-2 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+            <div className="flex-1 min-w-0 overflow-hidden" style={{ minWidth: 80 }}>{bookPickerUI}</div>
             {/* 頁碼控制 */}
-            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1">
+            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 flex-shrink-0">
               <button
-                className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                 onClick={() => { if (currentPage > 1) { setCurrentPage(p => p - 1); } }}
                 disabled={currentPage <= 1}
                 title="上一頁"
-              ><ChevronLeft className="w-4 h-4" /></button>
+              ><ChevronLeft className="w-3.5 h-3.5" /></button>
               <input
                 type="text"
                 inputMode="numeric"
@@ -2468,58 +2456,79 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     (e.target as HTMLInputElement).blur();
                   }
                 }}
-                className="w-12 h-7 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                 title="目前頁碼（可手動輸入跳頁）"
               />
               <span className="text-xs text-muted-foreground">頁</span>
               <button
-                className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
                 onClick={() => setCurrentPage(p => p + 1)}
                 title="下一頁"
-              ><ChevronRight className="w-4 h-4" /></button>
+              ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
             {/* 縮放控制 */}
-            <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-1">
+            <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
               <button
                 onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.7))}
                 disabled={pdfScale <= 0.7}
-                className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                 title="縮小 (-25%)"
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              {/* 百分比按鈕：點擊回到 100%，非 100% 時顯示為主色 */}
+              ><ZoomOut className="w-3.5 h-3.5" /></button>
               <button
                 onClick={() => setPdfScale(1.0)}
-                className={`text-xs min-w-[40px] text-center transition-colors px-1 py-0.5 rounded ${
+                className={`text-xs min-w-[36px] text-center transition-colors px-1 py-0.5 rounded ${
                   Math.round(pdfScale * 100) !== 100
                     ? 'text-primary font-semibold hover:bg-primary/10'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
                 title="點擊回到 100%"
-              >
-                {Math.round(pdfScale * 100)}%
-              </button>
+              >{Math.round(pdfScale * 100)}%</button>
               <button
                 onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
                 disabled={pdfScale >= 1.5}
-                className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                 title="放大 (+25%)"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
+              ><ZoomIn className="w-3.5 h-3.5" /></button>
             </div>
             {/* 截圖按鈕 */}
             <button
-              className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
               onClick={() => setBookCaptureTs(Date.now())}
               title="截取當前 PDF 頁面"
             >
-              <Camera className="w-4 h-4" />
+              <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
             </button>
-            {/* 筆記工具列 */}
-            <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+            {/* 分割比例按鈕（只在開啟問答時顯示） */}
+            {showChat && (
+              <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
+                {(['7:3', '1:1', '3:7'] as const).map(ratio => (
+                  <button
+                    key={ratio}
+                    onClick={() => setSplitRatio(ratio)}
+                    className={`text-[10px] px-2 py-1 rounded-md font-medium transition-colors ${
+                      splitRatio === ratio
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : 'AI 大'}
+                  >{ratio}</button>
+                ))}
+              </div>
+            )}
+            <button
+              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
+                showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
+              }`}
+              onClick={() => setShowChat(!showChat)}
+              title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {/* 第二排：筆記工具列 */}
+          <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+          <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
               {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
               {highlightMode && (
                 <button
@@ -2761,25 +2770,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 </button>
               )}
             </div>
-            {/* 分割比例按鈕（只在開啟問答時顯示） */}
-            {showChat && (
-              <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-auto">
-                {(['7:3', '1:1', '3:7'] as const).map(ratio => (
-                  <button
-                    key={ratio}
-                    onClick={() => setSplitRatio(ratio)}
-                    className={`text-[10px] px-2 py-1.5 rounded-md font-medium transition-colors ${
-                      splitRatio === ratio
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                    }`}
-                    title={ratio === '7:3' ? 'PDF 大（PDF:AI = 7:3）' : ratio === '1:1' ? '各半（1:1）' : 'AI 大（PDF:AI = 3:7）'}
-                  >
-                    {ratio}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
         <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>

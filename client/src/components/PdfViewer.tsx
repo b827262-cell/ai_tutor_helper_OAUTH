@@ -165,6 +165,10 @@ export default function PdfViewer({
 
   // 螢光筆 canvas overlay
   const highlightCanvasRef = useRef<HTMLCanvasElement>(null);
+  // 離屏 canvas：儲存所有歷史筆跡，抬筆後轉成 PNG 圖片壓在 PDF 上（解決縮放對齊和抖動）
+  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // 歷史筆跡的 PNG 圖片 URL（用 <img> 壓在 PDF 上，跟著 PDF 自動縮放）
+  const [strokeImageUrl, setStrokeImageUrl] = useState<string | null>(null);
   // 當前正在繪製的筆劃（比例座標點序列）
   const isDrawingRef = useRef(false);
   const currentStrokeRef = useRef<{ x: number; y: number }[]>([]);
@@ -703,16 +707,35 @@ export default function PdfViewer({
     ctx.restore();
   };
 
-  // 重繪所有已儲存的筆記標記（螢光筆 + 一般筆，使用貝茲曲線）
+  // 取得離屏 canvas（如果尚未建立則建立一個）
+  const getOrCreateOffscreenCanvas = (w: number, h: number): HTMLCanvasElement => {
+    const dpr = window.devicePixelRatio || 1;
+    if (!offscreenCanvasRef.current) {
+      offscreenCanvasRef.current = document.createElement('canvas');
+    }
+    const oc = offscreenCanvasRef.current;
+    // 只有尺寸變化時才重建（避免清空已畫的筆跡）
+    if (oc.width !== Math.round(w * dpr) || oc.height !== Math.round(h * dpr)) {
+      oc.width = Math.round(w * dpr);
+      oc.height = Math.round(h * dpr);
+    }
+    return oc;
+  };
+
+  // 將離屏 canvas 轉為 PNG URL 並更新 strokeImageUrl
+  const flushOffscreenToImage = () => {
+    const oc = offscreenCanvasRef.current;
+    if (!oc || oc.width === 0 || oc.height === 0) { setStrokeImageUrl(null); return; }
+    setStrokeImageUrl(oc.toDataURL('image/png'));
+  };
+
+  // 重繪所有已儲存的筆記標記到離屏 canvas，然後轉為 PNG 圖片
   const redrawHighlights = useCallback(() => {
-    const canvas = highlightCanvasRef.current;
-    if (!canvas) return;
     const size = getCanvasPixelSize();
     if (!size || size.w === 0 || size.h === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = size.w * dpr;
-    canvas.height = size.h * dpr;
-    const ctx = canvas.getContext("2d");
+    const oc = getOrCreateOffscreenCanvas(size.w, size.h);
+    const ctx = oc.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
@@ -727,6 +750,13 @@ export default function PdfViewer({
     for (const [, marks] of strokeGroups) {
       drawStrokeGroup(ctx, marks, size);
     }
+    // 清空 overlay canvas（歷史筆跡已在離屏 canvas，不需要在 overlay 上顯示）
+    const canvas = highlightCanvasRef.current;
+    if (canvas) {
+      const overlayCtx = canvas.getContext('2d');
+      if (overlayCtx) overlayCtx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    flushOffscreenToImage();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlights, pdfCanvasRect]);
 
@@ -837,48 +867,37 @@ export default function PdfViewer({
     if (drawRafRef.current !== null) return; // 已有待執行的 RAF，跳過
     drawRafRef.current = requestAnimationFrame(() => {
       drawRafRef.current = null;
-      // 即時繪製：先重繪所有已儲存標記，再畫當前筆劃（避免 multiply 疊加）
+      // 新架構：只在 overlay canvas 上畫當前筆劃（增量繪製，不清空歷史）
+      // 歷史筆跡已在離屏 canvas 轉成的 <img> 上顯示，不需要在 overlay 重繪
       const canvas = highlightCanvasRef.current;
-      if (canvas) {
-        const size = getCanvasPixelSize();
-        if (size && size.w > 0) {
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            const dpr = window.devicePixelRatio || 1;
-            // 清除並重繪已儲存標記（按 strokeId 分組，避免 multiply 疊加）
-            canvas.width = size.w * dpr;
-            canvas.height = size.h * dpr;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.clearRect(0, 0, size.w, size.h);
-            const liveGroups = new Map<string, HighlightMark[]>();
-            let liveFallbackId = 0;
-            const currentHighlights = highlights;
-            for (const mark of currentHighlights) {
-              const sid = mark.strokeId ?? `_solo_${liveFallbackId++}`;
-              if (!liveGroups.has(sid)) liveGroups.set(sid, []);
-              liveGroups.get(sid)!.push(mark);
-            }
-            // 重繪已儲存的筆劃（貝茲曲線）
-            for (const [, marks] of liveGroups) {
-              drawStrokeGroup(ctx, marks, size);
-            }
-            // 畫當前筆劃（貝茲曲線，整條路徑一次畫完，避免 multiply 疊加）
-            const currentStroke = currentStrokeRef.current;
-            const lw = annotationMode === "eraser" ? eraserSize
-              : annotationMode === "pen" ? penLineWidth
-              : highlightLineWidth;
-            const fakeMarks: HighlightMark[] = currentStroke.slice(0, -1).map((pt, i) => ({
-              x0: pt.x, y0: pt.y,
-              x1: currentStroke[i + 1].x, y1: currentStroke[i + 1].y,
-              color: annotationMode === "pen" ? penColor : highlightColor,
-              lineWidth: lw,
-              type: annotationMode,
-              strokeId: currentStrokeIdRef.current,
-            }));
-            if (fakeMarks.length > 0) drawStrokeGroup(ctx, fakeMarks, size);
-          }
-        }
+      if (!canvas) return;
+      const size = getCanvasPixelSize();
+      if (!size || size.w === 0) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const dpr = window.devicePixelRatio || 1;
+      // 確保 overlay canvas 尺寸正確
+      if (canvas.width !== Math.round(size.w * dpr) || canvas.height !== Math.round(size.h * dpr)) {
+        canvas.width = Math.round(size.w * dpr);
+        canvas.height = Math.round(size.h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
+      // 清空 overlay canvas，只畫當前筆劃
+      ctx.clearRect(0, 0, size.w, size.h);
+      const currentStroke = currentStrokeRef.current;
+      if (currentStroke.length < 2) return;
+      const lw = annotationMode === 'eraser' ? eraserSize
+        : annotationMode === 'pen' ? penLineWidth
+        : highlightLineWidth;
+      const fakeMarks: HighlightMark[] = currentStroke.slice(0, -1).map((pt, i) => ({
+        x0: pt.x, y0: pt.y,
+        x1: currentStroke[i + 1].x, y1: currentStroke[i + 1].y,
+        color: annotationMode === 'pen' ? penColor : highlightColor,
+        lineWidth: lw,
+        type: annotationMode,
+        strokeId: currentStrokeIdRef.current,
+      }));
+      if (fakeMarks.length > 0) drawStrokeGroup(ctx, fakeMarks, size);
     });
   };
 
@@ -950,6 +969,13 @@ export default function PdfViewer({
       });
     }
     currentStrokeRef.current = [];
+    // 立刻清空 overlay canvas（當前筆劃已完成，不需要在 overlay 上顯示）
+    // redrawHighlights 會在 highlights 更新後被呼叫，將筆跡合並到離屏 canvas
+    const overlayCanvas = highlightCanvasRef.current;
+    if (overlayCanvas) {
+      const overlayCtx = overlayCanvas.getContext('2d');
+      if (overlayCtx) overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
     onHighlightsChange?.([...highlights, ...newMarks]);
   };
 
@@ -1173,6 +1199,25 @@ export default function PdfViewer({
                     className="shadow-lg"
                   />
                 </Document>
+                {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}
+                {strokeImageUrl && pdfCanvasRect && (
+                  <img
+                    src={strokeImageUrl}
+                    alt=""
+                    style={{
+                      position: 'absolute',
+                      top: pdfCanvasRect.top,
+                      left: pdfCanvasRect.left,
+                      width: pdfCanvasRect.w,
+                      height: pdfCanvasRect.h,
+                      zIndex: 18,
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                      opacity: isScaling ? 0 : 1,
+                      transition: isScaling ? 'none' : 'opacity 0.15s ease',
+                    } as React.CSSProperties}
+                  />
+                )}
                 {highlightMode && pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
@@ -1234,6 +1279,25 @@ export default function PdfViewer({
                     className="shadow-lg"
                   />
                 </Document>
+                {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}
+                {strokeImageUrl && pdfCanvasRect && (
+                  <img
+                    src={strokeImageUrl}
+                    alt=""
+                    style={{
+                      position: 'absolute',
+                      top: pdfCanvasRect.top,
+                      left: pdfCanvasRect.left,
+                      width: pdfCanvasRect.w,
+                      height: pdfCanvasRect.h,
+                      zIndex: 18,
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                      opacity: isScaling ? 0 : 1,
+                      transition: isScaling ? 'none' : 'opacity 0.15s ease',
+                    } as React.CSSProperties}
+                  />
+                )}
                 {highlightMode && pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
