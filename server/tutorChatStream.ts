@@ -316,7 +316,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
 
     const authorNote = book.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師，不是其他人。` : "";
     const firstMessageAuthorIntro = (isFirstMessage && book.author && !isCasual)
-      ? `\n\n【第一次對話特別指示】在回答開頭第一句加上：「（本書作者：${book.author} 老師）」，然後直接回答問題，不需要其他序言。`
+      ? `\n\n【第一次對話特別指示】直接回答問題，在回答最後加上「（${book.author}老師）」，不需要其他序言。`
       : "";
 
     // 將第一次對話介紹加入 system prompt
