@@ -2138,8 +2138,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [bookScreenshotSrc, setBookScreenshotSrc] = useState<string | null>(null);
   // 畫板筆記截圖模式：用 captureTs 觸發，在 onCapture 回調中開啟畫板
   const [pendingDrawingCapture, setPendingDrawingCapture] = useState(false);
+  // 「查看筆記」截圖模式：截圖完成後載入既有筆記
+  const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string } | null>(null);
   const handleBookCapture = (dataUrl: string) => {
-    if (pendingDrawingCapture) {
+    if (pendingViewNoteCapture) {
+      const { noteId, drawingJson } = pendingViewNoteCapture;
+      setPendingViewNoteCapture(null);
+      setPdfDrawingBg(dataUrl);
+      setPdfDrawingOpen(true);
+      setPdfDrawingPage(currentPage);
+      setPdfDrawingNoteId(noteId);
+      setPdfDrawingJson(drawingJson);
+    } else if (pendingDrawingCapture) {
       setPendingDrawingCapture(false);
       openPdfDrawingCanvas(dataUrl);
     } else {
@@ -2947,20 +2957,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           {bookId && pdfNotePages.includes(currentPage) && !pdfDrawingOpen && (
             <div className="absolute bottom-4 right-4 z-10">
               <button
-                onClick={() => {
-                  const dataUrl = pdfCanvasCaptureFnRef.current?.() ?? null;
-                  if (dataUrl) {
-                    utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
-                      if (notes.length > 0) {
-                        const latest = notes[0];
-                        setPdfDrawingBg(dataUrl);
-                        setPdfDrawingNoteId(latest.id);
-                        setPdfDrawingJson(latest.drawingJson ?? undefined);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingOpen(true);
-                      }
-                    }).catch(() => {});
-                  }
+                onClick={async () => {
+                  if (!bookId) return;
+                  try {
+                    const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
+                    if (notes.length > 0) {
+                      const latest = notes[0];
+                      // 使用 captureTs 方式截圖，截圖完成後 handleBookCapture 自動載入既有筆記
+                      setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined });
+                      setBookCaptureTs(Date.now());
+                    }
+                  } catch {}
                 }}
                 className="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-500 text-white text-xs font-medium px-3 py-2 rounded-full shadow-lg"
                 title="開啟此頁圖片筆記"

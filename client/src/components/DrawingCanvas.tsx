@@ -597,6 +597,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
+    // 新頁不繼承 PDF 背景圖，顯示空白畫板
+    bgImageRef.current = null;
+    setBgImageLoaded(false);
     redrawAll();
   }, [currentPage, redrawAll]);
 
@@ -775,21 +778,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         const { x, y } = screenToCanvas(ev.clientX - r.left, ev.clientY - r.top);
         currentStrokeRef.current.points.push({ x, y, pressure: ev.pressure > 0 ? ev.pressure : 0.5 });
       }
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const s = currentStrokeRef.current;
-      const pts = s.points;
-      ctx.save();
-      ctx.translate(panOffsetRef.current.x, panOffsetRef.current.y);
-      ctx.scale(zoomRef.current, zoomRef.current);
-      const isHL = s.type === "highlighter";
-      const hlColor = isHL ? (s as HighlighterStroke).color : "";
-      // 增量繪製：取最後 3 個點（包含前一個點以保持連續性）
-      if (pts.length >= 3) drawCatmullRom(ctx, pts.slice(-3), s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
-      else if (pts.length >= 2) drawCatmullRom(ctx, pts, s.type === "pen" ? (s as Stroke).color : hlColor, s.width, s.type === "eraser", isHL);
-      ctx.restore();
+      // 重繪全部（含當前筆劃），確保筆跡完整平滑連貫
+      redrawAll();
       return;
     }
 
@@ -1445,6 +1435,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               setTotalPages(1);
               setHasContent(false);
               setSelectedId(null); selectedIdRef.current = null;
+              // 清空背景圖，讓畫板顯示空白
+              bgImageRef.current = null;
+              setBgImageLoaded(false);
               redrawAll();
               onNewNote();
             }} title="清除畫板開始新筆記">
