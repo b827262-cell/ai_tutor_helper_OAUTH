@@ -1724,6 +1724,11 @@ function BookSettingsDialog({
   };
 
   const handleSave = async () => {
+    // 作者必填驗證
+    if (!author.trim()) {
+      toast.error("請填入作者名稱！AI 問答時需要此資訊才能正確介紹本書作者。");
+      return;
+    }
     setUploadingCover(true);
     try {
       let coverBase64: string | undefined;
@@ -1785,14 +1790,15 @@ function BookSettingsDialog({
           </div>
           {/* 作者名 */}
           <div className="space-y-1">
-            <label className="text-sm font-medium text-gray-700">作者名</label>
+            <label className="text-sm font-medium text-gray-700">作者名 <span className="text-red-500">*</span></label>
             <input
               type="text"
               value={author}
               onChange={e => setAuthor(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-              placeholder="輸入作者名（選填）"
+              className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 ${!author.trim() ? 'border-red-300 bg-red-50' : ''}`}
+              placeholder="輸入作者名（必填，AI 問答會介紹此作者）"
             />
+            {!author.trim() && <p className="text-xs text-red-500 mt-1">❗ 作者名為必填欄位，空白時 AI 可能回答錯誤的作者名稱</p>}
           </div>
           {/* 公開開關 */}
           <div className="flex items-center justify-between">

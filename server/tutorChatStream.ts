@@ -311,7 +311,16 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       content: h.content,
     }));
 
+    // 判斷是否為第一次對話（history 為空且沒有 inputSessionId）
+    const isFirstMessage = (!history || history.length === 0) && !inputSessionId;
+
     const authorNote = book.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師，不是其他人。` : "";
+    const firstMessageAuthorIntro = (isFirstMessage && book.author && !isCasual)
+      ? `\n\n【第一次對話特別指示】在回答學生問題之前，先用一句話簡短介紹：「我是《${book.title}》 AI 助教，本書由 ${book.author} 老師撰寫。」然後直接回答問題，不需要其他序言。`
+      : "";
+
+    // 將第一次對話介紹加入 system prompt
+    const finalSystemPrompt = systemPrompt + firstMessageAuthorIntro;
 
     const baseUserText = isCasual
       ? question
@@ -335,7 +344,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
     let fullAnswer = "";
     const streamGen = invokeLLMStream({
       messages: [
-        { role: "system", content: systemPrompt },
+        { role: "system", content: finalSystemPrompt },
         ...historyMessages,
         { role: "user", content: userMsgContent as string },
       ],
