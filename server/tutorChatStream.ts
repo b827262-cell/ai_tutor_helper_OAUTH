@@ -139,7 +139,8 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
       // 本地斷詞提取關鍵字
       const q = question;
-      const pageHintMatches = q.match(/第\s*(\d+)\s*[頁p]|p\.?\s*(\d+)/gi) || [];
+      // 支援多種頁碼格式：「第786頁」「786頁」「p786」「p.786」「第786p」「786 頁」
+      const pageHintMatches = q.match(/第\s*(\d+)\s*[頁pP]|(\d+)\s*[頁]|[pP]\.?\s*(\d+)/g) || [];
       const pageHints: number[] = pageHintMatches
         .map((m: string) => parseInt(m.replace(/[^\d]/g, "")))
         .filter((n: number) => !isNaN(n) && n > 0);
