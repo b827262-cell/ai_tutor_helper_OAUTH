@@ -2618,8 +2618,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 縮放控制 */}
             <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
               <button
-                onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.7))}
-                disabled={pdfScale <= 0.7}
+                onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
+                disabled={pdfScale <= 0.5}
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                 title="縮小 (-25%)"
               ><ZoomOut className="w-3.5 h-3.5" /></button>
@@ -2632,13 +2632,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 }`}
                 title="點擊回到 100%"
               >{Math.round(pdfScale * 100)}%</button>
-              {Math.round(pdfScale * 100) !== 100 && (
-                <button
-                  onClick={() => setPdfScale(1.0)}
-                  className="text-xs px-1.5 py-0.5 rounded bg-primary text-primary-foreground font-bold hover:bg-primary/80 transition-colors flex-shrink-0"
-                  title="一鍵回到 100%"
-                >100%</button>
-              )}
+
               <button
                 onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
                 disabled={pdfScale >= 1.5}
@@ -3655,6 +3649,7 @@ export default function TutorChat() {
               lectureDrawingSaveMutation.mutate({
                 bookId: bookIdNum,
                 pageNumber: 0,
+                source: "lecture",
                 imageDataUrl,
                 drawingJson: pagesJson,
               });
@@ -5945,9 +5940,16 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                         <PenLine className="w-6 h-6 text-muted-foreground/30" />
                       </div>
                     )}
-                    {/* 頁碼 + 時間 */}
+                    {/* 頁碼 + 來源標籤 + 時間 */}
                     <div className="px-1.5 pt-1">
-                      <p className="text-xs font-medium text-foreground">第 {note.pageNumber} 頁</p>
+                      <div className="flex items-center gap-1">
+                        <p className="text-xs font-medium text-foreground">第 {note.pageNumber} 頁</p>
+                        {note.source === 'lecture' ? (
+                          <span className="text-[9px] px-1 py-0.5 rounded bg-blue-500/15 text-blue-600 font-medium">函授</span>
+                        ) : (
+                          <span className="text-[9px] px-1 py-0.5 rounded bg-primary/15 text-primary font-medium">書本</span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-muted-foreground">{new Date(note.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
                     {/* 跳轉按鈕列 */}
@@ -6439,7 +6441,14 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
               {/* 資訊列 */}
               <div className="px-2 py-1.5 flex items-center justify-between gap-1">
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium truncate">{note.title ?? `第 ${note.pageNumber} 頁`}</p>
+                  <div className="flex items-center gap-1">
+                    <p className="text-xs font-medium truncate">{note.title ?? `第 ${note.pageNumber} 頁`}</p>
+                    {(note as any).source === 'lecture' ? (
+                      <span className="text-[9px] px-1 py-0.5 rounded bg-blue-500/15 text-blue-600 font-medium shrink-0">函授</span>
+                    ) : (
+                      <span className="text-[9px] px-1 py-0.5 rounded bg-primary/15 text-primary font-medium shrink-0">書本</span>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground">第 {note.pageNumber} 頁</p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

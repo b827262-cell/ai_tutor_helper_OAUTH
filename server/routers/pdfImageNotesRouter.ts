@@ -78,6 +78,7 @@ export const pdfImageNotesRouter = router({
       z.object({
         bookId: z.number(),
         pageNumber: z.number(),
+        source: z.enum(["book", "lecture"]).optional(), // 來源
         // 支援兩種輸入方式：
         imageDataUrl: z.string().optional(), // base64 data URL（新截圖）
         imageUrl: z.string().optional(),     // 已有 S3 URL（編輯既有筆記時）
@@ -150,6 +151,7 @@ export const pdfImageNotesRouter = router({
           userId: ctx.user.id,
           bookId: input.bookId,
           pageNumber: input.pageNumber,
+          source: input.source ?? "book",
           title,
           imageUrl,
           drawingJson: input.drawingJson ?? null,
@@ -172,6 +174,7 @@ export const pdfImageNotesRouter = router({
           id: pdfImageNotes.id,
           bookId: pdfImageNotes.bookId,
           pageNumber: pdfImageNotes.pageNumber,
+          source: pdfImageNotes.source,
           title: pdfImageNotes.title,
           imageUrl: pdfImageNotes.imageUrl,
           createdAt: pdfImageNotes.createdAt,

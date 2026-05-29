@@ -3903,6 +3903,7 @@ export const pdfImageNotes = mysqlTable("pdf_image_notes", {
   userId: int("user_id").notNull(),
   bookId: int("book_id").notNull(),
   pageNumber: int("page_number").notNull(),      // PDF 頁碼
+  source: varchar("source", { length: 20 }).default("book").notNull(), // 來源：'book' | 'lecture'
   title: varchar("title", { length: 200 }),       // 筆記標題（預設「第 N 頁 筆記 M」）
   imageUrl: varchar("image_url", { length: 1000 }).notNull(), // S3 URL（截圖 + 筆跡合併圖）
   drawingJson: longtext("drawing_json"),           // 繪圖板向量資料 JSON（DrawItem[]），供繼續編輯

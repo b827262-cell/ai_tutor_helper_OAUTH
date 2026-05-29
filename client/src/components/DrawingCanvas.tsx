@@ -298,6 +298,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 // ─── 主元件 ────────────────────────────────────────────────────────────────
 export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -415,6 +416,38 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 只在掛載時執行一次
 
+  // ── 底層 canvas 重繪（只畫 PDF 背景）
+  const redrawBg = useCallback(() => {
+    const bgCanvas = bgCanvasRef.current;
+    if (!bgCanvas) return;
+    const ctx = bgCanvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvasSize.w || bgCanvas.offsetWidth;
+    const h = canvasSize.h || bgCanvas.offsetHeight;
+    ctx.clearRect(0, 0, w, h);
+    if (bgImageRef.current) {
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      const img = bgImageRef.current;
+      const imgAspect = img.naturalWidth / img.naturalHeight;
+      const canvasAspect = w / h;
+      let drawW: number, drawH: number, drawX: number, drawY: number;
+      if (imgAspect > canvasAspect) {
+        drawW = w; drawH = w / imgAspect;
+        drawX = 0; drawY = (h - drawH) / 2;
+      } else {
+        drawH = h; drawW = h * imgAspect;
+        drawX = (w - drawW) / 2; drawY = 0;
+      }
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      ctx.restore();
+    } else {
+      // 無背景圖時底層畫白底網格
+      drawBackground(ctx, w, h);
+    }
+  }, [canvasSize]);
+
   // ── 背景圖載入
   useEffect(() => {
     if (!backgroundImage) { bgImageRef.current = null; setBgImageLoaded(false); return; }
@@ -425,8 +458,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     img.src = backgroundImage;
   }, [backgroundImage]);
 
-  // 背景圖載入完成後觸發重繪
-  useEffect(() => { if (bgImageLoaded) redrawAll(); }, [bgImageLoaded]);
+  // 背景圖載入完成後觸發底層重繪
+  useEffect(() => { if (bgImageLoaded) { redrawBg(); redrawAll(); } }, [bgImageLoaded]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -443,14 +476,26 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    const bgCanvas = bgCanvasRef.current;
     if (!canvas || canvasSize.w === 0) return;
     const dpr = window.devicePixelRatio || 1;
+    // 上層（筆跡）canvas
     canvas.width = canvasSize.w * dpr;
     canvas.height = canvasSize.h * dpr;
     canvas.style.width = `${canvasSize.w}px`;
     canvas.style.height = `${canvasSize.h}px`;
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.scale(dpr, dpr);
+    // 底層（背景）canvas
+    if (bgCanvas) {
+      bgCanvas.width = canvasSize.w * dpr;
+      bgCanvas.height = canvasSize.h * dpr;
+      bgCanvas.style.width = `${canvasSize.w}px`;
+      bgCanvas.style.height = `${canvasSize.h}px`;
+      const bgCtx = bgCanvas.getContext("2d");
+      if (bgCtx) bgCtx.scale(dpr, dpr);
+    }
+    redrawBg();
     redrawAll();
   }, [canvasSize]);
 
@@ -469,33 +514,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     ctx.save();
     ctx.translate(pan.x, pan.y);
     ctx.scale(z, z);
-
-    // 背景：有截圖就畫截圖（object-fit:contain 保持比例，白底置中），否則畫預設網格
-    if (bgImageRef.current) {
-      const cw = w / z, ch = h / z;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, cw, ch);
-      const img = bgImageRef.current;
-      const imgAspect = img.naturalWidth / img.naturalHeight;
-      const canvasAspect = cw / ch;
-      let drawW: number, drawH: number, drawX: number, drawY: number;
-      if (imgAspect > canvasAspect) {
-        // 圖片較寬：以寬度為基準
-        drawW = cw;
-        drawH = cw / imgAspect;
-        drawX = 0;
-        drawY = (ch - drawH) / 2;
-      } else {
-        // 圖片較高：以高度為基準
-        drawH = ch;
-        drawW = ch * imgAspect;
-        drawX = (cw - drawW) / 2;
-        drawY = 0;
-      }
-      ctx.drawImage(img, drawX, drawY, drawW, drawH);
-    } else {
-      drawBackground(ctx, w / z, h / z);
-    }
+    // 背景已由底層 bgCanvas 負責繪製，上層只畫筆跡
 
     const selId = selectedIdRef.current;
     for (const item of itemsRef.current) {
@@ -1236,9 +1255,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         style={{ touchAction: "none" }}
         onContextMenu={e => e.preventDefault()}
       >
+        {/* 底層 canvas：只畫 PDF 背景，不接受事件 */}
+        <canvas
+          ref={bgCanvasRef}
+          style={{ position: "absolute", top: 0, left: 0, display: "block", pointerEvents: "none" }}
+        />
+        {/* 上層 canvas：只畫筆跡，背景透明 */}
         <canvas
           ref={canvasRef}
-          style={{ cursor: getCursor(), display: "block", touchAction: "none", userSelect: "none" }}
+          style={{ position: "absolute", top: 0, left: 0, cursor: getCursor(), display: "block", touchAction: "none", userSelect: "none" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -1504,61 +1529,58 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </button>
           </div>
 
-          {onNewNote && (
-            <Button variant="outline" size="sm" onClick={() => {
-              // 清空當前頁的所有筆跡（保留 PDF 背景圖）
-              pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
-              itemsRef.current = [];
-              textItemsRef.current = []; setTextItems([]);
-              imageItemsRef.current = []; setImageItems([]);
-              setCurrentPage(0);
-              setTotalPages(1);
-              setHasContent(false);
-              setSelectedId(null); selectedIdRef.current = null;
-              // 保留 bgImageRef.current（PDF 背景圖），只清空筆跡
-              redrawAll();
-              // 通知父層重新設定筆記 ID（新增模式）
-              onNewNote();
-            }} title="清空當前頁所有筆跡">
-              <Trash2 className="w-4 h-4 mr-1" />清空筆記
-            </Button>
-          )}
-          <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>
-            <X className="w-4 h-4 mr-1" />{backgroundImage ? "完成" : "取消"}
-          </Button>
-          {onDeleteNote && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-red-500 text-red-500 hover:bg-red-50"
-              onClick={() => {
-                if (confirm('確定刪除這則手寫筆記？')) onDeleteNote();
-              }}
-            >
-              <Trash2 className="w-4 h-4 mr-1" />刪除
-            </Button>
-          )}
-          {onSave && (
-            <Button
-              size="sm"
-              className="flex-1 bg-blue-500 hover:bg-blue-600 text-white px-4"
-              onClick={handleSave}
-            >
-              <span className="mr-1">💾</span>
-              {saveLabel || "儲存筆記"}
-            </Button>
-          )}
-          {!noteMode && (
-            <Button
-              size="sm"
-              className="flex-2 bg-orange-500 hover:bg-orange-600 text-white px-6"
-              onClick={handleSubmit}
-            >
-              <span className="mr-1">✓</span>
-              {submitLabel || "完成並送出 AI 批改"}
-              {totalPages > 1 && <span className="ml-1 text-orange-200 text-xs">({totalPages}頁)</span>}
-            </Button>
-          )}
+          {/* 右側按鈕群組：清空筆記 | 刪除 | 儲存並離開 */}
+          <div className="ml-auto flex items-center gap-2">
+            {onNewNote && (
+              <Button variant="outline" size="sm" onClick={() => {
+                pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
+                itemsRef.current = [];
+                textItemsRef.current = []; setTextItems([]);
+                imageItemsRef.current = []; setImageItems([]);
+                setCurrentPage(0);
+                setTotalPages(1);
+                setHasContent(false);
+                setSelectedId(null); selectedIdRef.current = null;
+                redrawAll();
+                onNewNote();
+              }} title="清空當前頁所有筆跡">
+                <Trash2 className="w-4 h-4 mr-1" />清空筆記
+              </Button>
+            )}
+            {onDeleteNote && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-red-500 text-red-500 hover:bg-red-50"
+                onClick={() => {
+                  if (confirm('確定刪除這則手寫筆記？')) onDeleteNote!();
+                }}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />刪除
+              </Button>
+            )}
+            {onSave && (
+              <Button
+                size="sm"
+                className="bg-blue-500 hover:bg-blue-600 text-white px-4"
+                onClick={() => { handleSave(); onCancel(); }}
+              >
+                <span className="mr-1">💾</span>
+                儲存並離開
+              </Button>
+            )}
+            {!noteMode && !onSave && (
+              <Button
+                size="sm"
+                className="bg-orange-500 hover:bg-orange-600 text-white px-6"
+                onClick={handleSubmit}
+              >
+                <span className="mr-1">✓</span>
+                {submitLabel || "完成並送出 AI 批改"}
+                {totalPages > 1 && <span className="ml-1 text-orange-200 text-xs">({totalPages}頁)</span>}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
