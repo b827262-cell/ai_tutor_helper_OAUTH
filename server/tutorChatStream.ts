@@ -125,6 +125,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
     // 5. 精準搜尋書本內容
     let bookContent = "";
+    let pageChapterNote = ""; // 頁碼章節對應提示，獨立存放避免被 bookContent 截斷
     const foundSources: Array<{
       bookId: number; bookTitle: string; page: number; snippet: string;
       type: "book" | "exam" | "chapter" | "unitqa" | "chapterqa";
@@ -160,7 +161,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
             });
           }
         }
-        // 查詢頁碼對應的章節，直接告訴 AI 正確章節資訊
+        // 查詢頁碼對應的章節，獨立存放在 pageChapterNote 避免被 bookContent 截斷
         try {
           const allChapters = await db
             .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
@@ -169,7 +170,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
           for (const p of pageHints) {
             const matchedCh = allChapters.find((ch: any) => ch.startPage <= p && ch.endPage >= p);
             if (matchedCh) {
-              bookContent += `\n\n❗【頁碼章節對應（絕對正確，不可更改）】第${p}頁屬於第${matchedCh.chapterNumber}章「${matchedCh.title}」（第${matchedCh.startPage}-${matchedCh.endPage}頁）。回答時必須使用此章節資訊，不可自行猜測。`;
+              pageChapterNote += `\n\n❗❗【頁碼章節對應（絕對正確，不可更改）】第${p}頁屬於「${matchedCh.title}」（第${matchedCh.startPage}-${matchedCh.endPage}頁）。回答時必須使用此章節名稱，不可自行猜測或使用其他章節名稱。`;
             }
           }
         } catch { /* 章節查詢失敗不影響主要回答 */ }
@@ -337,7 +338,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
 
     const baseUserText = isCasual
       ? question
-      : `學生問題：${question}${authorNote}\n\n${
+      : `${pageChapterNote ? pageChapterNote + '\n\n' : ''}學生問題：${question}${authorNote}\n\n${
           bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
