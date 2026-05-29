@@ -2429,13 +2429,13 @@ function SavedNotebook({ bookId }: { bookId: number }) {
           <DrawingCanvas
             backgroundImage={editingImageNote.imageUrl}
             initialPagesJson={editingImageNote.drawingJson || undefined}
-            onSave={(pagesJson, imageDataUrl) => {
+            onSubmit={() => setEditingImageNote(null)}
+            onSave={(imageDataUrl, pagesJson) => {
               saveImageNoteMutation.mutate({
                 bookId,
                 pageNumber: editingImageNote.pageNumber,
                 imageUrl: editingImageNote.imageUrl,
                 drawingJson: pagesJson,
-                thumbnailUrl: imageDataUrl,
                 id: editingImageNote.id,
               });
             }}

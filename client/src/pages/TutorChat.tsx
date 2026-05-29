@@ -1942,6 +1942,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
   // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
+  const utils = trpc.useUtils();
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
   const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 截圖）
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
@@ -2034,7 +2035,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       const dataUrl = captureFn ? captureFn() : null;
       if (dataUrl) {
         // 載入最新筆記
-        trpc.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
+        utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
           if (notes.length > 0) {
             const latest = notes[0];
             setPdfDrawingBg(dataUrl);
@@ -2185,7 +2186,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const topChapters = chapters.filter((c) => !c.parentChapterId);
 
-  const utils = trpc.useUtils();
   const [savedBookMsgIds, setSavedBookMsgIds] = React.useState<Set<number>>(new Set());
   const [expandedMsgs, setExpandedMsgs] = React.useState<Set<number>>(new Set());
   const saveBookNoteMutation = trpc.savedNotes.save.useMutation({
@@ -2944,7 +2944,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 onClick={() => {
                   const dataUrl = pdfCanvasCaptureFnRef.current?.() ?? null;
                   if (dataUrl) {
-                    trpc.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
+                    utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage }).then(notes => {
                       if (notes.length > 0) {
                         const latest = notes[0];
                         setPdfDrawingBg(dataUrl);
