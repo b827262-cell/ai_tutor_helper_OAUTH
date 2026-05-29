@@ -2129,8 +2129,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 「查看筆記」截圖模式：截圖完成後載入既有筆記
   const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string } | null>(null);
   // 截圖問 AI 模式：記錄截圖前的 UI 狀態，截圖完成後還原
-  const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean } | null>(null);
+  const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean; scale: number } | null>(null);
+  // 截圖前暫存的縮放比例（截完後還原）
+  const pendingScaleRestoreRef = React.useRef<number | null>(null);
   const handleBookCapture = (dataUrl: string) => {
+    // 還原縮放比例（若有暫存）
+    if (pendingScaleRestoreRef.current !== null) {
+      setPdfScale(pendingScaleRestoreRef.current);
+      pendingScaleRestoreRef.current = null;
+    }
     if (pendingViewNoteCapture) {
       const { noteId, drawingJson } = pendingViewNoteCapture;
       setPendingViewNoteCapture(null);
@@ -2153,6 +2160,26 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       }
     }
   };
+  // 統一截圖前處理：重置縮放到 100%，關閉側欄，等待渲染後截圖
+  const triggerCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string }; chatWasOpen?: boolean; sidebarWasOpen?: boolean }) => {
+    const chatWasOpen = opts?.chatWasOpen ?? showChat;
+    const sidebarWasOpen = opts?.sidebarWasOpen ?? showSidebar;
+    const scaleWas = pdfScale;
+    const needScaleReset = Math.round(scaleWas * 100) !== 100;
+    const needLayoutChange = chatWasOpen || sidebarWasOpen;
+    // 記錄還原資訊
+    if (needScaleReset) pendingScaleRestoreRef.current = scaleWas;
+    if (opts?.drawingMode) setPendingDrawingCapture(true);
+    if (opts?.viewNote) setPendingViewNoteCapture(opts.viewNote);
+    if (!opts?.drawingMode && !opts?.viewNote) {
+      setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
+    }
+    if (needLayoutChange) { setShowChat(false); setShowSidebar(false); }
+    if (needScaleReset) setPdfScale(1.0);
+    // 若有任何變化需等待重新渲染，否則直接截圖
+    const delay = (needScaleReset || needLayoutChange) ? 350 : 0;
+    setTimeout(() => setBookCaptureTs(Date.now()), delay);
+  }, [showChat, showSidebar, pdfScale]);
   // 購書憑證
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
@@ -2632,20 +2659,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 截圖按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
-              onClick={() => {
-                const chatWasOpen = showChat;
-                const sidebarWasOpen = showSidebar;
-                // 記錄截圖前狀態，截圖完成後還原
-                if (chatWasOpen || sidebarWasOpen) {
-                  setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen });
-                  setShowChat(false);
-                  setShowSidebar(false);
-                  // 等待 PDF 重新渲染後再截圖
-                  setTimeout(() => setBookCaptureTs(Date.now()), 250);
-                } else {
-                  setBookCaptureTs(Date.now());
-                }
-              }}
+              onClick={() => triggerCapture()}
               title="截取當前 PDF 頁面"
             >
               <Camera className="w-3.5 h-3.5" />
@@ -2654,18 +2668,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 筆記畫板按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
-              onClick={() => {
-                const chatWasOpen = showChat;
-                const sidebarWasOpen = showSidebar;
-                // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏
-                setShowChat(false);
-                setShowSidebar(false);
-                setPendingDrawingCapture(true);
-                // 若對話或側欄原本就開著，需等待 PDF 重新渲染（onRenderSuccess 會觸發）
-                // 若兩者都關著，直接用 300ms fallback（同頁不會重新渲染）
-                const delay = (chatWasOpen || sidebarWasOpen) ? 200 : 300;
-                setTimeout(() => setBookCaptureTs(Date.now()), delay);
-              }}
+              onClick={() => triggerCapture({ drawingMode: true })}
               title="截圖並開啟畫板書寫"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
@@ -2983,14 +2986,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
                       const latest = notes[0];
-                      const sidebarWasOpen = showSidebar;
-                      // 關閉側欄（AI 對話已經關著，因為按鈕在 !showChat 時才顯示）
-                      setShowSidebar(false);
-                      setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined });
-                      // 若側欄原本開著，等 PDF 重新渲染（onRenderSuccess 會觸發）
-                      // 若側欄已關，直接用 300ms fallback
-                      const delay = sidebarWasOpen ? 200 : 300;
-                      setTimeout(() => setBookCaptureTs(Date.now()), delay);
+                      triggerCapture({ viewNote: { noteId: latest.id, drawingJson: latest.drawingJson ?? undefined } });
                     }
                   } catch {}
                 }}
