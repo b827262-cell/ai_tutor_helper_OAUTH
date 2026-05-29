@@ -74,6 +74,7 @@ interface PageData {
   items: DrawItem[];
   textItems: TextItem[];
   imageItems: ImageItem[];
+  stickyNotes?: StickyNoteItem[];
 }
 
 // 縮放把手方向
@@ -393,6 +394,18 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItemsRef.current = [...firstPage.imageItems];
       setTextItems([...firstPage.textItems]);
       setImageItems([...firstPage.imageItems]);
+      // 還原 memo 貼紙
+      if (firstPage.stickyNotes && firstPage.stickyNotes.length > 0) {
+        setStickyNotes([...firstPage.stickyNotes]);
+      }
+      // 還原圖片 cache（重新載入 src 到 imgCacheRef）
+      for (const item of firstPage.imageItems) {
+        if (!imgCacheRef.current.has(item.id)) {
+          const img = new Image();
+          img.onload = () => { imgCacheRef.current.set(item.id, img); redrawAll(); };
+          img.src = item.src;
+        }
+      }
       setCurrentPage(0);
       setHasContent(firstPage.items.length > 0 || firstPage.textItems.length > 0 || firstPage.imageItems.length > 0);
     } catch {
@@ -583,11 +596,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // ── 多頁：切換頁面 ────────────────────────────────────────────────────────
   const switchPage = useCallback((newPage: number) => {
-    // 儲存當前頁
+    // 儲存當前頁（包含 stickyNotes）
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
+      stickyNotes: [...stickyNotes],
     };
     // 載入新頁
     const page = pagesRef.current[newPage];
@@ -596,6 +610,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     imageItemsRef.current = [...page.imageItems];
     setTextItems([...page.textItems]);
     setImageItems([...page.imageItems]);
+    setStickyNotes([...(page.stickyNotes ?? [])]);
+    // 還原圖片 cache
+    for (const item of page.imageItems) {
+      if (!imgCacheRef.current.has(item.id)) {
+        const img = new Image();
+        img.onload = () => { imgCacheRef.current.set(item.id, img); redrawAll(); };
+        img.src = item.src;
+      }
+    }
     setCurrentPage(newPage);
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(page.items.length > 0 || page.textItems.length > 0 || page.imageItems.length > 0);
@@ -614,23 +637,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       img.src = backgroundImage;
     }
     redrawAll();
-  }, [currentPage, backgroundImage, redrawAll]);
+  }, [currentPage, stickyNotes, backgroundImage, redrawAll]);
 
   const addPage = useCallback(() => {
-    // 儲存當前頁
+    // 儲存當前頁（包含 stickyNotes）
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
+      stickyNotes: [...stickyNotes],
     };
     // 新增空白頁
     const newPageIdx = pagesRef.current.length;
-    pagesRef.current.push({ items: [], textItems: [], imageItems: [] });
+    pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
     setTotalPages(pagesRef.current.length);
     // 切換到新頁
     itemsRef.current = [];
     textItemsRef.current = []; setTextItems([]);
     imageItemsRef.current = []; setImageItems([]);
+    setStickyNotes([]);
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
@@ -638,7 +663,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     bgImageRef.current = null;
     setBgImageLoaded(false);
     redrawAll();
-  }, [currentPage, redrawAll]);
+  }, [currentPage, stickyNotes, redrawAll]);
 
   // ── Pointer 事件 ──────────────────────────────────────────────────────────
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -973,11 +998,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // ── 送出（多頁合併） ──────────────────────────────────────────────────────
   const handleSubmit = () => {
-    // 儲存當前頁
+    // 儲存當前頁（包含 stickyNotes）
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
+      stickyNotes: [...stickyNotes],
     };
 
     const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
@@ -1059,6 +1085,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       items: [...itemsRef.current],
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
+      stickyNotes: [...stickyNotes],
     };
     // 用 DPR 高解析度，確保高清畫質
     const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
