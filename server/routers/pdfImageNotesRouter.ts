@@ -100,10 +100,14 @@ export const pdfImageNotesRouter = router({
         imageUrl = input.imageUrl;
       } else if (input.imageDataUrl) {
         // 上傳新截圖到 S3
+        // 支援 PNG 和 JPEG 格式
+        const mimeMatch = input.imageDataUrl.match(/^data:(image\/\w+);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : "image/png";
+        const ext = mimeType === "image/jpeg" ? "jpg" : "png";
         const base64 = input.imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
         const buffer = Buffer.from(base64, "base64");
-        const fileKey = `pdf-image-notes/${ctx.user.id}/${input.bookId}/page${input.pageNumber}-${randomSuffix()}.png`;
-        const result = await storagePut(fileKey, buffer, "image/png");
+        const fileKey = `pdf-image-notes/${ctx.user.id}/${input.bookId}/page${input.pageNumber}-${randomSuffix()}.${ext}`;
+        const result = await storagePut(fileKey, buffer, mimeType);
         imageUrl = result.url;
       } else {
         throw new TRPCError({ code: "BAD_REQUEST", message: "imageDataUrl 或 imageUrl 必須提供其一" });

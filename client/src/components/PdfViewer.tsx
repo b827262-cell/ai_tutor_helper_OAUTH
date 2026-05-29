@@ -191,14 +191,9 @@ export default function PdfViewer({
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
   // 截圖函式：直接讀取 PDF.js 渲染的 canvas
-  const captureCurrentPage = useCallback(() => {
-    if (!onCapture) return;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    // 找到 PDF.js 渲染的主 canvas（在 pdfPageRef 內）
-    const targetRef = pdfPageRef.current ?? containerRef.current;
-    if (!targetRef) return;
+  // 使用 offsetWidth/offsetHeight（CSS 顯示尺寸，不受捲動影響），確保畫板背景與 PDF 顯示比例完全一致
+  const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void) => {
     const canvases = targetRef.querySelectorAll("canvas");
-    // 取最大的 canvas（PDF 主頁面，非縮圖）
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
     canvases.forEach(c => {
@@ -207,23 +202,45 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return;
     try {
-      const dataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
-      onCapture(dataUrl);
+      // 使用 offsetWidth/offsetHeight 取 CSS 顯示尺寸（不受捲動影響，不放大）
+      const displayW = (mainCanvas as HTMLCanvasElement).offsetWidth;
+      const displayH = (mainCanvas as HTMLCanvasElement).offsetHeight;
+      if (displayW <= 0 || displayH <= 0) {
+        callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png"));
+        return;
+      }
+      const tmpCanvas = document.createElement("canvas");
+      tmpCanvas.width = displayW;
+      tmpCanvas.height = displayH;
+      const tmpCtx = tmpCanvas.getContext("2d");
+      if (!tmpCtx) {
+        callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png"));
+        return;
+      }
+      tmpCtx.drawImage(mainCanvas as HTMLCanvasElement, 0, 0, displayW, displayH);
+      callback(tmpCanvas.toDataURL("image/png"));
     } catch {
-      // canvas 被污染，嘗試用 html2canvas 截取整個 PDF 內容區
+      // canvas 被污染，用 html2canvas（scale:1 不放大）
       import("html2canvas").then(({ default: html2canvas }) => {
         html2canvas(targetRef, { useCORS: true, allowTaint: true, scale: 1 }).then(c => {
-          onCapture(c.toDataURL("image/png"));
+          callback(c.toDataURL("image/png"));
         });
       });
     }
-  }, [onCapture]);
+  }, []);
+
+  const captureCurrentPage = useCallback(() => {
+    if (!onCapture) return;
+    const targetRef = pdfPageRef.current ?? containerRef.current;
+    if (!targetRef) return;
+    captureCssSize(targetRef, onCapture);
+  }, [onCapture, captureCssSize]);
 
   // 暴露給父層的截圖函數（不依賴 onCapture prop）
-  // 直接輸出 PDF.js 原始高解析度 canvas（與截圖按鈕一致，清晰不模糊）
   const captureForParent = useCallback((): string | null => {
     const targetRef = pdfPageRef.current ?? containerRef.current;
     if (!targetRef) return null;
+    // 同步回傳（將結果寫入 ref）
     const canvases = targetRef.querySelectorAll("canvas");
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
@@ -233,8 +250,17 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return null;
     try {
-      // 直接輸出原始高解析度（PDF.js 已含 DPR 倍率，不縮小）
-      return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      // 使用 offsetWidth/offsetHeight 取 CSS 顯示尺寸（不受捲動影響，不放大）
+      const displayW = (mainCanvas as HTMLCanvasElement).offsetWidth;
+      const displayH = (mainCanvas as HTMLCanvasElement).offsetHeight;
+      if (displayW <= 0 || displayH <= 0) return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      const tmpCanvas = document.createElement("canvas");
+      tmpCanvas.width = displayW;
+      tmpCanvas.height = displayH;
+      const tmpCtx = tmpCanvas.getContext("2d");
+      if (!tmpCtx) return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      tmpCtx.drawImage(mainCanvas as HTMLCanvasElement, 0, 0, displayW, displayH);
+      return tmpCanvas.toDataURL("image/png");
     } catch {
       return null;
     }

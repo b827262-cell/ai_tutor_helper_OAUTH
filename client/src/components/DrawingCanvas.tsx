@@ -999,13 +999,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const PAGE_H = canvasSize.h || 600;
     const totalPagesCount = pagesRef.current.length;
 
-    // 建立合併 canvas
+    // 建立合併 canvas（使用 CSS 顯示尺寸，不含 DPR 倍率，避免圖片過大）
     const mergeCanvas = document.createElement("canvas");
-    const dpr = window.devicePixelRatio || 1;
-    mergeCanvas.width = PAGE_W * dpr;
-    mergeCanvas.height = PAGE_H * totalPagesCount * dpr;
+    mergeCanvas.width = PAGE_W;
+    mergeCanvas.height = PAGE_H * totalPagesCount;
     const mctx = mergeCanvas.getContext("2d")!;
-    mctx.scale(dpr, dpr);
 
     for (let p = 0; p < totalPagesCount; p++) {
       const page = pagesRef.current[p];
@@ -1052,7 +1050,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
     // 同時傳出 pagesJson（向量資料，用於恢復繪圖板）
     const pagesJson = JSON.stringify(pagesRef.current);
-    onSubmit(mergeCanvas.toDataURL("image/png"), pagesJson);
+    // 使用 JPEG 壓縮（貪質 0.92）減小傳輸大小
+    onSubmit(mergeCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
   };
 
   // ── 儲存（不關閉畫板） ───────────────────────────────────────────────────────────────
@@ -1063,14 +1062,13 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
     };
+    // 使用 CSS 顯示尺寸（不含 DPR 倍率），避免圖片過大
     const PAGE_W = canvasSize.w || 800;
     const PAGE_H = canvasSize.h || 600;
     const saveCanvas = document.createElement("canvas");
-    const dpr = window.devicePixelRatio || 1;
-    saveCanvas.width = PAGE_W * dpr;
-    saveCanvas.height = PAGE_H * dpr;
+    saveCanvas.width = PAGE_W;
+    saveCanvas.height = PAGE_H;
     const sctx = saveCanvas.getContext("2d")!;
-    sctx.scale(dpr, dpr);
     // 背景
     if (bgImageRef.current) {
       sctx.fillStyle = "#ffffff";
@@ -1088,7 +1086,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     }
     for (const t of pagesRef.current[currentPage].textItems) drawTextItem(sctx, t);
     const pagesJson = JSON.stringify(pagesRef.current);
-    onSave(saveCanvas.toDataURL("image/png"), pagesJson);
+    // 使用 JPEG 壓縮（貪質 0.92）減小傳輸大小
+    onSave(saveCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
   };
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
