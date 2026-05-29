@@ -3906,6 +3906,7 @@ export const pdfImageNotes = mysqlTable("pdf_image_notes", {
   source: varchar("source", { length: 20 }).default("book").notNull(), // 來源：'book' | 'lecture'
   title: varchar("title", { length: 200 }),       // 筆記標題（預設「第 N 頁 筆記 M」）
   imageUrl: varchar("image_url", { length: 1000 }).notNull(), // S3 URL（截圖 + 筆跡合併圖）
+  backgroundImageUrl: varchar("background_image_url", { length: 1000 }), // S3 URL（原始 PDF 底圖，不含筆跡，供繼續編輯用）
   drawingJson: longtext("drawing_json"),           // 繪圖板向量資料 JSON（DrawItem[]），供繼續編輯
   sortOrder: int("sort_order").default(0).notNull(), // 同頁排序
   createdAt: bigint("created_at", { mode: "number" }).notNull(),

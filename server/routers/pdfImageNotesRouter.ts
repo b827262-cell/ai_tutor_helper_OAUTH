@@ -82,6 +82,8 @@ export const pdfImageNotesRouter = router({
         // 支援兩種輸入方式：
         imageDataUrl: z.string().optional(), // base64 data URL（新截圖）
         imageUrl: z.string().optional(),     // 已有 S3 URL（編輯既有筆記時）
+        backgroundImageUrl: z.string().optional(), // 原始 PDF 底圖 URL（已上傳 S3，編輯既有筆記時傳入）
+        backgroundImageDataUrl: z.string().optional(), // 原始 PDF 底圖 data URL（新建筆記時傳入，後端自動上傳 S3）
         thumbnailUrl: z.string().optional(), // 縮略圖（可選）
         drawingJson: z.string().optional(), // DrawItem[] JSON
         title: z.string().optional(),
@@ -95,6 +97,21 @@ export const pdfImageNotesRouter = router({
       const now = Date.now();
 
       let imageUrl: string;
+      let resolvedBgImageUrl: string | null = null;
+
+      // 處理底圖：若有 data URL 則上傳 S3，若有 URL 則直接使用
+      if (input.backgroundImageDataUrl) {
+        const bgMimeMatch = input.backgroundImageDataUrl.match(/^data:(image\/\w+);base64,/);
+        const bgMimeType = bgMimeMatch ? bgMimeMatch[1] : "image/png";
+        const bgExt = bgMimeType === "image/jpeg" ? "jpg" : "png";
+        const bgBase64 = input.backgroundImageDataUrl.replace(/^data:image\/\w+;base64,/, "");
+        const bgBuffer = Buffer.from(bgBase64, "base64");
+        const bgKey = `pdf-image-notes/${ctx.user.id}/${input.bookId}/bg-page${input.pageNumber}-${randomSuffix()}.${bgExt}`;
+        const bgResult = await storagePut(bgKey, bgBuffer, bgMimeType);
+        resolvedBgImageUrl = bgResult.url;
+      } else if (input.backgroundImageUrl) {
+        resolvedBgImageUrl = input.backgroundImageUrl;
+      }
 
       if (input.imageUrl) {
         // 編輯既有筆記：保留原有截圖 URL
@@ -134,6 +151,7 @@ export const pdfImageNotesRouter = router({
           .update(pdfImageNotes)
           .set({
             imageUrl,
+            ...(resolvedBgImageUrl !== null ? { backgroundImageUrl: resolvedBgImageUrl } : {}),
             drawingJson: input.drawingJson ?? null,
             title,
             updatedAt: now,
@@ -154,6 +172,7 @@ export const pdfImageNotesRouter = router({
           source: input.source ?? "book",
           title,
           imageUrl,
+          backgroundImageUrl: resolvedBgImageUrl,
           drawingJson: input.drawingJson ?? null,
           sortOrder: existingRows.length,
           createdAt: now,
