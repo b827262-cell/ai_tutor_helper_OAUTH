@@ -139,11 +139,21 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
       // 本地斷詞提取關鍵字
       const q = question;
-      // 支援多種頁碼格式：「第786頁」「786頁」「p786」「p.786」「第786p」「786 頁」
+      // 支援多種頁碼格式：「第786頁」「786頁」「p786」「p.786」「786-788頁」「786到788頁」
       const pageHintMatches = q.match(/第\s*(\d+)\s*[頁pP]|(\d+)\s*[頁]|[pP]\.?\s*(\d+)/g) || [];
-      const pageHints: number[] = pageHintMatches
-        .map((m: string) => parseInt(m.replace(/[^\d]/g, "")))
-        .filter((n: number) => !isNaN(n) && n > 0);
+      // 跨頁查詢：「786-788頁」「786到788頁」「786~788頁」
+      const rangeMatches = q.match(/(\d+)\s*[-到~]​?\s*(\d+)\s*頁/g) || [];
+      const rangePages: number[] = [];
+      for (const rm of rangeMatches) {
+        const nums = rm.match(/\d+/g)?.map(Number) ?? [];
+        if (nums.length === 2 && nums[1] > nums[0] && nums[1] - nums[0] <= 10) {
+          for (let p = nums[0]; p <= nums[1]; p++) rangePages.push(p);
+        }
+      }
+      const pageHints: number[] = [...new Set([
+        ...pageHintMatches.map((m: string) => parseInt(m.replace(/[^\d]/g, ""))).filter((n: number) => !isNaN(n) && n > 0),
+        ...rangePages,
+      ])];
       const rawTokens = q.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10);
       const keywords: string[] = [...new Set(rawTokens)].slice(0, 6);
 
@@ -340,7 +350,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
     const baseUserText = isCasual
       ? question
       : `${pageChapterNote ? pageChapterNote + '\n\n' : ''}學生問題：${question}${authorNote}\n\n${
-          bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 3000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
+          bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 5000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
     const userMsgContent = (imageUrls && imageUrls.length > 0 && !isCasual)
