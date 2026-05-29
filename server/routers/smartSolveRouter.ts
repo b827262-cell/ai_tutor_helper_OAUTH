@@ -1220,6 +1220,7 @@ export const smartSolveStudentRouter = router({
     .input(z.object({
       questionId: z.number(),
       userAnswer: z.string(),
+      helperImageDataUrl: z.string().optional(), // 輔助圖 base64，後端上傳 S3
     }))
     .mutation(async ({ input, ctx }) => {
       const db2 = await getDb();
@@ -1240,11 +1241,8 @@ export const smartSolveStudentRouter = router({
       } else {
         // 簡答題：AI 批改
         const isImageAnswer = input.userAnswer.startsWith("data:image/");
-        // 解析 [IMAGE:...] 標記（文字+輔助圖混合格式）
-        const imageTagMatch = input.userAnswer.match(/^([\s\S]*)\[IMAGE:(data:image\/[^\]]+)\]\s*$/);
-        const hasImageTag = !!imageTagMatch;
-        const textPart = imageTagMatch ? imageTagMatch[1].trim() : input.userAnswer;
-        const imagePart = imageTagMatch ? imageTagMatch[2] : null;
+        // 輔助圖現在由 helperImageDataUrl 單獨傳入，不再從 userAnswer 解析 [IMAGE:...]
+        const hasHelperImage = !!input.helperImageDataUrl;
         try {
           // 圖片作答（手寫/拍照）：用視覺模型批改
           let userContent: string | Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }>;
@@ -1253,11 +1251,11 @@ export const smartSolveStudentRouter = router({
               { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n請批改學生的手寫作答（圖片）：` },
               { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
             ];
-          } else if (hasImageTag && imagePart) {
-            // 文字 + 輔助圖混合
+          } else if (hasHelperImage) {
+            // 文字答案 + 輔助圖（學生的手寫草稿）
             userContent = [
-              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${textPart || "（無文字）"}\n請一併參考下方輔助圖來批改：` },
-              { type: "image_url" as const, image_url: { url: imagePart, detail: "high" as const } },
+              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${input.userAnswer || "（無文字）"}\n請一併參考下方學生的輔助手寫圖來批改：` },
+              { type: "image_url" as const, image_url: { url: input.helperImageDataUrl!, detail: "high" as const } },
             ];
           } else {
             userContent = `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
@@ -1309,6 +1307,22 @@ export const smartSolveStudentRouter = router({
         }
       }
 
+      // 上傳輔助圖到 S3
+      let helperImageUrl: string | null = null;
+      if (input.helperImageDataUrl) {
+        try {
+          const base64Data = input.helperImageDataUrl.replace(/^data:image\/\w+;base64,/, '');
+          const buffer = Buffer.from(base64Data, 'base64');
+          const ext = input.helperImageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+          const fileKey = `helper-images/${ctx.user.id}-${Date.now()}.${ext}`;
+          const { storagePut } = await import('../storage.js');
+          const { url } = await storagePut(fileKey, buffer, `image/${ext}`);
+          helperImageUrl = url;
+        } catch (e) {
+          console.error('[smartSolve] helper image upload error:', e);
+        }
+      }
+
       // 插入作答記錄（bookId 儲存解題書 ID，讓紀錄跟著使用者而非教科書）
       await db2.insert(smartSolveRecords).values({
         userId: ctx.user.id,
@@ -1322,6 +1336,7 @@ export const smartSolveStudentRouter = router({
         aiScore,
         isLearned: 0,
         addedToNote: 0,
+        helperImageUrl,
       });
 
       return {
@@ -1330,6 +1345,7 @@ export const smartSolveStudentRouter = router({
         explanation: question.explanation,
         aiGrading,
         aiScore,
+        helperImageUrl,
       };
     }),
 

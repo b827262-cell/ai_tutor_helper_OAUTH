@@ -385,6 +385,7 @@ function PracticeView({
     explanation: string | null;
     aiGrading: string | null;
     aiScore: number | null;
+    helperImageUrl?: string | null;
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 }); // 強制跳轉用
@@ -451,11 +452,16 @@ function PracticeView({
     submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: option });
   };
 
-  const handleSubmitEssay = () => {
-    if (!essayAnswer.trim()) return toast.error("請輸入答案");
+  const handleSubmitEssay = (helperImageDataUrl?: string) => {
+    // 有輔助圖時，文字答案可為空；純文字時必須有內容
+    if (!helperImageDataUrl && !essayAnswer.trim()) return toast.error("請輸入答案");
     if (showAnswer || submitting) return;
     setSubmitting(true);
-    submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: essayAnswer });
+    submitAnswer.mutate({
+      questionId: currentQuestion!.id,
+      userAnswer: essayAnswer.trim() || "（含輔助圖）",
+      helperImageDataUrl,
+    });
   };
 
   // 截圖：透過 pdfCaptureTs 觸發 PdfViewer 的 onCapture
@@ -772,7 +778,7 @@ function QuestionCard({
   essayAnswer: string;
   onEssayChange: (v: string) => void;
   onSelectAnswer: (option: string) => void;
-  onSubmitEssay: () => void;
+  onSubmitEssay: (helperImageDataUrl?: string) => void;
   submitting: boolean;
   onNext: () => void;
   onPrev: () => void;
@@ -799,6 +805,7 @@ function QuestionCard({
     explanation: question.explanation,
     aiGrading: record.aiGrading,
     aiScore: record.aiScore,
+    helperImageUrl: record.helperImageUrl,
   } : null);
 
   return (
@@ -953,11 +960,8 @@ function QuestionCard({
             <Button
               onClick={() => {
                 if (essayAttachImage) {
-                  const combined = essayAnswer.trim()
-                    ? `${essayAnswer.trim()}\n\n[IMAGE:${essayAttachImage}]`
-                    : essayAttachImage;
-                  onEssayChange(combined);
-                  setTimeout(() => onSubmitEssay(), 50);
+                  // 輔助圖單獨傳入，不再拼入文字
+                  onSubmitEssay(essayAttachImage);
                 } else {
                   onSubmitEssay();
                 }
@@ -1005,6 +1009,11 @@ function QuestionCard({
             <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />AI 批改結果
+                {(displayResult.helperImageUrl || record?.helperImageUrl) && (
+                  <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">
+                    🖼️ 含輔助圖批改
+                  </span>
+                )}
               </p>
               <div className="text-sm text-purple-800 dark:text-purple-300 whitespace-pre-wrap">
                 {displayResult.aiGrading ?? record?.aiGrading}
@@ -1608,6 +1617,8 @@ function WrongAnswersView({
   });
 
   const unlearnedCount = wrongAnswers?.filter(r => r.isLearned === 0).length ?? 0;
+  // 輔助圖燈筱狀態
+  const [helperImageDialogUrl, setHelperImageDialogUrl] = useState<string | null>(null);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
@@ -1660,18 +1671,51 @@ function WrongAnswersView({
                     <p className="text-xs text-muted-foreground mt-1 line-clamp-2">解析：{record.question.explanation}</p>
                   )}
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => markLearned.mutate({ recordId: record.id, isLearned: !record.isLearned })}
-                  disabled={markLearned.isPending}
-                  className="shrink-0 text-xs"
-                >
-                  {record.isLearned ? <><StarOff className="w-3.5 h-3.5 mr-1" />取消</> : <><Star className="w-3.5 h-3.5 mr-1" />已學會</>}
-                </Button>
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  {record.helperImageUrl && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setHelperImageDialogUrl(record.helperImageUrl!)}
+                      className="text-xs text-orange-600 border-orange-300 hover:bg-orange-50 dark:hover:bg-orange-950/30"
+                    >
+                      🖼️ 查看輔助圖
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => markLearned.mutate({ recordId: record.id, isLearned: !record.isLearned })}
+                    disabled={markLearned.isPending}
+                    className="text-xs"
+                  >
+                    {record.isLearned ? <><StarOff className="w-3.5 h-3.5 mr-1" />取消</> : <><Star className="w-3.5 h-3.5 mr-1" />已學會</>}
+                  </Button>
+                </div>
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* 輔助圖燈筱 Dialog */}
+      {helperImageDialogUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
+          onClick={() => setHelperImageDialogUrl(null)}
+        >
+          <div className="relative max-w-[90vw] max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <button
+              onClick={() => setHelperImageDialogUrl(null)}
+              className="absolute -top-3 -right-3 z-10 w-8 h-8 rounded-full bg-white dark:bg-gray-800 border shadow flex items-center justify-center text-gray-600 hover:text-gray-900"
+            >×</button>
+            <p className="text-center text-white text-xs mb-2">輔助手寫圖（點擊外部關閉）</p>
+            <img
+              src={helperImageDialogUrl}
+              alt="輔助圖"
+              className="max-w-full max-h-[80vh] rounded-lg shadow-xl object-contain"
+            />
+          </div>
         </div>
       )}
     </div>

@@ -546,13 +546,13 @@ export default function PdfViewer({
     const dy = e.changedTouches[0].clientY - touchStartY.current;
     // 只有水平滑動距離 > 50px 且水平位移大於垂直位移時才翹頁
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (dx < 0) {
-        // 左滑：下一頁
+      if (dx > 0) {
+        // 右滑：下一頁（Apple Pencil 往右翻頁）
         const next = Math.min(pageNumber + 1, numPages);
         setPageNumber(next);
         onPageChange?.(next);
       } else {
-        // 右滑：上一頁
+        // 左滑：上一頁
         const next = Math.max(pageNumber - 1, 1);
         setPageNumber(next);
         onPageChange?.(next);
