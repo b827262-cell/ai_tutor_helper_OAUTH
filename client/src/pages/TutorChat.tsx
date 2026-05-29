@@ -1874,7 +1874,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId }: {
+function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
@@ -1884,6 +1884,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   externalSessionId?: number;
   onSessionIdChange?: (id: number | undefined) => void;
   subjectId?: number;
+  externalJumpPage?: number;
+  onJumpConsumed?: () => void;
 }) {
   // 書本選擇器：若有 subjectId 則只取該類科的公開書本，否則取得所有公開書本
   const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery(
@@ -2305,7 +2307,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const jumpToPage = (page: number) => { setCurrentPage(page); setPageInputValue(String(page)); };
 
-  // 頁碼變化時同步輸入框顯示値（鍵盤翻頁、外部跳頁等）
+  // 外部跳頁（畫板筆記點「書本」按鈕時觸發）
+  useEffect(() => {
+    if (externalJumpPage && externalJumpPage > 0) {
+      jumpToPage(externalJumpPage);
+      onJumpConsumed?.();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalJumpPage]);
+
+  // 頁碼變化時同步輸入框顯示値（鍵盤翹頁、外部跳頁等）
   useEffect(() => { setPageInputValue(String(currentPage)); }, [currentPage]);
 
   // 頁碼變化時自動靈默預擷取前後頁快取
@@ -3273,6 +3284,8 @@ export default function TutorChat() {
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
+  // 智能書本跳頁（從畫板筆記點擊「書本」按鈕時使用）
+  const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -3838,7 +3851,7 @@ export default function TutorChat() {
 
       {/* 章節瀏覽 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0 flex flex-col" style={{ display: activeTab === 'chapters' ? 'flex' : 'none' }}>
-        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} />
+        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} externalJumpPage={chaptersJumpPage ?? undefined} onJumpConsumed={() => setChaptersJumpPage(null)} />
       </div>
 
       {/* AI 課堂 Tab */}
@@ -3868,7 +3881,7 @@ export default function TutorChat() {
             subjectId={subjectIdFromUrl}
             subjectName={subjectName || undefined}
             onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }}
-            onGoToBook={(pg) => { setCurrentPage(pg); setActiveTab('chapters'); }}
+            onGoToBook={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }}
             onGoToLecture={(_pg) => { setActiveTab('lecture'); }}
           />
         </div>
@@ -3877,7 +3890,7 @@ export default function TutorChat() {
       {/* 畫板筆記 Tab */}
       {activeTab === "drawing_notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <DrawingNotesTab bookId={bookIdNum} onGoToPage={(pg) => { setCurrentPage(pg); setActiveTab('chapters'); }} />
+          <DrawingNotesTab bookId={bookIdNum} onGoToPage={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }} />
         </div>
       )}
 
