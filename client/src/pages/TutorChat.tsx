@@ -3046,6 +3046,26 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
       )}
 
+      {/* 函授手寫筆記畫板覆蓋層 */}
+      {lectureDrawingOpen && (
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          <DrawingCanvas
+            noteMode={true}
+            saveLabel="儲存筆記"
+            onSave={(imageDataUrl, pagesJson) => {
+              if (!bookIdNum) return;
+              lectureDrawingSaveMutation.mutate({
+                bookId: bookIdNum,
+                pageNumber: 0,
+                imageDataUrl,
+                drawingJson: pagesJson,
+              });
+            }}
+            onCancel={() => setLectureDrawingOpen(false)}
+          />
+        </div>
+      )}
+
       {/* 右側 AI 問答面板 */}
       {showChat && (
         <>
@@ -3302,6 +3322,13 @@ export default function TutorChat() {
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
   const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
+  // 函授手寫筆記畫板開關
+  const [lectureDrawingOpen, setLectureDrawingOpen] = useState(false);
+  // 函授手寫筆記儲存 mutation
+  const lectureDrawingSaveMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: () => { toast.success('手寫筆記已儲存'); },
+    onError: (e) => { toast.error('儲存失敗：' + e.message); },
+  });
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
@@ -3879,7 +3906,7 @@ export default function TutorChat() {
 
       {/* 智能函授 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0" style={{ display: activeTab === 'lecture' ? 'flex' : 'none', flexDirection: 'column' }}>
-        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} onOpenHandwriting={() => setActiveTab('drawing_notes')} />
+        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} onOpenHandwriting={() => setLectureDrawingOpen(true)} />
       </div>
 
       {/* 智能考情 Tab */}
@@ -4065,18 +4092,7 @@ function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHan
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {onOpenHandwriting && (
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border-b border-border">
-          <button
-            onClick={onOpenHandwriting}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors"
-          >
-            <PenLine className="w-3.5 h-3.5" />手寫筆記
-          </button>
-          <span className="text-xs text-muted-foreground">可在此記錄視訊內容筆記</span>
-        </div>
-      )}
-      <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} />
+      <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} onOpenHandwriting={onOpenHandwriting} />
     </div>
   );
 }
