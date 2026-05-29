@@ -3320,6 +3320,8 @@ export default function TutorChat() {
   const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
   // 函授手寫筆記畫板開關
   const [lectureDrawingOpen, setLectureDrawingOpen] = useState(false);
+  // 函授手寫筆記 PDF 截圖背景
+  const [lectureDrawingBgImage, setLectureDrawingBgImage] = useState<string | undefined>(undefined);
   // 函授手寫筆記儲存 mutation
   const lectureDrawingSaveMutation = trpc.pdfImageNotes.save.useMutation({
     onSuccess: () => { toast.success('手寫筆記已儲存'); },
@@ -3666,6 +3668,7 @@ export default function TutorChat() {
           <DrawingCanvas
             noteMode={true}
             saveLabel="儲存筆記"
+            backgroundImage={lectureDrawingBgImage}
             onSave={(imageDataUrl, pagesJson) => {
               if (!bookIdNum) return;
               lectureDrawingSaveMutation.mutate({
@@ -3676,7 +3679,7 @@ export default function TutorChat() {
                 drawingJson: pagesJson,
               });
             }}
-            onCancel={() => setLectureDrawingOpen(false)}
+            onCancel={() => { setLectureDrawingOpen(false); setLectureDrawingBgImage(undefined); }}
           />
         </div>
       )}
@@ -3923,7 +3926,7 @@ export default function TutorChat() {
 
       {/* 智能函授 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0" style={{ display: activeTab === 'lecture' ? 'flex' : 'none', flexDirection: 'column' }}>
-        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)} onOpenHandwriting={() => setLectureDrawingOpen(true)} />
+        <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)}         onOpenHandwriting={(bgImage) => { setLectureDrawingBgImage(bgImage); setLectureDrawingOpen(true); }} />
       </div>
 
       {/* 智能考情 Tab */}
@@ -4105,7 +4108,7 @@ type ConversationItem = {
 // =====================================================
 // LectureCourseTab：智能函授（內嵌版，使用影音課程）
 // =====================================================
-function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: () => void }) {
+function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string) => void }) {
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -6405,6 +6408,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: (page: number) => void }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
+  // 繼續編輯的筆記資料
+  const [editingNote, setEditingNote] = useState<{ id: number; pageNumber: number; imageUrl: string; drawingJson?: string | null; source?: string } | null>(null);
   const utils = trpc.useUtils();
 
   const { data: notes, isLoading } = trpc.pdfImageNotes.listByBook.useQuery(
@@ -6416,6 +6421,15 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
     onSuccess: () => {
       utils.pdfImageNotes.listByBook.invalidate({ bookId });
     },
+  });
+
+  const saveMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: () => {
+      utils.pdfImageNotes.listByBook.invalidate({ bookId });
+      setEditingNote(null);
+      toast.success('手寫筆記已更新');
+    },
+    onError: (e) => { toast.error('儲存失敗：' + e.message); },
   });
 
   if (isLoading) {
@@ -6474,6 +6488,14 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
                   <p className="text-xs text-muted-foreground">第 {note.pageNumber} 頁</p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  {/* 繼續編輯 */}
+                  <button
+                    className="p-1 rounded hover:bg-orange-100 text-orange-600"
+                    title="繼續編輯"
+                    onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source })}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
                   {/* 跳回該頁 */}
                   {onGoToPage && (
                     <button
@@ -6519,6 +6541,34 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
             <p className="text-white text-sm mb-2 text-center">{lightboxTitle}</p>
             <img src={lightboxUrl} alt={lightboxTitle} className="w-full rounded-lg shadow-2xl" />
           </div>
+        </div>
+      )}
+
+      {/* 繼續編輯覆蓋層 */}
+      {editingNote && (
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          <DrawingCanvas
+            noteMode={true}
+            saveLabel="儲存筆記"
+            initialPagesJson={editingNote.drawingJson ?? undefined}
+            onSave={(imageDataUrl, pagesJson) => {
+              saveMutation.mutate({
+                bookId,
+                pageNumber: editingNote.pageNumber,
+                source: (editingNote.source as any) ?? 'book',
+                imageDataUrl,
+                drawingJson: pagesJson,
+                id: editingNote.id,
+              });
+            }}
+            onCancel={() => setEditingNote(null)}
+            onDeleteNote={() => {
+              if (confirm('確定刪除這則手寫筆記？')) {
+                deleteMutation.mutate({ id: editingNote.id });
+                setEditingNote(null);
+              }
+            }}
+          />
         </div>
       )}
     </div>

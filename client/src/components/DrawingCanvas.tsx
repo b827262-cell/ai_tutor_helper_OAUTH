@@ -1274,13 +1274,33 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         {/* 橡皮擦游標 */}
         {tool === "eraser" && eraserPos && (
           <div
-            className="absolute pointer-events-none border-2 border-gray-500 rounded-full bg-white/30"
+            className="absolute pointer-events-none"
             style={{
               left: eraserPos.x * zoom + panOffset.x - eraserSize * zoom / 2,
               top: eraserPos.y * zoom + panOffset.y - eraserSize * zoom / 2,
-              width: eraserSize * zoom, height: eraserSize * zoom,
+              width: eraserSize * zoom,
+              height: eraserSize * zoom,
             }}
-          />
+          >
+            {/* 外圈：實際擦除範圍 */}
+            <div
+              className="absolute inset-0 rounded-full"
+              style={{
+                border: '2px solid rgba(80,80,80,0.85)',
+                boxShadow: '0 0 0 1px rgba(255,255,255,0.7)',
+                background: 'rgba(255,255,255,0.15)',
+              }}
+            />
+            {/* 中心小點 */}
+            <div
+              className="absolute rounded-full bg-gray-600"
+              style={{
+                width: 4, height: 4,
+                left: '50%', top: '50%',
+                transform: 'translate(-50%, -50%)',
+              }}
+            />
+          </div>
         )}
 
         {/* 文字方塊 overlay */}
@@ -1404,9 +1424,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       </div>
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
-      <div className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1.5" style={{ paddingBottom: "max(6px, env(safe-area-inset-bottom))" }}>
-        {/* 第一行：工具群組 */}
-        <div className="flex items-center gap-1 flex-wrap mb-1.5">
+      <div className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1" style={{ paddingBottom: "max(4px, env(safe-area-inset-bottom))" }}>
+        {/* 第一行：工具群組 + 便利貼 + 復原/重做/清除 */}
+        <div className="flex items-center gap-1 flex-wrap mb-1">
           {toolGroups.map(group => (
             <div key={group.label} className="flex items-center border rounded-lg overflow-hidden">
               {group.tools.map((t, i) => (
@@ -1459,62 +1479,64 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           <button onClick={handleClear} disabled={!hasContent} className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30 text-red-500" title="清除全部"><Trash2 className="w-4 h-4" /></button>
         </div>
 
-        {/* 第二行：顏色 + 線寬 + 字體 */}
-        <div className="flex items-center gap-2 flex-wrap mb-1.5">
-          <div className="flex items-center gap-1">
-            {COLORS.map(c => (
-              <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
-                className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                style={{ backgroundColor: c.value }} />
-            ))}
+        {/* 第二行：顏色/線寬/橡皮（左）+ 頁碼控制 + 操作按鈕（右） */}
+        <div className="flex items-center gap-2">
+          {/* 左側：顏色 + 線寬/字體/螢光/橡皮大小 */}
+          <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto">
+            {/* 顏色（橡皮和螢光筆時隱藏主色盤，改顯示螢光色） */}
+            {tool !== "eraser" && tool !== "highlighter" && (
+              <div className="flex items-center gap-0.5">
+                {COLORS.map(c => (
+                  <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                    style={{ backgroundColor: c.value }} />
+                ))}
+              </div>
+            )}
+            {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
+              <div className="flex items-center gap-0.5">
+                {WIDTHS.map(w => (
+                  <button key={w} onClick={() => setWidth(w)}
+                    className={`flex items-center justify-center w-6 h-6 rounded transition-colors ${width === w ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
+                    title={`線寬 ${w}`}>
+                    <div className="rounded-full bg-foreground" style={{ width: Math.min(w*2+1,14), height: Math.min(w*2+1,14) }} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {tool === "text" && (
+              <div className="flex items-center gap-0.5">
+                <span className="text-xs text-muted-foreground">字:</span>
+                {[14, 18, 24, 32].map(s => (
+                  <button key={s} onClick={() => setFontSize(s)}
+                    className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}>{s}</button>
+                ))}
+              </div>
+            )}
+            {tool === "highlighter" && (
+              <div className="flex items-center gap-0.5">
+                {HIGHLIGHT_COLORS.map(c => (
+                  <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                    style={{ backgroundColor: c.value }} />
+                ))}
+              </div>
+            )}
+            {tool === "eraser" && (
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground whitespace-nowrap">橡皮: {eraserSize}px</span>
+                <input type="range" min={5} max={80} value={eraserSize} onChange={e => setEraserSize(Number(e.target.value))} className="w-20 h-2 accent-primary" />
+              </div>
+            )}
           </div>
-          {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
-            <div className="flex items-center gap-1">
-              {WIDTHS.map(w => (
-                <button key={w} onClick={() => setWidth(w)}
-                  className={`flex items-center justify-center w-6 h-6 rounded transition-colors ${width === w ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
-                  title={`線寬 ${w}`}>
-                  <div className="rounded-full bg-foreground" style={{ width: Math.min(w*2+1,14), height: Math.min(w*2+1,14) }} />
-                </button>
-              ))}
-            </div>
-          )}
-          {tool === "text" && (
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground">字體:</span>
-              {[14, 18, 24, 32].map(s => (
-                <button key={s} onClick={() => setFontSize(s)}
-                  className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}>{s}</button>
-              ))}
-            </div>
-          )}
-          {tool === "highlighter" && (
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground">螢光:</span>
-              {HIGHLIGHT_COLORS.map(c => (
-                <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
-                  className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                  style={{ backgroundColor: c.value }} />
-              ))}
-            </div>
-          )}
-          {tool === "eraser" && (
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground">橡皮: {eraserSize}px</span>
-              <input type="range" min={5} max={80} value={eraserSize} onChange={e => setEraserSize(Number(e.target.value))} className="w-24 h-2 accent-primary" />
-            </div>
-          )}
-        </div>
 
-        {/* 第三行：多頁切換 + 取消 + 送出 */}
-        <div className="flex gap-2 items-center">
-          {/* 多頁控制 */}
-          <div className="flex items-center gap-1 border rounded-lg overflow-hidden">
+          {/* 頁碼控制 */}
+          <div className="flex items-center gap-0.5 border rounded-lg overflow-hidden shrink-0">
             {Array.from({ length: totalPages }, (_, i) => (
               <button
                 key={i}
                 onClick={() => { if (i !== currentPage) switchPage(i); }}
-                className={`px-2.5 py-1 text-xs font-medium transition-colors ${currentPage === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                className={`px-2 py-1 text-xs font-medium transition-colors ${currentPage === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
               >
                 {i + 1}
               </button>
@@ -1522,7 +1544,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             <div className="w-px bg-border" />
             <button
               onClick={addPage}
-              className="flex items-center gap-0.5 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+              className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted"
               title="新增頁面"
             >
               <Plus className="w-3 h-3" />頁
@@ -1530,9 +1552,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
 
           {/* 右側按鈕群組：清空筆記 | 刪除 | 儲存並離開 */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {onNewNote && (
-              <Button variant="outline" size="sm" onClick={() => {
+              <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => {
                 pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
                 itemsRef.current = [];
                 textItemsRef.current = []; setTextItems([]);
@@ -1544,40 +1566,38 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 redrawAll();
                 onNewNote();
               }} title="清空當前頁所有筆跡">
-                <Trash2 className="w-4 h-4 mr-1" />清空筆記
+                <Trash2 className="w-3.5 h-3.5 mr-1" />清空
               </Button>
             )}
             {onDeleteNote && (
               <Button
                 variant="outline"
                 size="sm"
-                className="border-red-500 text-red-500 hover:bg-red-50"
+                className="h-7 px-2 text-xs border-red-500 text-red-500 hover:bg-red-50"
                 onClick={() => {
                   if (confirm('確定刪除這則手寫筆記？')) onDeleteNote!();
                 }}
               >
-                <Trash2 className="w-4 h-4 mr-1" />刪除
+                <Trash2 className="w-3.5 h-3.5 mr-1" />刪除
               </Button>
             )}
             {onSave && (
               <Button
                 size="sm"
-                className="bg-blue-500 hover:bg-blue-600 text-white px-4"
+                className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
                 onClick={() => { handleSave(); onCancel(); }}
               >
-                <span className="mr-1">💾</span>
-                儲存並離開
+                💾 儲存並離開
               </Button>
             )}
             {!noteMode && !onSave && (
               <Button
                 size="sm"
-                className="bg-orange-500 hover:bg-orange-600 text-white px-6"
+                className="h-7 px-3 text-xs bg-orange-500 hover:bg-orange-600 text-white"
                 onClick={handleSubmit}
               >
-                <span className="mr-1">✓</span>
-                {submitLabel || "完成並送出 AI 批改"}
-                {totalPages > 1 && <span className="ml-1 text-orange-200 text-xs">({totalPages}頁)</span>}
+                ✓ {submitLabel || "送出 AI 批改"}
+                {totalPages > 1 && <span className="ml-1 text-orange-200">({totalPages}頁)</span>}
               </Button>
             )}
           </div>

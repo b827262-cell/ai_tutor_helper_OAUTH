@@ -358,7 +358,7 @@ function KnowledgePointCard({
 }
 
 // ==================== 影片播放器元件 ====================
-function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onOpenHandwriting }: { unitId: number; subjectId?: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number; onOpenHandwriting?: () => void }) {
+function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onOpenHandwriting }: { unitId: number; subjectId?: number; onBack: () => void; onNextUnit?: () => void; initialTimeSec?: number; onOpenHandwriting?: (bgImage?: string) => void }) {
   const { data: unit } = trpc.videoCourseStudent.getUnit.useQuery({ unitId });
   const saveProgress = trpc.videoCourseStudent.saveProgress.useMutation();
   const askQuestion = trpc.videoCourseStudent.askQuestion.useMutation();
@@ -434,6 +434,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   // PDF 截圖
   const [pdfCaptureTs, setPdfCaptureTs] = useState<number>(0);
   const [pdfScreenshotSrc, setPdfScreenshotSrc] = useState<string | null>(null);
+  // 儲存 PdfViewer 暴露的同步截圖函數（用於手寫筆記背景）
+  const pdfCaptureFnRef = useRef<(() => string | null) | null>(null);
   const [showPdfSidebar, setShowPdfSidebar] = useState(true);
   // showPdfChat 已停用：AI 問答統一由右下角發問
   const [showPdfChat] = useState(false);
@@ -1547,7 +1549,15 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                 <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-t border-border/50 min-h-[40px]">
                   {onOpenHandwriting && (
                     <button
-                      onClick={onOpenHandwriting}
+                      onClick={() => {
+                        // 若有開啟 PDF 分割畫面，先截圖當前 PDF 頁作為手寫筆記背景
+                        if ((pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && pdfCaptureFnRef.current) {
+                          const bgImage = pdfCaptureFnRef.current();
+                          onOpenHandwriting(bgImage ?? undefined);
+                        } else {
+                          onOpenHandwriting(undefined);
+                        }
+                      }}
                       className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors"
                       title="開啟手寫筆記"
                     >
@@ -1663,6 +1673,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     isPanMode={pdfIsPanMode}
                     onPanModeChange={setPdfIsPanMode}
                     onScaleChange={setPdfScale}
+                    onCaptureReady={(fn) => { pdfCaptureFnRef.current = fn; }}
                   />
                 )}
               </div>
@@ -2598,7 +2609,7 @@ function CourseDetail({
 }
 
 // ==================== 可嵌入版本（用於 TutorChat 分頁）====================
-export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: () => void }) {
+export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string) => void }) {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery(
     bookId ? { bookId } : subjectId ? { subjectId } : undefined
   );
