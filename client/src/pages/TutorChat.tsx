@@ -2148,6 +2148,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pendingDrawingCapture, setPendingDrawingCapture] = useState(false);
   // 「查看筆記」截圖模式：截圖完成後載入既有筆記
   const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string } | null>(null);
+  // 截圖問 AI 模式：記錄截圖前的 UI 狀態，截圖完成後還原
+  const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean } | null>(null);
   const handleBookCapture = (dataUrl: string) => {
     if (pendingViewNoteCapture) {
       const { noteId, drawingJson } = pendingViewNoteCapture;
@@ -2162,6 +2164,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       openPdfDrawingCanvas(dataUrl);
     } else {
       setBookScreenshotSrc(dataUrl);
+      // 截圖完成後還原 UI 狀態
+      if (pendingScreenshotRestore) {
+        const { chat, sidebar } = pendingScreenshotRestore;
+        setPendingScreenshotRestore(null);
+        if (chat) setShowChat(true);
+        if (sidebar) setShowSidebar(true);
+      }
     }
   };
   // 購書憑證
@@ -2643,7 +2652,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 截圖按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
-              onClick={() => setBookCaptureTs(Date.now())}
+              onClick={() => {
+                const chatWasOpen = showChat;
+                const sidebarWasOpen = showSidebar;
+                // 記錄截圖前狀態，截圖完成後還原
+                if (chatWasOpen || sidebarWasOpen) {
+                  setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen });
+                  setShowChat(false);
+                  setShowSidebar(false);
+                  // 等待 PDF 重新渲染後再截圖
+                  setTimeout(() => setBookCaptureTs(Date.now()), 250);
+                } else {
+                  setBookCaptureTs(Date.now());
+                }
+              }}
               title="截取當前 PDF 頁面"
             >
               <Camera className="w-3.5 h-3.5" />

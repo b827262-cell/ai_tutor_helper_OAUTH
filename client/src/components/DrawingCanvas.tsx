@@ -770,7 +770,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     if (["line","rect","circle","ellipse","arrow","arrow2"].includes(currentTool)) {
       isDrawingRef.current = true; redoRef.current = [];
       shapeStartRef.current = { x: pos.x, y: pos.y };
-      currentShapeRef.current = { id: `sh-${Date.now()}`, type: currentTool as ShapeItem["type"], x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y, color, width };
+      currentShapeRef.current = { id: `sh-${Date.now()}`, type: currentTool as ShapeItem["type"], x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y, color: colorRef.current, width };
     }
   }, [getPos, width, eraserSize, fontSize, redrawAll]);
 
