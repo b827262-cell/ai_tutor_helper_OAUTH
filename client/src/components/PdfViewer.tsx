@@ -271,12 +271,21 @@ export default function PdfViewer({
 
   // 當 captureTs 變化時自動截圖（使用 useRef 記錄上次的値，避免元件挂載時自動觸發）
   const prevCaptureTsRef = useRef<number>(captureTs ?? 0);
+  // pendingCapture: 等待 PDF 渲染完成後立即截圖（不依賴固定等待時間）
+  const pendingCaptureRef = useRef<boolean>(false);
   useEffect(() => {
     // 只在値真正變化時才截圖（不是初始挂載）
     if (captureTs && captureTs > 0 && captureTs !== prevCaptureTsRef.current) {
       prevCaptureTsRef.current = captureTs;
-      // 延遲確保 PDF 已渲染完成（500ms 讓頁面完整渲染）
-      const timer = setTimeout(() => captureCurrentPage(), 500);
+      // 設定 pending 標記：等 PDF 渲染完成後立即截圖
+      pendingCaptureRef.current = true;
+      // 同時保留延遲 fallback：若 2 秒內 PDF 沒有重新渲染（同頁未變），則直接截圖
+      const timer = setTimeout(() => {
+        if (pendingCaptureRef.current) {
+          pendingCaptureRef.current = false;
+          captureCurrentPage();
+        }
+      }, 2000);
       return () => clearTimeout(timer);
     }
     // 更新 ref（包括初始化）
@@ -1293,6 +1302,14 @@ export default function PdfViewer({
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
+                    onRenderSuccess={() => {
+                      // PDF 渲染完成：若有待機截圖請求，立即執行
+                      if (pendingCaptureRef.current) {
+                        pendingCaptureRef.current = false;
+                        // 稍微延遲一小段確保 canvas 已寫入完成
+                        setTimeout(() => captureCurrentPage(), 100);
+                      }
+                    }}
                   />
                 </Document>
                 {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}

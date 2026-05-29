@@ -2638,12 +2638,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
               onClick={() => {
-                // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏，再等待重繪後截圖
+                const chatWasOpen = showChat;
+                const sidebarWasOpen = showSidebar;
+                // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏
                 setShowChat(false);
                 setShowSidebar(false);
                 setPendingDrawingCapture(true);
-                // 等待 600ms 讓 PDF 重新占滿空間並渲染完成
-                setTimeout(() => setBookCaptureTs(Date.now()), 600);
+                // 若對話或側欄原本就開著，需等待 PDF 重新渲染（onRenderSuccess 會觸發）
+                // 若兩者都關著，直接用 300ms fallback（同頁不會重新渲染）
+                const delay = (chatWasOpen || sidebarWasOpen) ? 200 : 300;
+                setTimeout(() => setBookCaptureTs(Date.now()), delay);
               }}
               title="截圖並開啟畫板書寫"
             >
@@ -2962,12 +2966,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
                       const latest = notes[0];
-                      // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏，再等待重繪後截圖
-                      setShowChat(false);
+                      const sidebarWasOpen = showSidebar;
+                      // 關閉側欄（AI 對話已經關著，因為按鈕在 !showChat 時才顯示）
                       setShowSidebar(false);
                       setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined });
-                      // 等待 600ms 讓 PDF 重新占滿空間並渲染完成
-                      setTimeout(() => setBookCaptureTs(Date.now()), 600);
+                      // 若側欄原本開著，等 PDF 重新渲染（onRenderSuccess 會觸發）
+                      // 若側欄已關，直接用 300ms fallback
+                      const delay = sidebarWasOpen ? 200 : 300;
+                      setTimeout(() => setBookCaptureTs(Date.now()), delay);
                     }
                   } catch {}
                 }}
