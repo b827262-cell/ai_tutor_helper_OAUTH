@@ -156,6 +156,8 @@ export default function PdfViewer({
   // 用 ref 追蹤最新 scale，避免雙指縮放的 closure 讀到舊値
   const scaleRef = useRef<number>(scale);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
+  // highlights ref 同步：用於 RAF callback 中讀取最新的 highlights
+  useEffect(() => { highlightsRef.current = highlights; }, [highlights]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -163,12 +165,10 @@ export default function PdfViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const pdfPageRef = useRef<HTMLDivElement>(null); // 指向 PDF Page 渲染容器
 
-  // 螢光筆 canvas overlay
+  // 螢光筆 canvas overlay（永遠顯示，不管是否在書寫模式）
   const highlightCanvasRef = useRef<HTMLCanvasElement>(null);
-  // 離屏 canvas：儲存所有歷史筆跡，抬筆後轉成 PNG 圖片壓在 PDF 上（解決縮放對齊和抖動）
-  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  // 歷史筆跡的 PNG 圖片 URL（用 <img> 壓在 PDF 上，跟著 PDF 自動縮放）
-  const [strokeImageUrl, setStrokeImageUrl] = useState<string | null>(null);
+  // highlights ref：用於 RAF callback 中讀取最新的 highlights（避免 closure 讀到舊尺寸）
+  const highlightsRef = useRef<HighlightMark[]>([]);
   // 當前正在繪製的筆劃（比例座標點序列）
   const isDrawingRef = useRef(false);
   const currentStrokeRef = useRef<{ x: number; y: number }[]>([]);
@@ -712,39 +712,25 @@ export default function PdfViewer({
     ctx.restore();
   };
 
-  // 取得離屏 canvas（如果尚未建立則建立一個）
-  const getOrCreateOffscreenCanvas = (w: number, h: number): HTMLCanvasElement => {
-    const dpr = window.devicePixelRatio || 1;
-    if (!offscreenCanvasRef.current) {
-      offscreenCanvasRef.current = document.createElement('canvas');
-    }
-    const oc = offscreenCanvasRef.current;
-    // 只有尺寸變化時才重建（避免清空已畫的筆跡）
-    if (oc.width !== Math.round(w * dpr) || oc.height !== Math.round(h * dpr)) {
-      oc.width = Math.round(w * dpr);
-      oc.height = Math.round(h * dpr);
-    }
-    return oc;
-  };
-
-  // 將離屏 canvas 轉為 PNG URL 並更新 strokeImageUrl
-  const flushOffscreenToImage = () => {
-    const oc = offscreenCanvasRef.current;
-    if (!oc || oc.width === 0 || oc.height === 0) { setStrokeImageUrl(null); return; }
-    setStrokeImageUrl(oc.toDataURL('image/png'));
-  };
-
-  // 重繪所有已儲存的筆記標記到離屏 canvas，然後轉為 PNG 圖片
+  // 重繪所有已儲存的筆跡標記到 overlay canvas
+  // 直接在 overlay canvas 上重繪，不需要離屏 canvas 和 PNG 圖片
   const redrawHighlights = useCallback(() => {
-    // 優先用 pdfCanvasRect（已在 closure 中，縮放後立即反映新尺寸）
-    // 不用 getCanvasPixelSize()（讀 DOM offsetWidth，highlightMode=false 時 canvas 不存在）
+    const canvas = highlightCanvasRef.current;
+    if (!canvas) return;
+    // 優先用 pdfCanvasRect（縮放後立即反映新尺寸）
     const size = pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0
       ? { w: pdfCanvasRect.w, h: pdfCanvasRect.h }
       : getCanvasPixelSize();
     if (!size || size.w === 0 || size.h === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const oc = getOrCreateOffscreenCanvas(size.w, size.h);
-    const ctx = oc.getContext('2d');
+    // 確保 canvas 像素尺寸和顯示尺寸一致
+    const targetW = Math.round(size.w * dpr);
+    const targetH = Math.round(size.h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
@@ -759,13 +745,6 @@ export default function PdfViewer({
     for (const [, marks] of strokeGroups) {
       drawStrokeGroup(ctx, marks, size);
     }
-    // 清空 overlay canvas（歷史筆跡已在離屏 canvas，不需要在 overlay 上顯示）
-    const canvas = highlightCanvasRef.current;
-    if (canvas) {
-      const overlayCtx = canvas.getContext('2d');
-      if (overlayCtx) overlayCtx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    flushOffscreenToImage();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlights, pdfCanvasRect]);
 
@@ -774,32 +753,11 @@ export default function PdfViewer({
     redrawHighlightsRef.current = redrawHighlights;
   }, [redrawHighlights]);
 
-  // 當 highlights、highlightMode 或 pdfCanvasRect 變化時，重繪 canvas
-  // pdfCanvasRect 由 ResizeObserver 更新，確保 PDF 縮放後筆跡跟著重繪
-    // 稍微延遲確保 canvas 已掜載並取得正確尺寸
-  // 注意：不限制 highlightMode，縮放後即使不在書寫模式也要重繪（避免筆跡消失）
+  // 當 highlights 或 pdfCanvasRect 變化時，立即重繪 canvas
+  // 不需延遲：highlights 更新後立即重繪，避免抬筆後筆跡消失的空窗期
   useEffect(() => {
-    // 稍微延遲確保 canvas 已載入並取得正確尺寸
-    const timer = setTimeout(() => redrawHighlights(), 50);
-    return () => clearTimeout(timer);
-  }, [highlights, highlightMode, pdfCanvasRect, redrawHighlights]);
-
-  // ResizeObserver 監聽 overlay canvas 本身的尺寸變化（縮放後 CSS width:100% 會自動跟著變化）
-  // 確保縮放後筆跡立即用新尺寸重繪，不需等待 pdfCanvasRect 更新
-  useEffect(() => {
-    if (!highlightMode) return;
-    const canvas = highlightCanvasRef.current;
-    if (!canvas) return;
-    let rafId: number | null = null;
-    const obs = new ResizeObserver(() => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        rafId = requestAnimationFrame(() => redrawHighlights());
-      });
-    });
-    obs.observe(canvas);
-    return () => { obs.disconnect(); if (rafId) cancelAnimationFrame(rafId); };
-  }, [highlightMode, redrawHighlights]);
+    redrawHighlights();
+  }, [highlights, pdfCanvasRect, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
   // 直接用 overlay canvas（highlightCanvasRef）自身的 getBoundingClientRect
@@ -855,11 +813,10 @@ export default function PdfViewer({
     if (drawRafRef.current !== null) return; // 已有待執行的 RAF，跳過
     drawRafRef.current = requestAnimationFrame(() => {
       drawRafRef.current = null;
-      // 新架構：只在 overlay canvas 上畫當前筆劃（增量繪製，不清空歷史）
-      // 歷史筆跡已在離屏 canvas 轉成的 <img> 上顯示，不需要在 overlay 重繪
+      // 在 overlay canvas 上重繪：歷史筆跡 + 當前筆劃
       const canvas = highlightCanvasRef.current;
       if (!canvas) return;
-      // 優先用 pdfCanvasRect（縮放後立即反映新尺寸）
+      // 優先用 pdfCanvasRectRef（RAF callback 中可即時讀取最新尺寸）
       const size = (pdfCanvasRectRef.current && pdfCanvasRectRef.current.w > 0 && pdfCanvasRectRef.current.h > 0)
         ? { w: pdfCanvasRectRef.current.w, h: pdfCanvasRectRef.current.h }
         : getCanvasPixelSize();
@@ -871,10 +828,21 @@ export default function PdfViewer({
       if (canvas.width !== Math.round(size.w * dpr) || canvas.height !== Math.round(size.h * dpr)) {
         canvas.width = Math.round(size.w * dpr);
         canvas.height = Math.round(size.h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      // 清空 overlay canvas，只畫當前筆劃
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 清空後先重繪歷史筆跡（避免筆劃與歷史筆跡重疊導致顏色加深）
       ctx.clearRect(0, 0, size.w, size.h);
+      const historyGroups = new Map<string, HighlightMark[]>();
+      let fallbackId = 0;
+      for (const mark of highlightsRef.current) {
+        const sid = mark.strokeId ?? `_solo_${fallbackId++}`;
+        if (!historyGroups.has(sid)) historyGroups.set(sid, []);
+        historyGroups.get(sid)!.push(mark);
+      }
+      for (const [, marks] of historyGroups) {
+        drawStrokeGroup(ctx, marks, size);
+      }
+      // 繪製當前筆劃
       const currentStroke = currentStrokeRef.current;
       if (currentStroke.length < 2) return;
       const lw = annotationMode === 'eraser' ? eraserSize
@@ -960,13 +928,8 @@ export default function PdfViewer({
       });
     }
     currentStrokeRef.current = [];
-    // 立刻清空 overlay canvas（當前筆劃已完成，不需要在 overlay 上顯示）
-    // redrawHighlights 會在 highlights 更新後被呼叫，將筆跡合並到離屏 canvas
-    const overlayCanvas = highlightCanvasRef.current;
-    if (overlayCanvas) {
-      const overlayCtx = overlayCanvas.getContext('2d');
-      if (overlayCtx) overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-    }
+    // 直接呼叫 onHighlightsChange，不清空 overlay canvas
+    // redrawHighlights 會在 highlights 更新後立即重繪（包含新筆跡），不會有空窗期
     onHighlightsChange?.([...highlights, ...newMarks]);
   };
 
@@ -1190,26 +1153,8 @@ export default function PdfViewer({
                     className="shadow-lg"
                   />
                 </Document>
-                {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}
-                {strokeImageUrl && pdfCanvasRect && (
-                  <img
-                    src={strokeImageUrl}
-                    alt=""
-                    style={{
-                      position: 'absolute',
-                      top: pdfCanvasRect.top,
-                      left: pdfCanvasRect.left,
-                      width: pdfCanvasRect.w,
-                      height: pdfCanvasRect.h,
-                      zIndex: 18,
-                      pointerEvents: 'none',
-                      userSelect: 'none',
-                      opacity: isScaling ? 0 : 1,
-                      transition: isScaling ? 'none' : 'opacity 0.15s ease',
-                    } as React.CSSProperties}
-                  />
-                )}
-                {highlightMode && pdfCanvasRect && (
+                {/* overlay canvas：永遠顯示（只要 pdfCanvasRect 存在），直接在上面重繪所有筆跡 */}
+                {pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
                     style={{
@@ -1222,8 +1167,9 @@ export default function PdfViewer({
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
                       willChange: 'opacity',
-                      pointerEvents: isPanMode ? 'none' : 'auto',
-                      cursor: isPanMode ? 'grab'
+                      pointerEvents: highlightMode && !isPanMode ? 'auto' : 'none',
+                      cursor: !highlightMode ? 'default'
+                        : isPanMode ? 'grab'
                         : annotationMode === 'eraser'
                         ? (() => {
                             const r = Math.max(8, eraserSize / 2);
@@ -1233,15 +1179,15 @@ export default function PdfViewer({
                             return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
                           })()
                         : 'crosshair',
-                      touchAction: isPanMode ? 'auto' : 'none',
+                      touchAction: highlightMode && !isPanMode ? 'none' : 'auto',
                       userSelect: 'none',
                       WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none',
                     } as React.CSSProperties}
-                    onPointerDown={isPanMode ? undefined : handlePointerDown}
-                    onPointerMove={isPanMode ? undefined : handlePointerMove}
-                    onPointerUp={isPanMode ? undefined : handlePointerUp}
-                    onPointerCancel={isPanMode ? undefined : handlePointerUp}
+                    onPointerDown={highlightMode && !isPanMode ? handlePointerDown : undefined}
+                    onPointerMove={highlightMode && !isPanMode ? handlePointerMove : undefined}
+                    onPointerUp={highlightMode && !isPanMode ? handlePointerUp : undefined}
+                    onPointerCancel={highlightMode && !isPanMode ? handlePointerUp : undefined}
                     onContextMenu={e => e.preventDefault()}
                   />
                 )}
@@ -1271,25 +1217,8 @@ export default function PdfViewer({
                   />
                 </Document>
                 {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}
-                {strokeImageUrl && pdfCanvasRect && (
-                  <img
-                    src={strokeImageUrl}
-                    alt=""
-                    style={{
-                      position: 'absolute',
-                      top: pdfCanvasRect.top,
-                      left: pdfCanvasRect.left,
-                      width: pdfCanvasRect.w,
-                      height: pdfCanvasRect.h,
-                      zIndex: 18,
-                      pointerEvents: 'none',
-                      userSelect: 'none',
-                      opacity: isScaling ? 0 : 1,
-                      transition: isScaling ? 'none' : 'opacity 0.15s ease',
-                    } as React.CSSProperties}
-                  />
-                )}
-                {highlightMode && pdfCanvasRect && (
+                {/* overlay canvas：永遠顯示（只要 pdfCanvasRect 存在），直接在上面重繪所有筆跡 */}
+                {pdfCanvasRect && (
                   <canvas
                     ref={highlightCanvasRef}
                     style={{
@@ -1302,8 +1231,9 @@ export default function PdfViewer({
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
                       willChange: 'opacity',
-                      pointerEvents: isPanMode ? 'none' : 'auto',
-                      cursor: isPanMode ? 'grab'
+                      pointerEvents: highlightMode && !isPanMode ? 'auto' : 'none',
+                      cursor: !highlightMode ? 'default'
+                        : isPanMode ? 'grab'
                         : annotationMode === 'eraser'
                         ? (() => {
                             const r = Math.max(8, eraserSize / 2);
@@ -1313,15 +1243,15 @@ export default function PdfViewer({
                             return `url("data:image/svg+xml,${svg}") ${r} ${r}, crosshair`;
                           })()
                         : 'crosshair',
-                      touchAction: isPanMode ? 'auto' : 'none',
+                      touchAction: highlightMode && !isPanMode ? 'none' : 'auto',
                       userSelect: 'none',
                       WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none',
                     } as React.CSSProperties}
-                    onPointerDown={isPanMode ? undefined : handlePointerDown}
-                    onPointerMove={isPanMode ? undefined : handlePointerMove}
-                    onPointerUp={isPanMode ? undefined : handlePointerUp}
-                    onPointerCancel={isPanMode ? undefined : handlePointerUp}
+                    onPointerDown={highlightMode && !isPanMode ? handlePointerDown : undefined}
+                    onPointerMove={highlightMode && !isPanMode ? handlePointerMove : undefined}
+                    onPointerUp={highlightMode && !isPanMode ? handlePointerUp : undefined}
+                    onPointerCancel={highlightMode && !isPanMode ? handlePointerUp : undefined}
                     onContextMenu={e => e.preventDefault()}
                   />
                 )}
