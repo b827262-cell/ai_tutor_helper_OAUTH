@@ -23,6 +23,7 @@ export interface DrawingCanvasProps {
   onSave?: (imageDataUrl: string, pagesJson: string) => void; // save without closing
   saveLabel?: string; // label for the save button
   onNewNote?: () => void; // clear canvas and start fresh (new note)
+  onDeleteNote?: () => void; // delete current note
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -295,7 +296,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1525,25 +1526,39 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>
             <X className="w-4 h-4 mr-1" />{backgroundImage ? "完成" : "取消"}
           </Button>
+          {onDeleteNote && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-red-500 text-red-500 hover:bg-red-50"
+              onClick={() => {
+                if (confirm('確定刪除這則手寫筆記？')) onDeleteNote();
+              }}
+            >
+              <Trash2 className="w-4 h-4 mr-1" />刪除
+            </Button>
+          )}
           {onSave && (
             <Button
               size="sm"
-              className="flex-2 bg-blue-500 hover:bg-blue-600 text-white px-4"
+              className="flex-1 bg-blue-500 hover:bg-blue-600 text-white px-4"
               onClick={handleSave}
             >
               <span className="mr-1">💾</span>
               {saveLabel || "儲存筆記"}
             </Button>
           )}
-          <Button
-            size="sm"
-            className="flex-2 bg-orange-500 hover:bg-orange-600 text-white px-6"
-            onClick={handleSubmit}
-          >
-            <span className="mr-1">✓</span>
-            {submitLabel || (noteMode ? "儲存筆記" : "完成並送出 AI 批改")}
-            {totalPages > 1 && <span className="ml-1 text-orange-200 text-xs">({totalPages}頁)</span>}
-          </Button>
+          {!noteMode && (
+            <Button
+              size="sm"
+              className="flex-2 bg-orange-500 hover:bg-orange-600 text-white px-6"
+              onClick={handleSubmit}
+            >
+              <span className="mr-1">✓</span>
+              {submitLabel || "完成並送出 AI 批改"}
+              {totalPages > 1 && <span className="ml-1 text-orange-200 text-xs">({totalPages}頁)</span>}
+            </Button>
+          )}
         </div>
       </div>
 
