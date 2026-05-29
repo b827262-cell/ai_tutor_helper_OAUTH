@@ -3086,13 +3086,19 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       toast.error('此書本尚未提取頁面索引，無法建庫');
       return;
     }
-    const pages = pageIndex.map((p: any) => p.page);
-    setMdBuildTotal(pages.length);
-    setMdBuildCurrent(0);
+    const allPages = pageIndex.map((p: any) => p.page);
+    // 先查詢已建完成的頁碼，支援斷點續建
+    const progressResult = await utils.smartBookMarkdown.getProgress.fetch({ bookId });
+    const doneSet = new Set<number>(progressResult?.donePageSet ?? []);
+    const pendingPages = allPages.filter((p: number) => !doneSet.has(p));
+    const alreadyDone = doneSet.size;
+    setMdBuildTotal(allPages.length);
+    setMdBuildCurrent(alreadyDone);
     setMdBuildRunning(true);
     setMdBuildAbort(false);
-    let done = 0;
-    for (const page of pages) {
+    if (alreadyDone > 0) toast.info(`從上次中斷處繼續，已完成 ${alreadyDone} 頁，剩餘 ${pendingPages.length} 頁待建`);
+    let done = alreadyDone;
+    for (const page of pendingPages) {
       if (mdBuildAbort) break;
       try {
         await buildPageMd.mutateAsync({ bookId, page });

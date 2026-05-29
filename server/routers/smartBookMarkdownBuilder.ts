@@ -8,7 +8,7 @@ import { router, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { pageAiResponseCache, smartBooks } from "../../drizzle/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 
 export const PAGE_MARKDOWN_TYPE = "page_markdown";
@@ -26,8 +26,8 @@ export const getMarkdownBuildProgress = adminProcedure
       .where(eq(smartBooks.id, input.bookId));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    const [{ doneCount }] = await db2
-      .select({ doneCount: sql<number>`count(*)` })
+    const doneRows = await db2
+      .select({ page: pageAiResponseCache.page })
       .from(pageAiResponseCache)
       .where(
         and(
@@ -36,9 +36,12 @@ export const getMarkdownBuildProgress = adminProcedure
         )
       );
 
+    const donePageSet = doneRows.map((r) => r.page);
+
     return {
       totalPages: book.totalPages,
-      donePages: Number(doneCount),
+      donePages: donePageSet.length,
+      donePageSet,
       title: book.title,
     };
   });
