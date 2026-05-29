@@ -161,7 +161,32 @@ export const pdfImageNotesRouter = router({
       }
     }),
 
-  // 刪除圖片筆記
+  // 取得該使用者所有書本的畫板筆記（含書本標題）
+  listAll: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { smartBooks } = await import("../../drizzle/schema");
+      const rows = await db
+        .select({
+          id: pdfImageNotes.id,
+          bookId: pdfImageNotes.bookId,
+          pageNumber: pdfImageNotes.pageNumber,
+          title: pdfImageNotes.title,
+          imageUrl: pdfImageNotes.imageUrl,
+          createdAt: pdfImageNotes.createdAt,
+          updatedAt: pdfImageNotes.updatedAt,
+          bookTitle: smartBooks.title,
+          bookCoverUrl: smartBooks.coverImageUrl,
+        })
+        .from(pdfImageNotes)
+        .leftJoin(smartBooks, eq(smartBooks.id, pdfImageNotes.bookId))
+        .where(eq(pdfImageNotes.userId, ctx.user.id))
+        .orderBy(desc(pdfImageNotes.updatedAt));
+      return rows;
+    }),
+
+  // 删除圖片筆記
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {

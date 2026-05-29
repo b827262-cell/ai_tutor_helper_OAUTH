@@ -11,7 +11,7 @@ import {
   BookOpen, Calendar, FileText, NotebookPen, CheckSquare,
   Square, AlertTriangle, Tag, ImagePlus, MessageSquare,
   Highlighter, Folder, FolderOpen,
-  FolderPlus,
+  FolderPlus, PenLine, ExternalLink, ZoomIn, Layers,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -383,6 +383,25 @@ export default function MyNotes() {
     } catch { return null; }
   })();
 
+  // Tab 切換
+  const [activeTab, setActiveTab] = useState<'notes' | 'drawing'>('notes');
+
+  // 畫板筆記查詢
+  const { data: drawingNotes = [], isLoading: drawingLoading } = trpc.pdfImageNotes.listAll.useQuery(
+    undefined,
+    { enabled: !!user }
+  );
+  const deleteDrawingNoteMutation = trpc.pdfImageNotes.delete.useMutation({
+    onSuccess: () => {
+      utils.pdfImageNotes.listAll.invalidate();
+      toast.success('已刪除畫板筆記');
+    },
+    onError: () => toast.error('刪除失敗'),
+  });
+
+  // 放大查看畫板筆記
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
   // 搜尋 & 分類
   const [keyword, setKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -718,7 +737,152 @@ export default function MyNotes() {
         )}
       </div>
 
+      {/* 畫板筆記放大查看燈符1 */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div className="relative max-w-5xl max-h-screen p-4" onClick={e => e.stopPropagation()}>
+            <img src={lightboxUrl} alt="畫板筆記" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+            <button
+              onClick={() => setLightboxUrl(null)}
+              className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1.5 hover:bg-black/80"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 切換 */}
+      <div className="border-b border-border bg-card px-4 flex gap-1">
+        <button
+          onClick={() => setActiveTab('notes')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'notes'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <NotebookPen className="w-4 h-4" />
+          學習筆記
+          <Badge variant="secondary" className="text-xs px-1.5 py-0">{notes.length}</Badge>
+        </button>
+        <button
+          onClick={() => setActiveTab('drawing')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'drawing'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <PenLine className="w-4 h-4" />
+          畫板筆記
+          <Badge variant="secondary" className="text-xs px-1.5 py-0">{drawingNotes.length}</Badge>
+        </button>
+      </div>
+
       <div className="flex flex-1 overflow-hidden">
+        {/* ── 畫板筆記 Tab 內容 ── */}
+        {activeTab === 'drawing' && (
+          <div className="flex-1 overflow-y-auto p-4">
+            {drawingLoading ? (
+              <div className="text-center text-muted-foreground text-sm py-12">載入中...</div>
+            ) : drawingNotes.length === 0 ? (
+              <div className="text-center py-16">
+                <PenLine className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                <p className="text-muted-foreground text-sm">還沒有畫板筆記</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">在智能書本頁面點「畫板筆記」即可開始書寫</p>
+              </div>
+            ) : (() => {
+              // 按書本分組
+              const groups = drawingNotes.reduce((acc, note) => {
+                const key = String(note.bookId);
+                if (!acc[key]) acc[key] = { bookTitle: note.bookTitle || '未知書本', bookCoverUrl: note.bookCoverUrl, notes: [] };
+                acc[key].notes.push(note);
+                return acc;
+              }, {} as Record<string, { bookTitle: string; bookCoverUrl: string | null | undefined; notes: typeof drawingNotes }>);
+              return (
+                <div className="space-y-8">
+                  {Object.entries(groups).map(([bookId, group]) => (
+                    <div key={bookId}>
+                      {/* 書本標題 */}
+                      <div className="flex items-center gap-3 mb-4">
+                        {group.bookCoverUrl ? (
+                          <img src={group.bookCoverUrl} alt="封面" className="w-10 h-14 object-cover rounded shadow" />
+                        ) : (
+                          <div className="w-10 h-14 bg-muted rounded shadow flex items-center justify-center">
+                            <BookOpen className="w-5 h-5 text-muted-foreground" />
+                          </div>
+                        )}
+                        <div>
+                          <h3 className="font-semibold text-sm">{group.bookTitle}</h3>
+                          <p className="text-xs text-muted-foreground">{group.notes.length} 張畫板筆記</p>
+                        </div>
+                      </div>
+                      {/* 縮圖網格 */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                        {group.notes.map(note => (
+                          <div key={note.id} className="group relative border border-border rounded-xl overflow-hidden bg-card hover:shadow-md transition-shadow">
+                            {/* 縮圖 */}
+                            <div
+                              className="relative cursor-pointer"
+                              onClick={() => setLightboxUrl(note.imageUrl)}
+                            >
+                              <img
+                                src={note.imageUrl}
+                                alt={note.title || `第 ${note.pageNumber} 頁`}
+                                className="w-full aspect-[3/4] object-cover"
+                              />
+                              {/* 放大按鈕 */}
+                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                <ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </div>
+                            </div>
+                            {/* 資訊列 */}
+                            <div className="p-2">
+                              <p className="text-xs font-medium truncate">{note.title || `第 ${note.pageNumber} 頁筆記`}</p>
+                              <p className="text-xs text-muted-foreground">PDF 第 {note.pageNumber} 頁</p>
+                              <p className="text-xs text-muted-foreground/60">{new Date(note.updatedAt).toLocaleDateString('zh-TW')}</p>
+                            </div>
+                            {/* 操作按鈕 */}
+                            <div className="flex border-t border-border">
+                              <button
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs text-muted-foreground hover:text-primary hover:bg-muted/50 transition-colors"
+                                title="跳回該頁"
+                                onClick={() => navigate(`/tutor/chat/${bookId}?page=${note.pageNumber}`)}
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                回到該頁
+                              </button>
+                              <div className="w-px bg-border" />
+                              <button
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs text-destructive hover:bg-destructive/10 transition-colors"
+                                title="刪除"
+                                onClick={() => {
+                                  if (confirm('確定要刪除這張畫板筆記嗎？')) {
+                                    deleteDrawingNoteMutation.mutate({ id: note.id });
+                                  }
+                                }}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                刪除
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+        {/* ── 學習筆記 Tab 內容 ── */}
+        {activeTab === 'notes' && (
+        <React.Fragment>
         {/* ── 左側列表 ── */}
         <div className="w-full md:w-80 border-r border-border flex flex-col bg-card">
           {/* 搜尋 */}
@@ -1227,6 +1391,8 @@ export default function MyNotes() {
             </div>
           ) : null}
         </div>
+        </React.Fragment>
+        )}
       </div>
     </div>
   );

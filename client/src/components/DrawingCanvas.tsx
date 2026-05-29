@@ -902,23 +902,38 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const src = ev.target?.result as string;
+      const rawSrc = ev.target?.result as string;
       const img = new Image();
       img.onload = () => {
+        // 先壓縮圖片：限制最大解析度 1200px，用 JPEG 圧縮減小儲存大小
+        const MAX_PX = 1200;
+        let cw = img.naturalWidth, ch = img.naturalHeight;
+        if (cw > MAX_PX) { ch = Math.round(ch * MAX_PX / cw); cw = MAX_PX; }
+        if (ch > MAX_PX) { cw = Math.round(cw * MAX_PX / ch); ch = MAX_PX; }
+        const compressCanvas = document.createElement('canvas');
+        compressCanvas.width = cw; compressCanvas.height = ch;
+        const cctx = compressCanvas.getContext('2d')!;
+        cctx.drawImage(img, 0, 0, cw, ch);
+        const src = compressCanvas.toDataURL('image/jpeg', 0.82);
+        // 計算畫板上的顯示大小
         const maxW = (canvasSize.w||800)*0.6, maxH = (canvasSize.h||600)*0.6;
-        let w = img.naturalWidth, h = img.naturalHeight;
+        let w = cw, h = ch;
         if (w > maxW) { h = h*maxW/w; w = maxW; }
         if (h > maxH) { w = w*maxH/h; h = maxH; }
         const id = `img-${Date.now()}`;
-        imgCacheRef.current.set(id, img);
-        const newItem: ImageItem = { id, type: "image", x: ((canvasSize.w||800)-w)/2, y: ((canvasSize.h||600)-h)/2, w, h, src };
-        const updated = [...imageItemsRef.current, newItem];
-        imageItemsRef.current = updated; setImageItems(updated);
-        itemsRef.current = [...itemsRef.current, newItem];
-        setHasContent(true); redrawAll();
-        setSelectedId(id); selectedIdRef.current = id; setTool("select"); toolRef.current = "select";
+        const compressedImg = new Image();
+        compressedImg.onload = () => {
+          imgCacheRef.current.set(id, compressedImg);
+          const newItem: ImageItem = { id, type: "image", x: ((canvasSize.w||800)-w)/2, y: ((canvasSize.h||600)-h)/2, w, h, src };
+          const updated = [...imageItemsRef.current, newItem];
+          imageItemsRef.current = updated; setImageItems(updated);
+          itemsRef.current = [...itemsRef.current, newItem];
+          setHasContent(true); redrawAll();
+          setSelectedId(id); selectedIdRef.current = id; setTool("select"); toolRef.current = "select";
+        };
+        compressedImg.src = src;
       };
-      img.src = src;
+      img.src = rawSrc;
     };
     reader.readAsDataURL(file);
     e.target.value = "";
