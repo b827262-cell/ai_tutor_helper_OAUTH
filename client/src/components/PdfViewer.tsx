@@ -190,7 +190,7 @@ export default function PdfViewer({
   // 父容器（position:relative div）的 ref，用於計算相對位置
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
-  // 截圖函式：直接讀取 PDF.js 渲染的 canvas（使用原始像素尺寸，保持高解析度）
+  // 截圖函式：優先嘗試 canvas.toDataURL，若被 CORS 污染則 fallback 到 html2canvas
   const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void) => {
     const canvases = targetRef.querySelectorAll("canvas");
     let mainCanvas: HTMLCanvasElement | null = null;
@@ -199,20 +199,39 @@ export default function PdfViewer({
       const area = c.width * c.height;
       if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
-    if (!mainCanvas) return;
-    try {
-      // 直接使用 PDF.js canvas 的原始像素尺寸（canvas.width/height 是 DPR 倍的高解析度）
-      // 這樣截圖就是清晰的高解析度圖片，畫板背景也會清晰
-      callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png"));
-    } catch {
-      // canvas 被污染，用 html2canvas（使用 DPR 倍率確保清晰度）
-      const dpr = window.devicePixelRatio || 1;
-      import("html2canvas").then(({ default: html2canvas }) => {
-        html2canvas(targetRef, { useCORS: true, allowTaint: true, scale: dpr }).then(c => {
-          callback(c.toDataURL("image/png"));
-        });
-      });
+    const dpr = window.devicePixelRatio || 1;
+    // 先嘗試直接讀取 PDF.js canvas（高解析度，最快）
+    if (mainCanvas) {
+      try {
+        const dataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+        // 確認不是空白（空白 canvas 的 dataUrl 長度很短）
+        if (dataUrl && dataUrl.length > 5000) {
+          callback(dataUrl);
+          return;
+        }
+      } catch {
+        // canvas 被 CORS 污染，fallback 到 html2canvas
+      }
     }
+    // Fallback: 用 html2canvas 截整個 PDF 頁面容器
+    import("html2canvas").then(({ default: html2canvas }) => {
+      html2canvas(targetRef, {
+        useCORS: true,
+        allowTaint: true,
+        scale: dpr,
+        logging: false,
+        imageTimeout: 0,
+        removeContainer: true,
+      }).then(c => {
+        const dataUrl = c.toDataURL("image/jpeg", 0.92);
+        callback(dataUrl);
+      }).catch(() => {
+        // 最後 fallback：嘗試直接讀 canvas（即使可能被污染）
+        if (mainCanvas) {
+          try { callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png")); } catch { /* 無法截圖 */ }
+        }
+      });
+    });
   }, []);
 
   const captureCurrentPage = useCallback(() => {
@@ -222,11 +241,10 @@ export default function PdfViewer({
     captureCssSize(targetRef, onCapture);
   }, [onCapture, captureCssSize]);
 
-  // 暴露給父層的截圖函數（不依賴 onCapture prop）
+  // 暴露給父層的截圖函數（同步版，優先 canvas.toDataURL，不支援 async fallback）
   const captureForParent = useCallback((): string | null => {
     const targetRef = pdfPageRef.current ?? containerRef.current;
     if (!targetRef) return null;
-    // 同步回傳（將結果寫入 ref）
     const canvases = targetRef.querySelectorAll("canvas");
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
@@ -236,8 +254,9 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return null;
     try {
-      // 直接使用 PDF.js canvas 的原始像素尺寸（高解析度）
-      return (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      const dataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+      if (dataUrl && dataUrl.length > 5000) return dataUrl;
+      return null;
     } catch {
       return null;
     }
@@ -256,8 +275,8 @@ export default function PdfViewer({
     // 只在値真正變化時才截圖（不是初始挂載）
     if (captureTs && captureTs > 0 && captureTs !== prevCaptureTsRef.current) {
       prevCaptureTsRef.current = captureTs;
-      // 稍微延遲確保 PDF 已渲染完成
-      const timer = setTimeout(() => captureCurrentPage(), 100);
+      // 延遲確保 PDF 已渲染完成（500ms 讓頁面完整渲染）
+      const timer = setTimeout(() => captureCurrentPage(), 500);
       return () => clearTimeout(timer);
     }
     // 更新 ref（包括初始化）

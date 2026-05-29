@@ -378,6 +378,29 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   useEffect(() => { highlightColorRef.current = highlightColor; }, [highlightColor]);
   useEffect(() => { colorRef.current = color; }, [color]);
 
+  // ── 初始化：載入已儲存的筆跡（只在掛載時執行一次）
+  useEffect(() => {
+    if (!initialPagesJson) return;
+    try {
+      const pages: PageData[] = JSON.parse(initialPagesJson);
+      if (!Array.isArray(pages) || pages.length === 0) return;
+      pagesRef.current = pages;
+      setTotalPages(pages.length);
+      // 載入第一頁到當前工作區
+      const firstPage = pages[0];
+      itemsRef.current = [...firstPage.items];
+      textItemsRef.current = [...firstPage.textItems];
+      imageItemsRef.current = [...firstPage.imageItems];
+      setTextItems([...firstPage.textItems]);
+      setImageItems([...firstPage.imageItems]);
+      setCurrentPage(0);
+      setHasContent(firstPage.items.length > 0 || firstPage.textItems.length > 0 || firstPage.imageItems.length > 0);
+    } catch {
+      // JSON 解析失敗，保持空白畫板
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // 只在掛載時執行一次
+
   // ── 背景圖載入
   useEffect(() => {
     if (!backgroundImage) { bgImageRef.current = null; setBgImageLoaded(false); return; }
@@ -576,8 +599,22 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPage);
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(page.items.length > 0 || page.textItems.length > 0 || page.imageItems.length > 0);
+    // 第 0 頁有 PDF 背景圖，其他頁是空白
+    // bgImageRef 已經在 useEffect 中透過 backgroundImage prop 載入
+    // 切換到非第 0 頁時清空背景圖；切回第 0 頁時重新載入
+    if (newPage !== 0) {
+      bgImageRef.current = null;
+      setBgImageLoaded(false);
+    } else if (backgroundImage) {
+      // 切回第 0 頁：重新載入背景圖
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => { bgImageRef.current = img; setBgImageLoaded(true); };
+      img.onerror = () => { bgImageRef.current = null; setBgImageLoaded(false); };
+      img.src = backgroundImage;
+    }
     redrawAll();
-  }, [currentPage, redrawAll]);
+  }, [currentPage, backgroundImage, redrawAll]);
 
   const addPage = useCallback(() => {
     // 儲存當前頁
@@ -1426,7 +1463,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
           {onNewNote && (
             <Button variant="outline" size="sm" onClick={() => {
-              // 清空所有頁面的 items，重置到第 1 頁
+              // 清空當前頁的所有筆跡（保留 PDF 背景圖）
               pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
               itemsRef.current = [];
               textItemsRef.current = []; setTextItems([]);
@@ -1435,13 +1472,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               setTotalPages(1);
               setHasContent(false);
               setSelectedId(null); selectedIdRef.current = null;
-              // 清空背景圖，讓畫板顯示空白
-              bgImageRef.current = null;
-              setBgImageLoaded(false);
+              // 保留 bgImageRef.current（PDF 背景圖），只清空筆跡
               redrawAll();
+              // 通知父層重新設定筆記 ID（新增模式）
               onNewNote();
-            }} title="清除畫板開始新筆記">
-              <Plus className="w-4 h-4 mr-1" />新筆記
+            }} title="清空當前頁所有筆跡">
+              <Trash2 className="w-4 h-4 mr-1" />清空筆記
             </Button>
           )}
           <Button variant="outline" size="sm" className="flex-1" onClick={onCancel}>

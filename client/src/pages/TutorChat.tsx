@@ -2003,15 +2003,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     setPdfDrawingJson(undefined);
   }, []);
 
-  // 新增筆記（清除畫板，重新截圖）
+  // 清空筆記（保留背景圖，只重置筆記 ID 為新增模式）
   const handlePdfDrawingNewNote = React.useCallback(() => {
-    const captureFn = pdfCanvasCaptureFnRef.current;
-    const dataUrl = captureFn ? captureFn() : null;
-    if (dataUrl) {
-      setPdfDrawingBg(dataUrl);
-      setPdfDrawingNoteId(null);
-      setPdfDrawingJson(undefined);
-    }
+    // 不重新截圖，保留現有背景圖，只將筆記 ID 設為 null（下次儲存會新增一筆記）
+    setPdfDrawingNoteId(null);
+    setPdfDrawingJson(undefined);
   }, []);
 
   // 換頁時自動儲存畫板
@@ -2642,9 +2638,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
               onClick={() => {
-                // 改用 captureTs 觸發（與截圖按鈕相同方式，確保高解析度且不會因 canvas 尚未渲染而失敗）
+                // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏，再等待重繪後截圖
+                setShowChat(false);
+                setShowSidebar(false);
                 setPendingDrawingCapture(true);
-                setBookCaptureTs(Date.now());
+                // 等待 600ms 讓 PDF 重新占滿空間並渲染完成
+                setTimeout(() => setBookCaptureTs(Date.now()), 600);
               }}
               title="截圖並開啟畫板書寫"
             >
@@ -2954,7 +2953,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           />
 
           {/* PDF 旁的圖片筆記圖示 */}
-          {bookId && pdfNotePages.includes(currentPage) && !pdfDrawingOpen && (
+          {bookId && pdfNotePages.includes(currentPage) && !pdfDrawingOpen && !showChat && (
             <div className="absolute bottom-4 right-4 z-10">
               <button
                 onClick={async () => {
@@ -2963,9 +2962,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
                       const latest = notes[0];
-                      // 使用 captureTs 方式截圖，截圖完成後 handleBookCapture 自動載入既有筆記
+                      // 先關閉 AI 對話和章節目錄，讓 PDF 占滿全屏，再等待重繪後截圖
+                      setShowChat(false);
+                      setShowSidebar(false);
                       setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined });
-                      setBookCaptureTs(Date.now());
+                      // 等待 600ms 讓 PDF 重新占滿空間並渲染完成
+                      setTimeout(() => setBookCaptureTs(Date.now()), 600);
                     }
                   } catch {}
                 }}
