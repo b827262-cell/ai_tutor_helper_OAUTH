@@ -3046,26 +3046,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
       )}
 
-      {/* 函授手寫筆記畫板覆蓋層 */}
-      {lectureDrawingOpen && (
-        <div className="fixed inset-0 z-50 bg-background flex flex-col">
-          <DrawingCanvas
-            noteMode={true}
-            saveLabel="儲存筆記"
-            onSave={(imageDataUrl, pagesJson) => {
-              if (!bookIdNum) return;
-              lectureDrawingSaveMutation.mutate({
-                bookId: bookIdNum,
-                pageNumber: 0,
-                imageDataUrl,
-                drawingJson: pagesJson,
-              });
-            }}
-            onCancel={() => setLectureDrawingOpen(false)}
-          />
-        </div>
-      )}
-
       {/* 右側 AI 問答面板 */}
       {showChat && (
         <>
@@ -3662,6 +3642,26 @@ export default function TutorChat() {
           onConfirm={handleOcrConfirm}
           onCancel={() => setOcrPendingImage(null)}
         />
+      )}
+
+      {/* 函授手寫筆記畫板覆蓋層 */}
+      {lectureDrawingOpen && (
+        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+          <DrawingCanvas
+            noteMode={true}
+            saveLabel="儲存筆記"
+            onSave={(imageDataUrl, pagesJson) => {
+              if (!bookIdNum) return;
+              lectureDrawingSaveMutation.mutate({
+                bookId: bookIdNum,
+                pageNumber: 0,
+                imageDataUrl,
+                drawingJson: pagesJson,
+              });
+            }}
+            onCancel={() => setLectureDrawingOpen(false)}
+          />
+        </div>
       )}
 
 
