@@ -1915,6 +1915,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     else setLocalChatSessionId(val);
   };
   const [isAsking, setIsAsking] = useState(false);
+  // isAskingRef 用於同步防止 Android 觸控重複觸發（state 更新是非同步的）
+  const isAskingRef = useRef(false);
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
   const [splitPendingImages, setSplitPendingImages] = useState<string[]>([]);
@@ -2226,11 +2228,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         followUpQuestions: (data as any).followUpQuestions ?? [],
       }));
       setIsAsking(false);
+      isAskingRef.current = false;
     },
     onError: (error) => {
       setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
       toast.error('提問失敗：' + error.message);
       setIsAsking(false);
+      isAskingRef.current = false;
     },
   });
 
@@ -2240,7 +2244,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const handleSplitSend = () => {
     const q = chatInput.trim();
-    if ((!q && splitPendingImages.length === 0) || isAsking) return;
+    if ((!q && splitPendingImages.length === 0) || isAskingRef.current) return;
+    isAskingRef.current = true; // 同步設定，防止 Android 觸控重複觸發
     const displayContent = q || '（圖片提問）';
     setChatMessages(prev => [...prev,
       { role: 'user', content: displayContent, imageUrls: splitPendingImages.length > 0 ? [...splitPendingImages] : undefined, createdAt: Date.now() },
@@ -2253,6 +2258,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
     splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, imageUrls: imgs.length > 0 ? imgs : undefined, currentPage });
   };
+
 
   const readFileAsBase64Split = (file: File, cb: (b64: string) => void) => {
     const reader = new FileReader();
@@ -3162,6 +3168,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 />
                 <button
                   className="flex-shrink-0 w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50"
+                  onTouchEnd={(e) => { e.preventDefault(); handleSplitSend(); }}
                   onClick={handleSplitSend}
                   disabled={isAsking || (!chatInput.trim() && splitPendingImages.length === 0)}
                 >
