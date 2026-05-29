@@ -182,6 +182,8 @@ export default function PdfViewer({
   const [canvasDisplaySize, setCanvasDisplaySize] = useState<{ w: number; h: number } | null>(null);
   // PDF.js canvas 相對於父容器（position:relative div）的精確位置，用於 overlay 對齊
   const [pdfCanvasRect, setPdfCanvasRect] = useState<{ top: number; left: number; w: number; h: number } | null>(null);
+  // pdfCanvasRect 的 ref 版本（用於 RAF callback 中讀取最新尺寸，避免 closure 讀到舊尺寸）
+  const pdfCanvasRectRef = useRef<{ top: number; left: number; w: number; h: number } | null>(null);
   // 父容器（position:relative div）的 ref，用於計算相對位置
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
@@ -524,12 +526,14 @@ export default function PdfViewer({
     const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
     const relTop = canvasRect.top - pageRect.top;
     const relLeft = canvasRect.left - pageRect.left;
-    setPdfCanvasRect({
+    const newRect = {
       top: relTop,
       left: relLeft,
       w: canvasRect.width,
       h: canvasRect.height,
-    });
+    };
+    pdfCanvasRectRef.current = newRect; // 同步更新 ref（RAF callback 可即時讀取）
+    setPdfCanvasRect(newRect);
     setPdfCanvasSize({ w: canvasRect.width, h: canvasRect.height });
     setCanvasDisplaySize({ w: canvasRect.width, h: canvasRect.height });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -732,7 +736,11 @@ export default function PdfViewer({
 
   // 重繪所有已儲存的筆記標記到離屏 canvas，然後轉為 PNG 圖片
   const redrawHighlights = useCallback(() => {
-    const size = getCanvasPixelSize();
+    // 優先用 pdfCanvasRect（已在 closure 中，縮放後立即反映新尺寸）
+    // 不用 getCanvasPixelSize()（讀 DOM offsetWidth，highlightMode=false 時 canvas 不存在）
+    const size = pdfCanvasRect && pdfCanvasRect.w > 0 && pdfCanvasRect.h > 0
+      ? { w: pdfCanvasRect.w, h: pdfCanvasRect.h }
+      : getCanvasPixelSize();
     if (!size || size.w === 0 || size.h === 0) return;
     const dpr = window.devicePixelRatio || 1;
     const oc = getOrCreateOffscreenCanvas(size.w, size.h);
@@ -851,7 +859,10 @@ export default function PdfViewer({
       // 歷史筆跡已在離屏 canvas 轉成的 <img> 上顯示，不需要在 overlay 重繪
       const canvas = highlightCanvasRef.current;
       if (!canvas) return;
-      const size = getCanvasPixelSize();
+      // 優先用 pdfCanvasRect（縮放後立即反映新尺寸）
+      const size = (pdfCanvasRectRef.current && pdfCanvasRectRef.current.w > 0 && pdfCanvasRectRef.current.h > 0)
+        ? { w: pdfCanvasRectRef.current.w, h: pdfCanvasRectRef.current.h }
+        : getCanvasPixelSize();
       if (!size || size.w === 0) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
