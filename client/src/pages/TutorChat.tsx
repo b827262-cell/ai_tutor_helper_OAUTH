@@ -3831,7 +3831,8 @@ export default function TutorChat() {
               </div>
             </div>
           ) : (
-            messages.map((msg, i) => (
+            <div className="flex flex-col gap-6 w-full">
+            {messages.map((msg, i) => (
               <MessageBubble
                 key={i}
                 message={msg}
@@ -3858,8 +3859,10 @@ export default function TutorChat() {
                   handleStreamAsk(q, [], answerMode);
                 }}
               />
-            ))
-          )}
+            ))}
+            </div>
+          )
+          }
 
           {isAsking && (
             <div className="flex gap-3">
