@@ -160,6 +160,19 @@ export async function handleTutorChatStream(req: Request, res: Response) {
             });
           }
         }
+        // 查詢頁碼對應的章節，直接告訴 AI 正確章節資訊
+        try {
+          const allChapters = await db
+            .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
+            .from(smartBookChapters)
+            .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.isEnabled, 1)));
+          for (const p of pageHints) {
+            const matchedCh = allChapters.find((ch: any) => ch.startPage <= p && ch.endPage >= p);
+            if (matchedCh) {
+              bookContent += `\n\n❗【頁碼章節對應（絕對正確，不可更改）】第${p}頁屬於第${matchedCh.chapterNumber}章「${matchedCh.title}」（第${matchedCh.startPage}-${matchedCh.endPage}頁）。回答時必須使用此章節資訊，不可自行猜測。`;
+            }
+          }
+        } catch { /* 章節查詢失敗不影響主要回答 */ }
       }
 
       if (keywords.length > 0 && pageIndex.length > 0) {
