@@ -13,6 +13,7 @@ import {
   smartBookSavedMessages,
   tutorChatSessions,
   tutorChatMessages,
+  pageAiResponseCache,
 } from "../drizzle/schema";
 
 // 從書本 pageIndex 提取頁面內容
@@ -158,18 +159,39 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       const keywords: string[] = [...new Set(rawTokens)].slice(0, 6);
 
       if (pageHints.length > 0) {
-        const { content, pages } = extractPageContent(extractedText, pageIndex, pageHints);
-        if (content) {
-          bookContent += content;
-          for (const p of pages) {
-            foundSources.push({
-              bookId: book.id, bookTitle: book.title, page: p,
-              snippet: extractedText.slice(
-                pageIndex.find((pi) => pi.page === p)?.startChar ?? 0,
-                Math.min((pageIndex.find((pi) => pi.page === p)?.startChar ?? 0) + 200, pageIndex.find((pi) => pi.page === p)?.endChar ?? 0)
-              ).trim(),
-              type: "book",
-            });
+        // 優先讀取已解析的 Markdown（一鍵建庫結果），沒有才用原始文字
+        const mdResults = await db
+          .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+          .from(pageAiResponseCache)
+          .where(and(
+            eq(pageAiResponseCache.bookId, bookId),
+            eq(pageAiResponseCache.questionType, 'page_markdown'),
+          ));
+        const mdMap = new Map(mdResults.map((r: any) => [r.page, r.response]));
+
+        for (const p of pageHints) {
+          if (mdMap.has(p)) {
+            // 使用已解析的 Markdown（完整內容，不截斷）
+            bookContent += `\n\n【第 ${p} 頁（已結構化）】\n${mdMap.get(p)}`;
+            foundSources.push({ bookId: book.id, bookTitle: book.title, page: p, snippet: mdMap.get(p)!.slice(0, 200), type: "book" });
+          }
+        }
+        // 對於沒有 MD 的頁面，使用原始文字
+        const pagesWithoutMd = pageHints.filter(p => !mdMap.has(p));
+        if (pagesWithoutMd.length > 0) {
+          const { content, pages } = extractPageContent(extractedText, pageIndex, pagesWithoutMd);
+          if (content) {
+            bookContent += content;
+            for (const p of pages) {
+              foundSources.push({
+                bookId: book.id, bookTitle: book.title, page: p,
+                snippet: extractedText.slice(
+                  pageIndex.find((pi) => pi.page === p)?.startChar ?? 0,
+                  Math.min((pageIndex.find((pi) => pi.page === p)?.startChar ?? 0) + 200, pageIndex.find((pi) => pi.page === p)?.endChar ?? 0)
+                ).trim(),
+                type: "book",
+              });
+            }
           }
         }
         // 查詢頁碼對應的章節，獨立存放在 pageChapterNote 避免被 bookContent 截斷

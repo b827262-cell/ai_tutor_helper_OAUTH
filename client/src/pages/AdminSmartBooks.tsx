@@ -3066,7 +3066,45 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
 
+  // ===== 一鍵建庫（逐頁解析成 MD）=====
+  const [mdBuildRunning, setMdBuildRunning] = useState(false);
+  const [mdBuildCurrent, setMdBuildCurrent] = useState(0);
+  const [mdBuildTotal, setMdBuildTotal] = useState(0);
+  const [mdBuildAbort, setMdBuildAbort] = useState(false);
+  const { data: mdProgressData, refetch: refetchMdProgress } = trpc.smartBookMarkdown.getProgress.useQuery(
+    { bookId },
+    { refetchInterval: mdBuildRunning ? 3000 : false }
+  );
+  const buildPageMd = trpc.smartBookMarkdown.buildPage.useMutation();
+
   const book = data?.book;
+
+  async function startMdBuild() {
+    if (!book) return;
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    if (!pageIndex || pageIndex.length === 0) {
+      toast.error('此書本尚未提取頁面索引，無法建庫');
+      return;
+    }
+    const pages = pageIndex.map((p: any) => p.page);
+    setMdBuildTotal(pages.length);
+    setMdBuildCurrent(0);
+    setMdBuildRunning(true);
+    setMdBuildAbort(false);
+    let done = 0;
+    for (const page of pages) {
+      if (mdBuildAbort) break;
+      try {
+        await buildPageMd.mutateAsync({ bookId, page });
+      } catch { /* 單頁失敗不中斷 */ }
+      done++;
+      setMdBuildCurrent(done);
+    }
+    setMdBuildRunning(false);
+    refetchMdProgress();
+    toast.success(`建庫完成！共處理 ${done} 頁`);
+  }
+
   const effectivePageOffset = book?.pageOffset || 0;
   // currentPage 是 PDF 頁碼，初始値應從書本第 1 頁開始（= 1 + pageOffset）
   const [currentPage, setCurrentPage] = useState(() => 1 + (book?.pageOffset || 0));
@@ -3114,6 +3152,27 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             )}
           </p>
         </div>
+        {/* 一鍵建庫按鈕 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+          onClick={() => {
+            if (mdBuildRunning) {
+              setMdBuildAbort(true);
+              toast.warning('正在終止建庫...');
+            } else {
+              startMdBuild();
+            }
+          }}
+          title={`逐頁解析全書內容成結構化 Markdown 存入資料庫，智能問答將優先讀取 MD 避免幻覺。已完成：${mdProgressData?.donePages ?? 0}/${mdProgressData?.totalPages ?? 0} 頁`}
+        >
+          {mdBuildRunning ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建庫中 {mdBuildCurrent}/{mdBuildTotal}... (點擊停止)</>
+          ) : (
+            <><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
+          )}
+        </Button>
         <Button
           variant="outline"
           size="sm"

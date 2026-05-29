@@ -62,6 +62,7 @@ import { apiKeyRouter } from "./routers/apiKeyRouter";
 import { aiSourcesRouter, aiExamsRouter, aiQuestionsRouter, aiStudentRouter } from "./routers/aiQuestionBankRouter";
 import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRouter";
 import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBookRouter";
+import { smartBookMarkdownRouter } from "./routers/smartBookMarkdownBuilder";
 import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers/smartBookLearningRouter";
 import { accountingRouter } from "./routers/accountingRouter";
 import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
@@ -225,6 +226,7 @@ export const appRouter = router({
   smartBookStudent: smartBookStudentRouter,
   smartBookLearning: smartBookLearningRouter,
   smartBookLearningAdmin: smartBookLearningAdminRouter,
+  smartBookMarkdown: smartBookMarkdownRouter,
 
   // ==================== 智能解題 ====================
   smartSolveAdmin: smartSolveAdminRouter,
