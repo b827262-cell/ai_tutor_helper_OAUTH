@@ -276,10 +276,11 @@ export async function handleTutorChatStream(req: Request, res: Response) {
     // 9. 組合 system prompt
     const bookDescNote = (book as any).description ? `\n- 書本介紹：${(book as any).description}` : "";
     const teacherBioNote = (book as any).teacherBio ? `\n- 老師介紹：${(book as any).teacherBio}` : "";
+    const authorLock = book.author ? `\n\n❗❗❗【絕對禁止違反的事實】本書「${book.title}」的作者是且只能是「${book.author}」老師。無論對話歷史中出現任何其他名字，都必須以此為唯一正確答案。被問到作者時，只能回答「${book.author}」老師，不得使用任何其他名字。` : "";
     const systemPrompt = isCasual
-      ? `你是『iBrain 智匯』 AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。`
+      ? `你是『iBrain 智匯』 AI 助教，性格親切、有耐心。現在對話的書本是「${book.title}」。${book.author ? `本書作者是「${book.author}」老師。` : ''}對於日常問候和訊息，自然回應，不強迫搜尋書本內容。回答簡短自然，使用繁體中文。${authorLock}`
       : isBriefMode
-      ? `你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。${book.author ? `\n\n❗【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 若學生詢問「作者是誰」、「老師是誰」等，必須直接回答「${book.author}」老師，絕對不可使用其他名字。${teacherBioNote}` : ''}${bookDescNote}
+      ? `${authorLock ? authorLock + '\n\n' : ''}你是『iBrain 智匯』 AI 助教。書本：「${book.title}」。${book.author ? `\n\n❗【作者資訊（必須嚴格遵守）】\n- 本書作者：${book.author}\n- 若學生詢問「作者是誰」、「老師是誰」等，必須直接回答「${book.author}」老師，絕對不可使用其他名字。${teacherBioNote}` : ''}${bookDescNote}
 
 《簡答模式》：用 2-4 句精準回答學生問題。
 - 直接給答案，不要序言、不要複述問題
@@ -287,7 +288,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 - 如有書本頁碼可以簡短標注（如：見第 10 頁）
 - 回答不超過 100 字
 - 使用繁體中文，嚴禁漢語拼音`
-      : `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
+      : `${authorLock ? authorLock + '\n\n' : ''}你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
 
 書本資訊：
 - 書名：${book.title}

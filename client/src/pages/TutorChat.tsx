@@ -3771,6 +3771,9 @@ export default function TutorChat() {
                 <Bot className="w-6 h-6 text-primary" />
               </div>
               <h2 className="text-lg font-bold text-foreground mb-1">{displayTitle ?? book?.title ?? "AI 助教"}</h2>
+              {book?.author && (
+                <p className="text-sm font-medium text-primary mb-1">✍️ 作者：{book.author} 老師</p>
+              )}
               <p className="text-muted-foreground mb-4 max-w-md mx-auto text-sm">
                 精準搜尋書本講義回答問題
               </p>
