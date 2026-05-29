@@ -4077,7 +4077,20 @@ export default function TutorChat() {
               {isAsking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground text-center">AI 回答基於書本講義內容，僅供學習參考</p>
+          <div className="flex items-center justify-between mt-1">
+            <p className="text-xs text-muted-foreground">AI 回答基於書本講義內容，僅供學習參考</p>
+            {(messages.length > 0 || sessionId) && (
+              <button
+                onClick={handleNewChat}
+                disabled={isAsking}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40"
+                title="清除對話，開始新的提問"
+              >
+                <Eraser className="w-3 h-3" />
+                清除對話
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
