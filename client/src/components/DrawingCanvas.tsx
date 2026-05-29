@@ -603,8 +603,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── Pointer 事件 ──────────────────────────────────────────────────────────
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 雙指觸控（兩根手指）交給 touch handler 處理縮放/平移；單指或 pen 允許書寫
-    // 注意：不過濾 touch，讓手指也能書寫（Android 平板）
+    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
+    if (e.pointerType === 'touch') return;
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const pos = getPos(e);
@@ -691,7 +691,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 不過濾 touch，讓手指也能書寫
+    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
+    if (e.pointerType === 'touch') return;
 
     // 平移已停用
 
@@ -800,7 +801,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 不過濾 touch，讓手指也能書寫
+    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
+    if (e.pointerType === 'touch') return;
 
     // 平移已停用
     if (resizeHandleRef.current) { resizeHandleRef.current = null; isDrawingRef.current = false; redrawAll(); return; }
@@ -954,12 +956,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
     const PAGE_H = canvasSize.h || canvasRef.current?.offsetHeight || 600;
     const totalPagesCount = pagesRef.current.length;
+    const dpr = window.devicePixelRatio || 1;
 
-    // 建立合併 canvas（使用 CSS 顯示尺寸，不含 DPR 倍率，避免圖片過大）
+    // 建立合併 canvas（用 DPR 高解析度，確保高清畫質）
     const mergeCanvas = document.createElement("canvas");
-    mergeCanvas.width = PAGE_W;
-    mergeCanvas.height = PAGE_H * totalPagesCount;
+    mergeCanvas.width = PAGE_W * dpr;
+    mergeCanvas.height = PAGE_H * totalPagesCount * dpr;
     const mctx = mergeCanvas.getContext("2d")!;
+    mctx.scale(dpr, dpr);
 
     for (let p = 0; p < totalPagesCount; p++) {
       const page = pagesRef.current[p];
@@ -1029,13 +1033,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       textItems: [...textItemsRef.current],
       imageItems: [...imageItemsRef.current],
     };
-    // 使用 CSS 顯示尺寸（不含 DPR 倍率），避免圖片過大
+    // 用 DPR 高解析度，確保高清畫質
     const PAGE_W = canvasSize.w || canvasRef.current?.offsetWidth || 800;
     const PAGE_H = canvasSize.h || canvasRef.current?.offsetHeight || 600;
+    const dpr = window.devicePixelRatio || 1;
     const saveCanvas = document.createElement("canvas");
-    saveCanvas.width = PAGE_W;
-    saveCanvas.height = PAGE_H;
+    saveCanvas.width = PAGE_W * dpr;
+    saveCanvas.height = PAGE_H * dpr;
     const sctx = saveCanvas.getContext("2d")!;
+    sctx.scale(dpr, dpr);
     // 背景（object-fit:contain 保持比例，白底置中）
     if (bgImageRef.current) {
       sctx.fillStyle = "#ffffff";
@@ -1063,8 +1069,26 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       else if (item.type === "image") drawImageItem(sctx, item as ImageItem, imgCacheRef.current);
     }
     for (const t of pagesRef.current[currentPage].textItems) drawTextItem(sctx, t);
+    // 繪製隨手貼（stickyNotes）
+    const containerRect = containerRef.current?.getBoundingClientRect();
+    if (containerRect) {
+      for (const note of stickyNotes) {
+        if (note.collapsed || !note.text.trim()) continue;
+        const relX = note.x - containerRect.left;
+        const relY = note.y - containerRect.top;
+        const noteW = 200, noteH = Math.min(120, 20 + note.text.split('\n').length * 20);
+        sctx.fillStyle = note.color;
+        sctx.beginPath();
+        sctx.roundRect(relX, relY, noteW, noteH, 8);
+        sctx.fill();
+        sctx.fillStyle = '#1a1a1a';
+        sctx.font = '13px "Noto Sans TC", sans-serif';
+        const lines = note.text.split('\n');
+        lines.forEach((line, i) => sctx.fillText(line, relX + 8, relY + 24 + i * 20));
+      }
+    }
     const pagesJson = JSON.stringify(pagesRef.current);
-    // 使用 JPEG 壓縮（貪質 0.92）減小傳輸大小
+    // 使用 JPEG 壓縮（貓質 0.92）減小傳輸大小
     onSave(saveCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
   };
 
@@ -1411,7 +1435,19 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
 
           {onNewNote && (
-            <Button variant="outline" size="sm" onClick={onNewNote} title="清除畫板開始新筆記">
+            <Button variant="outline" size="sm" onClick={() => {
+              // 清空所有頁面的 items，重置到第 1 頁
+              pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
+              itemsRef.current = [];
+              textItemsRef.current = []; setTextItems([]);
+              imageItemsRef.current = []; setImageItems([]);
+              setCurrentPage(0);
+              setTotalPages(1);
+              setHasContent(false);
+              setSelectedId(null); selectedIdRef.current = null;
+              redrawAll();
+              onNewNote();
+            }} title="清除畫板開始新筆記">
               <Plus className="w-4 h-4 mr-1" />新筆記
             </Button>
           )}
