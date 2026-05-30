@@ -521,31 +521,26 @@ function TutorCard({
         />
       </div>
 
-      {/* 名稱 */}
-      <span className="mt-1 text-xs sm:text-sm font-semibold text-foreground leading-tight text-center">
-        {tutor.tag} {tutor.name}
-      </span>
-
-      {/* 抬頭（優先顯示，字體明顯） */}
+      {/* 有抬頭設定：只顯示抬頭 + 擅長；沒有設定：顯示預設名稱 + 描述 */}
       {displayTitle ? (
-        <span className="text-[11px] sm:text-xs font-bold text-blue-600 leading-tight text-center mt-0.5 px-1 w-full truncate">
-          {displayTitle}
-        </span>
+        <>
+          <span className="mt-1 text-xs sm:text-sm font-bold text-blue-600 leading-tight text-center px-1 w-full truncate">
+            {displayTitle}
+          </span>
+          <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight line-clamp-2 px-1">
+            {displayDesc}
+          </span>
+        </>
       ) : (
-        <span className="text-[10px] sm:text-xs text-muted-foreground text-center leading-tight mt-0.5 line-clamp-1">
-          {displayDesc}
-        </span>
+        <>
+          <span className="mt-1 text-xs sm:text-sm font-semibold text-foreground leading-tight text-center">
+            {tutor.tag} {tutor.name}
+          </span>
+          <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight line-clamp-2">
+            {tutor.desc}
+          </span>
+        </>
       )}
-
-      {/* 進行中狀態（最下方） */}
-      <span className="mt-0.5 text-[10px] sm:text-xs text-center leading-tight">
-        {hasActiveConv
-          ? <span className="font-semibold" style={{color: '#3e53bb'}}>進行中，點擊繼續</span>
-          : displayTitle
-            ? <span className="text-muted-foreground text-[9px] sm:text-[10px] line-clamp-1">{displayDesc}</span>
-            : null
-        }
-      </span>
 
       {/* 載入中指示 */}
       {isLoading && (
