@@ -645,17 +645,30 @@ ${specialtyText}
                 return { ...p, score };
               });
               
+              // 取得所有綁定書本的不重複書名列表
+              const allBoundBookTitles = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+
               let finalScored: typeof scored;
               if (requestedPage !== null) {
-                // 有指定頁碼：直接取所有綁定書本中第 X 頁的內容（不需要書名過濾）
-                const exactPages = scored.filter((p: any) => p.page === requestedPage);
-                // 若有書名匹配，優先顯示匹配書的頁
-                const exactPagesWithBook = matchedBookTitles.length > 0
-                  ? exactPages.filter((p: any) => matchedBookTitles.some(t => p.bookTitle === t))
-                  : [];
-                const finalExact = exactPagesWithBook.length > 0 ? exactPagesWithBook : exactPages;
-                const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
-                finalScored = [...finalExact, ...relatedPages].slice(0, 5);
+                // 有指定頁碼
+                if (matchedBookTitles.length > 0) {
+                  // 已指定書名：直接取該書第 X 頁
+                  const exactPages = scored.filter((p: any) => p.page === requestedPage && matchedBookTitles.some(t => p.bookTitle === t));
+                  const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
+                  finalScored = [...exactPages, ...relatedPages].slice(0, 5);
+                } else if (allBoundBookTitles.length > 1) {
+                  // 未指定書名且有多本書：回傳特殊指示讓前端顯示書本選擇按鈕
+                  const bookSelectTag = '[BOOK_SELECT:' + requestedPage + ':' + allBoundBookTitles.join('|') + ']';
+                  const askMsg = '\n\n[助教書本詢問指示]\n學生詢問第 ' + requestedPage + ' 頁內容，但未指定書名。\n請回覆：同學，請問你說的是哪本書的第 ' + requestedPage + ' 頁呢？\n然後在回覆末尾加上：\n' + bookSelectTag + '\n不要自行猜測是哪本書。';
+                  messages[0].content = messages[0].content + askMsg;
+                  finalScored = []; // 不提供 MD 內容，等學生點選書本
+                  console.log(`[streamMessage] 多本書未指定書名，詢問學生是哪本書第 ${requestedPage} 頁`);
+                } else {
+                  // 只有一本書：直接取第 X 頁
+                  const exactPages = scored.filter((p: any) => p.page === requestedPage);
+                  const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
+                  finalScored = [...exactPages, ...relatedPages].slice(0, 5);
+                }
               } else if (matchedBookTitles.length > 0) {
                 // 有書名匹配：取該書 score 最高的前5頁（至少 score > 0 或書名匹配）
                 finalScored = scored.filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);

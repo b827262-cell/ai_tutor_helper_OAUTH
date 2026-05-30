@@ -2270,7 +2270,7 @@ export default function Chat() {
                           )}
                           {msg.role === "assistant" ? (
                             <ChoiceMessageRenderer
-                              content={msg.content}
+                              content={msg.content.replace(/\[BOOK_SELECT:[^\]]*\]/g, '').trim()}
                               isUserMessage={false}
                               hasAnswered={answeredMsgIds.has(msg.id)}
                               selectedOption={msgSelectedOptions[msg.id] ?? null}
@@ -2354,6 +2354,26 @@ export default function Chat() {
                               )}
                             </div>
                           )}
+                          {/* 書本選擇按鈕：當 AI 訊息含有 [BOOK_SELECT:頁碼:書名1|書名2] 標記時顯示 */}
+                          {msg.role === "assistant" && !isStreaming && (() => {
+                            const bookSelectMatch = msg.content.match(/\[BOOK_SELECT:(\d+):([^\]]+)\]/);
+                            if (!bookSelectMatch) return null;
+                            const pageNum = bookSelectMatch[1];
+                            const bookTitles = bookSelectMatch[2].split('|').filter(Boolean);
+                            return (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {bookTitles.map((title) => (
+                                  <button
+                                    key={title}
+                                    onClick={() => doSendMessage(`《${title}》第${pageNum}頁內容`, [], undefined, 0)}
+                                    className="flex items-center gap-1 px-3 h-7 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-medium hover:bg-blue-100 hover:border-blue-400 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-800 dark:hover:bg-blue-900/50 transition-all"
+                                  >
+                                    <span>📖</span><span>{title}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          })()}
                           {/* 選擇題作答已整合到泡泡內的 ChoiceMessageRenderer，此處不再顯示外部按鈕 */}
                           {/* 展開說明按鈕：當 AI 訊息結尾含有詢問句時顯示 */}
                           {/* AI 訊息泡泡下方快捷按鈕：詳細解說、舉個實例、來個測驗、收藏解說（達上限後隱藏） */}
