@@ -1321,20 +1321,52 @@ ${answerHint}${explanationHint}${extraNotes}
       }
     }),
 
+  /** 截圖 OCR：將貼上的截圖 base64 用 AI Vision 辨識成純文字 */
+  imageOcr: adminProcedure
+    .input(z.object({
+      imageBase64: z.string(), // data:image/... base64
+      hint: z.string().optional(), // 提示（如「題目文字」「選項」等）
+    }))
+    .mutation(async ({ input }) => {
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: "你是一個 OCR 文字辨識助手。請將圖片中的所有文字完整辨識出來，保持原始排版（換行、縮排），不要加任何解釋或額外文字，只輸出辨識到的文字內容。",
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "image_url" as const,
+                image_url: { url: input.imageBase64, detail: "high" as const },
+              },
+              {
+                type: "text" as const,
+                text: input.hint ? `請辨識圖片中的文字（${input.hint}）` : "請辨識圖片中的所有文字",
+              },
+            ],
+          },
+        ],
+      });
+      const text = response?.choices?.[0]?.message?.content ?? "";
+      return { text };
+    }),
+
   /** 批次重新分類：將沒有選項的題目自動改為申論題 */
   batchReclassify: adminProcedure
-    .input(z.object({ bookId: z.number() }))
+    .input(z.object({ bookId: z.number() })) // bookId 實際是 solveBookId（解題書 ID）
     .mutation(async ({ input }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      // 取得該書所有場次的 ID
+      // 取得該解題書所有場次的 ID（用 solveBookId 查詢）
       const sessions = await db2
         .select({ id: smartSolveSessions.id })
         .from(smartSolveSessions)
-        .where(eq(smartSolveSessions.bookId, input.bookId));
+        .where(eq(smartSolveSessions.solveBookId, input.bookId));
       if (sessions.length === 0) return { updated: 0, total: 0 };
       const sessionIds = sessions.map(s => s.id);
-      // 找出所有場次中沒有選項的題目（optionA 為 null 或空字串）
+      // 找出所有場次中沒有選項的題目（optionA 為 null、空字串、或全是空白）
       const questions = await db2
         .select({ id: smartSolveQuestions.id, questionType: smartSolveQuestions.questionType, optionA: smartSolveQuestions.optionA })
         .from(smartSolveQuestions)

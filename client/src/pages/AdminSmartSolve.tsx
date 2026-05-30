@@ -101,6 +101,10 @@ export default function AdminSmartSolve() {
   // 行內編輯（分割畫面）
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [inlineEditData, setInlineEditData] = useState<any>(null);
+  // OCR 截圖辨識
+  const [ocrTarget, setOcrTarget] = useState<string | null>(null); // 目標欄位
+  const [ocrPreviewImg, setOcrPreviewImg] = useState<string | null>(null); // 截圖預覽
+  const ocrPasteRef = useRef<HTMLDivElement>(null);
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -252,6 +256,39 @@ export default function AdminSmartSolve() {
     onSuccess: () => { toast.success("已更新"); refetchDetail(); refetchBooks(); },
     onError: (e) => toast.error(e.message),
   });
+  const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
+    onSuccess: (data) => {
+      if (ocrTarget && data.text) {
+        setInlineEditData((d: any) => ({ ...d, [ocrTarget]: data.text }));
+        toast.success("OCR 辨識完成！");
+      }
+      setOcrTarget(null);
+      setOcrPreviewImg(null);
+    },
+    onError: (e) => { toast.error(e.message); setOcrTarget(null); setOcrPreviewImg(null); },
+  });
+
+  const handleOcrPaste = (fieldKey: string, e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const base64 = ev.target?.result as string;
+          setOcrPreviewImg(base64);
+          setOcrTarget(fieldKey);
+          imageOcr.mutate({ imageBase64: base64, hint: fieldKey === "questionText" ? "題目文字" : fieldKey === "explanation" ? "解析文字" : "標準答案" });
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+    }
+  };
+
   const updateQuestion = trpc.smartSolveAdmin.updateQuestion.useMutation({
     onSuccess: () => { toast.success("題目已更新"); refetchQuestions(); setEditQuestion(null); setInlineEditId(null); setInlineEditData(null); },
     onError: (e) => toast.error(e.message),
@@ -601,8 +638,18 @@ export default function AdminSmartSolve() {
                               {inlineEditData.questionType !== q.questionType && <span className="text-xs text-orange-600">⚠️ 題型已變更</span>}
                             </div>
                             <div>
-                              <p className="text-xs text-muted-foreground mb-1">題目文字</p>
-                              <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" />
+                              <div className="flex items-center justify-between mb-1">
+                                <p className="text-xs text-muted-foreground">題目文字</p>
+                                <span className="text-xs text-blue-500">ℹ️ 可直接貼上截圖自動 OCR</span>
+                              </div>
+                              <div onPaste={(e) => handleOcrPaste("questionText", e)}>
+                                <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" />
+                              </div>
+                              {ocrTarget === "questionText" && imageOcr.isPending && (
+                                <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
+                                  <Loader2 className="w-3 h-3 animate-spin" />截圖 OCR 辨識中...
+                                </div>
+                              )}
                             </div>
                             {inlineEditData.questionType === "multiple_choice" && (
                               <div className="grid grid-cols-2 gap-2">
@@ -623,14 +670,34 @@ export default function AdminSmartSolve() {
                             )}
                             {inlineEditData.questionType === "multiple_choice" && (
                               <div>
-                                <p className="text-xs text-muted-foreground mb-1">解析</p>
-                                <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
+                                <div className="flex items-center justify-between mb-1">
+                                  <p className="text-xs text-muted-foreground">解析</p>
+                                  <span className="text-xs text-blue-500">ℹ️ 可貼上截圖 OCR</span>
+                                </div>
+                                <div onPaste={(e) => handleOcrPaste("explanation", e)}>
+                                  <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
+                                </div>
+                                {ocrTarget === "explanation" && imageOcr.isPending && (
+                                  <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
+                                    <Loader2 className="w-3 h-3 animate-spin" />截圖 OCR 辨識中...
+                                  </div>
+                                )}
                               </div>
                             )}
                             {inlineEditData.questionType === "essay" && (
                               <div>
-                                <p className="text-xs text-muted-foreground mb-1">標準答案 / 解題提示</p>
-                                <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" />
+                                <div className="flex items-center justify-between mb-1">
+                                  <p className="text-xs text-muted-foreground">標準答案 / 解題提示</p>
+                                  <span className="text-xs text-blue-500">ℹ️ 可貼上截圖 OCR</span>
+                                </div>
+                                <div onPaste={(e) => handleOcrPaste("modelAnswer", e)}>
+                                  <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" />
+                                </div>
+                                {ocrTarget === "modelAnswer" && imageOcr.isPending && (
+                                  <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
+                                    <Loader2 className="w-3 h-3 animate-spin" />截圖 OCR 辨識中...
+                                  </div>
+                                )}
                               </div>
                             )}
                             <div className="flex gap-2 pt-1">
@@ -653,8 +720,8 @@ export default function AdminSmartSolve() {
                                   <button onClick={() => jumpToPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
                                 )}
                                 {q.sourceTag && (
-                                  <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 max-w-[160px] truncate" title={q.sourceTag}>
-                                    {q.sourceYear ? `${q.sourceYear}年` : ''}{q.sourceSchool || q.sourceTag}
+                                  <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 max-w-[200px] truncate" title={q.sourceTag}>
+                                    {q.sourceTag}
                                   </span>
                                 )}
                               </div>
