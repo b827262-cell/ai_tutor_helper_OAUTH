@@ -297,6 +297,64 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       } catch { /* 跨書本搜尋失敗不影響主要回答 */ }
     }
 
+    // 5c. 全局 MD 共用搜尋（所有 mdSharedSearch=1 的書本，不限科目，六位助教都可搜尋）
+    if (!isCasual) {
+      try {
+        const { smartBooks: smartBooksTable2 } = await import("../drizzle/schema");
+        // 查詢所有開啟共用搜尋的書本（排除當前書本）
+        const sharedBooks = await db
+          .select({ id: smartBooksTable2.id })
+          .from(smartBooksTable2)
+          .where(and(eq(smartBooksTable2.mdSharedSearch, 1), sql`${smartBooksTable2.id} != ${bookId}`));
+        const sharedBookIds = sharedBooks.map((r: any) => r.id);
+
+        if (sharedBookIds.length > 0) {
+          const rawTokens3 = question.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10);
+          const keywords3: string[] = [...new Set(rawTokens3)].slice(0, 6);
+
+          if (keywords3.length > 0) {
+            const sharedMdResults = await db
+              .select({
+                bookId: pageAiResponseCache.bookId,
+                page: pageAiResponseCache.page,
+                response: pageAiResponseCache.response,
+                bookTitle: smartBooksTable2.title,
+              })
+              .from(pageAiResponseCache)
+              .leftJoin(smartBooksTable2, eq(pageAiResponseCache.bookId, smartBooksTable2.id))
+              .where(
+                and(
+                  eq(pageAiResponseCache.questionType, 'page_markdown'),
+                  sql`${pageAiResponseCache.bookId} IN (${sharedBookIds.join(',')})`
+                )
+              );
+
+            const scored3: Array<{ bookId: number; bookTitle: string; page: number; response: string; score: number }> = [];
+            for (const row of sharedMdResults) {
+              const md = row.response ?? '';
+              let score = 0;
+              for (const kw of keywords3) {
+                if (md.includes(kw)) score++;
+              }
+              if (score > 0) {
+                scored3.push({ bookId: row.bookId!, bookTitle: row.bookTitle ?? '未知書本', page: row.page!, response: md, score });
+              }
+            }
+            scored3.sort((a, b) => b.score - a.score);
+            const topShared = scored3.slice(0, 3);
+            for (const item of topShared) {
+              // 避免與已加入的跨書本內容重複
+              const alreadyAdded = foundSources.find(s => s.bookId === item.bookId && s.page === item.page);
+              if (!alreadyAdded) {
+                bookContent += `\n\n【${item.bookTitle} 第 ${item.page} 頁（共用 MD）】\n${item.response.slice(0, 1500)}`;
+                foundSources.push({ bookId: item.bookId, bookTitle: item.bookTitle, page: item.page, snippet: item.response.slice(0, 200), type: 'book' });
+              }
+            }
+          }
+        }
+      } catch { /* 共用 MD 搜尋失敗不影響主要回答 */ }
+    }
+
     // 6. 搜尋相關章節
     let chapterContent = "";
     if (!isCasual) try {

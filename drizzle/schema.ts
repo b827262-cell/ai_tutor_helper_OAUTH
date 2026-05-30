@@ -2385,6 +2385,7 @@ export const smartBooks = mysqlTable("smart_books", {
   contentType: mysqlEnum("content_type", ['book', 'handout']).default('book').notNull(), // 內容類型：book=書本, handout=講義
   memberJoinUrl: varchar("member_join_url", { length: 1000 }), // 講義用：加入會員系統網址
   teacherBio: text("teacher_bio"), // 老師介紹，供 AI 問答使用
+  mdSharedSearch: tinyint("md_shared_search").default(0).notNull(), // MD 共用搜尋：1=所有助教都可搜尋此書的 MD 建庫內容
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

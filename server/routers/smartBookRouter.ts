@@ -1325,6 +1325,7 @@ export const smartBookAdminRouter = router({
     contentType: z.enum(["book", "handout"]).optional(), // 內容類型
     memberJoinUrl: z.string().optional(), // 講義用：加入會員連結
     teacherBio: z.string().optional(), // 老師介紹
+    mdSharedSearch: z.boolean().optional(), // MD 共用搜尋
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     clearCover: z.boolean().optional(), // true = 刪除封面
@@ -1350,6 +1351,7 @@ export const smartBookAdminRouter = router({
     if (updates.contentType !== undefined) updateData.contentType = updates.contentType;
     if (updates.memberJoinUrl !== undefined) updateData.memberJoinUrl = updates.memberJoinUrl || null;
     if (updates.teacherBio !== undefined) updateData.teacherBio = updates.teacherBio || null;
+    if (updates.mdSharedSearch !== undefined) updateData.mdSharedSearch = updates.mdSharedSearch ? 1 : 0;
 
     // 如果要清除封面
     if (input.clearCover) {

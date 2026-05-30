@@ -1802,6 +1802,7 @@ function BookSettingsDialog({
   const [memberJoinUrl, setMemberJoinUrl] = useState<string>((book as any)?.memberJoinUrl || "");
   const [bookDescription, setBookDescription] = useState<string>((book as any)?.description || "");
   const [teacherBio, setTeacherBio] = useState<string>((book as any)?.teacherBio || "");
+  const [mdSharedSearch, setMdSharedSearch] = useState<boolean>(!!(book as any)?.mdSharedSearch);
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -1827,6 +1828,7 @@ function BookSettingsDialog({
       setMemberJoinUrl((book as any)?.memberJoinUrl || "");
       setBookDescription((book as any)?.description || "");
       setTeacherBio((book as any)?.teacherBio || "");
+      setMdSharedSearch(!!(book as any)?.mdSharedSearch);
     }
   }, [book]);
 
@@ -1889,6 +1891,7 @@ function BookSettingsDialog({
         memberJoinUrl: memberJoinUrl.trim() || undefined,
         description: bookDescription.trim() || undefined,
         teacherBio: teacherBio.trim() || undefined,
+        mdSharedSearch,
       });
     } finally {
       setUploadingCover(false);
@@ -2142,6 +2145,15 @@ function BookSettingsDialog({
               rows={3}
             />
             <p className="text-xs text-gray-500 mt-1">當學生詢問「老師是誰」時，AI 會引用此介紹回答</p>
+          </div>
+
+          {/* MD 共用搜尋 */}
+          <div className="flex items-center justify-between rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
+            <div>
+              <Label className="text-sm font-medium text-blue-900">🔍 MD 共用搜尋</Label>
+              <p className="text-xs text-blue-600 mt-0.5">開啟後，六位 AI 助教（親切、嚴格、幽默學長姊）回答問題時，都可搜尋此書的 MD 建庫內容</p>
+            </div>
+            <Switch checked={mdSharedSearch} onCheckedChange={setMdSharedSearch} />
           </div>
 
           {/* 首次解鎖贈點數 */}
