@@ -3757,6 +3757,9 @@ export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
   explanation: mediumtext("explanation"),           // 解析
   modelAnswer: mediumtext("model_answer"),          // 簡答題標準答案
   pdfPage: int("pdf_page"),                   // 對應 PDF 頁碼
+  sourceTag: varchar("source_tag", { length: 100 }),   // 完整來源標籤（如「113年臺灣大學會計研究所」）
+  sourceYear: int("source_year"),                      // 來源年份（如 113）
+  sourceSchool: varchar("source_school", { length: 100 }), // 來源學校（如「臺灣大學」）
   sortOrder: int("sort_order").default(0).notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },

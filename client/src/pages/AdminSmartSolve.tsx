@@ -652,6 +652,11 @@ export default function AdminSmartSolve() {
                                 {q.pdfPage && (
                                   <button onClick={() => jumpToPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
                                 )}
+                                {q.sourceTag && (
+                                  <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 max-w-[160px] truncate" title={q.sourceTag}>
+                                    {q.sourceYear ? `${q.sourceYear}年` : ''}{q.sourceSchool || q.sourceTag}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-sm line-clamp-2 text-foreground" dangerouslySetInnerHTML={{ __html: q.questionText }} />
                               {q.questionType === "multiple_choice" && q.correctAnswer && (

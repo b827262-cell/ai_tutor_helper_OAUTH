@@ -752,7 +752,11 @@ export const smartSolveAdminRouter = router({
 3. 提取題號、題目內容、選項、正確答案、解析
 4. 解析標籤可能是「${explLabel}」「解析」「詳解」等
 5. 若本段沒有題目，回傳空陣列
-6. 只回傳 JSON，不要其他文字`;
+6. 識別每題末尾的來源標記（格式如「(113年臺灣大學會計研究所)」「(112年政治大學財管所)」等）：
+   - sourceTag：完整來源字串（去掉括號），如「113年臺灣大學會計研究所」；若無則填空字串
+   - sourceYear：民國年份數字，如 113；若無則填 0
+   - sourceSchool：學校名稱，如「臺灣大學」；若無則填空字串
+7. 只回傳 JSON，不要其他文字`;
 
           let globalSortOrder = 0;
           let totalExtracted = 0;
@@ -795,8 +799,11 @@ export const smartSolveAdminRouter = router({
                               explanation: { type: "string" },
                               modelAnswer: { type: "string" },
                               pdfPage: { type: "integer" },
+                              sourceTag: { type: "string" },
+                              sourceYear: { type: "integer" },
+                              sourceSchool: { type: "string" },
                             },
-                            required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage"],
+                            required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage", "sourceTag", "sourceYear", "sourceSchool"],
                             additionalProperties: false,
                           },
                         },
@@ -829,6 +836,9 @@ export const smartSolveAdminRouter = router({
                     explanation: q.explanation || null,
                     modelAnswer: q.modelAnswer || null,
                     pdfPage: q.pdfPage || chunk[0].page,
+                    sourceTag: q.sourceTag || null,
+                    sourceYear: q.sourceYear || null,
+                    sourceSchool: q.sourceSchool || null,
                     sortOrder: globalSortOrder++,
                   }))
                 );
