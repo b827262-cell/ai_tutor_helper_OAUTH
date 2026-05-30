@@ -521,21 +521,29 @@ function TutorCard({
         />
       </div>
 
-      {/* 名稱 + 抬頭 */}
+      {/* 名稱 */}
       <span className="mt-1 text-xs sm:text-sm font-semibold text-foreground leading-tight text-center">
         {tutor.tag} {tutor.name}
       </span>
-      {displayTitle && (
-        <span className="text-[10px] text-blue-600 font-medium leading-tight text-center mt-0.5 truncate w-full px-1">
+
+      {/* 抬頭（優先顯示，字體明顯） */}
+      {displayTitle ? (
+        <span className="text-[11px] sm:text-xs font-bold text-blue-600 leading-tight text-center mt-0.5 px-1 w-full truncate">
           {displayTitle}
+        </span>
+      ) : (
+        <span className="text-[10px] sm:text-xs text-muted-foreground text-center leading-tight mt-0.5 line-clamp-1">
+          {displayDesc}
         </span>
       )}
 
-      {/* 說明文字：有進行中對話則顯示副標題，否則顯示擅長科目或預設描述 */}
-      <span className="mt-0.5 text-[10px] sm:text-xs text-center leading-tight line-clamp-2">
+      {/* 進行中狀態（最下方） */}
+      <span className="mt-0.5 text-[10px] sm:text-xs text-center leading-tight">
         {hasActiveConv
           ? <span className="font-semibold" style={{color: '#3e53bb'}}>進行中，點擊繼續</span>
-          : <span className="text-muted-foreground">{displayDesc}</span>
+          : displayTitle
+            ? <span className="text-muted-foreground text-[9px] sm:text-[10px] line-clamp-1">{displayDesc}</span>
+            : null
         }
       </span>
 
