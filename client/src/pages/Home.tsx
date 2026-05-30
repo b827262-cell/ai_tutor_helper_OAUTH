@@ -163,6 +163,12 @@ export default function Home() {
     personaSettingsData.map(s => [s.chatStyle, s])
   );
 
+  // 查詢各助教顯示開關
+  const { data: personaVisibility = {} } = trpc.personaBookBinding.getPersonaVisibility.useQuery();
+  // 過濾出可見的助教
+  const visibleBrothers = brothers.filter(t => personaVisibility[t.style] !== false);
+  const visibleSisters = sisters.filter(t => personaVisibility[t.style] !== false);
+
   // 一次查詢所有助教的進行中對話（首頁載入時查詢）
   const { data: allActiveConvs, refetch: refetchAllActive } = trpc.conversation.getAllActiveByStyle.useQuery(undefined, {
     staleTime: 0, // 每次進入首頁都重新查詢
@@ -288,34 +294,45 @@ export default function Home() {
         <div className="max-w-3xl mx-auto mb-8">
 
           {/* 學長排（上） */}
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            {brothers.map((tutor) => (
-              <TutorCard
-                key={tutor.style}
-                tutor={tutor}
-                isSelected={selectedStyle === tutor.style}
-                isLoading={startingStyle === tutor.style}
-                activeConvInfo={allActiveConvs?.[tutor.style]}
-                personaSetting={personaSettingsMap[tutor.style]}
-                onClick={() => handleSelectTutor(tutor.style)}
-              />
-            ))}
-          </div>
+          {visibleBrothers.length > 0 && (
+            <div className={`grid gap-3 mb-3 ${visibleBrothers.length === 1 ? 'grid-cols-1 max-w-[180px] mx-auto' : visibleBrothers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {visibleBrothers.map((tutor) => (
+                <TutorCard
+                  key={tutor.style}
+                  tutor={tutor}
+                  isSelected={selectedStyle === tutor.style}
+                  isLoading={startingStyle === tutor.style}
+                  activeConvInfo={allActiveConvs?.[tutor.style]}
+                  personaSetting={personaSettingsMap[tutor.style]}
+                  onClick={() => handleSelectTutor(tutor.style)}
+                />
+              ))}
+            </div>
+          )}
 
           {/* 學姊排（下） */}
-          <div className="grid grid-cols-3 gap-3">
-            {sisters.map((tutor) => (
-              <TutorCard
-                key={tutor.style}
-                tutor={tutor}
-                isSelected={selectedStyle === tutor.style}
-                isLoading={startingStyle === tutor.style}
-                activeConvInfo={allActiveConvs?.[tutor.style]}
-                personaSetting={personaSettingsMap[tutor.style]}
-                onClick={() => handleSelectTutor(tutor.style)}
-              />
-            ))}
-          </div>
+          {visibleSisters.length > 0 && (
+            <div className={`grid gap-3 ${visibleSisters.length === 1 ? 'grid-cols-1 max-w-[180px] mx-auto' : visibleSisters.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {visibleSisters.map((tutor) => (
+                <TutorCard
+                  key={tutor.style}
+                  tutor={tutor}
+                  isSelected={selectedStyle === tutor.style}
+                  isLoading={startingStyle === tutor.style}
+                  activeConvInfo={allActiveConvs?.[tutor.style]}
+                  personaSetting={personaSettingsMap[tutor.style]}
+                  onClick={() => handleSelectTutor(tutor.style)}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* 全部隱藏時顯示提示 */}
+          {visibleBrothers.length === 0 && visibleSisters.length === 0 && (
+            <div className="text-center py-8 text-muted-foreground">
+              <p className="text-sm">目前沒有可用的 AI 助教，請稍後再試。</p>
+            </div>
+          )}
         </div>
 
         {/* 立即開始按鈕 - 已隱藏 */}

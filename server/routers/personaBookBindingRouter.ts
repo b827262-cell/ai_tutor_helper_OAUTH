@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { personaBookBindings, smartBooks, personaSettings } from "../../drizzle/schema";
+import { personaBookBindings, smartBooks, personaSettings, systemSettings } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
@@ -132,6 +132,42 @@ const getPublicPersonaSettings = publicProcedure.query(async () => {
   return settings;
 });
 
+const PERSONA_VISIBILITY_KEY = 'persona_visibility';
+
+// 公開查詢：各助教是否顯示（學生端需要）
+const getPersonaVisibility = publicProcedure.query(async () => {
+  const db2 = await getDb();
+  // 預設全部顯示
+  const defaultVisibility: Record<string, boolean> = {};
+  for (const s of VALID_CHAT_STYLES) defaultVisibility[s] = true;
+  if (!db2) return defaultVisibility;
+  const rows = await db2.select().from(systemSettings).where(eq(systemSettings.key, PERSONA_VISIBILITY_KEY));
+  if (rows.length === 0) return defaultVisibility;
+  try {
+    const saved = JSON.parse(rows[0].value) as Record<string, boolean>;
+    // 合併預設值（確保新增助教也有預設）
+    return { ...defaultVisibility, ...saved };
+  } catch {
+    return defaultVisibility;
+  }
+});
+
+// 管理員：設定各助教顯示狀態
+const setPersonaVisibility = adminProcedure
+  .input(z.object({ visibility: z.record(z.boolean()) }))
+  .mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const value = JSON.stringify(input.visibility);
+    const existing = await db2.select().from(systemSettings).where(eq(systemSettings.key, PERSONA_VISIBILITY_KEY));
+    if (existing.length > 0) {
+      await db2.update(systemSettings).set({ value }).where(eq(systemSettings.key, PERSONA_VISIBILITY_KEY));
+    } else {
+      await db2.insert(systemSettings).values({ key: PERSONA_VISIBILITY_KEY, value, description: 'AI 助教顯示開關' });
+    }
+    return { success: true };
+  });
+
 export const personaBookBindingRouter = router({
   getBindings,
   setBindings,
@@ -140,4 +176,6 @@ export const personaBookBindingRouter = router({
   getPersonaSettings,
   setPersonaSetting,
   getPublicPersonaSettings,
+  getPersonaVisibility,
+  setPersonaVisibility,
 });
