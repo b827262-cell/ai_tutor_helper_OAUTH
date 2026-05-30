@@ -3923,7 +3923,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                 </div>
               ) : mdPreviewData ? (
                 <div className="prose max-w-none">
-                  <MarkdownRenderer content={mdPreviewData.markdown ?? ''} />
+                  <MarkdownRenderer>{mdPreviewData.markdown ?? ''}</MarkdownRenderer>
                   <p className="text-xs text-gray-400 mt-4 border-t pt-2">
                     建庫時間：{mdPreviewData.updatedAt ? new Date(mdPreviewData.updatedAt).toLocaleString() : '-'}
                   </p>
