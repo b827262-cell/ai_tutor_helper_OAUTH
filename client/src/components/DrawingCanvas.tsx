@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+export type BackgroundTemplate = 'blank' | 'lined' | 'grid' | 'dotted';
+
 export interface DrawingCanvasProps {
   questionText?: string;
   onSubmit: (imageDataUrl: string, pagesJson?: string) => void;
@@ -25,6 +27,7 @@ export interface DrawingCanvasProps {
   onNewNote?: () => void; // clear canvas and start fresh (new note)
   onDeleteNote?: () => void; // delete current note
   onLoadBackground?: () => void; // 重新載入本頁 PDF 背景（由父層觸發截圖）
+  defaultTemplate?: BackgroundTemplate; // 預設底圖樣板（空白筆記用）
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -116,17 +119,50 @@ const MATH_SYMBOLS = [
 ];
 
 // ─── 繪圖輔助 ──────────────────────────────────────────────────────────────
-function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
+
+function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, template: BackgroundTemplate = 'lined') {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = "#e5e7eb";
-  ctx.lineWidth = 0.5;
-  for (let y = 36; y < h; y += 36) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  if (template === 'blank') {
+    // 純白，不畫任何線
+    return;
   }
-  ctx.strokeStyle = "#fca5a5";
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(48, 0); ctx.lineTo(48, h); ctx.stroke();
+  if (template === 'lined') {
+    // 橫線（每 36px 一條）+ 左側紅色邊線
+    ctx.strokeStyle = "#e5e7eb";
+    ctx.lineWidth = 0.5;
+    for (let y = 36; y < h; y += 36) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    ctx.strokeStyle = "#fca5a5";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(48, 0); ctx.lineTo(48, h); ctx.stroke();
+    return;
+  }
+  if (template === 'grid') {
+    // 方格（每 36px 橫線 + 縱線）
+    ctx.strokeStyle = "#e5e7eb";
+    ctx.lineWidth = 0.5;
+    for (let y = 36; y < h; y += 36) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let x = 36; x < w; x += 36) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    return;
+  }
+  if (template === 'dotted') {
+    // 點陣（每 24px 一個點）
+    ctx.fillStyle = "#d1d5db";
+    for (let y = 24; y < h; y += 24) {
+      for (let x = 24; x < w; x += 24) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
 }
 
 function drawCatmullRom(ctx: CanvasRenderingContext2D, points: Point[], color: string, baseWidth: number, isEraser: boolean, isHighlighter = false) {
@@ -360,6 +396,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── 背景圖 ────────────────────────────────────────────────────────────────
   const bgImageRef = useRef<HTMLImageElement | null>(null);
   const [bgImageLoaded, setBgImageLoaded] = useState(false);
+  // 多頁背景圖（每頁各自的背景圖，第 0 頁用 bgImageRef）
+  const pageBgImagesRef = useRef<(HTMLImageElement | null)[]>([null]);
+  // 底圖樣板（空白筆記用）
+  const [bgTemplate, setBgTemplate] = useState<BackgroundTemplate>(defaultTemplate ?? 'lined');
+  const bgTemplateRef = useRef<BackgroundTemplate>(defaultTemplate ?? 'lined');
+  const [showTemplateMenu, setShowTemplateMenu] = useState(false);
 
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
@@ -444,8 +486,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
       ctx.restore();
     } else {
-      // 無背景圖時底層畫白底網格
-      drawBackground(ctx, w, h);
+      // 無背景圖時底層畫白底（使用選擇的樣板）
+      drawBackground(ctx, w, h, bgTemplateRef.current);
     }
   }, [canvasSize]);
 
@@ -461,6 +503,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // 背景圖載入完成後觸發底層重繪
   useEffect(() => { if (bgImageLoaded) { redrawBg(); redrawAll(); } }, [bgImageLoaded]);
+  // bgTemplate 變化時同步 ref 並重繪底圖
+  useEffect(() => { bgTemplateRef.current = bgTemplate; redrawBg(); }, [bgTemplate, redrawBg]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -643,19 +687,21 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPage);
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(page.items.length > 0 || page.textItems.length > 0 || page.imageItems.length > 0);
-    // 第 0 頁有 PDF 背景圖，其他頁是空白
-    // bgImageRef 已經在 useEffect 中透過 backgroundImage prop 載入
-    // 切換到非第 0 頁時清空背景圖；切回第 0 頁時重新載入
-    if (newPage !== 0) {
-      bgImageRef.current = null;
-      setBgImageLoaded(false);
-    } else if (backgroundImage) {
-      // 切回第 0 頁：重新載入背景圖
+    // 切換頁面時，載入該頁的背景圖（pageBgImagesRef 儲存每頁背景）
+    const newBg = pageBgImagesRef.current[newPage] ?? (newPage === 0 ? null : null);
+    if (newBg) {
+      bgImageRef.current = newBg;
+      setBgImageLoaded(true);
+    } else if (newPage === 0 && backgroundImage) {
+      // 第 0 頁：重新載入原始背景圖
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => { bgImageRef.current = img; setBgImageLoaded(true); };
       img.onerror = () => { bgImageRef.current = null; setBgImageLoaded(false); };
       img.src = backgroundImage;
+    } else {
+      bgImageRef.current = null;
+      setBgImageLoaded(false);
     }
     redrawAll();
   }, [currentPage, stickyNotes, backgroundImage, redrawAll]);
@@ -668,7 +714,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItems: [...imageItemsRef.current],
       stickyNotes: [...stickyNotes],
     };
-    // 新增空白頁
+    // 新增頁（若有 PDF 背景圖，複製到新頁）
     const newPageIdx = pagesRef.current.length;
     pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
     setTotalPages(pagesRef.current.length);
@@ -680,9 +726,16 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
-    // 新頁不繼承 PDF 背景圖，顯示空白畫板
-    bgImageRef.current = null;
-    setBgImageLoaded(false);
+    // 若有 PDF 背景圖，複製到新頁（讓新頁也有同一本書的背景）
+    const currentBg = pageBgImagesRef.current[currentPage] ?? bgImageRef.current;
+    if (currentBg) {
+      pageBgImagesRef.current[newPageIdx] = currentBg;
+      bgImageRef.current = currentBg;
+      setBgImageLoaded(true);
+    } else {
+      bgImageRef.current = null;
+      setBgImageLoaded(false);
+    }
     redrawAll();
   }, [currentPage, stickyNotes, redrawAll]);
 
@@ -1061,10 +1114,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.translate(0, offsetY);
 
       // 畫背景（object-fit:contain 保持比例，白底置中）
-      if (bgImageRef.current && p === 0) {
+      const pageBgImg = pageBgImagesRef.current[p] ?? (p === 0 ? bgImageRef.current : null);
+      if (pageBgImg) {
         mctx.fillStyle = "#ffffff";
         mctx.fillRect(0, 0, PAGE_W, PAGE_H);
-        const img = bgImageRef.current;
+        const img = pageBgImg;
         const imgAspect = img.naturalWidth / img.naturalHeight;
         const canvasAspect = PAGE_W / PAGE_H;
         let drawW: number, drawH: number, drawX: number, drawY: number;
@@ -1077,7 +1131,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         }
         mctx.drawImage(img, drawX, drawY, drawW, drawH);
       } else {
-        drawBackground(mctx, PAGE_W, PAGE_H);
+        drawBackground(mctx, PAGE_W, PAGE_H, bgTemplateRef.current);
       }
 
       // 畫筆跡和形狀
@@ -1133,10 +1187,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const sctx = saveCanvas.getContext("2d")!;
     sctx.scale(dpr, dpr);
     // 背景（object-fit:contain 保持比例，白底置中）
-    if (bgImageRef.current) {
+    const saveBgImg = pageBgImagesRef.current[currentPage] ?? bgImageRef.current;
+    if (saveBgImg) {
       sctx.fillStyle = "#ffffff";
       sctx.fillRect(0, 0, PAGE_W, PAGE_H);
-      const img = bgImageRef.current;
+      const img = saveBgImg;
       const imgAspect = img.naturalWidth / img.naturalHeight;
       const canvasAspect = PAGE_W / PAGE_H;
       let drawW: number, drawH: number, drawX: number, drawY: number;
@@ -1149,7 +1204,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       }
       sctx.drawImage(img, drawX, drawY, drawW, drawH);
     } else {
-      drawBackground(sctx, PAGE_W, PAGE_H);
+      drawBackground(sctx, PAGE_W, PAGE_H, bgTemplateRef.current);
     }
     // 筆跡和形狀
     for (const item of pagesRef.current[currentPage].items) {
@@ -1565,6 +1620,63 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                 載入本頁書本
               </Button>
+            )}
+            {/* 空白筆記按鈕（含底圖樣板選擇） */}
+            {noteMode && (
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-xs border-green-400 text-green-700 hover:bg-green-50"
+                  onClick={() => setShowTemplateMenu(v => !v)}
+                  title="新增空白筆記（選擇底圖樣板）"
+                >
+                  <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                  空白筆記
+                  <svg className="w-3 h-3 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                </Button>
+                {showTemplateMenu && (
+                  <div className="absolute bottom-full mb-1 right-0 bg-white dark:bg-zinc-800 border rounded-lg shadow-lg p-1 z-50 min-w-[140px]">
+                    {([
+                      { key: 'blank', label: '純白', icon: '□' },
+                      { key: 'lined', label: '橫線（預設）', icon: '☰' },
+                      { key: 'grid', label: '方格', icon: '⋯' },
+                      { key: 'dotted', label: '點陣', icon: '⋱' },
+                    ] as { key: BackgroundTemplate; label: string; icon: string }[]).map(t => (
+                      <button
+                        key={t.key}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs rounded hover:bg-muted transition-colors ${
+                          bgTemplate === t.key ? 'bg-green-50 text-green-700 font-medium' : 'text-foreground'
+                        }`}
+                        onClick={() => {
+                          // 清空畫板並切換底圖
+                          pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
+                          pageBgImagesRef.current = [null];
+                          itemsRef.current = [];
+                          textItemsRef.current = []; setTextItems([]);
+                          imageItemsRef.current = []; setImageItems([]);
+                          setStickyNotes([]);
+                          setCurrentPage(0);
+                          setTotalPages(1);
+                          setHasContent(false);
+                          setSelectedId(null); selectedIdRef.current = null;
+                          // 清除 PDF 背景圖
+                          bgImageRef.current = null;
+                          setBgImageLoaded(false);
+                          // 設定樣板
+                          setBgTemplate(t.key);
+                          bgTemplateRef.current = t.key;
+                          setShowTemplateMenu(false);
+                          setTimeout(() => { redrawBg(); redrawAll(); }, 0);
+                        }}
+                      >
+                        <span className="text-base leading-none">{t.icon}</span>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             {onNewNote && (
               <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => {

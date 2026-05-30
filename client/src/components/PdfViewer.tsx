@@ -190,9 +190,10 @@ export default function PdfViewer({
   // 父容器（position:relative div）的 ref，用於計算相對位置
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
-  // 截圖函式：優先嘗試 canvas.toDataURL，若被 CORS 污染則 fallback 到 html2canvas
+  // 截圖函式：合成 PDF.js canvas + 螢光筆 overlay canvas（高解析度輸出）
   const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void) => {
-    const canvases = targetRef.querySelectorAll("canvas");
+    const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
+    // 找最大面積的 PDF.js canvas（主畫面）
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
     canvases.forEach(c => {
@@ -200,13 +201,33 @@ export default function PdfViewer({
       if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
     const dpr = window.devicePixelRatio || 1;
-    // 先嘗試直接讀取 PDF.js canvas（高解析度，最快）
+    // 嘗試合成 PDF canvas + 螢光筆 overlay（高解析度）
     if (mainCanvas) {
       try {
-        const dataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
-        // 確認不是空白（空白 canvas 的 dataUrl 長度很短）
-        if (dataUrl && dataUrl.length > 5000) {
-          callback(dataUrl);
+        const pdfDataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
+        if (pdfDataUrl && pdfDataUrl.length > 5000) {
+          // 找螢光筆 overlay canvas（面積比主 canvas 小，且不是主 canvas）
+          const overlayCanvas = highlightCanvasRef.current;
+          if (overlayCanvas && overlayCanvas !== mainCanvas && overlayCanvas.width > 0) {
+            // 合成：建立一個與 PDF canvas 等大的合成 canvas
+            const merged = document.createElement("canvas");
+            merged.width = mainCanvas.width;
+            merged.height = mainCanvas.height;
+            const mctx = merged.getContext("2d")!;
+            // 先畫 PDF
+            mctx.drawImage(mainCanvas, 0, 0);
+            // 再疊螢光筆（縮放到 PDF canvas 尺寸）
+            try {
+              mctx.drawImage(overlayCanvas, 0, 0, merged.width, merged.height);
+            } catch { /* overlay 可能被污染，忽略 */ }
+            const mergedUrl = merged.toDataURL("image/png");
+            if (mergedUrl && mergedUrl.length > 5000) {
+              callback(mergedUrl);
+              return;
+            }
+          }
+          // 無 overlay 或合成失敗，直接用 PDF canvas
+          callback(pdfDataUrl);
           return;
         }
       } catch {
@@ -226,13 +247,12 @@ export default function PdfViewer({
         const dataUrl = c.toDataURL("image/jpeg", 0.92);
         callback(dataUrl);
       }).catch(() => {
-        // 最後 fallback：嘗試直接讀 canvas（即使可能被污染）
         if (mainCanvas) {
           try { callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png")); } catch { /* 無法截圖 */ }
         }
       });
     });
-  }, []);
+  }, [highlightCanvasRef]);
 
   const captureCurrentPage = useCallback(() => {
     if (!onCapture) return;

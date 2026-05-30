@@ -1069,3 +1069,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] smartSolveRouter.ts：新增 preGenerateExplanations API（批次預生成詳解，僅管理員）
 - [x] SmartSolveTab.tsx：呼叫 solveQuestion 時傳入 questionId
 - [x] AdminSmartSolve.tsx：場次題目操作區加入「預生成詳解」按鈕（綠色）
+
+## 2026-05-31 手寫筆記改善
+
+- [ ] 點擊「手寫筆記」按鈕時，直接觸發高解析截圖（含螢光筆 overlay 合成）並開啟畫板
+- [ ] 新增「空白筆記」按鈕（在畫板工具列），點擊後可選底圖樣式（純白/橫線/方格/點陣）
+- [ ] DrawingCanvas 新增 backgroundTemplate prop，用於空白筆記底圖
+- [ ] 新增頁面時，若有 PDF 背景則複製同一背景到新頁（而非空白）
+- [ ] 提升截圖解析度：合成 PDF canvas + 螢光筆 overlay canvas 再輸出

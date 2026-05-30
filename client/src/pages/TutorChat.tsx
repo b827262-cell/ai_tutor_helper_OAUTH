@@ -2675,14 +2675,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
               onClick={() => {
-                // 直接開啟空白畫板，用戶可在畫板內按「載入本頁書本」再截圖
-                setPdfDrawingOpen(true);
-                setPdfDrawingBg(null);
-                setPdfDrawingPage(currentPage);
-                setPdfDrawingNoteId(null);
-                setPdfDrawingJson(undefined);
+                // 直接觸發截圖並開啟畫板（含螢光筆合成）
+                setPendingDrawingCapture(true);
+                const scaleWas = pdfScale;
+                const needScaleReset = Math.round(scaleWas * 100) !== 100;
+                if (needScaleReset) {
+                  pendingScaleRestoreRef.current = null;
+                  setPdfScale(1.0);
+                  setTimeout(() => setBookCaptureTs(Date.now()), 50);
+                } else {
+                  setBookCaptureTs(Date.now());
+                }
               }}
-              title="開啟空白畫板（可在畫板內載入本頁 PDF）"
+              title="開啟手寫筆記（自動載入當前 PDF 頁面）"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span>手寫筆記</span>
