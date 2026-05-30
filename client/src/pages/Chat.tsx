@@ -1987,58 +1987,22 @@ export default function Chat() {
               <div className="min-w-0" style={{maxWidth: '160px'}}>
                 <h1 className="text-sm font-semibold truncate">{conversationQuery.data?.title || "歷史對話"}</h1>
               </div>
-              {/* 助教選擇（精簡版） */}
-              {(() => {
-                const hasMessages = (messagesQuery.data?.length || 0) > 0;
-                return (
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <select
-                      value={chatStyle}
-                      disabled={hasMessages}
-                      onChange={(e) => {
-                        const val = e.target.value as ChatStyle;
-                        setChatStyle(val);
-                        updateProfileMutation.mutate({ chatStyle: val });
-                      }}
-                      title={hasMessages ? '對話進行中無法切換助教，請開新對話來切換' : '選擇 AI 助教風格'}
-                      className={cn(
-                        'text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary h-7',
-                        hasMessages ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-                      )}
-                    >
-                      <option value="sister_kind">👩‍🎓 親切學姊</option>
-                      <option value="sister_strict">👩‍🎓 嚴格學姊</option>
-                      <option value="sister_funny">👩‍🎓 幽默學姊</option>
-                      <option value="brother_kind">🎓 親切學長</option>
-                      <option value="brother_strict">🎓 嚴格學長</option>
-                      <option value="brother_funny">🎓 幽默學長</option>
-                    </select>
-                    {hasMessages && (
-                      <button
-                        title="已鎖定助教，開新對話可解鎖"
-                        className="text-amber-500 hover:text-amber-600 flex-shrink-0"
-                        onClick={handleNewConversation}
-                        disabled={createConversationMutation.isPending}
-                      >
-                        <Lock className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      onClick={handleNewConversation}
-                      disabled={createConversationMutation.isPending}
-                      title="開新對話"
-                      className="h-7 text-xs text-primary border border-primary rounded-md px-2 hover:bg-primary hover:text-primary-foreground whitespace-nowrap disabled:opacity-50 flex items-center gap-1"
-                    >
-                      {createConversationMutation.isPending ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Plus className="w-3 h-3" />
-                      )}
-                      <span className="hidden sm:inline">新對話</span>
-                    </button>
-                  </div>
-                );
-              })()}
+              {/* 新對話按鈕 */}
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <button
+                  onClick={handleNewConversation}
+                  disabled={createConversationMutation.isPending}
+                  title="開新對話"
+                  className="h-7 text-xs text-primary border border-primary rounded-md px-2 hover:bg-primary hover:text-primary-foreground whitespace-nowrap disabled:opacity-50 flex items-center gap-1"
+                >
+                  {createConversationMutation.isPending ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                  <span className="hidden sm:inline">新對話</span>
+                </button>
+              </div>
               {/* 彈性空間 */}
               <div className="flex-1" />
               {/* 分隔線 */}

@@ -164,7 +164,8 @@ export default function Home() {
   );
 
   // 查詢各助教顯示開關
-  const { data: personaVisibility = {} } = trpc.personaBookBinding.getPersonaVisibility.useQuery();
+  const { data: personaVisibility, isLoading: visibilityLoading } = trpc.personaBookBinding.getPersonaVisibility.useQuery();
+  const resolvedVisibility = personaVisibility ?? {};
 
   // 一次查詢所有助教的進行中對話（首頁載入時查詢）
   const { data: allActiveConvs, refetch: refetchAllActive } = trpc.conversation.getAllActiveByStyle.useQuery(undefined, {
@@ -253,8 +254,8 @@ export default function Home() {
   const brothers = TUTORS.filter(t => t.style.startsWith('brother'));
   const sisters = TUTORS.filter(t => t.style.startsWith('sister'));
   // 過濾出可見的助教
-  const visibleBrothers = brothers.filter(t => personaVisibility[t.style] !== false);
-  const visibleSisters = sisters.filter(t => personaVisibility[t.style] !== false);
+  const visibleBrothers = visibilityLoading ? [] : brothers.filter(t => resolvedVisibility[t.style] !== false);
+  const visibleSisters = visibilityLoading ? [] : sisters.filter(t => resolvedVisibility[t.style] !== false);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
@@ -293,6 +294,30 @@ export default function Home() {
         {/* 助教選擇區 */}
         <div className="max-w-4xl mx-auto mb-8">
 
+          {/* Loading skeleton */}
+          {visibilityLoading && (
+            <div className="grid grid-cols-3 gap-4 mb-4">
+              {[1,2,3].map(i => (
+                <div key={i} className="rounded-2xl border-2 border-muted bg-muted/30 p-3 pt-5 flex flex-col items-center animate-pulse">
+                  <div className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 rounded-xl bg-muted" />
+                  <div className="mt-2 h-4 w-16 rounded bg-muted" />
+                  <div className="mt-1 h-3 w-20 rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          )}
+          {visibilityLoading && (
+            <div className="grid grid-cols-3 gap-4">
+              {[1,2,3].map(i => (
+                <div key={i} className="rounded-2xl border-2 border-muted bg-muted/30 p-3 pt-5 flex flex-col items-center animate-pulse">
+                  <div className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 rounded-xl bg-muted" />
+                  <div className="mt-2 h-4 w-16 rounded bg-muted" />
+                  <div className="mt-1 h-3 w-20 rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* 學長排（上） */}
           {visibleBrothers.length > 0 && (
             <div className={`grid gap-4 mb-4 ${visibleBrothers.length === 1 ? 'grid-cols-1 max-w-[260px] mx-auto' : visibleBrothers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
@@ -328,7 +353,7 @@ export default function Home() {
           )}
 
           {/* 全部隱藏時顯示提示 */}
-          {visibleBrothers.length === 0 && visibleSisters.length === 0 && (
+          {!visibilityLoading && visibleBrothers.length === 0 && visibleSisters.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
               <p className="text-sm">目前沒有可用的 AI 助教，請稍後再試。</p>
             </div>
