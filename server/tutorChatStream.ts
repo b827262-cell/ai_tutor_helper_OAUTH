@@ -490,15 +490,18 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       : "";
 
     // 書本基本資訊（永遠注入，不依賴 MD 搜尋）
-    // 取得所有章節以提供章節總數
-    let allChapters: Array<{ id: number; title: string; chapterNumber: number | null }> = [];
+    // 取得大章（parentChapterId IS NULL）以提供正確章節總數
+    let allChapters: Array<{ id: number; title: string; chapterNumber: number | null; parentChapterId: number | null }> = [];
     try {
       allChapters = await db
-        .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber })
+        .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber, parentChapterId: smartBookChapters.parentChapterId })
         .from(smartBookChapters)
         .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.isEnabled, 1)))
         .orderBy(asc(smartBookChapters.sortOrder));
     } catch { /* 章節查詢失敗不影響主要回答 */ }
+
+    // 只取大章（parentChapterId 為 null 的），用來告知 AI 正確的章數
+    const mainChapters = allChapters.filter(c => c.parentChapterId === null);
 
     const bookBasicInfoLines = [
       `【書本基本資訊（來自資料庫，絕對正確，不得說不知道）】`,
@@ -506,7 +509,9 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       book.author ? `- 作者：${book.author} 老師（必須直接回答，不得說不知道）` : null,
       book.examType ? `- 類科：${book.examType}` : null,
       book.totalPages ? `- 總頁數：${book.totalPages} 頁` : null,
-      allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null,
+      mainChapters.length > 0
+        ? `- 章節總數：${mainChapters.length} 章（${mainChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節`
+        : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null),
     ].filter(Boolean).join('\n');
 
     // 將書本基本資訊加入 system prompt（最高優先級）
