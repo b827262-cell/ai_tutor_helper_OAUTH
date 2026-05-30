@@ -372,6 +372,7 @@ export const smartSolveAdminRouter = router({
           // --- 策略 B：年份考試標題（如：「113年臺灣大學……」）---
           // 做法：先從目錄抓出唯一標題，再全書揃尋找標題實際出現的 PDF 頁碼
           // sessionMode='chapter' 時強制用策略 A，sessionMode='exam_year' 時跳過策略 A、強制用策略 B
+          // auto 模式：策略 A 已找到 ≥ 2 個章節時，不再執行策略 B
           if (input.sessionMode === 'chapter') {
             // 強制用策略 A，不再執行策略 B
             console.log(`[smartSolve] sessionMode=chapter, 強制用策略 A`);
@@ -380,6 +381,7 @@ export const smartSolveAdminRouter = router({
             uniqueMatches.length = 0;
             console.log(`[smartSolve] sessionMode=exam_year, 強制用策略 B`);
           }
+          // auto 模式下：策略 A 已找到足夠章節 → 跳過策略 B
           if (uniqueMatches.length < 2 && input.sessionMode !== 'chapter') {
             await db2.update(smartSolveBooks).set({ processingStep: "偵測考試來源格式，掃描全書找實際頁碼..." }).where(eq(smartSolveBooks.id, input.solveBookId));
 
