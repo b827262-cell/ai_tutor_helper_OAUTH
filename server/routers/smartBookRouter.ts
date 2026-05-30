@@ -1507,6 +1507,16 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 批次刪除節（子章節） */
+  batchDeleteChapters: adminProcedure.input(z.object({
+    ids: z.array(z.number()).min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookChapters).where(inArray(smartBookChapters.id, input.ids));
+    return { success: true, deleted: input.ids.length };
+  }),
+
   /** 重新處理書本（重新偵測章節，如果失敗則從 S3 重新下載 PDF） */
   reprocess: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();

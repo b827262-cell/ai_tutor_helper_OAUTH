@@ -488,6 +488,16 @@ function ChapterEditor({
   const [editingSubEnd, setEditingSubEnd] = useState(1);
   const [editingSubTitleId, setEditingSubTitleId] = useState<number | null>(null);
   const [editingSubTitleValue, setEditingSubTitleValue] = useState('');
+  const [selectedSubIds, setSelectedSubIds] = useState<Set<number>>(new Set());
+  const [batchDeleteChapterId, setBatchDeleteChapterId] = useState<number | null>(null);
+
+  const batchDeleteChapters = trpc.smartBookAdmin.batchDeleteChapters.useMutation({
+    onSuccess: () => {
+      setSelectedSubIds(new Set());
+      setBatchDeleteChapterId(null);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+    }
+  });
 
   const chapters = data?.chapters || [];
   // 只顯示主章節（無 parentChapterId）
@@ -862,11 +872,57 @@ function ChapterEditor({
                 {/* 節列表 */}
                 {hasSubs && isExpanded && (
                   <div className="ml-4 mt-1 space-y-1">
+                    {/* 批次操作工具列 */}
+                    <div className="flex items-center gap-2 px-1 py-0.5">
+                      <input
+                        type="checkbox"
+                        className="w-3.5 h-3.5 cursor-pointer"
+                        checked={subTopics.length > 0 && subTopics.every((st: any) => selectedSubIds.has(st.id))}
+                        ref={el => { if (el) el.indeterminate = selectedSubIds.size > 0 && batchDeleteChapterId === ch.id && !subTopics.every((st: any) => selectedSubIds.has(st.id)); }}
+                        onChange={e => {
+                          if (e.target.checked) {
+                            setSelectedSubIds(new Set(subTopics.map((st: any) => st.id)));
+                            setBatchDeleteChapterId(ch.id);
+                          } else {
+                            setSelectedSubIds(new Set());
+                            setBatchDeleteChapterId(null);
+                          }
+                        }}
+                        title="全選/取消全選"
+                      />
+                      <span className="text-xs text-gray-400">
+                        {selectedSubIds.size > 0 && batchDeleteChapterId === ch.id ? `已選 ${selectedSubIds.size} 節` : '全選'}
+                      </span>
+                      {selectedSubIds.size > 0 && batchDeleteChapterId === ch.id && (
+                        <button
+                          className="text-xs text-red-500 hover:text-red-700 font-medium px-2 py-0.5 border border-red-300 rounded hover:bg-red-50"
+                          onClick={() => {
+                            if (confirm(`確定要刪除選取的 ${selectedSubIds.size} 個節嗎？此操作無法復原。`)) {
+                              batchDeleteChapters.mutate({ ids: Array.from(selectedSubIds) });
+                            }
+                          }}
+                          disabled={batchDeleteChapters.isPending}
+                        >
+                          {batchDeleteChapters.isPending ? '刪除中...' : `刪除 ${selectedSubIds.size} 節`}
+                        </button>
+                      )}
+                    </div>
                     {subTopics.map((st: any, si: number) => (
                       <div
                         key={st.id}
-                        className="border border-dashed border-purple-200 rounded-lg p-2 bg-purple-50 flex items-center justify-between gap-2"
+                        className={`border border-dashed rounded-lg p-2 flex items-center justify-between gap-2 ${selectedSubIds.has(st.id) ? 'border-red-300 bg-red-50' : 'border-purple-200 bg-purple-50'}`}
                       >
+                        <input
+                          type="checkbox"
+                          className="w-3.5 h-3.5 shrink-0 cursor-pointer"
+                          checked={selectedSubIds.has(st.id)}
+                          onChange={e => {
+                            const next = new Set(selectedSubIds);
+                            if (e.target.checked) { next.add(st.id); setBatchDeleteChapterId(ch.id); }
+                            else { next.delete(st.id); if (next.size === 0) setBatchDeleteChapterId(null); }
+                            setSelectedSubIds(next);
+                          }}
+                        />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1">
                             {editingSubTitleId === st.id ? (
