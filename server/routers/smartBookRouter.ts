@@ -33,6 +33,7 @@ import {
   examCategories,
   examQuestions,
   bookSuggestionCache,
+  pageAiResponseCache,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull, isNotNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -5652,43 +5653,70 @@ export const smartBookStudentRouter = router({
       const chapterStartPage = chapter!.startPage;
       const chapterEndPage = chapter!.endPage;
 
-      // 【動態頁碼範圍】有 readingPage 時，以 ±5 頁為基礎，文字量不足時自動擴大
+      // 【動態頁碼範圍】有 readingPage 時，優先使用 MD 快取，沒有才用原始文字
       if (input.readingPage) {
         const centerPage = input.readingPage;
-        // 頁碼範圍必須在章節範圍內
         const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-        // 嘗試 ±5 頁
-        let rangeStart = clamp(centerPage - 5, chapterStartPage, chapterEndPage);
-        let rangeEnd = clamp(centerPage + 5, chapterStartPage, chapterEndPage);
-        let startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
-        let endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
+        // 優先查詢當前頁面及附近頁面的 MD 快取（±3 頁）
+        try {
+          const mdRangeStart = clamp(centerPage - 3, chapterStartPage, chapterEndPage);
+          const mdRangeEnd = clamp(centerPage + 3, chapterStartPage, chapterEndPage);
+          const mdPages: number[] = [];
+          for (let p = mdRangeStart; p <= mdRangeEnd; p++) mdPages.push(p);
 
-        if (startEntry && endEntry) {
-          let text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+          const mdResults = await db
+            .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+            .from(pageAiResponseCache)
+            .where(and(
+              eq(pageAiResponseCache.bookId, book.id),
+              eq(pageAiResponseCache.questionType, 'page_markdown'),
+              inArray(pageAiResponseCache.page, mdPages)
+            ));
 
-          // 文字量 < 2000 字，自動擴大到 ±10 頁
-          if (text.length < 2000) {
-            rangeStart = clamp(centerPage - 10, chapterStartPage, chapterEndPage);
-            rangeEnd = clamp(centerPage + 10, chapterStartPage, chapterEndPage);
-            startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
-            endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
-            if (startEntry && endEntry) {
-              text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
-            }
+          if (mdResults.length > 0) {
+            // 有 MD 快取：優先使用，按頁碼排序組合（當前頁優先）
+            mdResults.sort((a: any, b: any) => {
+              const distA = Math.abs((a.page ?? 0) - centerPage);
+              const distB = Math.abs((b.page ?? 0) - centerPage);
+              return distA - distB;
+            });
+            chapterText = mdResults.map((r: any) => `【第 ${r.page} 頁（已結構化）】\n${r.response}`).join('\n\n').slice(0, 8000);
+            console.log(`[sendMessage] MD 快取命中: centerPage=${centerPage}, mdPages=${mdResults.map((r: any) => r.page).join(',')}, textLen=${chapterText.length}`);
           }
+        } catch { /* MD 快取查詢失敗，fallback 到原始文字 */ }
 
-          // 文字量還是 < 2000 字，擴大到整章
-          if (text.length < 2000) {
-            const fullStart = pageIndex.find(p => p.page === chapterStartPage) || pageIndex.find(p => p.page >= chapterStartPage);
-            const fullEnd = pageIndex.find(p => p.page === chapterEndPage) || [...pageIndex].reverse().find(p => p.page <= chapterEndPage);
-            if (fullStart && fullEnd) {
-              text = book.extractedText.slice(fullStart.startChar, fullEnd.endChar);
+        // 沒有 MD 快取時，用原始文字（±5 頁）
+        if (!chapterText) {
+          let rangeStart = clamp(centerPage - 5, chapterStartPage, chapterEndPage);
+          let rangeEnd = clamp(centerPage + 5, chapterStartPage, chapterEndPage);
+          let startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
+          let endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
+
+          if (startEntry && endEntry) {
+            let text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+
+            if (text.length < 2000) {
+              rangeStart = clamp(centerPage - 10, chapterStartPage, chapterEndPage);
+              rangeEnd = clamp(centerPage + 10, chapterStartPage, chapterEndPage);
+              startEntry = pageIndex.find(p => p.page === rangeStart) || pageIndex.find(p => p.page >= rangeStart);
+              endEntry = pageIndex.find(p => p.page === rangeEnd) || [...pageIndex].reverse().find(p => p.page <= rangeEnd);
+              if (startEntry && endEntry) {
+                text = book.extractedText.slice(startEntry.startChar, endEntry.endChar);
+              }
             }
-          }
 
-          chapterText = text.slice(0, 6000);
-          console.log(`[sendMessage] 動態頁碼範圍: centerPage=${centerPage}, rangeStart=${rangeStart}, rangeEnd=${rangeEnd}, textLen=${chapterText.length}`);
+            if (text.length < 2000) {
+              const fullStart = pageIndex.find(p => p.page === chapterStartPage) || pageIndex.find(p => p.page >= chapterStartPage);
+              const fullEnd = pageIndex.find(p => p.page === chapterEndPage) || [...pageIndex].reverse().find(p => p.page <= chapterEndPage);
+              if (fullStart && fullEnd) {
+                text = book.extractedText.slice(fullStart.startChar, fullEnd.endChar);
+              }
+            }
+
+            chapterText = text.slice(0, 6000);
+            console.log(`[sendMessage] 原始文字範圍: centerPage=${centerPage}, rangeStart=${rangeStart}, rangeEnd=${rangeEnd}, textLen=${chapterText.length}`);
+          }
         }
       }
 
