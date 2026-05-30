@@ -268,6 +268,41 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 截圖解析來源（貼上截圖 → AI Vision → 更新 sourceTag）
+  const [sourceImgTargetId, setSourceImgTargetId] = useState<number | null>(null);
+  const parseSourceFromImage = trpc.smartSolveAdmin.parseSourceFromImage.useMutation({
+    onSuccess: (data) => {
+      if (data.sourceTag) {
+        toast.success(`來源解析完成：${data.sourceTag}`);
+      } else {
+        toast.info("圖片中未找到來源標記");
+      }
+      setSourceImgTargetId(null);
+      refetchQuestions();
+    },
+    onError: (e) => { toast.error(e.message); setSourceImgTargetId(null); },
+  });
+
+  const handleSourceImagePaste = (questionId: number, e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const base64 = ev.target?.result as string;
+          setSourceImgTargetId(questionId);
+          parseSourceFromImage.mutate({ questionId, imageBase64: base64 });
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+    }
+  };
+
   const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
     onSuccess: (data) => {
       if (ocrTarget && data.text) {
@@ -743,16 +778,28 @@ export default function AdminSmartSolve() {
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                onClick={() => parseQuestionSource.mutate({ questionId: q.id })}
-                                disabled={parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id}
-                                className="p-1.5 rounded hover:bg-purple-50 text-muted-foreground hover:text-purple-600 transition-colors"
-                                title="AI 解析來源"
+                              {/* 截圖解析來源：點擊後可貼上截圖，或直接點擊用文字解析 */}
+                              <div
+                                tabIndex={0}
+                                onPaste={(e) => handleSourceImagePaste(q.id, e)}
+                                className="relative group"
+                                title="點擊後貼上截圖解析來源，或右鍵選擇文字解析"
                               >
-                                {parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id
-                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  : <BookMarked className="w-3.5 h-3.5" />}
-                              </button>
+                                <button
+                                  onClick={() => parseQuestionSource.mutate({ questionId: q.id })}
+                                  disabled={(parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id) || (parseSourceFromImage.isPending && sourceImgTargetId === q.id)}
+                                  className="p-1.5 rounded hover:bg-purple-50 text-muted-foreground hover:text-purple-600 transition-colors"
+                                  title="AI 解析來源（點擊用文字解析，或先點此後 Ctrl+V 貼上截圖）"
+                                >
+                                  {(parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id) || (parseSourceFromImage.isPending && sourceImgTargetId === q.id)
+                                    ? <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500" />
+                                    : <BookMarked className="w-3.5 h-3.5" />}
+                                </button>
+                                {/* 點擊後顯示提示 */}
+                                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-0.5 rounded bg-gray-800 text-white text-xs whitespace-nowrap opacity-0 group-focus-within:opacity-100 pointer-events-none z-10">
+                                  Ctrl+V 貼上截圖解析來源
+                                </span>
+                              </div>
                               <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
