@@ -714,13 +714,18 @@ function ChapterEditor({
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <button
-                            className={`font-medium text-sm text-left w-full hover:text-blue-600 transition-colors ${ch.isEnabled === 0 ? 'text-gray-400 line-through' : ''}`}
-                            onClick={() => onJumpToPage(ch.startPage)}
-                            title="點擊跳到此章節"
-                          >
-                            {ch.title}
-                          </button>
+                          {editingId === ch.id ? null : (
+                            <div className="flex items-center gap-1 group/title">
+                              <button
+                                className={`font-medium text-sm text-left flex-1 min-w-0 hover:text-blue-600 transition-colors ${ch.isEnabled === 0 ? 'text-gray-400 line-through' : ''}`}
+                                onClick={() => onJumpToPage(ch.startPage)}
+                                onDoubleClick={() => startEdit(ch)}
+                                title="點擊跳到此章節 | 雙擊編輯標題"
+                              >
+                                {ch.title}
+                              </button>
+                            </div>
+                          )}
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-xs text-gray-400">第 {ch.startPage}-{ch.endPage} 頁 ({chPages}頁)</span>
                             {ch.isEnabled === 0 && (
@@ -3894,7 +3899,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <div className="flex gap-1 flex-wrap border-b pb-2">
               {(mdProgressData?.donePageSet ?? []).slice(0, 30).map((p) => (
                 <button
-                  key={p}
+                  key={`md-page-${p}`}
                   onClick={() => setMdPreviewPage(p)}
                   className={`px-2 py-0.5 text-xs rounded border transition-colors ${
                     mdPreviewPage === p
