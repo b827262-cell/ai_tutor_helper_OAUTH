@@ -344,18 +344,13 @@ export const smartSolveAdminRouter = router({
             await db2.update(smartSolveBooks).set({ processingStep: `偵測到章節格式（${chapterTocMatches.length}章），掃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
 
             // 對每個章節，在 pageTexts 中找到該章節的第一頁（標記為 "X-1"）
-            // 跳過前 2 頁（目錄），用邊界比對避免誤判
+            // 跳過前 2 頁（目錄），允許空格（如 "10- 1"），用邊界避免 "9-1" 匹配到 "19-1"
             for (const ch of chapterTocMatches) {
-              const targetLabel = ch.pageLabel; // e.g. "1-1", "10-1"
-              const escapedLabel = targetLabel.replace(/[-]/g, '\\-');
-              // 邊界比對：前後不能是數字（避免 "9-1" 匹配到 "19-1"）
-              const labelPattern = new RegExp(`(?<!\\d)${escapedLabel}(?!\\d)`);
-              // 若邊界比對失敗，退回寬鬆比對
-              const looseLabelPattern = new RegExp(targetLabel.replace('-', '[-\\s]'));
-              const found = pageTexts.slice(2).find(p => {
-                const t = p.text.replace(/\s/g, '');
-                return labelPattern.test(t) || looseLabelPattern.test(t);
-              });
+              // 從 pageLabel 提取章節數字（如 "10-1" → 10）
+              const chapNumStr = ch.pageLabel.split('-')[0].trim();
+              // 匹配 "10-1" 或 "10- 1"，前後不能緊接數字
+              const labelPattern = new RegExp(`(?<!\\d)${chapNumStr}-\\s*1(?!\\d)`);
+              const found = pageTexts.slice(2).find(p => labelPattern.test(p.text));
               if (found) {
                 uniqueMatches.push({ title: ch.title, startPage: found.page });
               }
@@ -364,34 +359,43 @@ export const smartSolveAdminRouter = router({
             console.log(`[smartSolve] detectSessions: chapter scan found ${uniqueMatches.length} chapters`);
           }
 
-          // --- 策略 B：年份考試標題（如：「113年臺灣大學…… 3」）---
+          // --- 策略 B：年份考試標題（如：「113年臺灣大學……」）---
+          // 做法：先從目錄抓出唯一標題，再全書掃描找標題實際出現的 PDF 頁碼
           if (uniqueMatches.length < 2) {
-            let m: RegExpExecArray | null;
-            // 包含點線的格式
-            const dotRegex = /(\d{2,3}年[^\n]{4,60?})[\.\u00b7\u2026\s]{3,}(\d{1,4})\s*(?:\n|$)/g;
-            while ((m = dotRegex.exec(tocPages)) !== null) {
-              const rawTitle = m[1].trim().replace(/[\s\.\u00b7\u2026]{3,}$/, "").trim();
-              const page = parseInt(m[2], 10);
-              if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
-                if (!uniqueMatches.find(r => r.startPage === page)) {
-                  uniqueMatches.push({ title: rawTitle, startPage: page });
-                }
+            await db2.update(smartSolveBooks).set({ processingStep: "偵測考試來源格式，掃描全書找實際頁碼..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+            // 從目錄文字抓出所有「年份+考試名稱」標題（去除點線和頁碼）
+            const examTitleRegex = /(\d{2,3}年[^\n]{4,60}(?:大學|研究所|學院|考試|高考|普考|初等|地特|身障|原住民|警察|關務|外交|司法|調查|移民|特考|特種考試)[^\n]{0,30})/g;
+            const rawExamTitles: string[] = [];
+            const seenTitles = new Set<string>();
+            let em: RegExpExecArray | null;
+            while ((em = examTitleRegex.exec(tocPages)) !== null) {
+              // 去除末尾的點線和頁碼
+              const clean = em[1].trim().replace(/[\s\.\u00b7\u2026]+\d*\s*$/, "").replace(/[（(][^）)]*[）)]$/, "").trim();
+              if (clean.length >= 6 && !seenTitles.has(clean)) {
+                seenTitles.add(clean);
+                rawExamTitles.push(clean);
               }
             }
-            // 簡單空白分隔格式
-            if (uniqueMatches.length < 2) {
-              const simpleRegex = /(\d{2,3}年[^\n\d]{4,50?})\s{1,10}(\d{1,4})\s*(?:\n|$)/g;
-              while ((m = simpleRegex.exec(tocPages)) !== null) {
-                const rawTitle = m[1].trim().replace(/[\s\.]{3,}$/, "").trim();
-                const page = parseInt(m[2], 10);
-                if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
-                  if (!uniqueMatches.find(r => r.startPage === page)) {
-                    uniqueMatches.push({ title: rawTitle, startPage: page });
-                  }
+
+            if (rawExamTitles.length >= 2) {
+              // 先找出目錄頁（同一頁出現 3 個以上標題的頁）
+              const tocPageNums = new Set<number>();
+              for (const pt of pageTexts) {
+                const matchCount = rawExamTitles.filter(t => pt.text.includes(t)).length;
+                if (matchCount >= 3) tocPageNums.add(pt.page);
+              }
+
+              // 對每個標題，找第一個「非目錄頁」包含該標題的 PDF 頁
+              for (const title of rawExamTitles) {
+                const found = pageTexts.find(pt => !tocPageNums.has(pt.page) && pt.text.includes(title));
+                if (found && !uniqueMatches.find(r => r.startPage === found.page)) {
+                  uniqueMatches.push({ title, startPage: found.page });
                 }
               }
+              uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+              console.log(`[smartSolve] detectSessions: exam-source scan found ${uniqueMatches.length} sessions`);
             }
-            uniqueMatches.sort((a, b) => a.startPage - b.startPage);
           }
 
           console.log(`[smartSolve] detectSessions: found ${uniqueMatches.length} sessions (scanned ${tocPageCount} TOC pages)`);
