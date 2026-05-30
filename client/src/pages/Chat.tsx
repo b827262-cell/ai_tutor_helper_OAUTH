@@ -2435,6 +2435,17 @@ export default function Chat() {
                                 >
                                   <span>📝</span><span>來個測驗</span>
                                 </button>
+                                {/* 舉一反三 */}
+                                <button
+                                  onClick={() => doSendMessage(
+                                    hasImg ? '請根據這張圖片的主題，幫我舉一反三，列出相關的延伸應用或類似題型' : '請幫我舉一反三，列出與剛才內容相關的延伸應用、類似題型或考試重點',
+                                    hasImg ? lastImgAttachments : [],
+                                    undefined, 1, '舉一反三服務'
+                                  )}
+                                  className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-purple-50 hover:text-purple-600 hover:border-purple-300 dark:hover:bg-purple-950/30 dark:hover:text-purple-400 transition-all"
+                                >
+                                  <span>⚡</span><span>舉一反三</span>
+                                </button>
                                 {/* 收藏解說 */}
                                 <SaveAnswerButton
                                   messageId={msg.id}

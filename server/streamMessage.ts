@@ -5,7 +5,7 @@ import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 // import { webSearch, formatSearchResultsForLLM } from "./webSearch"; // 已停用：所有 AI 功能目前不自動上網查詢
 import { getRuleCost, getConversationLimit } from "./creditRulesService";
 import { getDb } from "./db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 
 /**
  * Stream message endpoint for Server-Sent Events (SSE)
@@ -611,6 +611,14 @@ ${specialtyText}
             ));
           const boundBookIds = bindings.map(b => b.bookId).filter(Boolean);
           if (boundBookIds.length > 0) {
+            // 直接從 smart_books 查詢所有綁定書本的書名（不依賴 MD 建庫）
+            const allBoundBooksInfo = await db2
+              .select({ id: smartBooksTable.id, title: smartBooksTable.title })
+              .from(smartBooksTable)
+              .where(inArray(smartBooksTable.id, boundBookIds));
+            const allBoundBookTitlesDirect = allBoundBooksInfo.map(b => b.title).filter(Boolean) as string[];
+            console.log(`[streamMessage DEBUG] allBoundBookTitlesDirect=${JSON.stringify(allBoundBookTitlesDirect)}, boundBookIds=${JSON.stringify(boundBookIds)}`);
+
             const mdPages = await db2
               .select({
                 page: pageAiResponseCache.page,
@@ -622,9 +630,9 @@ ${specialtyText}
               .leftJoin(smartBooksTable, eq(pageAiResponseCache.bookId, smartBooksTable.id))
               .where(and(
                 eq(pageAiResponseCache.questionType, 'page_markdown'),
-                sql`${pageAiResponseCache.bookId} IN (${boundBookIds.join(',')})`
+                inArray(pageAiResponseCache.bookId, boundBookIds)
               ));
-            if (mdPages.length > 0) {
+            if (mdPages.length > 0 || allBoundBookTitlesDirect.length > 0) {
               const cleanContent = content.replace(/[？?！!。，,]/g, ' ');
               const keywords = cleanContent.split(/\s+/).filter((k: string) => k.length >= 2);
               
@@ -656,8 +664,11 @@ ${specialtyText}
                 return { ...p, score };
               });
               
-              // 取得所有綁定書本的不重複書名列表
-              const allBoundBookTitles = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+              // 取得所有綁定書本的不重複書名列表（優先用直接查詢的 allBoundBookTitlesDirect，確保即使某書無 MD 建庫也能列出）
+              const allBoundBookTitlesFromMd = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+              // 合併：MD 建庫有的書名 + 直接從 smart_books 查到的書名，去重
+              const allBoundBookTitles = Array.from(new Set([...allBoundBookTitlesDirect, ...allBoundBookTitlesFromMd]));
+              console.log(`[streamMessage DEBUG] requestedPage=${requestedPage}, allBoundBookTitles=${JSON.stringify(allBoundBookTitles)}, allBoundBookTitlesDirect=${JSON.stringify(allBoundBookTitlesDirect)}, matchedBookTitles=${JSON.stringify(matchedBookTitles)}, mdPages.length=${mdPages.length}`);
 
               let finalScored: typeof scored;
               if (requestedPage !== null) {
@@ -672,7 +683,7 @@ ${specialtyText}
                   const bookSelectTag = '[BOOK_SELECT:' + requestedPage + ':' + allBoundBookTitles.join('|') + ']';
                   bookSelectDirectReply = `同學，請問你說的是哪本書的第 ${requestedPage} 頁呢？\n\n${bookSelectTag}`;
                   finalScored = [];
-                  console.log(`[streamMessage] 多本書未指定書名，直接回傳書本選擇訊息`);
+                  console.log(`[streamMessage] 多本書未指定書名，直接回傳書本選擇訊息: ${bookSelectTag}`);
                 } else {
                   // 只有一本書：直接取第 X 頁
                   const exactPages = scored.filter((p: any) => p.page === requestedPage);
