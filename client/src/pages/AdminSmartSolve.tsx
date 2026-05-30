@@ -2106,6 +2106,63 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
   const [correctAnswer, setCorrectAnswer] = useState("");
   const [explanation, setExplanation] = useState("");
   const [modelAnswer, setModelAnswer] = useState("");
+  // 貼上截圖選擇對話框
+  const [addPasteChoice, setAddPasteChoice] = useState<{ field: string; base64: string } | null>(null);
+  const [addOcrTarget, setAddOcrTarget] = useState<string | null>(null);
+
+  const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
+    onSuccess: (data) => {
+      if (!addOcrTarget) return;
+      const setText = {
+        questionText: setQuestionText,
+        optionA: setOptionA,
+        optionB: setOptionB,
+        optionC: setOptionC,
+        optionD: setOptionD,
+        explanation: setExplanation,
+        modelAnswer: setModelAnswer,
+      }[addOcrTarget];
+      if (setText) setText((prev: string) => prev + data.text);
+      setAddOcrTarget(null);
+      toast.success("辨識完成");
+    },
+    onError: (e) => { toast.error(e.message); setAddOcrTarget(null); },
+  });
+
+  const handleAddPaste = (field: string, e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const base64 = ev.target?.result as string;
+          setAddPasteChoice({ field, base64 });
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+    }
+  };
+
+  // 用於插入圖片到欄位的輔助函式
+  const insertImgToField = (field: string, base64: string) => {
+    const imgHtml = `<img src="${base64}" style="max-width:100%;" />`;
+    const setText = {
+      questionText: setQuestionText,
+      explanation: setExplanation,
+      modelAnswer: setModelAnswer,
+    }[field];
+    if (setText) setText((prev: string) => prev + imgHtml);
+    else {
+      // 選項欄位用純文字，不支援 HTML
+      const setTextPlain = { optionA: setOptionA, optionB: setOptionB, optionC: setOptionC, optionD: setOptionD }[field];
+      if (setTextPlain) toast.info("選項欄位不支援插入圖片，請使用辨識文字");
+    }
+  };
 
   const addQuestion = trpc.smartSolveAdmin.addQuestion.useMutation({
     onSuccess: () => {
@@ -2115,9 +2172,13 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
     onError: (e) => toast.error(e.message),
   });
 
+  // 輔助函式：將欄位名轉為提示文字
+  const fieldLabel = (f: string) => ({ questionText: "題目文字", optionA: "選項A", optionB: "選項B", optionC: "選項C", optionD: "選項D", explanation: "解析", modelAnswer: "標準答案" }[f] ?? f);
+
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>新增題目</DialogTitle>
         </DialogHeader>
@@ -2134,18 +2195,32 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
               </SelectContent>
             </Select>
           </div>
+          {/* 題目文字 */}
           <div>
-            <Label>題目文字 *</Label>
-            <Textarea value={questionText} onChange={e => setQuestionText(e.target.value)} rows={3} className="mt-1" />
+            <div className="flex items-center justify-between mb-1">
+              <Label>題目文字 *</Label>
+              <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-qt-paste')?.focus()}>📷 可直接貼上截圖</span>
+            </div>
+            <div id="add-qt-paste" tabIndex={0} onPaste={(e) => handleAddPaste('questionText', e)} className="outline-none">
+              <RichTextEditor content={questionText} onChange={setQuestionText} className="text-sm" />
+            </div>
+            {addOcrTarget === 'questionText' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
           </div>
           {questionType === "multiple_choice" && (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label>選項 A</Label><Input value={optionA} onChange={e => setOptionA(e.target.value)} className="mt-1" /></div>
-                <div><Label>選項 B</Label><Input value={optionB} onChange={e => setOptionB(e.target.value)} className="mt-1" /></div>
-                <div><Label>選項 C</Label><Input value={optionC} onChange={e => setOptionC(e.target.value)} className="mt-1" /></div>
-                <div><Label>選項 D</Label><Input value={optionD} onChange={e => setOptionD(e.target.value)} className="mt-1" /></div>
-              </div>
+              {/* 選項 A/B/C/D */}
+              {([['optionA','A',optionA,setOptionA],['optionB','B',optionB,setOptionB],['optionC','C',optionC,setOptionC],['optionD','D',optionD,setOptionD]] as [string,string,string,React.Dispatch<React.SetStateAction<string>>][]).map(([field, label, val, setVal]) => (
+                <div key={field}>
+                  <div className="flex items-center justify-between mb-1">
+                    <Label>選項 {label}</Label>
+                    <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById(`add-${field}-paste`)?.focus()}>📷 可貼上截圖</span>
+                  </div>
+                  <div id={`add-${field}-paste`} tabIndex={0} onPaste={(e) => handleAddPaste(field, e)} className="outline-none">
+                    <Input value={val} onChange={e => setVal(e.target.value)} className="mt-0" />
+                  </div>
+                  {addOcrTarget === field && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
+                </div>
+              ))}
               <div>
                 <Label>正確答案</Label>
                 <Select value={correctAnswer} onValueChange={setCorrectAnswer}>
@@ -2157,27 +2232,41 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
                   </SelectContent>
                 </Select>
               </div>
+              {/* 解析 */}
               <div>
-                <Label>解析</Label>
-                <Textarea value={explanation} onChange={e => setExplanation(e.target.value)} rows={2} className="mt-1" />
+                <div className="flex items-center justify-between mb-1">
+                  <Label>解析</Label>
+                  <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-exp-paste')?.focus()}>📷 可貼上截圖</span>
+                </div>
+                <div id="add-exp-paste" tabIndex={0} onPaste={(e) => handleAddPaste('explanation', e)} className="outline-none">
+                  <RichTextEditor content={explanation} onChange={setExplanation} className="text-sm" />
+                </div>
+                {addOcrTarget === 'explanation' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
               </div>
             </>
           )}
           {questionType === "essay" && (
             <div>
-              <Label>標準答案</Label>
-              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" />
+              <div className="flex items-center justify-between mb-1">
+                <Label>標準答案</Label>
+                <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-ma-paste')?.focus()}>📷 可貼上截圖</span>
+              </div>
+              <div id="add-ma-paste" tabIndex={0} onPaste={(e) => handleAddPaste('modelAnswer', e)} className="outline-none">
+                <RichTextEditor content={modelAnswer} onChange={setModelAnswer} className="text-sm" />
+              </div>
+              {addOcrTarget === 'modelAnswer' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
             </div>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>取消</Button>
           <Button onClick={() => {
-            if (!questionText.trim()) return toast.error("請輸入題目文字");
+            const plainText = questionText.replace(/<[^>]+>/g, '').trim();
+            if (!plainText) return toast.error("請輸入題目文字");
             addQuestion.mutate({
               sessionId,
               questionType,
-              questionText: questionText.trim(),
+              questionText,
               optionA: optionA || null,
               optionB: optionB || null,
               optionC: optionC || null,
@@ -2192,6 +2281,54 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {/* 貼上截圖選擇 Dialog */}
+    <Dialog open={!!addPasteChoice} onOpenChange={(v) => { if (!v) setAddPasteChoice(null); }}>
+      <DialogContent className="max-w-xs">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Camera className="w-4 h-4 text-blue-600" />
+            選擇貼上方式
+          </DialogTitle>
+        </DialogHeader>
+        {addPasteChoice && (
+          <div className="space-y-3">
+            <div className="rounded-lg overflow-hidden border border-gray-200 max-h-32">
+              <img src={addPasteChoice.base64} alt="截圖預覽" className="w-full object-contain" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => {
+                  const { field, base64 } = addPasteChoice!;
+                  setAddPasteChoice(null);
+                  insertImgToField(field, base64);
+                  toast.success("圖片已插入");
+                }}
+                className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-green-200 hover:border-green-400 hover:bg-green-50 transition-colors"
+              >
+                <span className="text-2xl">🖼️</span>
+                <span className="text-sm font-medium">插入圖片</span>
+                <span className="text-xs text-muted-foreground text-center">圖片直接嵌入內容</span>
+              </button>
+              <button
+                onClick={() => {
+                  const { field, base64 } = addPasteChoice!;
+                  setAddPasteChoice(null);
+                  setAddOcrTarget(field);
+                  imageOcr.mutate({ imageBase64: base64, hint: fieldLabel(field) });
+                }}
+                className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-blue-200 hover:border-blue-400 hover:bg-blue-50 transition-colors"
+              >
+                <span className="text-2xl">🔤</span>
+                <span className="text-sm font-medium">辨識文字</span>
+                <span className="text-xs text-muted-foreground text-center">AI OCR 轉成文字</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
