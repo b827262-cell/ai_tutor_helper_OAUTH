@@ -633,26 +633,73 @@ ${specialtyText}
                 inArray(pageAiResponseCache.bookId, boundBookIds)
               ));
             if (mdPages.length > 0 || allBoundBookTitlesDirect.length > 0) {
-              const cleanContent = content.replace(/[？?！!。，,]/g, ' ');
-              const keywords = cleanContent.split(/\s+/).filter((k: string) => k.length >= 2);
+              // ===== LLM 意圖解析（方案 B）=====
+              // 先用 LLM 理解學生問題意圖，提取頁碼、書名、關鍵字
+              let requestedPage: number | null = null;
+              let matchedBookTitles: string[] = [];
+              let keywords: string[] = [];
               
-              // 偵測頁碼請求：「第X頁」「第五頁」「第X頁內容」
-              const cnNumMapMd: Record<string, number> = { '零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22,'二十三':23,'二十四':24,'二十五':25,'二十六':26,'二十七':27,'二十八':28,'二十九':29,'三十':30 };
-              const convertCnNumMd = (s: string): number | null => {
-                if (/^\d+$/.test(s)) return parseInt(s);
-                if (cnNumMapMd[s] !== undefined) return cnNumMapMd[s];
-                const tenMatch = s.match(/^十([一二三四五六七八九])?$/);
-                if (tenMatch) return 10 + (tenMatch[1] ? cnNumMapMd[tenMatch[1]] : 0);
-                const tensMatch = s.match(/^([二三四五六七八九])十([一二三四五六七八九])?$/);
-                if (tensMatch) return cnNumMapMd[tensMatch[1]] * 10 + (tensMatch[2] ? cnNumMapMd[tensMatch[2]] : 0);
-                return null;
-              };
-              const pageNumMatch = content.match(/第\s*([\d一二三四五六七八九十百]+)\s*頁/);
-              const requestedPage = pageNumMatch ? convertCnNumMd(pageNumMatch[1].trim()) : null;
-              
-              // 偵測書名：看問題中是否包含書名
-              const bookTitlesInContent = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
-              const matchedBookTitles = bookTitlesInContent.filter(t => content.includes(t) || (t && t.length > 4 && content.includes(t.slice(0, t.length - 1))));
+              try {
+                const intentPrompt = [
+                  { role: 'system' as const, content: `你是一個意圖解析助手。請分析學生的問題，從中提取以下資訊並以 JSON 格式回答：
+1. page_number: 學生想查詢的頁碼（數字），如果沒有提到頁碼則為 null
+2. book_title: 學生提到的書本名稱（從以下清單中選擇最匹配的），如果沒有提到則為 null。可用書本：${allBoundBookTitlesDirect.join('、')}
+3. keywords: 學生問題中的重要關鍵字陣列（2-4個，用於搜尋相關內容）
+
+範例輸入：「12頁講的是甚麼」
+範例輸出：{"page_number": 12, "book_title": null, "keywords": ["12頁"]}
+
+範例輸入：「第一章會計定義是什麼」
+範例輸出：{"page_number": null, "book_title": null, "keywords": ["會計定義", "第一章"]}
+
+範例輸入：「中級會計學霸上冊第20頁」
+範例輸出：{"page_number": 20, "book_title": "中級會計學霸(上)", "keywords": ["第20頁"]}
+
+只回傳 JSON，不要有其他文字。` },
+                  { role: 'user' as const, content: content }
+                ];
+                const intentResp = await invokeLLM({
+                  messages: intentPrompt,
+                  response_format: { type: 'json_schema', json_schema: { name: 'query_intent', strict: true, schema: { type: 'object', properties: { page_number: { type: ['integer', 'null'] }, book_title: { type: ['string', 'null'] }, keywords: { type: 'array', items: { type: 'string' } } }, required: ['page_number', 'book_title', 'keywords'], additionalProperties: false } } }
+                });
+                const intentJson = JSON.parse(intentResp.choices[0].message.content || '{}');
+                requestedPage = intentJson.page_number ?? null;
+                keywords = intentJson.keywords || [];
+                const intentBookTitle = intentJson.book_title;
+                // 書名匹配：從 LLM 解析的書名找到對應的完整書名
+                const bookTitlesInContent = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+                if (intentBookTitle) {
+                  matchedBookTitles = bookTitlesInContent.filter(t => t.includes(intentBookTitle) || intentBookTitle.includes(t) || t === intentBookTitle);
+                  if (matchedBookTitles.length === 0) {
+                    // fallback：用原始內容偵測書名
+                    matchedBookTitles = bookTitlesInContent.filter(t => content.includes(t) || (t && t.length > 4 && content.includes(t.slice(0, t.length - 1))));
+                  }
+                } else {
+                  matchedBookTitles = bookTitlesInContent.filter(t => content.includes(t) || (t && t.length > 4 && content.includes(t.slice(0, t.length - 1))));
+                }
+                console.log(`[streamMessage] LLM 意圖解析結果：page=${requestedPage}, book=${intentBookTitle}, keywords=${JSON.stringify(keywords)}, matchedBooks=${JSON.stringify(matchedBookTitles)}`);
+              } catch (intentErr) {
+                // 意圖解析失敗時 fallback 到正則
+                console.warn(`[streamMessage] LLM 意圖解析失敗，fallback 到正則：`, intentErr);
+                const cleanContent = content.replace(/[？?！!。，,]/g, ' ');
+                keywords = cleanContent.split(/\s+/).filter((k: string) => k.length >= 2);
+                const cnNumMapMd: Record<string, number> = { '零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22,'二十三':23,'二十四':24,'二十五':25,'二十六':26,'二十七':27,'二十八':28,'二十九':29,'三十':30 };
+                const convertCnNumMd = (s: string): number | null => {
+                  if (/^\d+$/.test(s)) return parseInt(s);
+                  if (cnNumMapMd[s] !== undefined) return cnNumMapMd[s];
+                  const tenMatch = s.match(/^十([一二三四五六七八九])?$/);
+                  if (tenMatch) return 10 + (tenMatch[1] ? cnNumMapMd[tenMatch[1]] : 0);
+                  const tensMatch = s.match(/^([二三四五六七八九])十([一二三四五六七八九])?$/);
+                  if (tensMatch) return cnNumMapMd[tensMatch[1]] * 10 + (tensMatch[2] ? cnNumMapMd[tensMatch[2]] : 0);
+                  return null;
+                };
+                const pageNumMatch = content.match(/第\s*([\d一二三四五六七八九十百]+)\s*頁/) ||
+                  content.match(/(?:^|[\s，,。？?！!])([\d一二三四五六七八九十百]+)\s*頁(?:[講的是內容]|$|[\s，,。？?！!])/) ||
+                  content.match(/(?:p\.?|page\s*)(\d+)/i);
+                requestedPage = pageNumMatch ? convertCnNumMd(pageNumMatch[1].trim()) : null;
+                const bookTitlesInContent = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+                matchedBookTitles = bookTitlesInContent.filter(t => content.includes(t) || (t && t.length > 4 && content.includes(t.slice(0, t.length - 1))));
+              }
               
               const scored = mdPages.map(p => {
                 const text = (p.response || '').toLowerCase();
