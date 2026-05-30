@@ -941,6 +941,113 @@ export const smartSolveAdminRouter = router({
       return { deleted: toDelete.length };
     }),
 
+  /** 單題 AI 自動解答 */
+  aiAnswerQuestion: adminProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [q] = await db2.select().from(smartSolveQuestions).where(eq(smartSolveQuestions.id, input.questionId));
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+      const qText = (q.questionText ?? '').replace(/<[^>]+>/g, '').trim();
+      let prompt = '';
+      if (q.questionType === 'multiple_choice') {
+        prompt = `以下是一道選擇題，請判斷正確答案並提供解析。
+題目：${qText}
+選項A：${q.optionA ?? ''}
+選項B：${q.optionB ?? ''}
+選項C：${q.optionC ?? ''}
+選項D：${q.optionD ?? ''}
+
+請回傳 JSON：{ "correctAnswer": "A"或"B"或"C"或"D", "explanation": "詳細解析" }`;
+      } else {
+        prompt = `以下是一道申論題，請提供詳細的標準答案。
+題目：${qText}
+
+請回傳 JSON：{ "modelAnswer": "詳細標準答案" }`;
+      }
+      const resp = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是會計學專業老師，請不要捧造答案，如果不確定請說明。' },
+          { role: 'user', content: prompt },
+        ],
+        response_format: { type: 'json_object' },
+      });
+      const content = resp.choices[0].message.content ?? '{}';
+      const parsed = JSON.parse(content);
+      const updateData: Record<string, string> = {};
+      if (q.questionType === 'multiple_choice') {
+        if (parsed.correctAnswer) updateData['correctAnswer'] = parsed.correctAnswer;
+        if (parsed.explanation) updateData['explanation'] = parsed.explanation;
+      } else {
+        if (parsed.modelAnswer) updateData['modelAnswer'] = parsed.modelAnswer;
+      }
+      if (Object.keys(updateData).length > 0) {
+        await db2.update(smartSolveQuestions).set(updateData).where(eq(smartSolveQuestions.id, input.questionId));
+      }
+      return { ...updateData };
+    }),
+
+  /** 批次 AI 解答（對指定場次所有無答案題目） */
+  batchAiAnswer: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2.select().from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+      // 找出無答案的題目
+      const noAnswer = questions.filter(q => {
+        if (q.questionType === 'essay') return !q.modelAnswer?.trim();
+        return !q.correctAnswer?.trim();
+      });
+      let answered = 0;
+      for (const q of noAnswer) {
+        try {
+          const qText = (q.questionText ?? '').replace(/<[^>]+>/g, '').trim();
+          let prompt = '';
+          if (q.questionType === 'multiple_choice') {
+            prompt = `以下是一道選擇題，請判斷正確答案並提供解析。
+題目：${qText}
+選項A：${q.optionA ?? ''}
+選項B：${q.optionB ?? ''}
+選項C：${q.optionC ?? ''}
+選項D：${q.optionD ?? ''}
+
+請回傳 JSON：{ "correctAnswer": "A"或"B"或"C"或"D", "explanation": "詳細解析" }`;
+          } else {
+            prompt = `以下是一道申論題，請提供詳細的標準答案。
+題目：${qText}
+
+請回傳 JSON：{ "modelAnswer": "詳細標準答案" }`;
+          }
+          const resp = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是會計學專業老師。' },
+              { role: 'user', content: prompt },
+            ],
+            response_format: { type: 'json_object' },
+          });
+          const content = resp.choices[0].message.content ?? '{}';
+          const parsed = JSON.parse(content);
+          const updateData: Record<string, string> = {};
+          if (q.questionType === 'multiple_choice') {
+            if (parsed.correctAnswer) updateData['correctAnswer'] = parsed.correctAnswer;
+            if (parsed.explanation) updateData['explanation'] = parsed.explanation;
+          } else {
+            if (parsed.modelAnswer) updateData['modelAnswer'] = parsed.modelAnswer;
+          }
+          if (Object.keys(updateData).length > 0) {
+            await db2.update(smartSolveQuestions).set(updateData).where(eq(smartSolveQuestions.id, q.id));
+            answered++;
+          }
+        } catch (e) {
+          // 單題失敗不影響其餘
+        }
+      }
+      return { answered, total: noAnswer.length };
+    }),
+
   /** 新增題目 */
   addQuestion: adminProcedure
     .input(z.object({

@@ -358,6 +358,23 @@ export default function AdminSmartSolve() {
     onSuccess: (data) => { toast.success(`去重完成！共刪除 ${data.deleted} 題重複題目`); refetchQuestions(); setMissingFilter('none'); },
     onError: (e) => toast.error(e.message),
   });
+  const [aiAnsweringId, setAiAnsweringId] = useState<number | null>(null);
+  const aiAnswerQuestion = trpc.smartSolveAdmin.aiAnswerQuestion.useMutation({
+    onSuccess: (data, vars) => {
+      toast.success('單題 AI 解答完成！');
+      refetchQuestions();
+      // 將結果填入行內編輯
+      if (inlineEditId === vars.questionId) {
+        setInlineEditData((d: any) => ({ ...d, ...data }));
+      }
+      setAiAnsweringId(null);
+    },
+    onError: (e) => { toast.error(e.message); setAiAnsweringId(null); },
+  });
+  const batchAiAnswer = trpc.smartSolveAdmin.batchAiAnswer.useMutation({
+    onSuccess: (data) => { toast.success(`批次 AI 解答完成！共完成 ${data.answered}/${data.total} 題`); refetchQuestions(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
@@ -689,6 +706,21 @@ export default function AdminSmartSolve() {
                       一鍵去重
                     </Button>
                   )}
+                  {missingFilter === 'no_answer' && (
+                    <Button
+                      size="sm"
+                      className="h-6 text-xs px-2 py-0 bg-purple-600 hover:bg-purple-700 text-white"
+                      onClick={() => {
+                        if (!selectedSessionId) return;
+                        if (!confirm('AI 將自動對本場次所有無答案題目進行解答，確定執行？')) return;
+                        batchAiAnswer.mutate({ sessionId: selectedSessionId });
+                      }}
+                      disabled={batchAiAnswer.isPending}
+                    >
+                      {batchAiAnswer.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                      一鍵 AI 解答
+                    </Button>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ bookId: selectedBookId! })} disabled={batchReclassify.isPending} title="掃描整本書所有題目，將沒有選項的題目自動改為申論題">
@@ -795,7 +827,18 @@ export default function AdminSmartSolve() {
                                   </div>
                                 ))}
                                 <div>
-                                  <p className="text-xs text-muted-foreground mb-0.5">正確答案</p>
+                                  <div className="flex items-center justify-between mb-0.5">
+                                    <p className="text-xs text-muted-foreground">正確答案</p>
+                                    <button
+                                      onClick={() => { setAiAnsweringId(inlineEditId); aiAnswerQuestion.mutate({ questionId: inlineEditId! }); }}
+                                      disabled={aiAnsweringId === inlineEditId}
+                                      className="text-xs text-purple-500 hover:text-purple-700 flex items-center gap-1 disabled:opacity-50"
+                                      title="AI 自動判斷答案與解析"
+                                    >
+                                      {aiAnsweringId === inlineEditId ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                                      AI 解答
+                                    </button>
+                                  </div>
                                   <select value={inlineEditData.correctAnswer ?? ""} onChange={e => setInlineEditData((d: any) => ({ ...d, correctAnswer: e.target.value }))} className="w-full border rounded px-2 py-1 text-sm bg-background">
                                     <option value="">選擇</option>
                                     {["A","B","C","D"].map(v => <option key={v} value={v}>{v}</option>)}
