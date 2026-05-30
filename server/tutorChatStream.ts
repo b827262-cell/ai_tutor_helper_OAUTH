@@ -213,25 +213,48 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       }
 
       if (keywords.length > 0 && pageIndex.length > 0) {
-        const matchedPages: Array<{ page: number; score: number; snippet: string }> = [];
+        // 優先從 MD 快取搜尋（已結構化的解題內容品質更好）
+        let mdCacheMap: Map<number, string> = new Map();
+        try {
+          const allMdResults = await db
+            .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+            .from(pageAiResponseCache)
+            .where(and(
+              eq(pageAiResponseCache.bookId, bookId),
+              eq(pageAiResponseCache.questionType, 'page_markdown'),
+            ));
+          mdCacheMap = new Map(allMdResults.map((r: any) => [r.page, r.response]));
+        } catch { /* MD 快取查詢失敗，fallback 到原始文字 */ }
+
+        const matchedPages: Array<{ page: number; score: number; snippet: string; hasMd: boolean }> = [];
         for (const pageInfo of pageIndex) {
-          const pageText = extractedText.slice(pageInfo.startChar, pageInfo.endChar);
+          const mdContent = mdCacheMap.get(pageInfo.page);
+          // 優先用 MD 內容評分，沒有 MD 才用原始文字
+          const pageText = mdContent ?? extractedText.slice(pageInfo.startChar, pageInfo.endChar);
           let score = 0;
           for (const kw of keywords) {
             if (pageText.includes(kw)) score++;
           }
           if (score > 0) {
-            matchedPages.push({ page: pageInfo.page, score, snippet: pageText.slice(0, 300).trim() });
+            matchedPages.push({ page: pageInfo.page, score, snippet: pageText.slice(0, 300).trim(), hasMd: !!mdContent });
           }
         }
         matchedPages.sort((a, b) => b.score - a.score);
         const topPages = matchedPages.slice(0, 3);
         for (const mp of topPages) {
           if (!foundSources.find((s) => s.page === mp.page && s.type === "book")) {
-            const { content } = extractPageContent(extractedText, pageIndex, [mp.page]);
-            if (content) {
-              bookContent += "\n\n" + content;
-              foundSources.push({ bookId: book.id, bookTitle: book.title, page: mp.page, snippet: mp.snippet, type: "book" });
+            const mdContent = mdCacheMap.get(mp.page);
+            if (mdContent) {
+              // 使用已結構化的 MD 內容（完整，不截斷）
+              bookContent += `\n\n【第 ${mp.page} 頁（已結構化）】\n${mdContent}`;
+              foundSources.push({ bookId: book.id, bookTitle: book.title, page: mp.page, snippet: mdContent.slice(0, 200), type: "book" });
+            } else {
+              // Fallback：使用原始文字
+              const { content } = extractPageContent(extractedText, pageIndex, [mp.page]);
+              if (content) {
+                bookContent += "\n\n" + content;
+                foundSources.push({ bookId: book.id, bookTitle: book.title, page: mp.page, snippet: mp.snippet, type: "book" });
+              }
             }
           }
         }
