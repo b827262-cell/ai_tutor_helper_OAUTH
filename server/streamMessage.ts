@@ -595,6 +595,7 @@ ${specialtyText}
       messages[0].content = messages[0].content + ragContextBlock;
     }
     // ==================== 助教書本 MD 搜尋（根據 chatStyle 綁定的書本）====================
+    let bookSelectDirectReply: string | null = null; // 多本書未指定書名時的直接回傳旗標
     try {
       const effectiveChatStyleForMd = chatStyle || (userInfo as any)?.chatStyle || '';
       if (effectiveChatStyleForMd) {
@@ -667,12 +668,11 @@ ${specialtyText}
                   const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
                   finalScored = [...exactPages, ...relatedPages].slice(0, 5);
                 } else if (allBoundBookTitles.length > 1) {
-                  // 未指定書名且有多本書：回傳特殊指示讓前端顯示書本選擇按鈕
+                  // 未指定書名且有多本書：直接回傳固定詢問訊息，不呼叫 LLM
                   const bookSelectTag = '[BOOK_SELECT:' + requestedPage + ':' + allBoundBookTitles.join('|') + ']';
-                  const askMsg = '\n\n[助教書本詢問指示]\n學生詢問第 ' + requestedPage + ' 頁內容，但未指定書名。\n請回覆：同學，請問你說的是哪本書的第 ' + requestedPage + ' 頁呢？\n然後在回覆末尾加上：\n' + bookSelectTag + '\n不要自行猜測是哪本書。';
-                  messages[0].content = messages[0].content + askMsg;
-                  finalScored = []; // 不提供 MD 內容，等學生點選書本
-                  console.log(`[streamMessage] 多本書未指定書名，詢問學生是哪本書第 ${requestedPage} 頁`);
+                  bookSelectDirectReply = `同學，請問你說的是哪本書的第 ${requestedPage} 頁呢？\n\n${bookSelectTag}`;
+                  finalScored = [];
+                  console.log(`[streamMessage] 多本書未指定書名，直接回傳書本選擇訊息`);
                 } else {
                   // 只有一本書：直接取第 X 頁
                   const exactPages = scored.filter((p: any) => p.page === requestedPage);
@@ -736,6 +736,24 @@ ${specialtyText}
 
     // Stream AI response
     let fullResponse = "";
+    
+    // ==================== 書本選擇直接回傳（多本書未指定書名時）====================
+    if (bookSelectDirectReply) {
+      // 直接發送固定訊息，不呼叫 LLM
+      fullResponse = bookSelectDirectReply;
+      // 以串流方式發送（模擬逐字顯示）
+      const chunkSize = 5;
+      for (let i = 0; i < bookSelectDirectReply.length; i += chunkSize) {
+        const chunk = bookSelectDirectReply.substring(i, i + chunkSize);
+        res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        await new Promise(resolve => setTimeout(resolve, 15));
+      }
+      // 儲存到資料庫
+      await db.createMessage({ conversationId, role: "assistant", content: fullResponse });
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+      return;
+    }
     
     // ==================== Gemma4 Ollama 串流（ngrok）====================
     async function* streamGemma4(msgs: any[]): AsyncGenerator<string> {
