@@ -72,7 +72,7 @@ const TUTORS: {
     name: '親切學長',
     tag: '🎓',
     desc: '耐心解說，循序漸進',
-    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
+    avatar: '/manus-storage/brother_kind_anime_v2_b836952e.png',
     color: 'from-blue-50 to-blue-100 border-blue-200 hover:border-blue-400',
   },
   {
