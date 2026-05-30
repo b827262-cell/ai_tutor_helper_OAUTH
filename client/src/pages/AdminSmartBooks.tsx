@@ -486,6 +486,8 @@ function ChapterEditor({
   const [editingSubPageId, setEditingSubPageId] = useState<number | null>(null);
   const [editingSubStart, setEditingSubStart] = useState(1);
   const [editingSubEnd, setEditingSubEnd] = useState(1);
+  const [editingSubTitleId, setEditingSubTitleId] = useState<number | null>(null);
+  const [editingSubTitleValue, setEditingSubTitleValue] = useState('');
 
   const chapters = data?.chapters || [];
   // 只顯示主章節（無 parentChapterId）
@@ -867,12 +869,37 @@ function ChapterEditor({
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1">
-                            <button
-                              className="text-xs font-medium text-left hover:text-purple-700 text-purple-800 truncate"
-                              onClick={() => onJumpToPage(st.startPage)}
-                            >
-                              {st.title}
-                            </button>
+                            {editingSubTitleId === st.id ? (
+                              <input
+                                autoFocus
+                                className="text-xs font-medium border border-purple-400 rounded px-1 py-0.5 text-purple-800 bg-white w-full min-w-0"
+                                value={editingSubTitleValue}
+                                onChange={e => setEditingSubTitleValue(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
+                                      onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                    });
+                                  } else if (e.key === 'Escape') setEditingSubTitleId(null);
+                                }}
+                                onBlur={() => {
+                                  if (editingSubTitleValue.trim() && editingSubTitleValue !== st.title) {
+                                    updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
+                                      onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                    });
+                                  } else setEditingSubTitleId(null);
+                                }}
+                              />
+                            ) : (
+                              <button
+                                className="text-xs font-medium text-left hover:text-purple-700 text-purple-800 truncate"
+                                onClick={() => onJumpToPage(st.startPage)}
+                                onDoubleClick={() => { setEditingSubTitleId(st.id); setEditingSubTitleValue(st.title); }}
+                                title="點擊跳到此節 | 雙擊編輯標題"
+                              >
+                                {st.title}
+                              </button>
+                            )}
                             {reviewQuizCountsData?.counts[st.id] != null && reviewQuizCountsData.counts[st.id] > 0 && (
                               <button
                                 className={`text-xs px-1 py-0.5 rounded shrink-0 cursor-pointer hover:opacity-80 transition-opacity ${
