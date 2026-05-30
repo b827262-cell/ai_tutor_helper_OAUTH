@@ -267,7 +267,7 @@ export default function AdminSmartSolve() {
   const [detectHasAnswer, setDetectHasAnswer] = useState(true);
   const [detectHasExplanation, setDetectHasExplanation] = useState(true);
   const [detectSourceCategory, setDetectSourceCategory] = useState<'university_exam'|'national_exam'|'mixed'|'unknown'>('unknown');
-  const [detectDecomposeNotes, setDetectDecomposeNotes] = useState("");
+  const [detectDecomposeNotes, setDetectDecomposeNotes] = useState("解析標籤名稱:計算過程");
 
   // 預覽目錄文字
   const [showTocDialog, setShowTocDialog] = useState(false);
