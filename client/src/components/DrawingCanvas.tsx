@@ -1284,45 +1284,6 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       onPointerMove={onTextPointerMove}
       onPointerUp={onTextPointerUp}
     >
-      {/* ── 頂部操作列（noteMode 或 onSave 時顯示，確保手機/iPad 可見） */}
-      {(noteMode || onSave) && (
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 border-b bg-white dark:bg-zinc-900" style={{ paddingTop: "max(8px, env(safe-area-inset-top))" }}>
-          <div className="flex items-center gap-1.5">
-            {onDeleteNote && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-2.5 text-xs border-red-400 text-red-500 hover:bg-red-50"
-                onClick={() => { if (confirm('確定刪除這則手寫筆記？')) onDeleteNote!(); }}
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-1" />刪除
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {onCancel && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-3 text-xs"
-                onClick={onCancel}
-              >
-                ✕ 關閉
-              </Button>
-            )}
-            {onSave && (
-              <Button
-                size="sm"
-                className="h-8 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
-                onClick={() => { handleSave(); onCancel?.(); }}
-              >
-                💾 儲存並離開
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* ── 題目區 ─────────────────────────────────────────────────────────── */}
       {questionText && (
         <div className="shrink-0 border-b bg-amber-50 dark:bg-amber-950/20">
@@ -1568,10 +1529,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             <StickyNote className="w-4 h-4" />
           </button>
 
-          {/* 復原 / 重做 / 清除 */}
+          {/* 復原 / 重做 */}
           <button onClick={handleUndo} disabled={!hasContent} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="復原"><RotateCcw className="w-4 h-4" /></button>
           <button onClick={handleRedo} disabled={redoRef.current.length === 0} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="重做"><Redo2 className="w-4 h-4" /></button>
-          <button onClick={handleClear} disabled={!hasContent} className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30 text-red-500" title="清除全部"><Trash2 className="w-4 h-4" /></button>
         </div>
 
         {/* 第二行：顏色/線寬/橡皮（左）+ 頁碼控制 + 操作按鈕（右） */}
@@ -1636,31 +1596,19 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 {i + 1}
               </button>
             ))}
-            <div className="w-px bg-border" />
+          </div>
+
+          {/* 右側按鈕群組：+頁 | 空白頁 | 清空 | 刪除 | 儲存並離開 */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* +頁按鈕：新增一頁（保留現有頁面） */}
             <button
               onClick={addPage}
-              className="flex items-center gap-0.5 px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+              className="flex items-center gap-0.5 px-2 py-1 text-xs border border-gray-300 rounded-lg text-muted-foreground hover:bg-muted"
               title="新增頁面"
             >
               <Plus className="w-3 h-3" />頁
             </button>
-          </div>
-
-          {/* 右側按鈕群組：清空筆記 | 刪除 | 儲存並離開 */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {onLoadBackground && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-xs border-blue-400 text-blue-600 hover:bg-blue-50"
-                onClick={onLoadBackground}
-                title="重新截取當前 PDF 頁面作為背景"
-              >
-                <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                載入本頁書本
-              </Button>
-            )}
-            {/* 空白筆記按鈕（含底圖樣板選擇） */}
+            {/* 空白頁按鈕：新增一頁空白頁（含底圖樣板選擇） */}
             {noteMode && (
               <div className="relative">
                 <Button
@@ -1668,17 +1616,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                   size="sm"
                   className="h-7 px-2 text-xs border-green-400 text-green-700 hover:bg-green-50"
                   onClick={() => setShowTemplateMenu(v => !v)}
-                  title="新增空白筆記（選擇底圖樣板）"
+                  title="新增空白頁（選擇底圖樣板）"
                 >
                   <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                  空白筆記
+                  空白頁
                   <svg className="w-3 h-3 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                 </Button>
                 {showTemplateMenu && (
                   <div className="absolute bottom-full mb-1 right-0 bg-white dark:bg-zinc-800 border rounded-lg shadow-lg p-1 z-50 min-w-[140px]">
                     {([
                       { key: 'blank', label: '純白', icon: '□' },
-                      { key: 'lined', label: '橫線（預設）', icon: '☰' },
+                      { key: 'lined', label: '橫線', icon: '☰' },
                       { key: 'grid', label: '方格', icon: '⋯' },
                       { key: 'dotted', label: '點陣', icon: '⋱' },
                     ] as { key: BackgroundTemplate; label: string; icon: string }[]).map(t => (
@@ -1688,25 +1636,16 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                           bgTemplate === t.key ? 'bg-green-50 text-green-700 font-medium' : 'text-foreground'
                         }`}
                         onClick={() => {
-                          // 清空畫板並切換底圖
-                          pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
-                          pageBgImagesRef.current = [null];
-                          itemsRef.current = [];
-                          textItemsRef.current = []; setTextItems([]);
-                          imageItemsRef.current = []; setImageItems([]);
-                          setStickyNotes([]);
-                          setCurrentPage(0);
-                          setTotalPages(1);
-                          setHasContent(false);
-                          setSelectedId(null); selectedIdRef.current = null;
-                          // 清除 PDF 背景圖
-                          bgImageRef.current = null;
-                          setBgImageLoaded(false);
-                          // 設定樣板
+                          // 新增一頁空白頁（保留現有頁面）
+                          const newPageIdx = pagesRef.current.length;
+                          pagesRef.current.push({ items: [], textItems: [], imageItems: [] });
+                          pageBgImagesRef.current.push(null); // 空白頁沒有 PDF 背景
                           setBgTemplate(t.key);
                           bgTemplateRef.current = t.key;
+                          setTotalPages(pagesRef.current.length);
                           setShowTemplateMenu(false);
-                          setTimeout(() => { redrawBg(); redrawAll(); }, 0);
+                          // 切換到新頁
+                          switchPage(newPageIdx);
                         }}
                       >
                         <span className="text-base leading-none">{t.icon}</span>
@@ -1716,22 +1655,6 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                   </div>
                 )}
               </div>
-            )}
-            {onNewNote && (
-              <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => {
-                pagesRef.current = [{ items: [], textItems: [], imageItems: [] }];
-                itemsRef.current = [];
-                textItemsRef.current = []; setTextItems([]);
-                imageItemsRef.current = []; setImageItems([]);
-                setCurrentPage(0);
-                setTotalPages(1);
-                setHasContent(false);
-                setSelectedId(null); selectedIdRef.current = null;
-                redrawAll();
-                onNewNote();
-              }} title="清空當前頁所有筆跡">
-                <Trash2 className="w-3.5 h-3.5 mr-1" />清空
-              </Button>
             )}
             {onDeleteNote && (
               <Button
@@ -1745,11 +1668,21 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 <Trash2 className="w-3.5 h-3.5 mr-1" />刪除
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={handleClear}
+              disabled={!hasContent}
+              title="清空當前頁所有筆跡"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1" />清空
+            </Button>
             {onSave && (
               <Button
                 size="sm"
                 className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
-                onClick={() => { handleSave(); onCancel(); }}
+                onClick={() => { handleSave(); onCancel?.(); }}
               >
                 💾 儲存並離開
               </Button>

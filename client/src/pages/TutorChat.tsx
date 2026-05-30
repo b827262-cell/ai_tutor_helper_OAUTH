@@ -2676,17 +2676,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
               onClick={() => {
-                // 直接觸發截圖並開啟畫板（含螢光筆合成）
+                // 觸發截圖並開啟畫板（含螢光筆合成）
+                // 策略：先設 pendingDrawingCapture，再觸發 captureTs
+                // PdfViewer 的 onRenderSuccess 機制會等待 PDF 真正渲染完成後才截圖（不依賴固定延遲）
                 setPendingDrawingCapture(true);
-                const scaleWas = pdfScale;
-                const needScaleReset = Math.round(scaleWas * 100) !== 100;
+                pendingScaleRestoreRef.current = null; // 手寫筆記不需還原縮放
+                const needScaleReset = Math.round(pdfScale * 100) !== 100;
                 if (needScaleReset) {
-                  pendingScaleRestoreRef.current = null;
-                  setPdfScale(1.0);
-                  setTimeout(() => setBookCaptureTs(Date.now()), 50);
-                } else {
-                  setBookCaptureTs(Date.now());
+                  setPdfScale(1.0); // 重置縮放，PdfViewer 會重新渲染，onRenderSuccess 會觸發截圖
                 }
+                // 立即觸發 captureTs（若縮放有變化，PdfViewer 的 pendingCaptureRef 會等 onRenderSuccess）
+                setBookCaptureTs(Date.now());
               }}
               title="開啟手寫筆記（自動載入當前 PDF 頁面）"
             >
