@@ -119,11 +119,13 @@ export async function handleTutorChatStream(req: Request, res: Response) {
 
     // 4. 判斷是否為日常問候
     const casualPatterns = [
-      /^(老師|你好|您好|hi|hello|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|bye)/i,
-      /^(老師好|你好嗎|最近好嗎|辛苦了|謝謝你|謝謝老師|感謝老師)/,
-      /^[\u4e00-\u9fa5a-zA-Z]{1,6}[好嗎啊呢吧！!？?。.]*$/,
+      /^(你好|您好|hi|hello|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|bye)/i,
+      /^(老師好|你好嗎|最近好嗎|辛苦了|謝謝你|謝謝老師|感謝老師)$/,
+      /^[\u4e00-\u9fa5a-zA-Z]{1,4}[好嗎啊呢吧！!？?。.]*$/, // 僅限 4 字以內的超短問候
     ];
-    const isCasual = casualPatterns.some((p) => p.test(question.trim()));
+    // 排除含有「知道」「了解」「介紹」「是誰」「老師」「作者」等詞的問題，不視為閒聊
+    const notCasualKeywords = /知道|了解|介紹|是誰|老師|作者|什麼|如何|為什麼|怎麼|哪裡|幾|多少|請問|解釋|說明|比較|分析|考試|考題|法條|規定|定義|概念|原則/;
+    const isCasual = casualPatterns.some((p) => p.test(question.trim())) && !notCasualKeywords.test(question);
 
     // 5. 精準搜尋書本內容
     let bookContent = "";
