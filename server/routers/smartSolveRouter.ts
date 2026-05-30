@@ -2258,6 +2258,7 @@ export const smartSolveStudentRouter = router({
   /** 智能詳解：對單一題目進行 AI 詳細解析 */
   solveQuestion: protectedProcedure
     .input(z.object({
+      questionId: z.number().optional(), // 若提供，先查快取
       questionText: z.string().min(1).max(5000),
       options: z.array(z.object({ label: z.string(), text: z.string() })).optional(),
       correctAnswer: z.string().optional(),
@@ -2266,6 +2267,19 @@ export const smartSolveStudentRouter = router({
       subjectName: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      // 若有 questionId，先查資料庫快取
+      if (input.questionId && db2) {
+        const { smartSolveQuestions } = await import("../../drizzle/schema");
+        const cached = await db2.select({ aiExplanation: smartSolveQuestions.aiExplanation })
+          .from(smartSolveQuestions)
+          .where(eq(smartSolveQuestions.id, input.questionId))
+          .limit(1);
+        if (cached[0]?.aiExplanation) {
+          return { explanation: cached[0].aiExplanation, fromCache: true };
+        }
+      }
+
       const optionsText = input.options && input.options.length > 0
         ? "\n選項：\n" + input.options.map(o => `${o.label}. ${o.text}`).join("\n")
         : "";
@@ -2295,7 +2309,90 @@ export const smartSolveStudentRouter = router({
       });
 
       const explanation = response?.choices?.[0]?.message?.content ?? "AI 解析暫時無法使用，請稍後再試。";
-      return { explanation };
+
+      // 若有 questionId，將結果存入資料庫快取
+      if (input.questionId && db2 && explanation) {
+        const { smartSolveQuestions } = await import("../../drizzle/schema");
+        await db2.update(smartSolveQuestions)
+          .set({ aiExplanation: explanation, isAiExplained: 1 })
+          .where(eq(smartSolveQuestions.id, input.questionId));
+      }
+
+      return { explanation, fromCache: false };
+    }),
+
+  /** 批次預生成詳解（後台使用） */
+  preGenerateExplanations: protectedProcedure
+    .input(z.object({
+      sessionId: z.number(),
+      bookTitle: z.string().optional(),
+      subjectName: z.string().optional(),
+      overwrite: z.boolean().default(false), // 是否覆蓋已有的詳解
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '僅管理員可使用此功能' });
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const { smartSolveQuestions } = await import("../../drizzle/schema");
+
+      // 取得該場次所有題目
+      const questions = await db2.select()
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+
+      const toGenerate = input.overwrite
+        ? questions
+        : questions.filter(q => !q.aiExplanation);
+
+      let generated = 0;
+      let failed = 0;
+
+      for (const q of toGenerate) {
+        try {
+          const options = ["A", "B", "C", "D"]
+            .map(l => ({ label: l, text: (q as any)[`option${l}`] ?? "" }))
+            .filter(o => o.text);
+          const optionsText = options.length > 0
+            ? "\n選項：\n" + options.map(o => `${o.label}. ${o.text}`).join("\n")
+            : "";
+          const answerText = q.correctAnswer ? `\n正確答案：${q.correctAnswer}` : "";
+          const explanationText = q.explanation ? `\n原始解析：${q.explanation}` : "";
+          const contextParts = [
+            input.subjectName && `科目：${input.subjectName}`,
+            input.bookTitle && `書目：${input.bookTitle}`,
+          ].filter(Boolean);
+          const contextText = contextParts.length > 0 ? contextParts.join("、") + "\n" : "";
+
+          const systemPrompt = `你是一位專業的考試輔導老師，擅長用清晰易懂的方式解析考題。
+請針對以下題目提供詳細的解題說明，包含：
+1. 解題思路與關鍵概念
+2. 為何正確答案是對的（若有選項）
+3. 常見錯誤或陷阱提醒
+4. 相關知識點補充
+請用繁體中文回答，語氣親切專業。`;
+          const userPrompt = `${contextText}\n題目：${q.questionText}${optionsText}${answerText}${explanationText}\n\n請提供詳細解析：`;
+
+          const response = await invokeLLM({
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+          });
+          const explanation = response?.choices?.[0]?.message?.content;
+          if (explanation) {
+            await db2.update(smartSolveQuestions)
+              .set({ aiExplanation: explanation, isAiExplained: 1 })
+              .where(eq(smartSolveQuestions.id, q.id));
+            generated++;
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+      }
+
+      return { total: toGenerate.length, generated, failed };
     }),
 
   /** 儲存計時練習記錄 */

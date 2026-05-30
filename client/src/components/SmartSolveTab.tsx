@@ -548,6 +548,7 @@ function PracticeView({
         .map(l => ({ label: l, text: currentQuestion[`option${l}`] ?? "" }))
         .filter(o => o.text);
       const result = await solveQuestion.mutateAsync({
+        questionId: currentQuestion.id, // 傳入 questionId 以支援快取
         questionText: currentQuestion.questionText,
         options: options.length > 0 ? options : undefined,
         correctAnswer: currentQuestion.correctAnswer ?? undefined,
@@ -892,6 +893,22 @@ function QuestionCard({
             placeholder="請輸入您的答案...（可附加手寫圖或拍照作為輔助）"
             rows={5}
             className="text-sm"
+            onPaste={e => {
+              // 支援 Ctrl+V 貼上圖片
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              for (let i = 0; i < items.length; i++) {
+                if (items[i].type.startsWith('image/')) {
+                  e.preventDefault();
+                  const file = items[i].getAsFile();
+                  if (!file) continue;
+                  const reader = new FileReader();
+                  reader.onload = ev => setEssayAttachImage(ev.target?.result as string);
+                  reader.readAsDataURL(file);
+                  return;
+                }
+              }
+            }}
           />
 
           {/* 輔助圖區域：繪圖板 / 拍照 */}
@@ -912,6 +929,31 @@ function QuestionCard({
                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-muted text-muted-foreground hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/20 transition-colors"
                 >
                   <ImagePlus className="w-3 h-3" />拍照上傳
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      const items = await navigator.clipboard.read();
+                      for (const item of items) {
+                        const imageType = item.types.find(t => t.startsWith('image/'));
+                        if (imageType) {
+                          const blob = await item.getType(imageType);
+                          const reader = new FileReader();
+                          reader.onload = ev => setEssayAttachImage(ev.target?.result as string);
+                          reader.readAsDataURL(blob);
+                          return;
+                        }
+                      }
+                      // fallback: 提示用戶先複製圖片
+                      alert('請先將圖片複製（如截圖後），再點此按鈕貼上。或直接在上方答案框內按 Ctrl+V 貼上。');
+                    } catch {
+                      // 如果剖貼板 API 不支援，提示用戶用 Ctrl+V
+                      alert('請將圖片複製後，在上方答案框內按 Ctrl+V 貼上。');
+                    }
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-muted text-muted-foreground hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-950/20 transition-colors"
+                >
+                  <ImagePlus className="w-3 h-3" />貼上截圖
                 </button>
                 {essayAttachImage && (
                   <button
@@ -1022,8 +1064,11 @@ function QuestionCard({
           )}
           {question.questionType === "essay" && question.modelAnswer && (
             <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">參考答案</p>
-              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
+              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-2">參考答案</p>
+              <div
+                className="text-sm text-green-800 dark:text-green-300 prose prose-sm max-w-none prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-green-300 [&_td]:border [&_td]:border-green-300 [&_th]:border [&_th]:border-green-300 [&_th]:bg-green-100 [&_p]:leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: question.modelAnswer }}
+              />
             </div>
           )}
         </div>

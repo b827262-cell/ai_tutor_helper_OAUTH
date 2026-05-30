@@ -1604,14 +1604,24 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               </Button>
             )}
             {!noteMode && !onSave && (
-              <Button
-                size="sm"
-                className="h-7 px-3 text-xs bg-orange-500 hover:bg-orange-600 text-white"
-                onClick={handleSubmit}
-              >
-                ✓ {submitLabel || "送出 AI 批改"}
-                {totalPages > 1 && <span className="ml-1 text-orange-200">({totalPages}頁)</span>}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-3 text-xs"
+                  onClick={onCancel}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
+                  onClick={handleSubmit}
+                >
+                  💾 {submitLabel || "儲存"}
+                  {totalPages > 1 && <span className="ml-1 text-blue-200">({totalPages}頁)</span>}
+                </Button>
+              </>
             )}
           </div>
         </div>

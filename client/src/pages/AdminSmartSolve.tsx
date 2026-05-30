@@ -197,6 +197,13 @@ export default function AdminSmartSolve() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const preGenerateExplanations = trpc.smartSolveStudent.preGenerateExplanations.useMutation({
+    onSuccess: (res) => {
+      toast.success(`批次預生成詳解完成！共生成 ${res.generated} 題，失敗 ${res.failed} 題`);
+      refetchQuestions();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   // 批次依序拆解勾選的場次（跳過已有題目的場次）
   const handleBatchExtract = async () => {
     if (!bookDetail || bookDetail.sessions.length === 0) return;
@@ -763,6 +770,19 @@ export default function AdminSmartSolve() {
                   <Button variant="outline" size="sm" onClick={() => extractQuestions.mutate({ sessionId: selectedSessionId })} disabled={extractQuestions.isPending}>
                     {extractQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span className="ml-1 hidden sm:inline">AI 重新拆解</span>
+                  </Button>
+                  <Button
+                    variant="outline" size="sm"
+                    className="border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
+                    onClick={() => preGenerateExplanations.mutate({
+                      sessionId: selectedSessionId!,
+                      bookTitle: bookDetail?.book?.title ?? undefined,
+                    })}
+                    disabled={preGenerateExplanations.isPending}
+                    title="預先生成所有題目的 AI 詳解，學生點擊時直接顯示"
+                  >
+                    {preGenerateExplanations.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span className="ml-1 hidden sm:inline">預生成詳解</span>
                   </Button>
                   <Button
                     variant="outline" size="sm"

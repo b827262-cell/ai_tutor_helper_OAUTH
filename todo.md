@@ -1060,3 +1060,12 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] tutorChatStream.ts：書本章節顯示格式修正（有序編號格式）
 - [x] tutorChatStream.ts：關鍵字搜尋優先使用 MD 快取
 - [x] smartBookRouter.ts：readingPage 時優先使用 MD 快取（±3頁）
+
+## 🐛 Bug 修正 + 功能（2026-05-31 智能解題）
+
+- [x] SmartSolveTab：參考答案改用 dangerouslySetInnerHTML 渲染 HTML，加 prose 樣式讓表格/段落格式正確
+- [x] schema.ts：smartSolveQuestions 新增 ai_explanation 欄位（已執行 ALTER TABLE）
+- [x] smartSolveRouter.ts：solveQuestion 加入 questionId 參數，先查快取再生成，並存入資料庫
+- [x] smartSolveRouter.ts：新增 preGenerateExplanations API（批次預生成詳解，僅管理員）
+- [x] SmartSolveTab.tsx：呼叫 solveQuestion 時傳入 questionId
+- [x] AdminSmartSolve.tsx：場次題目操作區加入「預生成詳解」按鈕（綠色）

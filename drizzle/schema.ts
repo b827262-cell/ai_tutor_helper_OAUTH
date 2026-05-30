@@ -3758,6 +3758,7 @@ export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
   sortOrder: int("sort_order").default(0).notNull(),
   isAiAnswered: tinyint("is_ai_answered").default(0).notNull(), // 是否由 AI 自動解答
   isAiExplained: tinyint("is_ai_explained").default(0).notNull(), // 是否由 AI 自動解析
+  aiExplanation: mediumtext("ai_explanation"), // 預先生成的 AI 詳解內容（null 表示尚未生成）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
 (table) => [
