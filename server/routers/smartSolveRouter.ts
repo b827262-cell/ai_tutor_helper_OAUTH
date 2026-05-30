@@ -287,6 +287,383 @@ export const smartSolveAdminRouter = router({
         processingStep: "正在下載 PDF...",
       }).where(eq(smartSolveBooks.id, input.solveBookId));
 
+      // 背景執行
+      setImmediate(async () => {
+        let tmpPath: string | null = null;
+        try {
+          // 下載 PDF
+          tmpPath = await downloadPdf(book.pdfUrl, `detect-${input.solveBookId}`);
+
+          await db2.update(smartSolveBooks).set({ processingStep: "正在提取文字..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+          // 提取文字
+          const { fullText, pageTexts } = await extractPdfText(tmpPath);
+          const totalPages = pageTexts.length;
+
+          // ===== 第一步：分析目錄格式，支援多種格式 =====
+          const tocPageCount = Math.min(20, pageTexts.length);
+          const tocPages = pageTexts.slice(0, tocPageCount).map(p => p.text).join("\n");
+
+          const uniqueMatches: Array<{ title: string; startPage: number }> = [];
+
+          // --- 策略 A：章節標題掃描（如：「第一章 X-1」格式）---
+          // 支援兩種目錄格式：
+          // 格式1（第1-9章）：「第X章\n\n標題...\n\nX-1」（三行分開）
+          // 格式2（第10-18章）：「第X章\n\n標題... 10- 1」（頁碼在標題行末尾）
+          const chapterTocLines = tocPages.split('\n');
+          const chapterTocMatches: Array<{ chapterNum: string; title: string; pageLabel: string }> = [];
+          const chapterNumRegex = /^第[一二三四五六七八九十百千万十一十二十三十四十六十七十八十九二十\d]+章$/;
+          for (let ci = 0; ci < chapterTocLines.length; ci++) {
+            const cline = chapterTocLines[ci].trim();
+            if (chapterNumRegex.test(cline)) {
+              const chapterNum = cline;
+              // 找下一個非空行（標題行）
+              let ti = ci + 1;
+              while (ti < chapterTocLines.length && !chapterTocLines[ti].trim()) ti++;
+              if (ti >= chapterTocLines.length) continue;
+              const titleLine = chapterTocLines[ti].trim();
+              let pageLabel: string | null = null;
+              let title: string;
+              // 嘗試從同一行末尾提取頁碼（格式2：「標題... 10- 1」）
+              const sameLineMatch = titleLine.match(/(\d{1,2})\s*-\s*1\s*$/);
+              if (sameLineMatch) {
+                pageLabel = sameLineMatch[0].replace(/\s/g, ''); // "10-1"
+                title = titleLine.replace(/[.．。\s]+\d{1,2}\s*-\s*1\s*$/, '').trim();
+              } else {
+                // 頁碼在下一個非空行（格式1）
+                title = titleLine.replace(/\.{3,}.*$/, '').trim();
+                let pi = ti + 1;
+                while (pi < chapterTocLines.length && !chapterTocLines[pi].trim()) pi++;
+                if (pi < chapterTocLines.length) {
+                  const nextLine = chapterTocLines[pi].trim();
+                  if (/^\d{1,2}\s*-\s*1$/.test(nextLine)) {
+                    pageLabel = nextLine.replace(/\s/g, '');
+                  }
+                }
+              }
+              if (pageLabel && title) {
+                chapterTocMatches.push({ chapterNum, title: `${chapterNum} ${title}`, pageLabel });
+              }
+            }
+          }
+
+          if (chapterTocMatches.length >= 2) {
+            // 找到章節格式！需要掃描全書找到實際 PDF 頁碼
+            await db2.update(smartSolveBooks).set({ processingStep: `偵測到章節格式（${chapterTocMatches.length}章），掃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+            // 對每個章節，在 pageTexts 中找到該章節的第一頁（標記為 "X-1"）
+            // 跳過前 2 頁（目錄），允許空格（如 "10- 1"），用邊界避免 "9-1" 匹配到 "19-1"
+            for (const ch of chapterTocMatches) {
+              // 從 pageLabel 提取章節數字（如 "10-1" → 10）
+              const chapNumStr = ch.pageLabel.split('-')[0].trim();
+              // 匹配 "10-1" 或 "10- 1"，前後不能緊接數字
+              const labelPattern = new RegExp(`(?<!\\d)${chapNumStr}-\\s*1(?!\\d)`);
+              const found = pageTexts.slice(2).find(p => labelPattern.test(p.text));
+              if (found) {
+                uniqueMatches.push({ title: ch.title, startPage: found.page });
+              }
+            }
+            uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+            console.log(`[smartSolve] detectSessions: chapter scan found ${uniqueMatches.length} chapters`);
+          }
+
+          // --- 策略 B：年份考試標題（如：「113年臺灣大學……」）---
+          // 做法：先從目錄抓出唯一標題，再全書掃描找標題實際出現的 PDF 頁碼
+          if (uniqueMatches.length < 2) {
+            await db2.update(smartSolveBooks).set({ processingStep: "偵測考試來源格式，掃描全書找實際頁碼..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+            // 從目錄文字抓出所有「年份+考試名稱」標題（去除點線和頁碼）
+            const examTitleRegex = /(\d{2,3}年[^\n]{4,60}(?:大學|研究所|學院|考試|高考|普考|初等|地特|身障|原住民|警察|關務|外交|司法|調查|移民|特考|特種考試)[^\n]{0,30})/g;
+            const rawExamTitles: string[] = [];
+            const seenTitles = new Set<string>();
+            let em: RegExpExecArray | null;
+            while ((em = examTitleRegex.exec(tocPages)) !== null) {
+              // 去除末尾的點線和頁碼
+              const clean = em[1].trim().replace(/[\s\.\u00b7\u2026]+\d*\s*$/, "").replace(/[（(][^）)]*[）)]$/, "").trim();
+              if (clean.length >= 6 && !seenTitles.has(clean)) {
+                seenTitles.add(clean);
+                rawExamTitles.push(clean);
+              }
+            }
+
+            if (rawExamTitles.length >= 2) {
+              // 先找出目錄頁（同一頁出現 3 個以上標題的頁）
+              const tocPageNums = new Set<number>();
+              for (const pt of pageTexts) {
+                const matchCount = rawExamTitles.filter(t => pt.text.includes(t)).length;
+                if (matchCount >= 3) tocPageNums.add(pt.page);
+              }
+
+              // 對每個標題，找第一個「非目錄頁」包含該標題的 PDF 頁
+              for (const title of rawExamTitles) {
+                const found = pageTexts.find(pt => !tocPageNums.has(pt.page) && pt.text.includes(title));
+                if (found && !uniqueMatches.find(r => r.startPage === found.page)) {
+                  uniqueMatches.push({ title, startPage: found.page });
+                }
+              }
+              uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+              console.log(`[smartSolve] detectSessions: exam-source scan found ${uniqueMatches.length} sessions`);
+            }
+          }
+
+          console.log(`[smartSolve] detectSessions: found ${uniqueMatches.length} sessions (scanned ${tocPageCount} TOC pages)`);
+          console.log(`[smartSolve] TOC text (first 2000 chars):`, tocPages.slice(0, 2000));
+
+          let aiSessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> = [];
+
+          if (uniqueMatches.length >= 2) {
+            // Regex 成功找到場次，直接使用，不需要 AI
+            // 計算 endPage
+            for (let i = 0; i < uniqueMatches.length; i++) {
+              const next = uniqueMatches[i + 1];
+              const endPage = next ? next.startPage - 1 : totalPages;
+              const title = uniqueMatches[i].title;
+              // 從標題提取 examCategory 和 examSubject
+              const subjectMatch = title.match(/[（(]([^）)]+)[）)]/);
+              const examSubject = subjectMatch ? subjectMatch[1] : "";
+              const examCategory = title.replace(/[（(][^）)]+[）)]/, "").replace(/\d+年/, "").trim();
+              aiSessions.push({
+                title,
+                examCategory,
+                examSubject,
+                startPage: uniqueMatches[i].startPage,
+                endPage,
+              });
+            }
+            await db2.update(smartSolveBooks).set({ processingStep: `Regex 解析完成，共 ${aiSessions.length} 個場次` }).where(eq(smartSolveBooks.id, input.solveBookId));
+          } else {
+            // Regex 找不到，才用 AI（但嚴格限制只能用文字中出現的內容）
+            await db2.update(smartSolveBooks).set({ processingStep: "AI 分析場次中..." }).where(eq(smartSolveBooks.id, input.solveBookId));
+            
+            // 取前 40000 字
+            const tocText = fullText.slice(0, 40000);
+            const pageIndex = pageTexts.slice(0, 60).map(p => `第${p.page}頁: ${p.text.slice(0, 200).replace(/\n/g, ' ')}`).join("\n");
+
+            const response = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: `你是一個考試解題書分析專家。請從以下「實際提取的目錄文字」中識別考試場次。
+
+【重要限制】：
+- 只能使用文字中「實際出現」的考試名稱和頁碼
+- 絕對不能自行推測、補充或捏造任何場次
+- 如果文字中只有114年的考試，就只能回傳114年的場次
+- 每個場次的 startPage 必須是文字中實際出現的數字
+- 若完全找不到場次，回傳 1 個場次（整本書，startPage=1, endPage=${totalPages}）
+
+提取欄位：
+- title：文字中實際出現的完整考試名稱
+- examCategory：考試類別（從 title 提取）
+- examSubject：科目（從 title 括號內提取）
+- startPage：文字中實際出現的頁碼數字
+- endPage：下一場次 startPage - 1（最後一個 = ${totalPages}）
+
+只回傳 JSON，不要其他文字`,
+                },
+                {
+                  role: "user",
+                  content: `解題書名稱：${book.title}\n總頁數：${totalPages}\n\n目錄文字（前40000字，請只使用此文字中的內容）：\n\n${tocText}`,
+                },
+              ],
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "sessions",
+                  strict: true,
+                  schema: {
+                    type: "object",
+                    properties: {
+                      sessions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string" },
+                            examCategory: { type: "string" },
+                            examSubject: { type: "string" },
+                            startPage: { type: "integer" },
+                            endPage: { type: "integer" },
+                          },
+                          required: ["title", "examCategory", "examSubject", "startPage", "endPage"],
+                          additionalProperties: false,
+                        },
+                      },
+                    },
+                    required: ["sessions"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            });
+
+            const rawContent = response?.choices?.[0]?.message?.content;
+            const parsed = parseLLMJson<{ sessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> }>(rawContent);
+            aiSessions = parsed?.sessions ?? [];
+            
+            // 驗證：過濾掉頁碼超過總頁數的場次（AI 幻覺保護）
+            aiSessions = aiSessions.filter(s => s.startPage > 0 && s.startPage <= totalPages + 10);
+          }
+
+          // 清除舊場次
+          await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.solveBookId, input.solveBookId));
+
+          // 插入新場次（套用拆解特性設定）
+          if (aiSessions.length > 0) {
+            await db2.insert(smartSolveSessions).values(
+              aiSessions.map((s, idx) => ({
+                solveBookId: input.solveBookId,
+                bookId: book.bookId,
+                title: s.title,
+                examCategory: s.examCategory || null,
+                examSubject: s.examSubject || null,
+                startPage: s.startPage,
+                endPage: s.endPage,
+                sortOrder: idx,
+                source: "ai_detected" as const,
+                // 套用拆解特性
+                questionTypeHint: input.questionTypeHint ?? 'auto',
+                hasAnswer: input.hasAnswer ? 1 : 0,
+                hasExplanation: input.hasExplanation ? 1 : 0,
+                sourceCategory: input.sourceCategory ?? 'unknown',
+                decomposeNotes: input.decomposeNotes ?? null,
+              }))
+            );
+          }
+
+          await db2.update(smartSolveBooks).set({
+            processingStatus: "ready",
+            processingStep: `偵測完成，共 ${aiSessions.length} 個場次`,
+          }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+        } catch (e: any) {
+          console.error("[smartSolve] detectSessions error:", e);
+          await db2.update(smartSolveBooks).set({
+            processingStatus: "failed",
+            processingStep: `偵測失敗: ${e?.message ?? "未知錯誤"}`,
+          }).where(eq(smartSolveBooks.id, input.solveBookId));
+        } finally {
+          if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+        }
+      });
+
+      return { success: true, message: "AI 場次偵測已開始，請稍候..." };
+    }),
+
+  /** 手動新增場次 */
+  addSession: adminProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      title: z.string().min(1),
+      examCategory: z.string().optional(),
+      examSubject: z.string().optional(),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+      questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional(),
+      hasAnswer: z.boolean().optional(),
+      hasExplanation: z.boolean().optional(),
+      sourceCategory: z.enum(['university_exam', 'national_exam', 'mixed', 'unknown']).optional(),
+      decomposeNotes: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select({ bookId: smartSolveBooks.bookId }).from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      // 取得最大 sortOrder
+      const [maxOrder] = await db2
+        .select({ maxOrder: sql<number>`MAX(sort_order)` })
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.solveBookId, input.solveBookId));
+
+      const [result] = await db2.insert(smartSolveSessions).values({
+        solveBookId: input.solveBookId,
+        bookId: book.bookId,
+        title: input.title,
+        examCategory: input.examCategory ?? null,
+        examSubject: input.examSubject ?? null,
+        startPage: input.startPage,
+        endPage: input.endPage,
+        sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
+        source: "manual",
+        questionTypeHint: input.questionTypeHint ?? 'auto',
+        hasAnswer: input.hasAnswer !== undefined ? (input.hasAnswer ? 1 : 0) : 1,
+        hasExplanation: input.hasExplanation !== undefined ? (input.hasExplanation ? 1 : 0) : 1,
+        sourceCategory: input.sourceCategory ?? 'unknown',
+        decomposeNotes: input.decomposeNotes ?? null,
+      });
+      return { success: true, sessionId: (result as any).insertId };
+    }),
+
+  /** 更新場次 */
+  updateSession: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).optional(),
+      examCategory: z.string().optional(),
+      examSubject: z.string().optional(),
+      startPage: z.number().min(1).optional(),
+      endPage: z.number().min(1).optional(),
+      questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional(),
+      hasAnswer: z.boolean().optional(),
+      hasExplanation: z.boolean().optional(),
+      sourceCategory: z.enum(['university_exam', 'national_exam', 'mixed', 'unknown']).optional(),
+      decomposeNotes: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const { id, ...fields } = input;
+      const updateData: Record<string, any> = {};
+      if (fields.title !== undefined) updateData.title = fields.title;
+      if (fields.examCategory !== undefined) updateData.examCategory = fields.examCategory;
+      if (fields.examSubject !== undefined) updateData.examSubject = fields.examSubject;
+      if (fields.startPage !== undefined) updateData.startPage = fields.startPage;
+      if (fields.endPage !== undefined) updateData.endPage = fields.endPage;
+      if (fields.questionTypeHint !== undefined) updateData.questionTypeHint = fields.questionTypeHint;
+      if (fields.hasAnswer !== undefined) updateData.hasAnswer = fields.hasAnswer ? 1 : 0;
+      if (fields.hasExplanation !== undefined) updateData.hasExplanation = fields.hasExplanation ? 1 : 0;
+      if (fields.sourceCategory !== undefined) updateData.sourceCategory = fields.sourceCategory;
+      if (fields.decomposeNotes !== undefined) updateData.decomposeNotes = fields.decomposeNotes;
+      await db2.update(smartSolveSessions).set(updateData).where(eq(smartSolveSessions.id, id));
+      return { success: true };
+    }),
+
+  /** 刪除場次（含題目） */
+  deleteSession: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.id));
+      await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.id, input.id));
+      return { success: true };
+    }),
+
+  /** 批次刪除場次 */
+  batchDeleteSessions: adminProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      if (input.ids.length === 0) return { deleted: 0 };
+      await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.sessionId, input.ids));
+      await db2.delete(smartSolveSessions).where(inArray(smartSolveSessions.id, input.ids));
+      return { deleted: input.ids.length };
+    }),
+
+  /** AI 自動拆解場次題目（逐頁逐題拆解） */
+  extractQuestions: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [session] = await db2.select().from(smartSolveSessions).where(eq(smartSolveSessions.id, input.sessionId));
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "場次不存在" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, session.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
       // 背景逐頁拆解（每 3 頁一組送 AI，結果即時存入 DB）
       setImmediate(async () => {
         let tmpPath: string | null = null;
