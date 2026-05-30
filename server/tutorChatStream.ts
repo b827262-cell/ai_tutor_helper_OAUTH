@@ -512,6 +512,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       mainChapters.length > 0
         ? `- 章節總數：${mainChapters.length} 章（${mainChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節`
         : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null),
+      (book as any).description ? `- 書本目錄與介紹（絕對正確，可直接引用回答章節相關問題）：\n${(book as any).description}` : null,
     ].filter(Boolean).join('\n');
 
     // 將書本基本資訊加入 system prompt（最高優先級）
