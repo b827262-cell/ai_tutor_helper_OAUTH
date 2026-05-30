@@ -1046,3 +1046,17 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 ## 🐛 Bug 修正（2026-05-30）
 
 - [x] TutorChat 章節數量問題：問「共有幾個章節」時 AI 不回答 → 修正 tutorChatStream.ts：加入 isBookMetaQuestion 判斷，書本基本資訊類問題直接使用注入的 bookBasicInfoLines 回答，不觸發「未找到相關資料」免責聲明
+
+## 🐛 Bug 修正 + 功能調整（2026-05-31）
+
+- [x] Home.tsx 確認對話框：優先顯示後台設定的助教名稱（personaSettings.title），不再寫死「親切學長」
+- [x] Home.tsx 確認對話框：移除 isLocalModel 判斷，固定顯示「開啟新對話將扣除 1 點」
+- [x] 智能課堂（TutorChat）：移除頂部工具列的「螢光筆」按鈕
+- [x] 智能手稿（TutorChat）：手寫筆記按鈕改為直接開啟空白畫板（不再強制截圖）
+- [x] DrawingCanvas：新增「載入本頁書本」按鈕（onLoadBackground prop），讓用戶可在畫板內重新截取 PDF 背景
+- [x] DrawingCanvas：允許無背景圖（pdfDrawingBg 為 null）時也能開啟畫板
+- [x] DrawingCanvas：「加頁」按鈕已有空白頁功能（不帶 PDF 背景）
+- [x] tutorChatStream.ts：章節數量問題修正（isBookMetaQuestion 判斷）
+- [x] tutorChatStream.ts：書本章節顯示格式修正（有序編號格式）
+- [x] tutorChatStream.ts：關鍵字搜尋優先使用 MD 快取
+- [x] smartBookRouter.ts：readingPage 時優先使用 MD 快取（±3頁）

@@ -2674,8 +2674,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 筆記畫板按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
-              onClick={() => triggerCapture({ drawingMode: true })}
-              title="截圖並開啟畫板書寫"
+              onClick={() => {
+                // 直接開啟空白畫板，用戶可在畫板內按「載入本頁書本」再截圖
+                setPdfDrawingOpen(true);
+                setPdfDrawingBg(null);
+                setPdfDrawingPage(currentPage);
+                setPdfDrawingNoteId(null);
+                setPdfDrawingJson(undefined);
+              }}
+              title="開啟空白畫板（可在畫板內載入本頁 PDF）"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span>手寫筆記</span>
@@ -3008,10 +3015,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       </div>
 
       {/* PDF 圖片筆記全螢幕畫板覆蓋層 */}
-      {pdfDrawingOpen && pdfDrawingBg && (
+      {pdfDrawingOpen && (
         <div className="fixed inset-0 z-50 bg-background flex flex-col">
           <DrawingCanvas
-            backgroundImage={pdfDrawingBg}
+            backgroundImage={pdfDrawingBg ?? undefined}
             initialPagesJson={pdfDrawingJson}
             noteMode={true}
             submitLabel="完成並關閉"
@@ -3045,6 +3052,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 { onSettled: () => handlePdfDrawingClose() }
               );
             } : undefined}
+            onLoadBackground={() => {
+              // 重新截取當前 PDF 頁面作為背景（將對話模式設為 drawingMode）
+              setPendingDrawingCapture(true);
+              const scaleWas = pdfScale;
+              const needScaleReset = Math.round(scaleWas * 100) !== 100;
+              if (needScaleReset) {
+                pendingScaleRestoreRef.current = scaleWas;
+                setPdfScale(1.0);
+              }
+              const delay = needScaleReset ? 350 : 0;
+              setTimeout(() => setBookCaptureTs(Date.now()), delay);
+            }}
           />
         </div>
       )}
@@ -4932,15 +4951,6 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                   <span className="text-xs text-muted-foreground ml-1">{knowledgePointIndex}/{totalKPs}</span>
                 </div>
               )}
-              <button
-                onClick={() => setHlMode(v => !v)}
-                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  hlMode ? 'bg-yellow-300 text-yellow-900' : 'bg-muted text-muted-foreground hover:bg-yellow-100'
-                }`}
-                title="螢光筆模式：選取文字後可標記"
-              >
-                ✒️ {hlMode ? '螢光筆開啟' : '螢光筆'}
-              </button>
               <Button variant="ghost" size="sm" className="text-xs gap-1" onClick={handleRestart}>
                 <ArrowLeft className="w-3.5 h-3.5" />換章節
               </Button>

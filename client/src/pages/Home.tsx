@@ -429,6 +429,10 @@ export default function Home() {
       {/* 開新對話確認框 */}
       {confirmOpen && pendingStyle && (() => {
         const tutor = TUTORS.find(t => t.style === pendingStyle);
+        // 優先使用後台設定的助教名稱（title），沒有才用預設名稱
+        const personaSetting = personaSettingsMap[pendingStyle];
+        const displayName = personaSetting?.title || tutor?.name || '';
+        const displayTag = tutor?.tag || '🎓';
         return (
           <div className="fixed inset-0 bg-black/40 flex items-end justify-center z-50 pb-8 px-4">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 animate-in slide-in-from-bottom-4 duration-300">
@@ -436,21 +440,17 @@ export default function Home() {
               <div className="flex items-center gap-4 mb-4">
                 <img
                   src={tutor?.avatar}
-                  alt={tutor?.name}
+                  alt={displayName}
                   className="w-16 h-16 object-contain"
                 />
                 <div>
-                  <div className="font-bold text-lg">{tutor?.tag} {tutor?.name}</div>
+                  <div className="font-bold text-lg">{displayTag} {displayName}</div>
                   <div className="text-sm text-muted-foreground">{tutor?.desc}</div>
                 </div>
               </div>
               {/* 確認文字 */}
               <p className="text-sm text-foreground mb-1">
-                {isLocalModel ? (
-                  <>🎉 目前免費使用，<span className="font-bold text-green-600">不扣點數</span>，問題數量無限制。</>
-                ) : (
-                  <>💳 開啟新對話將扣除 <span className="font-bold text-orange-600">1 點</span>，問題數量無限制。</>
-                )}
+                <>💳 開啟新對話將扣除 <span className="font-bold text-orange-600">1 點</span>，問題數量無限制。</>
               </p>
               <p className="text-xs text-muted-foreground mb-5">💡 已有未完成的對話會自動繼續。</p>
               {/* 按鈕區 */}
