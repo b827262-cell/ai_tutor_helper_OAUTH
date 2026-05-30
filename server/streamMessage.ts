@@ -761,7 +761,7 @@ ${specialtyText}
       }
       // 儲存到資料庫
       await db.createMessage({ conversationId, role: "assistant", content: fullResponse });
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.write(`data: [DONE]\n\n`);
       res.end();
       return;
     }
