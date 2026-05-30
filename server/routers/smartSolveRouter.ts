@@ -315,6 +315,7 @@ export const smartSolveAdminRouter = router({
           // 格式3（二行）：「第X章\n\n標題... 10- 1」（頁碼在標題行末尾）
           const chapterTocLines = tocPages.split('\n');
           const chapterTocMatches: Array<{ chapterNum: string; title: string; pageLabel: string }> = [];
+          const seenChapterNums = new Set<string>(); // 去重：確保每個章號只出現一次
           // 單行格式 Regex：「第X章 標題... X-1」（允許空格、點線）
           const singleLineChapterRegex = /^(第[一二三四五六七八九十百千万十一十二十三十四十五十六十七十八十九二十\d]+章)\s+(.+?)\s*(\d{1,2})\s*-\s*1\s*$/;
           // 三行/二行格式：章號單獨一行
@@ -328,7 +329,8 @@ export const smartSolveAdminRouter = router({
               const rawTitle = singleMatch[2].replace(/[.．。·\s]+$/, '').trim();
               const chapNumDigit = singleMatch[3];
               const pageLabel = `${chapNumDigit}-1`;
-              if (rawTitle) {
+              if (rawTitle && !seenChapterNums.has(chapterNum)) {
+                seenChapterNums.add(chapterNum);
                 chapterTocMatches.push({ chapterNum, title: `${chapterNum} ${rawTitle}`, pageLabel });
               }
               continue;
@@ -357,7 +359,8 @@ export const smartSolveAdminRouter = router({
                   }
                 }
               }
-              if (pageLabel && title) {
+              if (pageLabel && title && !seenChapterNums.has(chapterNum)) {
+                seenChapterNums.add(chapterNum);
                 chapterTocMatches.push({ chapterNum, title: `${chapterNum} ${title}`, pageLabel });
               }
             }
