@@ -14,6 +14,7 @@ import {
   tutorChatSessions,
   tutorChatMessages,
   pageAiResponseCache,
+  tutorSubjectBooks,
 } from "../drizzle/schema";
 
 // 從書本 pageIndex 提取頁面內容
@@ -233,6 +234,67 @@ export async function handleTutorChatStream(req: Request, res: Response) {
           }
         }
       }
+    }
+
+    // 5b. 跨書本 MD 搜尋（當 subjectId 存在時，搜尋該科目下所有書本的 MD 建庫內容）
+    if (!isCasual && subjectId) {
+      try {
+        // 取得該科目下所有書本 ID（排除當前書本，避免重複）
+        const subjectBookLinks = await db
+          .select({ smartBookId: tutorSubjectBooks.smartBookId })
+          .from(tutorSubjectBooks)
+          .where(eq(tutorSubjectBooks.subjectId, subjectId));
+        const otherBookIds = subjectBookLinks
+          .map((r: any) => r.smartBookId)
+          .filter((id: number) => id !== bookId);
+
+        if (otherBookIds.length > 0) {
+          // 提取關鍵字（複用上方邏輯）
+          const rawTokens2 = question.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10);
+          const keywords2: string[] = [...new Set(rawTokens2)].slice(0, 6);
+
+          if (keywords2.length > 0) {
+            // 批次查詢所有其他書本的 MD 內容（關鍵字全文匹配）
+            const { smartBooks: smartBooksTable } = await import("../drizzle/schema");
+            const crossMdResults = await db
+              .select({
+                bookId: pageAiResponseCache.bookId,
+                page: pageAiResponseCache.page,
+                response: pageAiResponseCache.response,
+                bookTitle: smartBooksTable.title,
+                bookAuthor: smartBooksTable.author,
+              })
+              .from(pageAiResponseCache)
+              .leftJoin(smartBooksTable, eq(pageAiResponseCache.bookId, smartBooksTable.id))
+              .where(
+                and(
+                  eq(pageAiResponseCache.questionType, 'page_markdown'),
+                  sql`${pageAiResponseCache.bookId} IN (${otherBookIds.join(',')})`
+                )
+              );
+
+            // 對每頁 MD 做關鍵字評分
+            const scored: Array<{ bookId: number; bookTitle: string; page: number; response: string; score: number }> = [];
+            for (const row of crossMdResults) {
+              const md = row.response ?? '';
+              let score = 0;
+              for (const kw of keywords2) {
+                if (md.includes(kw)) score++;
+              }
+              if (score > 0) {
+                scored.push({ bookId: row.bookId!, bookTitle: row.bookTitle ?? '未知書本', page: row.page!, response: md, score });
+              }
+            }
+            // 取最相關的前 3 頁（跨書本）
+            scored.sort((a, b) => b.score - a.score);
+            const topCross = scored.slice(0, 3);
+            for (const item of topCross) {
+              bookContent += `\n\n【${item.bookTitle} 第 ${item.page} 頁（跨書本 MD）】\n${item.response.slice(0, 1500)}`;
+              foundSources.push({ bookId: item.bookId, bookTitle: item.bookTitle, page: item.page, snippet: item.response.slice(0, 200), type: 'book' });
+            }
+          }
+        }
+      } catch { /* 跨書本搜尋失敗不影響主要回答 */ }
     }
 
     // 6. 搜尋相關章節
