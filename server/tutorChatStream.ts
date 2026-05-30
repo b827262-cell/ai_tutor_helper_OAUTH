@@ -490,6 +490,19 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       : "";
 
     // 書本基本資訊（永遠注入，不依賴 MD 搜尋）
+    // 獨立查詢 description（避免 extractedText 大欄位干擾）
+    let bookDescription = (book as any).description as string | null;
+    if (!bookDescription) {
+      try {
+        const { smartBooks: smartBooksTable3 } = await import('../drizzle/schema');
+        const [bookDesc] = await db
+          .select({ description: smartBooksTable3.description })
+          .from(smartBooksTable3)
+          .where(eq(smartBooksTable3.id, bookId));
+        bookDescription = bookDesc?.description ?? null;
+        console.log(`[TutorChat] bookId=${bookId} description length=${bookDescription?.length ?? 0}`);
+      } catch { /* 查詢失敗不影響主要回答 */ }
+    }
     // 取得大章（parentChapterId IS NULL）以提供正確章節總數
     let allChapters: Array<{ id: number; title: string; chapterNumber: number | null; parentChapterId: number | null }> = [];
     try {
@@ -513,7 +526,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       mainChapters.length > 0
         ? `- 章節總數：${mainChapters.length} 章（${mainChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節`
         : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null),
-      (book as any).description ? `- 書本完整目錄（此為最權威資料，回答章節相關問題時必須優先引用此目錄，不得依賴搜尋結果）：\n${(book as any).description}` : null,
+      bookDescription ? `- 書本完整目錄（此為最權威資料，回答章節相關問題時必須優先引用此目錄，不得依賴搜尋結果）：\n${bookDescription}` : null,
     ].filter(Boolean).join('\n');
 
     // 將書本基本資訊加入 system prompt（最高優先級）
