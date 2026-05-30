@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { personaBookBindings, smartBooks, personaSettings } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
@@ -124,6 +124,14 @@ const setPersonaSetting = protectedProcedure
     return { success: true };
   });
 
+// 公開：前端學生端取得所有助教的設定（抬頭、擅長科目）
+const getPublicPersonaSettings = publicProcedure.query(async () => {
+  const db2 = await getDb();
+  if (!db2) return [];
+  const settings = await db2.select().from(personaSettings);
+  return settings;
+});
+
 export const personaBookBindingRouter = router({
   getBindings,
   setBindings,
@@ -131,4 +139,5 @@ export const personaBookBindingRouter = router({
   getAvailableBooks,
   getPersonaSettings,
   setPersonaSetting,
+  getPublicPersonaSettings,
 });

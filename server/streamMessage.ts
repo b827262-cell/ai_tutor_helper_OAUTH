@@ -595,18 +595,56 @@ ${optLines}
                 sql`${pageAiResponseCache.bookId} IN (${boundBookIds.join(',')})`
               ));
             if (mdPages.length > 0) {
-              const keywords = content.replace(/[\uff1f?\uff01!\u3002\uff0c,]/g, ' ').split(/\s+/).filter((k: string) => k.length >= 2);
+              const cleanContent = content.replace(/[？?！!。，,]/g, ' ');
+              const keywords = cleanContent.split(/\s+/).filter((k: string) => k.length >= 2);
+              
+              // 偵測頁碼請求：「第X頁」「第X頁內容」
+              const pageNumMatch = content.match(/第\s*(\d+)\s*頁/);
+              const requestedPage = pageNumMatch ? parseInt(pageNumMatch[1]) : null;
+              
+              // 偵測書名：看問題中是否包含書名
+              const bookTitlesInContent = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
+              const matchedBookTitles = bookTitlesInContent.filter(t => content.includes(t) || (t && t.length > 4 && content.includes(t.slice(0, t.length - 1))));
+              
               const scored = mdPages.map(p => {
                 const text = (p.response || '').toLowerCase();
-                const score = keywords.reduce((s: number, k: string) => s + (text.includes(k.toLowerCase()) ? 1 : 0), 0);
+                let score = keywords.reduce((s: number, k: string) => s + (text.includes(k.toLowerCase()) ? 1 : 0), 0);
+                // 書名匹配加分
+                if (matchedBookTitles.some(t => p.bookTitle === t)) score += 3;
+                // 頁碼精確匹配大幅加分
+                if (requestedPage !== null && p.page === requestedPage) score += 10;
                 return { ...p, score };
-              }).filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);
-              if (scored.length > 0) {
-                const mdBlock = scored.map((p: any) =>
-                  `\u3010\u66f8\u672c\uff1a${p.bookTitle || ''}\uff0c\u7b2c ${p.page} \u9801\u3011\n${(p.response || '').slice(0, 800)}`
+              });
+              
+              let finalScored: typeof scored;
+              if (requestedPage !== null) {
+                // 有指定頁碼：優先取該頁，再補充相關頁
+                const exactPage = scored.filter((p: any) => p.page === requestedPage);
+                const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
+                finalScored = [...exactPage, ...relatedPages].slice(0, 5);
+              } else if (matchedBookTitles.length > 0) {
+                // 有書名匹配：取該書 score 最高的前5頁（至少 score > 0 或書名匹配）
+                finalScored = scored.filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);
+                // 若無關鍵字命中，取書名匹配的前3頁
+                if (finalScored.length === 0) {
+                  finalScored = scored.filter((p: any) => matchedBookTitles.some(t => p.bookTitle === t)).slice(0, 3);
+                }
+              } else {
+                // 一般關鍵字搜尋
+                finalScored = scored.filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);
+              }
+              
+              if (finalScored.length > 0) {
+                const mdBlock = finalScored.map((p: any) =>
+                  `【書本：${p.bookTitle || ''}，第 ${p.page} 頁】\n${(p.response || '').slice(0, 800)}`
                 ).join('\n\n---\n\n');
-                messages[0].content = messages[0].content + `\n\n\u3010\u52a9\u6559\u77e5\u8b58\u5eab\uff08\u66f8\u672c MD \u5efa\u5eab\u5167\u5bb9\uff0c\u8acb\u512a\u5148\u53c3\u8003\uff09\u3011\n${mdBlock}\n\n\u5982\u679c\u4ee5\u4e0a\u77e5\u8b58\u5eab\u6709\u76f8\u95dc\u8cc7\u6599\uff0c\u8acb\u512a\u5148\u6839\u64da\u77e5\u8b58\u5eab\u56de\u7b54\uff0c\u4e26\u5728\u56de\u7b54\u672b\u5c3e\u6a19\u6ce8\u300c\ud83d\udcda \u8cc7\u6599\u4f86\u6e90\uff1a${scored.map((p: any) => `\u300a${p.bookTitle}\u300b\u7b2c ${p.page} \u9801`).join('\u3001')}\u300d\u3002`;
-                console.log(`[streamMessage] \u52a9\u6559 MD \u641c\u5c0b\u547d\u4e2d\uff1a${scored.length} \u9801`);
+                messages[0].content = messages[0].content + `\n\n【助教知識庫（書本 MD 建庫內容，請優先參考）】\n${mdBlock}\n\n如果以上知識庫有相關資料，請優先根據知識庫回答，並在回答末尾標注「📚 資料來源：${finalScored.map((p: any) => `《${p.bookTitle}》第 ${p.page} 頁`).join('、')}」。`;
+                console.log(`[streamMessage] 助教 MD 搜尋命中：${finalScored.length} 頁（書名匹配：${matchedBookTitles.join(',')}，頁碼：${requestedPage}）`);
+              } else {
+                // 完全沒有命中：告知 AI 有綁定書本但找不到相關內容
+                const bookNames = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))).join('、');
+                messages[0].content = messages[0].content + `\n\n【助教知識庫提示】此助教已綁定書本（${bookNames}），但在 MD 建庫中找不到與「${content.slice(0, 50)}」直接相關的內容。請根據你的知識回答，並誠實說明知識庫中無直接相關資料。`;
+                console.log(`[streamMessage] 助教 MD 搜尋無命中，已告知 AI 有綁定書本`);
               }
             }
           }
