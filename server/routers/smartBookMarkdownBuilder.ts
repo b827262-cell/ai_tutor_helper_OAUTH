@@ -118,8 +118,31 @@ export const buildPageMarkdown = adminProcedure
     return { success: true, page: input.page };
   });
 
+/** 查詢單頁 Markdown 內容 */
+export const getPageMarkdown = adminProcedure
+  .input(z.object({ bookId: z.number(), page: z.number() }))
+  .query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [row] = await db2
+      .select({ response: pageAiResponseCache.response, updatedAt: pageAiResponseCache.updatedAt })
+      .from(pageAiResponseCache)
+      .where(
+        and(
+          eq(pageAiResponseCache.bookId, input.bookId),
+          eq(pageAiResponseCache.page, input.page),
+          eq(pageAiResponseCache.questionType, PAGE_MARKDOWN_TYPE)
+        )
+      );
+
+    if (!row) return null;
+    return { markdown: row.response, updatedAt: row.updatedAt };
+  });
+
 /** 一鍵建庫 Router */
 export const smartBookMarkdownRouter = router({
   getProgress: getMarkdownBuildProgress,
   buildPage: buildPageMarkdown,
+  getPageMarkdown: getPageMarkdown,
 });

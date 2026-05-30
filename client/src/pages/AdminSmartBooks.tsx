@@ -67,6 +67,7 @@ import {
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 // 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
@@ -3076,6 +3077,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     { refetchInterval: mdBuildRunning ? 3000 : false }
   );
   const buildPageMd = trpc.smartBookMarkdown.buildPage.useMutation();
+  // MD 預覽 Dialog
+  const [showMdPreview, setShowMdPreview] = useState(false);
+  const [mdPreviewPage, setMdPreviewPage] = useState<number | null>(null);
+  const { data: mdPreviewData, isLoading: mdPreviewLoading } = trpc.smartBookMarkdown.getPageMarkdown.useQuery(
+    { bookId, page: mdPreviewPage ?? 0 },
+    { enabled: !!mdPreviewPage && showMdPreview }
+  );
 
   const book = data?.book;
 
@@ -3179,6 +3187,22 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
           )}
         </Button>
+        {/* 查看 MD 內容按鈕 */}
+        {(mdProgressData?.donePages ?? 0) > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-teal-700 border-teal-300 hover:bg-teal-50"
+            onClick={() => {
+              const firstDone = mdProgressData?.donePageSet?.[0];
+              setMdPreviewPage(firstDone ?? null);
+              setShowMdPreview(true);
+            }}
+            title="查看已建庫的 Markdown 內容"
+          >
+            <Eye className="w-4 h-4 mr-1" />查看 MD
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -3851,6 +3875,62 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                 共 {allBookQAData?.length ?? 0} 題 Q&A
               </div>
               <Button variant="outline" onClick={() => setShowBookQAManager(false)}>關閉</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* MD 預覽 Dialog */}
+      {showMdPreview && (
+        <Dialog open onOpenChange={(open) => { if (!open) setShowMdPreview(false); }}>
+          <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-teal-600" />
+                第 {mdPreviewPage} 頁 MD 內容預覽
+              </DialogTitle>
+            </DialogHeader>
+            {/* 頁碼切換列 */}
+            <div className="flex gap-1 flex-wrap border-b pb-2">
+              {(mdProgressData?.donePageSet ?? []).slice(0, 30).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setMdPreviewPage(p)}
+                  className={`px-2 py-0.5 text-xs rounded border transition-colors ${
+                    mdPreviewPage === p
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : 'bg-white text-gray-600 border-gray-200 hover:border-teal-400'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              {(mdProgressData?.donePageSet?.length ?? 0) > 30 && (
+                <span className="text-xs text-gray-400 self-center">… 共 {mdProgressData?.donePageSet?.length} 頁</span>
+              )}
+            </div>
+            {/* MD 內容 */}
+            <div className="flex-1 overflow-y-auto">
+              {mdPreviewLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <Loader2 className="w-6 h-6 animate-spin text-teal-500" />
+                  <span className="ml-2 text-gray-500">載入中...</span>
+                </div>
+              ) : mdPreviewData ? (
+                <div className="prose max-w-none">
+                  <MarkdownRenderer content={mdPreviewData.markdown ?? ''} />
+                  <p className="text-xs text-gray-400 mt-4 border-t pt-2">
+                    建庫時間：{mdPreviewData.updatedAt ? new Date(mdPreviewData.updatedAt).toLocaleString() : '-'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center h-32 text-gray-400">
+                  <p>此頁尚未建庫</p>
+                </div>
+              )}
+            </div>
+            <DialogFooter className="mt-2 border-t pt-2">
+              <Button variant="outline" onClick={() => setShowMdPreview(false)}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
