@@ -3742,14 +3742,14 @@ export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
   bookId: int("book_id").notNull(),
   questionNumber: int("question_number"),     // 題號（在場次中的順序）
   questionType: mysqlEnum("question_type", ['multiple_choice', 'essay']).notNull(),
-  questionText: text("question_text").notNull(),
-  optionA: text("option_a"),
-  optionB: text("option_b"),
-  optionC: text("option_c"),
-  optionD: text("option_d"),
+  questionText: mediumtext("question_text").notNull(),
+  optionA: mediumtext("option_a"),
+  optionB: mediumtext("option_b"),
+  optionC: mediumtext("option_c"),
+  optionD: mediumtext("option_d"),
   correctAnswer: varchar("correct_answer", { length: 10 }), // 選擇題：A/B/C/D
-  explanation: text("explanation"),           // 解析
-  modelAnswer: text("model_answer"),          // 簡答題標準答案
+  explanation: mediumtext("explanation"),           // 解析
+  modelAnswer: mediumtext("model_answer"),          // 簡答題標準答案
   pdfPage: int("pdf_page"),                   // 對應 PDF 頁碼
   sortOrder: int("sort_order").default(0).notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
