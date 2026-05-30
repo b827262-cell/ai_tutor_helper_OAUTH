@@ -2675,20 +2675,42 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 筆記畫板按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
-              onClick={() => {
-                // 觸發截圖並開啟畫板（含螢光筆合成）
-                // 策略：先設 pendingDrawingCapture，再觸發 captureTs
-                // PdfViewer 的 onRenderSuccess 機制會等待 PDF 真正渲染完成後才截圖（不依賴固定延遲）
-                setPendingDrawingCapture(true);
-                pendingScaleRestoreRef.current = null; // 手寫筆記不需還原縮放
-                const needScaleReset = Math.round(pdfScale * 100) !== 100;
-                if (needScaleReset) {
-                  setPdfScale(1.0); // 重置縮放，PdfViewer 會重新渲染，onRenderSuccess 會觸發截圖
+              onClick={async () => {
+                // 先查詢當前頁是否已有筆記
+                if (bookId) {
+                  try {
+                    const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
+                    if (notes.length > 0) {
+                      // 有既有筆記：載入既有筆記（編輯模式）
+                      const latest = notes[0];
+                      const bgUrl = (latest as any).backgroundImageUrl;
+                      if (bgUrl) {
+                        // 有儲存的 PDF 底圖，直接使用
+                        setPdfDrawingBg(bgUrl);
+                        setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
+                      } else {
+                        // 沒有底圖，重新截圖並載入筆記
+                        setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null });
+                        pendingScaleRestoreRef.current = null;
+                        const needScaleReset = Math.round(pdfScale * 100) !== 100;
+                        if (needScaleReset) setPdfScale(1.0);
+                        setBookCaptureTs(Date.now());
+                      }
+                      return;
+                    }
+                  } catch {}
                 }
-                // 立即觸發 captureTs（若縮放有變化，PdfViewer 的 pendingCaptureRef 會等 onRenderSuccess）
+                // 沒有既有筆記：開新畫板（截圖當前頁面作為背景）
+                setPendingDrawingCapture(true);
+                pendingScaleRestoreRef.current = null;
+                const needScaleReset = Math.round(pdfScale * 100) !== 100;
+                if (needScaleReset) setPdfScale(1.0);
                 setBookCaptureTs(Date.now());
               }}
-              title="開啟手寫筆記（自動載入當前 PDF 頁面）"
+              title="開啟手寫筆記（已有筆記則載入既有，否則開新畫板）"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span>手寫筆記</span>
