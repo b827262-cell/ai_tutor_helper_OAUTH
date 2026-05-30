@@ -256,6 +256,18 @@ export default function AdminSmartSolve() {
     onSuccess: () => { toast.success("已更新"); refetchDetail(); refetchBooks(); },
     onError: (e) => toast.error(e.message),
   });
+  const parseQuestionSource = trpc.smartSolveAdmin.parseQuestionSource.useMutation({
+    onSuccess: (data, vars) => {
+      if (data.sourceTag) {
+        toast.success(`來源解析完成：${data.sourceTag}`);
+      } else {
+        toast.info("未在題目中找到來源標記");
+      }
+      refetchQuestions();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
     onSuccess: (data) => {
       if (ocrTarget && data.text) {
@@ -731,6 +743,16 @@ export default function AdminSmartSolve() {
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                onClick={() => parseQuestionSource.mutate({ questionId: q.id })}
+                                disabled={parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id}
+                                className="p-1.5 rounded hover:bg-purple-50 text-muted-foreground hover:text-purple-600 transition-colors"
+                                title="AI 解析來源"
+                              >
+                                {parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <BookMarked className="w-3.5 h-3.5" />}
+                              </button>
                               <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>

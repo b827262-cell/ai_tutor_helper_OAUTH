@@ -1353,6 +1353,63 @@ ${answerHint}${explanationHint}${extraNotes}
       return { text };
     }),
 
+  /** 單題解析來源：用 AI 從題目文字中辨識 sourceTag/sourceYear/sourceSchool */
+  parseQuestionSource: adminProcedure
+    .input(z.object({ questionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [q] = await db2.select().from(smartSolveQuestions).where(eq(smartSolveQuestions.id, input.questionId)).limit(1);
+      if (!q) throw new TRPCError({ code: "NOT_FOUND", message: "題目不存在" });
+      // 用 AI 從題目文字中辨識來源
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: `你是一個考題來源辨識助手。請從題目文字中找出考試來源標記，格式通常是（民國年份年學校名系所名），如：（113年臺灣大學會計研究所）。
+請回傳 JSON 格式：
+{
+  "sourceTag": "完整來源標籤，如 113年臺灣大學會計研究所",
+  "sourceYear": "民國年份，如 113（純數字）",
+  "sourceSchool": "學校名稱，如臺灣大學"
+}
+如果找不到來源，回傳 null 給所有欄位。`,
+          },
+          {
+            role: "user",
+            content: `題目文字：\n${q.questionText}`,
+          },
+        ],
+        response_format: {
+          type: "json_schema" as const,
+          json_schema: {
+            name: "source_info",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                sourceTag: { type: ["string", "null"] as any },
+                sourceYear: { type: ["string", "null"] as any },
+                sourceSchool: { type: ["string", "null"] as any },
+              },
+              required: ["sourceTag", "sourceYear", "sourceSchool"],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      const raw = response?.choices?.[0]?.message?.content ?? "{}";
+      let parsed: any = {};
+      try { parsed = JSON.parse(raw); } catch {}
+      const { sourceTag, sourceYear, sourceSchool } = parsed;
+      if (sourceTag) {
+        await db2.update(smartSolveQuestions)
+          .set({ sourceTag: sourceTag ?? null, sourceYear: sourceYear ?? null, sourceSchool: sourceSchool ?? null })
+          .where(eq(smartSolveQuestions.id, input.questionId));
+      }
+      return { sourceTag: sourceTag ?? null, sourceYear: sourceYear ?? null, sourceSchool: sourceSchool ?? null };
+    }),
+
   /** 批次重新分類：將沒有選項的題目自動改為申論題 */
   batchReclassify: adminProcedure
     .input(z.object({ bookId: z.number() })) // bookId 實際是 solveBookId（解題書 ID）
