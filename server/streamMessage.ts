@@ -640,9 +640,14 @@ ${specialtyText}
               let keywords: string[] = [];
               
               try {
+                // 加入最近 3 則對話上下文，讓 LLM 能理解「原文」「這頁」等指代上文的問法
+                const recentContextForIntent = context.slice(-3).map((m: any) => `${m.role === 'user' ? '學生' : 'AI'}: ${m.content.slice(0, 300)}`).join('\n');
+                const intentUserContent = recentContextForIntent
+                  ? `上下文（最近對話）：\n${recentContextForIntent}\n\n學生最新訊息：${content}`
+                  : content;
                 const intentPrompt = [
-                  { role: 'system' as const, content: `你是一個意圖解析助手。請分析學生的問題，從中提取以下資訊並以 JSON 格式回答：
-1. page_number: 學生想查詢的頁碼（數字），如果沒有提到頁碼則為 null
+                  { role: 'system' as const, content: `你是一個意圖解析助手。請分析學生的問題（可參考上下文），從中提取以下資訊並以 JSON 格式回答：
+1. page_number: 學生想查詢的頁碼（數字）。如果學生說「原文」「這頁」「該頁」等，請從上下文中找出對應的頁碼。如果實在找不到則為 null
 2. book_title: 學生提到的書本名稱（從以下清單中選擇最匹配的），如果沒有提到則為 null。可用書本：${allBoundBookTitlesDirect.join('、')}
 3. keywords: 學生問題中的重要關鍵字陣列（2-4個，用於搜尋相關內容）
 
@@ -655,8 +660,11 @@ ${specialtyText}
 範例輸入：「中級會計學霸上冊第20頁」
 範例輸出：{"page_number": 20, "book_title": "中級會計學霸(上)", "keywords": ["第20頁"]}
 
+範例輸入：上下文中 AI 就「第12頁」回答了，學生說「原文」
+範例輸出：{"page_number": 12, "book_title": null, "keywords": ["原文"]}
+
 只回傳 JSON，不要有其他文字。` },
-                  { role: 'user' as const, content: content }
+                  { role: 'user' as const, content: intentUserContent }
                 ];
                 const intentResp = await invokeLLM({
                   messages: intentPrompt,
