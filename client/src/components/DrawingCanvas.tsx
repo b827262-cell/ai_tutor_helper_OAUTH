@@ -493,11 +493,24 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // ── 背景圖載入
   useEffect(() => {
-    if (!backgroundImage) { bgImageRef.current = null; setBgImageLoaded(false); return; }
+    if (!backgroundImage) {
+      bgImageRef.current = null;
+      pageBgImagesRef.current[0] = null; // 清除第 0 頁的背景記錄
+      setBgImageLoaded(false);
+      return;
+    }
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => { bgImageRef.current = img; setBgImageLoaded(true); };
-    img.onerror = () => { bgImageRef.current = null; setBgImageLoaded(false); };
+    img.onload = () => {
+      bgImageRef.current = img;
+      pageBgImagesRef.current[0] = img; // 同步存入第 0 頁的背景記錄
+      setBgImageLoaded(true);
+    };
+    img.onerror = () => {
+      bgImageRef.current = null;
+      pageBgImagesRef.current[0] = null;
+      setBgImageLoaded(false);
+    };
     img.src = backgroundImage;
   }, [backgroundImage]);
 
@@ -688,17 +701,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(page.items.length > 0 || page.textItems.length > 0 || page.imageItems.length > 0);
     // 切換頁面時，載入該頁的背景圖（pageBgImagesRef 儲存每頁背景）
-    const newBg = pageBgImagesRef.current[newPage] ?? (newPage === 0 ? null : null);
+    // 注意：不再依賴 backgroundImage prop 重新載入，避免空白頁切回第 0 頁時誤載入 PDF 背景
+    const newBg = pageBgImagesRef.current[newPage] ?? null;
     if (newBg) {
       bgImageRef.current = newBg;
       setBgImageLoaded(true);
-    } else if (newPage === 0 && backgroundImage) {
-      // 第 0 頁：重新載入原始背景圖
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => { bgImageRef.current = img; setBgImageLoaded(true); };
-      img.onerror = () => { bgImageRef.current = null; setBgImageLoaded(false); };
-      img.src = backgroundImage;
     } else {
       bgImageRef.current = null;
       setBgImageLoaded(false);
@@ -726,13 +733,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
-    // 若有 PDF 背景圖，複製到新頁（讓新頁也有同一本書的背景）
-    const currentBg = pageBgImagesRef.current[currentPage] ?? bgImageRef.current;
+    // 若有 PDF 背景圖，複製到新頁（只從 pageBgImagesRef 判斷，不從 bgImageRef fallback，避免空白頁誤繼承 PDF 背景）
+    const currentBg = pageBgImagesRef.current[currentPage] ?? null;
     if (currentBg) {
       pageBgImagesRef.current[newPageIdx] = currentBg;
       bgImageRef.current = currentBg;
       setBgImageLoaded(true);
     } else {
+      pageBgImagesRef.current[newPageIdx] = null;
       bgImageRef.current = null;
       setBgImageLoaded(false);
     }

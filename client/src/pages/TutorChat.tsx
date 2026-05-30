@@ -1955,7 +1955,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 取得某書本所有有筆記的頁碼
   const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
     { bookId: bookId! },
-    { enabled: !!bookId, staleTime: 30_000 }
+    { enabled: !!bookId, staleTime: 0 } // 刪除/儲存後立即重新查詢，確保浮動按鈕即時更新
   );
 
   // 取得當前頁的筆記列表
