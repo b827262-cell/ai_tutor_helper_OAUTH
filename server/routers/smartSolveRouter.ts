@@ -1324,10 +1324,29 @@ ${answerHint}${explanationHint}${extraNotes}
   /** 截圖 OCR：將貼上的截圖 base64 用 AI Vision 辨識成純文字 */
   imageOcr: adminProcedure
     .input(z.object({
-      imageBase64: z.string(), // data:image/... base64
+      imageBase64: z.string(), // data:image/... base64，文字模式下可為空字串
       hint: z.string().optional(), // 提示（如「題目文字」「選項」等）
+      textContent: z.string().optional(), // 文字模式：直接傳入文字讓 AI 整理格式
     }))
     .mutation(async ({ input }) => {
+      // 文字模式：直接用文字讓 AI 整理
+      if (input.textContent) {
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個文字整理助手。請將輸入的文字整理格式，保留原始內容不變，只修正排版、空白、換行等格式問題。不要加任何解釋或額外文字，只輸出整理後的文字內容。`,
+            },
+            {
+              role: "user",
+              content: `請整理以下${input.hint ?? "文字"}：\n${input.textContent}`,
+            },
+          ],
+        });
+        const text = response?.choices?.[0]?.message?.content ?? "";
+        return { text };
+      }
+      // 截圖模式：用 AI Vision 辨識圖片
       const response = await invokeLLM({
         messages: [
           {

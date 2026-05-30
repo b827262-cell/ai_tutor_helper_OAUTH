@@ -105,6 +105,8 @@ export default function AdminSmartSolve() {
   const [ocrTarget, setOcrTarget] = useState<string | null>(null); // 目標欄位
   const [ocrPreviewImg, setOcrPreviewImg] = useState<string | null>(null); // 截圖預覽
   const ocrPasteRef = useRef<HTMLDivElement>(null);
+  const [ocrModeDialog, setOcrModeDialog] = useState<string | null>(null); // 辨識方式選擇對話框（欄位名）
+  const [ocrImgPasteDialog, setOcrImgPasteDialog] = useState<string | null>(null); // 截圖貼上對話框（欄位名）
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -688,7 +690,9 @@ export default function AdminSmartSolve() {
                             <div>
                               <div className="flex items-center justify-between mb-1">
                                 <p className="text-xs text-muted-foreground">題目文字</p>
-                                <span className="text-xs text-blue-500">ℹ️ 可直接貼上截圖自動 OCR</span>
+                                <button onClick={() => setOcrModeDialog("questionText")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                  <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                </button>
                               </div>
                               <div onPaste={(e) => handleOcrPaste("questionText", e)}>
                                 <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" />
@@ -720,7 +724,9 @@ export default function AdminSmartSolve() {
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <p className="text-xs text-muted-foreground">解析</p>
-                                  <span className="text-xs text-blue-500">ℹ️ 可貼上截圖 OCR</span>
+                                  <button onClick={() => setOcrModeDialog("explanation")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                  </button>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("explanation", e)}>
                                   <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
@@ -736,7 +742,9 @@ export default function AdminSmartSolve() {
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <p className="text-xs text-muted-foreground">標準答案 / 解題提示</p>
-                                  <span className="text-xs text-blue-500">ℹ️ 可貼上截圖 OCR</span>
+                                  <button onClick={() => setOcrModeDialog("modelAnswer")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                  </button>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("modelAnswer", e)}>
                                   <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" />
@@ -1386,6 +1394,90 @@ export default function AdminSmartSolve() {
                     setSourceImgTargetId(sourceImgDialogId);
                     setSourceImgDialogId(null);
                     parseSourceFromImage.mutate({ questionId: sourceImgDialogId, imageBase64: base64 });
+                  };
+                  reader.readAsDataURL(file);
+                  return;
+                }
+              }
+              toast.info("剪貼板中沒有圖片，請先截圖再貼上");
+            }}
+          >
+            <Camera className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+            <p className="text-sm font-medium text-blue-700">這裡已自動等待貼上</p>
+            <p className="text-xs text-muted-foreground mt-1">截圖後按 <kbd className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 font-mono text-xs">Ctrl+V</kbd> 貼上即可</p>
+          </div>
+          <p className="text-xs text-muted-foreground text-center">對話框開啟後直接貼上，不需點擊其他地方</p>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== OCR 方式選擇 Dialog ===== */}
+      <Dialog open={!!ocrModeDialog} onOpenChange={(v) => { if (!v) setOcrModeDialog(null); }}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-blue-600" />
+              選擇輸入方式
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3 py-2">
+            <button
+              onClick={() => { setOcrImgPasteDialog(ocrModeDialog); setOcrModeDialog(null); }}
+              className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-blue-200 hover:border-blue-400 hover:bg-blue-50 transition-colors"
+            >
+              <Camera className="w-8 h-8 text-blue-500" />
+              <span className="text-sm font-medium">截圖貼圖</span>
+              <span className="text-xs text-muted-foreground text-center">Ctrl+V 貼上截圖圖片，AI 辨識文字</span>
+            </button>
+            <button
+              onClick={() => {
+                const field = ocrModeDialog;
+                setOcrModeDialog(null);
+                if (!field || !inlineEditData) return;
+                const text = field === "questionText" ? inlineEditData.questionText : field === "explanation" ? inlineEditData.explanation : inlineEditData.modelAnswer;
+                const plainText = text?.replace(/<[^>]+>/g, '') ?? '';
+                if (!plainText.trim()) { toast.info("欄位文字為空，無法辨識"); return; }
+                setOcrTarget(field);
+                imageOcr.mutate({ imageBase64: '', hint: field === "questionText" ? "題目文字" : field === "explanation" ? "解析文字" : "標準答案", textContent: plainText });
+              }}
+              className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-purple-200 hover:border-purple-400 hover:bg-purple-50 transition-colors"
+            >
+              <BookMarked className="w-8 h-8 text-purple-500" />
+              <span className="text-sm font-medium">文字辨識</span>
+              <span className="text-xs text-muted-foreground text-center">從現有文字內容 AI 整理格式</span>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== OCR 截圖貼上 Dialog ===== */}
+      <Dialog open={!!ocrImgPasteDialog} onOpenChange={(v) => { if (!v) setOcrImgPasteDialog(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-blue-600" />
+              貼上截圖辨識文字
+            </DialogTitle>
+          </DialogHeader>
+          <div
+            className="border-2 border-dashed border-blue-300 rounded-lg p-6 text-center focus:outline-none focus:border-blue-500 bg-blue-50/50"
+            tabIndex={0}
+            autoFocus
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              for (const item of Array.from(items)) {
+                if (item.type.startsWith("image/")) {
+                  e.preventDefault();
+                  const file = item.getAsFile();
+                  if (!file || !ocrImgPasteDialog) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => {
+                    const base64 = ev.target?.result as string;
+                    const field = ocrImgPasteDialog;
+                    setOcrImgPasteDialog(null);
+                    setOcrTarget(field);
+                    setOcrPreviewImg(base64);
+                    imageOcr.mutate({ imageBase64: base64, hint: field === "questionText" ? "題目文字" : field === "explanation" ? "解析文字" : "標準答案" });
                   };
                   reader.readAsDataURL(file);
                   return;
