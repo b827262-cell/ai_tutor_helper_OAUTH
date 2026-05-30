@@ -524,8 +524,8 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       book.examType ? `- 類科：${book.examType}` : null,
       book.totalPages ? `- 總頁數：${book.totalPages} 頁` : null,
       mainChapters.length > 0
-        ? `- 章節總數：${mainChapters.length} 章（${mainChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節`
-        : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null),
+        ? `- 章節總數：${mainChapters.length} 章\n  各章名稱依序為：\n${mainChapters.map((c, i) => `  ${i + 1}. ${c.title}`).join('\n')}\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節。回答「共有幾章」時，直接回答「共有 ${mainChapters.length} 章」。`
+        : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章\n  各章名稱依序為：\n${allChapters.map((c, i) => `  ${i + 1}. ${c.title}`).join('\n')}` : null),
       bookDescription ? `- 書本完整目錄（此為最權威資料，回答章節相關問題時必須優先引用此目錄，不得依賴搜尋結果）：\n${bookDescription}` : null,
     ].filter(Boolean).join('\n');
 
