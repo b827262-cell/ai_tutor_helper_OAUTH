@@ -266,7 +266,15 @@ export const smartSolveAdminRouter = router({
 
   /** AI 自動偵測場次（考試年份/場次分割） */
   detectSessions: adminProcedure
-    .input(z.object({ solveBookId: z.number() }))
+    .input(z.object({
+      solveBookId: z.number(),
+      // 拆解特性設定（偵測完成後套用到所有場次）
+      questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional().default('auto'),
+      hasAnswer: z.boolean().optional().default(true),
+      hasExplanation: z.boolean().optional().default(true),
+      sourceCategory: z.enum(['university_exam', 'national_exam', 'mixed', 'unknown']).optional().default('unknown'),
+      decomposeNotes: z.string().optional(),
+    }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -500,7 +508,7 @@ export const smartSolveAdminRouter = router({
           // 清除舊場次
           await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.solveBookId, input.solveBookId));
 
-          // 插入新場次
+          // 插入新場次（套用拆解特性設定）
           if (aiSessions.length > 0) {
             await db2.insert(smartSolveSessions).values(
               aiSessions.map((s, idx) => ({
@@ -513,6 +521,12 @@ export const smartSolveAdminRouter = router({
                 endPage: s.endPage,
                 sortOrder: idx,
                 source: "ai_detected" as const,
+                // 套用拆解特性
+                questionTypeHint: input.questionTypeHint ?? 'auto',
+                hasAnswer: input.hasAnswer ? 1 : 0,
+                hasExplanation: input.hasExplanation ? 1 : 0,
+                sourceCategory: input.sourceCategory ?? 'unknown',
+                decomposeNotes: input.decomposeNotes ?? null,
               }))
             );
           }
@@ -625,6 +639,18 @@ export const smartSolveAdminRouter = router({
       await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.id));
       await db2.delete(smartSolveSessions).where(eq(smartSolveSessions.id, input.id));
       return { success: true };
+    }),
+
+  /** 批次刪除場次 */
+  batchDeleteSessions: adminProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      if (input.ids.length === 0) return { deleted: 0 };
+      await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.sessionId, input.ids));
+      await db2.delete(smartSolveSessions).where(inArray(smartSolveSessions.id, input.ids));
+      return { deleted: input.ids.length };
     }),
 
   /** AI 自動拆解場次題目 */

@@ -252,6 +252,14 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
 
+  // ===== 偵測前設定 Dialog =====
+  const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
+  const [detectQuestionTypeHint, setDetectQuestionTypeHint] = useState<'multiple_choice_only'|'essay_only'|'mixed'|'auto'>('auto');
+  const [detectHasAnswer, setDetectHasAnswer] = useState(true);
+  const [detectHasExplanation, setDetectHasExplanation] = useState(true);
+  const [detectSourceCategory, setDetectSourceCategory] = useState<'university_exam'|'national_exam'|'mixed'|'unknown'>('unknown');
+  const [detectDecomposeNotes, setDetectDecomposeNotes] = useState("");
+
   // 預覽目錄文字
   const [showTocDialog, setShowTocDialog] = useState(false);
   const [tocPreviewData, setTocPreviewData] = useState<{ totalPages: number; tocText: string; regexMatchCount: number; regexMatches: Array<{ title: string; startPage: number }> } | null>(null);
@@ -807,7 +815,7 @@ export default function AdminSmartSolve() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => detectSessions.mutate({ solveBookId: selectedBookId! })}
+                    onClick={() => setShowDetectSettingsDialog(true)}
                     disabled={detectSessions.isPending || ["detecting", "extracting"].includes(bookDetail.book.processingStatus)}
                   >
                     {detectSessions.isPending || bookDetail.book.processingStatus === "detecting" ? (
@@ -965,6 +973,100 @@ export default function AdminSmartSolve() {
           {/* questions viewMode 已移至分割畫面（上方） */}
         </div>
       </div>
+
+      {/* ===== AI 偵測場次：拆解特性設定 Dialog ===== */}
+      <Dialog open={showDetectSettingsDialog} onOpenChange={(v) => !v && setShowDetectSettingsDialog(false)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>偵測前設定：拆解特性</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">設定整本書的拆解特性，AI 偵測場次後會自動套用到所有場次。</p>
+
+            {/* 題型 */}
+            <div>
+              <Label className="text-sm font-medium">題型</Label>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {([
+                  { value: 'auto', label: '自動判斷' },
+                  { value: 'multiple_choice_only', label: '僅選擇題' },
+                  { value: 'essay_only', label: '僅申論題' },
+                  { value: 'mixed', label: '選擇+申論' },
+                ] as const).map(opt => (
+                  <button key={opt.value} type="button"
+                    className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      detectQuestionTypeHint === opt.value
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                    onClick={() => setDetectQuestionTypeHint(opt.value)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 題目來源 */}
+            <div>
+              <Label className="text-sm font-medium">題目來源</Label>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {([
+                  { value: 'unknown', label: '不明' },
+                  { value: 'university_exam', label: '大學考試（研所等）' },
+                  { value: 'national_exam', label: '國考（初等/高考等）' },
+                  { value: 'mixed', label: '混合' },
+                ] as const).map(opt => (
+                  <button key={opt.value} type="button"
+                    className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      detectSourceCategory === opt.value
+                        ? 'bg-blue-500 text-white border-blue-500'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                    onClick={() => setDetectSourceCategory(opt.value)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 有無答案 / 有無解析 */}
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={detectHasAnswer} onChange={e => setDetectHasAnswer(e.target.checked)} className="w-4 h-4" />
+                <span className="text-sm">有答案</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={detectHasExplanation} onChange={e => setDetectHasExplanation(e.target.checked)} className="w-4 h-4" />
+                <span className="text-sm">有解析</span>
+              </label>
+            </div>
+
+            {/* 額外備註 */}
+            <div>
+              <Label className="text-sm font-medium">額外備註（給 AI 的提示，可留空）</Label>
+              <Input value={detectDecomposeNotes} onChange={e => setDetectDecomposeNotes(e.target.value)}
+                placeholder="如：這本書的答案在題目左側，解析在題目下方"
+                className="mt-1" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDetectSettingsDialog(false)}>取消</Button>
+            <Button onClick={() => {
+              setShowDetectSettingsDialog(false);
+              detectSessions.mutate({
+                solveBookId: selectedBookId!,
+                questionTypeHint: detectQuestionTypeHint,
+                hasAnswer: detectHasAnswer,
+                hasExplanation: detectHasExplanation,
+                sourceCategory: detectSourceCategory,
+                decomposeNotes: detectDecomposeNotes || undefined,
+              });
+            }} disabled={detectSessions.isPending}>
+              <Sparkles className="w-4 h-4 mr-2" />開始偵測
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ===== 上傳解題書 Dialog ===== */}
       <UploadDialog
