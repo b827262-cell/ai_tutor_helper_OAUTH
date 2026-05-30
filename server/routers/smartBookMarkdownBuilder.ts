@@ -141,9 +141,37 @@ export const getPageMarkdown = adminProcedure
     return { markdown: row.response, updatedAt: row.updatedAt };
   });
 
+/** OCR 圖片辨識文字 */
+export const ocrImageText = adminProcedure
+  .input(z.object({
+    base64Image: z.string(), // data:image/...;base64,...
+  }))
+  .mutation(async ({ input }) => {
+    const response = await invokeLLM({
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image_url",
+              image_url: { url: input.base64Image, detail: "high" },
+            },
+            {
+              type: "text",
+              text: "請直接輸出圖片中的文字內容，不要加任何解釋或格式化，只輸出原始文字。",
+            },
+          ],
+        },
+      ],
+    });
+    const text = response?.choices?.[0]?.message?.content ?? "";
+    return { text: text.trim() };
+  });
+
 /** 一鍵建庫 Router */
 export const smartBookMarkdownRouter = router({
   getProgress: getMarkdownBuildProgress,
   buildPage: buildPageMarkdown,
   getPageMarkdown: getPageMarkdown,
+  ocrImage: ocrImageText,
 });

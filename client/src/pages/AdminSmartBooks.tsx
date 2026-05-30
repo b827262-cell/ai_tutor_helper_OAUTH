@@ -490,6 +490,8 @@ function ChapterEditor({
   const [editingSubTitleValue, setEditingSubTitleValue] = useState('');
   const [selectedSubIds, setSelectedSubIds] = useState<Set<number>>(new Set());
   const [batchDeleteChapterId, setBatchDeleteChapterId] = useState<number | null>(null);
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const ocrImageMutation = trpc.smartBookMarkdown.ocrImage.useMutation();
 
   const batchDeleteChapters = trpc.smartBookAdmin.batchDeleteChapters.useMutation({
     onSuccess: () => {
@@ -926,26 +928,60 @@ function ChapterEditor({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1">
                             {editingSubTitleId === st.id ? (
-                              <input
-                                autoFocus
-                                className="text-xs font-medium border border-purple-400 rounded px-1 py-0.5 text-purple-800 bg-white w-full min-w-0"
-                                value={editingSubTitleValue}
-                                onChange={e => setEditingSubTitleValue(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
-                                    updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
-                                      onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
-                                    });
-                                  } else if (e.key === 'Escape') setEditingSubTitleId(null);
-                                }}
-                                onBlur={() => {
-                                  if (editingSubTitleValue.trim() && editingSubTitleValue !== st.title) {
-                                    updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
-                                      onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
-                                    });
-                                  } else setEditingSubTitleId(null);
-                                }}
-                              />
+                              <div className="flex items-center gap-1 w-full min-w-0">
+                                <input
+                                  autoFocus
+                                  className="text-xs font-medium border border-purple-400 rounded px-1 py-0.5 text-purple-800 bg-white flex-1 min-w-0"
+                                  value={ocrLoading ? '辨識中...' : editingSubTitleValue}
+                                  disabled={ocrLoading}
+                                  onChange={e => setEditingSubTitleValue(e.target.value)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') {
+                                      updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
+                                        onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                      });
+                                    } else if (e.key === 'Escape') setEditingSubTitleId(null);
+                                  }}
+                                  onBlur={() => {
+                                    if (ocrLoading) return;
+                                    if (editingSubTitleValue.trim() && editingSubTitleValue !== st.title) {
+                                      updateChapter.mutate({ id: st.id, title: editingSubTitleValue }, {
+                                        onSuccess: () => { setEditingSubTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                      });
+                                    } else setEditingSubTitleId(null);
+                                  }}
+                                  onPaste={async (e) => {
+                                    const items = e.clipboardData?.items;
+                                    if (!items) return;
+                                    for (const item of Array.from(items)) {
+                                      if (item.type.startsWith('image/')) {
+                                        e.preventDefault();
+                                        const file = item.getAsFile();
+                                        if (!file) continue;
+                                        const reader = new FileReader();
+                                        reader.onload = async (ev) => {
+                                          const base64 = ev.target?.result as string;
+                                          setOcrLoading(true);
+                                          try {
+                                            const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                            setEditingSubTitleValue(result.text);
+                                          } catch (err) {
+                                            toast.error('OCR 辨識失敗，請重試');
+                                          } finally {
+                                            setOcrLoading(false);
+                                          }
+                                        };
+                                        reader.readAsDataURL(file);
+                                        break;
+                                      }
+                                    }
+                                  }}
+                                  title="貼上截圖可自動 OCR 辨識文字"
+                                />
+                                {ocrLoading && (
+                                  <Loader2 className="w-3 h-3 animate-spin text-purple-500 shrink-0" />
+                                )}
+                              </div>
                             ) : (
                               <button
                                 className="text-xs font-medium text-left hover:text-purple-700 text-purple-800 truncate"
