@@ -165,9 +165,6 @@ export default function Home() {
 
   // 查詢各助教顯示開關
   const { data: personaVisibility = {} } = trpc.personaBookBinding.getPersonaVisibility.useQuery();
-  // 過濾出可見的助教
-  const visibleBrothers = brothers.filter(t => personaVisibility[t.style] !== false);
-  const visibleSisters = sisters.filter(t => personaVisibility[t.style] !== false);
 
   // 一次查詢所有助教的進行中對話（首頁載入時查詢）
   const { data: allActiveConvs, refetch: refetchAllActive } = trpc.conversation.getAllActiveByStyle.useQuery(undefined, {
@@ -255,6 +252,9 @@ export default function Home() {
 
   const brothers = TUTORS.filter(t => t.style.startsWith('brother'));
   const sisters = TUTORS.filter(t => t.style.startsWith('sister'));
+  // 過濾出可見的助教
+  const visibleBrothers = brothers.filter(t => personaVisibility[t.style] !== false);
+  const visibleSisters = sisters.filter(t => personaVisibility[t.style] !== false);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
