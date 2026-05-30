@@ -548,6 +548,35 @@ ${optLines}
 5. 【誠實原則】：若不確定某個知識，誠實說明，但不要因為「不確定是否在學習範圍內」就拒絕回答。`;
     }
 
+    // ==================== 助教擅長科目限制（從 personaSettings 讀取 specialty）====================
+    try {
+      const db2 = await getDb();
+      if (db2 && effectiveChatStyle) {
+        const { personaSettings } = await import('../drizzle/schema');
+        const [setting] = await db2
+          .select({ specialty: personaSettings.specialty, title: personaSettings.title })
+          .from(personaSettings)
+          .where(eq(personaSettings.chatStyle, effectiveChatStyle))
+          .limit(1);
+        if (setting?.specialty && setting.specialty.trim()) {
+          const specialtyText = setting.specialty.trim();
+          systemPrompt = systemPrompt + `
+
+【科目範圍限制 - 最高優先級】
+你是「${setting.title || effectiveChatStyle}」，擅長科目描述如下：
+${specialtyText}
+
+根據以上擅長科目，你只能回答與此範圍相關的問題。
+如果學生詢問超出此範圍的科目（例如：你是會計助教，學生問刑法），請婉拒並說：
+「同學，我是專門負責${setting.title || '本科目'}的助教，刑法（或其他超出範圍的科目）不在我的服務範圍內喔！建議你找專門的老師或助教詢問。」
+請根據擅長科目描述判斷問題是否在範圍內，超出範圍一律婉拒。`;
+          console.log(`[streamMessage] 助教科目限制已注入：${setting.title}，specialty: ${specialtyText.slice(0, 50)}`);
+        }
+      }
+    } catch (specialtyErr) {
+      console.warn('[streamMessage] 助教 specialty 查詢失敗（不影響回答）:', specialtyErr);
+    }
+
     // 若是延伸服務（詳細解說、舉個實例），在 systemPrompt 後加入禁止出題的指令
     if (extraPointReason && (extraPointReason.includes('詳細解說') || extraPointReason.includes('舉個實例'))) {
       systemPrompt = systemPrompt + `
