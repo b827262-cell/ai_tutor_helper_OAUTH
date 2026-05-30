@@ -99,7 +99,7 @@ export default function AdminSmartSolve() {
   // 題型篩選（questions viewMode）
   const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
   // 缺漏篩選
-  const [missingFilter, setMissingFilter] = useState<"none" | "no_answer" | "no_explanation" | "incomplete_options">("none");
+  const [missingFilter, setMissingFilter] = useState<"none" | "no_answer" | "no_explanation" | "incomplete_options" | "duplicate">("none");
   // 行內編輯（分割畫面）
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [inlineEditData, setInlineEditData] = useState<any>(null);
@@ -652,6 +652,18 @@ export default function AdminSmartSolve() {
                       }).length ?? 0})</SelectItem>
                       <SelectItem value="no_explanation">無解析 ({sessionQuestions?.filter(q => q.questionType === 'multiple_choice' && !q.explanation?.trim()).length ?? 0})</SelectItem>
                       <SelectItem value="incomplete_options">選項不全 ({sessionQuestions?.filter(q => q.questionType === 'multiple_choice' && (!q.optionA?.trim() || !q.optionB?.trim() || !q.optionC?.trim() || !q.optionD?.trim())).length ?? 0})</SelectItem>
+                      <SelectItem value="duplicate">重複題目 ({(() => {
+                        if (!sessionQuestions) return 0;
+                        const seen = new Map<string, number>();
+                        sessionQuestions.forEach(q => {
+                          const key = (q.questionText ?? '').replace(/<[^>]+>/g,'').trim().slice(0,50);
+                          if (key) seen.set(key, (seen.get(key) ?? 0) + 1);
+                        });
+                        return sessionQuestions.filter(q => {
+                          const key = (q.questionText ?? '').replace(/<[^>]+>/g,'').trim().slice(0,50);
+                          return seen.get(key)! > 1;
+                        }).length;
+                      })()})</SelectItem>
                     </SelectContent>
                   </Select>
                   {missingFilter !== 'none' && (
@@ -713,6 +725,16 @@ export default function AdminSmartSolve() {
                       }
                       if (missingFilter === 'incomplete_options') {
                         return q.questionType === 'multiple_choice' && (!q.optionA?.trim() || !q.optionB?.trim() || !q.optionC?.trim() || !q.optionD?.trim());
+                      }
+                      if (missingFilter === 'duplicate') {
+                        const allQ = sessionQuestions ?? [];
+                        const seen = new Map<string, number>();
+                        allQ.forEach(qq => {
+                          const key = (qq.questionText ?? '').replace(/<[^>]+>/g,'').trim().slice(0,50);
+                          if (key) seen.set(key, (seen.get(key) ?? 0) + 1);
+                        });
+                        const key = (q.questionText ?? '').replace(/<[^>]+>/g,'').trim().slice(0,50);
+                        return seen.get(key)! > 1;
                       }
                       return true;
                     }).map((q, idx) => (
