@@ -1377,11 +1377,26 @@ export const tutorChatRouter = router({
 
         // Step 1: 本地斷詞提取關鍵字（省掉 LLM 呼叫，大幅縮短回應時間）
         const q = input.question;
-        // 從問題中提取頁碼提示（如「第10頁」「p.10」）
-        const pageHintMatches = q.match(/第\s*(\d+)\s*[頁p]|p\.?\s*(\d+)/gi) || [];
+        // 中文數字轉阿拉伯數字輔助函數
+        const cnNumMap: Record<string, number> = { '零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22,'二十三':23,'二十四':24,'二十五':25,'二十六':26,'二十七':27,'二十八':28,'二十九':29,'三十':30 };
+        const convertCnNum = (s: string): number | null => {
+          if (/^\d+$/.test(s)) return parseInt(s);
+          if (cnNumMap[s] !== undefined) return cnNumMap[s];
+          // 處理「十X」格式
+          const tenMatch = s.match(/^十([一二三四五六七八九])?$/);
+          if (tenMatch) return 10 + (tenMatch[1] ? cnNumMap[tenMatch[1]] : 0);
+          const tensMatch = s.match(/^([二三四五六七八九])十([一二三四五六七八九])?$/);
+          if (tensMatch) return cnNumMap[tensMatch[1]] * 10 + (tensMatch[2] ? cnNumMap[tensMatch[2]] : 0);
+          return null;
+        };
+        // 從問題中提取頁碼提示（如「第10頁」「第五頁」「p.10」）
+        const pageHintMatches = q.match(/第\s*([\d一二三四五六七八九十百]+)\s*頁|p\.?\s*(\d+)/gi) || [];
         const pageHints: number[] = pageHintMatches
-          .map(m => parseInt(m.replace(/[^\d]/g, "")))
-          .filter(n => !isNaN(n) && n > 0);
+          .map(m => {
+            const numPart = m.replace(/第|頁|p\.?\s*/gi, '').trim();
+            return convertCnNum(numPart);
+          })
+          .filter((n): n is number => n !== null && n > 0);
         // 如果問題沒有頁碼提示，但前端傳了目前頁碼，自動將其加入提示
         if (pageHints.length === 0 && input.currentPage && input.currentPage > 0) {
           pageHints.push(input.currentPage);

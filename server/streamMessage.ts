@@ -627,9 +627,19 @@ ${specialtyText}
               const cleanContent = content.replace(/[？?！!。，,]/g, ' ');
               const keywords = cleanContent.split(/\s+/).filter((k: string) => k.length >= 2);
               
-              // 偵測頁碼請求：「第X頁」「第X頁內容」
-              const pageNumMatch = content.match(/第\s*(\d+)\s*頁/);
-              const requestedPage = pageNumMatch ? parseInt(pageNumMatch[1]) : null;
+              // 偵測頁碼請求：「第X頁」「第五頁」「第X頁內容」
+              const cnNumMapMd: Record<string, number> = { '零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22,'二十三':23,'二十四':24,'二十五':25,'二十六':26,'二十七':27,'二十八':28,'二十九':29,'三十':30 };
+              const convertCnNumMd = (s: string): number | null => {
+                if (/^\d+$/.test(s)) return parseInt(s);
+                if (cnNumMapMd[s] !== undefined) return cnNumMapMd[s];
+                const tenMatch = s.match(/^十([一二三四五六七八九])?$/);
+                if (tenMatch) return 10 + (tenMatch[1] ? cnNumMapMd[tenMatch[1]] : 0);
+                const tensMatch = s.match(/^([二三四五六七八九])十([一二三四五六七八九])?$/);
+                if (tensMatch) return cnNumMapMd[tensMatch[1]] * 10 + (tensMatch[2] ? cnNumMapMd[tensMatch[2]] : 0);
+                return null;
+              };
+              const pageNumMatch = content.match(/第\s*([\d一二三四五六七八九十百]+)\s*頁/);
+              const requestedPage = pageNumMatch ? convertCnNumMd(pageNumMatch[1].trim()) : null;
               
               // 偵測書名：看問題中是否包含書名
               const bookTitlesInContent = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))) as string[];
