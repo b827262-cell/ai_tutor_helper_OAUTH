@@ -263,6 +263,7 @@ export default function AdminSmartSolve() {
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
+  const [detectSessionMode, setDetectSessionMode] = useState<'auto'|'chapter'|'exam_year'>('auto');
   const [detectQuestionTypeHint, setDetectQuestionTypeHint] = useState<'multiple_choice_only'|'essay_only'|'mixed'|'auto'>('auto');
   const [detectHasAnswer, setDetectHasAnswer] = useState(true);
   const [detectHasExplanation, setDetectHasExplanation] = useState(true);
@@ -1005,6 +1006,28 @@ export default function AdminSmartSolve() {
           <div className="space-y-4 py-2">
             <p className="text-sm text-muted-foreground">設定整本書的拆解特性，AI 偵測場次後會自動套用到所有場次。</p>
 
+            {/* 場次分類方式 */}
+            <div>
+              <Label className="text-sm font-medium">場次分類方式</Label>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {([
+                  { value: 'auto', label: '自動判斷' },
+                  { value: 'chapter', label: '以章節為分類' },
+                  { value: 'exam_year', label: '以考試年份為分類' },
+                ] as const).map(opt => (
+                  <button key={opt.value} type="button"
+                    className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      detectSessionMode === opt.value
+                        ? 'bg-green-500 text-white border-green-500'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                    onClick={() => setDetectSessionMode(opt.value)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* 題型 */}
             <div>
               <Label className="text-sm font-medium">題型</Label>
@@ -1077,6 +1100,7 @@ export default function AdminSmartSolve() {
               setShowDetectSettingsDialog(false);
               detectSessions.mutate({
                 solveBookId: selectedBookId!,
+                sessionMode: detectSessionMode,
                 questionTypeHint: detectQuestionTypeHint,
                 hasAnswer: detectHasAnswer,
                 hasExplanation: detectHasExplanation,

@@ -268,6 +268,8 @@ export const smartSolveAdminRouter = router({
   detectSessions: adminProcedure
     .input(z.object({
       solveBookId: z.number(),
+      // 場次分類方式
+      sessionMode: z.enum(['auto', 'chapter', 'exam_year']).optional().default('auto'),
       // 拆解特性設定（偵測完成後套用到所有場次）
       questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional().default('auto'),
       hasAnswer: z.boolean().optional().default(true),
@@ -368,8 +370,17 @@ export const smartSolveAdminRouter = router({
           }
 
           // --- 策略 B：年份考試標題（如：「113年臺灣大學……」）---
-          // 做法：先從目錄抓出唯一標題，再全書掃描找標題實際出現的 PDF 頁碼
-          if (uniqueMatches.length < 2) {
+          // 做法：先從目錄抓出唯一標題，再全書揃尋找標題實際出現的 PDF 頁碼
+          // sessionMode='chapter' 時強制用策略 A，sessionMode='exam_year' 時跳過策略 A、強制用策略 B
+          if (input.sessionMode === 'chapter') {
+            // 強制用策略 A，不再執行策略 B
+            console.log(`[smartSolve] sessionMode=chapter, 強制用策略 A`);
+          } else if (input.sessionMode === 'exam_year') {
+            // 強制用策略 B，清除策略 A 的結果
+            uniqueMatches.length = 0;
+            console.log(`[smartSolve] sessionMode=exam_year, 強制用策略 B`);
+          }
+          if (uniqueMatches.length < 2 && input.sessionMode !== 'chapter') {
             await db2.update(smartSolveBooks).set({ processingStep: "偵測考試來源格式，掃描全書找實際頁碼..." }).where(eq(smartSolveBooks.id, input.solveBookId));
 
             // 從目錄文字抓出所有「年份+考試名稱」標題（去除點線和頁碼）
@@ -413,10 +424,28 @@ export const smartSolveAdminRouter = router({
 
           if (uniqueMatches.length >= 2) {
             // Regex 成功找到場次，直接使用，不需要 AI
+            // 章節模式：找出最後一章的實際結束頁（不用 totalPages）
+            let lastChapterEndPage = totalPages;
+            if (input.sessionMode === 'chapter' && uniqueMatches.length > 0) {
+              // 最後一章的章號（如 18）
+              const lastChap = uniqueMatches[uniqueMatches.length - 1];
+              const lastChapNumStr = lastChap.title.match(/第(\d+|一|二|三|四|五|六|七|八|九|十|十一|十二|十三|十四|十五|十六|十七|十八|十九|二十)章/)?.[1];
+              const chineseNums: Record<string, number> = { '一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20 };
+              const parsedChapNum = lastChapNumStr ? parseInt(lastChapNumStr) : 0; const lastChapNum = lastChapNumStr ? (chineseNums[lastChapNumStr] !== undefined ? chineseNums[lastChapNumStr] : (parsedChapNum || 0)) : 0;
+              if (lastChapNum > 0) {
+                // 找到最後一章的最後一頁：即「包含 {lastChapNum}-」的最後一頁
+                const chapPagePattern = new RegExp(`(?<!\\d)${lastChapNum}-\\s*\\d+(?!\\d)`);
+                const lastChapPages = pageTexts.filter(p => p.page >= lastChap.startPage && chapPagePattern.test(p.text));
+                if (lastChapPages.length > 0) {
+                  lastChapterEndPage = lastChapPages[lastChapPages.length - 1].page;
+                  console.log(`[smartSolve] 最後一章結束頁: ${lastChapterEndPage}`);
+                }
+              }
+            }
             // 計算 endPage
             for (let i = 0; i < uniqueMatches.length; i++) {
               const next = uniqueMatches[i + 1];
-              const endPage = next ? next.startPage - 1 : totalPages;
+              const endPage = next ? next.startPage - 1 : lastChapterEndPage;
               const title = uniqueMatches[i].title;
               // 從標題提取 examCategory 和 examSubject
               const subjectMatch = title.match(/[（(]([^）)]+)[）)]/);
