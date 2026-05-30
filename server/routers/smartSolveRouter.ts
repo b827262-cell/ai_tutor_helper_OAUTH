@@ -292,39 +292,120 @@ export const smartSolveAdminRouter = router({
           const { fullText, pageTexts } = await extractPdfText(tmpPath);
           const totalPages = pageTexts.length;
 
-          // ===== 第一步：用 Regex 直接從目錄文字解析 =====
-          // 目錄格式：「考試名稱（科目）…… 頁碼」或「考試名稱（科目） 頁碼」
-          // 取前 5 頁文字（目錄通常在前幾頁）
-          const tocPages = pageTexts.slice(0, 8).map(p => p.text).join("\n");
-          
-          // Regex：匹配「年份+考試名稱 + 點線 + 頁碼」
-          // 實際格式：「114年初等考試（會計學大意） ...........  1 \n」
-          // 策略：匹配「年」開頭的行，對应行尾的數字頁碼
-          const tocLineRegex = /(\d{2,3}年[^\n]+?)\s+(\d{1,4})\s*(?:\n|$)/g;
-          const regexMatches: Array<{ title: string; startPage: number }> = [];
-          let m: RegExpExecArray | null;
-          while ((m = tocLineRegex.exec(tocPages)) !== null) {
-            // 清除 title 中的點線（連續的點號和空白）
-            const rawTitle = m[1].trim().replace(/[\s\.]{3,}$/, "").trim();
-            const page = parseInt(m[2], 10);
-            // 只保留包含「年」字且頁碼合理的行
-            if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
-              regexMatches.push({ title: rawTitle, startPage: page });
+          // ===== 第一步：分析目錄格式，支援多種格式 =====
+          const tocPageCount = Math.min(20, pageTexts.length);
+          const tocPages = pageTexts.slice(0, tocPageCount).map(p => p.text).join("\n");
+
+          const uniqueMatches: Array<{ title: string; startPage: number }> = [];
+
+          // --- 策略 A：章節標題掃描（如：「第一章 X-1」格式）---
+          // 支援兩種目錄格式：
+          // 格式1（第1-9章）：「第X章\n\n標題...\n\nX-1」（三行分開）
+          // 格式2（第10-18章）：「第X章\n\n標題... 10- 1」（頁碼在標題行末尾）
+          const chapterTocLines = tocPages.split('\n');
+          const chapterTocMatches: Array<{ chapterNum: string; title: string; pageLabel: string }> = [];
+          const chapterNumRegex = /^第[一二三四五六七八九十百千万十一十二十三十四十六十七十八十九二十\d]+章$/;
+          for (let ci = 0; ci < chapterTocLines.length; ci++) {
+            const cline = chapterTocLines[ci].trim();
+            if (chapterNumRegex.test(cline)) {
+              const chapterNum = cline;
+              // 找下一個非空行（標題行）
+              let ti = ci + 1;
+              while (ti < chapterTocLines.length && !chapterTocLines[ti].trim()) ti++;
+              if (ti >= chapterTocLines.length) continue;
+              const titleLine = chapterTocLines[ti].trim();
+              let pageLabel: string | null = null;
+              let title: string;
+              // 嘗試從同一行末尾提取頁碼（格式2：「標題... 10- 1」）
+              const sameLineMatch = titleLine.match(/(\d{1,2})\s*-\s*1\s*$/);
+              if (sameLineMatch) {
+                pageLabel = sameLineMatch[0].replace(/\s/g, ''); // "10-1"
+                title = titleLine.replace(/[.．。\s]+\d{1,2}\s*-\s*1\s*$/, '').trim();
+              } else {
+                // 頁碼在下一個非空行（格式1）
+                title = titleLine.replace(/\.{3,}.*$/, '').trim();
+                let pi = ti + 1;
+                while (pi < chapterTocLines.length && !chapterTocLines[pi].trim()) pi++;
+                if (pi < chapterTocLines.length) {
+                  const nextLine = chapterTocLines[pi].trim();
+                  if (/^\d{1,2}\s*-\s*1$/.test(nextLine)) {
+                    pageLabel = nextLine.replace(/\s/g, '');
+                  }
+                }
+              }
+              if (pageLabel && title) {
+                chapterTocMatches.push({ chapterNum, title: `${chapterNum} ${title}`, pageLabel });
+              }
             }
           }
 
-          console.log(`[smartSolve] detectSessions: regex found ${regexMatches.length} sessions from TOC`);
+          if (chapterTocMatches.length >= 2) {
+            // 找到章節格式！需要掃描全書找到實際 PDF 頁碼
+            await db2.update(smartSolveBooks).set({ processingStep: `偵測到章節格式（${chapterTocMatches.length}章），掃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+            // 對每個章節，在 pageTexts 中找到該章節的第一頁（標記為 "X-1"）
+            // 跳過前 2 頁（目錄），用邊界比對避免誤判
+            for (const ch of chapterTocMatches) {
+              const targetLabel = ch.pageLabel; // e.g. "1-1", "10-1"
+              const escapedLabel = targetLabel.replace(/[-]/g, '\\-');
+              // 邊界比對：前後不能是數字（避免 "9-1" 匹配到 "19-1"）
+              const labelPattern = new RegExp(`(?<!\\d)${escapedLabel}(?!\\d)`);
+              // 若邊界比對失敗，退回寬鬆比對
+              const looseLabelPattern = new RegExp(targetLabel.replace('-', '[-\\s]'));
+              const found = pageTexts.slice(2).find(p => {
+                const t = p.text.replace(/\s/g, '');
+                return labelPattern.test(t) || looseLabelPattern.test(t);
+              });
+              if (found) {
+                uniqueMatches.push({ title: ch.title, startPage: found.page });
+              }
+            }
+            uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+            console.log(`[smartSolve] detectSessions: chapter scan found ${uniqueMatches.length} chapters`);
+          }
+
+          // --- 策略 B：年份考試標題（如：「113年臺灣大學…… 3」）---
+          if (uniqueMatches.length < 2) {
+            let m: RegExpExecArray | null;
+            // 包含點線的格式
+            const dotRegex = /(\d{2,3}年[^\n]{4,60?})[\.\u00b7\u2026\s]{3,}(\d{1,4})\s*(?:\n|$)/g;
+            while ((m = dotRegex.exec(tocPages)) !== null) {
+              const rawTitle = m[1].trim().replace(/[\s\.\u00b7\u2026]{3,}$/, "").trim();
+              const page = parseInt(m[2], 10);
+              if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
+                if (!uniqueMatches.find(r => r.startPage === page)) {
+                  uniqueMatches.push({ title: rawTitle, startPage: page });
+                }
+              }
+            }
+            // 簡單空白分隔格式
+            if (uniqueMatches.length < 2) {
+              const simpleRegex = /(\d{2,3}年[^\n\d]{4,50?})\s{1,10}(\d{1,4})\s*(?:\n|$)/g;
+              while ((m = simpleRegex.exec(tocPages)) !== null) {
+                const rawTitle = m[1].trim().replace(/[\s\.]{3,}$/, "").trim();
+                const page = parseInt(m[2], 10);
+                if (rawTitle.includes("年") && page > 0 && page <= totalPages + 10) {
+                  if (!uniqueMatches.find(r => r.startPage === page)) {
+                    uniqueMatches.push({ title: rawTitle, startPage: page });
+                  }
+                }
+              }
+            }
+            uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+          }
+
+          console.log(`[smartSolve] detectSessions: found ${uniqueMatches.length} sessions (scanned ${tocPageCount} TOC pages)`);
           console.log(`[smartSolve] TOC text (first 2000 chars):`, tocPages.slice(0, 2000));
 
           let aiSessions: Array<{ title: string; examCategory: string; examSubject: string; startPage: number; endPage: number }> = [];
 
-          if (regexMatches.length >= 2) {
+          if (uniqueMatches.length >= 2) {
             // Regex 成功找到場次，直接使用，不需要 AI
             // 計算 endPage
-            for (let i = 0; i < regexMatches.length; i++) {
-              const next = regexMatches[i + 1];
+            for (let i = 0; i < uniqueMatches.length; i++) {
+              const next = uniqueMatches[i + 1];
               const endPage = next ? next.startPage - 1 : totalPages;
-              const title = regexMatches[i].title;
+              const title = uniqueMatches[i].title;
               // 從標題提取 examCategory 和 examSubject
               const subjectMatch = title.match(/[（(]([^）)]+)[）)]/);
               const examSubject = subjectMatch ? subjectMatch[1] : "";
@@ -333,7 +414,7 @@ export const smartSolveAdminRouter = router({
                 title,
                 examCategory,
                 examSubject,
-                startPage: regexMatches[i].startPage,
+                startPage: uniqueMatches[i].startPage,
                 endPage,
               });
             }
