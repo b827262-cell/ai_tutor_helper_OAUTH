@@ -291,11 +291,11 @@ export default function Home() {
         </div>
 
         {/* 助教選擇區 */}
-        <div className="max-w-3xl mx-auto mb-8">
+        <div className="max-w-4xl mx-auto mb-8">
 
           {/* 學長排（上） */}
           {visibleBrothers.length > 0 && (
-            <div className={`grid gap-3 mb-3 ${visibleBrothers.length === 1 ? 'grid-cols-1 max-w-[180px] mx-auto' : visibleBrothers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <div className={`grid gap-4 mb-4 ${visibleBrothers.length === 1 ? 'grid-cols-1 max-w-[260px] mx-auto' : visibleBrothers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {visibleBrothers.map((tutor) => (
                 <TutorCard
                   key={tutor.style}
@@ -312,7 +312,7 @@ export default function Home() {
 
           {/* 學姊排（下） */}
           {visibleSisters.length > 0 && (
-            <div className={`grid gap-3 ${visibleSisters.length === 1 ? 'grid-cols-1 max-w-[180px] mx-auto' : visibleSisters.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <div className={`grid gap-4 ${visibleSisters.length === 1 ? 'grid-cols-1 max-w-[260px] mx-auto' : visibleSisters.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {visibleSisters.map((tutor) => (
                 <TutorCard
                   key={tutor.style}
@@ -520,7 +520,7 @@ function TutorCard({
       onClick={onClick}
       disabled={isLoading}
       className={`
-        relative flex flex-col items-center rounded-xl border-2 bg-gradient-to-b p-2 pt-3
+        relative flex flex-col items-center rounded-2xl border-2 bg-gradient-to-b p-3 pt-5
         transition-all duration-150 cursor-pointer select-none
         ${tutor.color}
         ${isSelected ? 'ring-2 ring-primary ring-offset-1 scale-105 shadow-lg' : 'hover:scale-105 hover:shadow-md active:scale-95'}
@@ -529,7 +529,7 @@ function TutorCard({
       aria-label={`選擇${tutor.name}`}
     >
       {/* 助教縮圖 */}
-      <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex items-center justify-center overflow-hidden">
+      <div className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 flex items-center justify-center overflow-hidden">
         <img
           src={tutor.avatar}
           alt={tutor.name}
@@ -541,19 +541,19 @@ function TutorCard({
       {/* 有抬頭設定：只顯示抬頭 + 擅長；沒有設定：顯示預設名稱 + 描述 */}
       {displayTitle ? (
         <>
-          <span className="mt-1 text-xs sm:text-sm font-bold text-blue-600 leading-tight text-center px-1 w-full truncate">
+          <span className="mt-2 text-sm sm:text-base font-bold text-blue-600 leading-tight text-center px-1 w-full truncate">
             {displayTitle}
           </span>
-          <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight line-clamp-2 px-1">
+          <span className="mt-1 text-xs sm:text-sm text-muted-foreground text-center leading-tight line-clamp-2 px-1">
             {displayDesc}
           </span>
         </>
       ) : (
         <>
-          <span className="mt-1 text-xs sm:text-sm font-semibold text-foreground leading-tight text-center">
+          <span className="mt-2 text-sm sm:text-base font-semibold text-foreground leading-tight text-center">
             {tutor.tag} {tutor.name}
           </span>
-          <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight line-clamp-2">
+          <span className="mt-1 text-xs sm:text-sm text-muted-foreground text-center leading-tight line-clamp-2">
             {tutor.desc}
           </span>
         </>
