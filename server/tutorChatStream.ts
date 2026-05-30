@@ -489,9 +489,6 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       ? `\n\n【第一次對話特別指示】直接回答問題，在回答最後加上「（${book.author}老師）」，不需要其他序言。`
       : "";
 
-    // 將第一次對話介紹加入 system prompt
-    const finalSystemPrompt = systemPrompt + firstMessageAuthorIntro;
-
     // 書本基本資訊（永遠注入，不依賴 MD 搜尋）
     // 取得所有章節以提供章節總數
     let allChapters: Array<{ id: number; title: string; chapterNumber: number | null }> = [];
@@ -503,18 +500,21 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
         .orderBy(asc(smartBookChapters.sortOrder));
     } catch { /* 章節查詢失敗不影響主要回答 */ }
 
-    const bookBasicInfo = [
-      `【書本基本資訊（來自資料庫，絕對正確）】`,
+    const bookBasicInfoLines = [
+      `【書本基本資訊（來自資料庫，絕對正確，不得說不知道）】`,
       `- 書名：${book.title}`,
-      book.author ? `- 作者：${book.author} 老師` : null,
+      book.author ? `- 作者：${book.author} 老師（必須直接回答，不得說不知道）` : null,
       book.examType ? `- 類科：${book.examType}` : null,
       book.totalPages ? `- 總頁數：${book.totalPages} 頁` : null,
-      allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}` + `）` : null,
+      allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null,
     ].filter(Boolean).join('\n');
+
+    // 將書本基本資訊加入 system prompt（最高優先級）
+    const finalSystemPrompt = systemPrompt + firstMessageAuthorIntro + `\n\n${bookBasicInfoLines}`;
 
     const baseUserText = isCasual
       ? question
-      : `${pageChapterNote ? pageChapterNote + '\n\n' : ''}${bookBasicInfo}\n\n學生問題：${question}${authorNote}\n\n${
+      : `${pageChapterNote ? pageChapterNote + '\n\n' : ''}學生問題：${question}${authorNote}\n\n${
           bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 5000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
