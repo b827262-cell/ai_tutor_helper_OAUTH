@@ -504,7 +504,8 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
     const mainChapters = allChapters.filter(c => c.parentChapterId === null);
 
     const bookBasicInfoLines = [
-      `【書本基本資訊（來自資料庫，絕對正確，不得說不知道）】`,
+      `【書本基本資訊（來自資料庫，最高優先級，絕對正確）】`,
+      `⚠️ 重要規則：以下書本資訊來自資料庫，優先級高於 MD 搜尋結果。當學生詢問章節數量、目錄結構、章節名稱等問題時，必須直接引用以下資訊回答，不得說「不知道」、「無法判斷」或「建議翻閱書本確認」。`,
       `- 書名：${book.title}`,
       book.author ? `- 作者：${book.author} 老師（必須直接回答，不得說不知道）` : null,
       book.examType ? `- 類科：${book.examType}` : null,
@@ -512,7 +513,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
       mainChapters.length > 0
         ? `- 章節總數：${mainChapters.length} 章（${mainChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）\n  ※ 每章下含多個小節，合計 ${allChapters.length} 個小節`
         : (allChapters.length > 0 ? `- 章節總數：${allChapters.length} 章（${allChapters.map(c => `第${c.chapterNumber ?? '?'}章「${c.title}」`).join('、')}）` : null),
-      (book as any).description ? `- 書本目錄與介紹（絕對正確，可直接引用回答章節相關問題）：\n${(book as any).description}` : null,
+      (book as any).description ? `- 書本完整目錄（此為最權威資料，回答章節相關問題時必須優先引用此目錄，不得依賴搜尋結果）：\n${(book as any).description}` : null,
     ].filter(Boolean).join('\n');
 
     // 將書本基本資訊加入 system prompt（最高優先級）
