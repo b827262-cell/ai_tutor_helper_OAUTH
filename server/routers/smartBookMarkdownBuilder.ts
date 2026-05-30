@@ -168,10 +168,62 @@ export const ocrImageText = adminProcedure
     return { text: text.trim() };
   });
 
+export const PAGE_RAW_TEXT_TYPE = "page_raw_text";
+
+/** 查詢原文提取進度 */
+export const getRawTextProgress = adminProcedure
+  .input(z.object({ bookId: z.number() }))
+  .query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2
+      .select({ totalPages: smartBooks.totalPages, title: smartBooks.title })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    const doneRows = await db2
+      .select({ page: pageAiResponseCache.page })
+      .from(pageAiResponseCache)
+      .where(and(
+        eq(pageAiResponseCache.bookId, input.bookId),
+        eq(pageAiResponseCache.questionType, PAGE_RAW_TEXT_TYPE)
+      ));
+    const donePageSet = [...new Set(doneRows.map((r) => r.page))];
+    return { totalPages: book.totalPages, donePages: donePageSet.length, donePageSet, title: book.title };
+  });
+
+/** 提取單頁原文（直接從 extractedText 切割，不呼叫 AI） */
+export const buildPageRawText = adminProcedure
+  .input(z.object({ bookId: z.number(), page: z.number() }))
+  .mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2
+      .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, title: smartBooks.title })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId));
+    if (!book || !book.extractedText || !book.pageIndex) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未建立頁面索引" });
+    }
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+    const pageEntry = pageIndex.find((p) => p.page === input.page);
+    if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
+    const rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    if (!rawText.trim()) return { skipped: true, reason: "空白頁" };
+    const now = Date.now();
+    await db2
+      .insert(pageAiResponseCache)
+      .values({ bookId: input.bookId, page: input.page, questionType: PAGE_RAW_TEXT_TYPE, response: rawText.trim(), hitCount: 0, createdAt: now, updatedAt: now })
+      .onDuplicateKeyUpdate({ set: { response: rawText.trim(), updatedAt: now } });
+    return { success: true, page: input.page };
+  });
+
 /** 一鍵建庫 Router */
 export const smartBookMarkdownRouter = router({
   getProgress: getMarkdownBuildProgress,
   buildPage: buildPageMarkdown,
   getPageMarkdown: getPageMarkdown,
   ocrImage: ocrImageText,
+  getRawTextProgress: getRawTextProgress,
+  buildPageRawText: buildPageRawText,
 });

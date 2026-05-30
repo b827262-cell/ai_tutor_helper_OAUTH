@@ -703,11 +703,42 @@ ${specialtyText}
               }
               
               if (finalScored.length > 0) {
-                const mdBlock = finalScored.map((p: any) =>
-                  `【書本：${p.bookTitle || ''}，第 ${p.page} 頁】\n${(p.response || '').slice(0, 800)}`
-                ).join('\n\n---\n\n');
-                messages[0].content = messages[0].content + `\n\n【助教知識庫（書本 MD 建庫內容，請優先參考）】\n${mdBlock}\n\n如果以上知識庫有相關資料，請優先根據知識庫回答，並在回答末尾標注「📚 資料來源：${finalScored.map((p: any) => `《${p.bookTitle}》第 ${p.page} 頁`).join('、')}」。`;
-                console.log(`[streamMessage] 助教 MD 搜尋命中：${finalScored.length} 頁（書名匹配：${matchedBookTitles.join(',')}，頁碼：${requestedPage}）`);
+                // 如果有精準命中的頁碼，額外查詢原文（page_raw_text）
+                let rawTextMap: Record<string, string> = {};
+                if (requestedPage !== null) {
+                  const exactBookIds = finalScored
+                    .filter((p: any) => p.page === requestedPage)
+                    .map((p: any) => p.bookId)
+                    .filter(Boolean);
+                  if (exactBookIds.length > 0) {
+                    const rawRows = await db2
+                      .select({ bookId: pageAiResponseCache.bookId, page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+                      .from(pageAiResponseCache)
+                      .where(and(
+                        eq(pageAiResponseCache.questionType, 'page_raw_text'),
+                        inArray(pageAiResponseCache.bookId, exactBookIds),
+                        eq(pageAiResponseCache.page, requestedPage)
+                      ));
+                    for (const row of rawRows) {
+                      rawTextMap[`${row.bookId}_${row.page}`] = row.response || '';
+                    }
+                  }
+                }
+
+                const mdBlock = finalScored.map((p: any) => {
+                  const rawKey = `${p.bookId}_${p.page}`;
+                  const rawText = rawTextMap[rawKey];
+                  const mdContent = (p.response || '').slice(0, 1200);
+                  if (rawText) {
+                    return `【書本：${p.bookTitle || ''}，第 ${p.page} 頁】\n《原文》\n${rawText.slice(0, 2000)}\n\n《 MD 整理版》\n${mdContent}`;
+                  }
+                  return `【書本：${p.bookTitle || ''}，第 ${p.page} 頁】\n${mdContent}`;
+                }).join('\n\n---\n\n');
+
+                const hasRawText = Object.keys(rawTextMap).length > 0;
+                const rawTextNote = hasRawText ? '《原文》是書本的完整原始文字，《 MD 整理版》是 AI 整理的結構化版本。請優先引用《原文》內容。' : '';
+                messages[0].content = messages[0].content + `\n\n【助教知識庫（書本內容，必須直接引用）】\n${mdBlock}\n\n⚠️ 重要指示：${rawTextNote}以上是書本的內容，你必須直接根據這些內容來回答，不得說「沒有資料」或「手邊沒有內容」。請完整引用並說明內容，並在回答末尾標注「📚 資料來源：${finalScored.map((p: any) => `《${p.bookTitle}》第 ${p.page} 頁`).join('、')}」。`;
+                console.log(`[streamMessage] 助教 MD 搜尋命中：${finalScored.length} 頁（書名匹配：${matchedBookTitles.join(',')}，頁碼：${requestedPage}，原文命中：${Object.keys(rawTextMap).length}）`);
               } else {
                 // 完全沒有命中：告知 AI 有綁定書本但找不到相關內容
                 const bookNames = Array.from(new Set(mdPages.map(p => p.bookTitle).filter(Boolean))).join('、');

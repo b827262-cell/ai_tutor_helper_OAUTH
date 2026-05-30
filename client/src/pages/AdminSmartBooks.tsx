@@ -3221,6 +3221,49 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     { enabled: !!mdPreviewPage && showMdPreview }
   );
 
+  // ===== 一鍵提取原文（直接從 extractedText 切割，不呼叫 AI）=====
+  const [rawBuildRunning, setRawBuildRunning] = useState(false);
+  const [rawBuildCurrent, setRawBuildCurrent] = useState(0);
+  const [rawBuildTotal, setRawBuildTotal] = useState(0);
+  const [rawBuildAbort, setRawBuildAbort] = useState(false);
+  const { data: rawProgressData, refetch: refetchRawProgress } = trpc.smartBookMarkdown.getRawTextProgress.useQuery(
+    { bookId },
+    { refetchInterval: rawBuildRunning ? 2000 : false }
+  );
+  const buildPageRaw = trpc.smartBookMarkdown.buildPageRawText.useMutation();
+
+  async function startRawBuild() {
+    if (!book) return;
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    if (!pageIndex || pageIndex.length === 0) {
+      toast.error('此書本尚未提取頁面索引，無法提取原文');
+      return;
+    }
+    const allPages = pageIndex.map((p: any) => p.page);
+    const progressResult = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
+    const doneSet = new Set<number>(progressResult?.donePageSet ?? []);
+    const pendingPages = allPages.filter((p: number) => !doneSet.has(p));
+    const alreadyDone = doneSet.size;
+    setRawBuildTotal(allPages.length);
+    setRawBuildCurrent(alreadyDone);
+    setRawBuildRunning(true);
+    setRawBuildAbort(false);
+    if (alreadyDone > 0) toast.info(`從上次中斷處繼續，已完成 ${alreadyDone} 頁，剩餘 ${pendingPages.length} 頁待提取`);
+    let done = alreadyDone;
+    // 批次處理（每次 20 頁並行，加快速度）
+    const BATCH = 20;
+    for (let i = 0; i < pendingPages.length; i += BATCH) {
+      if (rawBuildAbort) break;
+      const batch = pendingPages.slice(i, i + BATCH);
+      await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
+      done += batch.length;
+      setRawBuildCurrent(done);
+    }
+    setRawBuildRunning(false);
+    refetchRawProgress();
+    toast.success(`原文提取完成！共處理 ${done} 頁`);
+  }
+
   const book = data?.book;
 
   async function startMdBuild() {
@@ -3339,6 +3382,27 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <Eye className="w-4 h-4 mr-1" />查看 MD
           </Button>
         )}
+        {/* 一鍵提取原文按鈕 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-blue-600 border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          onClick={() => {
+            if (rawBuildRunning) {
+              setRawBuildAbort(true);
+              toast.warning('正在終止原文提取...');
+            } else {
+              startRawBuild();
+            }
+          }}
+          title={`直接從 PDF 提取每頁原始文字存入資料庫，不呼叫 AI，速度極快。已完成：${rawProgressData?.donePages ?? 0}/${rawProgressData?.totalPages ?? 0} 頁`}
+        >
+          {rawBuildRunning ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />提取中 {rawBuildCurrent}/{rawBuildTotal}... (點擊停止)</>
+          ) : (
+            <><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.donePages ? `(${rawProgressData.donePages}/${rawProgressData.totalPages})` : ''}</>
+          )}
+        </Button>
         <Button
           variant="outline"
           size="sm"
