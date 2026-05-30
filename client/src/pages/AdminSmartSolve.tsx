@@ -270,6 +270,7 @@ export default function AdminSmartSolve() {
 
   // 截圖解析來源（貼上截圖 → AI Vision → 更新 sourceTag）
   const [sourceImgTargetId, setSourceImgTargetId] = useState<number | null>(null);
+  const [sourceImgDialogId, setSourceImgDialogId] = useState<number | null>(null); // 小對話框目標題目 ID
   const parseSourceFromImage = trpc.smartSolveAdmin.parseSourceFromImage.useMutation({
     onSuccess: (data) => {
       if (data.sourceTag) {
@@ -778,28 +779,28 @@ export default function AdminSmartSolve() {
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              {/* 截圖解析來源：點擊後可貼上截圖，或直接點擊用文字解析 */}
-                              <div
-                                tabIndex={0}
-                                onPaste={(e) => handleSourceImagePaste(q.id, e)}
-                                className="relative group"
-                                title="點擊後貼上截圖解析來源，或右鍵選擇文字解析"
+                              {/* 書籤按鈕：直接用題目文字解析來源 */}
+                              <button
+                                onClick={() => parseQuestionSource.mutate({ questionId: q.id })}
+                                disabled={parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id}
+                                className="p-1.5 rounded hover:bg-purple-50 text-muted-foreground hover:text-purple-600 transition-colors"
+                                title="AI 解析來源（從題目文字辨識）"
                               >
-                                <button
-                                  onClick={() => parseQuestionSource.mutate({ questionId: q.id })}
-                                  disabled={(parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id) || (parseSourceFromImage.isPending && sourceImgTargetId === q.id)}
-                                  className="p-1.5 rounded hover:bg-purple-50 text-muted-foreground hover:text-purple-600 transition-colors"
-                                  title="AI 解析來源（點擊用文字解析，或先點此後 Ctrl+V 貼上截圖）"
-                                >
-                                  {(parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id) || (parseSourceFromImage.isPending && sourceImgTargetId === q.id)
-                                    ? <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500" />
-                                    : <BookMarked className="w-3.5 h-3.5" />}
-                                </button>
-                                {/* 點擊後顯示提示 */}
-                                <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-0.5 rounded bg-gray-800 text-white text-xs whitespace-nowrap opacity-0 group-focus-within:opacity-100 pointer-events-none z-10">
-                                  Ctrl+V 貼上截圖解析來源
-                                </span>
-                              </div>
+                                {parseQuestionSource.isPending && parseQuestionSource.variables?.questionId === q.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500" />
+                                  : <BookMarked className="w-3.5 h-3.5" />}
+                              </button>
+                              {/* 相機按鈕：點擊後彈出貼圖對話框 */}
+                              <button
+                                onClick={() => setSourceImgDialogId(q.id)}
+                                disabled={parseSourceFromImage.isPending && sourceImgTargetId === q.id}
+                                className="p-1.5 rounded hover:bg-blue-50 text-muted-foreground hover:text-blue-600 transition-colors"
+                                title="貼上截圖解析來源"
+                              >
+                                {parseSourceFromImage.isPending && sourceImgTargetId === q.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
+                                  : <Camera className="w-3.5 h-3.5" />}
+                              </button>
                               <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -1357,6 +1358,49 @@ export default function AdminSmartSolve() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ===== 截圖貼上解析來源 Dialog ===== */}
+      <Dialog open={!!sourceImgDialogId} onOpenChange={(v) => { if (!v) setSourceImgDialogId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-blue-600" />
+              貼上截圖解析來源
+            </DialogTitle>
+          </DialogHeader>
+          <div
+            className="border-2 border-dashed border-blue-300 rounded-lg p-6 text-center cursor-pointer focus:outline-none focus:border-blue-500 bg-blue-50/50"
+            tabIndex={0}
+            autoFocus
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              for (const item of Array.from(items)) {
+                if (item.type.startsWith("image/")) {
+                  e.preventDefault();
+                  const file = item.getAsFile();
+                  if (!file || !sourceImgDialogId) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => {
+                    const base64 = ev.target?.result as string;
+                    setSourceImgTargetId(sourceImgDialogId);
+                    setSourceImgDialogId(null);
+                    parseSourceFromImage.mutate({ questionId: sourceImgDialogId, imageBase64: base64 });
+                  };
+                  reader.readAsDataURL(file);
+                  return;
+                }
+              }
+              toast.info("剪貼板中沒有圖片，請先截圖再貼上");
+            }}
+          >
+            <Camera className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+            <p className="text-sm font-medium text-blue-700">這裡已自動等待貼上</p>
+            <p className="text-xs text-muted-foreground mt-1">截圖後按 <kbd className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 font-mono text-xs">Ctrl+V</kbd> 貼上即可</p>
+          </div>
+          <p className="text-xs text-muted-foreground text-center">對話框開啟後直接貼上，不需點擊其他地方</p>
+        </DialogContent>
+      </Dialog>
 
       {/* ===== AI 視覺辨識 Dialog ===== */}
       <Dialog open={showVisionDialog} onOpenChange={(v) => {
