@@ -3725,6 +3725,12 @@ export const smartSolveSessions = mysqlTable("smart_solve_sessions", {
   endPage: int("end_page"),                   // PDF 結束頁碼
   sortOrder: int("sort_order").default(0).notNull(), // 排序
   source: mysqlEnum("source", ['ai_detected', 'manual']).default('ai_detected').notNull(), // 來源
+  // === 拆解 SOP 特性欄位 ===
+  questionTypeHint: mysqlEnum("question_type_hint", ['multiple_choice_only', 'essay_only', 'mixed', 'auto']).default('auto').notNull(), // 題型提示
+  hasAnswer: tinyint("has_answer").default(1).notNull(),       // 是否有答案（1=有, 0=無）
+  hasExplanation: tinyint("has_explanation").default(1).notNull(), // 是否有解析（1=有, 0=無）
+  sourceCategory: mysqlEnum("source_category", ['university_exam', 'national_exam', 'mixed', 'unknown']).default('unknown').notNull(), // 來源類型
+  decomposeNotes: varchar("decompose_notes", { length: 500 }), // 額外備註（給 AI 的提示）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

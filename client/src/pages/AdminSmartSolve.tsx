@@ -1444,19 +1444,29 @@ function AddSessionDialog({ open, onClose, solveBookId, onSuccess }: {
   const [examSubject, setExamSubject] = useState("");
   const [startPage, setStartPage] = useState("");
   const [endPage, setEndPage] = useState("");
+  // 拆解 SOP 特性
+  const [questionTypeHint, setQuestionTypeHint] = useState<'multiple_choice_only'|'essay_only'|'mixed'|'auto'>('auto');
+  const [hasAnswer, setHasAnswer] = useState(true);
+  const [hasExplanation, setHasExplanation] = useState(true);
+  const [sourceCategory, setSourceCategory] = useState<'university_exam'|'national_exam'|'mixed'|'unknown'>('unknown');
+  const [decomposeNotes, setDecomposeNotes] = useState("");
 
   const addSession = trpc.smartSolveAdmin.addSession.useMutation({
-    onSuccess: () => { onSuccess(); setTitle(""); setExamCategory(""); setExamSubject(""); setStartPage(""); setEndPage(""); },
+    onSuccess: () => {
+      onSuccess();
+      setTitle(""); setExamCategory(""); setExamSubject(""); setStartPage(""); setEndPage("");
+      setQuestionTypeHint('auto'); setHasAnswer(true); setHasExplanation(true); setSourceCategory('unknown'); setDecomposeNotes("");
+    },
     onError: (e) => toast.error(e.message),
   });
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>手動新增場次</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <div className="space-y-4 py-2 max-h-[70vh] overflow-y-auto pr-1">
           <div>
             <Label>場次標題 *</Label>
             <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="如：114年初等考試" className="mt-1" />
@@ -1481,6 +1491,77 @@ function AddSessionDialog({ open, onClose, solveBookId, onSuccess }: {
               <Input value={endPage} onChange={e => setEndPage(e.target.value)} type="number" className="mt-1" />
             </div>
           </div>
+
+          {/* 拆解 SOP 特性 */}
+          <div className="border rounded-lg p-3 space-y-3 bg-muted/30">
+            <p className="text-sm font-semibold text-foreground">拆解特性設定（幫助 AI 更準確辨識）</p>
+
+            {/* 題型 */}
+            <div>
+              <Label className="text-xs text-muted-foreground">題型</Label>
+              <div className="flex flex-wrap gap-2 mt-1">
+                {([
+                  { value: 'auto', label: '自動判斷' },
+                  { value: 'multiple_choice_only', label: '僅選擇題' },
+                  { value: 'essay_only', label: '僅申論題' },
+                  { value: 'mixed', label: '選擇+申論' },
+                ] as const).map(opt => (
+                  <button key={opt.value} type="button"
+                    className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      questionTypeHint === opt.value
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                    onClick={() => setQuestionTypeHint(opt.value)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 來源類型 */}
+            <div>
+              <Label className="text-xs text-muted-foreground">題目來源</Label>
+              <div className="flex flex-wrap gap-2 mt-1">
+                {([
+                  { value: 'unknown', label: '不明' },
+                  { value: 'university_exam', label: '大學考試（研所等）' },
+                  { value: 'national_exam', label: '國考（初等/高考等）' },
+                  { value: 'mixed', label: '混合' },
+                ] as const).map(opt => (
+                  <button key={opt.value} type="button"
+                    className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      sourceCategory === opt.value
+                        ? 'bg-blue-500 text-white border-blue-500'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                    onClick={() => setSourceCategory(opt.value)}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 有無答案 / 有無解析 */}
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={hasAnswer} onChange={e => setHasAnswer(e.target.checked)} className="w-4 h-4" />
+                <span className="text-sm">有答案</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={hasExplanation} onChange={e => setHasExplanation(e.target.checked)} className="w-4 h-4" />
+                <span className="text-sm">有解析</span>
+              </label>
+            </div>
+
+            {/* 額外備註 */}
+            <div>
+              <Label className="text-xs text-muted-foreground">額外備註（給 AI 的提示，可留空）</Label>
+              <Input value={decomposeNotes} onChange={e => setDecomposeNotes(e.target.value)}
+                placeholder="如：這本書的答案在題目左側，解析在題目下方"
+                className="mt-1" />
+            </div>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>取消</Button>
@@ -1494,6 +1575,11 @@ function AddSessionDialog({ open, onClose, solveBookId, onSuccess }: {
               examSubject: examSubject || undefined,
               startPage: parseInt(startPage),
               endPage: parseInt(endPage),
+              questionTypeHint,
+              hasAnswer,
+              hasExplanation,
+              sourceCategory,
+              decomposeNotes: decomposeNotes || undefined,
             });
           }} disabled={addSession.isPending}>
             {addSession.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />新增中...</> : "新增"}

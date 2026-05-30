@@ -460,6 +460,11 @@ export const smartSolveAdminRouter = router({
       examSubject: z.string().optional(),
       startPage: z.number().min(1),
       endPage: z.number().min(1),
+      questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional(),
+      hasAnswer: z.boolean().optional(),
+      hasExplanation: z.boolean().optional(),
+      sourceCategory: z.enum(['university_exam', 'national_exam', 'mixed', 'unknown']).optional(),
+      decomposeNotes: z.string().max(500).optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -483,6 +488,11 @@ export const smartSolveAdminRouter = router({
         endPage: input.endPage,
         sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
         source: "manual",
+        questionTypeHint: input.questionTypeHint ?? 'auto',
+        hasAnswer: input.hasAnswer !== undefined ? (input.hasAnswer ? 1 : 0) : 1,
+        hasExplanation: input.hasExplanation !== undefined ? (input.hasExplanation ? 1 : 0) : 1,
+        sourceCategory: input.sourceCategory ?? 'unknown',
+        decomposeNotes: input.decomposeNotes ?? null,
       });
       return { success: true, sessionId: (result as any).insertId };
     }),
@@ -496,6 +506,11 @@ export const smartSolveAdminRouter = router({
       examSubject: z.string().optional(),
       startPage: z.number().min(1).optional(),
       endPage: z.number().min(1).optional(),
+      questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional(),
+      hasAnswer: z.boolean().optional(),
+      hasExplanation: z.boolean().optional(),
+      sourceCategory: z.enum(['university_exam', 'national_exam', 'mixed', 'unknown']).optional(),
+      decomposeNotes: z.string().max(500).optional(),
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -507,6 +522,11 @@ export const smartSolveAdminRouter = router({
       if (fields.examSubject !== undefined) updateData.examSubject = fields.examSubject;
       if (fields.startPage !== undefined) updateData.startPage = fields.startPage;
       if (fields.endPage !== undefined) updateData.endPage = fields.endPage;
+      if (fields.questionTypeHint !== undefined) updateData.questionTypeHint = fields.questionTypeHint;
+      if (fields.hasAnswer !== undefined) updateData.hasAnswer = fields.hasAnswer ? 1 : 0;
+      if (fields.hasExplanation !== undefined) updateData.hasExplanation = fields.hasExplanation ? 1 : 0;
+      if (fields.sourceCategory !== undefined) updateData.sourceCategory = fields.sourceCategory;
+      if (fields.decomposeNotes !== undefined) updateData.decomposeNotes = fields.decomposeNotes;
       await db2.update(smartSolveSessions).set(updateData).where(eq(smartSolveSessions.id, id));
       return { success: true };
     }),
@@ -969,12 +989,49 @@ export const smartSolveAdminRouter = router({
           });
         }
 
-        // 5. 組合 LLM Vision 請求
-        const typeHint = input.questionType === "multiple_choice"
-          ? "請辨識選擇題（有 A/B/C/D 選項）"
-          : input.questionType === "essay"
-            ? "請辨識申論題/簡答題"
-            : "請辨識選擇題和申論題";
+        // 5. 查詢場次特性（若有 sessionId）
+        let sessionHints = {
+          questionTypeHint: input.questionType === 'multiple_choice' ? 'multiple_choice_only'
+            : input.questionType === 'essay' ? 'essay_only' : 'auto',
+          hasAnswer: true,
+          hasExplanation: true,
+          sourceCategory: 'unknown' as string,
+          decomposeNotes: '' as string | null,
+        };
+        if (input.sessionId) {
+          const [sess] = await db2.select({
+            questionTypeHint: smartSolveSessions.questionTypeHint,
+            hasAnswer: smartSolveSessions.hasAnswer,
+            hasExplanation: smartSolveSessions.hasExplanation,
+            sourceCategory: smartSolveSessions.sourceCategory,
+            decomposeNotes: smartSolveSessions.decomposeNotes,
+          }).from(smartSolveSessions).where(eq(smartSolveSessions.id, input.sessionId));
+          if (sess) {
+            sessionHints = {
+              questionTypeHint: sess.questionTypeHint ?? 'auto',
+              hasAnswer: (sess.hasAnswer ?? 1) === 1,
+              hasExplanation: (sess.hasExplanation ?? 1) === 1,
+              sourceCategory: sess.sourceCategory ?? 'unknown',
+              decomposeNotes: sess.decomposeNotes ?? '',
+            };
+          }
+        }
+
+        // 6. 組合 LLM Vision 請求
+        const typeHintMap: Record<string, string> = {
+          multiple_choice_only: '請辨識選擇題（有 A/B/C/D 選項），忽略申論題',
+          essay_only: '請辨識申論題/簡答題，忽略選擇題',
+          mixed: '請辨識選擇題和申論題',
+          auto: '請辨識選擇題和申論題（自動判斷）',
+        };
+        const typeHint = typeHintMap[sessionHints.questionTypeHint] ?? typeHintMap.auto;
+        const sourceCategoryHint = sessionHints.sourceCategory === 'university_exam' ? '題目來源為大學考試（如研究所入學考試）。' :
+          sessionHints.sourceCategory === 'national_exam' ? '題目來源為國考考試（如初等、對等、高考、專技等）。' :
+          sessionHints.sourceCategory === 'mixed' ? '題目來源混合（包含大學考試和國考）。' : '';
+        const answerHint = sessionHints.hasAnswer ? '圖片中有答案，請提取。' : '圖片中可能沒有答案，若沒有答案請留空。';
+        const explanationHint = sessionHints.hasExplanation ? '圖片中有解析，請提取到 explanation 欄位。' : '圖片中可能沒有解析，若沒有請留空。';
+        const extraNotes = sessionHints.decomposeNotes ? `額外說明：${sessionHints.decomposeNotes}` : '';
+
         const pageDesc = input.cropImageBase64
           ? `截圖圖片（來自第 ${input.startPage} 頁）`
           : `第 ${input.startPage} 頁到第 ${actualEndPage} 頁`;
@@ -984,7 +1041,8 @@ export const smartSolveAdminRouter = router({
             {
               role: "system",
               content: `你是一個考試題目辨識專家。請從以下考試試卷圖片中提取所有題目。
-${typeHint}。
+${typeHint}。${sourceCategoryHint}
+${answerHint}${explanationHint}${extraNotes}
 規則：
 1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
 2. 選擇題：提取 A/B/C/D 選項內容，正確答案為 A/B/C/D 其中一個
