@@ -99,7 +99,7 @@ export default function AdminSmartSolve() {
   // 題型篩選（questions viewMode）
   const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
   // 缺漏篩選
-  const [missingFilter, setMissingFilter] = useState<"none" | "no_answer" | "no_explanation" | "incomplete_options" | "duplicate">("none");
+  const [missingFilter, setMissingFilter] = useState<"none" | "no_answer" | "no_explanation" | "incomplete_options" | "duplicate" | "ai_answered" | "ai_explained">("none");
   // 行內編輯（分割畫面）
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [inlineEditData, setInlineEditData] = useState<any>(null);
@@ -678,7 +678,7 @@ export default function AdminSmartSolve() {
                   <div className="w-px h-4 bg-border mx-1" />
                   {/* 缺漏篩選 */}
                   <Select value={missingFilter} onValueChange={(v) => setMissingFilter(v as any)}>
-                    <SelectTrigger className={`h-6 text-xs px-2 py-0 w-auto gap-1 ${missingFilter !== 'none' ? 'border-red-400 text-red-600 bg-red-50' : ''}`}>
+                    <SelectTrigger className={`h-6 text-xs px-2 py-0 w-auto gap-1 ${missingFilter === 'ai_answered' ? 'border-yellow-400 text-yellow-700 bg-yellow-50' : missingFilter === 'ai_explained' ? 'border-green-400 text-green-700 bg-green-50' : missingFilter !== 'none' ? 'border-red-400 text-red-600 bg-red-50' : ''}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -701,6 +701,8 @@ export default function AdminSmartSolve() {
                           return seen.get(key)! > 1;
                         }).length;
                       })()})</SelectItem>
+                      <SelectItem value="ai_answered">AI解答 ({sessionQuestions?.filter(q => !!q.isAiAnswered).length ?? 0})</SelectItem>
+                      <SelectItem value="ai_explained">AI解析 ({sessionQuestions?.filter(q => !!q.isAiExplained).length ?? 0})</SelectItem>
                     </SelectContent>
                   </Select>
                   {missingFilter !== 'none' && (
@@ -819,6 +821,8 @@ export default function AdminSmartSolve() {
                         const key = (q.questionText ?? '').replace(/<[^>]+>/g,'').trim().slice(0,50);
                         return seen.get(key)! > 1;
                       }
+                      if (missingFilter === 'ai_answered') return !!q.isAiAnswered;
+                      if (missingFilter === 'ai_explained') return !!q.isAiExplained;
                       return true;
                     }).map((q, idx) => (
                       <div key={q.id} className={`p-3 ${inlineEditId === q.id ? "bg-blue-50 dark:bg-blue-950/20" : "hover:bg-muted/30"}`}>
