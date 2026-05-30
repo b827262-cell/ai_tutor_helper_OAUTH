@@ -309,18 +309,56 @@ export default function PdfViewer({
     return () => observer.disconnect();
   }, []);
 
-  // Ctrl+Z 鍵盤監聽：在 highlightMode 下撤銷最後一筆
+  // 頁碼輸入框的本地狀態（讓使用者輸入時不立即跳頁）
+  const [pageInput, setPageInput] = useState<string>("");
+  // 同步 pageNumber 到 pageInput（外部跳頁時更新輸入框）
   useEffect(() => {
-    if (!highlightMode) return;
+    setPageInput(String(pageNumber));
+  }, [pageNumber]);
+
+  // 頁碼輸入框：按 Enter 或 blur 時跳頁
+  const commitPageInput = useCallback(() => {
+    const val = parseInt(pageInput, 10);
+    if (!isNaN(val) && val >= 1 && val <= numPages) {
+      setPageNumber(val);
+      onPageChange?.(val);
+    } else {
+      // 無效輸入：還原為當前頁碼
+      setPageInput(String(pageNumber));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageInput, numPages, pageNumber, onPageChange]);
+
+  // Ctrl+Z 鍵盤監聽：在 highlightMode 下撤銷最後一筆
+  // 鍵盤左右鍵跳頁（避免在 input 元素內觸發）
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+Z：只在 highlightMode 下撤銷
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+        if (highlightMode) {
+          e.preventDefault();
+          onUndo?.();
+        }
+        return;
+      }
+      // 左右鍵跳頁：不在 input/textarea 內時才觸發
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        onUndo?.();
+        const next = Math.max(pageNumber - 1, 1);
+        setPageNumber(next);
+        onPageChange?.(next);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const next = Math.min(pageNumber + 1, numPages);
+        setPageNumber(next);
+        onPageChange?.(next);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [highlightMode, onUndo]);
+  }, [highlightMode, onUndo, pageNumber, numPages, onPageChange]);
 
   // 雙指快速點擊（tap）Undo：在 highlightMode 下偵測雙指同時觸碰
   const lastTwoFingerTapRef = useRef<number>(0);
@@ -1058,9 +1096,28 @@ export default function PdfViewer({
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <span className="text-xs text-muted-foreground min-w-[70px] text-center">
-              {loading ? "載入中..." : `${pageNumber} / ${numPages}`}
-            </span>
+            {loading ? (
+              <span className="text-xs text-muted-foreground min-w-[70px] text-center">載入中...</span>
+            ) : (
+              <div className="flex items-center gap-1 min-w-[80px] justify-center">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={pageInput}
+                  onChange={(e) => setPageInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.currentTarget.blur(); commitPageInput(); }
+                    if (e.key === 'Escape') { setPageInput(String(pageNumber)); e.currentTarget.blur(); }
+                  }}
+                  onBlur={commitPageInput}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  title="輸入頁碼後按 Enter 跳頁"
+                  disabled={loading || numPages === 0}
+                />
+                <span className="text-xs text-muted-foreground">/ {numPages}</span>
+              </div>
+            )}
             <Button
               variant="ghost"
               size="icon"

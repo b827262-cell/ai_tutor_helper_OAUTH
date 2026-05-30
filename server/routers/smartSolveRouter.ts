@@ -899,6 +899,152 @@ export const smartSolveAdminRouter = router({
       }
     }),
 
+  /**
+   * AI 視覺辨識：指定頁碼範圍 → PDF 轉圖片 → LLM Vision 辨識題目
+   * 回傳辨識結果供老師確認，確認後再存入 question_bank
+   */
+  visionRecognize: adminProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      sessionId: z.number().optional(),  // 對應的場次 ID（存入用）
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+      questionType: z.enum(["multiple_choice", "essay", "auto"]).default("auto"),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
+
+      const maxPages = Math.min(input.endPage, input.startPage + 9); // 最多 10 頁
+      const actualEndPage = maxPages;
+
+      let tmpPath: string | null = null;
+      const tmpImgDir = path.join(os.tmpdir(), `vision-${Date.now()}`);
+      fs.mkdirSync(tmpImgDir, { recursive: true });
+      const imgPaths: string[] = [];
+
+      try {
+        // 1. 下載 PDF
+        tmpPath = await downloadPdf(book.pdfUrl, `vision-${input.solveBookId}`);
+
+        // 2. 用 pdftoppm 把指定頁碼範圍轉為圖片（PNG，150 DPI）
+        const { execSync } = await import("child_process");
+        const imgPrefix = path.join(tmpImgDir, "page");
+        execSync(
+          `pdftoppm -r 150 -f ${input.startPage} -l ${actualEndPage} -png "${tmpPath}" "${imgPrefix}"`,
+          { timeout: 60000 }
+        );
+
+        // 3. 收集生成的圖片檔案
+        const files = fs.readdirSync(tmpImgDir)
+          .filter(f => f.endsWith(".png"))
+          .sort()
+          .map(f => path.join(tmpImgDir, f));
+        imgPaths.push(...files);
+
+        if (imgPaths.length === 0) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "PDF 轉圖片失敗，請確認 PDF 檔案正常" });
+        }
+
+        // 4. 將圖片轉為 base64 data URL
+        const imageContents: Array<{ type: "image_url"; image_url: { url: string } }> = imgPaths.map(imgPath => {
+          const buf = fs.readFileSync(imgPath);
+          const b64 = buf.toString("base64");
+          return {
+            type: "image_url" as const,
+            image_url: { url: `data:image/png;base64,${b64}` },
+          };
+        });
+
+        // 5. 組合 LLM Vision 請求
+        const typeHint = input.questionType === "multiple_choice"
+          ? "請辨識選擇題（有 A/B/C/D 選項）"
+          : input.questionType === "essay"
+            ? "請辨識申論題/簡答題"
+            : "請辨識選擇題和申論題";
+
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個考試題目辨識專家。請從以下考試試卷圖片中提取所有題目。
+${typeHint}。
+規則：
+1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
+2. 選擇題：提取 A/B/C/D 選項內容，正確答案為 A/B/C/D 其中一個
+3. 申論題：提取題目內容，若有參考答案也一並提取
+4. 若圖片中有解析或詳解，一並提取到 explanation 欄位
+5. pdfPage 為該題目出現的頁碼（從第 ${input.startPage} 頁開始）
+6. 只回傳 JSON，不要其他文字`,
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text" as const,
+                  text: `以下是第 ${input.startPage} 頁到第 ${actualEndPage} 頁的考試試卷圖片，請提取所有題目：`,
+                },
+                ...imageContents,
+              ],
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "vision_questions",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        questionNumber: { type: "integer" },
+                        questionType: { type: "string", description: "multiple_choice 或 essay" },
+                        questionText: { type: "string" },
+                        optionA: { type: "string" },
+                        optionB: { type: "string" },
+                        optionC: { type: "string" },
+                        optionD: { type: "string" },
+                        correctAnswer: { type: "string" },
+                        explanation: { type: "string" },
+                        modelAnswer: { type: "string" },
+                        pdfPage: { type: "integer" },
+                      },
+                      required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const rawContent = response?.choices?.[0]?.message?.content;
+        const parsed = parseLLMJson<{ questions: any[] }>(rawContent);
+        const questions = parsed?.questions ?? [];
+
+        return {
+          success: true,
+          questions,
+          pageRange: { start: input.startPage, end: actualEndPage },
+          imageCount: imgPaths.length,
+        };
+      } finally {
+        // 清除暫存檔案
+        if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+        for (const p of imgPaths) { try { fs.unlinkSync(p); } catch {} }
+        try { fs.rmdirSync(tmpImgDir); } catch {}
+      }
+    }),
+
   /** 批次重新分類：將沒有選項的題目自動改為申論題 */
   batchReclassify: adminProcedure
     .input(z.object({ bookId: z.number() }))

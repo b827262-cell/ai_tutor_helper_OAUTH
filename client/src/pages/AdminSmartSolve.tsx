@@ -250,6 +250,68 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
 
+  // AI 視覺辨識狀態
+  const [showVisionDialog, setShowVisionDialog] = useState(false);
+  const [visionStartPage, setVisionStartPage] = useState<number>(1);
+  const [visionEndPage, setVisionEndPage] = useState<number>(5);
+  const [visionQuestionType, setVisionQuestionType] = useState<"multiple_choice" | "essay" | "auto">("auto");
+  const [visionResults, setVisionResults] = useState<any[] | null>(null);
+  const [visionSaving, setVisionSaving] = useState(false);
+  // 辨識結果中勾選要存入的題目
+  const [visionChecked, setVisionChecked] = useState<Set<number>>(new Set());
+
+  const visionRecognize = trpc.smartSolveAdmin.visionRecognize.useMutation({
+    onSuccess: (data) => {
+      setVisionResults(data.questions);
+      // 預設全選
+      setVisionChecked(new Set(data.questions.map((_: any, i: number) => i)));
+      toast.success(`辨識完成！共找到 ${data.questions.length} 題`);
+    },
+    onError: (e) => toast.error(`辨識失敗: ${e.message}`),
+  });
+
+  const addQuestion = trpc.smartSolveAdmin.addQuestion.useMutation({
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 將勾選的辨識結果存入資料庫
+  const handleSaveVisionResults = async () => {
+    if (!visionResults || !selectedSessionId) return;
+    setVisionSaving(true);
+    const toSave = visionResults.filter((_: any, i: number) => visionChecked.has(i));
+    let saved = 0;
+    let failed = 0;
+    for (const q of toSave) {
+      try {
+        await addQuestion.mutateAsync({
+          sessionId: selectedSessionId,
+          questionType: (q.questionType === "essay" ? "essay" : "multiple_choice") as "multiple_choice" | "essay",
+          questionText: q.questionText ?? "",
+          optionA: q.optionA || null,
+          optionB: q.optionB || null,
+          optionC: q.optionC || null,
+          optionD: q.optionD || null,
+          correctAnswer: q.correctAnswer || null,
+          explanation: q.explanation || null,
+          modelAnswer: q.modelAnswer || null,
+          pdfPage: q.pdfPage || null,
+        });
+        saved++;
+      } catch {
+        failed++;
+      }
+    }
+    setVisionSaving(false);
+    if (failed === 0) {
+      toast.success(`已存入 ${saved} 題題目`);
+    } else {
+      toast.warning(`存入完成：${saved} 題成功，${failed} 題失敗`);
+    }
+    refetchQuestions();
+    setShowVisionDialog(false);
+    setVisionResults(null);
+  };
+
   const selectedSession = bookDetail?.sessions?.find(s => s.id === selectedSessionId);
 
   return (
@@ -311,6 +373,22 @@ export default function AdminSmartSolve() {
                   <Button variant="outline" size="sm" onClick={() => extractQuestions.mutate({ sessionId: selectedSessionId })} disabled={extractQuestions.isPending}>
                     {extractQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span className="ml-1 hidden sm:inline">AI 重新拆解</span>
+                  </Button>
+                  <Button
+                    variant="outline" size="sm"
+                    className="border-purple-400 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20"
+                    onClick={() => {
+                      // 預充當前場次頁碼範圍
+                      if (selectedSession) {
+                        setVisionStartPage(selectedSession.startPage ?? 1);
+                        setVisionEndPage(Math.min((selectedSession.startPage ?? 1) + 4, selectedSession.endPage ?? 9999));
+                      }
+                      setVisionResults(null);
+                      setShowVisionDialog(true);
+                    }}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span className="ml-1 hidden sm:inline">AI 視覺辨識</span>
                   </Button>
                   <Button size="sm" onClick={() => setShowAddQuestionDialog(true)}>
                     <Plus className="w-3.5 h-3.5" />
@@ -696,6 +774,8 @@ export default function AdminSmartSolve() {
                           <Button variant="outline" size="sm" onClick={() => {
                             setSelectedSessionId(session.id);
                             setViewMode("questions");
+                            // PDF 自動跳到該場次的起始頁
+                            if (session.startPage) setPdfPage(session.startPage);
                           }}>
                             <BookOpen className="w-4 h-4 mr-1" />題目管理
                           </Button>
@@ -804,6 +884,157 @@ export default function AdminSmartSolve() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ===== AI 視覺辨識 Dialog ===== */}
+      <Dialog open={showVisionDialog} onOpenChange={(v) => {
+        if (!v) { setShowVisionDialog(false); setVisionResults(null); }
+      }}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="w-5 h-5 text-purple-600" />
+              AI 視覺辨識題目
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* 步驟 1：設定頁碼範圍 */}
+          {!visionResults && (
+            <div className="space-y-5 py-2">
+              <p className="text-sm text-muted-foreground">
+                指定 PDF 頁碼範圍，系統將那幾頁轉成圖片後用 AI Vision 辨識題目。最多一次辨識 10 頁。
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>起始頁碼</Label>
+                  <Input
+                    type="number" min={1}
+                    value={visionStartPage}
+                    onChange={e => setVisionStartPage(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label>結束頁碼（最多起始頁 +9）</Label>
+                  <Input
+                    type="number" min={1}
+                    value={visionEndPage}
+                    onChange={e => setVisionEndPage(Math.max(visionStartPage, parseInt(e.target.value) || visionStartPage))}
+                    className="mt-1"
+                  />
+                  {visionEndPage > visionStartPage + 9 && (
+                    <p className="text-xs text-amber-600 mt-1">超過 10 頁將自動截斷為 {visionStartPage + 9} 頁</p>
+                  )}
+                </div>
+              </div>
+              <div>
+                <Label>題型提示</Label>
+                <div className="flex gap-2 mt-1">
+                  {(["auto", "multiple_choice", "essay"] as const).map(t => (
+                    <button
+                      key={t}
+                      onClick={() => setVisionQuestionType(t)}
+                      className={`px-3 py-1.5 rounded text-sm font-medium border transition-colors ${
+                        visionQuestionType === t
+                          ? "bg-purple-600 text-white border-purple-600"
+                          : "border-border hover:border-purple-400 text-muted-foreground"
+                      }`}
+                    >
+                      {t === "auto" ? "自動判斷" : t === "multiple_choice" ? "選擇題" : "申論題"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded p-3 text-xs text-amber-700 dark:text-amber-400">
+                ⚠️ 辨識時間約 30-90 秒，請耐心等候。辨識完成後可審閱結果再存入資料庫。
+              </div>
+            </div>
+          )}
+
+          {/* 步驟 2：辨識結果審閱 */}
+          {visionResults && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium">辨識到 <span className="text-purple-600">{visionResults.length}</span> 題題目，請勾選要存入的題目：</p>
+                <div className="flex gap-2">
+                  <button onClick={() => setVisionChecked(new Set(visionResults.map((_: any, i: number) => i)))} className="text-xs text-blue-600 hover:underline">全選</button>
+                  <button onClick={() => setVisionChecked(new Set())} className="text-xs text-muted-foreground hover:underline">全不選</button>
+                </div>
+              </div>
+              <div className="divide-y border rounded max-h-[50vh] overflow-y-auto">
+                {visionResults.map((q: any, i: number) => (
+                  <div key={i} className={`p-3 flex items-start gap-3 ${visionChecked.has(i) ? "" : "opacity-50"}`}>
+                    <input
+                      type="checkbox"
+                      checked={visionChecked.has(i)}
+                      onChange={() => setVisionChecked(prev => {
+                        const next = new Set(prev);
+                        if (next.has(i)) next.delete(i); else next.add(i);
+                        return next;
+                      })}
+                      className="mt-1 accent-purple-600"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-xs font-medium text-muted-foreground">#{q.questionNumber ?? i + 1}</span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                          q.questionType === "multiple_choice"
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                            : "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300"
+                        }`}>
+                          {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
+                        </span>
+                        {q.pdfPage && <span className="text-xs text-muted-foreground">PDF p.{q.pdfPage}</span>}
+                      </div>
+                      <p className="text-sm text-foreground line-clamp-2">{q.questionText}</p>
+                      {q.questionType === "multiple_choice" && q.correctAnswer && (
+                        <p className="text-xs text-green-600 mt-0.5">答案：{q.correctAnswer}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">已勾選 {visionChecked.size} / {visionResults.length} 題</p>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            {!visionResults ? (
+              <>
+                <Button variant="outline" onClick={() => setShowVisionDialog(false)}>取消</Button>
+                <Button
+                  className="bg-purple-600 hover:bg-purple-700 text-white"
+                  onClick={() => visionRecognize.mutate({
+                    solveBookId: selectedBookId!,
+                    sessionId: selectedSessionId ?? undefined,
+                    startPage: visionStartPage,
+                    endPage: visionEndPage,
+                    questionType: visionQuestionType,
+                  })}
+                  disabled={visionRecognize.isPending}
+                >
+                  {visionRecognize.isPending
+                    ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />辨識中...請耐心等候</>
+                    : <><Eye className="w-4 h-4 mr-2" />開始 AI 視覺辨識</>}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setVisionResults(null)}>返回重新設定</Button>
+                <Button variant="outline" onClick={() => { setShowVisionDialog(false); setVisionResults(null); }}>關閉</Button>
+                <Button
+                  className="bg-purple-600 hover:bg-purple-700 text-white"
+                  onClick={handleSaveVisionResults}
+                  disabled={visionSaving || visionChecked.size === 0}
+                >
+                  {visionSaving
+                    ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />存入中...</>
+                    : `存入已勾選 ${visionChecked.size} 題`}
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 目錄文字預覽 Dialog */}
       <Dialog open={showTocDialog} onOpenChange={(v) => !v && setShowTocDialog(false)}>
