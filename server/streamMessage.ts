@@ -647,10 +647,15 @@ ${specialtyText}
               
               let finalScored: typeof scored;
               if (requestedPage !== null) {
-                // 有指定頁碼：優先取該頁，再補充相關頁
-                const exactPage = scored.filter((p: any) => p.page === requestedPage);
+                // 有指定頁碼：直接取所有綁定書本中第 X 頁的內容（不需要書名過濾）
+                const exactPages = scored.filter((p: any) => p.page === requestedPage);
+                // 若有書名匹配，優先顯示匹配書的頁
+                const exactPagesWithBook = matchedBookTitles.length > 0
+                  ? exactPages.filter((p: any) => matchedBookTitles.some(t => p.bookTitle === t))
+                  : [];
+                const finalExact = exactPagesWithBook.length > 0 ? exactPagesWithBook : exactPages;
                 const relatedPages = scored.filter((p: any) => p.page !== requestedPage && p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 2);
-                finalScored = [...exactPage, ...relatedPages].slice(0, 5);
+                finalScored = [...finalExact, ...relatedPages].slice(0, 5);
               } else if (matchedBookTitles.length > 0) {
                 // 有書名匹配：取該書 score 最高的前5頁（至少 score > 0 或書名匹配）
                 finalScored = scored.filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);
