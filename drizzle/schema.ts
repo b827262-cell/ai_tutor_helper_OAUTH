@@ -3610,7 +3610,7 @@ export const pageAiResponseCache = mysqlTable("page_ai_response_cache", {
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },
 (table) => [
-  index("parc_bookId_page_type_idx").on(table.bookId, table.page, table.questionType),
+  uniqueIndex("parc_bookId_page_type_uidx").on(table.bookId, table.page, table.questionType),
 ]);
 export type PageAiResponseCache = typeof pageAiResponseCache.$inferSelect;
 export type InsertPageAiResponseCache = typeof pageAiResponseCache.$inferInsert;

@@ -36,7 +36,8 @@ export const getMarkdownBuildProgress = adminProcedure
         )
       );
 
-    const donePageSet = doneRows.map((r) => r.page);
+    // 去重：因為 unique constraint 可能未生效，用 Set 確保每頁只計算一次
+    const donePageSet = [...new Set(doneRows.map((r) => r.page))];
 
     return {
       totalPages: book.totalPages,
