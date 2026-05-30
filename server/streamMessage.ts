@@ -4,6 +4,8 @@ import * as db from "./db";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 // import { webSearch, formatSearchResultsForLLM } from "./webSearch"; // 已停用：所有 AI 功能目前不自動上網查詢
 import { getRuleCost, getConversationLimit } from "./creditRulesService";
+import { getDb } from "./db";
+import { eq, and, sql } from "drizzle-orm";
 
 /**
  * Stream message endpoint for Server-Sent Events (SSE)
@@ -562,6 +564,56 @@ ${optLines}
     // 將 RAG 結果注入 System Prompt（在 messages 陣列建立後追加）
     if (ragContextBlock) {
       messages[0].content = messages[0].content + ragContextBlock;
+    }
+    // ==================== 助教書本 MD 搜尋（根據 chatStyle 綁定的書本）====================
+    try {
+      const effectiveChatStyleForMd = chatStyle || (userInfo as any)?.chatStyle || '';
+      if (effectiveChatStyleForMd) {
+        const db2 = await getDb();
+        if (db2) {
+          const { personaBookBindings, pageAiResponseCache, smartBooks: smartBooksTable } = await import("../drizzle/schema");
+          const bindings = await db2
+            .select({ bookId: personaBookBindings.bookId })
+            .from(personaBookBindings)
+            .where(and(
+              eq(personaBookBindings.chatStyle, effectiveChatStyleForMd),
+              eq(personaBookBindings.isActive, 1)
+            ));
+          const boundBookIds = bindings.map(b => b.bookId).filter(Boolean);
+          if (boundBookIds.length > 0) {
+            const mdPages = await db2
+              .select({
+                page: pageAiResponseCache.page,
+                response: pageAiResponseCache.response,
+                bookId: pageAiResponseCache.bookId,
+                bookTitle: smartBooksTable.title,
+              })
+              .from(pageAiResponseCache)
+              .leftJoin(smartBooksTable, eq(pageAiResponseCache.bookId, smartBooksTable.id))
+              .where(and(
+                eq(pageAiResponseCache.questionType, 'page_markdown'),
+                sql`${pageAiResponseCache.bookId} IN (${boundBookIds.join(',')})`
+              ));
+            if (mdPages.length > 0) {
+              const keywords = content.replace(/[\uff1f?\uff01!\u3002\uff0c,]/g, ' ').split(/\s+/).filter((k: string) => k.length >= 2);
+              const scored = mdPages.map(p => {
+                const text = (p.response || '').toLowerCase();
+                const score = keywords.reduce((s: number, k: string) => s + (text.includes(k.toLowerCase()) ? 1 : 0), 0);
+                return { ...p, score };
+              }).filter((p: any) => p.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 5);
+              if (scored.length > 0) {
+                const mdBlock = scored.map((p: any) =>
+                  `\u3010\u66f8\u672c\uff1a${p.bookTitle || ''}\uff0c\u7b2c ${p.page} \u9801\u3011\n${(p.response || '').slice(0, 800)}`
+                ).join('\n\n---\n\n');
+                messages[0].content = messages[0].content + `\n\n\u3010\u52a9\u6559\u77e5\u8b58\u5eab\uff08\u66f8\u672c MD \u5efa\u5eab\u5167\u5bb9\uff0c\u8acb\u512a\u5148\u53c3\u8003\uff09\u3011\n${mdBlock}\n\n\u5982\u679c\u4ee5\u4e0a\u77e5\u8b58\u5eab\u6709\u76f8\u95dc\u8cc7\u6599\uff0c\u8acb\u512a\u5148\u6839\u64da\u77e5\u8b58\u5eab\u56de\u7b54\uff0c\u4e26\u5728\u56de\u7b54\u672b\u5c3e\u6a19\u6ce8\u300c\ud83d\udcda \u8cc7\u6599\u4f86\u6e90\uff1a${scored.map((p: any) => `\u300a${p.bookTitle}\u300b\u7b2c ${p.page} \u9801`).join('\u3001')}\u300d\u3002`;
+                console.log(`[streamMessage] \u52a9\u6559 MD \u641c\u5c0b\u547d\u4e2d\uff1a${scored.length} \u9801`);
+              }
+            }
+          }
+        }
+      }
+    } catch (mdErr) {
+      console.error('[streamMessage] \u52a9\u6559 MD \u641c\u5c0b\u5931\u6557\uff08\u4e0d\u5f71\u97ff\u56de\u7b54\uff09:', mdErr);
     }
     const userContentWithKnowledge = content;
 

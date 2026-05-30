@@ -1,0 +1,95 @@
+import { z } from "zod";
+import { router, protectedProcedure } from "../_core/trpc";
+import { getDb } from "../db";
+import { personaBookBindings, smartBooks } from "../../drizzle/schema";
+import { eq, and } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+
+const VALID_CHAT_STYLES = [
+  'brother_kind', 'brother_strict', 'brother_funny',
+  'sister_kind', 'sister_strict', 'sister_funny',
+] as const;
+
+// 管理員：取得所有助教角色的書本綁定
+const getBindings = protectedProcedure.query(async ({ ctx }) => {
+  if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+  const db2 = await getDb();
+  if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+  const bindings = await db2
+    .select({
+      id: personaBookBindings.id,
+      chatStyle: personaBookBindings.chatStyle,
+      bookId: personaBookBindings.bookId,
+      isActive: personaBookBindings.isActive,
+      bookTitle: smartBooks.title,
+    })
+    .from(personaBookBindings)
+    .leftJoin(smartBooks, eq(personaBookBindings.bookId, smartBooks.id));
+  return bindings;
+});
+
+// 管理員：設定某助教角色的書本綁定（傳入 bookIds 陣列，全量更新）
+const setBindings = protectedProcedure
+  .input(z.object({
+    chatStyle: z.enum(VALID_CHAT_STYLES),
+    bookIds: z.array(z.number()),
+  }))
+  .mutation(async ({ ctx, input }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const now = Date.now();
+    // 刪除該角色的舊綁定
+    await db2.delete(personaBookBindings)
+      .where(eq(personaBookBindings.chatStyle, input.chatStyle));
+    // 插入新綁定
+    if (input.bookIds.length > 0) {
+      await db2.insert(personaBookBindings).values(
+        input.bookIds.map(bookId => ({
+          chatStyle: input.chatStyle,
+          bookId,
+          isActive: 1 as const,
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+    }
+    return { success: true };
+  });
+
+// 公開：取得某助教角色綁定的書本 IDs（供串流使用）
+const getBookIdsByChatStyle = protectedProcedure
+  .input(z.object({ chatStyle: z.string() }))
+  .query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) return [];
+    const bindings = await db2
+      .select({ bookId: personaBookBindings.bookId })
+      .from(personaBookBindings)
+      .where(
+        and(
+          eq(personaBookBindings.chatStyle, input.chatStyle),
+          eq(personaBookBindings.isActive, 1)
+        )
+      );
+    return bindings.map(b => b.bookId);
+  });
+
+// 管理員：取得所有書本（供勾選用）
+const getAvailableBooks = protectedProcedure.query(async ({ ctx }) => {
+  if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+  const db2 = await getDb();
+  if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+  const books = await db2
+    .select({ id: smartBooks.id, title: smartBooks.title })
+    .from(smartBooks)
+    .orderBy(smartBooks.title);
+  return books;
+});
+
+export const personaBookBindingRouter = router({
+  getBindings,
+  setBindings,
+  getBookIdsByChatStyle,
+  getAvailableBooks,
+});

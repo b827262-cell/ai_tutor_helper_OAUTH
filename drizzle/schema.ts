@@ -3920,3 +3920,19 @@ export const pdfImageNotes = mysqlTable("pdf_image_notes", {
 ]);
 export type PdfImageNote = typeof pdfImageNotes.$inferSelect;
 export type InsertPdfImageNote = typeof pdfImageNotes.$inferInsert;
+
+// AI 助教角色書本綁定表：管理員可為每個助教角色綁定多本書，學生對話時自動搜尋這些書的 MD 內容
+export const personaBookBindings = mysqlTable("persona_book_bindings", {
+  id: int("id").autoincrement().primaryKey(),
+  chatStyle: varchar("chat_style", { length: 50 }).notNull(), // brother_kind/brother_strict/brother_funny/sister_kind/sister_strict/sister_funny
+  bookId: int("book_id").notNull(),
+  isActive: tinyint("is_active").default(1).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull().default(0),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull().default(0),
+},
+(table) => [
+  index("pbb_chatStyle_idx").on(table.chatStyle),
+  index("pbb_bookId_idx").on(table.bookId),
+]);
+export type PersonaBookBinding = typeof personaBookBindings.$inferSelect;
+export type InsertPersonaBookBinding = typeof personaBookBindings.$inferInsert;

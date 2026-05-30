@@ -87,6 +87,7 @@ const ALL_NAV_ITEMS = [
   // ==================== AI 助教系統 ====================
   { path: "/admin/tutor-subjects", label: "AI助教類科管理", icon: GraduationCap, permission: "view_dashboard" },
   { path: "/admin/tutor-chat-records", label: "AI助教問答記錄", icon: MessageSquare, permission: "view_dashboard" },
+  { path: "/admin/persona-books", label: "AI助教書本綁定", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/smart-book-unit-qa", label: "AI課堂知識點管理", icon: GraduationCap, permission: "view_dashboard" },
   { path: "/admin/suggestion-questions", label: "建議問題快取管理", icon: Database, permission: "view_dashboard" },
 ];

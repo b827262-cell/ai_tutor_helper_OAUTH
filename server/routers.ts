@@ -77,6 +77,7 @@ import { smartSolveAdminRouter, smartSolveStudentRouter } from "./routers/smartS
 import { pdfHighlightsRouter } from "./routers/pdfHighlightsRouter";
 import { aiMsgHighlightsRouter } from "./routers/aiMsgHighlightsRouter";
 import { pdfImageNotesRouter } from "./routers/pdfImageNotesRouter";
+import { personaBookBindingRouter } from "./routers/personaBookBindingRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -275,6 +276,9 @@ export const appRouter = router({
   aiMsgHighlights: aiMsgHighlightsRouter,
   // ==================== PDF 圖片筆記 ====================
   pdfImageNotes: pdfImageNotesRouter,
+  // ==================== AI 助教書本綁定 ====================
+  personaBookBinding: personaBookBindingRouter,
+
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,
   watermarkPublic: watermarkPublicRouter,
