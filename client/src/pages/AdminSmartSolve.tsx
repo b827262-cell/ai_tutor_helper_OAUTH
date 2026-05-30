@@ -375,6 +375,22 @@ export default function AdminSmartSolve() {
     onSuccess: (data) => { toast.success(`批次 AI 解答完成！共完成 ${data.answered}/${data.total} 題`); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
   });
+  const [aiExplainingId, setAiExplainingId] = useState<number | null>(null);
+  const aiExplainQuestion = trpc.smartSolveAdmin.aiExplainQuestion.useMutation({
+    onSuccess: (data, vars) => {
+      toast.success('單題 AI 解析完成！');
+      refetchQuestions();
+      if (inlineEditId === vars.questionId) {
+        setInlineEditData((d: any) => ({ ...d, explanation: data.explanation }));
+      }
+      setAiExplainingId(null);
+    },
+    onError: (e) => { toast.error(e.message); setAiExplainingId(null); },
+  });
+  const batchAiExplain = trpc.smartSolveAdmin.batchAiExplain.useMutation({
+    onSuccess: (data) => { toast.success(`批次 AI 解析完成！共完成 ${data.explained}/${data.total} 題`); refetchQuestions(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
@@ -721,6 +737,21 @@ export default function AdminSmartSolve() {
                       一鍵 AI 解答
                     </Button>
                   )}
+                  {missingFilter === 'no_explanation' && (
+                    <Button
+                      size="sm"
+                      className="h-6 text-xs px-2 py-0 bg-green-600 hover:bg-green-700 text-white"
+                      onClick={() => {
+                        if (!selectedSessionId) return;
+                        if (!confirm('AI 將自動對本場次所有無解析的選擇題進行解析，確定執行？')) return;
+                        batchAiExplain.mutate({ sessionId: selectedSessionId });
+                      }}
+                      disabled={batchAiExplain.isPending}
+                    >
+                      {batchAiExplain.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                      一鍵 AI 解析
+                    </Button>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ bookId: selectedBookId! })} disabled={batchReclassify.isPending} title="掃描整本書所有題目，將沒有選項的題目自動改為申論題">
@@ -850,9 +881,20 @@ export default function AdminSmartSolve() {
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <p className="text-xs text-muted-foreground">解析</p>
-                                  <button onClick={() => setOcrModeDialog("explanation")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
-                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
-                                  </button>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      onClick={() => { setAiExplainingId(inlineEditId); aiExplainQuestion.mutate({ questionId: inlineEditId! }); }}
+                                      disabled={aiExplainingId === inlineEditId}
+                                      className="text-xs text-purple-500 hover:text-purple-700 flex items-center gap-1 disabled:opacity-50"
+                                      title="AI 自動生成解析"
+                                    >
+                                      {aiExplainingId === inlineEditId ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                                      AI 解析
+                                    </button>
+                                    <button onClick={() => setOcrModeDialog("explanation")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                      <Camera className="w-3 h-3" />貼圖 OCR
+                                    </button>
+                                  </div>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("explanation", e)}>
                                   <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
@@ -902,11 +944,17 @@ export default function AdminSmartSolve() {
                                   <button onClick={() => jumpToPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
                                 )}
                                 {q.sourceTag && (
-                                  <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 max-w-[200px] truncate" title={q.sourceTag}>
-                                    {q.sourceTag}
-                                  </span>
+                                   <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 max-w-[200px] truncate" title={q.sourceTag}>
+                                     {q.sourceTag}
+                                   </span>
+                                 )}
+                                {!!q.isAiAnswered && (
+                                  <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300">(AI解答)</span>
                                 )}
-                              </div>
+                                {!!q.isAiExplained && (
+                                  <span className="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">(AI解析)</span>
+                                )}
+                               </div>
                               <p className="text-sm line-clamp-2 text-foreground" dangerouslySetInnerHTML={{ __html: q.questionText }} />
                               {q.questionType === "multiple_choice" && q.correctAnswer && (
                                 <p className="text-xs text-green-600 mt-0.5">答案：{q.correctAnswer}</p>

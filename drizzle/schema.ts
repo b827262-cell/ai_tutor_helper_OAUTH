@@ -3537,13 +3537,8 @@ export const tutorSubjectVideoCourses = mysqlTable("tutor_subject_video_courses"
   subjectId: int("subject_id").notNull(),         // 對應 tutorSubjects.id
   videoCourseId: int("video_course_id").notNull(), // 對應 video_courses.id
   sortOrder: int("sort_order").default(0).notNull(),
-  createdAt: bigint("created_at", { mode: "number" }).notNull(),
-},
-(table) => [
-  index("tsvc_subjectId_idx").on(table.subjectId),
-  index("tsvc_videoCourseId_idx").on(table.videoCourseId),
-  index("tsvc_subjectId_videoCourseId_idx").on(table.subjectId, table.videoCourseId),
-]);
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
 export type TutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferSelect;
 export type InsertTutorSubjectVideoCourse = typeof tutorSubjectVideoCourses.$inferInsert;
 
@@ -3761,6 +3756,8 @@ export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
   sourceYear: int("source_year"),                      // 來源年份（如 113）
   sourceSchool: varchar("source_school", { length: 100 }), // 來源學校（如「臺灣大學」）
   sortOrder: int("sort_order").default(0).notNull(),
+  isAiAnswered: tinyint("is_ai_answered").default(0).notNull(), // 是否由 AI 自動解答
+  isAiExplained: tinyint("is_ai_explained").default(0).notNull(), // 是否由 AI 自動解析
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
 (table) => [
