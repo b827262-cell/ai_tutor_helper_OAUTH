@@ -470,7 +470,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
 2. 如果有『精選考題』，補充說明『📝 精選考題中曾考過...』
 3. 如果有『考古題』，補充說明『📝 歷年考題中曾考過...』
 4. 適時舉一反三，補充相關知識點
-5. 【重要】如果系統提示「未找到直接相關的講義頁面」，必須在回答開頭誠實說明：「📚 在知識庫中找不到與此問題直接相關的資料，以下回答是根據 AI 既有知識，內容可能有誤，請謹慎參考。若對答案有疑問，歡迎透過下方『意見回饋』告知，我們會轉達給專屬老師為您解答。」然後再提供回答。
+5. 【重要】如果系統提示「未找到直接相關的講義頁面」，必須在回答開頭誠實說明：「📚 在知識庫中找不到與此問題直接相關的資料，以下回答是根據 AI 既有知識，內容可能有誤，請謹慎參考。若對答案有疑問，歡迎透過下方『意見回饋』告知，我們會轉達給專屬老師為您解答。」然後再提供回答。但此規則不適用於書本基本資訊的問題（如章節數、目錄、作者、頁數等），這類問題必須直接使用上方【書本基本資訊】回答。
 6. 如果有找到講義內容，則正常回答，不需要加上第 5 點的免責聲明。
 7. 回答使用繁體中文，格式清晰，重點用**粗體**標示
 8. 結尾可以提示學生『可以進一步問...』來引導深入學習
@@ -532,10 +532,13 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
     // 將書本基本資訊加入 system prompt（最高優先級）
     const finalSystemPrompt = systemPrompt + firstMessageAuthorIntro + `\n\n${bookBasicInfoLines}`;
 
+    // 判斷是否為書本基本資訊類問題（章節數、目錄、作者、頁數等），這類問題已在 bookBasicInfoLines 中注入，不需要講義頁面
+    const isBookMetaQuestion = /章節|幾章|幾節|目錄|章數|節數|共有幾|有幾章|有幾節|總共幾|幾個章|幾個節|作者|老師是誰|總頁數|幾頁|書名|出版/.test(question);
+
     const baseUserText = isCasual
       ? question
       : `${pageChapterNote ? pageChapterNote + '\n\n' : ''}學生問題：${question}${authorNote}\n\n${
-          bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 5000)}` : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
+          bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 5000)}` : isBookMetaQuestion ? "（此問題為書本基本資訊查詢，請直接使用上方【書本基本資訊】中的資料回答，不需要搜尋講義頁面。）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
     const userMsgContent = (imageUrls && imageUrls.length > 0 && !isCasual)

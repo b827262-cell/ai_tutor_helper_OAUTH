@@ -1042,3 +1042,7 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 繪圖板升級：文字工具（可輸入、拖曳移動）
 - [x] 繪圖板升級：匯入圖片（從相簿/檔案選圖，貼到畫布可拖曳移動）
 - [x] 智能筆記：加入「開啟繪圖板」按鈕，繪圖結果自動加入筆記圖片
+
+## 🐛 Bug 修正（2026-05-30）
+
+- [x] TutorChat 章節數量問題：問「共有幾個章節」時 AI 不回答 → 修正 tutorChatStream.ts：加入 isBookMetaQuestion 判斷，書本基本資訊類問題直接使用注入的 bookBasicInfoLines 回答，不觸發「未找到相關資料」免責聲明
