@@ -235,6 +235,15 @@ export default function AdminSmartSolve() {
     onSuccess: () => { toast.success("場次已刪除"); refetchDetail(); },
     onError: (e) => toast.error(e.message),
   });
+  const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+  const batchDeleteSessions = trpc.smartSolveAdmin.batchDeleteSessions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.deleted} 個場次`);
+      setCheckedSessionIds(new Set());
+      refetchDetail();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const deleteQuestion = trpc.smartSolveAdmin.deleteQuestion.useMutation({
     onSuccess: () => { toast.success("題目已刪除"); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
@@ -888,20 +897,33 @@ export default function AdminSmartSolve() {
                         )}
                       </span>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleBatchExtract}
-                      disabled={batchExtracting || extractQuestions.isPending}
-                    >
-                      {batchExtracting ? (
-                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" />拆解中 ({batchProgress?.current}/{batchProgress?.total})...</>
-                      ) : checkedSessionIds.size > 0 ? (
-                        <><Sparkles className="w-4 h-4 mr-2" />拆解勾選場次 ({checkedSessionIds.size})</>
-                      ) : (
-                        <><Sparkles className="w-4 h-4 mr-2" />批次拆解未拆解場次</>
+                    <div className="flex items-center gap-2">
+                      {checkedSessionIds.size > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-destructive hover:text-destructive border-destructive/40 hover:border-destructive"
+                          onClick={() => setShowBatchDeleteConfirm(true)}
+                          disabled={batchDeleteSessions.isPending}
+                        >
+                          <Trash2 className="w-4 h-4 mr-1" />刪除已選 ({checkedSessionIds.size})
+                        </Button>
                       )}
-                    </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleBatchExtract}
+                        disabled={batchExtracting || extractQuestions.isPending}
+                      >
+                        {batchExtracting ? (
+                          <><Loader2 className="w-4 h-4 mr-2 animate-spin" />拆解中 ({batchProgress?.current}/{batchProgress?.total})...</>
+                        ) : checkedSessionIds.size > 0 ? (
+                          <><Sparkles className="w-4 h-4 mr-2" />拆解已選 ({checkedSessionIds.size})</>
+                        ) : (
+                          <><Sparkles className="w-4 h-4 mr-2" />批次拆解未拆解場次</>
+                        )}
+                      </Button>
+                    </div>
                   </div>
                   {bookDetail.sessions.map((session, idx) => {
                     const isDone = (session.questionCount ?? 0) > 0;
@@ -1128,6 +1150,28 @@ export default function AdminSmartSolve() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => { deleteSession.mutate({ id: deleteSessionId! }); setDeleteSessionId(null); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ===== 批次刪除場次確認 ===== */}
+      <AlertDialog open={showBatchDeleteConfirm} onOpenChange={(v) => !v && setShowBatchDeleteConfirm(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認批次刪除 {checkedSessionIds.size} 個場次？</AlertDialogTitle>
+            <AlertDialogDescription>此操作將刪除選取的 {checkedSessionIds.size} 個場次及其所有題目，無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                batchDeleteSessions.mutate({ ids: Array.from(checkedSessionIds) });
+                setShowBatchDeleteConfirm(false);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
               確認刪除
             </AlertDialogAction>
           </AlertDialogFooter>
