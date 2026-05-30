@@ -308,31 +308,45 @@ export const smartSolveAdminRouter = router({
 
           const uniqueMatches: Array<{ title: string; startPage: number }> = [];
 
-          // --- 策略 A：章節標題掃描（如：「第一章 X-1」格式）---
-          // 支援兩種目錄格式：
-          // 格式1（第1-9章）：「第X章\n\n標題...\n\nX-1」（三行分開）
-          // 格式2（第10-18章）：「第X章\n\n標題... 10- 1」（頁碼在標題行末尾）
+          // --- 策略 A：章節標題掃描 ---
+          // 支援三種目錄格式：
+          // 格式1（單行）：「第一章    財務報導之觀念架構...........  1-1」
+          // 格式2（三行）：「第X章\n\n標題...\n\nX-1」
+          // 格式3（二行）：「第X章\n\n標題... 10- 1」（頁碼在標題行末尾）
           const chapterTocLines = tocPages.split('\n');
           const chapterTocMatches: Array<{ chapterNum: string; title: string; pageLabel: string }> = [];
-          const chapterNumRegex = /^第[一二三四五六七八九十百千万十一十二十三十四十六十七十八十九二十\d]+章$/;
+          // 單行格式 Regex：「第X章 標題... X-1」（允許空格、點線）
+          const singleLineChapterRegex = /^(第[一二三四五六七八九十百千万十一十二十三十四十五十六十七十八十九二十\d]+章)\s+(.+?)\s*(\d{1,2})\s*-\s*1\s*$/;
+          // 三行/二行格式：章號單獨一行
+          const chapterNumRegex = /^第[一二三四五六七八九十百千万十一十二十三十四十五十六十七十八十九二十\d]+章$/;
           for (let ci = 0; ci < chapterTocLines.length; ci++) {
             const cline = chapterTocLines[ci].trim();
+            // 嘗試單行格式
+            const singleMatch = singleLineChapterRegex.exec(cline);
+            if (singleMatch) {
+              const chapterNum = singleMatch[1];
+              const rawTitle = singleMatch[2].replace(/[.．。·\s]+$/, '').trim();
+              const chapNumDigit = singleMatch[3];
+              const pageLabel = `${chapNumDigit}-1`;
+              if (rawTitle) {
+                chapterTocMatches.push({ chapterNum, title: `${chapterNum} ${rawTitle}`, pageLabel });
+              }
+              continue;
+            }
+            // 嘗試三行/二行格式（章號單獨一行）
             if (chapterNumRegex.test(cline)) {
               const chapterNum = cline;
-              // 找下一個非空行（標題行）
               let ti = ci + 1;
               while (ti < chapterTocLines.length && !chapterTocLines[ti].trim()) ti++;
               if (ti >= chapterTocLines.length) continue;
               const titleLine = chapterTocLines[ti].trim();
               let pageLabel: string | null = null;
               let title: string;
-              // 嘗試從同一行末尾提取頁碼（格式2：「標題... 10- 1」）
               const sameLineMatch = titleLine.match(/(\d{1,2})\s*-\s*1\s*$/);
               if (sameLineMatch) {
-                pageLabel = sameLineMatch[0].replace(/\s/g, ''); // "10-1"
+                pageLabel = sameLineMatch[0].replace(/\s/g, '');
                 title = titleLine.replace(/[.．。\s]+\d{1,2}\s*-\s*1\s*$/, '').trim();
               } else {
-                // 頁碼在下一個非空行（格式1）
                 title = titleLine.replace(/\.{3,}.*$/, '').trim();
                 let pi = ti + 1;
                 while (pi < chapterTocLines.length && !chapterTocLines[pi].trim()) pi++;
