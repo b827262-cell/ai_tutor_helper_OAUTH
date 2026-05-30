@@ -1284,6 +1284,45 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       onPointerMove={onTextPointerMove}
       onPointerUp={onTextPointerUp}
     >
+      {/* ── 頂部操作列（noteMode 或 onSave 時顯示，確保手機/iPad 可見） */}
+      {(noteMode || onSave) && (
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 border-b bg-white dark:bg-zinc-900" style={{ paddingTop: "max(8px, env(safe-area-inset-top))" }}>
+          <div className="flex items-center gap-1.5">
+            {onDeleteNote && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-2.5 text-xs border-red-400 text-red-500 hover:bg-red-50"
+                onClick={() => { if (confirm('確定刪除這則手寫筆記？')) onDeleteNote!(); }}
+              >
+                <Trash2 className="w-3.5 h-3.5 mr-1" />刪除
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {onCancel && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs"
+                onClick={onCancel}
+              >
+                ✕ 關閉
+              </Button>
+            )}
+            {onSave && (
+              <Button
+                size="sm"
+                className="h-8 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
+                onClick={() => { handleSave(); onCancel?.(); }}
+              >
+                💾 儲存並離開
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ── 題目區 ─────────────────────────────────────────────────────────── */}
       {questionText && (
         <div className="shrink-0 border-b bg-amber-50 dark:bg-amber-950/20">
