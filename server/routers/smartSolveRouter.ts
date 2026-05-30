@@ -910,6 +910,7 @@ export const smartSolveAdminRouter = router({
       startPage: z.number().min(1),
       endPage: z.number().min(1),
       questionType: z.enum(["multiple_choice", "essay", "auto"]).default("auto"),
+      cropImageBase64: z.string().optional(), // 截圖圖片 base64（若有則直接用截圖辨識）
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -926,37 +927,47 @@ export const smartSolveAdminRouter = router({
       const imgPaths: string[] = [];
 
       try {
-        // 1. 下載 PDF
-        tmpPath = await downloadPdf(book.pdfUrl, `vision-${input.solveBookId}`);
+        let imageContents: Array<{ type: "image_url"; image_url: { url: string } }>;
 
-        // 2. 用 pdftoppm 把指定頁碼範圍轉為圖片（PNG，150 DPI）
-        const { execSync } = await import("child_process");
-        const imgPrefix = path.join(tmpImgDir, "page");
-        execSync(
-          `pdftoppm -r 150 -f ${input.startPage} -l ${actualEndPage} -png "${tmpPath}" "${imgPrefix}"`,
-          { timeout: 60000 }
-        );
-
-        // 3. 收集生成的圖片檔案
-        const files = fs.readdirSync(tmpImgDir)
-          .filter(f => f.endsWith(".png"))
-          .sort()
-          .map(f => path.join(tmpImgDir, f));
-        imgPaths.push(...files);
-
-        if (imgPaths.length === 0) {
-          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "PDF 轉圖片失敗，請確認 PDF 檔案正常" });
-        }
-
-        // 4. 將圖片轉為 base64 data URL
-        const imageContents: Array<{ type: "image_url"; image_url: { url: string } }> = imgPaths.map(imgPath => {
-          const buf = fs.readFileSync(imgPath);
-          const b64 = buf.toString("base64");
-          return {
+        // 若有截圖圖片，直接使用截圖辨識（跳過 PDF 轉圖片步驟）
+        if (input.cropImageBase64) {
+          imageContents = [{
             type: "image_url" as const,
-            image_url: { url: `data:image/png;base64,${b64}` },
-          };
-        });
+            image_url: { url: `data:image/png;base64,${input.cropImageBase64}` },
+          }];
+        } else {
+          // 1. 下載 PDF
+          tmpPath = await downloadPdf(book.pdfUrl, `vision-${input.solveBookId}`);
+
+          // 2. 用 pdftoppm 把指定頁碼範圍轉為圖片（PNG，150 DPI）
+          const { execSync } = await import("child_process");
+          const imgPrefix = path.join(tmpImgDir, "page");
+          execSync(
+            `pdftoppm -r 150 -f ${input.startPage} -l ${actualEndPage} -png "${tmpPath}" "${imgPrefix}"`,
+            { timeout: 60000 }
+          );
+
+          // 3. 收集生成的圖片檔案
+          const files = fs.readdirSync(tmpImgDir)
+            .filter(f => f.endsWith(".png"))
+            .sort()
+            .map(f => path.join(tmpImgDir, f));
+          imgPaths.push(...files);
+
+          if (imgPaths.length === 0) {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "PDF 轉圖片失敗，請確認 PDF 檔案正常" });
+          }
+
+          // 4. 將圖片轉為 base64 data URL
+          imageContents = imgPaths.map(imgPath => {
+            const buf = fs.readFileSync(imgPath);
+            const b64 = buf.toString("base64");
+            return {
+              type: "image_url" as const,
+              image_url: { url: `data:image/png;base64,${b64}` },
+            };
+          });
+        }
 
         // 5. 組合 LLM Vision 請求
         const typeHint = input.questionType === "multiple_choice"
@@ -964,6 +975,9 @@ export const smartSolveAdminRouter = router({
           : input.questionType === "essay"
             ? "請辨識申論題/簡答題"
             : "請辨識選擇題和申論題";
+        const pageDesc = input.cropImageBase64
+          ? `截圖圖片（來自第 ${input.startPage} 頁）`
+          : `第 ${input.startPage} 頁到第 ${actualEndPage} 頁`;
 
         const response = await invokeLLM({
           messages: [
@@ -984,7 +998,7 @@ ${typeHint}。
               content: [
                 {
                   type: "text" as const,
-                  text: `以下是第 ${input.startPage} 頁到第 ${actualEndPage} 頁的考試試卷圖片，請提取所有題目：`,
+                  text: `以下是${pageDesc}的考試試卷圖片，請提取所有題目：`,
                 },
                 ...imageContents,
               ],

@@ -56,6 +56,8 @@ import {
   Search,
   ClipboardList,
   BookMarked,
+  Scissors,
+  Camera,
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import PdfViewer from "@/components/PdfViewer";
@@ -90,6 +92,9 @@ export default function AdminSmartSolve() {
   const [deleteQuestionId, setDeleteQuestionId] = useState<number | null>(null);
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPageTs, setPdfPageTs] = useState(0); // 強制跳頁用時間戳
+  // 跳頁函數：即使頁碼相同也強制跳頁
+  const jumpToPdfPage = (page: number) => { setPdfPage(page); setPdfPageTs(Date.now()); };
   const [showPdf, setShowPdf] = useState(false);
   // 題型篩選（questions viewMode）
   const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
@@ -175,7 +180,11 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
   const extractQuestions = trpc.smartSolveAdmin.extractQuestions.useMutation({
-    onSuccess: () => { toast.success("AI 題目拆解已開始"); setTimeout(() => refetchQuestions(), 5000); },
+    onSuccess: () => {
+      toast.success("AI 題目拆解已開始");
+      // 延遲刷新題目列表，同時刷新場次狀態（題目數量）
+      setTimeout(() => { refetchQuestions(); refetchDetail(); }, 5000);
+    },
     onError: (e) => toast.error(e.message),
   });
   // 批次依序拆解勾選的場次（跳過已有題目的場次）
@@ -215,7 +224,8 @@ export default function AdminSmartSolve() {
     } else {
       toast.warning(`批次拆解完成：${successCount} 個成功，${failCount} 個失敗。`);
     }
-    setTimeout(() => refetchDetail(), 5000);
+    // 延遲刷新場次列表，確保題目數量更新
+    setTimeout(() => { refetchDetail(); refetchQuestions(); }, 5000);
   };
   const deleteBook = trpc.smartSolveAdmin.deleteBook.useMutation({
     onSuccess: () => { toast.success("已刪除"); refetchBooks(); setViewMode("list"); setSelectedBookId(null); },
@@ -249,6 +259,72 @@ export default function AdminSmartSolve() {
     onSuccess: (data) => { setTocPreviewData(data); setShowTocDialog(true); },
     onError: (e) => toast.error(e.message),
   });
+
+  // ===== 截圖框選辨識狀態 =====
+  const [cropMode, setCropMode] = useState(false); // 是否處於截圖框選模式
+  const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [cropImageDataUrl, setCropImageDataUrl] = useState<string | null>(null); // 截圖後的圖片
+  const [showCropVisionDialog, setShowCropVisionDialog] = useState(false);
+  const [cropVisionResults, setCropVisionResults] = useState<any[] | null>(null);
+  const [cropVisionChecked, setCropVisionChecked] = useState<Set<number>>(new Set());
+  const [cropVisionSaving, setCropVisionSaving] = useState(false);
+  const pdfContainerRef = useRef<HTMLDivElement>(null); // PDF 左側容器
+  const cropStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [cropDragging, setCropDragging] = useState(false);
+  const [cropDragRect, setCropDragRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  const cropVisionRecognize = trpc.smartSolveAdmin.visionRecognize.useMutation({
+    onSuccess: (data) => {
+      setCropVisionResults(data.questions);
+      setCropVisionChecked(new Set(data.questions.map((_: any, i: number) => i)));
+      toast.success(`截圖辨識完成！共找到 ${data.questions.length} 題`);
+    },
+    onError: (e) => toast.error(`辨識失敗: ${e.message}`),
+  });
+
+  // 截圖區域並送出 Vision 辨識
+  const handleCropAndRecognize = async () => {
+    if (!cropImageDataUrl || !selectedSessionId || !bookDetail?.book?.id) return;
+    // 將 dataUrl 轉為 base64
+    const base64 = cropImageDataUrl.split(",")[1];
+    cropVisionRecognize.mutate({
+      solveBookId: bookDetail.book.id,
+      sessionId: selectedSessionId,
+      startPage: pdfPage,
+      endPage: pdfPage,
+      questionType: "auto",
+      cropImageBase64: base64,
+    });
+  };
+
+  // 儲入截圖辨識結果
+  const handleSaveCropVisionResults = async () => {
+    if (!cropVisionResults || !selectedSessionId) return;
+    setCropVisionSaving(true);
+    const toSave = cropVisionResults.filter((_: any, i: number) => cropVisionChecked.has(i));
+    let saved = 0; let failed = 0;
+    for (const q of toSave) {
+      try {
+        await addQuestion.mutateAsync({
+          sessionId: selectedSessionId,
+          questionType: (q.questionType === "essay" ? "essay" : "multiple_choice") as "multiple_choice" | "essay",
+          questionText: q.questionText ?? "",
+          optionA: q.optionA || null, optionB: q.optionB || null,
+          optionC: q.optionC || null, optionD: q.optionD || null,
+          correctAnswer: q.correctAnswer || null,
+          explanation: q.explanation || null,
+          modelAnswer: q.modelAnswer || null,
+          pdfPage: q.pdfPage || pdfPage,
+        });
+        saved++;
+      } catch { failed++; }
+    }
+    setCropVisionSaving(false);
+    if (failed === 0) toast.success(`已存入 ${saved} 題題目`);
+    else toast.warning(`存入完成：${saved} 題成功，${failed} 題失敗`);
+    refetchQuestions(); refetchDetail();
+    setShowCropVisionDialog(false); setCropVisionResults(null); setCropImageDataUrl(null); setCropMode(false);
+  };
 
   // AI 視覺辨識狀態
   const [showVisionDialog, setShowVisionDialog] = useState(false);
@@ -308,6 +384,8 @@ export default function AdminSmartSolve() {
       toast.warning(`存入完成：${saved} 題成功，${failed} 題失敗`);
     }
     refetchQuestions();
+    // 同步更新場次列表的題目數量（使場次狀態由「未拆解」變為「已拆解」）
+    refetchDetail();
     setShowVisionDialog(false);
     setVisionResults(null);
   };
@@ -346,13 +424,97 @@ export default function AdminSmartSolve() {
             <div className="w-1/2 border-r flex flex-col overflow-hidden">
               <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0">
                 <span className="text-sm font-medium text-muted-foreground">試題 PDF</span>
-                <span className="text-xs text-muted-foreground">PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">PDF 頁 {selectedSession?.startPage ?? "?"} – {selectedSession?.endPage ?? "?"}</span>
+                  <Button
+                    size="sm"
+                    variant={cropMode ? "default" : "outline"}
+                    className={`h-6 px-2 text-xs ${cropMode ? "bg-orange-500 hover:bg-orange-600 text-white" : ""}`}
+                    onClick={() => { setCropMode(v => !v); setCropDragRect(null); setCropImageDataUrl(null); }}
+                    title="截圖框選辨識：開啟後在 PDF 上拖拉框選區域"
+                  >
+                    <Scissors className="w-3 h-3 mr-1" />{cropMode ? "截圖中...點此取消" : "截圖辨識"}
+                  </Button>
+                </div>
               </div>
-              <div className="flex-1 overflow-auto">
+              {cropMode && (
+                <div className="px-4 py-1.5 bg-orange-50 dark:bg-orange-950/20 border-b border-orange-200 dark:border-orange-800 text-xs text-orange-700 dark:text-orange-400 shrink-0">
+                  ✂️ 在 PDF 上拖拉框選要辨識的區域，鬆鼠後自動截圖送 AI 辨識
+                </div>
+              )}
+              <div
+                ref={pdfContainerRef}
+                className="flex-1 overflow-auto relative"
+                style={{ cursor: cropMode ? "crosshair" : "default" }}
+                onMouseDown={cropMode ? (e) => {
+                  const rect = pdfContainerRef.current?.getBoundingClientRect();
+                  if (!rect) return;
+                  const x = e.clientX - rect.left + (pdfContainerRef.current?.scrollLeft ?? 0);
+                  const y = e.clientY - rect.top + (pdfContainerRef.current?.scrollTop ?? 0);
+                  cropStartRef.current = { x, y };
+                  setCropDragging(true);
+                  setCropDragRect({ x, y, w: 0, h: 0 });
+                  e.preventDefault();
+                } : undefined}
+                onMouseMove={(cropMode && cropDragging) ? (e) => {
+                  const rect = pdfContainerRef.current?.getBoundingClientRect();
+                  if (!rect || !cropStartRef.current) return;
+                  const x = e.clientX - rect.left + (pdfContainerRef.current?.scrollLeft ?? 0);
+                  const y = e.clientY - rect.top + (pdfContainerRef.current?.scrollTop ?? 0);
+                  const sx = cropStartRef.current.x, sy = cropStartRef.current.y;
+                  setCropDragRect({ x: Math.min(x, sx), y: Math.min(y, sy), w: Math.abs(x - sx), h: Math.abs(y - sy) });
+                } : undefined}
+                onMouseUp={(cropMode && cropDragging) ? (e) => {
+                  setCropDragging(false);
+                  if (!cropDragRect || cropDragRect.w < 20 || cropDragRect.h < 20) {
+                    setCropDragRect(null); return;
+                  }
+                  const container = pdfContainerRef.current;
+                  if (!container) return;
+                  const canvas = container.querySelector("canvas") as HTMLCanvasElement | null;
+                  if (!canvas) { toast.error("找不到 PDF 畫布，請稍後再試"); return; }
+                  const canvasRect = canvas.getBoundingClientRect();
+                  const containerRect = container.getBoundingClientRect();
+                  const scaleX = canvas.width / canvasRect.width;
+                  const scaleY = canvas.height / canvasRect.height;
+                  const offsetX = canvasRect.left - containerRect.left + container.scrollLeft;
+                  const offsetY = canvasRect.top - containerRect.top + container.scrollTop;
+                  const cx = (cropDragRect.x - offsetX) * scaleX;
+                  const cy = (cropDragRect.y - offsetY) * scaleY;
+                  const cw = cropDragRect.w * scaleX;
+                  const ch = cropDragRect.h * scaleY;
+                  const tmpCanvas = document.createElement("canvas");
+                  tmpCanvas.width = Math.max(1, cw);
+                  tmpCanvas.height = Math.max(1, ch);
+                  const ctx2d = tmpCanvas.getContext("2d");
+                  if (ctx2d) {
+                    ctx2d.drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+                    const dataUrl = tmpCanvas.toDataURL("image/png");
+                    setCropImageDataUrl(dataUrl);
+                    setCropRect(cropDragRect);
+                    setShowCropVisionDialog(true);
+                  }
+                  setCropDragRect(null);
+                } : undefined}
+              >
                 {bookDetail?.book?.pdfUrl ? (
-                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} onPageChange={setPdfPage} allowTextSelection={true} />
+                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} allowTextSelection={!cropMode} />
                 ) : (
                   <div className="flex items-center justify-center h-full text-muted-foreground text-sm">無 PDF</div>
+                )}
+                {cropMode && cropDragRect && cropDragRect.w > 5 && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: cropDragRect.x,
+                      top: cropDragRect.y,
+                      width: cropDragRect.w,
+                      height: cropDragRect.h,
+                      border: "2px dashed #f97316",
+                      background: "rgba(249,115,22,0.1)",
+                      pointerEvents: "none",
+                    }}
+                  />
                 )}
               </div>
             </div>
@@ -470,7 +632,7 @@ export default function AdminSmartSolve() {
                                   {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
                                 </span>
                                 {q.pdfPage && (
-                                  <button onClick={() => setPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
+                                  <button onClick={() => jumpToPdfPage(q.pdfPage!)} className="text-xs text-blue-600 hover:underline">PDF 第 {q.pdfPage} 頁</button>
                                 )}
                               </div>
                               <p className="text-sm line-clamp-2 text-foreground" dangerouslySetInnerHTML={{ __html: q.questionText }} />
@@ -681,7 +843,7 @@ export default function AdminSmartSolve() {
                 </Button>
                 {showPdf && (
                   <div className="mt-3 border rounded-lg overflow-hidden" style={{ height: 500 }}>
-                    <PdfViewer url={bookDetail.book.pdfUrl} height={500} externalPage={pdfPage} onPageChange={setPdfPage} />
+                    <PdfViewer url={bookDetail.book.pdfUrl} height={500} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} />
                   </div>
                 )}
               </div>
@@ -775,7 +937,7 @@ export default function AdminSmartSolve() {
                             setSelectedSessionId(session.id);
                             setViewMode("questions");
                             // PDF 自動跳到該場次的起始頁
-                            if (session.startPage) setPdfPage(session.startPage);
+                            if (session.startPage) jumpToPdfPage(session.startPage);
                           }}>
                             <BookOpen className="w-4 h-4 mr-1" />題目管理
                           </Button>
@@ -983,7 +1145,15 @@ export default function AdminSmartSolve() {
                         }`}>
                           {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
                         </span>
-                        {q.pdfPage && <span className="text-xs text-muted-foreground">PDF p.{q.pdfPage}</span>}
+                        {q.pdfPage && (
+                          <button
+                            onClick={() => { setShowVisionDialog(false); jumpToPdfPage(q.pdfPage!); }}
+                            className="text-xs text-blue-600 hover:underline"
+                            title="點擊跳至 PDF 頁"
+                          >
+                            PDF p.{q.pdfPage}
+                          </button>
+                        )}
                       </div>
                       <p className="text-sm text-foreground line-clamp-2">{q.questionText}</p>
                       {q.questionType === "multiple_choice" && q.correctAnswer && (
@@ -1069,6 +1239,102 @@ export default function AdminSmartSolve() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowTocDialog(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 截圖辨識 Dialog */}
+      <Dialog open={showCropVisionDialog} onOpenChange={(v) => { if (!v) { setShowCropVisionDialog(false); setCropVisionResults(null); } }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>✂️ 截圖辨識題目</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* 截圖預覽 */}
+            {cropImageDataUrl && (
+              <div className="border rounded-lg overflow-hidden">
+                <p className="text-xs text-muted-foreground px-3 py-1.5 bg-muted/30 border-b">PDF 截圖區域（第 {pdfPage} 頁）</p>
+                <img src={cropImageDataUrl} alt="截圖區域" className="w-full object-contain max-h-64" />
+              </div>
+            )}
+            {!cropVisionResults ? (
+              <div className="text-sm text-muted-foreground">
+                <p>將截圖區域送給 AI Vision 辨識題目。</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">辨識到 <span className="text-orange-600">{cropVisionResults.length}</span> 題題目，請勾選要存入的題目：</p>
+                  <div className="flex gap-2">
+                    <button onClick={() => setCropVisionChecked(new Set(cropVisionResults!.map((_: any, i: number) => i)))} className="text-xs text-blue-600 hover:underline">全選</button>
+                    <button onClick={() => setCropVisionChecked(new Set())} className="text-xs text-muted-foreground hover:underline">全不選</button>
+                  </div>
+                </div>
+                <div className="divide-y border rounded max-h-[40vh] overflow-y-auto">
+                  {cropVisionResults.map((q: any, i: number) => (
+                    <div key={i} className={`p-3 flex items-start gap-3 ${cropVisionChecked.has(i) ? "" : "opacity-50"}`}>
+                      <input
+                        type="checkbox"
+                        checked={cropVisionChecked.has(i)}
+                        onChange={() => setCropVisionChecked(prev => {
+                          const next = new Set(prev);
+                          if (next.has(i)) next.delete(i); else next.add(i);
+                          return next;
+                        })}
+                        className="mt-1 accent-orange-500"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-medium text-muted-foreground">#{q.questionNumber ?? i + 1}</span>
+                          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                            q.questionType === "multiple_choice"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                              : "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300"
+                          }`}>
+                            {q.questionType === "multiple_choice" ? "選擇題" : "申論題"}
+                          </span>
+                        </div>
+                        <p className="text-sm text-foreground line-clamp-3">{q.questionText}</p>
+                        {q.questionType === "multiple_choice" && q.correctAnswer && (
+                          <p className="text-xs text-green-600 mt-0.5">答案：{q.correctAnswer}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">已勾選 {cropVisionChecked.size} / {cropVisionResults.length} 題</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            {!cropVisionResults ? (
+              <>
+                <Button variant="outline" onClick={() => { setShowCropVisionDialog(false); setCropImageDataUrl(null); }}>取消</Button>
+                <Button
+                  className="bg-orange-500 hover:bg-orange-600 text-white"
+                  onClick={handleCropAndRecognize}
+                  disabled={cropVisionRecognize.isPending || !cropImageDataUrl}
+                >
+                  {cropVisionRecognize.isPending
+                    ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />辨識中...</>
+                    : <><Camera className="w-4 h-4 mr-2" />AI 辨識截圖內容</>}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setCropVisionResults(null)}>返回重新辨識</Button>
+                <Button variant="outline" onClick={() => { setShowCropVisionDialog(false); setCropVisionResults(null); }}>關閉</Button>
+                <Button
+                  className="bg-orange-500 hover:bg-orange-600 text-white"
+                  onClick={handleSaveCropVisionResults}
+                  disabled={cropVisionSaving || cropVisionChecked.size === 0}
+                >
+                  {cropVisionSaving
+                    ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />存入中...</>
+                    : `存入已勾選 ${cropVisionChecked.size} 題`}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
