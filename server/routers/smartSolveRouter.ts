@@ -913,6 +913,34 @@ export const smartSolveAdminRouter = router({
       return { success: true };
     }),
 
+  /** 一鍵去重：保留每組重複題目中 ID 最小的，刪除其餘 */
+  batchDeduplicateQuestions: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2.select().from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+      // 以題目文字前 50 字為 key，找出重複組
+      const seen = new Map<string, number>(); // key -> 保留的 id
+      const toDelete: number[] = [];
+      // 先依 ID 排序，確保保留最小 ID
+      const sorted = [...questions].sort((a, b) => a.id - b.id);
+      for (const q of sorted) {
+        const key = (q.questionText ?? '').replace(/<[^>]+>/g, '').trim().slice(0, 50);
+        if (!key) continue;
+        if (seen.has(key)) {
+          toDelete.push(q.id);
+        } else {
+          seen.set(key, q.id);
+        }
+      }
+      if (toDelete.length > 0) {
+        await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.id, toDelete));
+      }
+      return { deleted: toDelete.length };
+    }),
+
   /** 新增題目 */
   addQuestion: adminProcedure
     .input(z.object({

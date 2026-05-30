@@ -354,6 +354,10 @@ export default function AdminSmartSolve() {
     onSuccess: (data) => { toast.success(`批次重新分類完成！共將 ${data.updated} 題改為申論題`); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
   });
+  const batchDeduplicateQuestions = trpc.smartSolveAdmin.batchDeduplicateQuestions.useMutation({
+    onSuccess: (data) => { toast.success(`去重完成！共刪除 ${data.deleted} 題重複題目`); refetchQuestions(); setMissingFilter('none'); },
+    onError: (e) => toast.error(e.message),
+  });
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
@@ -668,6 +672,22 @@ export default function AdminSmartSolve() {
                   </Select>
                   {missingFilter !== 'none' && (
                     <button onClick={() => setMissingFilter('none')} className="text-xs text-red-500 hover:text-red-700 px-1">× 清除</button>
+                  )}
+                  {missingFilter === 'duplicate' && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className="h-6 text-xs px-2 py-0"
+                      onClick={() => {
+                        if (!selectedSessionId) return;
+                        if (!confirm('確定要一鍵去重？將保留每組重複題目中 ID 最小的，其餘全部刪除。')) return;
+                        batchDeduplicateQuestions.mutate({ sessionId: selectedSessionId });
+                      }}
+                      disabled={batchDeduplicateQuestions.isPending}
+                    >
+                      {batchDeduplicateQuestions.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                      一鍵去重
+                    </Button>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
