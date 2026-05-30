@@ -273,7 +273,7 @@ export default function Home() {
             </h2>
           </div>
           <p className="text-sm text-muted-foreground max-w-xl mx-auto">
-            您的24小時隨身助教，快速解決您80%的課業問題
+            您的24小時隨身助教，快速解決您80%的課業問題（專屬類科助教增加中...）
           </p>
 
           {/* 智能學習按鈕 */}
@@ -357,7 +357,7 @@ export default function Home() {
               <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-base font-bold mx-auto mb-1.5">
                 1
               </div>
-              <h4 className="text-xs font-semibold mb-0.5">選擇助教(三種性格)</h4>
+              <h4 className="text-xs font-semibold mb-0.5">選擇類科助教</h4>
               <p className="text-[11px] text-muted-foreground leading-tight">
                 點選喜歡的風格
               </p>
