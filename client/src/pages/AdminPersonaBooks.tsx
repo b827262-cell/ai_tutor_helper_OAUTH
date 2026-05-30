@@ -1,11 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, BookOpen, Save } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Loader2, BookOpen, Save, Filter, CheckSquare, Square, Settings2 } from "lucide-react";
 
 const PERSONAS = [
   { key: 'brother_kind',   label: '親切學長', icon: '🧑‍🎓', color: 'bg-blue-50 border-blue-200' },
@@ -19,19 +22,29 @@ const PERSONAS = [
 type ChatStyle = typeof PERSONAS[number]['key'];
 
 export default function AdminPersonaBooks() {
-  // 取得所有書本
   const { data: books = [], isLoading: booksLoading } = trpc.personaBookBinding.getAvailableBooks.useQuery();
-  // 取得目前綁定
-  const { data: bindings = [], isLoading: bindingsLoading, refetch } = trpc.personaBookBinding.getBindings.useQuery();
+  const { data: bindings = [], isLoading: bindingsLoading, refetch: refetchBindings } = trpc.personaBookBinding.getBindings.useQuery();
+  const { data: settingsData = [], isLoading: settingsLoading, refetch: refetchSettings } = trpc.personaBookBinding.getPersonaSettings.useQuery();
 
-  // 每個助教目前勾選的 bookIds
   const [selections, setSelections] = useState<Record<ChatStyle, number[]>>({
     brother_kind: [], brother_strict: [], brother_funny: [],
     sister_kind: [], sister_strict: [], sister_funny: [],
   });
+  const [personaTitles, setPersonaTitles] = useState<Record<ChatStyle, string>>({
+    brother_kind: '', brother_strict: '', brother_funny: '',
+    sister_kind: '', sister_strict: '', sister_funny: '',
+  });
+  const [personaSpecialties, setPersonaSpecialties] = useState<Record<ChatStyle, string>>({
+    brother_kind: '', brother_strict: '', brother_funny: '',
+    sister_kind: '', sister_strict: '', sister_funny: '',
+  });
   const [savingStyle, setSavingStyle] = useState<ChatStyle | null>(null);
+  const [savingSettings, setSavingSettings] = useState<ChatStyle | null>(null);
+  const [filterCategory, setFilterCategory] = useState<string>('全部');
+  const [filterAuthor, setFilterAuthor] = useState<string>('全部');
+  const [activePersona, setActivePersona] = useState<ChatStyle>('brother_kind');
 
-  // 初始化勾選狀態
+  // 初始化書本勾選
   useEffect(() => {
     if (bindings.length === 0) return;
     const newSelections: Record<ChatStyle, number[]> = {
@@ -40,22 +53,56 @@ export default function AdminPersonaBooks() {
     };
     for (const b of bindings) {
       const style = b.chatStyle as ChatStyle;
-      if (newSelections[style]) {
-        newSelections[style].push(b.bookId);
-      }
+      if (newSelections[style]) newSelections[style].push(b.bookId);
     }
     setSelections(newSelections);
   }, [bindings]);
 
+  // 初始化助教設定
+  useEffect(() => {
+    if (settingsData.length === 0) return;
+    const newTitles = { ...personaTitles };
+    const newSpecialties = { ...personaSpecialties };
+    for (const s of settingsData) {
+      const style = s.chatStyle as ChatStyle;
+      if (style in newTitles) {
+        newTitles[style] = s.title ?? '';
+        newSpecialties[style] = s.specialty ?? '';
+      }
+    }
+    setPersonaTitles(newTitles);
+    setPersonaSpecialties(newSpecialties);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsData]);
+
+  const categories = useMemo(() => {
+    const cats = Array.from(new Set(books.map(b => b.category).filter(Boolean))) as string[];
+    return ['全部', ...cats.sort()];
+  }, [books]);
+
+  const authors = useMemo(() => {
+    const auths = Array.from(new Set(books.map(b => b.author).filter(Boolean))) as string[];
+    return ['全部', ...auths.sort()];
+  }, [books]);
+
+  const filteredBooks = useMemo(() => {
+    return books.filter(b => {
+      const catOk = filterCategory === '全部' || b.category === filterCategory;
+      const authOk = filterAuthor === '全部' || b.author === filterAuthor;
+      return catOk && authOk;
+    });
+  }, [books, filterCategory, filterAuthor]);
+
   const setBindingsMutation = trpc.personaBookBinding.setBindings.useMutation({
-    onSuccess: () => {
-      refetch();
-      toast.success("書本綁定已更新");
-    },
-    onError: (err) => {
-      toast.error("儲存失敗：" + err.message);
-    },
+    onSuccess: () => { refetchBindings(); toast.success("書本綁定已更新"); },
+    onError: (err) => { toast.error("儲存失敗：" + err.message); },
     onSettled: () => setSavingStyle(null),
+  });
+
+  const setPersonaSettingMutation = trpc.personaBookBinding.setPersonaSetting.useMutation({
+    onSuccess: () => { refetchSettings(); toast.success("助教設定已更新"); },
+    onError: (err) => { toast.error("儲存失敗：" + err.message); },
+    onSettled: () => setSavingSettings(null),
   });
 
   const handleToggleBook = (style: ChatStyle, bookId: number) => {
@@ -68,12 +115,39 @@ export default function AdminPersonaBooks() {
     });
   };
 
-  const handleSave = (style: ChatStyle) => {
+  const handleSelectAll = (style: ChatStyle) => {
+    const filteredIds = filteredBooks.map(b => b.id);
+    setSelections(prev => {
+      const current = prev[style] ?? [];
+      const allSelected = filteredIds.every(id => current.includes(id));
+      if (allSelected) {
+        return { ...prev, [style]: current.filter(id => !filteredIds.includes(id)) };
+      } else {
+        const merged = Array.from(new Set([...current, ...filteredIds]));
+        return { ...prev, [style]: merged };
+      }
+    });
+  };
+
+  const handleSaveBindings = (style: ChatStyle) => {
     setSavingStyle(style);
     setBindingsMutation.mutate({ chatStyle: style, bookIds: selections[style] ?? [] });
   };
 
-  const isLoading = booksLoading || bindingsLoading;
+  const handleSaveSettings = (style: ChatStyle) => {
+    setSavingSettings(style);
+    setPersonaSettingMutation.mutate({
+      chatStyle: style,
+      title: personaTitles[style] || undefined,
+      specialty: personaSpecialties[style] || undefined,
+    });
+  };
+
+  const isLoading = booksLoading || bindingsLoading || settingsLoading;
+  const activePersonaInfo = PERSONAS.find(p => p.key === activePersona)!;
+  const selectedCount = (selections[activePersona] ?? []).length;
+  const filteredIds = filteredBooks.map(b => b.id);
+  const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => (selections[activePersona] ?? []).includes(id));
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -83,7 +157,7 @@ export default function AdminPersonaBooks() {
           AI 助教書本綁定管理
         </h1>
         <p className="text-muted-foreground mt-1">
-          為每位 AI 助教角色勾選書本，學生對話時 AI 會自動搜尋這些書本的 MD 建庫內容來回答問題。
+          為每位 AI 助教設定抬頭、擅長科目，並勾選可搜尋的書本。
         </p>
       </div>
 
@@ -92,61 +166,186 @@ export default function AdminPersonaBooks() {
           <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {PERSONAS.map(persona => {
-            const style = persona.key as ChatStyle;
-            const selectedCount = (selections[style] ?? []).length;
-            const isSaving = savingStyle === style;
+        <div className="flex gap-4">
+          {/* 左側：助教選擇 */}
+          <div className="w-44 flex-shrink-0 space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1 mb-3">選擇助教</p>
+            {PERSONAS.map(persona => {
+              const style = persona.key as ChatStyle;
+              const count = (selections[style] ?? []).length;
+              const isActive = activePersona === style;
+              const titleText = personaTitles[style];
+              return (
+                <button
+                  key={style}
+                  onClick={() => setActivePersona(style)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg border-2 transition-all ${
+                    isActive
+                      ? 'border-blue-500 bg-blue-50 shadow-sm'
+                      : `${persona.color} hover:border-blue-300`
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">{persona.icon}</span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">{persona.label}</div>
+                      {titleText ? (
+                        <div className="text-xs text-blue-600 truncate">{titleText}</div>
+                      ) : (
+                        <div className="text-xs text-muted-foreground">{count} 本書</div>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-            return (
-              <Card key={style} className={`border-2 ${persona.color}`}>
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center justify-between text-base">
-                    <span className="flex items-center gap-2">
-                      <span className="text-xl">{persona.icon}</span>
-                      {persona.label}
-                    </span>
-                    <Badge variant={selectedCount > 0 ? "default" : "secondary"}>
-                      已綁定 {selectedCount} 本
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription>勾選此助教可搜尋的書本</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {books.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">目前沒有書本</p>
-                    ) : (
-                      books.map(book => (
-                        <label
-                          key={book.id}
-                          className="flex items-center gap-2 cursor-pointer hover:bg-white/60 rounded px-2 py-1"
-                        >
-                          <Checkbox
-                            checked={(selections[style] ?? []).includes(book.id)}
-                            onCheckedChange={() => handleToggleBook(style, book.id)}
-                          />
-                          <span className="text-sm">{book.title}</span>
-                        </label>
-                      ))
-                    )}
+          {/* 右側：設定區 */}
+          <div className="flex-1 min-w-0 space-y-3">
+            {/* 助教描述設定卡 */}
+            <Card className={`border-2 ${activePersonaInfo.color}`}>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Settings2 className="w-4 h-4" />
+                  {activePersonaInfo.icon} {activePersonaInfo.label} — 助教設定
+                </CardTitle>
+                <CardDescription>設定此助教的抬頭與擅長科目描述，學生選擇助教時可看到</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <Label className="text-xs font-medium">助教抬頭</Label>
+                    <Input
+                      placeholder="例如：中級會計專家、刑法達人"
+                      value={personaTitles[activePersona]}
+                      onChange={e => setPersonaTitles(prev => ({ ...prev, [activePersona]: e.target.value }))}
+                      className="mt-1 h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-medium">擅長科目描述</Label>
+                    <Textarea
+                      placeholder="例如：專精中級會計學、成本管理會計，熟悉國考命題趨勢"
+                      value={personaSpecialties[activePersona]}
+                      onChange={e => setPersonaSpecialties(prev => ({ ...prev, [activePersona]: e.target.value }))}
+                      className="mt-1 text-sm resize-none"
+                      rows={2}
+                    />
                   </div>
                   <Button
                     size="sm"
-                    className="mt-3 w-full"
-                    onClick={() => handleSave(style)}
-                    disabled={isSaving}
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => handleSaveSettings(activePersona)}
+                    disabled={savingSettings === activePersona}
                   >
-                    {isSaving ? (
-                      <><Loader2 className="w-4 h-4 mr-1 animate-spin" />儲存中...</>
+                    {savingSettings === activePersona ? (
+                      <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />儲存中...</>
                     ) : (
-                      <><Save className="w-4 h-4 mr-1" />儲存綁定</>
+                      <><Save className="w-3.5 h-3.5 mr-1" />儲存助教設定</>
                     )}
                   </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* 書本綁定卡 */}
+            <Card className={`border-2 ${activePersonaInfo.color}`}>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center justify-between text-base">
+                  <span className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4" />
+                    書本綁定
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={selectedCount > 0 ? "default" : "secondary"}>
+                      已綁定 {selectedCount} 本
+                    </Badge>
+                    <Button
+                      size="sm"
+                      onClick={() => handleSaveBindings(activePersona)}
+                      disabled={savingStyle === activePersona}
+                    >
+                      {savingStyle === activePersona ? (
+                        <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />儲存中...</>
+                      ) : (
+                        <><Save className="w-3.5 h-3.5 mr-1" />儲存綁定</>
+                      )}
+                    </Button>
+                  </div>
+                </CardTitle>
+                <CardDescription>勾選此助教可搜尋的書本</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {/* 篩選列 */}
+                <div className="flex flex-wrap items-center gap-2 mb-3 p-2 bg-muted/30 rounded-lg">
+                  <Filter className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground">類科：</span>
+                    <select
+                      value={filterCategory}
+                      onChange={e => setFilterCategory(e.target.value)}
+                      className="text-xs border rounded px-1.5 py-0.5 bg-background"
+                    >
+                      {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground">老師：</span>
+                    <select
+                      value={filterAuthor}
+                      onChange={e => setFilterAuthor(e.target.value)}
+                      className="text-xs border rounded px-1.5 py-0.5 bg-background"
+                    >
+                      {authors.map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                  <button
+                    onClick={() => handleSelectAll(activePersona)}
+                    className="ml-auto flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    {allFilteredSelected
+                      ? <><Square className="w-3.5 h-3.5" />取消全選</>
+                      : <><CheckSquare className="w-3.5 h-3.5" />一鍵全選</>
+                    }
+                    <span className="text-muted-foreground">
+                      {filterCategory !== '全部' || filterAuthor !== '全部'
+                        ? `（篩選 ${filteredBooks.length} 本）`
+                        : `（全 ${filteredBooks.length} 本）`
+                      }
+                    </span>
+                  </button>
+                </div>
+
+                {/* 書本列表 */}
+                <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+                  {filteredBooks.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-4 text-center">沒有符合條件的書本</p>
+                  ) : (
+                    filteredBooks.map(book => (
+                      <label
+                        key={book.id}
+                        className="flex items-center gap-2 cursor-pointer hover:bg-white/60 rounded px-2 py-1.5"
+                      >
+                        <Checkbox
+                          checked={(selections[activePersona] ?? []).includes(book.id)}
+                          onCheckedChange={() => handleToggleBook(activePersona, book.id)}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium truncate">{book.title}</div>
+                          <div className="text-xs text-muted-foreground flex gap-2">
+                            {book.category && <span>{book.category}</span>}
+                            {book.author && <span>· {book.author}</span>}
+                          </div>
+                        </div>
+                      </label>
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       )}
     </div>

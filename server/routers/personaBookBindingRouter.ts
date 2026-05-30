@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { personaBookBindings, smartBooks } from "../../drizzle/schema";
+import { personaBookBindings, smartBooks, personaSettings } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
@@ -87,9 +87,48 @@ const getAvailableBooks = protectedProcedure.query(async ({ ctx }) => {
   return books;
 });
 
+// 管理員：取得所有助教角色的設定（抬頭、擅長科目）
+const getPersonaSettings = protectedProcedure.query(async ({ ctx }) => {
+  if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+  const db2 = await getDb();
+  if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+  const settings = await db2.select().from(personaSettings);
+  return settings;
+});
+
+// 管理員：儲存某助教角色的設定
+const setPersonaSetting = protectedProcedure
+  .input(z.object({
+    chatStyle: z.enum(['brother_kind', 'brother_strict', 'brother_funny', 'sister_kind', 'sister_strict', 'sister_funny']),
+    title: z.string().max(100).optional(),
+    specialty: z.string().max(500).optional(),
+  }))
+  .mutation(async ({ ctx, input }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const now = Date.now();
+    await db2.insert(personaSettings).values({
+      chatStyle: input.chatStyle,
+      title: input.title ?? null,
+      specialty: input.specialty ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }).onDuplicateKeyUpdate({
+      set: {
+        title: input.title ?? null,
+        specialty: input.specialty ?? null,
+        updatedAt: now,
+      }
+    });
+    return { success: true };
+  });
+
 export const personaBookBindingRouter = router({
   getBindings,
   setBindings,
   getBookIdsByChatStyle,
   getAvailableBooks,
+  getPersonaSettings,
+  setPersonaSetting,
 });

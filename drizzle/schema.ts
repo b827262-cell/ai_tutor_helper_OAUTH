@@ -3936,3 +3936,15 @@ export const personaBookBindings = mysqlTable("persona_book_bindings", {
 ]);
 export type PersonaBookBinding = typeof personaBookBindings.$inferSelect;
 export type InsertPersonaBookBinding = typeof personaBookBindings.$inferInsert;
+
+// AI 助教角色設定：抬頭、擅長科目描述
+export const personaSettings = mysqlTable("persona_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  chatStyle: varchar("chat_style", { length: 50 }).notNull().unique(),
+  title: varchar("title", { length: 100 }),       // 助教抬頭，例如：中級會計專家
+  specialty: varchar("specialty", { length: 500 }), // 擅長科目描述
+  createdAt: bigint("created_at", { mode: "number" }).notNull().default(0),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull().default(0),
+});
+export type PersonaSetting = typeof personaSettings.$inferSelect;
+export type InsertPersonaSetting = typeof personaSettings.$inferInsert;
