@@ -98,6 +98,8 @@ export default function AdminSmartSolve() {
   const [showPdf, setShowPdf] = useState(false);
   // 題型篩選（questions viewMode）
   const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
+  // 缺漏篩選
+  const [missingFilter, setMissingFilter] = useState<"none" | "no_answer" | "no_explanation" | "incomplete_options">("none");
   // 行內編輯（分割畫面）
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [inlineEditData, setInlineEditData] = useState<any>(null);
@@ -311,7 +313,11 @@ export default function AdminSmartSolve() {
   const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
     onSuccess: (data) => {
       if (ocrTarget && data.text) {
-        setInlineEditData((d: any) => ({ ...d, [ocrTarget]: data.text }));
+        setInlineEditData((d: any) => {
+          const prev = d[ocrTarget] ?? "";
+          const separator = prev.trim() ? "\n" : "";
+          return { ...d, [ocrTarget]: prev + separator + data.text };
+        });
         toast.success("OCR 辨識完成！");
       }
       setOcrTarget(null);
@@ -628,10 +634,29 @@ export default function AdminSmartSolve() {
             <div className="w-1/2 flex flex-col overflow-hidden">
               {/* 右側頂部工具列 */}
               <div className="px-4 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0 gap-2">
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-wrap">
                   <button onClick={() => setQuestionTypeFilter("all")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "all" ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}>全部 ({sessionQuestions?.length ?? 0})</button>
                   <button onClick={() => setQuestionTypeFilter("multiple_choice")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "multiple_choice" ? "bg-blue-600 text-white" : "hover:bg-muted text-muted-foreground"}`}>選擇題 ({sessionQuestions?.filter(q => q.questionType === "multiple_choice").length ?? 0})</button>
                   <button onClick={() => setQuestionTypeFilter("essay")} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${questionTypeFilter === "essay" ? "bg-orange-500 text-white" : "hover:bg-muted text-muted-foreground"}`}>申論題 ({sessionQuestions?.filter(q => q.questionType === "essay").length ?? 0})</button>
+                  <div className="w-px h-4 bg-border mx-1" />
+                  {/* 缺漏篩選 */}
+                  <Select value={missingFilter} onValueChange={(v) => setMissingFilter(v as any)}>
+                    <SelectTrigger className={`h-6 text-xs px-2 py-0 w-auto gap-1 ${missingFilter !== 'none' ? 'border-red-400 text-red-600 bg-red-50' : ''}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">缺漏篩選</SelectItem>
+                      <SelectItem value="no_answer">無答案 ({sessionQuestions?.filter(q => {
+                        if (q.questionType === 'essay') return !q.modelAnswer?.trim();
+                        return !q.correctAnswer?.trim();
+                      }).length ?? 0})</SelectItem>
+                      <SelectItem value="no_explanation">無解析 ({sessionQuestions?.filter(q => q.questionType === 'multiple_choice' && !q.explanation?.trim()).length ?? 0})</SelectItem>
+                      <SelectItem value="incomplete_options">選項不全 ({sessionQuestions?.filter(q => q.questionType === 'multiple_choice' && (!q.optionA?.trim() || !q.optionB?.trim() || !q.optionC?.trim() || !q.optionD?.trim())).length ?? 0})</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {missingFilter !== 'none' && (
+                    <button onClick={() => setMissingFilter('none')} className="text-xs text-red-500 hover:text-red-700 px-1">× 清除</button>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ bookId: selectedBookId! })} disabled={batchReclassify.isPending} title="掃描整本書所有題目，將沒有選項的題目自動改為申論題">
@@ -675,7 +700,22 @@ export default function AdminSmartSolve() {
                   </div>
                 ) : (
                   <div className="divide-y">
-                    {(sessionQuestions ?? []).filter(q => questionTypeFilter === "all" || q.questionType === questionTypeFilter).map((q, idx) => (
+                    {(sessionQuestions ?? []).filter(q => {
+                      // 題型篩選
+                      if (questionTypeFilter !== 'all' && q.questionType !== questionTypeFilter) return false;
+                      // 缺漏篩選
+                      if (missingFilter === 'no_answer') {
+                        if (q.questionType === 'essay') return !q.modelAnswer?.trim();
+                        return !q.correctAnswer?.trim();
+                      }
+                      if (missingFilter === 'no_explanation') {
+                        return q.questionType === 'multiple_choice' && !q.explanation?.trim();
+                      }
+                      if (missingFilter === 'incomplete_options') {
+                        return q.questionType === 'multiple_choice' && (!q.optionA?.trim() || !q.optionB?.trim() || !q.optionC?.trim() || !q.optionD?.trim());
+                      }
+                      return true;
+                    }).map((q, idx) => (
                       <div key={q.id} className={`p-3 ${inlineEditId === q.id ? "bg-blue-50 dark:bg-blue-950/20" : "hover:bg-muted/30"}`}>
                         {inlineEditId === q.id && inlineEditData ? (
                           /* 行內編輯模式 */
