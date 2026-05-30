@@ -107,6 +107,8 @@ export default function AdminSmartSolve() {
   const ocrPasteRef = useRef<HTMLDivElement>(null);
   const [ocrModeDialog, setOcrModeDialog] = useState<string | null>(null); // 辨識方式選擇對話框（欄位名）
   const [ocrImgPasteDialog, setOcrImgPasteDialog] = useState<string | null>(null); // 截圖貼上對話框（欄位名）
+  // 貼上截圖後選擇：插入圖片 or 辨識文字
+  const [pasteChoiceDialog, setPasteChoiceDialog] = useState<{ field: string; base64: string } | null>(null);
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -329,9 +331,8 @@ export default function AdminSmartSolve() {
         const reader = new FileReader();
         reader.onload = (ev) => {
           const base64 = ev.target?.result as string;
-          setOcrPreviewImg(base64);
-          setOcrTarget(fieldKey);
-          imageOcr.mutate({ imageBase64: base64, hint: fieldKey === "questionText" ? "題目文字" : fieldKey === "explanation" ? "解析文字" : "標準答案" });
+          // 彈出選擇對話框：插入圖片 or 辨識文字
+          setPasteChoiceDialog({ field: fieldKey, base64 });
         };
         reader.readAsDataURL(file);
         return;
@@ -1407,6 +1408,58 @@ export default function AdminSmartSolve() {
             <p className="text-xs text-muted-foreground mt-1">截圖後按 <kbd className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 font-mono text-xs">Ctrl+V</kbd> 貼上即可</p>
           </div>
           <p className="text-xs text-muted-foreground text-center">對話框開啟後直接貼上，不需點擊其他地方</p>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== 貼上截圖選擇 Dialog：插入圖片 or 辨識文字 ===== */}
+      <Dialog open={!!pasteChoiceDialog} onOpenChange={(v) => { if (!v) setPasteChoiceDialog(null); }}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-blue-600" />
+              選擇貼上方式
+            </DialogTitle>
+          </DialogHeader>
+          {pasteChoiceDialog && (
+            <div className="space-y-3">
+              {/* 截圖預覽 */}
+              <div className="rounded-lg overflow-hidden border border-gray-200 max-h-32">
+                <img src={pasteChoiceDialog.base64} alt="截圖預覽" className="w-full object-contain" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => {
+                    const { field, base64 } = pasteChoiceDialog!;
+                    setPasteChoiceDialog(null);
+                    // 插入圖片：將 base64 圖片插入編輯器
+                    const imgHtml = `<img src="${base64}" style="max-width:100%;" />`;
+                    const current = field === "questionText" ? inlineEditData?.questionText : field === "explanation" ? inlineEditData?.explanation : inlineEditData?.modelAnswer;
+                    setInlineEditData((d: any) => ({ ...d, [field]: (current ?? '') + imgHtml }));
+                    toast.success("圖片已插入");
+                  }}
+                  className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-green-200 hover:border-green-400 hover:bg-green-50 transition-colors"
+                >
+                  <span className="text-2xl">🖼️</span>
+                  <span className="text-sm font-medium">插入圖片</span>
+                  <span className="text-xs text-muted-foreground text-center">圖片直接嵌入內容</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const { field, base64 } = pasteChoiceDialog!;
+                    setPasteChoiceDialog(null);
+                    setOcrPreviewImg(base64);
+                    setOcrTarget(field);
+                    imageOcr.mutate({ imageBase64: base64, hint: field === "questionText" ? "題目文字" : field === "explanation" ? "解析文字" : "標準答案" });
+                  }}
+                  className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-blue-200 hover:border-blue-400 hover:bg-blue-50 transition-colors"
+                >
+                  <span className="text-2xl">🔤</span>
+                  <span className="text-sm font-medium">辨識文字</span>
+                  <span className="text-xs text-muted-foreground text-center">AI OCR 轉成文字內容</span>
+                </button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

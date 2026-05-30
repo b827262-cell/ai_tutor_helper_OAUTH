@@ -4,6 +4,7 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import TextAlign from "@tiptap/extension-text-align";
 import Underline from "@tiptap/extension-underline";
+import TextStyle from "@tiptap/extension-text-style";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Mathematics from "@tiptap/extension-mathematics";
@@ -70,6 +71,7 @@ export default function RichTextEditor({
         types: ["heading", "paragraph"],
       }),
       Underline,
+      TextStyle,
       Subscript,
       Superscript,
       Mathematics,
@@ -254,8 +256,26 @@ export default function RichTextEditor({
           variant="ghost"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           className={editor.isActive("underline") ? "bg-gray-200" : ""}
+          title="底線"
         >
           <UnderlineIcon className="w-4 h-4" />
+        </Button>
+        {/* 雙底線按鈕：用 toggleMark('textStyle') + style 模擬 */}
+        <Button
+          size="sm"
+          variant="ghost"
+          title="雙底線"
+          onClick={() => {
+            const isActive = editor.isActive('textStyle', { style: 'border-bottom: 3px double currentColor;' });
+            if (isActive) {
+              editor.chain().focus().unsetMark('textStyle').run();
+            } else {
+              editor.chain().focus().setMark('textStyle', { style: 'border-bottom: 3px double currentColor;' }).run();
+            }
+          }}
+          className={editor.isActive('textStyle', { style: 'border-bottom: 3px double currentColor;' }) ? "bg-gray-200" : ""}
+        >
+          <span className="text-xs font-bold" style={{ borderBottom: '3px double currentColor', paddingBottom: '1px', lineHeight: 1 }}>U</span>
         </Button>
         <Button
           size="sm"
