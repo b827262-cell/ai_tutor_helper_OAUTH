@@ -2291,15 +2291,10 @@ export const smartSolveStudentRouter = router({
       ].filter(Boolean);
       const contextText = contextParts.length > 0 ? contextParts.join("、") + "\n" : "";
 
-      const systemPrompt = `你是一位專業的考試輔導老師，擅長用清晰易懂的方式解析考題。
-請針對以下題目提供詳細的解題說明，包含：
-1. 解題思路與關鍵概念
-2. 為何正確答案是對的（若有選項）
-3. 常見錯誤或陷阱提醒
-4. 相關知識點補充
-請用繁體中文回答，語氣親切專業。`;
+      const systemPrompt = `你是考試輔導老師。請用繁體中文回答，精簡扣要，不超過 5 行。
+只需說明：①關鍵概念 ②正確答案的理由 ③常見陥阱（若有）。勿進行完整教學或展開後續知識點。`;
 
-      const userPrompt = `${contextText}\n題目：${input.questionText}${optionsText}${answerText}${explanationText}\n\n請提供詳細解析：`;
+      const userPrompt = `${contextText}\n題目：${input.questionText}${optionsText}${answerText}${explanationText}\n\n精簡解析（不超過 5 行）：`;
 
       const response = await invokeLLM({
         messages: [
@@ -2363,14 +2358,9 @@ export const smartSolveStudentRouter = router({
           ].filter(Boolean);
           const contextText = contextParts.length > 0 ? contextParts.join("、") + "\n" : "";
 
-          const systemPrompt = `你是一位專業的考試輔導老師，擅長用清晰易懂的方式解析考題。
-請針對以下題目提供詳細的解題說明，包含：
-1. 解題思路與關鍵概念
-2. 為何正確答案是對的（若有選項）
-3. 常見錯誤或陷阱提醒
-4. 相關知識點補充
-請用繁體中文回答，語氣親切專業。`;
-          const userPrompt = `${contextText}\n題目：${q.questionText}${optionsText}${answerText}${explanationText}\n\n請提供詳細解析：`;
+          const systemPrompt = `你是考試輔導老師。請用繁體中文回答，精簡扣要，不超過 5 行。
+只需說明：①關鍵概念 ②正確答案的理由 ③常見陥阱（若有）。勿進行完整教學或展開後續知識點。`;
+          const userPrompt = `${contextText}\n題目：${q.questionText}${optionsText}${answerText}${explanationText}\n\n精簡解析（不超過 5 行）：`;
 
           const response = await invokeLLM({
             messages: [

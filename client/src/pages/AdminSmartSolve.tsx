@@ -771,19 +771,34 @@ export default function AdminSmartSolve() {
                     {extractQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span className="ml-1 hidden sm:inline">AI 重新拆解</span>
                   </Button>
-                  <Button
-                    variant="outline" size="sm"
-                    className="border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
-                    onClick={() => preGenerateExplanations.mutate({
-                      sessionId: selectedSessionId!,
-                      bookTitle: bookDetail?.book?.title ?? undefined,
-                    })}
-                    disabled={preGenerateExplanations.isPending}
-                    title="預先生成所有題目的 AI 詳解，學生點擊時直接顯示"
-                  >
-                    {preGenerateExplanations.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span className="ml-1 hidden sm:inline">預生成詳解</span>
-                  </Button>
+                  {/* 預生成詳解按鈕：只生成尚未有 AI 解析的題目，不覆蓋已生成的 */}
+                  {(() => {
+                    const missingCount = sessionQuestions?.filter(q => !q.aiExplanation).length ?? 0;
+                    return (
+                      <Button
+                        variant="outline" size="sm"
+                        className="border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
+                        onClick={() => {
+                          if (missingCount === 0) {
+                            toast.info('所有題目都已有 AI 解析，無需重新生成。');
+                            return;
+                          }
+                          preGenerateExplanations.mutate({
+                            sessionId: selectedSessionId!,
+                            bookTitle: bookDetail?.book?.title ?? undefined,
+                          });
+                        }}
+                        disabled={preGenerateExplanations.isPending}
+                        title={`預先生成尚未有 AI 解析的 ${missingCount} 題（不覆蓋已生成的）`}
+                      >
+                        {preGenerateExplanations.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span className="ml-1 hidden sm:inline">預生成詳解</span>
+                        {missingCount > 0 && !preGenerateExplanations.isPending && (
+                          <span className="ml-1 text-xs bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 px-1 py-0.5 rounded-full">{missingCount}</span>
+                        )}
+                      </Button>
+                    );
+                  })()}
                   <Button
                     variant="outline" size="sm"
                     className="border-purple-400 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20"

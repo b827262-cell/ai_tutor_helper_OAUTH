@@ -569,7 +569,8 @@ function PracticeView({
   // 切換題目時關閉 Modal
   useEffect(() => { setShowDetailModal(false); setModalAiContent(null); }, [currentIdx]);
 
-  // 頁面內 AI 解析（保留變數供舊版 QuestionCard prop 相容）
+  // 頁面內 AI 解析：優先顯示預生成的 question.aiExplanation
+  // aiExplanation 由 QuestionCard 直接從 question.aiExplanation 讀取，此處保留 null 供相容
   const [aiExplanation] = useState<string | null>(null);
   const [aiExplaining] = useState(false);
 
@@ -805,7 +806,37 @@ function QuestionCard({
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
   const [essayAttachImage, setEssayAttachImage] = useState<string | null>(null); // base64 輔助圖
+  const [pasteEditorSrc, setPasteEditorSrc] = useState<string | null>(null); // 貼上截圖編輯器
   const photoInputRef = useRef<HTMLInputElement>(null);
+
+  // 全域 Ctrl+V 監聽：申論題未作答時可直接貼上截圖到輔助圖
+  useEffect(() => {
+    if (hasAnswered) return; // 已作答則不監聽
+    if (question.questionType !== 'essay') return; // 選擇題不需要
+    const handlePaste = (e: ClipboardEvent) => {
+      // 如果貼上目標是文字輸入框，跳過
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            const reader = new FileReader();
+            reader.onload = ev => {
+              if (ev.target?.result) setPasteEditorSrc(ev.target.result as string);
+            };
+            reader.readAsDataURL(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [hasAnswered, question.questionType]);
   const isCorrect = record?.isCorrect === 1;
   const displayResult = lastResult ?? (hasAnswered ? {
     isCorrect: record.isCorrect,
@@ -818,6 +849,18 @@ function QuestionCard({
 
   return (
     <div className="space-y-3">
+      {/* 貼上截圖編輯器 */}
+      {pasteEditorSrc && (
+        <ImageEditorModal
+          src={pasteEditorSrc}
+          onConfirm={(edited) => {
+            setEssayAttachImage(edited);
+            setPasteEditorSrc(null);
+            toast.success('截圖已貼上到輔助圖');
+          }}
+          onCancel={() => setPasteEditorSrc(null)}
+        />
+      )}
       {/* 題號和類型 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -1126,15 +1169,18 @@ function QuestionCard({
           );
         })()}
       </div>
-      {/* AI 解析內容 */}
-      {aiExplanation && (
+      {/* AI 解析內容：優先顯示動態詳解，其次顯示預生成的 question.aiExplanation */}
+      {(aiExplanation || question.aiExplanation) && (hasAnswered || showAnswer) && (
         <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
           <div className="flex items-center gap-1.5 mb-2">
             <Sparkles className="w-4 h-4 text-blue-600" />
-            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 詳解</span>
+            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 解析</span>
+            {!aiExplanation && question.aiExplanation && (
+              <span className="text-xs text-blue-500 opacity-70">（預生成）</span>
+            )}
           </div>
           <div className="text-sm text-blue-900 dark:text-blue-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
-            <Streamdown>{aiExplanation}</Streamdown>
+            <Streamdown>{aiExplanation ?? question.aiExplanation}</Streamdown>
           </div>
         </div>
       )}

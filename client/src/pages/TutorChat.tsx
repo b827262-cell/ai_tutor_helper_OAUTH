@@ -2133,7 +2133,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 手寫筆記截圖模式：用 captureTs 觸發，在 onCapture 回調中開啟畫板
   const [pendingDrawingCapture, setPendingDrawingCapture] = useState(false);
   // 「查看筆記」截圖模式：截圖完成後載入既有筆記
-  const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string } | null>(null);
+  const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string; backgroundImageUrl?: string | null } | null>(null);
   // 截圖問 AI 模式：記錄截圖前的 UI 狀態，截圖完成後還原
   const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean; scale: number } | null>(null);
   // 截圖前暫存的縮放比例（截完後還原）
@@ -2145,9 +2145,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       pendingScaleRestoreRef.current = null;
     }
     if (pendingViewNoteCapture) {
-      const { noteId, drawingJson } = pendingViewNoteCapture;
+      const { noteId, drawingJson, backgroundImageUrl } = pendingViewNoteCapture;
       setPendingViewNoteCapture(null);
-      setPdfDrawingBg(dataUrl);
+      // 若有儲存的 PDF 底圖（S3 URL），直接使用，不用新截圖
+      setPdfDrawingBg(backgroundImageUrl ?? dataUrl);
       setPdfDrawingOpen(true);
       setPdfDrawingPage(currentPage);
       setPdfDrawingNoteId(noteId);
@@ -3004,7 +3005,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
                       const latest = notes[0];
-                      triggerCapture({ viewNote: { noteId: latest.id, drawingJson: latest.drawingJson ?? undefined } });
+                      // 若有儲存的 PDF 底圖，直接用它（不需重新截圖）
+                      if ((latest as any).backgroundImageUrl) {
+                        setPdfDrawingBg((latest as any).backgroundImageUrl);
+                        setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
+                      } else {
+                        triggerCapture({ viewNote: { noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: (latest as any).backgroundImageUrl } });
+                      }
                     }
                   } catch {}
                 }}
