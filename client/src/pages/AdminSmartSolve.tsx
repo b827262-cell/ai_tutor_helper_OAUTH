@@ -948,6 +948,18 @@ export default function AdminSmartSolve() {
                                 )}
                               </div>
                             )}
+                            {/* PDF 頁碼編輯 */}
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-0.5">PDF 頁碼</p>
+                              <input
+                                type="number"
+                                min="1"
+                                value={inlineEditData.pdfPage ?? ""}
+                                onChange={e => setInlineEditData((d: any) => ({ ...d, pdfPage: e.target.value ? parseInt(e.target.value, 10) : null }))}
+                                placeholder="未設定"
+                                className="w-32 border rounded px-2 py-1 text-sm bg-background"
+                              />
+                            </div>
                             <div className="flex gap-2 pt-1">
                               <Button size="sm" onClick={() => updateQuestion.mutate({ id: q.id, ...inlineEditData })} disabled={updateQuestion.isPending}>
                                 {updateQuestion.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "儲存"}
@@ -1007,7 +1019,7 @@ export default function AdminSmartSolve() {
                                   ? <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
                                   : <Camera className="w-3.5 h-3.5" />}
                               </button>
-                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
+                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, pdfPage: q.pdfPage }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
                               <button onClick={() => setDeleteQuestionId(q.id)} className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-destructive transition-colors" title="刪除">

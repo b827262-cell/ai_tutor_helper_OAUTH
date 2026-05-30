@@ -46,6 +46,7 @@ import ImageEditorModal from "@/components/ImageEditorModal";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 type SubView = "books" | "sessions" | "practice" | "wrong-answers" | "timed-setup" | "timed-practice";
 
@@ -389,7 +390,7 @@ function PracticeView({
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 }); // 強制跳轉用
-  const [showPdf, setShowPdf] = useState(true);
+  const [showPdf, setShowPdf] = useState(false);
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
   const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
@@ -659,7 +660,13 @@ function PracticeView({
           </span>
         </div>
         <span className="text-xs text-muted-foreground hidden sm:block">← → 鍵翻題</span>
-        <Button variant="outline" size="sm" onClick={() => setShowPdf(v => !v)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowPdf(v => !v)}
+          disabled={!showAnswer && !currentQuestion?.myRecord}
+          title={!showAnswer && !currentQuestion?.myRecord ? "請先送出答案，才能查看 PDF" : ""}
+        >
           <FileText className="w-4 h-4 mr-1" />
           {showPdf ? "隱藏 PDF" : "顯示 PDF"}
         </Button>
@@ -1065,10 +1072,9 @@ function QuestionCard({
           {question.questionType === "essay" && question.modelAnswer && (
             <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-2">參考答案</p>
-              <div
-                className="text-sm text-green-800 dark:text-green-300 prose prose-sm max-w-none prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-green-300 [&_td]:border [&_td]:border-green-300 [&_th]:border [&_th]:border-green-300 [&_th]:bg-green-100 [&_p]:leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: question.modelAnswer }}
-              />
+              <div className="text-sm text-green-800 dark:text-green-300 prose prose-sm max-w-none prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-green-300 [&_td]:border [&_td]:border-green-300 [&_th]:border [&_th]:border-green-300 [&_th]:bg-green-100 [&_p]:leading-relaxed [&_img]:max-w-full [&_img]:rounded [&_img]:my-2">
+                <RichTextRenderer content={question.modelAnswer} />
+              </div>
             </div>
           )}
         </div>

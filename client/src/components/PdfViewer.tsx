@@ -1296,6 +1296,12 @@ export default function PdfViewer({
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
+                    onRenderSuccess={() => {
+                      if (pendingCaptureRef.current) {
+                        pendingCaptureRef.current = false;
+                        setTimeout(() => captureCurrentPage(), 100);
+                      }
+                    }}
                   />
                 </Document>
                 {/* overlay canvas：永遠顯示（只要 pdfCanvasRect 存在），直接在上面重繪所有筆跡 */}

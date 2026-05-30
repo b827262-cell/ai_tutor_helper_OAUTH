@@ -3053,16 +3053,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               );
             } : undefined}
             onLoadBackground={() => {
-              // 重新截取當前 PDF 頁面作為背景（將對話模式設為 drawingMode）
+              // 重新截取當前 PDF 頁面作為背景
+              // 策略：若縮放不是 100%，先重置縮放，再透過 captureTs 觸發（等待 onRenderSuccess）
+              // 若已是 100%，直接觸發截圖
               setPendingDrawingCapture(true);
               const scaleWas = pdfScale;
               const needScaleReset = Math.round(scaleWas * 100) !== 100;
               if (needScaleReset) {
-                pendingScaleRestoreRef.current = scaleWas;
+                // 縮放重置後，PdfViewer 會重新渲染，onRenderSuccess 會觸發 pendingCapture
+                pendingScaleRestoreRef.current = null; // 不需要還原（載入背景後不用還原縮放）
                 setPdfScale(1.0);
+                // 給 React 一個 tick 更新 scale prop，再觸發截圖（PdfViewer 的 pendingCaptureRef 會等 onRenderSuccess）
+                setTimeout(() => setBookCaptureTs(Date.now()), 50);
+              } else {
+                // 已是 100%，直接截圖
+                setBookCaptureTs(Date.now());
               }
-              const delay = needScaleReset ? 350 : 0;
-              setTimeout(() => setBookCaptureTs(Date.now()), delay);
             }}
           />
         </div>
