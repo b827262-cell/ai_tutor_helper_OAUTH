@@ -214,44 +214,60 @@ export default function PdfViewer({
     }
   };
 
-  // 截圖函式：合成 PDF.js canvas + 螢光筆 overlay canvas（高解析度輸出）
+  // 截圖函式：直接合成 PDF.js canvas + 螢光筆 overlay canvas（避免 html2canvas 跟蹤導致黑畫面）
   const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void, retryCount = 0) => {
-    const dpr = window.devicePixelRatio || 1;
-    // 主要截圖方式：html2canvas（截取螢幕上看到的樣子，不受 canvas tainted 影響）
-    // 等待下一個 animation frame 確保瀏覽器完成繪製
-    requestAnimationFrame(() => {
-      import("html2canvas").then(({ default: html2canvas }) => {
-        html2canvas(targetRef, {
-          useCORS: true,
-          allowTaint: true,
-          scale: dpr,
-          logging: false,
-          imageTimeout: 0,
-          removeContainer: true,
-          backgroundColor: "#ffffff",
-        }).then(c => {
-          const dataUrl = c.toDataURL("image/jpeg", 0.92);
-          // 若 html2canvas 截到的是黑畫面，且重試次數未超過 3 次，延遲後重試
-          if (isCanvasBlack(c) && retryCount < 3) {
-            setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 500);
-            return;
-          }
-          callback(dataUrl);
-        }).catch(() => {
-          // html2canvas 失敗，fallback 到 canvas.toDataURL
-          const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
-          let mainCanvas: HTMLCanvasElement | null = null;
-          let maxArea = 0;
-          canvases.forEach(c => {
-            const area = c.width * c.height;
-            if (area > maxArea) { maxArea = area; mainCanvas = c; }
-          });
-          if (mainCanvas) {
-            try { callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png")); } catch { /* 無法截圖 */ }
-          }
-        });
-      });
+    // 找到 PDF.js 渲染的主 canvas（面積最大的）
+    const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      // 排除 overlay canvas（我們自己的 highlightCanvasRef）
+      if (c === highlightCanvasRef.current) return;
+      const area = c.width * c.height;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
     });
+
+    if (!mainCanvas) {
+      // 找不到 canvas，重試
+      if (retryCount < 5) {
+        setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 400);
+      }
+      return;
+    }
+
+    // 檢查主 canvas 是否為黑畫面（PDF.js 尚未繪製完成）
+    if (isCanvasBlack(mainCanvas) && retryCount < 5) {
+      setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 400);
+      return;
+    }
+
+    try {
+      // 建立合成 canvas：大小跟主 canvas 相同
+      const outputCanvas = document.createElement("canvas");
+      outputCanvas.width = mainCanvas.width;
+      outputCanvas.height = mainCanvas.height;
+      const ctx = outputCanvas.getContext("2d");
+      if (!ctx) { callback(mainCanvas.toDataURL("image/jpeg", 0.92)); return; }
+
+      // 1. 先畫白底
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+      // 2. 畫上 PDF.js 主 canvas
+      ctx.drawImage(mainCanvas, 0, 0);
+
+      // 3. 若有 overlay canvas（螢光筆/筆跡），縮放導相同大小後疊加
+      const overlayCanvas = highlightCanvasRef.current;
+      if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
+        ctx.drawImage(overlayCanvas, 0, 0, outputCanvas.width, outputCanvas.height);
+      }
+
+      const dataUrl = outputCanvas.toDataURL("image/jpeg", 0.92);
+      callback(dataUrl);
+    } catch {
+      // 如果合成失敗，直接回傳主 canvas
+      try { callback(mainCanvas.toDataURL("image/jpeg", 0.92)); } catch { /* 無法截圖 */ }
+    }
   }, [highlightCanvasRef]);
 
   const captureCurrentPage = useCallback(() => {
