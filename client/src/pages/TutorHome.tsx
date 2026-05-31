@@ -53,13 +53,7 @@ function SubjectList({
             </div>
             <h1 className="text-xl font-bold text-foreground">iBrain 智能學習夥伴</h1>
             <p className="text-muted-foreground text-xs">書籍・課程・測驗一站搞定</p>
-            <button
-              onClick={() => setShowCreditRules(true)}
-              className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 border border-primary/30 rounded-full px-2 py-0.5 hover:bg-primary/5 transition-colors flex-shrink-0"
-            >
-              <Info className="w-3 h-3" />
-              扣點規則
-            </button>
+{/* 扣點規則按鈕已隱藏 */}
           </div>
 
           {/* 扣點規則說明對話框 */}
@@ -111,14 +105,7 @@ function SubjectList({
                 <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
               )}
             </div>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => navigate('/home-old')}
-              className="h-10 px-4 text-sm shrink-0 flex items-center gap-1.5"
-            >
-              💬 助教群答疑
-            </Button>
+{/* 助教群答疑按鈕已隱藏 */}
           </div>
         </div>
       </div>
