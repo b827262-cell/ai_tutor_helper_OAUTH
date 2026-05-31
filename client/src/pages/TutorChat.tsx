@@ -1966,6 +1966,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
   const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
+  const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>({ x: 80, y: 60 });
+  const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>({ w: 820, h: 620 });
+  const noteWinDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const noteWinResizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
   const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
   // 頁數已滿對話框狀態
@@ -3085,9 +3089,63 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
       </div>
 
-      {/* PDF 圖片筆記全螢幕畫板覆蓋層 */}
+      {/* PDF 圖片筆記浮動視窗畫板 */}
       {pdfDrawingOpen && (
-        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+        <div
+          className="fixed z-50 flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
+          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 300 }}
+        >
+          {/* 浮動視窗標題列（拖曳手柄） */}
+          <div
+            className="flex items-center gap-2 px-3 py-2 bg-muted/60 border-b border-border cursor-move select-none flex-shrink-0"
+            onMouseDown={(e) => {
+              noteWinDragRef.current = { startX: e.clientX, startY: e.clientY, origX: noteWinPos.x, origY: noteWinPos.y };
+              const onMove = (ev: MouseEvent) => {
+                if (!noteWinDragRef.current) return;
+                const dx = ev.clientX - noteWinDragRef.current.startX;
+                const dy = ev.clientY - noteWinDragRef.current.startY;
+                setNoteWinPos({ x: Math.max(0, noteWinDragRef.current.origX + dx), y: Math.max(0, noteWinDragRef.current.origY + dy) });
+              };
+              const onUp = () => { noteWinDragRef.current = null; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
+              document.body.style.userSelect = 'none';
+              document.addEventListener('mousemove', onMove);
+              document.addEventListener('mouseup', onUp);
+            }}
+          >
+            <span className="text-xs font-semibold text-foreground">✏️ 筆記畫板 — 第 {pdfDrawingPage} 頁</span>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
+                title="最小化"
+                onClick={() => setNoteWinSize({ w: 820, h: 620 })}
+              >↺ 預設大小</button>
+              <button
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                title="關閉"
+                onClick={handlePdfDrawingClose}
+              >×</button>
+            </div>
+          </div>
+          {/* 右下角大小拖曳 */}
+          <div
+            className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
+            style={{ background: 'transparent' }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              noteWinResizeRef.current = { startX: e.clientX, startY: e.clientY, origW: noteWinSize.w, origH: noteWinSize.h };
+              const onMove = (ev: MouseEvent) => {
+                if (!noteWinResizeRef.current) return;
+                const dw = ev.clientX - noteWinResizeRef.current.startX;
+                const dh = ev.clientY - noteWinResizeRef.current.startY;
+                setNoteWinSize({ w: Math.max(400, noteWinResizeRef.current.origW + dw), h: Math.max(300, noteWinResizeRef.current.origH + dh) });
+              };
+              const onUp = () => { noteWinResizeRef.current = null; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
+              document.body.style.userSelect = 'none';
+              document.addEventListener('mousemove', onMove);
+              document.addEventListener('mouseup', onUp);
+            }}
+          />
+          <div className="flex-1 overflow-hidden" style={{ minHeight: 0 }}>
           <DrawingCanvas
             key={pdfDrawingKey}
             backgroundImage={pdfDrawingBg ?? undefined}
@@ -3145,6 +3203,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               }
             }}
           />
+          </div>
         </div>
       )}
 
