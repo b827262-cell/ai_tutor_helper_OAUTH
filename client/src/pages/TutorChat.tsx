@@ -6023,9 +6023,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             };
             const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題', '智能題庫'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
-            // 只顯示系統資料夾，且對應 Tab 開關為開啟的才顯示
+            // 只顯示系統資料夾，且對應 Tab 開關為開啟的才顯示（不管有沒有筆記都要顯示）
             return SYSTEM_FOLDER_ORDER.filter(f => {
-              if (!allFolders.includes(f)) return false;
               const tabKey = Object.entries(TAB_TO_FOLDER).find(([, v]) => v === f)?.[0];
               if (!tabKey) return true; // 非 Tab 對應的資料夾一律顯示
               return (isTabVisible ?? (() => true))(tabKey);
