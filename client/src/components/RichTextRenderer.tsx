@@ -64,6 +64,13 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       // 步驟 1：修復 AI 生成的帶空格偽 HTML，再解碼 HTML 實體
       let processedContent = decodeHTMLEntities(fixSpacedHtmlTags(content));
       
+      // 如果內容包含 HTML 表格或複雜 HTML 結構，直接渲染 HTML，跳過 LaTeX 處理
+      // 避免表格中的 $ 符號（如 $3,000,000）被誤判為 LaTeX 公式
+      const hasComplexHtml = /<(table|tr|td|th|tbody|thead|tfoot|colgroup|col)\b/i.test(processedContent);
+      if (hasComplexHtml) {
+        return <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: processedContent }} />;
+      }
+      
       // 步驟 2：預處理：自動識別並包裹 LaTeX 語法
       // 匹配常見的 LaTeX 命令（未被 $ 包裹的）
       // 匹配像 \hat{Y}, \hat(Y), \beta_0, \beta_1 等
