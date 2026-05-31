@@ -1901,6 +1901,83 @@ function ChapterEditor({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 頁面快取內容預覽 Dialog */}
+      {showCacheListDialog && (
+        <Dialog open onOpenChange={() => setShowCacheListDialog(false)}>
+          <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Eye className="w-5 h-5 text-blue-600" />
+                頁面快取內容預覽
+                {cacheListData && (
+                  <span className="text-sm font-normal text-gray-500">（共 {cacheListData.total} 筆記錄）</span>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex-1 overflow-y-auto mt-2 space-y-2">
+              {!cacheListData ? (
+                <div className="flex items-center justify-center py-8 text-gray-400">
+                  <Loader2 className="w-5 h-5 animate-spin mr-2" />載入中...
+                </div>
+              ) : cacheListData.rows.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <p>尚未生成任何快取內容</p>
+                  <p className="text-xs mt-1">請先點擊「批次預生快取」來生成</p>
+                </div>
+              ) : (
+                cacheListData.rows.map((row) => (
+                  <div key={row.id} className="border border-gray-200 rounded-lg overflow-hidden">
+                    <div
+                      className="flex items-center justify-between px-3 py-2 bg-gray-50 cursor-pointer hover:bg-gray-100"
+                      onClick={() => setExpandedCacheId(expandedCacheId === row.id ? null : row.id)}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-gray-700">第 {row.page} 頁</span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                          row.questionType === 'summary' ? 'bg-blue-100 text-blue-700' :
+                          row.questionType === 'exam_points' ? 'bg-green-100 text-green-700' :
+                          'bg-purple-100 text-purple-700'
+                        }`}>
+                          {typeLabel[row.questionType] ?? row.questionType}
+                        </span>
+                        <span className="text-xs text-gray-400">被呼叫 {row.hitCount} 次</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded"
+                          onClick={(e) => { e.stopPropagation(); if (confirm('確定刪除這筆快取？')) deletePageCacheMutation.mutate({ id: row.id }); }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                        {expandedCacheId === row.id ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
+                      </div>
+                    </div>
+                    {expandedCacheId === row.id && (
+                      <div className="px-3 py-2 text-sm text-gray-700 bg-white border-t border-gray-100 max-h-60 overflow-y-auto">
+                        <MarkdownRenderer content={row.response} />
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            {cacheListData && cacheListData.total > cachePageSize && (
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-2">
+                <span className="text-xs text-gray-500">第 {cacheListPage} 頁 / 共 {Math.ceil(cacheListData.total / cachePageSize)} 頁</span>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={cacheListPage <= 1} onClick={() => setCacheListPage(p => p - 1)}>
+                    <ChevronLeft className="w-3 h-3" />上一頁
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={cacheListPage >= Math.ceil(cacheListData.total / cachePageSize)} onClick={() => setCacheListPage(p => p + 1)}>
+                    下一頁<ChevronRight className="w-3 h-3" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -4099,83 +4176,6 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                 {batchGeneratePageCache.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />啟動中...</> : '開始生成'}
               </Button>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* 頁面快取內容預覽 Dialog */}
-      {showCacheListDialog && (
-        <Dialog open onOpenChange={() => setShowCacheListDialog(false)}>
-          <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Eye className="w-5 h-5 text-blue-600" />
-                頁面快取內容預覽
-                {cacheListData && (
-                  <span className="text-sm font-normal text-gray-500">（共 {cacheListData.total} 筆記錄）</span>
-                )}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="flex-1 overflow-y-auto mt-2 space-y-2">
-              {!cacheListData ? (
-                <div className="flex items-center justify-center py-8 text-gray-400">
-                  <Loader2 className="w-5 h-5 animate-spin mr-2" />載入中...
-                </div>
-              ) : cacheListData.rows.length === 0 ? (
-                <div className="text-center py-8 text-gray-400">
-                  <p>尚未生成任何快取內容</p>
-                  <p className="text-xs mt-1">請先點擊「批次預生快取」來生成</p>
-                </div>
-              ) : (
-                cacheListData.rows.map((row) => (
-                  <div key={row.id} className="border border-gray-200 rounded-lg overflow-hidden">
-                    <div
-                      className="flex items-center justify-between px-3 py-2 bg-gray-50 cursor-pointer hover:bg-gray-100"
-                      onClick={() => setExpandedCacheId(expandedCacheId === row.id ? null : row.id)}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-gray-700">第 {row.page} 頁</span>
-                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
-                          row.questionType === 'summary' ? 'bg-blue-100 text-blue-700' :
-                          row.questionType === 'exam_points' ? 'bg-green-100 text-green-700' :
-                          'bg-purple-100 text-purple-700'
-                        }`}>
-                          {typeLabel[row.questionType] ?? row.questionType}
-                        </span>
-                        <span className="text-xs text-gray-400">被呼叫 {row.hitCount} 次</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded"
-                          onClick={(e) => { e.stopPropagation(); if (confirm('確定刪除這筆快取？')) deletePageCacheMutation.mutate({ id: row.id }); }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                        {expandedCacheId === row.id ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
-                      </div>
-                    </div>
-                    {expandedCacheId === row.id && (
-                      <div className="px-3 py-2 text-sm text-gray-700 bg-white border-t border-gray-100 max-h-60 overflow-y-auto">
-                        <MarkdownRenderer content={row.response} />
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-            {cacheListData && cacheListData.total > cachePageSize && (
-              <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-2">
-                <span className="text-xs text-gray-500">第 {cacheListPage} 頁 / 共 {Math.ceil(cacheListData.total / cachePageSize)} 頁</span>
-                <div className="flex items-center gap-1">
-                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={cacheListPage <= 1} onClick={() => setCacheListPage(p => p - 1)}>
-                    <ChevronLeft className="w-3 h-3" />上一頁
-                  </Button>
-                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={cacheListPage >= Math.ceil(cacheListData.total / cachePageSize)} onClick={() => setCacheListPage(p => p + 1)}>
-                    下一頁<ChevronRight className="w-3 h-3" />
-                  </Button>
-                </div>
-              </div>
-            )}
           </DialogContent>
         </Dialog>
       )}
