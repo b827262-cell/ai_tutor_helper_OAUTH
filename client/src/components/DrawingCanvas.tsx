@@ -427,6 +427,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
   const [hasContent, setHasContent] = useState(false);
   const [showSymbolPanel, setShowSymbolPanel] = useState(false);
+  const [showMoreTools, setShowMoreTools] = useState(false);
 
   // 同步 ref
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
@@ -1326,29 +1327,26 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   };
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
-  const toolGroups = [
-    { label: "操作", tools: [{ id: "select" as ToolType, icon: <MousePointer2 className="w-3.5 h-3.5" />, label: "選取" }] },
-    { label: "繪圖", tools: [
-      { id: "pen" as ToolType, icon: <Pen className="w-3.5 h-3.5" />, label: "筆" },
-      { id: "highlighter" as ToolType, icon: <Highlighter className="w-3.5 h-3.5" />, label: "螢光筆" },
-      { id: "eraser" as ToolType, icon: <Eraser className="w-3.5 h-3.5" />, label: "橡皮" },
-    ]},
-    { label: "形狀", tools: [
-      { id: "line" as ToolType, icon: <Minus className="w-3.5 h-3.5" />, label: "直線" },
-      { id: "rect" as ToolType, icon: <Square className="w-3.5 h-3.5" />, label: "矩形" },
-      { id: "circle" as ToolType, icon: <Circle className="w-3.5 h-3.5" />, label: "圓" },
-      { id: "ellipse" as ToolType, icon: <span className="text-xs font-bold">⬭</span>, label: "橢圓" },
-    ]},
-    { label: "箭頭", tools: [
-      { id: "arrow" as ToolType, icon: <ArrowRight className="w-3.5 h-3.5" />, label: "→" },
-      { id: "arrow2" as ToolType, icon: <span className="text-xs font-bold">↔</span>, label: "↔" },
-    ]},
-    { label: "其他", tools: [
-      { id: "text" as ToolType, icon: <Type className="w-3.5 h-3.5" />, label: "文字" },
-      { id: "symbol" as ToolType, icon: <Sigma className="w-3.5 h-3.5" />, label: "符號" },
-      { id: "image" as ToolType, icon: <ImageIcon className="w-3.5 h-3.5" />, label: "圖片" },
-    ]},
+  // 主要工具（常駐）
+  const primaryTools = [
+    { id: "select" as ToolType, icon: <MousePointer2 className="w-3.5 h-3.5" />, label: "選取" },
+    { id: "pen" as ToolType, icon: <Pen className="w-3.5 h-3.5" />, label: "筆" },
+    { id: "highlighter" as ToolType, icon: <Highlighter className="w-3.5 h-3.5" />, label: "螢光筆" },
+    { id: "eraser" as ToolType, icon: <Eraser className="w-3.5 h-3.5" />, label: "橡皮" },
+    { id: "text" as ToolType, icon: <Type className="w-3.5 h-3.5" />, label: "文字" },
+    { id: "image" as ToolType, icon: <ImageIcon className="w-3.5 h-3.5" />, label: "圖片" },
   ];
+  // 收合工具（「更多」下拉）
+  const moreTools = [
+    { id: "line" as ToolType, icon: <Minus className="w-3.5 h-3.5" />, label: "直線" },
+    { id: "rect" as ToolType, icon: <Square className="w-3.5 h-3.5" />, label: "矩形" },
+    { id: "circle" as ToolType, icon: <Circle className="w-3.5 h-3.5" />, label: "圓" },
+    { id: "ellipse" as ToolType, icon: <span className="text-xs font-bold">⬭</span>, label: "橢圓" },
+    { id: "arrow" as ToolType, icon: <ArrowRight className="w-3.5 h-3.5" />, label: "→" },
+    { id: "arrow2" as ToolType, icon: <span className="text-xs font-bold">↔</span>, label: "↔" },
+    { id: "symbol" as ToolType, icon: <Sigma className="w-3.5 h-3.5" />, label: "符號" },
+  ];
+  const isMoreTool = moreTools.some(t => t.id === tool);
 
   const getCursor = () => {
     // 平移游標已停用
@@ -1569,40 +1567,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
       <div className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1" style={{ paddingBottom: "max(4px, env(safe-area-inset-bottom))" }}>
-        {/* 第一行：工具群組 + 螢光筆選色（螢光筆啟用時）+ 便利貼 + 復原/重做/清除 */}
+        {/* 第一行：主要工具 + 色票/線寬（筆左側） + 更多下拉 + 便利貼 + 復原/重做 */}
         <div className="flex items-center gap-1 flex-wrap mb-1">
-          {toolGroups.map(group => (
-            <div key={group.label} className="flex items-center border rounded-lg overflow-hidden">
-              {group.tools.map((t, i) => (
-                <div key={t.id} className="flex">
-                  {i > 0 && <div className="w-px bg-border" />}
-                  <button
-                    onClick={() => {
-                      if (t.id === "image") { fileInputRef.current?.click(); return; }
-                      if (t.id === "symbol") { setShowSymbolPanel(v => !v); setTool("symbol"); toolRef.current = "symbol"; return; }
-                      setTool(t.id); toolRef.current = t.id;
-                      setShowSymbolPanel(false);
-                      if (t.id !== "select") { setSelectedId(null); selectedIdRef.current = null; redrawAll(); }
-                    }}
-                    className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium transition-colors ${tool === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-                    title={t.label}
-                  >
-                    {t.icon}
-                    <span className="hidden sm:inline">{t.label}</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
 
-
-
-          <div className="flex-1" />
-
-          {/* 色票 + 線寬（移到第一排右側，避免第二排擠壓） */}
+          {/* 色票：螢光筆色票（螢光筆模式）或一般色票（其他工具），放在筆按鈕左側 */}
           {tool === "highlighter" && (
-            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
-              <span className="text-xs text-muted-foreground mr-0.5">螢光:</span>
+            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0">
               {HIGHLIGHT_COLORS.map(c => (
                 <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
                   className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
@@ -1611,7 +1581,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           )}
           {tool !== "eraser" && tool !== "highlighter" && (
-            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
+            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0">
               {COLORS.map(c => (
                 <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
                   className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
@@ -1620,22 +1590,20 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           )}
           {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
-            <>
+            <div className="flex items-center gap-0.5 shrink-0">
               <div className="w-px h-5 bg-border mx-0.5" />
-              <div className="flex items-center gap-0.5">
-                {WIDTHS.map(w => (
-                  <button key={w} onClick={() => setWidth(w)}
-                    className={`flex items-center justify-center w-6 h-6 rounded transition-colors ${width === w ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
-                    title={`線寬 ${w}`}>
-                    <div className="rounded-full bg-foreground" style={{ width: Math.min(w*2+1,14), height: Math.min(w*2+1,14) }} />
-                  </button>
-                ))}
-              </div>
-            </>
+              {WIDTHS.map(w => (
+                <button key={w} onClick={() => setWidth(w)}
+                  className={`flex items-center justify-center w-6 h-6 rounded transition-colors ${width === w ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}
+                  title={`線寬 ${w}`}>
+                  <div className="rounded-full bg-foreground" style={{ width: Math.min(w*2+1,14), height: Math.min(w*2+1,14) }} />
+                </button>
+              ))}
+            </div>
           )}
           {tool === "text" && (
-            <div className="flex items-center gap-0.5">
-              <span className="text-xs text-muted-foreground">字:</span>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <div className="w-px h-5 bg-border mx-0.5" />
               {[14, 18, 24, 32].map(s => (
                 <button key={s} onClick={() => setFontSize(s)}
                   className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}>{s}</button>
@@ -1643,11 +1611,70 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           )}
           {tool === "eraser" && (
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground whitespace-nowrap">橡皮: {eraserSize}px</span>
+            <div className="flex items-center gap-1 shrink-0">
+              <div className="w-px h-5 bg-border mx-0.5" />
+              <span className="text-xs text-muted-foreground whitespace-nowrap">{eraserSize}px</span>
               <input type="range" min={5} max={80} value={eraserSize} onChange={e => setEraserSize(Number(e.target.value))} className="w-20 h-2 accent-primary" />
             </div>
           )}
+
+          {/* 主要工具按鈕群 */}
+          <div className="flex items-center border rounded-lg overflow-hidden shrink-0">
+            {primaryTools.map((t, i) => (
+              <div key={t.id} className="flex">
+                {i > 0 && <div className="w-px bg-border" />}
+                <button
+                  onClick={() => {
+                    if (t.id === "image") { fileInputRef.current?.click(); return; }
+                    setTool(t.id); toolRef.current = t.id;
+                    setShowSymbolPanel(false);
+                    setShowMoreTools(false);
+                    if (t.id !== "select") { setSelectedId(null); selectedIdRef.current = null; redrawAll(); }
+                  }}
+                  className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium transition-colors ${tool === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                  title={t.label}
+                >
+                  {t.icon}
+                  <span className="hidden sm:inline">{t.label}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* 更多工具下拉（直線/矩形/圓/橢圓/箭頭/符號） */}
+          <div className="relative shrink-0">
+            <button
+              onClick={() => setShowMoreTools(v => !v)}
+              className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium border rounded-lg transition-colors ${isMoreTool || showMoreTools ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted border-border"}`}
+              title="更多工具"
+            >
+              {isMoreTool ? moreTools.find(t => t.id === tool)?.icon : <span className="text-xs">更多</span>}
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {showMoreTools && (
+              <div className="absolute bottom-full left-0 mb-1 bg-white dark:bg-zinc-900 border rounded-lg shadow-lg p-1 z-50 flex gap-0.5">
+                {moreTools.map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      if (t.id === "symbol") { setShowSymbolPanel(v => !v); setTool("symbol"); toolRef.current = "symbol"; setShowMoreTools(false); return; }
+                      setTool(t.id); toolRef.current = t.id;
+                      setShowSymbolPanel(false);
+                      setShowMoreTools(false);
+                      setSelectedId(null); selectedIdRef.current = null; redrawAll();
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded transition-colors ${tool === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                    title={t.label}
+                  >
+                    {t.icon}
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex-1" />
 
           {/* 便利貼按鈕 */}
           <button
@@ -1663,15 +1690,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 collapsed: false,
               }]);
             }}
-            className="p-1.5 rounded hover:bg-yellow-50 dark:hover:bg-yellow-900/30 text-yellow-600"
+            className="p-1.5 rounded hover:bg-yellow-50 dark:hover:bg-yellow-900/30 text-yellow-600 shrink-0"
             title="新增便利貼"
           >
             <StickyNote className="w-4 h-4" />
           </button>
 
           {/* 復原 / 重做 */}
-          <button onClick={handleUndo} disabled={!hasContent} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="復原"><RotateCcw className="w-4 h-4" /></button>
-          <button onClick={handleRedo} disabled={redoRef.current.length === 0} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground" title="重做"><Redo2 className="w-4 h-4" /></button>
+          <button onClick={handleUndo} disabled={!hasContent} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground shrink-0" title="復原"><RotateCcw className="w-4 h-4" /></button>
+          <button onClick={handleRedo} disabled={redoRef.current.length === 0} className="p-1.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground shrink-0" title="重做"><Redo2 className="w-4 h-4" /></button>
         </div>
 
         {/* 第二行：頁碼控制 + 操作按鈕（色票/線寬已移到第一排右側） */}
