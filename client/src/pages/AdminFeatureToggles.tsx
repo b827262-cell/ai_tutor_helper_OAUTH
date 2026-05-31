@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound, LayoutGrid } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -227,6 +227,43 @@ export default function AdminFeatureToggles() {
   };
 
   const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course"];
+
+  // TutorChat Tab 開關
+  const TUTOR_TAB_LABELS: Record<string, string> = {
+    chat: "智能問答",
+    classroom: "智能課堂",
+    lessonpoints: "智能知識",
+    chapters: "智能書本",
+    lecture: "智能函授",
+    practice: "智能練習",
+    solve: "智能解題",
+    notes: "智能筆記",
+    drawing_notes: "智能手稿",
+    calendar: "智能考情",
+  };
+  const TUTOR_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
+  const { data: tutorTabData, isLoading: tutorTabLoading, refetch: refetchTutorTab } = trpc.featureToggles.getTutorTabToggles.useQuery();
+  const [tutorTabPending, setTutorTabPending] = useState<Record<string, boolean>>({});
+  const updateTutorTabMutation = trpc.featureToggles.updateTutorTab.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(`已${variables.enabled ? '顯示' : '隱藏'}「${TUTOR_TAB_LABELS[variables.key]}」Tab`);
+      refetchTutorTab();
+      setTutorTabPending(prev => { const n = { ...prev }; delete n[variables.key]; return n; });
+    },
+    onError: (error, variables) => {
+      toast.error(`更新失敗：${error.message}`);
+      setTutorTabPending(prev => { const n = { ...prev }; delete n[variables.key]; return n; });
+      refetchTutorTab();
+    },
+  });
+  const getTutorTabValue = (key: string): boolean => {
+    if (key in tutorTabPending) return tutorTabPending[key];
+    return tutorTabData?.toggles?.[key] ?? true;
+  };
+  const handleTutorTabToggle = (key: string, enabled: boolean) => {
+    setTutorTabPending(prev => ({ ...prev, [key]: enabled }));
+    updateTutorTabMutation.mutate({ key: key as any, enabled });
+  };
 
   // 密碼管理 - 所有智能專區
   const ALL_FEATURE_PASSWORDS = [
@@ -678,6 +715,62 @@ export default function AdminFeatureToggles() {
               </div>
             );
           })}
+        </CardContent>
+      </Card>
+
+      {/* TutorChat Tab 開關 */}
+      <Card className="border-sky-200">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-sky-100">
+              <LayoutGrid className="w-5 h-5 text-sky-600" />
+            </div>
+            <div>
+              <CardTitle className="text-base">智能書本 Tab 顯示開關</CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                控制學生進入智能書本後，頂部各個 Tab 的顯示與隱藏。關閉後學生看不到該 Tab。
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {tutorTabLoading ? (
+            <div className="text-xs text-muted-foreground py-2">載入中...</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {TUTOR_TAB_KEYS.map((key) => {
+                const enabled = getTutorTabValue(key);
+                return (
+                  <div
+                    key={key}
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-lg border text-sm transition-colors ${
+                      enabled ? "border-sky-200 bg-sky-50/40" : "border-orange-200 bg-orange-50/30"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {enabled ? (
+                        <Eye className="w-3.5 h-3.5 text-sky-500" />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5 text-orange-400" />
+                      )}
+                      <span className={`font-medium ${enabled ? "" : "text-muted-foreground"}`}>
+                        {TUTOR_TAB_LABELS[key]}
+                      </span>
+                      {!enabled && (
+                        <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">已隱藏</Badge>
+                      )}
+                    </div>
+                    <Switch
+                      checked={enabled}
+                      onCheckedChange={(v) => handleTutorTabToggle(key, v)}
+                      disabled={key in tutorTabPending}
+                      className="scale-75"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 

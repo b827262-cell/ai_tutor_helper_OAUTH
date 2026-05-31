@@ -3433,6 +3433,9 @@ export default function TutorChat() {
   const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes">("chat");
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
+  // TutorChat Tab 開關
+  const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery();
+  const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
@@ -3871,7 +3874,7 @@ export default function TutorChat() {
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "drawing_notes", label: "智能手稿", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
-            ] as const).map(({ key, label, icon: Icon }) => (
+            ] as const).filter(({ key }) => isTabVisible(key)).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 onClick={() => setActiveTab(key)}
