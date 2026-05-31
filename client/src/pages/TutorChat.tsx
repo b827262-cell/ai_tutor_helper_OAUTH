@@ -1943,6 +1943,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
+  // 右側 AI 問答區字體大小（12-16px，預設 14px）
+  const [localFontSize, setLocalFontSize] = useState<number>(() => {
+    const saved = localStorage.getItem("bookChatFontSize");
+    return saved ? Math.min(16, Math.max(12, parseInt(saved))) : 14;
+  });
+  const handleFontSizeChange = (delta: number) => {
+    setLocalFontSize(prev => {
+      const next = Math.min(16, Math.max(12, prev + delta));
+      localStorage.setItem("bookChatFontSize", String(next));
+      return next;
+    });
+  };
+
   // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
   const utils = trpc.useUtils();
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
@@ -3103,6 +3116,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 )}
                 <div className="ml-auto flex items-center gap-1">
                   <span className="text-[10px] text-muted-foreground">第 {currentPage} 頁</span>
+                  <button
+                    onClick={() => handleFontSizeChange(-1)}
+                    disabled={localFontSize <= 12}
+                    className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground"
+                    title="縮小字體"
+                  >A-</button>
+                  <span className="text-[10px] text-muted-foreground w-4 text-center">{localFontSize}</span>
+                  <button
+                    onClick={() => handleFontSizeChange(1)}
+                    disabled={localFontSize >= 16}
+                    className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground"
+                    title="放大字體"
+                  >A+</button>
                 </div>
                 {chatMessages.length > 0 && (
                   <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
@@ -3114,7 +3140,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
 
             {/* 訊息區 */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: `${fontSize}px` }}>
+            <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: `${localFontSize}px` }}>
               {chatMessages.length === 0 && (
                 <div className="text-center py-8 text-muted-foreground">
                   <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
