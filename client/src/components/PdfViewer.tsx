@@ -190,8 +190,32 @@ export default function PdfViewer({
   // 父容器（position:relative div）的 ref，用於計算相對位置
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
 
+  // 輔助函式：檢查 canvas 是否為黑畫面（像素全為 0）
+  const isCanvasBlack = (canvas: HTMLCanvasElement): boolean => {
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+      // 取樣中間區域 20x20 像素
+      const cx = Math.floor(canvas.width / 2);
+      const cy = Math.floor(canvas.height / 2);
+      const sampleW = Math.min(20, canvas.width);
+      const sampleH = Math.min(20, canvas.height);
+      const imageData = ctx.getImageData(cx - Math.floor(sampleW / 2), cy - Math.floor(sampleH / 2), sampleW, sampleH);
+      const data = imageData.data;
+      let totalBrightness = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        totalBrightness += data[i] + data[i + 1] + data[i + 2];
+      }
+      // 若平均亮度極低（接近全黑），視為黑畫面
+      const avgBrightness = totalBrightness / (data.length / 4 * 3);
+      return avgBrightness < 5;
+    } catch {
+      return false;
+    }
+  };
+
   // 截圖函式：合成 PDF.js canvas + 螢光筆 overlay canvas（高解析度輸出）
-  const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void) => {
+  const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void, retryCount = 0) => {
     const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
     // 找最大面積的 PDF.js canvas（主畫面）
     let mainCanvas: HTMLCanvasElement | null = null;
@@ -203,6 +227,11 @@ export default function PdfViewer({
     const dpr = window.devicePixelRatio || 1;
     // 嘗試合成 PDF canvas + 螢光筆 overlay（高解析度）
     if (mainCanvas) {
+      // 若 canvas 是黑畫面且重試次數未超過 3 次，延遲後重試
+      if (isCanvasBlack(mainCanvas) && retryCount < 3) {
+        setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 300);
+        return;
+      }
       try {
         const pdfDataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
         if (pdfDataUrl && pdfDataUrl.length > 5000) {
@@ -303,7 +332,12 @@ export default function PdfViewer({
       const timer = setTimeout(() => {
         if (pendingCaptureRef.current) {
           pendingCaptureRef.current = false;
-          captureCurrentPage();
+          // 若仍在縮放中，再延遲 1 秒後重試（縮放結束後再截圖）
+          if (isScalingRef.current) {
+            setTimeout(() => captureCurrentPage(), 1000);
+          } else {
+            captureCurrentPage();
+          }
         }
       }, 2000);
       return () => clearTimeout(timer);
@@ -385,6 +419,8 @@ export default function PdfViewer({
 
   // 縮放狀態：縮放期間隱藏 canvas overlay，避免閃爍和跑位
   const [isScaling, setIsScaling] = useState(false);
+  // isScalingRef：同步追蹤縮放狀態（供截圖邏輯使用，不依賴 state 更新時機）
+  const isScalingRef = useRef(false);
   const scalingEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 用 ref 追蹤最新的 redrawHighlights（避免 timer closure 讀到舊版本）
   const redrawHighlightsRef = useRef<(() => void) | null>(null);
@@ -561,6 +597,7 @@ export default function PdfViewer({
 
       // 縮放期間標記 isScaling（隱藏 overlay 避免閃爍）
       setIsScaling(true);
+      isScalingRef.current = true;
       // 重置縮放結束計時器
       if (scalingEndTimerRef.current) clearTimeout(scalingEndTimerRef.current);
       scalingEndTimerRef.current = setTimeout(() => {
@@ -571,6 +608,12 @@ export default function PdfViewer({
         setTimeout(() => {
           redrawHighlightsRef.current?.();
           setIsScaling(false);
+          isScalingRef.current = false;
+          // 縮放完成後，若有 pending 截圖請求，立即執行
+          if (pendingCaptureRef.current) {
+            pendingCaptureRef.current = false;
+            setTimeout(() => captureCurrentPage(), 150);
+          }
         }, 700);
         // 1000ms 後再重繪一次（確保 PDF.js 完全渲染後筆跡正確）
         setTimeout(() => redrawHighlightsRef.current?.(), 1100);
@@ -1318,8 +1361,10 @@ export default function PdfViewer({
                     className="shadow-lg"
                     onRenderSuccess={() => {
                       if (pendingCaptureRef.current) {
+                        // 若仍在縮放中，保留 pending 標記，等縮放結束後再截圖
+                        if (isScalingRef.current) return;
                         pendingCaptureRef.current = false;
-                        setTimeout(() => captureCurrentPage(), 100);
+                        setTimeout(() => captureCurrentPage(), 150);
                       }
                     }}
                   />
@@ -1386,11 +1431,13 @@ export default function PdfViewer({
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
-                      // PDF 渲染完成：若有待機截圖請求，立即執行
+                      // PDF 渲染完成：若有待機截圖請求，且目前不在縮放中，立即執行
                       if (pendingCaptureRef.current) {
+                        // 若仍在縮放中，保留 pending 標記，等縮放結束後再截圖
+                        if (isScalingRef.current) return;
                         pendingCaptureRef.current = false;
                         // 稍微延遲一小段確保 canvas 已寫入完成
-                        setTimeout(() => captureCurrentPage(), 100);
+                        setTimeout(() => captureCurrentPage(), 150);
                       }
                     }}
                   />
