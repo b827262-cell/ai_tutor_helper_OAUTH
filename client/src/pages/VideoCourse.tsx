@@ -426,9 +426,21 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   // 知識點收起/展開
   const [kpCollapsed, setKpCollapsed] = useState(false);
 
-  // PDF 分割畫面
-  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
-  const [pdfMode, setPdfMode] = useState<"video-only" | "split" | "pdf-only">("video-only");
+  // PDF 分割畫面 — 用 subjectId 記憶書籍選擇，用 unitId 記憶版面
+  const lsBookKey = subjectId ? `vc_book_${subjectId}` : null;
+  const lsLayoutKey = `vc_layout_${unitId}`;
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(() => {
+    if (!lsBookKey) return null;
+    const saved = localStorage.getItem(lsBookKey);
+    if (!saved) return null;
+    try { const p = JSON.parse(saved); return typeof p.bookId === 'number' ? p.bookId : null; } catch { return null; }
+  });
+  const [pdfMode, setPdfMode] = useState<"video-only" | "split" | "pdf-only">(() => {
+    if (!lsBookKey) return 'video-only';
+    const saved = localStorage.getItem(lsBookKey);
+    if (!saved) return 'video-only';
+    try { const p = JSON.parse(saved); return p.pdfMode ?? 'video-only'; } catch { return 'video-only'; }
+  });
   const selectedBook = subjectBooks?.find(b => b.id === selectedBookId) ?? null;
 
   // PDF 智能書本功能（章節目錄、縮放、購書憑證）
@@ -461,10 +473,14 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [pdfSnapshotTimeSec, setPdfSnapshotTimeSec] = useState<number>(0); // 截圖時影片秒數
   const [pdfSnapshotKey, setPdfSnapshotKey] = useState(0); // 強制重新挂載畫板
   const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
-  const [showPdfSidebar, setShowPdfSidebar] = useState(true);
+  const [showPdfSidebar, setShowPdfSidebar] = useState<boolean>(() => {
+    try { const p = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}'); return p.showPdfSidebar !== false; } catch { return true; }
+  });
   // showPdfChat 已停用：AI 問答統一由右下角發問
   const [showPdfChat] = useState(false);
-  const [pdfSplitRatio, setPdfSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
+  const [pdfSplitRatio, setPdfSplitRatio] = useState<'1:1' | '3:7' | '7:3'>(() => {
+    try { const p = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}'); return (p.pdfSplitRatio as '1:1' | '3:7' | '7:3') ?? '1:1'; } catch { return '1:1'; }
+  });
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
@@ -516,6 +532,22 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     { enabled: !!selectedBookId, staleTime: Infinity }
   );
   const lastHighlightBookIdRef = React.useRef<number | null>(null);
+  // 當 subjectBooks 載入後，驗證 localStorage 中的 bookId 是否有效
+  const bookValidatedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!subjectBooks || bookValidatedRef.current) return;
+    bookValidatedRef.current = true;
+    if (selectedBookId) {
+      const exists = subjectBooks.some(b => b.id === selectedBookId);
+      if (!exists) {
+        // 書本已不存在，清除記憶
+        setSelectedBookId(null);
+        setPdfMode('video-only');
+        if (lsBookKey) localStorage.removeItem(lsBookKey);
+      }
+      // 書本存在，pdfMode 已從 localStorage 初始化，無需額外處理
+    }
+  }, [subjectBooks]);
   React.useEffect(() => {
     if (savedPdfHighlights !== undefined) {
       const grouped: Record<number, HighlightMark[]> = {};
@@ -982,9 +1014,12 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                 if (!val) {
                   setSelectedBookId(null);
                   setPdfMode("video-only");
+                  if (lsBookKey) localStorage.setItem(lsBookKey, JSON.stringify({ bookId: null, pdfMode: 'video-only' }));
                 } else {
-                  setSelectedBookId(Number(val));
+                  const newBookId = Number(val);
+                  setSelectedBookId(newBookId);
                   setPdfMode("split");
+                  if (lsBookKey) localStorage.setItem(lsBookKey, JSON.stringify({ bookId: newBookId, pdfMode: 'split' }));
                 }
               }}
               className="text-xs bg-gray-700 text-gray-200 border border-gray-600 rounded px-2 py-1 cursor-pointer"
@@ -998,21 +1033,21 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             {selectedBookId && (
               <div className="flex items-center gap-0.5 bg-gray-800 rounded p-0.5">
                 <button
-                  onClick={() => setPdfMode("video-only")}
+                  onClick={() => { setPdfMode("video-only"); if (lsBookKey) { const prev = JSON.parse(localStorage.getItem(lsBookKey)||'{}'); localStorage.setItem(lsBookKey, JSON.stringify({...prev, pdfMode:'video-only'})); } }}
                   title="純影片"
                   className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
                     pdfMode === "video-only" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
                   }`}
                 ><Video className="w-3 h-3" /></button>
                 <button
-                  onClick={() => setPdfMode("split")}
+                  onClick={() => { setPdfMode("split"); if (lsBookKey) { const prev = JSON.parse(localStorage.getItem(lsBookKey)||'{}'); localStorage.setItem(lsBookKey, JSON.stringify({...prev, pdfMode:'split'})); } }}
                   title="分割（PDF + 影片）"
                   className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
                     pdfMode === "split" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
                   }`}
                 ><FileText className="w-3 h-3" /></button>
                 <button
-                  onClick={() => setPdfMode("pdf-only")}
+                  onClick={() => { setPdfMode("pdf-only"); if (lsBookKey) { const prev = JSON.parse(localStorage.getItem(lsBookKey)||'{}'); localStorage.setItem(lsBookKey, JSON.stringify({...prev, pdfMode:'pdf-only'})); } }}
                   title="純 PDF（影片用聽的）"
                   className={`px-1.5 py-0.5 rounded text-xs transition-colors ${
                     pdfMode === "pdf-only" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-200"
@@ -1527,7 +1562,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                 <div className="flex items-center gap-2 px-3 py-1.5">
                 <button
                   className="p-1.5 rounded-lg hover:bg-muted transition-colors"
-                  onClick={() => setShowPdfSidebar(!showPdfSidebar)}
+                  onClick={() => { const next = !showPdfSidebar; setShowPdfSidebar(next); try { const prev = JSON.parse(localStorage.getItem(lsLayoutKey)||'{}'); localStorage.setItem(lsLayoutKey, JSON.stringify({...prev, showPdfSidebar: next})); } catch {} }}
                   title={showPdfSidebar ? '收起目錄' : '展開目錄'}
                 >
                   <BookMarked className="w-4 h-4 text-muted-foreground" />
@@ -1582,7 +1617,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     {(['7:3', '1:1', '3:7'] as const).map(ratio => (
                       <button
                         key={ratio}
-                        onClick={() => setPdfSplitRatio(ratio)}
+                        onClick={() => { setPdfSplitRatio(ratio); try { const prev = JSON.parse(localStorage.getItem(lsLayoutKey)||'{}'); localStorage.setItem(lsLayoutKey, JSON.stringify({...prev, pdfSplitRatio: ratio})); } catch {} }}
                         className={`text-[10px] px-2 py-1 rounded-md font-medium transition-colors ${
                           pdfSplitRatio === ratio ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-background'
                         }`}
