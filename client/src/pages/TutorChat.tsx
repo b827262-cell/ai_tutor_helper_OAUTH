@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, ArrowRight, Send, Loader2, BookOpen, FileText, User, Bot,
-  Camera, ImagePlus, X, Clipboard, PanelLeftOpen, PanelLeftClose,
+  Camera, ImagePlus, X, Clipboard, PanelLeftOpen, PanelLeftClose, ClipboardPaste,
   Search, FolderPlus, Folder, FolderOpen, Tag, Plus, Trash2,
   Pencil, Check, ChevronRight, MessageSquare, Scan, BookMarked,
   ClipboardList, ListChecks, ChevronDown, ChevronUp, BookmarkPlus, Bookmark,
@@ -1970,6 +1970,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
   // 頁數已滿對話框狀態
   const [pageFullDialog, setPageFullDialog] = useState<{ open: boolean; screenshotUrl: string; existingNoteId: number } | null>(null);
+  // 貼圖筆記浮動視窗（電腦端）
+  const [pasteNoteOpen, setPasteNoteOpen] = useState(false);
+  const [pasteNoteImages, setPasteNoteImages] = useState<string[]>([]); // base64 data URLs
+  const [pasteNoteSaving, setPasteNoteSaving] = useState(false);
+  const pasteNoteRef = React.useRef<HTMLDivElement>(null);
 
   // 取得某書本所有有筆記的頁碼
   const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
@@ -2686,18 +2691,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               </button>
             </div>
             {/* 截圖按鈕 */}
-            {/* 截圖和手寫筆記按鈕：僅在觸控裝置（iPad/平板）顯示 */}
-            {isTouchDevice && (
-            <button
-              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
-              onClick={() => triggerCapture()}
-              title="截取當前 PDF 頁面"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>截圖</span>
-            </button>
+            {/* 截圖按鈕：全平台隱藏 */}
+            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：iPad 顯示手寫，電腦顯示貼圖筆記 */}
+            {!isTouchDevice && (
+              <button
+                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                  bookId && pdfNotePages.includes(currentPage)
+                    ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
+                    : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
+                }`}
+                onClick={() => { setPasteNoteOpen(true); }}
+                title="開啟貼圖筆記視窗（可貼上截圖）"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>{bookId && pdfNotePages.includes(currentPage) ? '貼圖筆記' : '貼圖筆記'}</span>
+              </button>
             )}
-            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：僅在觸控裝置顯示 */}
             {isTouchDevice && (<button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                 bookId && pdfNotePages.includes(currentPage)

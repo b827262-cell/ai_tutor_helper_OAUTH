@@ -1176,6 +1176,16 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         )}
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* 懸浮視窗按鈕（移至頂部工具列，更明顯） */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-indigo-600 border-indigo-500 text-white hover:bg-indigo-500 font-medium"
+            onClick={() => videoPlayerRef.current?.requestPiP()}
+            title="將影片變成懸浮小視窗（可邊看書邊看影片）"
+          >
+            ⧉ 懸浮視窗
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -1414,31 +1424,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             >＋</button>
           </div>
 
-          {/* Picture-in-Picture 懸浮視窗按鈕 */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '140px',
-              right: '8px',
-              zIndex: 11,
-              pointerEvents: 'auto'
-            }}
-          >
-            <button
-              onClick={() => videoPlayerRef.current?.requestPiP()}
-              title="懸浮視窗"
-              style={{
-                width: 28, height: 28, borderRadius: 6,
-                background: 'rgba(55,65,81,0.85)',
-                color: '#d1d5db',
-                fontSize: 14,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                border: 'none', cursor: 'pointer'
-              }}
-            >
-              ⧉
-            </button>
-          </div>
+          {/* Picture-in-Picture 懸浮視窗按鈕已移至頂部工具列 */}
         </div>
 
           {/* 影片下方常駐 AI 問答區域 */}
