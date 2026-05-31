@@ -4128,7 +4128,7 @@ export default function TutorChat() {
       {/* 手寫筆記 Tab */}
       {activeTab === "drawing_notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
-          <DrawingNotesTab bookId={bookIdNum} onGoToPage={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }} />
+          <DrawingNotesTab bookId={bookIdNum} onGoToPage={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
         </div>
       )}
 
@@ -6509,7 +6509,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 // ─────────────────────────────────────────────
 // DrawingNotesTab：手寫筆記獨立 Tab
 // ─────────────────────────────────────────────
-function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: (page: number) => void }) {
+function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: number; onGoToPage?: (page: number) => void; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
   const [, navigate] = useLocation();
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
@@ -6768,11 +6768,12 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
                                 onClick={() => {
                                    const sec = (note as any).videoTimeSec as number;
                                    const noteUnitId = (note as any).unitId;
-                                   if (noteUnitId) {
+                                   if (noteUnitId && onSwitchToLecture) {
+                                     // 在 TutorChat 內部切換到智能影音 tab，保留 tab 列
+                                     onSwitchToLecture(noteUnitId, sec);
+                                   } else if (noteUnitId) {
                                      navigate(`/video-course?unitId=${noteUnitId}&t=${sec}`);
                                    } else {
-                                     // 沒有 unitId 時也跳到智能影音頁面（讓使用者自己找）
-                                     navigate(`/video-course`);
                                      const m = Math.floor(sec / 60);
                                      const s = sec % 60;
                                      toast.info(`截圖時間點：${m}:${String(s).padStart(2, '0')}，請手動找到對應影片`);
