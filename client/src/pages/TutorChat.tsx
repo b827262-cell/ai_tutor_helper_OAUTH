@@ -6510,6 +6510,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 // DrawingNotesTab：手寫筆記獨立 Tab
 // ─────────────────────────────────────────────
 function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: (page: number) => void }) {
+  const [, navigate] = useLocation();
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
   const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
@@ -6758,6 +6759,31 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
                               >{note.title || `第 ${note.pageNumber} 頁`}</p>
                             )}
                           </div>
+                          {/* 影片時間戳（第二列） */}
+                          {(note as any).videoTimeSec != null && (note as any).videoTimeSec > 0 && !selectMode && (
+                            <div className="px-1.5 pb-1">
+                              <button
+                                className="w-full flex items-center gap-1 text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors"
+                                title="點擊跳回影片該時間點"
+                                onClick={() => {
+                                   const sec = (note as any).videoTimeSec as number;
+                                   const noteUnitId = (note as any).unitId;
+                                   if (noteUnitId) {
+                                     navigate(`/video-course?unitId=${noteUnitId}&t=${sec}`);
+                                   } else {
+                                     // 沒有 unitId 時也跳到智能影音頁面（讓使用者自己找）
+                                     navigate(`/video-course`);
+                                     const m = Math.floor(sec / 60);
+                                     const s = sec % 60;
+                                     toast.info(`截圖時間點：${m}:${String(s).padStart(2, '0')}，請手動找到對應影片`);
+                                   }
+                                }}
+                              >
+                                <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
+                                <span className="truncate">{(() => { const sec = (note as any).videoTimeSec as number; const m = Math.floor(sec / 60); const s = sec % 60; return `影片 ${m}:${String(s).padStart(2, '0')}`; })()}</span>
+                              </button>
+                            </div>
+                          )}
                           {/* 操作列 */}
                           {!selectMode && (
                             <div className="px-1.5 py-1 flex items-center justify-end gap-1">

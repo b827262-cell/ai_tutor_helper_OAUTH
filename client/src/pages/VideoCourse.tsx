@@ -1715,6 +1715,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <DrawingCanvas
                         key={pdfSnapshotKey}
                         backgroundImage={pdfSnapshotBg}
+                        backgroundFit="fill"
                         submitLabel="存入智能手稿"
                         onSubmit={(imageDataUrl) => {
                           if (!selectedBookId || isSavingSnapshot) return;

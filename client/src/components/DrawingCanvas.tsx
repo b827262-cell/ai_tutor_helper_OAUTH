@@ -23,6 +23,7 @@ export interface DrawingCanvasProps {
   submitLabel?: string;
   initialPagesJson?: string; // JSON string of PageData[] for restoring saved drawing
   backgroundImage?: string; // data URL or S3 URL — drawn as background before strokes
+  backgroundFit?: 'contain' | 'fill'; // 背景圖適配模式：contain（保持比例置中，預設）或 fill（填滿畫板）
   onSave?: (imageDataUrl: string, pagesJson: string) => void; // save without closing
   saveLabel?: string; // label for the save button
   onNewNote?: () => void; // clear canvas and start fresh (new note)
@@ -340,7 +341,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -486,15 +487,21 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
       const img = bgImageRef.current;
-      const imgAspect = img.naturalWidth / img.naturalHeight;
-      const canvasAspect = w / h;
       let drawW: number, drawH: number, drawX: number, drawY: number;
-      if (imgAspect > canvasAspect) {
-        drawW = w; drawH = w / imgAspect;
-        drawX = 0; drawY = (h - drawH) / 2;
+      if (backgroundFit === 'fill') {
+        // fill 模式：直接填滿整個畫板，不保持比例
+        drawW = w; drawH = h; drawX = 0; drawY = 0;
       } else {
-        drawH = h; drawW = h * imgAspect;
-        drawX = (w - drawW) / 2; drawY = 0;
+        // contain 模式（預設）：保持比例置中
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const canvasAspect = w / h;
+        if (imgAspect > canvasAspect) {
+          drawW = w; drawH = w / imgAspect;
+          drawX = 0; drawY = (h - drawH) / 2;
+        } else {
+          drawH = h; drawW = h * imgAspect;
+          drawX = (w - drawW) / 2; drawY = 0;
+        }
       }
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
       ctx.restore();
@@ -502,7 +509,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       // 無背景圖時底層畫白底（使用選擇的樣板）
       drawBackground(ctx, w, h, bgTemplateRef.current);
     }
-  }, [canvasSize]);
+  }, [canvasSize, backgroundFit]);
 
   // ── 背景圖載入
   useEffect(() => {
@@ -1254,21 +1261,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.save();
       mctx.translate(0, offsetY);
 
-      // 畫背景（object-fit:contain 保持比例，白底置中）
+      // 畫背景
       const pageBgImg = pageBgImagesRef.current[p] ?? (p === 0 ? bgImageRef.current : null);
       if (pageBgImg) {
         mctx.fillStyle = "#ffffff";
         mctx.fillRect(0, 0, PAGE_W, PAGE_H);
         const img = pageBgImg;
-        const imgAspect = img.naturalWidth / img.naturalHeight;
-        const canvasAspect = PAGE_W / PAGE_H;
         let drawW: number, drawH: number, drawX: number, drawY: number;
-        if (imgAspect > canvasAspect) {
-          drawW = PAGE_W; drawH = PAGE_W / imgAspect;
-          drawX = 0; drawY = (PAGE_H - drawH) / 2;
+        if (backgroundFit === 'fill') {
+          drawW = PAGE_W; drawH = PAGE_H; drawX = 0; drawY = 0;
         } else {
-          drawH = PAGE_H; drawW = PAGE_H * imgAspect;
-          drawX = (PAGE_W - drawW) / 2; drawY = 0;
+          const imgAspect = img.naturalWidth / img.naturalHeight;
+          const canvasAspect = PAGE_W / PAGE_H;
+          if (imgAspect > canvasAspect) {
+            drawW = PAGE_W; drawH = PAGE_W / imgAspect;
+            drawX = 0; drawY = (PAGE_H - drawH) / 2;
+          } else {
+            drawH = PAGE_H; drawW = PAGE_H * imgAspect;
+            drawX = (PAGE_W - drawW) / 2; drawY = 0;
+          }
         }
         mctx.drawImage(img, drawX, drawY, drawW, drawH);
       } else {
@@ -1327,21 +1338,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     saveCanvas.height = PAGE_H * dpr;
     const sctx = saveCanvas.getContext("2d")!;
     sctx.scale(dpr, dpr);
-    // 背景（object-fit:contain 保持比例，白底置中）
+    // 背景
     const saveBgImg = pageBgImagesRef.current[currentPage] ?? bgImageRef.current;
     if (saveBgImg) {
       sctx.fillStyle = "#ffffff";
       sctx.fillRect(0, 0, PAGE_W, PAGE_H);
       const img = saveBgImg;
-      const imgAspect = img.naturalWidth / img.naturalHeight;
-      const canvasAspect = PAGE_W / PAGE_H;
       let drawW: number, drawH: number, drawX: number, drawY: number;
-      if (imgAspect > canvasAspect) {
-        drawW = PAGE_W; drawH = PAGE_W / imgAspect;
-        drawX = 0; drawY = (PAGE_H - drawH) / 2;
+      if (backgroundFit === 'fill') {
+        drawW = PAGE_W; drawH = PAGE_H; drawX = 0; drawY = 0;
       } else {
-        drawH = PAGE_H; drawW = PAGE_H * imgAspect;
-        drawX = (PAGE_W - drawW) / 2; drawY = 0;
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const canvasAspect = PAGE_W / PAGE_H;
+        if (imgAspect > canvasAspect) {
+          drawW = PAGE_W; drawH = PAGE_W / imgAspect;
+          drawX = 0; drawY = (PAGE_H - drawH) / 2;
+        } else {
+          drawH = PAGE_H; drawW = PAGE_H * imgAspect;
+          drawX = (PAGE_W - drawW) / 2; drawY = 0;
+        }
       }
       sctx.drawImage(img, drawX, drawY, drawW, drawH);
     } else {
