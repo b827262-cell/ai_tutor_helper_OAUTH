@@ -283,6 +283,9 @@ function ChapterEditor({
   pageOffset,
   onJumpToPage,
   onRefresh,
+  isPollingPageCache,
+  pageCacheProgress,
+  setShowPageCacheDialog,
 }: {
   bookId: number;
   totalPages: number;
@@ -290,6 +293,9 @@ function ChapterEditor({
   pageOffset: number;
   onJumpToPage: (page: number) => void;
   onRefresh: () => void;
+  isPollingPageCache: boolean;
+  pageCacheProgress: { current: number; total: number; success: number; skipped: number; failed: number; status: string } | undefined;
+  setShowPageCacheDialog: (open: boolean) => void;
 }) {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
@@ -4285,6 +4291,9 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             pageOffset={effectivePageOffset}
             onJumpToPage={(page) => { setPdfVisible(true); setCurrentPage(page + effectivePageOffset); }}
             onRefresh={() => refetch()}
+            isPollingPageCache={isPollingPageCache}
+            pageCacheProgress={pageCacheProgress}
+            setShowPageCacheDialog={setShowPageCacheDialog}
           />
         </div>
       </div>
