@@ -1972,8 +1972,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const savePdfImageNoteMutation = trpc.pdfImageNotes.save.useMutation({
     onSuccess: (data) => {
       setPdfDrawingNoteId(data.id);
-      utils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId: bookId! });
-      utils.pdfImageNotes.getByPage.invalidate({ bookId: bookId!, pageNumber: pdfDrawingPage });
+      utils.pdfImageNotes.getPagesWithNotes.invalidate();
+      utils.pdfImageNotes.getByPage.invalidate();
+      utils.pdfImageNotes.listByBook.invalidate(); // 確保智能手稿即時更新
       toast.success('筆記已儲存到智能筆記');
     },
     onError: () => toast.error('儲存失敗，請稍後再試'),

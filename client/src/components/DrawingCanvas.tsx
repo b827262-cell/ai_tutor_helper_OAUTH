@@ -577,6 +577,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         setTotalPages(pagesRef.current.length);
         setHasContent(false);
         setSelectedId(null); selectedIdRef.current = null;
+        // 立即重繪，清空舊筆跡並顯示截圖背景
+        redrawAll();
+        redrawBg();
       };
       img.onerror = () => {
         // 圖片載入失敗，仍切換到新頁（空白）
