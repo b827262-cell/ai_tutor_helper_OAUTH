@@ -200,6 +200,8 @@ export const pdfImageNotesRouter = router({
           source: pdfImageNotes.source,
           title: pdfImageNotes.title,
           imageUrl: pdfImageNotes.imageUrl,
+          backgroundImageUrl: pdfImageNotes.backgroundImageUrl,
+          drawingJson: pdfImageNotes.drawingJson,
           videoTimeSec: pdfImageNotes.videoTimeSec,
           unitId: pdfImageNotes.unitId,
           createdAt: pdfImageNotes.createdAt,

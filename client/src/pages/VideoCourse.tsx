@@ -1751,8 +1751,11 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <button
                         onClick={() => {
                           if (isSavingDrawing) return;
+                          // 合成圖（PDF + 筆跡）
                           const dataUrl = pdfDrawingCaptureFnRef.current?.();
                           if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
+                          // 純 PDF 底圖（不含筆跡，用於繼續編輯時的底圖）
+                          const bgDataUrl = pdfViewportCaptureFnRef.current?.() ?? undefined;
                           setIsSavingDrawing(true);
                           const timeLabel = pdfDrawingTimeSec > 0 ? ` @ ${secToDisplay(pdfDrawingTimeSec)}` : '';
                           saveDrawingNoteMutation.mutate({
@@ -1760,6 +1763,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                             pageNumber: pdfCurrentPage,
                             source: 'lecture',
                             imageDataUrl: dataUrl,
+                            backgroundImageDataUrl: bgDataUrl,
                             title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
                             videoTimeSec: pdfDrawingTimeSec > 0 ? pdfDrawingTimeSec : undefined,
                             unitId: unitId ? Number(unitId) : undefined,

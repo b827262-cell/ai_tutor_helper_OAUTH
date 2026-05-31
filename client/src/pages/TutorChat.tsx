@@ -6516,9 +6516,9 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
   const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
   const [editingTitleValue, setEditingTitleValue] = useState("");
   // 燈笥對應的筆記資料（用於燈笥中的編輯按鈕）
-  const [lightboxNote, setLightboxNote] = useState<{ id: number; pageNumber: number; imageUrl: string; backgroundImageUrl?: string | null; drawingJson?: string | null; source?: string } | null>(null);
+  const [lightboxNote, setLightboxNote] = useState<{ id: number; pageNumber: number; imageUrl: string; backgroundImageUrl?: string | null; drawingJson?: string | null; source?: string; unitId?: number | null; videoTimeSec?: number | null } | null>(null);
   // 繼續編輯的筆記資料
-  const [editingNote, setEditingNote] = useState<{ id: number; pageNumber: number; imageUrl: string; backgroundImageUrl?: string | null; drawingJson?: string | null; source?: string } | null>(null);
+  const [editingNote, setEditingNote] = useState<{ id: number; pageNumber: number; imageUrl: string; backgroundImageUrl?: string | null; drawingJson?: string | null; source?: string; unitId?: number | null; videoTimeSec?: number | null } | null>(null);
   // 批次選取刪除
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -6824,15 +6824,7 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
           <div className="flex items-center justify-between px-4 py-3 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               <p className="text-white text-sm font-medium">{lightboxTitle}</p>
-              {lightboxNote && onGoToPage && (
-                <button
-                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white font-medium transition-colors"
-                  onClick={() => { onGoToPage(lightboxNote.pageNumber); setLightboxUrl(null); setLightboxNote(null); }}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  跳到第 {lightboxNote.pageNumber} 頁
-                </button>
-              )}
+
               {lightboxNote && (
                 <button
                   className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-medium transition-colors"

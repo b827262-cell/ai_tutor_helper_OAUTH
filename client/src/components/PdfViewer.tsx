@@ -756,7 +756,7 @@ export default function PdfViewer({
       if (highlightMode) onPanModeChange?.(false);
       return;
     }
-    if (highlightMode) return;
+    if (highlightMode || drawingMode) return;
     if (touchStartX.current === null || touchStartY.current === null) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     const dy = e.changedTouches[0].clientY - touchStartY.current;
@@ -1269,8 +1269,9 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={goToPrevPage}
-              disabled={pageNumber <= 1 || loading}
+              disabled={pageNumber <= 1 || loading || drawingMode}
               className="h-7 w-7"
+              title={drawingMode ? '畫重點模式中禁止翹頁' : ''}
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
@@ -1282,16 +1283,20 @@ export default function PdfViewer({
                   type="text"
                   inputMode="numeric"
                   value={pageInput}
-                  onChange={(e) => setPageInput(e.target.value)}
+                  onChange={(e) => { if (!drawingMode) setPageInput(e.target.value); }}
                   onKeyDown={(e) => {
+                    if (drawingMode) { e.preventDefault(); return; }
                     if (e.key === 'Enter') { e.currentTarget.blur(); commitPageInput(); }
                     if (e.key === 'Escape') { setPageInput(String(pageNumber)); e.currentTarget.blur(); }
                   }}
                   onBlur={commitPageInput}
-                  onFocus={(e) => e.currentTarget.select()}
-                  className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  title="輸入頁碼後按 Enter 跳頁"
-                  disabled={loading || numPages === 0}
+                  onFocus={(e) => { if (!drawingMode) e.currentTarget.select(); }}
+                  className={`w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary ${
+                    drawingMode ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
+                  title={drawingMode ? '畫重點模式中禁止跳頁' : '輸入頁碼後按 Enter 跳頁'}
+                  disabled={loading || numPages === 0 || drawingMode}
+                  readOnly={drawingMode}
                 />
                 <span className="text-xs text-muted-foreground">/ {numPages}</span>
               </div>
@@ -1300,8 +1305,9 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={goToNextPage}
-              disabled={pageNumber >= numPages || loading}
+              disabled={pageNumber >= numPages || loading || drawingMode}
               className="h-7 w-7"
+              title={drawingMode ? '畫重點模式中禁止翹頁' : ''}
             >
               <ChevronRight className="w-4 h-4" />
             </Button>
