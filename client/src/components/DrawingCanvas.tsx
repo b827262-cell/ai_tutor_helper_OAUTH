@@ -747,31 +747,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       }
     };
     const onKeyUp = (e: KeyboardEvent) => { if (e.code === "Space") spaceDownRef.current = false; };
-    // Ctrl+V 貼上截圖到畫板
-    const onPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (const item of Array.from(items)) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            e.preventDefault();
-            const reader = new FileReader();
-            reader.onload = ev => {
-              const dataUrl = ev.target?.result as string;
-              if (dataUrl) insertImageFromDataUrl(dataUrl);
-            };
-            reader.readAsDataURL(file);
-          }
-          break;
-        }
-      }
-    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("paste", onPaste);
-    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("paste", onPaste); };
-  }, [redrawAll, insertImageFromDataUrl]);
+    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); };
+  }, [redrawAll]);
 
   // ── iPad 雙指觸控：阻止系統手勢，但不做縮放（避免跑版）─────────────────────
   useEffect(() => {
@@ -1179,6 +1158,31 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     };
     img.src = src;
   }, [canvasSize, redrawAll]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ctrl+V 貼上截圖到畫板（定義在 insertImageFromDataUrl 之後）
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            const reader = new FileReader();
+            reader.onload = ev => {
+              const dataUrl = ev.target?.result as string;
+              if (dataUrl) insertImageFromDataUrl(dataUrl);
+            };
+            reader.readAsDataURL(file);
+          }
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [insertImageFromDataUrl]);
 
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
