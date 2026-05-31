@@ -2656,12 +2656,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
               }`}
               onClick={async () => {
-                // 先查詢當前頁是否已有筆記
-                if (bookId) {
+                if (bookId && pdfNotePages.includes(currentPage)) {
+                  // 有筆記：查看既有筆記
                   try {
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
-                      // 有既有筆記：載入既有筆記（編輯模式）
                       const latest = notes[0];
                       const bgUrl = (latest as any).backgroundImageUrl;
                       if (bgUrl) {
@@ -2679,12 +2678,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     }
                   } catch {}
                 }
-                // 沒有既有筆記：開新畫板（截圖當前頁面作為背景）
-                setPendingDrawingCapture(true);
-                pendingScaleRestoreRef.current = null;
-                setBookCaptureTs(Date.now());
+                // 無筆記：直接開空白畫板（不截圖 PDF 為背景）
+                setPdfDrawingBg(null);
+                setPdfDrawingOpen(true);
+                setPdfDrawingPage(currentPage);
+                setPdfDrawingNoteId(null);
+                setPdfDrawingJson(undefined);
               }}
-              title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁手寫筆記' : '開啟手寫筆記（截圖當前頁面作為背景）'}
+              title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁手寫筆記' : '開啟手寫筆記（空白畫板）'}
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
@@ -3253,10 +3254,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {bookScreenshotSrc && (
         <ImageEditorModal
           src={bookScreenshotSrc}
-          onConfirm={(editedDataUrl) => {
-            setSplitPendingImages(prev => [...prev, editedDataUrl]);
+          showActionChoice={true}
+          onConfirm={(editedDataUrl, action) => {
             setBookScreenshotSrc(null);
-            toast.success('截圖已貼入問答框！');
+            if (action === 'note') {
+              // 匯入手寫筆記：以截圖為背景開啟畫板
+              setPdfDrawingBg(editedDataUrl);
+              setPdfDrawingOpen(true);
+              setPdfDrawingPage(currentPage);
+              setPdfDrawingNoteId(null);
+              setPdfDrawingJson(undefined);
+              toast.success('截圖已載入手寫筆記！');
+            } else {
+              // 貼到 AI 問答
+              setSplitPendingImages(prev => [...prev, editedDataUrl]);
+              toast.success('截圖已貼入問答框！');
+            }
           }}
           onCancel={() => setBookScreenshotSrc(null)}
         />

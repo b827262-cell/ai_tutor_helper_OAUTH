@@ -409,6 +409,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // 底圖樣板（空白筆記用）
   const [bgTemplate, setBgTemplate] = useState<BackgroundTemplate>(defaultTemplate ?? 'lined');
   const bgTemplateRef = useRef<BackgroundTemplate>(defaultTemplate ?? 'lined');
+  // 每頁的底圖樣板（切換頁面時恢復）
+  const pageTemplatesRef = useRef<BackgroundTemplate[]>([defaultTemplate ?? 'lined']);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
 
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
@@ -729,6 +731,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       bgImageRef.current = null;
       setBgImageLoaded(false);
     }
+    // 恢復該頁的底圖樣板
+    const newTemplate = pageTemplatesRef.current[newPage] ?? 'lined';
+    bgTemplateRef.current = newTemplate;
+    setBgTemplate(newTemplate);
     redrawAll();
   }, [currentPage, stickyNotes, backgroundImage, redrawAll]);
 
@@ -744,6 +750,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItems: [...imageItemsRef.current],
       stickyNotes: [...stickyNotes],
     };
+    // 儲存當前頁樣板
+    pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
     // 新增頁（若有 PDF 背景圖，複製到新頁）
     const newPageIdx = pagesRef.current.length;
     pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
@@ -786,6 +794,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     // 刪除指定頁
     pagesRef.current.splice(pageIdx, 1);
     pageBgImagesRef.current.splice(pageIdx, 1);
+    pageTemplatesRef.current.splice(pageIdx, 1);
     const newTotal = pagesRef.current.length;
     setTotalPages(newTotal);
     // 決定切換到哪一頁
@@ -803,6 +812,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const newBg = pageBgImagesRef.current[newPage] ?? null;
     if (newBg) { bgImageRef.current = newBg; setBgImageLoaded(true); }
     else { bgImageRef.current = null; setBgImageLoaded(false); }
+    // 恢復該頁的底圖樣板
+    const delTemplate = pageTemplatesRef.current[newPage] ?? 'lined';
+    bgTemplateRef.current = delTemplate;
+    setBgTemplate(delTemplate);
     redrawAll();
   }, [currentPage, stickyNotes, redrawAll]);
 
@@ -1727,6 +1740,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                           const newPageIdx = pagesRef.current.length;
                           pagesRef.current.push({ items: [], textItems: [], imageItems: [] });
                           pageBgImagesRef.current.push(null); // 空白頁沒有 PDF 背景
+                          // 儲存當前頁樣板，新頁設定為選擇的樣板
+                          pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
+                          pageTemplatesRef.current.push(t.key as BackgroundTemplate);
                           setBgTemplate(t.key);
                           bgTemplateRef.current = t.key;
                           setTotalPages(pagesRef.current.length);
