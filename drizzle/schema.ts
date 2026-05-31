@@ -2377,6 +2377,7 @@ export const smartBooks = mysqlTable("smart_books", {
   pdfToc: json("pdf_toc"), // 儲存 PDF 書簽，reprocess 時直接用
   hasPageNumbers: tinyint("has_page_numbers").default(1).notNull(), // 書本是否有印刷頁碼（1=有，0=無）
   batchQaProgress: json("batch_qa_progress"), // 批次生成 Q&A 進度 {current, total, status}
+  batchPageCacheProgress: json("batch_page_cache_progress"), // 批次生成頁面快取進度 {current, total, status, success, skipped, failed}
   bypassPassword: varchar("bypass_password", { length: 100 }), // 快速通關密碼，null 表示未開啟
   examType: varchar("exam_type", { length: 200 }), // 類科名稱，如「資通安全管理」
   categoryId: int("category_id"), // 書本分類 ID

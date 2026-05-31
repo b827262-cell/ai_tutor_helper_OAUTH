@@ -3483,8 +3483,12 @@ export default function TutorChat() {
   const [lectureDrawingPdfPage, setLectureDrawingPdfPage] = useState<number>(0);
   // 函授手寫筆記儲存 mutation
   const lectureDrawingSaveMutation = trpc.pdfImageNotes.save.useMutation({
-    onSuccess: () => { toast.success('手寫筆記已儲存'); },
-    onError: (e) => { toast.error('儲存失敗：' + e.message); },
+    onSuccess: () => {
+      toast.success('\u624b\u5beb\u7b46\u8a18\u5df2\u5132\u5b58');
+      utils.pdfImageNotes.listByBook.invalidate();
+      utils.pdfImageNotes.listAll.invalidate();
+    },
+    onError: (e) => { toast.error('\u5132\u5b58\u5931\u6557\uff1a' + e.message); },
   });
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
@@ -6608,9 +6612,9 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
     );
   }
 
-  // 分兩大類：智能影音（有影片時間點）vs 智能書本（無影片時間點）
-  const lectureNotes = (notes ?? []).filter(n => n.videoTimeSec != null && n.videoTimeSec > 0);
-  const bookNotes = (notes ?? []).filter(n => !(n.videoTimeSec != null && n.videoTimeSec > 0));
+  // 分兩大類：智能影音（source === 'lecture'）vs 智能書本（其他）
+  const lectureNotes = (notes ?? []).filter(n => (n as any).source === 'lecture');
+  const bookNotes = (notes ?? []).filter(n => (n as any).source !== 'lecture');
 
   // 輔助：渲染一組筆記（按頁碼分組）
   const renderNoteGroup = (groupNotes: typeof notes) => {

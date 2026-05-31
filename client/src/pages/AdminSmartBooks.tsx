@@ -64,6 +64,7 @@ import {
   Languages,
   ArrowUp,
   ArrowDown,
+  Zap,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -602,6 +603,7 @@ function ChapterEditor({
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {/* 全書一鍵批次出題 */}
         {chapters.length > 0 && (
+          <>
           <div className="bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
@@ -658,6 +660,40 @@ function ChapterEditor({
               </div>
             )}
           </div>
+
+          {/* 批次預生成頁面快取 */}
+          <div className="bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 mb-2 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-orange-700 font-medium">頁面快取（整理重點 / 考點 / 用例子解釋）</span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs text-orange-700 border-orange-400 hover:bg-orange-100"
+                disabled={isPollingPageCache}
+                onClick={() => setShowPageCacheDialog(true)}
+              >
+                {isPollingPageCache
+                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
+                  : <><Zap className="w-3 h-3 mr-1" />批次預生快取</>}
+              </Button>
+            </div>
+            {isPollingPageCache && pageCacheProgress && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-orange-600">
+                  <span>生成進度</span>
+                  <span className="font-medium">{pageCacheProgress.current} / {pageCacheProgress.total}</span>
+                </div>
+                <div className="w-full bg-orange-200 rounded-full h-1.5">
+                  <div
+                    className="bg-orange-500 h-1.5 rounded-full transition-all duration-500"
+                    style={{ width: pageCacheProgress.total > 0 ? `${Math.round(pageCacheProgress.current / pageCacheProgress.total * 100)}%` : '0%' }}
+                  />
+                </div>
+                <p className="text-xs text-orange-500">成功 {pageCacheProgress.success} 頁，跳過 {pageCacheProgress.skipped} 頁，失敗 {pageCacheProgress.failed} 頁</p>
+              </div>
+            )}
+          </div>
+          </>
         )}
         {isLoading ? (
           <div className="flex items-center gap-2 text-gray-400 text-sm p-4">
@@ -3169,6 +3205,31 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => { setIsPollingProgress(false); toast.error("批次生成失敗：" + err.message); },
   });
 
+  // ===== 批次預生成頁面快取 =====
+  const [showPageCacheDialog, setShowPageCacheDialog] = useState(false);
+  const [pageCacheForce, setPageCacheForce] = useState(false);
+  const [pageCacheStartPage, setPageCacheStartPage] = useState(1);
+  const [pageCacheEndPage, setPageCacheEndPage] = useState(0); // 0 = 全書
+  const [isPollingPageCache, setIsPollingPageCache] = useState(false);
+  const { data: pageCacheProgress } = trpc.smartBookAdmin.getBatchPageCacheProgress.useQuery(
+    { bookId },
+    { enabled: isPollingPageCache, refetchInterval: isPollingPageCache ? 2000 : false }
+  );
+  useEffect(() => {
+    if (pageCacheProgress?.status === 'done' && isPollingPageCache) {
+      setIsPollingPageCache(false);
+      toast.success(`頁面快取生成完成！成功 ${pageCacheProgress.success} 頁，跳過 ${pageCacheProgress.skipped} 頁`);
+    }
+  }, [pageCacheProgress?.status, isPollingPageCache]);
+  const batchGeneratePageCache = trpc.smartBookAdmin.batchGeneratePageCache.useMutation({
+    onSuccess: () => {
+      setShowPageCacheDialog(false);
+      setIsPollingPageCache(true);
+      toast.info('頁面快取生成已啟動，背景執行中...');
+    },
+    onError: (err) => toast.error('頁面快取生成失敗：' + err.message),
+  });
+
   // ===== 書本拆頁功能 =====
   const [splitJobId, setSplitJobId] = useState<string | null>(null);
   const [showDeletePdfConfirm, setShowDeletePdfConfirm] = useState(false);
@@ -3887,6 +3948,52 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <p className="text-sm text-gray-500 mt-3 text-center">共處理 {batchQAResult.total} 個章節</p>
             <DialogFooter className="mt-4">
               <Button onClick={() => setShowBatchQAResult(false)}>確認</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 批次預生成頁面快取 Dialog */}
+      {showPageCacheDialog && (
+        <Dialog open onOpenChange={() => setShowPageCacheDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Zap className="w-5 h-5 text-orange-600" />
+                批次預生成頁面快取
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <p className="text-sm text-gray-600">
+                為全書每一頁預先生成「整理重點」、「考點」、「用例子解釋」三種 AI 回應，加速學生閱讀時的回應速度。
+              </p>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox" id="pageCacheForce"
+                    checked={pageCacheForce}
+                    onChange={e => setPageCacheForce(e.target.checked)}
+                    className="rounded"
+                  />
+                  <label htmlFor="pageCacheForce" className="text-sm text-gray-700">強制重新生成（覆蓋已有快取）</label>
+                </div>
+              </div>
+              <div className="bg-orange-50 rounded-lg p-3 text-xs text-orange-700">
+                ⚠️ 每頁需呼叫 AI 3 次（整理重點、考點、用例子解釋），全書生成可能需要較長時間。生成在背景執行，可關閉此視窗。
+              </div>
+            </div>
+            <DialogFooter className="mt-4">
+              <Button variant="outline" onClick={() => setShowPageCacheDialog(false)}>取消</Button>
+              <Button
+                className="bg-orange-500 hover:bg-orange-600 text-white"
+                onClick={() => batchGeneratePageCache.mutate({
+                  bookId,
+                  force: pageCacheForce,
+                })}
+                disabled={batchGeneratePageCache.isPending}
+              >
+                {batchGeneratePageCache.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />啟動中...</> : '開始生成'}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

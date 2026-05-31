@@ -5042,6 +5042,180 @@ print(json.dumps({"pages": len(output)}))
       return { success: true, message: `原始 PDF 已從系統中移除（已有 ${splitPageCount} 頁單頁版本）` };
     }),
 
+  /** 批次預生成全書頁面快取（整理重點、考點、用例子解釋） */
+  batchGeneratePageCache: adminProcedure.input(z.object({
+    bookId: z.number(),
+    force: z.boolean().optional(), // 強制重生（覆蓋已有快取）
+    startPage: z.number().optional(), // 起始頁（預設為第 1 頁）
+    endPage: z.number().optional(),   // 結束頁（預設為最後一頁）
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+
+    // 計算書本總頁數
+    let totalPages = 0;
+    if (book.pageIndex) {
+      const pi = book.pageIndex as Array<{ page: number }>;
+      totalPages = pi.length > 0 ? Math.max(...pi.map(p => p.page)) : 0;
+    } else if (book.extractedText) {
+      // 如果沒有 pageIndex，嘗試從其他方式估算
+      totalPages = 50; // 預設假設 50 頁
+    }
+
+    const startPage = input.startPage ?? 1;
+    const endPage = input.endPage ?? totalPages;
+    if (endPage < startPage) throw new TRPCError({ code: 'BAD_REQUEST', message: '頁數範圍錯誤' });
+
+    const quickTypes = [
+      { type: 'summary', label: '整理重點' },
+      { type: 'exam_points', label: '考點' },
+      { type: 'example', label: '用例子解釋' },
+    ];
+
+    const totalTasks = (endPage - startPage + 1) * quickTypes.length;
+    let success = 0, skipped = 0, failed = 0, current = 0;
+
+    // 初始化進度
+    await db2.update(smartBooks).set({
+      batchPageCacheProgress: JSON.stringify({ current: 0, total: totalTasks, status: 'running', success: 0, skipped: 0, failed: 0, startPage, endPage })
+    }).where(eq(smartBooks.id, input.bookId));
+
+    // 異步執行（不阻塞回展）
+    (async () => {
+      try {
+        for (let page = startPage; page <= endPage; page++) {
+          // 取得這一頁的文字
+          let pageText = '';
+          if (book.pageIndex && book.extractedText) {
+            const pi = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+            const pageInfo = pi.find(p => p.page === page);
+            if (pageInfo) {
+              pageText = book.extractedText.slice(pageInfo.startChar, pageInfo.endChar).trim();
+            }
+          }
+          // 如果文字太短，試著從 pageTextCache 取得
+          if (pageText.length < 30) {
+            try {
+              const { pageTextCache: ptc } = await import('../../drizzle/schema');
+              const [cached] = await db2.select({ text: ptc.text }).from(ptc)
+                .where(and(eq(ptc.bookId, input.bookId), eq(ptc.page, page))).limit(1);
+              if (cached?.text) pageText = cached.text;
+            } catch { /* 忽略 */ }
+          }
+          // 如果還是沒有文字，跳過這一頁
+          if (pageText.length < 20) {
+            for (const qt of quickTypes) {
+              current++;
+              skipped++;
+              await db2.update(smartBooks).set({
+                batchPageCacheProgress: JSON.stringify({ current, total: totalTasks, status: 'running', success, skipped, failed, startPage, endPage })
+              }).where(eq(smartBooks.id, input.bookId));
+            }
+            continue;
+          }
+
+          for (const qt of quickTypes) {
+            current++;
+            try {
+              // 檢查是否已有快取
+              if (!input.force) {
+                const [existing] = await db2.select({ id: pageAiResponseCache.id })
+                  .from(pageAiResponseCache)
+                  .where(and(
+                    eq(pageAiResponseCache.bookId, input.bookId),
+                    eq(pageAiResponseCache.page, page),
+                    eq(pageAiResponseCache.questionType, qt.type),
+                  )).limit(1);
+                if (existing) {
+                  skipped++;
+                  await db2.update(smartBooks).set({
+                    batchPageCacheProgress: JSON.stringify({ current, total: totalTasks, status: 'running', success, skipped, failed, startPage, endPage })
+                  }).where(eq(smartBooks.id, input.bookId));
+                  continue;
+                }
+              }
+
+              // 生成 AI 回展
+              const questionMap: Record<string, string> = {
+                'summary': `請幫我整理第 ${page} 頁的重點內容`,
+                'exam_points': `第 ${page} 頁有哪些常考的考點？`,
+                'example': `請用實際案例解釋第 ${page} 頁的內容`,
+              };
+              const question = questionMap[qt.type] ?? questionMap['summary'];
+
+              const systemPrompt = `你是『iBrain 智匯』 AI 助教，專門根據書本講義內容精準回答學生問題。
+
+書本：${book.title}
+作者：${book.author ?? '未知'}
+
+【語言規定】回答全程使用繁體中文，嚴禁出現任何漢語拼音。
+
+【回答格式規定】
+- 先給出簡短直接的答案（1-3 句話，不超過 100 字），再視需要展開說明
+- 格式：「**簡答**：...(簡短核心答案)
+
+**說明**：...(可選，詳細展開)」
+
+【回答規則】
+1. 優先根據提供的講義內容回答，並在回答中標注『📖 第 X 頁』
+2. 格式清晰，重點用**粗體**標示`;
+
+              const aiResp = await invokeLLM({
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  { role: 'user', content: `學生問題：${question}\n\n【相關講義內容】\n${pageText.slice(0, 3000)}` },
+                ],
+              });
+              const aiAnswer = aiResp.choices?.[0]?.message?.content ?? '';
+              if (!aiAnswer) { failed++; continue; }
+
+              const now2 = Date.now();
+              await db2.insert(pageAiResponseCache).values({
+                bookId: input.bookId,
+                page,
+                questionType: qt.type,
+                response: aiAnswer,
+                hitCount: 0,
+                createdAt: now2,
+                updatedAt: now2,
+              }).onDuplicateKeyUpdate({ set: { response: aiAnswer, updatedAt: now2 } });
+              success++;
+            } catch {
+              failed++;
+            }
+            await db2.update(smartBooks).set({
+              batchPageCacheProgress: JSON.stringify({ current, total: totalTasks, status: 'running', success, skipped, failed, startPage, endPage })
+            }).where(eq(smartBooks.id, input.bookId));
+          }
+        }
+      } catch { /* 忽略全局錯誤 */ }
+      // 完成
+      await db2.update(smartBooks).set({
+        batchPageCacheProgress: JSON.stringify({ current: totalTasks, total: totalTasks, status: 'done', success, skipped, failed, startPage, endPage })
+      }).where(eq(smartBooks.id, input.bookId));
+    })();
+
+    return { started: true, total: totalTasks, startPage, endPage };
+  }),
+
+  /** 取得批次生成頁面快取進度 */
+  getBatchPageCacheProgress: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2
+      .select({ batchPageCacheProgress: smartBooks.batchPageCacheProgress })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) return null;
+    return book.batchPageCacheProgress as { current: number; total: number; status: string; success: number; skipped: number; failed: number; startPage: number; endPage: number } | null;
+  }),
+
   /** 取得書本單頁 URL（閱讀器使用） */
   getBookPageUrl: protectedProcedure
     .input(z.object({ bookId: z.number(), pageNumber: z.number() }))
