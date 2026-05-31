@@ -1915,6 +1915,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
       }}>
         <DialogContent
           className="rounded-none p-0 flex flex-col border-0"
+          showCloseButton={false}
           style={{
             position: 'fixed',
             top: 0,
@@ -1941,6 +1942,20 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                 影片暫停於 {secToDisplay(currentSec)}
               </span>
             </div>
+            {/* 自訂關閉按鈕，同時支援 onClick 和 onPointerDown（Apple Pencil 相容） */}
+            <button
+              style={{
+                width: 36, height: 36, borderRadius: 8, border: 'none',
+                background: 'transparent', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                color: '#6b7280', touchAction: 'manipulation'
+              }}
+              onPointerDown={(e) => { e.preventDefault(); setShowQuestion(false); videoPlayerRef.current?.play(); }}
+              onClick={() => { setShowQuestion(false); videoPlayerRef.current?.play(); }}
+              aria-label="關閉"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           {/* 全螢幕主體 */}
@@ -2005,9 +2020,10 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     {/* 輸入框固定在左側底部 */}
                     <div className="p-4 border-t border-gray-200 bg-white shrink-0">
                       <Textarea
-                        value={question}
-                        onChange={e => setQuestion(e.target.value)}
-                        placeholder={answer ? "繼續針對此截圖追問..." : "可補充說明（選填），或直接送出讓 AI 解釋截圖..."}
+                      value={question}
+                      onChange={e => setQuestion(e.target.value)}
+                      style={{ touchAction: 'manipulation' }}
+                      placeholder={answer ? "繼續針對此截圖追問..." : "可補充說明（選填），或直接送出讓 AI 解釋截圖..."}
                         rows={3}
                         className="resize-none text-sm"
                         onKeyDown={e => {
@@ -2020,7 +2036,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <Button
                         className="w-full mt-2"
                         onClick={submitQuestion}
+                        onPointerDown={(e) => { if (!askQuestion.isPending) { e.preventDefault(); submitQuestion(); } }}
                         disabled={askQuestion.isPending}
+                        style={{ touchAction: 'manipulation' }}
                       >
                         {askQuestion.isPending ? (
                           <><Loader2 className="w-4 h-4 animate-spin mr-2" /> AI 思考中...</>
@@ -2197,6 +2215,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     <Textarea
                       value={question}
                       onChange={e => setQuestion(e.target.value)}
+                      style={{ touchAction: 'manipulation' }}
                       placeholder={pastedImage ? "可補充說明（選填），或直接送出讓 AI 解釋圖片..." : "請輸入你的問題..."}
                       rows={3}
                       className="resize-none"
@@ -2210,7 +2229,9 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     <Button
                       className="w-full mt-3"
                       onClick={submitQuestion}
+                      onPointerDown={(e) => { if (!askQuestion.isPending && !isUploadingImage && (question.trim() || pastedImage)) { e.preventDefault(); submitQuestion(); } }}
                       disabled={(!question.trim() && !pastedImage) || askQuestion.isPending || isUploadingImage}
+                      style={{ touchAction: 'manipulation' }}
                     >
                       {askQuestion.isPending || isUploadingImage ? (
                         <><Loader2 className="w-4 h-4 animate-spin mr-2" /> {isUploadingImage ? "上傳圖片中..." : "AI 思考中..."}</>

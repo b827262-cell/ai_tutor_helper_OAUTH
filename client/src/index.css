@@ -292,6 +292,12 @@
   font-feature-settings: "kern" 1, "liga" 1;
 }
 
+/* ==================== Apple Pencil / Touch 支援 ==================== */
+/* 讓所有按鈕支援 Apple Pencil（觸發 pointer events 而非只有 touch events） */
+button, [role="button"], a, input, select, textarea, label {
+  touch-action: manipulation;
+}
+
 /* ==================== Safe Area 適配（iPhone/iPad Home Bar）==================== */
 /* 讓 sticky/fixed 底部元素不被 Home Bar 遮住 */
 /* DrawingCanvas 底部工具列已在元件內直接使用 env(safe-area-inset-bottom) */
