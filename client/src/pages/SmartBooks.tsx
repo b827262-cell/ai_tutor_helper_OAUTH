@@ -48,7 +48,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
-import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
+import { ImageIcon, Camera, BookmarkPlus, Download, ZoomIn, ZoomOut } from "lucide-react";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
@@ -3104,6 +3104,8 @@ function BookDetail({
   const [splitNoteCropModal, setSplitNoteCropModal] = useState<string | null>(null); // 存放截圖 dataUrl
   // 截圖匹入手寫筆記用
   const [splitNoteImportScreenshot, setSplitNoteImportScreenshot] = useState<string | null>(null);
+  // PDF 縮放比例
+  const [splitNoteScale, setSplitNoteScale] = React.useState(1.0);
   // 是否為手動截圖（手動截圖才顯示 Modal）
   const splitNoteManualCaptureRef = React.useRef(false);
   const splitNoteUtils = trpc.useUtils();
@@ -3157,6 +3159,32 @@ function BookDetail({
             <span>隱藏</span>
           </button>
           <span className="text-sm font-medium text-foreground flex-1 text-center truncate">{book.title} — 邊看 PDF 邊寫筆記</span>
+          {/* PDF 縮放按鈕 */}
+          <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden">
+            <button
+              onClick={() => setSplitNoteScale(s => Math.max(0.7, s - 0.25))}
+              disabled={splitNoteScale <= 0.7}
+              className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
+              title="縮小 (-25%)"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setSplitNoteScale(1.0)}
+              className="px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground min-w-[44px] text-center"
+              title="點擊回到 100%"
+            >
+              {Math.round(splitNoteScale * 100)}%
+            </button>
+            <button
+              onClick={() => setSplitNoteScale(s => Math.min(2.0, s + 0.25))}
+              disabled={splitNoteScale >= 2.0}
+              className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
+              title="放大 (+25%)"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
           <span className="text-xs text-muted-foreground">P.{splitNotePage}</span>
         </div>
         {/* 左 PDF + 右畫板 */}
@@ -3166,6 +3194,8 @@ function BookDetail({
             <PdfViewer
               url={book.pdfUrl}
               showToolbar={true}
+              scale={splitNoteScale}
+              onScaleChange={(s) => setSplitNoteScale(s)}
               externalPage={splitNotePage}
               captureTs={splitNoteCaptureTs}
               onCapture={(dataUrl) => {
