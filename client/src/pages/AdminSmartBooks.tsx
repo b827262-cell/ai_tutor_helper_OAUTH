@@ -737,19 +737,37 @@ function ChapterEditor({
                 </Button>
               </div>
             </div>
-            {isPollingPageCache && pageCacheProgress && (
+            {pageCacheProgress && (pageCacheProgress.status === 'running' || pageCacheProgress.status === 'done') && (
               <div className="space-y-1">
                 <div className="flex justify-between text-xs text-orange-600">
-                  <span>生成進度</span>
-                  <span className="font-medium">{pageCacheProgress.current} / {pageCacheProgress.total}</span>
+                  <span className="flex items-center gap-1">
+                    {pageCacheProgress.status === 'running' && <Loader2 className="w-3 h-3 animate-spin" />}
+                    生成進度
+                    {pageCacheProgress.status === 'done' && <span className="text-green-600 font-medium">✔ 完成</span>}
+                  </span>
+                  <span className="font-medium">
+                    {/* 每頁生 3 種，顯示頁數進度 */}
+                    {pageCacheProgress.total > 0
+                      ? `${Math.ceil(pageCacheProgress.current / 3)} / ${Math.ceil(pageCacheProgress.total / 3)} 頁`
+                      : '--'}
+                  </span>
                 </div>
-                <div className="w-full bg-orange-200 rounded-full h-1.5">
+                <div className="w-full bg-orange-200 rounded-full h-2">
                   <div
-                    className="bg-orange-500 h-1.5 rounded-full transition-all duration-500"
+                    className={`h-2 rounded-full transition-all duration-500 ${pageCacheProgress.status === 'done' ? 'bg-green-500' : 'bg-orange-500'}`}
                     style={{ width: pageCacheProgress.total > 0 ? `${Math.round(pageCacheProgress.current / pageCacheProgress.total * 100)}%` : '0%' }}
                   />
                 </div>
-                <p className="text-xs text-orange-500">成功 {pageCacheProgress.success} 頁，跳過 {pageCacheProgress.skipped} 頁，失敗 {pageCacheProgress.failed} 頁</p>
+                <div className="flex justify-between text-xs">
+                  <span className="text-green-600">✓ 成功 {Math.floor(pageCacheProgress.success / 3)} 頁</span>
+                  <span className="text-gray-400">跳過 {Math.floor(pageCacheProgress.skipped / 3)} 頁</span>
+                  {pageCacheProgress.failed > 0 && <span className="text-red-500">✗ 失敗 {pageCacheProgress.failed} 筆</span>}
+                </div>
+                {pageCacheProgress.status === 'running' && pageCacheProgress.total > 0 && (
+                  <p className="text-xs text-orange-400">
+                    剩餘約 {Math.ceil((pageCacheProgress.total - pageCacheProgress.current) / 3 * 4)} 秒
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -3391,21 +3409,22 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [pageCacheForce, setPageCacheForce] = useState(false);
   const [pageCacheStartPage, setPageCacheStartPage] = useState(1);
   const [pageCacheEndPage, setPageCacheEndPage] = useState(0); // 0 = 全書
-  const [isPollingPageCache, setIsPollingPageCache] = useState(false);
+  // 頁面載入即查一次進度；running 時每 2 秒輪詢
   const { data: pageCacheProgress } = trpc.smartBookAdmin.getBatchPageCacheProgress.useQuery(
     { bookId },
-    { enabled: isPollingPageCache, refetchInterval: isPollingPageCache ? 2000 : false }
+    { refetchInterval: (query) => (query.state.data?.status === 'running' ? 2000 : false) }
   );
+  const isPollingPageCache = pageCacheProgress?.status === 'running';
+  const [_prevPageCacheStatus, setPrevPageCacheStatus] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (pageCacheProgress?.status === 'done' && isPollingPageCache) {
-      setIsPollingPageCache(false);
+    if (pageCacheProgress?.status === 'done' && _prevPageCacheStatus === 'running') {
       toast.success(`頁面快取生成完成！成功 ${pageCacheProgress.success} 頁，跳過 ${pageCacheProgress.skipped} 頁`);
     }
-  }, [pageCacheProgress?.status, isPollingPageCache]);
+    setPrevPageCacheStatus(pageCacheProgress?.status);
+  }, [pageCacheProgress?.status]);
   const batchGeneratePageCache = trpc.smartBookAdmin.batchGeneratePageCache.useMutation({
     onSuccess: () => {
       setShowPageCacheDialog(false);
-      setIsPollingPageCache(true);
       toast.info('頁面快取生成已啟動，背景執行中...');
     },
     onError: (err) => toast.error('頁面快取生成失敗：' + err.message),
