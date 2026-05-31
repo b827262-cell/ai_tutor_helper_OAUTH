@@ -822,17 +822,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
-    // 若有 PDF 背景圖，複製到新頁（只從 pageBgImagesRef 判斷，不從 bgImageRef fallback，避免空白頁誤繼承 PDF 背景）
-    const currentBg = pageBgImagesRef.current[currentPage] ?? null;
-    if (currentBg) {
-      pageBgImagesRef.current[newPageIdx] = currentBg;
-      bgImageRef.current = currentBg;
-      setBgImageLoaded(true);
-    } else {
-      pageBgImagesRef.current[newPageIdx] = null;
-      bgImageRef.current = null;
-      setBgImageLoaded(false);
-    }
+    // 新頁永遠是空白（不複製 PDF 背景）
+    pageBgImagesRef.current[newPageIdx] = null;
+    bgImageRef.current = null;
+    setBgImageLoaded(false);
     redrawAll();
   }, [currentPage, stickyNotes, redrawAll]);
 
