@@ -1566,7 +1566,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       </div>
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
-      <div className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1" style={{ paddingBottom: "max(4px, env(safe-area-inset-bottom))" }}>
+      <div className="shrink-0 border-t bg-white dark:bg-zinc-900" style={{ paddingBottom: "max(4px, env(safe-area-inset-bottom))" }}>
+        <div className="max-w-5xl mx-auto px-2 py-1">
         {/* 第一行：主要工具 + 色票/線寬（筆左側） + 更多下拉 + 便利貼 + 復原/重做 */}
         <div className="flex items-center gap-1 flex-wrap mb-1">
 
@@ -1876,6 +1877,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               </>
             )}
           </div>
+        </div>
         </div>
       </div>
 

@@ -4008,8 +4008,8 @@ export default function TutorChat() {
       )}
 
       {/* 輸入區域（僅 chat tab 顯示） */}
-      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
-        <div className="max-w-4xl mx-auto px-4 py-3 space-y-2">
+      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none", paddingBottom: "max(0px, env(safe-area-inset-bottom))" }}>
+        <div className="max-w-4xl mx-auto px-4 pt-3 pb-2 space-y-2">
           {/* 章節限制提示 */}
           {selectedChapterTitle && (
             <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-lg text-xs">
