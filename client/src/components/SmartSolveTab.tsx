@@ -1158,8 +1158,8 @@ function QuestionCard({
                   </span>
                 )}
               </p>
-              <div className="text-sm text-purple-800 dark:text-purple-300 whitespace-pre-wrap">
-                {displayResult.aiGrading ?? record?.aiGrading}
+              <div className="text-sm text-purple-800 dark:text-purple-300 prose prose-sm max-w-none prose-p:my-1 prose-p:text-purple-800 dark:prose-p:text-purple-300 prose-strong:text-purple-900 dark:prose-strong:text-purple-200 prose-li:text-purple-800 dark:prose-li:text-purple-300">
+                <Streamdown>{displayResult.aiGrading ?? record?.aiGrading ?? ''}</Streamdown>
               </div>
             </div>
           )}

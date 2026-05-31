@@ -117,6 +117,10 @@ interface PdfViewerProps {
   onCaptureReady?: (captureFn: () => string | null) => void;
   /** 截取目前可視區域純 PDF canvas（不含浮水印）的函數暴露給父層 */
   onViewportCaptureReady?: (captureFn: () => string | null) => void;
+  /** 畫重點模式：鎖定 scale=1.0，禁止縮放/拖曳，讓使用者直接在 PDF 上畫 */
+  drawingMode?: boolean;
+  /** 畫重點模式下，合成 PDF canvas + 筆跡 overlay 的截圖函數暴露給父層 */
+  onDrawingCaptureReady?: (captureFn: () => string | null) => void;
 }
 
 export default function PdfViewer({
@@ -153,6 +157,8 @@ export default function PdfViewer({
   onScaleChange,
   onCaptureReady,
   onViewportCaptureReady,
+  drawingMode = false,
+  onDrawingCaptureReady,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -372,6 +378,58 @@ export default function PdfViewer({
       onViewportCaptureReady(captureViewportOnly);
     }
   }, [onViewportCaptureReady, captureViewportOnly]);
+
+  // 畫重點模式：合成 PDF canvas + 筆跡 overlay（高解析度，不含浮水印）
+  const captureWithHighlights = useCallback((): string | null => {
+    const container = pdfPageRef.current ?? containerRef.current;
+    if (!container) return null;
+    // 找到 PDF.js 渲染的主 canvas（面積最大的，排除 overlay canvas）
+    const canvases = Array.from(container.querySelectorAll('canvas')) as HTMLCanvasElement[];
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      if (c === highlightCanvasRef.current) return;
+      const area = c.width * c.height;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
+    });
+    if (!mainCanvas) return null;
+    try {
+      // 建立合成 canvas（使用 PDF.js canvas 的原始像素尺寸，含 DPR）
+      const outputCanvas = document.createElement('canvas');
+      outputCanvas.width = mainCanvas.width;
+      outputCanvas.height = mainCanvas.height;
+      const ctx = outputCanvas.getContext('2d');
+      if (!ctx) return mainCanvas.toDataURL('image/jpeg', 0.95);
+      // 1. 白底
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+      // 2. PDF 內容
+      ctx.drawImage(mainCanvas, 0, 0);
+      // 3. 筆跡 overlay（縮放到相同大小）
+      const overlayCanvas = highlightCanvasRef.current;
+      if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
+        ctx.drawImage(overlayCanvas, 0, 0, outputCanvas.width, outputCanvas.height);
+      }
+      return outputCanvas.toDataURL('image/jpeg', 0.95);
+    } catch {
+      try { return mainCanvas.toDataURL('image/jpeg', 0.95); } catch { return null; }
+    }
+  }, []);
+
+  // 將 captureWithHighlights 暴露給父層
+  useEffect(() => {
+    if (onDrawingCaptureReady) {
+      onDrawingCaptureReady(captureWithHighlights);
+    }
+  }, [onDrawingCaptureReady, captureWithHighlights]);
+
+  // 畫重點模式：強制 scale=1.0（當 drawingMode 開啟時）
+  useEffect(() => {
+    if (drawingMode) {
+      setInternalScale(1.0);
+      onScaleChange?.(1.0);
+    }
+  }, [drawingMode]);
 
   // 當 captureTs 變化時自動截圖（使用 useRef 記錄上次的値，避免元件挂載時自動觸發）
   const prevCaptureTsRef = useRef<number>(captureTs ?? 0);
@@ -622,6 +680,8 @@ export default function PdfViewer({
   const handleTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 2 && pinchStartDist.current !== null) {
       e.preventDefault();
+      // 畫重點模式：禁止縮放
+      if (drawingMode) return;
       const dist = getTouchDist(e.touches);
       if (dist === null) return;
 
@@ -1253,7 +1313,7 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={zoomOut}
-              disabled={scale <= 0.7 || loading}
+              disabled={scale <= 0.7 || loading || drawingMode}
               className="h-7 w-7"
               title="縮小 (-25%)"
             >
@@ -1275,7 +1335,7 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={zoomIn}
-              disabled={scale >= 1.5 || loading}
+              disabled={scale >= 1.5 || loading || drawingMode}
               className="h-7 w-7"
               title="放大 (+25%)"
             >
@@ -1289,7 +1349,7 @@ export default function PdfViewer({
       {/* PDF 內容區：flex-1 撐滿剩餘高度，overflow-auto 讓放大後可滾動 */}
       <div
         ref={containerRef}
-        className={`pdf-viewer-no-print flex-1 overflow-auto bg-muted/20 border border-border relative ${allowTextSelection && !highlightMode ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
+        className={`pdf-viewer-no-print flex-1 bg-muted/20 border border-border relative ${drawingMode ? 'overflow-hidden' : 'overflow-auto'} ${allowTextSelection && !highlightMode ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
         style={{
           minHeight: 0,
           // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）
@@ -1297,7 +1357,8 @@ export default function PdfViewer({
           WebkitTouchCallout: 'none',
           // 拖曳模式：允許完整滾動（pan-x pan-y）
           // 書寫模式：只允許垂直滾動（pan-y），禁止水平滾動和系統縮放
-          touchAction: highlightMode ? (isPanMode ? 'pan-x pan-y' : 'pan-y') : undefined,
+          // 畫重點模式：禁止所有觸控滿動和縮放
+          touchAction: drawingMode ? 'none' : highlightMode ? (isPanMode ? 'pan-x pan-y' : 'pan-y') : undefined,
         } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}

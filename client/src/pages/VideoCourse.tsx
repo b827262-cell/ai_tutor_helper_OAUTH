@@ -441,7 +441,21 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const pdfCaptureFnRef = useRef<(() => string | null) | null>(null);
   // 截取可視區域純 PDF canvas（不含浮水印）的函數
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
-  // 截圖畫板相關 state
+  // 畫重點模式：合成 PDF canvas + 筆跡 overlay 的截圖函數
+  const pdfDrawingCaptureFnRef = useRef<(() => string | null) | null>(null);
+  // 畫重點模式 state
+  const [pdfDrawingMode, setPdfDrawingMode] = useState(false); // 是否開啟畫重點模式
+  const [pdfDrawingTimeSec, setPdfDrawingTimeSec] = useState<number>(0); // 開啟畫重點模式時的影片秒數
+  const [isSavingDrawing, setIsSavingDrawing] = useState(false); // 儲存中
+  // 畫重點模式下的臨時筆跡（儲存後清除）
+  const [pdfDrawingHighlights, setPdfDrawingHighlights] = useState<HighlightMark[]>([]);
+  // 畫重點模式工具列狀態
+  const [pdfDrawingAnnotationMode, setPdfDrawingAnnotationMode] = useState<'highlighter' | 'pen' | 'eraser'>('highlighter');
+  const [pdfDrawingHighlightColor, setPdfDrawingHighlightColor] = useState('#FFFF00');
+  const [pdfDrawingPenColor, setPdfDrawingPenColor] = useState('#FF0000');
+  const [pdfDrawingHighlightWidth, setPdfDrawingHighlightWidth] = useState(20);
+  const [pdfDrawingPenWidth, setPdfDrawingPenWidth] = useState(3);
+  // 截圖畫板相關 state（舊模式，保留備用）
   const [pdfSnapshotOpen, setPdfSnapshotOpen] = useState(false); // 畫板是否開啟
   const [pdfSnapshotBg, setPdfSnapshotBg] = useState<string | null>(null); // 截圖底圖
   const [pdfSnapshotTimeSec, setPdfSnapshotTimeSec] = useState<number>(0); // 截圖時影片秒數
@@ -608,6 +622,19 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
   const getPageFullTextMutation = trpc.tutorPublic.getPageFullText.useMutation();
   const trpcUtils = trpc.useUtils();
+
+  // 畫重點模式：儲存合成截圖到智能手稿
+  const saveDrawingNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: () => {
+      setIsSavingDrawing(false);
+      setPdfDrawingMode(false);
+      setPdfDrawingHighlights([]);
+      trpcUtils.pdfImageNotes.listAll.invalidate();
+      toast.success('畫重點已存入智能手稿！');
+    },
+    onError: () => { setIsSavingDrawing(false); toast.error('儲存失敗，請稍後再試'); },
+  });
+
   const saveSnapshotNoteMutation = trpc.pdfImageNotes.save.useMutation({
     onSuccess: () => {
       setIsSavingSnapshot(false);
@@ -1593,11 +1620,11 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     ><ChevronRight className="w-4 h-4" /></button>
                   </div>
 
-                  {/* 縮放控制 */}
+                  {/* 縮放控制（畫重點模式下鎖定 100%） */}
                   <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
                     <button
                       onClick={() => setPdfScale(s => Math.max(+(s - 0.10).toFixed(2), 0.70))}
-                      disabled={pdfScale <= 0.70}
+                      disabled={pdfScale <= 0.70 || pdfDrawingMode}
                       className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                       title="縮小 (-25%)"
                     ><ZoomOut className="w-4 h-4" /></button>
@@ -1609,7 +1636,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     >{Math.round(pdfScale * 100)}%</button>
                     <button
                       onClick={() => setPdfScale(s => Math.min(+(s + 0.10).toFixed(2), 1.50))}
-                      disabled={pdfScale >= 1.50}
+                      disabled={pdfScale >= 1.50 || pdfDrawingMode}
                       className="w-7 h-7 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
                       title="放大 (+25%)"
                     ><ZoomIn className="w-4 h-4" /></button>
@@ -1617,23 +1644,146 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                   <div className="flex-1" />
 
-                  {/* 截圖畫板重點按鈕 */}
-                  {selectedBook?.pdfUrl && (
+                  {/* 畫重點按鈕：直接在 PDF 上畫，不需截圖 */}
+                  {selectedBook?.pdfUrl && !pdfDrawingMode && (
                     <button
                       onClick={() => {
-                        const dataUrl = pdfViewportCaptureFnRef.current?.();
-                        if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
-                        setPdfSnapshotBg(dataUrl);
-                        setPdfSnapshotTimeSec(currentSec);
-                        setPdfSnapshotKey(k => k + 1);
-                        setPdfSnapshotOpen(true);
+                        setPdfDrawingTimeSec(currentSec);
+                        setPdfDrawingHighlights([]); // 清除舊筆跡
+                        setPdfDrawingMode(true);
                       }}
                       className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors font-medium"
-                      title="截取目前畫面畫重點，存入智能手稿"
+                      title="直接在 PDF 上畫重點，存入智能手稿"
                     >
                       <NotebookPen className="w-3.5 h-3.5" />
                       <span>畫重點</span>
                     </button>
+                  )}
+                  {/* 畫重點模式中：工具列（螢光筆/畫筆/橡皮擦 + 多色選擇 + 存入/取消） */}
+                  {pdfDrawingMode && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {/* 工具選擇 */}
+                      <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+                        <button
+                          onClick={() => setPdfDrawingAnnotationMode('highlighter')}
+                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
+                            pdfDrawingAnnotationMode === 'highlighter' ? 'bg-amber-400 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
+                          }`}
+                          title="螢光筆"
+                        >
+                          <span className="text-[11px]">&#9650;</span>螢光筆
+                        </button>
+                        <button
+                          onClick={() => setPdfDrawingAnnotationMode('pen')}
+                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
+                            pdfDrawingAnnotationMode === 'pen' ? 'bg-blue-500 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
+                          }`}
+                          title="畫筆"
+                        >
+                          <Pencil className="w-3 h-3" />畫筆
+                        </button>
+                        <button
+                          onClick={() => setPdfDrawingAnnotationMode('eraser')}
+                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
+                            pdfDrawingAnnotationMode === 'eraser' ? 'bg-gray-500 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
+                          }`}
+                          title="橡皮擦"
+                        >
+                          <span className="text-[11px]">&#9633;</span>橡皮擦
+                        </button>
+                      </div>
+
+                      {/* 螢光筆色彩選擇 */}
+                      {pdfDrawingAnnotationMode === 'highlighter' && (
+                        <div className="flex items-center gap-0.5">
+                          {['#FFFF00','#FFD700','#FF6B6B','#98FB98','#87CEEB','#DDA0DD','#FFA500'].map(c => (
+                            <button
+                              key={c}
+                              onClick={() => setPdfDrawingHighlightColor(c)}
+                              className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                                pdfDrawingHighlightColor === c ? 'border-gray-700 scale-125' : 'border-gray-300 hover:scale-110'
+                              }`}
+                              style={{ backgroundColor: c }}
+                              title={c}
+                            />
+                          ))}
+                          <select
+                            value={pdfDrawingHighlightWidth}
+                            onChange={e => setPdfDrawingHighlightWidth(Number(e.target.value))}
+                            className="text-xs border border-border rounded px-1 py-0.5 bg-background text-foreground ml-1"
+                            title="螢光筆粗細"
+                          >
+                            <option value={12}>細</option>
+                            <option value={20}>中</option>
+                            <option value={32}>粗</option>
+                          </select>
+                        </div>
+                      )}
+
+                      {/* 畫筆色彩選擇 */}
+                      {pdfDrawingAnnotationMode === 'pen' && (
+                        <div className="flex items-center gap-0.5">
+                          {['#FF0000','#000000','#0000FF','#008000','#FF6600','#9900CC','#00AAAA'].map(c => (
+                            <button
+                              key={c}
+                              onClick={() => setPdfDrawingPenColor(c)}
+                              className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                                pdfDrawingPenColor === c ? 'border-gray-700 scale-125' : 'border-gray-300 hover:scale-110'
+                              }`}
+                              style={{ backgroundColor: c }}
+                              title={c}
+                            />
+                          ))}
+                          <select
+                            value={pdfDrawingPenWidth}
+                            onChange={e => setPdfDrawingPenWidth(Number(e.target.value))}
+                            className="text-xs border border-border rounded px-1 py-0.5 bg-background text-foreground ml-1"
+                            title="畫筆粗細"
+                          >
+                            <option value={1}>細</option>
+                            <option value={3}>中</option>
+                            <option value={6}>粗</option>
+                          </select>
+                        </div>
+                      )}
+
+                      {/* 存入手稿按鈕 */}
+                      <button
+                        onClick={() => {
+                          if (isSavingDrawing) return;
+                          const dataUrl = pdfDrawingCaptureFnRef.current?.();
+                          if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
+                          setIsSavingDrawing(true);
+                          const timeLabel = pdfDrawingTimeSec > 0 ? ` @ ${secToDisplay(pdfDrawingTimeSec)}` : '';
+                          saveDrawingNoteMutation.mutate({
+                            bookId: selectedBookId!,
+                            pageNumber: pdfCurrentPage,
+                            source: 'lecture',
+                            imageDataUrl: dataUrl,
+                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
+                            videoTimeSec: pdfDrawingTimeSec > 0 ? pdfDrawingTimeSec : undefined,
+                            unitId: unitId ? Number(unitId) : undefined,
+                          });
+                        }}
+                        disabled={isSavingDrawing}
+                        className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 transition-colors font-medium disabled:opacity-50"
+                        title="存入智能手稿"
+                      >
+                        {isSavingDrawing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                        <span>存入手稿</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setPdfDrawingMode(false);
+                          setPdfDrawingHighlights([]);
+                        }}
+                        className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-600 border border-gray-200 transition-colors font-medium"
+                        title="取消畫重點"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>取消</span>
+                      </button>
+                    </div>
                   )}
 
 {/* 截圖問AI按鈕已隱藏 */}
@@ -1653,6 +1803,13 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
               {/* PDF 內容區 */}
               <div className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }}>
+                {/* 畫重點模式提示橫幅 */}
+                {pdfDrawingMode && (
+                  <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-center gap-2 bg-amber-500/90 text-white text-xs py-1 pointer-events-none">
+                    <NotebookPen className="w-3.5 h-3.5" />
+                    <span>畫重點模式：目前頁面已鎖定 100%，請直接在 PDF 上畫筆跡</span>
+                  </div>
+                )}
                 {!selectedBook?.pdfUrl ? (
                   <div className="flex-1 flex flex-col items-center justify-center gap-4">
                     <div className="text-center text-muted-foreground">
@@ -1672,21 +1829,23 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     voucherCode={myWatermarkCode}
                     captureTs={pdfCaptureTs}
                     onCapture={(dataUrl) => setPdfScreenshotSrc(dataUrl)}
-                    highlightMode={pdfHighlightMode}
-                    annotationMode={pdfAnnotationMode}
-                    highlightColor={pdfHighlightColor}
-                    penColor={pdfPenColor}
+                    highlightMode={pdfHighlightMode || pdfDrawingMode}
+                    annotationMode={pdfDrawingMode ? pdfDrawingAnnotationMode : pdfAnnotationMode}
+                    highlightColor={pdfDrawingMode ? pdfDrawingHighlightColor : pdfHighlightColor}
+                    penColor={pdfDrawingMode ? pdfDrawingPenColor : pdfPenColor}
                     eraserSize={pdfEraserSize}
                     eraserColor={pdfEraserColor}
-                    highlightLineWidth={pdfHighlightLineWidth}
-                    penLineWidth={pdfPenLineWidth}
-                    highlights={pdfPageHighlights[pdfCurrentPage] ?? []}
-                    onHighlightsChange={handlePdfHighlightsChange}
+                    highlightLineWidth={pdfDrawingMode ? pdfDrawingHighlightWidth : pdfHighlightLineWidth}
+                    penLineWidth={pdfDrawingMode ? pdfDrawingPenWidth : pdfPenLineWidth}
+                    highlights={pdfDrawingMode ? pdfDrawingHighlights : (pdfPageHighlights[pdfCurrentPage] ?? [])}
+                    onHighlightsChange={pdfDrawingMode ? (marks) => setPdfDrawingHighlights(marks) : handlePdfHighlightsChange}
                     isPanMode={pdfIsPanMode}
                     onPanModeChange={setPdfIsPanMode}
                     onScaleChange={setPdfScale}
                     onCaptureReady={(fn) => { pdfCaptureFnRef.current = fn; }}
                     onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
+                    drawingMode={pdfDrawingMode}
+                    onDrawingCaptureReady={(fn) => { pdfDrawingCaptureFnRef.current = fn; }}
                   />
                 )}
 

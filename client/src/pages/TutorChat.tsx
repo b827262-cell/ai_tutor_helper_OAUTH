@@ -6817,20 +6817,13 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
       {/* 放大燈箱 */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex flex-col"
           onClick={() => { setLightboxUrl(null); setLightboxNote(null); }}
         >
-          <div className="relative max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
-            {/* 關閉按鈕 */}
-            <button
-              className="absolute -top-10 right-0 text-white/80 hover:text-white"
-              onClick={() => { setLightboxUrl(null); setLightboxNote(null); }}
-            >
-              <X className="w-6 h-6" />
-            </button>
-            {/* 標題 + 編輯按鈕 + 跳頁按鈕 */}
-            <div className="flex items-center justify-center gap-3 mb-2">
-              <p className="text-white text-sm">{lightboxTitle}</p>
+          {/* 頂部工具列：標題 + 按鈕（不被 stopPropagation） */}
+          <div className="flex items-center justify-between px-4 py-3 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <p className="text-white text-sm font-medium">{lightboxTitle}</p>
               {lightboxNote && onGoToPage && (
                 <button
                   className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white font-medium transition-colors"
@@ -6850,7 +6843,18 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
                 </button>
               )}
             </div>
-            <img src={lightboxUrl} alt={lightboxTitle} className="w-full rounded-lg shadow-2xl" />
+            {/* 關閉按鈕（右上角，永遠可見） */}
+            <button
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white font-medium transition-colors"
+              onClick={() => { setLightboxUrl(null); setLightboxNote(null); }}
+            >
+              <X className="w-4 h-4" />
+              關閉
+            </button>
+          </div>
+          {/* 圖片區域：可滾動 */}
+          <div className="flex-1 overflow-auto flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
+            <img src={lightboxUrl} alt={lightboxTitle} className="max-w-full max-h-full rounded-lg shadow-2xl object-contain" />
           </div>
         </div>
       )}
