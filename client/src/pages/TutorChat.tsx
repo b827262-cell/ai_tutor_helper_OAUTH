@@ -2639,7 +2639,32 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 title="下一頁"
               ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
-            {/* 縮放固定 100%（放大縮小已移除，避免截圖黑畫面） */}
+            {/* 縮放按鈕 */}
+            <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden flex-shrink-0">
+              <button
+                onClick={() => setPdfScale(s => Math.max(0.5, Math.round((s - 0.1) * 10) / 10))}
+                disabled={pdfScale <= 0.5}
+                className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
+                title="縮小 (-10%)"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setPdfScale(1.0)}
+                className="px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground min-w-[40px] text-center"
+                title="點擊回到 100%"
+              >
+                {Math.round(pdfScale * 100)}%
+              </button>
+              <button
+                onClick={() => setPdfScale(s => Math.min(2.0, Math.round((s + 0.1) * 10) / 10))}
+                disabled={pdfScale >= 2.0}
+                className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
+                title="放大 (+10%)"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
             {/* 截圖按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
