@@ -412,6 +412,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // 每頁的底圖樣板（切換頁面時恢復）
   const pageTemplatesRef = useRef<BackgroundTemplate[]>([defaultTemplate ?? 'lined']);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const [showDeletePageMenu, setShowDeletePageMenu] = useState(false);
 
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
@@ -1606,6 +1607,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           )}
 
+          {/* 顏色選色（移到第一行，橡皮和螢光筆時隱藏） */}
+          {tool !== "eraser" && tool !== "highlighter" && (
+            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
+              {COLORS.map(c => (
+                <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
+                  className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                  style={{ backgroundColor: c.value }} />
+              ))}
+            </div>
+          )}
+
           <div className="flex-1" />
 
           {/* 便利貼按鈕 */}
@@ -1635,18 +1647,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
         {/* 第二行：顏色/線寬/橡皮（左）+ 頁碼控制 + 操作按鈕（右） */}
         <div className="flex items-center gap-2">
-          {/* 左側：顏色 + 線寬/字體/螢光/橡皮大小 */}
+          {/* 左側：線寬/字體/橡皮大小（顏色已移到第一行） */}
           <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto">
-            {/* 顏色（橡皮和螢光筆時隱藏主色盤，改顯示螢光色） */}
-            {tool !== "eraser" && tool !== "highlighter" && (
-              <div className="flex items-center gap-0.5">
-                {COLORS.map(c => (
-                  <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
-                    className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                    style={{ backgroundColor: c.value }} />
-                ))}
-              </div>
-            )}
             {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
               <div className="flex items-center gap-0.5">
                 {WIDTHS.map(w => (
@@ -1676,33 +1678,56 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             )}
           </div>
 
-          {/* 頁碼控制：每頁可單獨刪除 */}
+          {/* 頁碼控制：純頁碼切換（無 × 按鈕） */}
           <div className="flex items-center gap-1 shrink-0">
             {Array.from({ length: totalPages }, (_, i) => (
-              <div key={i} className="flex items-center border rounded-lg overflow-hidden">
-                <button
-                  onClick={() => { if (i !== currentPage) switchPage(i); }}
-                  className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${currentPage === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
-                >
-                  {i + 1}
-                </button>
-                {/* 刪除此頁按鈕（常駐顯示，只有多頁時才顯示） */}
-                {totalPages > 1 && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); if (confirm(`確定刪除第 ${i + 1} 頁？`)) deletePage(i); }}
-                    className="flex items-center justify-center w-6 h-6 bg-red-100 hover:bg-red-500 text-red-500 hover:text-white transition-colors border-l"
-                    title={`刪除第 ${i + 1} 頁`}
-                  >
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-                  </button>
-                )}
-              </div>
+              <button
+                key={i}
+                onClick={() => { if (i !== currentPage) switchPage(i); }}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${currentPage === i ? "bg-primary text-primary-foreground border-primary" : "text-muted-foreground hover:bg-muted border-border"}`}
+              >
+                {i + 1}
+              </button>
             ))}
           </div>
 
-          {/* 右側按鈕群組：+頁 | 空白頁 | 清空 | 刪除 | 儲存並離開 */}
+          {/* 右側按鈕群組：空白頁 | 刪除頁面 | 清空 | 刪除 | 儲存並離開 */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* +頁按鈕已移除，只保留空白頁 */}
+            {/* 刪除頁面按鈕：選擇要刪除哪一頁 */}
+            {noteMode && totalPages > 1 && (
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-xs border-red-400 text-red-600 hover:bg-red-50"
+                  onClick={() => setShowDeletePageMenu(v => !v)}
+                  title="刪除頁面"
+                >
+                  <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                  刪除頁面
+                </Button>
+                {showDeletePageMenu && (
+                  <div className="absolute bottom-full mb-1 right-0 bg-white dark:bg-zinc-800 border rounded-lg shadow-lg p-1 z-50 min-w-[120px]">
+                    <p className="text-xs text-muted-foreground px-2 py-1 border-b mb-1">選擇要刪除的頁面</p>
+                    {Array.from({ length: totalPages }, (_, i) => (
+                      <button
+                        key={i}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs rounded hover:bg-red-50 hover:text-red-600 transition-colors ${currentPage === i ? 'font-medium text-primary' : 'text-foreground'}`}
+                        onClick={() => {
+                          if (confirm(`確定刪除第 ${i + 1} 頁？`)) {
+                            deletePage(i);
+                          }
+                          setShowDeletePageMenu(false);
+                        }}
+                      >
+                        <span>第 {i + 1} 頁</span>
+                        {currentPage === i && <span className="text-xs text-muted-foreground ml-auto">（當前）</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {/* 空白頁按鈕：新增一頁空白頁（含底圖樣板選擇） */}
             {noteMode && (
               <div className="relative">

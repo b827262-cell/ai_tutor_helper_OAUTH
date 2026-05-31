@@ -216,69 +216,40 @@ export default function PdfViewer({
 
   // 截圖函式：合成 PDF.js canvas + 螢光筆 overlay canvas（高解析度輸出）
   const captureCssSize = useCallback((targetRef: HTMLElement, callback: (dataUrl: string) => void, retryCount = 0) => {
-    const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
-    // 找最大面積的 PDF.js canvas（主畫面）
-    let mainCanvas: HTMLCanvasElement | null = null;
-    let maxArea = 0;
-    canvases.forEach(c => {
-      const area = c.width * c.height;
-      if (area > maxArea) { maxArea = area; mainCanvas = c; }
-    });
     const dpr = window.devicePixelRatio || 1;
-    // 嘗試合成 PDF canvas + 螢光筆 overlay（高解析度）
-    if (mainCanvas) {
-      // 若 canvas 是黑畫面且重試次數未超過 3 次，延遲後重試
-      if (isCanvasBlack(mainCanvas) && retryCount < 3) {
-        setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 300);
-        return;
-      }
-      try {
-        const pdfDataUrl = (mainCanvas as HTMLCanvasElement).toDataURL("image/png");
-        if (pdfDataUrl && pdfDataUrl.length > 5000) {
-          // 找螢光筆 overlay canvas（面積比主 canvas 小，且不是主 canvas）
-          const overlayCanvas = highlightCanvasRef.current;
-          if (overlayCanvas && overlayCanvas !== mainCanvas && overlayCanvas.width > 0) {
-            // 合成：建立一個與 PDF canvas 等大的合成 canvas
-            const merged = document.createElement("canvas");
-            merged.width = mainCanvas.width;
-            merged.height = mainCanvas.height;
-            const mctx = merged.getContext("2d")!;
-            // 先畫 PDF
-            mctx.drawImage(mainCanvas, 0, 0);
-            // 再疊螢光筆（縮放到 PDF canvas 尺寸）
-            try {
-              mctx.drawImage(overlayCanvas, 0, 0, merged.width, merged.height);
-            } catch { /* overlay 可能被污染，忽略 */ }
-            const mergedUrl = merged.toDataURL("image/png");
-            if (mergedUrl && mergedUrl.length > 5000) {
-              callback(mergedUrl);
-              return;
-            }
+    // 主要截圖方式：html2canvas（截取螢幕上看到的樣子，不受 canvas tainted 影響）
+    // 等待下一個 animation frame 確保瀏覽器完成繪製
+    requestAnimationFrame(() => {
+      import("html2canvas").then(({ default: html2canvas }) => {
+        html2canvas(targetRef, {
+          useCORS: true,
+          allowTaint: true,
+          scale: dpr,
+          logging: false,
+          imageTimeout: 0,
+          removeContainer: true,
+          backgroundColor: "#ffffff",
+        }).then(c => {
+          const dataUrl = c.toDataURL("image/jpeg", 0.92);
+          // 若 html2canvas 截到的是黑畫面，且重試次數未超過 3 次，延遲後重試
+          if (isCanvasBlack(c) && retryCount < 3) {
+            setTimeout(() => captureCssSize(targetRef, callback, retryCount + 1), 500);
+            return;
           }
-          // 無 overlay 或合成失敗，直接用 PDF canvas
-          callback(pdfDataUrl);
-          return;
-        }
-      } catch {
-        // canvas 被 CORS 污染，fallback 到 html2canvas
-      }
-    }
-    // Fallback: 用 html2canvas 截整個 PDF 頁面容器
-    import("html2canvas").then(({ default: html2canvas }) => {
-      html2canvas(targetRef, {
-        useCORS: true,
-        allowTaint: true,
-        scale: dpr,
-        logging: false,
-        imageTimeout: 0,
-        removeContainer: true,
-      }).then(c => {
-        const dataUrl = c.toDataURL("image/jpeg", 0.92);
-        callback(dataUrl);
-      }).catch(() => {
-        if (mainCanvas) {
-          try { callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png")); } catch { /* 無法截圖 */ }
-        }
+          callback(dataUrl);
+        }).catch(() => {
+          // html2canvas 失敗，fallback 到 canvas.toDataURL
+          const canvases = Array.from(targetRef.querySelectorAll("canvas")) as HTMLCanvasElement[];
+          let mainCanvas: HTMLCanvasElement | null = null;
+          let maxArea = 0;
+          canvases.forEach(c => {
+            const area = c.width * c.height;
+            if (area > maxArea) { maxArea = area; mainCanvas = c; }
+          });
+          if (mainCanvas) {
+            try { callback((mainCanvas as HTMLCanvasElement).toDataURL("image/png")); } catch { /* 無法截圖 */ }
+          }
+        });
       });
     });
   }, [highlightCanvasRef]);
