@@ -54,6 +54,7 @@ import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import PdfViewer from "@/components/PdfViewer";
+import ImageEditorModal from "@/components/ImageEditorModal";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -3094,6 +3095,12 @@ function BookDetail({
   const [splitNoteId, setSplitNoteId] = useState<number | null>(null);
   const [splitNoteJson, setSplitNoteJson] = useState<string | undefined>(undefined);
   const [splitNoteBg, setSplitNoteBg] = useState<string | null>(null);
+  // 截圖裁切 Modal 狀態
+  const [splitNoteCropModal, setSplitNoteCropModal] = useState<string | null>(null); // 存放截圖 dataUrl
+  // 截圖匹入手寫筆記用
+  const [splitNoteImportScreenshot, setSplitNoteImportScreenshot] = useState<string | null>(null);
+  // 是否為手動截圖（手動截圖才顯示 Modal）
+  const splitNoteManualCaptureRef = React.useRef(false);
   const splitNoteUtils = trpc.useUtils();
   const saveSplitNoteMutation = trpc.pdfImageNotes.save.useMutation({
     onSuccess: (d) => {
@@ -3124,6 +3131,12 @@ function BookDetail({
   const handleQACreditsChange = () => {
     utils.smartBookLearning.getCredits.invalidate({ bookId: book.id });
   };
+  // 查詢是否有手寫筆記（始終啟用，確保按鈕狀態正確）
+  const { data: bookImageNotes } = trpc.pdfImageNotes.listByBook.useQuery(
+    { bookId: book.id },
+    { staleTime: 0 }
+  );
+  const hasImageNotes = bookImageNotes && bookImageNotes.length > 0;
 
   // 如果是「邊看 PDF 邊寫筆記」模式，顯示全螢幕分割版面
   if (splitNoteMode && book.pdfUrl) {
@@ -3144,13 +3157,22 @@ function BookDetail({
         {/* 左 PDF + 右畫板 */}
         <div className="flex flex-1 overflow-hidden">
           {/* 左側 PDF */}
-          <div className="flex-1 overflow-hidden border-r border-border" style={{ minWidth: 0 }}>
+          <div className="flex-1 overflow-hidden border-r border-border relative" style={{ minWidth: 0 }}>
             <PdfViewer
               url={book.pdfUrl}
               showToolbar={true}
               externalPage={splitNotePage}
               captureTs={splitNoteCaptureTs}
-              onCapture={(dataUrl) => setSplitNoteBg(dataUrl)}
+              onCapture={(dataUrl) => {
+                if (splitNoteManualCaptureRef.current) {
+                  // 手動截圖：顯示裁切+選擇 Modal
+                  splitNoteManualCaptureRef.current = false;
+                  setSplitNoteCropModal(dataUrl);
+                } else {
+                  // 自動截圖：直接設為畫板背景
+                  setSplitNoteBg(dataUrl);
+                }
+              }}
               onPageChange={(p) => {
                 setSplitNotePage(p);
                 // 換頁後稍延觸發截圖（確保 PDF 已渲染完成）
@@ -3161,12 +3183,26 @@ function BookDetail({
                 setTimeout(() => setSplitNoteCaptureTs(Date.now()), 600);
               }}
             />
+            {/* 截圖按鈕：手動觸發截圖並顯示裁切+選擇 Modal */}
+            <div className="absolute bottom-4 right-4 z-10">
+              <button
+                onClick={() => {
+                  splitNoteManualCaptureRef.current = true;
+                  setSplitNoteCaptureTs(Date.now());
+                }}
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-md transition-all"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                截圖
+              </button>
+            </div>
           </div>
           {/* 右側畫板 */}
           <div className="flex flex-col" style={{ width: '50%', minWidth: 320, maxWidth: 700 }}>
             <DrawingCanvas
               backgroundImage={splitNoteBg ?? undefined}
               initialPagesJson={splitNoteJson}
+              initialScreenshot={splitNoteImportScreenshot ?? undefined}
               noteMode={true}
               submitLabel="完成並關閉"
               saveLabel="儲存筆記"
@@ -3201,11 +3237,29 @@ function BookDetail({
                   setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined);
                 }
               }}
-              onCancel={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); }}
-              onNewNote={() => { setSplitNoteId(null); setSplitNoteJson(undefined); }}
+              onCancel={() => { setSplitNoteMode(false); setSplitNoteBg(null); setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteImportScreenshot(null); }}
+              onNewNote={() => { setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteImportScreenshot(null); }}
             />
           </div>
         </div>
+        {/* 截圖裁切 + 選擇 Modal */}
+        {splitNoteCropModal && (
+          <ImageEditorModal
+            src={splitNoteCropModal}
+            onCancel={() => setSplitNoteCropModal(null)}
+            showActionChoice={true}
+            onConfirm={(croppedUrl, action) => {
+              setSplitNoteCropModal(null);
+              if (action === 'note') {
+                // 匹入手寫筆記
+                setSplitNoteImportScreenshot(croppedUrl);
+              } else {
+                // 貼到 AI 問答（設為畫板背景）
+                setSplitNoteBg(croppedUrl);
+              }
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -3452,14 +3506,27 @@ function BookDetail({
           <>
             {book.pdfUrl && (
               <div className="mb-4">
-                <button
-                  onClick={() => { setSplitNoteMode(true); setSplitNotePage(1); setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteBg(null); }}
-                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white text-sm font-medium py-3 rounded-xl shadow-sm transition-all"
-                >
-                  <NotebookPen className="w-4 h-4" />
-                  邊看 PDF 邊寫筆記
-                  <span className="text-xs opacity-80">(左 PDF 右畫板)</span>
-                </button>
+                {hasImageNotes ? (
+                  // 有筆記：顯示查看筆記按鈕
+                  <button
+                    onClick={() => { setSplitNoteMode(true); setSplitNotePage(1); setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteBg(null); }}
+                    className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-sm font-medium py-3 rounded-xl shadow-sm transition-all"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    查看手寫筆記
+                    <span className="text-xs opacity-80">({bookImageNotes!.length} 頁筆記)</span>
+                  </button>
+                ) : (
+                  // 無筆記：顯示手寫筆記按鈕
+                  <button
+                    onClick={() => { setSplitNoteMode(true); setSplitNotePage(1); setSplitNoteId(null); setSplitNoteJson(undefined); setSplitNoteBg(null); }}
+                    className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white text-sm font-medium py-3 rounded-xl shadow-sm transition-all"
+                  >
+                    <NotebookPen className="w-4 h-4" />
+                    手寫筆記
+                    <span className="text-xs opacity-80">(左 PDF 右畫板)</span>
+                  </button>
+                )}
               </div>
             )}
             <SavedNotebook bookId={book.id} />

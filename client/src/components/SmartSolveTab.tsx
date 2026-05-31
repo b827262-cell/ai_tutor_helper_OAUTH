@@ -394,6 +394,8 @@ function PracticeView({
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
   const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
+  // 截圖匹入手寫筆記
+  const [importToNoteScreenshot, setImportToNoteScreenshot] = useState<string | null>(null);
   // pdfContainerRef 已不需要，改用 PdfViewer 的 onCapture prop
 
   const saveNote = trpc.savedNotes.save.useMutation({
@@ -478,19 +480,31 @@ function PracticeView({
   }, []);
 
   // 截圖編輯完成後貼入
-  const handleScreenshotConfirm = useCallback((editedBase64: string) => {
+  const handleScreenshotConfirm = useCallback((editedBase64: string, action?: "note" | "ask") => {
     setScreenshotSrc(null);
-    if (screenshotTarget === "essay") {
-      // 貼入申論題輸入框（圖片 base64 附加到答案文字）
-      setEssayAnswer(prev => prev ? prev + "\n[截圖已附加]" : "[截圖已附加]");
-      toast.success("截圖已附加到答案");
-    } else if (screenshotTarget === "ask" && onAskAI) {
-      // 貼入問AI（切換到 chat tab 並附上截圖描述）
+    if (action === "note") {
+      // 匹入手寫筆記
+      setImportToNoteScreenshot(editedBase64);
+      setShowDrawingCanvas(true);
+      toast.success("截圖已載入手寫筆記");
+    } else if (action === "ask" && onAskAI) {
       const q = currentQuestion?.questionText
         ? `關於這題：${currentQuestion.questionText.slice(0, 80)}...\n[已附加截圖]`
         : "[已附加截圖，請協助解析]";
       onAskAI(q);
       toast.success("已切換到問答，截圖已附加");
+    } else if (!action) {
+      // 舊逻輯相容
+      if (screenshotTarget === "essay") {
+        setEssayAnswer(prev => prev ? prev + "\n[截圖已附加]" : "[截圖已附加]");
+        toast.success("截圖已附加到答案");
+      } else if (screenshotTarget === "ask" && onAskAI) {
+        const q = currentQuestion?.questionText
+          ? `關於這題：${currentQuestion.questionText.slice(0, 80)}...\n[已附加截圖]`
+          : "[已附加截圖，請協助解析]";
+        onAskAI(q);
+        toast.success("已切換到問答，截圖已附加");
+      }
     }
   }, [screenshotTarget, onAskAI, currentQuestion]);
 
@@ -602,6 +616,7 @@ function PracticeView({
           src={screenshotSrc}
           onConfirm={handleScreenshotConfirm}
           onCancel={() => setScreenshotSrc(null)}
+          showActionChoice={true}
         />
       )}
 
@@ -1076,11 +1091,16 @@ function QuestionCard({
             <div className="fixed inset-0 z-[200] bg-white dark:bg-zinc-900 flex flex-col">
               <DrawingCanvas
                 questionText={question.questionText}
+                initialScreenshot={importToNoteScreenshot}
                 onSubmit={(dataUrl) => {
                   setEssayAttachImage(dataUrl);
                   setShowDrawingCanvas(false);
+                  setImportToNoteScreenshot(null);
                 }}
-                onCancel={() => setShowDrawingCanvas(false)}
+                onCancel={() => {
+                  setShowDrawingCanvas(false);
+                  setImportToNoteScreenshot(null);
+                }}
               />
             </div>
           )}

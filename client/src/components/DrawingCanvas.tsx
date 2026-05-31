@@ -11,6 +11,7 @@ import {
   Plus, ZoomIn, ZoomOut, Maximize2, Highlighter, StickyNote, ChevronDown, ChevronUp
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ImageEditorModal from "@/components/ImageEditorModal";
 
 export type BackgroundTemplate = 'blank' | 'lined' | 'grid' | 'dotted';
 
@@ -28,6 +29,7 @@ export interface DrawingCanvasProps {
   onDeleteNote?: () => void; // delete current note
   onLoadBackground?: () => void; // 重新載入本頁 PDF 背景（由父層觸發截圖）
   defaultTemplate?: BackgroundTemplate; // 預設底圖樣板（空白筆記用）
+  initialScreenshot?: string | null; // 載入截圖到畫板
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -87,13 +89,17 @@ type HandleDir = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 // ─── 常數 ──────────────────────────────────────────────────────────────────
 const COLORS = [
+  { value: "#dc2626", label: "紅" },
   { value: "#1a1a1a", label: "黑" },
   { value: "#1d4ed8", label: "藍" },
-  { value: "#dc2626", label: "紅" },
   { value: "#16a34a", label: "綠" },
   { value: "#9333ea", label: "紫" },
   { value: "#d97706", label: "橙" },
+  { value: "#FFFF00", label: "黃" },
+  { value: "#ffffff", label: "白" },
+  { value: "#00BFFF", label: "天空" },
 ];
+const MAX_PAGES = 5;
 // 螢光筆專用顏色（真正的螢光色）
 const HIGHLIGHT_COLORS = [
   { value: "#FFFF00", label: "螢光黃" },
@@ -333,7 +339,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -386,6 +392,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const imageItemsRef = useRef<ImageItem[]>([]);
   const dragImgRef = useRef<{ id: string; offX: number; offY: number } | null>(null);
   const resizeImgRef = useRef<{ id: string; startX: number; startY: number; startW: number; startH: number; aspectRatio: number } | null>(null);
+  // 圖片裁切 Modal
+  const [importCropSrc, setImportCropSrc] = useState<string | null>(null);
 
   // ── 便利貼 ────────────────────────────────────────────────────────────────
   const [stickyNotes, setStickyNotes] = useState<StickyNoteItem[]>([]);
@@ -406,8 +414,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
   const toolRef = useRef<ToolType>("pen");
-  const [color, setColor] = useState("#1a1a1a");
-  const colorRef = useRef("#1a1a1a");
+  const [color, setColor] = useState("#dc2626");
+  const colorRef = useRef("#dc2626");
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
   const highlightColorRef = useRef("#FFFF00");
   const [width, setWidth] = useState(2);
@@ -518,6 +526,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   useEffect(() => { if (bgImageLoaded) { redrawBg(); redrawAll(); } }, [bgImageLoaded]);
   // bgTemplate 變化時同步 ref 並重繪底圖
   useEffect(() => { bgTemplateRef.current = bgTemplate; redrawBg(); }, [bgTemplate, redrawBg]);
+
+  // 載入初始截圖（外部傳入）
+  useEffect(() => {
+    if (!initialScreenshot) return;
+    // 稍微延遲確保畫板已初始化
+    const timer = setTimeout(() => {
+      insertImageFromDataUrl(initialScreenshot);
+    }, 300);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialScreenshot]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -714,6 +733,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   }, [currentPage, stickyNotes, backgroundImage, redrawAll]);
 
   const addPage = useCallback(() => {
+    if (pagesRef.current.length >= MAX_PAGES) {
+      import('sonner').then(({ toast }) => toast.error(`最多只能新增 ${MAX_PAGES} 頁`));
+      return;
+    }
     // 儲存當前頁（包含 stickyNotes）
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
@@ -750,8 +773,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── Pointer 事件 ──────────────────────────────────────────────────────────
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
-    if (e.pointerType === 'touch') return;
+    // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
+    // 雙指觸控由 touchstart 事件處理（縮放/平移），此處僅允許單指書寫
+    if (e.pointerType === 'touch') {
+      // 若有多個觸控點，不觸發繪圖（雙指操作）
+      const canvas = e.currentTarget as HTMLCanvasElement;
+      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
+      if (touchCount > 1) return;
+    }
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const pos = getPos(e);
@@ -838,8 +867,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
-    if (e.pointerType === 'touch') return;
+    // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
+    if (e.pointerType === 'touch') {
+      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
+      if (touchCount > 1) return;
+    }
 
     // 平移已停用
 
@@ -935,8 +967,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
-    // 僅允許 Apple Pencil（pen）和滑鼠（mouse）書寫；手指觸控不觸發畫圖
-    if (e.pointerType === 'touch') return;
+    // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
+    if (e.pointerType === 'touch') {
+      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
+      if (touchCount > 1) return;
+    }
 
     // 平移已停用
     if (resizeHandleRef.current) { resizeHandleRef.current = null; isDrawingRef.current = false; redrawAll(); return; }
@@ -979,43 +1014,47 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   };
 
   // ── 匯入圖片 ──────────────────────────────────────────────────────────────
+  // 將圖片 dataURL 匹入畫板（裁切後呼叫）
+  const insertImageFromDataUrl = (src: string) => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX_PX = 1200;
+      let cw = img.naturalWidth, ch = img.naturalHeight;
+      if (cw > MAX_PX) { ch = Math.round(ch * MAX_PX / cw); cw = MAX_PX; }
+      if (ch > MAX_PX) { cw = Math.round(cw * MAX_PX / ch); ch = MAX_PX; }
+      const compressCanvas = document.createElement('canvas');
+      compressCanvas.width = cw; compressCanvas.height = ch;
+      const cctx = compressCanvas.getContext('2d')!;
+      cctx.drawImage(img, 0, 0, cw, ch);
+      const compressedSrc = compressCanvas.toDataURL('image/jpeg', 0.82);
+      const maxW = (canvasSize.w||800)*0.6, maxH = (canvasSize.h||600)*0.6;
+      let w = cw, h = ch;
+      if (w > maxW) { h = h*maxW/w; w = maxW; }
+      if (h > maxH) { w = w*maxH/h; h = maxH; }
+      const id = `img-${Date.now()}`;
+      const compressedImg = new Image();
+      compressedImg.onload = () => {
+        imgCacheRef.current.set(id, compressedImg);
+        const newItem: ImageItem = { id, type: "image", x: ((canvasSize.w||800)-w)/2, y: ((canvasSize.h||600)-h)/2, w, h, src: compressedSrc };
+        const updated = [...imageItemsRef.current, newItem];
+        imageItemsRef.current = updated; setImageItems(updated);
+        itemsRef.current = [...itemsRef.current, newItem];
+        setHasContent(true); redrawAll();
+        setSelectedId(id); selectedIdRef.current = id; setTool("select"); toolRef.current = "select";
+      };
+      compressedImg.src = compressedSrc;
+    };
+    img.src = src;
+  };
+
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       const rawSrc = ev.target?.result as string;
-      const img = new Image();
-      img.onload = () => {
-        // 先壓縮圖片：限制最大解析度 1200px，用 JPEG 圧縮減小儲存大小
-        const MAX_PX = 1200;
-        let cw = img.naturalWidth, ch = img.naturalHeight;
-        if (cw > MAX_PX) { ch = Math.round(ch * MAX_PX / cw); cw = MAX_PX; }
-        if (ch > MAX_PX) { cw = Math.round(cw * MAX_PX / ch); ch = MAX_PX; }
-        const compressCanvas = document.createElement('canvas');
-        compressCanvas.width = cw; compressCanvas.height = ch;
-        const cctx = compressCanvas.getContext('2d')!;
-        cctx.drawImage(img, 0, 0, cw, ch);
-        const src = compressCanvas.toDataURL('image/jpeg', 0.82);
-        // 計算畫板上的顯示大小
-        const maxW = (canvasSize.w||800)*0.6, maxH = (canvasSize.h||600)*0.6;
-        let w = cw, h = ch;
-        if (w > maxW) { h = h*maxW/w; w = maxW; }
-        if (h > maxH) { w = w*maxH/h; h = maxH; }
-        const id = `img-${Date.now()}`;
-        const compressedImg = new Image();
-        compressedImg.onload = () => {
-          imgCacheRef.current.set(id, compressedImg);
-          const newItem: ImageItem = { id, type: "image", x: ((canvasSize.w||800)-w)/2, y: ((canvasSize.h||600)-h)/2, w, h, src };
-          const updated = [...imageItemsRef.current, newItem];
-          imageItemsRef.current = updated; setImageItems(updated);
-          itemsRef.current = [...itemsRef.current, newItem];
-          setHasContent(true); redrawAll();
-          setSelectedId(id); selectedIdRef.current = id; setTool("select"); toolRef.current = "select";
-        };
-        compressedImg.src = src;
-      };
-      img.src = rawSrc;
+      // 先開啟 ImageEditorModal 讓用戶裁切，裁切後再匹入
+      setImportCropSrc(rawSrc);
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -1489,7 +1528,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
       <div className="shrink-0 border-t bg-white dark:bg-zinc-900 px-2 py-1" style={{ paddingBottom: "max(4px, env(safe-area-inset-bottom))" }}>
-        {/* 第一行：工具群組 + 便利貼 + 復原/重做/清除 */}
+        {/* 第一行：工具群組 + 螢光筆選色（螢光筆啟用時）+ 便利貼 + 復原/重做/清除 */}
         <div className="flex items-center gap-1 flex-wrap mb-1">
           {toolGroups.map(group => (
             <div key={group.label} className="flex items-center border rounded-lg overflow-hidden">
@@ -1514,6 +1553,18 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               ))}
             </div>
           ))}
+
+          {/* 螢光筆選色（移到第一行，避免開分頁擠壓選色） */}
+          {tool === "highlighter" && (
+            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
+              <span className="text-xs text-muted-foreground mr-0.5">螢光:</span>
+              {HIGHLIGHT_COLORS.map(c => (
+                <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
+                  className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                  style={{ backgroundColor: c.value }} />
+              ))}
+            </div>
+          )}
 
           <div className="flex-1" />
 
@@ -1576,15 +1627,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 ))}
               </div>
             )}
-            {tool === "highlighter" && (
-              <div className="flex items-center gap-0.5">
-                {HIGHLIGHT_COLORS.map(c => (
-                  <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
-                    className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                    style={{ backgroundColor: c.value }} />
-                ))}
-              </div>
-            )}
+            {/* 螢光筆選色已移到第一行 */}
             {tool === "eraser" && (
               <div className="flex items-center gap-1">
                 <span className="text-xs text-muted-foreground whitespace-nowrap">橡皮: {eraserSize}px</span>
@@ -1644,6 +1687,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                           bgTemplate === t.key ? 'bg-green-50 text-green-700 font-medium' : 'text-foreground'
                         }`}
                         onClick={() => {
+                          if (pagesRef.current.length >= MAX_PAGES) {
+                            import('sonner').then(({ toast }) => toast.error(`最多只能新增 ${MAX_PAGES} 頁`));
+                            setShowTemplateMenu(false);
+                            return;
+                          }
                           // 新增一頁空白頁（保留現有頁面）
                           const newPageIdx = pagesRef.current.length;
                           pagesRef.current.push({ items: [], textItems: [], imageItems: [] });
@@ -1720,6 +1768,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       </div>
 
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageImport} />
+      {/* 圖片裁切 Modal */}
+      {importCropSrc && (
+        <ImageEditorModal
+          src={importCropSrc}
+          onConfirm={(croppedDataUrl) => {
+            setImportCropSrc(null);
+            insertImageFromDataUrl(croppedDataUrl);
+          }}
+          onCancel={() => setImportCropSrc(null)}
+        />
+      )}
     </div>
   );
 }
