@@ -3358,31 +3358,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
             <div className="flex flex-col gap-2">
               <Button
-                variant="outline"
-                className="w-full border-destructive/50 text-destructive hover:bg-destructive/10"
-                onClick={() => {
-                  const { screenshotUrl, existingNoteId } = pageFullDialog;
-                  setPageFullDialog(null);
-                  // 先刪除舊筆記，再開新筆記
-                  deletePdfImageNoteMutation.mutate(
-                    { id: existingNoteId },
-                    {
-                      onSettled: () => {
-                        setPdfDrawingBg(screenshotUrl);
-                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingNoteId(null);
-                        setPdfDrawingJson(undefined);
-                        setPdfDrawingAppendScreenshot(null);
-                        toast.success('舊筆記已刪除，已開新筆記');
-                      }
-                    }
-                  );
-                }}
-              >
-                🗑️ 刪除現有筆記，開新筆記
-              </Button>
-              <Button
                 className="w-full"
                 onClick={() => {
                   const { screenshotUrl } = pageFullDialog;
