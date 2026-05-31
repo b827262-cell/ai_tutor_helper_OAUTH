@@ -890,6 +890,7 @@ export const smartSolveAdminRouter = router({
       explanation: z.string().nullable().optional(),
       modelAnswer: z.string().nullable().optional(),
       pdfPage: z.number().nullable().optional(),
+      sessionId: z.number().optional(),  // 移動到其他場次
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1381,28 +1382,28 @@ export const smartSolveAdminRouter = router({
           // 1. 下載 PDF
           tmpPath = await downloadPdf(book.pdfUrl, `vision-${input.solveBookId}`);
 
-          // 2. 用 pdftoppm 把指定頁碼範圍轉為圖片（PNG，150 DPI）
-          const { execSync } = await import("child_process");
-          const imgPrefix = path.join(tmpImgDir, "page");
-          execSync(
-            `pdftoppm -r 150 -f ${input.startPage} -l ${actualEndPage} -png "${tmpPath}" "${imgPrefix}"`,
-            { timeout: 60000 }
-          );
+          // 2. 用 pdf-to-img（純 Node.js，不需要系統工具）把指定頁碼範圍轉為圖片
+          const { pdf: pdfToImg } = await import("pdf-to-img");
+          const pdfDoc = await pdfToImg(tmpPath, { scale: 2 });
 
-          // 3. 收集生成的圖片檔案
-          const files = fs.readdirSync(tmpImgDir)
-            .filter(f => f.endsWith(".png"))
-            .sort()
-            .map(f => path.join(tmpImgDir, f));
-          imgPaths.push(...files);
+          // 3. 取出指定頁碼範圍的圖片
+          const pageBuffers: Buffer[] = [];
+          for (let pageNum = input.startPage; pageNum <= actualEndPage; pageNum++) {
+            try {
+              const pageBuffer = await pdfDoc.getPage(pageNum);
+              if (pageBuffer) pageBuffers.push(Buffer.from(pageBuffer));
+            } catch {
+              // 頁碼超範圍則忽略
+            }
+          }
+          await pdfDoc.destroy();
 
-          if (imgPaths.length === 0) {
-            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "PDF 轉圖片失敗，請確認 PDF 檔案正常" });
+          if (pageBuffers.length === 0) {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "PDF 轉圖片失敗，請確認 PDF 檔案正常且頁碼在範圍內" });
           }
 
           // 4. 將圖片轉為 base64 data URL
-          imageContents = imgPaths.map(imgPath => {
-            const buf = fs.readFileSync(imgPath);
+          imageContents = pageBuffers.map(buf => {
             const b64 = buf.toString("base64");
             return {
               type: "image_url" as const,

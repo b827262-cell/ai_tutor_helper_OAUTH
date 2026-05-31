@@ -681,8 +681,7 @@ function PracticeView({
           variant="outline"
           size="sm"
           onClick={() => setShowPdf(v => !v)}
-          disabled={!showAnswer && !currentQuestion?.myRecord}
-          title={!showAnswer && !currentQuestion?.myRecord ? "請先送出答案，才能查看 PDF" : ""}
+
         >
           <FileText className="w-4 h-4 mr-1" />
           {showPdf ? "隱藏 PDF" : "顯示 PDF"}
@@ -1140,12 +1139,11 @@ function QuestionCard({
       {(showAnswer || hasAnswered) && displayResult && (
         <div className="space-y-2 border-t pt-3">
           {question.questionType === "multiple_choice" && displayResult.explanation && (
-            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
-              <div
-                className="text-sm text-blue-800 dark:text-blue-300 prose prose-sm max-w-none dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: displayResult.explanation }}
-              />
+            <div className="bg-white dark:bg-zinc-900 border border-border rounded-lg p-3">
+              <p className="text-xs font-medium text-foreground/70 mb-1">解析</p>
+              <div className="text-sm text-foreground prose prose-sm max-w-none dark:prose-invert [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-muted [&_p]:my-1 [&_img]:max-w-full [&_img]:rounded">
+                <RichTextRenderer content={displayResult.explanation} />
+              </div>
             </div>
           )}
           {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
@@ -1222,7 +1220,7 @@ function QuestionCard({
       </div>
       {/* AI 解析內容：優先顯示動態詳解，其次顯示預生成的 question.aiExplanation */}
       {(aiExplanation || question.aiExplanation) && (hasAnswered || showAnswer) && (
-        <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+        <div className="bg-white dark:bg-zinc-900 rounded-lg p-3 border border-border">
           <div className="flex items-center gap-1.5 mb-2">
             <Sparkles className="w-4 h-4 text-blue-600" />
             <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 解析</span>
@@ -1230,7 +1228,7 @@ function QuestionCard({
               <span className="text-xs text-blue-500 opacity-70">（預生成）</span>
             )}
           </div>
-          <div className="text-sm text-blue-900 dark:text-blue-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+          <div className="text-sm text-foreground leading-relaxed prose prose-sm dark:prose-invert max-w-none">
             <Streamdown>{aiExplanation ?? question.aiExplanation}</Streamdown>
           </div>
         </div>

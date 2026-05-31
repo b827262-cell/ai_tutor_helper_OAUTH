@@ -58,6 +58,7 @@ import {
   BookMarked,
   Scissors,
   Camera,
+  ArrowRightLeft,
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import PdfViewer from "@/components/PdfViewer";
@@ -115,6 +116,9 @@ export default function AdminSmartSolve() {
   const [ocrImgPasteDialog, setOcrImgPasteDialog] = useState<string | null>(null); // 截圖貼上對話框（欄位名）
   // 貼上截圖後選擇：插入圖片 or 辨識文字
   const [pasteChoiceDialog, setPasteChoiceDialog] = useState<{ field: string; base64: string } | null>(null);
+  // 移動題目到其他場次
+  const [moveQuestionId, setMoveQuestionId] = useState<number | null>(null);
+  const [moveToSessionId, setMoveToSessionId] = useState<string>("");
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -376,6 +380,10 @@ export default function AdminSmartSolve() {
 
   const updateQuestion = trpc.smartSolveAdmin.updateQuestion.useMutation({
     onSuccess: () => { toast.success("題目已更新"); refetchQuestions(); setEditQuestion(null); setInlineEditId(null); setInlineEditData(null); },
+    onError: (e) => toast.error(e.message),
+  });
+  const moveQuestion = trpc.smartSolveAdmin.updateQuestion.useMutation({
+    onSuccess: () => { toast.success("題目已移動到其他場次"); refetchQuestions(); setMoveQuestionId(null); setMoveToSessionId(""); },
     onError: (e) => toast.error(e.message),
   });
   const batchReclassify = trpc.smartSolveAdmin.batchReclassify.useMutation({
@@ -1055,6 +1063,9 @@ export default function AdminSmartSolve() {
                                   ? <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
                                   : <Camera className="w-3.5 h-3.5" />}
                               </button>
+                              <button onClick={() => { setMoveQuestionId(q.id); setMoveToSessionId(""); }} className="p-1.5 rounded hover:bg-orange-50 text-muted-foreground hover:text-orange-600 transition-colors" title="移動到其他場次">
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </button>
                               <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, pdfPage: q.pdfPage }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -1612,6 +1623,43 @@ export default function AdminSmartSolve() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ===== 移動題目到其他場次 Dialog ===== */}
+      <Dialog open={!!moveQuestionId} onOpenChange={(v) => { if (!v) { setMoveQuestionId(null); setMoveToSessionId(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowRightLeft className="w-4 h-4 text-orange-600" />
+              移動題目到其他場次
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">選擇要移動到的場次：</p>
+            <select
+              value={moveToSessionId}
+              onChange={(e) => setMoveToSessionId(e.target.value)}
+              className="w-full border rounded px-3 py-2 text-sm bg-background"
+            >
+              <option value="">請選擇場次</option>
+              {bookDetail?.sessions?.filter(s => s.id !== selectedSessionId).map(s => (
+                <option key={s.id} value={String(s.id)}>{s.title}</option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setMoveQuestionId(null); setMoveToSessionId(""); }}>取消</Button>
+            <Button
+              disabled={!moveToSessionId || moveQuestion.isPending}
+              onClick={() => {
+                if (!moveQuestionId || !moveToSessionId) return;
+                moveQuestion.mutate({ id: moveQuestionId, sessionId: parseInt(moveToSessionId, 10) });
+              }}
+            >
+              {moveQuestion.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "確認移動"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ===== 截圖貼上解析來源 Dialog ===== */}
       <Dialog open={!!sourceImgDialogId} onOpenChange={(v) => { if (!v) setSourceImgDialogId(null); }}>
