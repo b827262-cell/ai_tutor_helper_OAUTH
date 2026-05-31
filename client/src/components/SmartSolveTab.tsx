@@ -455,15 +455,16 @@ function PracticeView({
     submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: option });
   };
 
-  const handleSubmitEssay = (helperImageDataUrl?: string) => {
+  const handleSubmitEssay = (helperImageDataUrls?: string[]) => {
     // 有輔助圖時，文字答案可為空；純文字時必須有內容
-    if (!helperImageDataUrl && !essayAnswer.trim()) return toast.error("請輸入答案");
+    const hasImages = helperImageDataUrls && helperImageDataUrls.length > 0;
+    if (!hasImages && !essayAnswer.trim()) return toast.error("請輸入答案");
     if (showAnswer || submitting) return;
     setSubmitting(true);
     submitAnswer.mutate({
       questionId: currentQuestion!.id,
       userAnswer: essayAnswer.trim() || "（含輔助圖）",
-      helperImageDataUrl,
+      helperImageDataUrls: hasImages ? helperImageDataUrls : undefined,
     });
   };
 
@@ -793,7 +794,7 @@ function QuestionCard({
   essayAnswer: string;
   onEssayChange: (v: string) => void;
   onSelectAnswer: (option: string) => void;
-  onSubmitEssay: (helperImageDataUrl?: string) => void;
+  onSubmitEssay: (helperImageDataUrls?: string[]) => void;
   submitting: boolean;
   onNext: () => void;
   onPrev: () => void;
@@ -811,8 +812,36 @@ function QuestionCard({
   // 申論題作答模式：text | drawing | photo
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
-  const [essayAttachImage, setEssayAttachImage] = useState<string | null>(null); // base64 輔助圖
+  const [essayAttachImages, setEssayAttachImages] = useState<string[]>([]); // 最多5張輔助圖
+  const MAX_IMAGES = 5;
   const [pasteEditorSrc, setPasteEditorSrc] = useState<string | null>(null); // 貼上截圖編輯器
+
+  // 壓縮圖片到指定最大寬高和品質
+  const compressImage = (dataUrl: string, maxWidth = 1200, quality = 0.75): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let { width, height } = img;
+        if (width > maxWidth) { height = Math.round(height * maxWidth / width); width = maxWidth; }
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = dataUrl;
+    });
+  };
+
+  const addImage = async (dataUrl: string) => {
+    if (essayAttachImages.length >= MAX_IMAGES) { toast.error(`最多只能附加 ${MAX_IMAGES} 張圖`); return; }
+    const compressed = await compressImage(dataUrl);
+    setEssayAttachImages(prev => [...prev, compressed]);
+  };
+
+  const removeImage = (idx: number) => {
+    setEssayAttachImages(prev => prev.filter((_, i) => i !== idx));
+  };
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // 全域 Ctrl+V 監聽：申論題未作答時可直接貼上截圖到輔助圖
@@ -832,7 +861,7 @@ function QuestionCard({
             e.preventDefault();
             const reader = new FileReader();
             reader.onload = ev => {
-              if (ev.target?.result) setPasteEditorSrc(ev.target.result as string);
+              if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); // will be added via addImage
             };
             reader.readAsDataURL(file);
             return;
@@ -860,9 +889,9 @@ function QuestionCard({
         <ImageEditorModal
           src={pasteEditorSrc}
           onConfirm={(edited) => {
-            setEssayAttachImage(edited);
+            addImage(edited);
             setPasteEditorSrc(null);
-            toast.success('截圖已貼上到輔助圖');
+            toast.success('截圖已加入輔助圖');
           }}
           onCancel={() => setPasteEditorSrc(null)}
         />
@@ -970,24 +999,29 @@ function QuestionCard({
           {/* 輔助圖區域：繪圖板 / 拍照 */}
           <div className="border rounded-lg p-2 bg-muted/20">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs text-muted-foreground font-medium">輔助圖（選用）</span>
+              <span className="text-xs text-muted-foreground font-medium">輔助圖（選用，最多{MAX_IMAGES}張）{essayAttachImages.length > 0 && <span className="ml-1 text-primary font-semibold">{essayAttachImages.length}/{MAX_IMAGES}</span>}</span>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setShowDrawingCanvas(true)}
+                  disabled={essayAttachImages.length >= MAX_IMAGES}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    essayAttachImage ? "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400" : "bg-muted text-muted-foreground hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-950/20"
+                    essayAttachImages.length >= MAX_IMAGES ? "opacity-40 cursor-not-allowed bg-muted text-muted-foreground" : "bg-muted text-muted-foreground hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-950/20"
                   }`}
                 >
-                  <PenLine className="w-3 h-3" />{essayAttachImage ? "重新繪製" : "手寫繪圖"}
+                  <PenLine className="w-3 h-3" />手寫繪圖
                 </button>
                 <button
                   onClick={() => photoInputRef.current?.click()}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-muted text-muted-foreground hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/20 transition-colors"
+                  disabled={essayAttachImages.length >= MAX_IMAGES}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    essayAttachImages.length >= MAX_IMAGES ? "opacity-40 cursor-not-allowed bg-muted text-muted-foreground" : "bg-muted text-muted-foreground hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/20"
+                  }`}
                 >
                   <ImagePlus className="w-3 h-3" />拍照上傳
                 </button>
                 <button
                   onClick={async () => {
+                    if (essayAttachImages.length >= MAX_IMAGES) { toast.error(`最多只能附加 ${MAX_IMAGES} 張圖`); return; }
                     try {
                       const items = await navigator.clipboard.read();
                       for (const item of items) {
@@ -995,43 +1029,50 @@ function QuestionCard({
                         if (imageType) {
                           const blob = await item.getType(imageType);
                           const reader = new FileReader();
-                          reader.onload = ev => setEssayAttachImage(ev.target?.result as string);
+                          reader.onload = ev => { if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); };
                           reader.readAsDataURL(blob);
                           return;
                         }
                       }
-                      // fallback: 提示用戶先複製圖片
                       alert('請先將圖片複製（如截圖後），再點此按鈕貼上。或直接在上方答案框內按 Ctrl+V 貼上。');
                     } catch {
-                      // 如果剖貼板 API 不支援，提示用戶用 Ctrl+V
                       alert('請將圖片複製後，在上方答案框內按 Ctrl+V 貼上。');
                     }
                   }}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-muted text-muted-foreground hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-950/20 transition-colors"
+                  disabled={essayAttachImages.length >= MAX_IMAGES}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    essayAttachImages.length >= MAX_IMAGES ? "opacity-40 cursor-not-allowed bg-muted text-muted-foreground" : "bg-muted text-muted-foreground hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-950/20"
+                  }`}
                 >
                   <ImagePlus className="w-3 h-3" />貼上截圖
                 </button>
-                {essayAttachImage && (
-                  <button
-                    onClick={() => setEssayAttachImage(null)}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
-                  >
-                    <X className="w-3 h-3" />移除
-                  </button>
-                )}
               </div>
             </div>
 
-            {/* 輔助圖預覽 */}
-            {essayAttachImage ? (
-              <img
-                src={essayAttachImage}
-                alt="輔助圖"
-                className="w-full rounded border border-border object-contain max-h-48"
-              />
+            {/* 輔助圖預覽（多圖） */}
+            {essayAttachImages.length > 0 ? (
+              <div className="flex flex-wrap gap-2 mt-1">
+                {essayAttachImages.map((img, idx) => (
+                  <div key={idx} className="relative group">
+                    <img
+                      src={img}
+                      alt={`輔助圖 ${idx + 1}`}
+                      className="h-28 w-auto rounded border border-border object-contain bg-muted/20"
+                    />
+                    <button
+                      onClick={() => removeImage(idx)}
+                      className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      title={`移除第 ${idx + 1} 張圖`}
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                    <span className="absolute bottom-0.5 left-0.5 bg-black/50 text-white text-xs rounded px-1">{idx + 1}</span>
+                  </div>
+                ))}
+              </div>
             ) : (
               <p className="text-xs text-muted-foreground/60 text-center py-2">
-                可附加手寫圖表、計算過程或拍照，輔助 AI 更準確批改
+                可附加手寫圖表、計算過程或拍照（最多5張），輔助 AI 更準確批改
               </p>
             )}
           </div>
@@ -1047,19 +1088,18 @@ function QuestionCard({
               const file = e.target.files?.[0];
               if (!file) return;
               const reader = new FileReader();
-              reader.onload = ev => setEssayAttachImage(ev.target?.result as string);
+              reader.onload = ev => { if (ev.target?.result) addImage(ev.target.result as string); };
               reader.readAsDataURL(file);
               e.target.value = "";
             }}
           />
 
           {/* 送出按鈕：文字或輔助圖任一有內容即可送出 */}
-          {(essayAnswer.trim() || essayAttachImage) && (
+          {(essayAnswer.trim() || essayAttachImages.length > 0) && (
             <Button
               onClick={() => {
-                if (essayAttachImage) {
-                  // 輔助圖單獨傳入，不再拼入文字
-                  onSubmitEssay(essayAttachImage);
+                if (essayAttachImages.length > 0) {
+                  onSubmitEssay(essayAttachImages);
                 } else {
                   onSubmitEssay();
                 }
@@ -1071,7 +1111,7 @@ function QuestionCard({
               {submitting
                 ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />AI 批改中...</>
                 : <><Sparkles className="w-4 h-4 mr-2" />送出並 AI 批改
-                    {essayAttachImage && <span className="ml-1 text-xs opacity-80">(含輔助圖)</span>}
+                    {essayAttachImages.length > 0 && <span className="ml-1 text-xs opacity-80">(含{essayAttachImages.length}張輔助圖)</span>}
                   </>
               }
             </Button>
@@ -1084,7 +1124,7 @@ function QuestionCard({
                 questionText={question.questionText}
                 initialScreenshot={importToNoteScreenshot}
                 onSubmit={(dataUrl) => {
-                  setEssayAttachImage(dataUrl);
+                  addImage(dataUrl);
                   setShowDrawingCanvas(false);
                   setImportToNoteScreenshot(null);
                 }}

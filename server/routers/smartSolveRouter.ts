@@ -2036,7 +2036,8 @@ export const smartSolveStudentRouter = router({
     .input(z.object({
       questionId: z.number(),
       userAnswer: z.string(),
-      helperImageDataUrl: z.string().optional(), // 輔助圖 base64，後端上傳 S3
+      helperImageDataUrl: z.string().optional(), // 與舊版相容（單圖）
+      helperImageDataUrls: z.array(z.string()).max(5).optional(), // 新版多圖（最多5張）
     }))
     .mutation(async ({ input, ctx }) => {
       const db2 = await getDb();
@@ -2051,14 +2052,18 @@ export const smartSolveStudentRouter = router({
       let aiGrading: string | null = null;
       let aiScore: number | null = null;
 
+      // 合併新舊多圖（選擇題也需要這個變數供 S3 上傳判斷）
+      const helperImages: string[] = input.helperImageDataUrls?.length
+        ? input.helperImageDataUrls
+        : (input.helperImageDataUrl ? [input.helperImageDataUrl] : []);
+
       if (question.questionType === "multiple_choice") {
         // 選擇題：自動批改
         isCorrect = input.userAnswer.toUpperCase() === (question.correctAnswer ?? "").toUpperCase() ? 1 : 0;
       } else {
         // 簡答題：AI 批改
         const isImageAnswer = input.userAnswer.startsWith("data:image/");
-        // 輔助圖現在由 helperImageDataUrl 單獨傳入，不再從 userAnswer 解析 [IMAGE:...]
-        const hasHelperImage = !!input.helperImageDataUrl;
+        const hasHelperImage = helperImages.length > 0;
         try {
           // 圖片作答（手寫/拍照）：用視覺模型批改
           let userContent: string | Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }>;
@@ -2068,10 +2073,10 @@ export const smartSolveStudentRouter = router({
               { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
             ];
           } else if (hasHelperImage) {
-            // 文字答案 + 輔助圖（學生的手寫草稿）
+            // 文字答案 + 多張輔助圖
             userContent = [
-              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${input.userAnswer || "（無文字）"}\n請一併參考下方學生的輔助手寫圖來批改：` },
-              { type: "image_url" as const, image_url: { url: input.helperImageDataUrl!, detail: "high" as const } },
+              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${input.userAnswer || "（無文字）"}\n請一併參考下方學生的輔助手寫圖（共${helperImages.length}張）來批改：` },
+              ...helperImages.map(url => ({ type: "image_url" as const, image_url: { url, detail: "high" as const } })),
             ];
           } else {
             userContent = `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
@@ -2123,17 +2128,22 @@ export const smartSolveStudentRouter = router({
         }
       }
 
-      // 上傳輔助圖到 S3
+      // 上傳所有輔助圖到 S3（多圖支援）
       let helperImageUrl: string | null = null;
-      if (input.helperImageDataUrl) {
+      if (helperImages.length > 0) {
         try {
-          const base64Data = input.helperImageDataUrl.replace(/^data:image\/\w+;base64,/, '');
-          const buffer = Buffer.from(base64Data, 'base64');
-          const ext = input.helperImageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
-          const fileKey = `helper-images/${ctx.user.id}-${Date.now()}.${ext}`;
           const { storagePut } = await import('../storage.js');
-          const { url } = await storagePut(fileKey, buffer, `image/${ext}`);
-          helperImageUrl = url;
+          const urls: string[] = [];
+          for (let i = 0; i < helperImages.length; i++) {
+            const imgDataUrl = helperImages[i];
+            const base64Data = imgDataUrl.replace(/^data:image\/\w+;base64,/, '');
+            const buffer = Buffer.from(base64Data, 'base64');
+            const ext = imgDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+            const fileKey = `helper-images/${ctx.user.id}-${Date.now()}-${i}.${ext}`;
+            const { url } = await storagePut(fileKey, buffer, `image/${ext}`);
+            urls.push(url);
+          }
+          helperImageUrl = urls.join(','); // 多圖以逗號分隔儲存
         } catch (e) {
           console.error('[smartSolve] helper image upload error:', e);
         }
