@@ -3158,7 +3158,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <div key={idx} className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   {msg.role === 'assistant' && <Bot className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />}
                   <div className="flex flex-col gap-1 max-w-[85%]">
-                    <div className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    <div className={`rounded-2xl px-3 py-2 leading-relaxed ${
                       msg.role === 'user'
                         ? 'bg-primary text-white rounded-br-sm'
                         : 'bg-muted text-foreground rounded-bl-sm'
