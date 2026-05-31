@@ -347,6 +347,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null); // 外層捲動容器（有背景圖時用）
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const insertImageFromDataUrlRef = useRef<((src: string) => void) | null>(null);
 
   // ── 多頁狀態 ──────────────────────────────────────────────────────────────
   const [currentPage, setCurrentPage] = useState(0);
@@ -1159,7 +1160,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     img.src = src;
   }, [canvasSize, redrawAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Ctrl+V 貼上截圖到畫板（定義在 insertImageFromDataUrl 之後）
+  // 每次 insertImageFromDataUrl 更新時，同步到 ref（讓 paste listener 永遠拿到最新版）
+  useEffect(() => {
+    insertImageFromDataUrlRef.current = insertImageFromDataUrl;
+  }, [insertImageFromDataUrl]);
+
+  // Ctrl+V 貼上截圖到畫板（只掛一次，透過 ref 呼叫最新函式）
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -1172,7 +1178,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             const reader = new FileReader();
             reader.onload = ev => {
               const dataUrl = ev.target?.result as string;
-              if (dataUrl) insertImageFromDataUrl(dataUrl);
+              if (dataUrl) insertImageFromDataUrlRef.current?.(dataUrl);
             };
             reader.readAsDataURL(file);
           }
@@ -1182,7 +1188,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [insertImageFromDataUrl]);
+  }, []); // 只掛一次，不依賴 insertImageFromDataUrl
 
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
