@@ -774,13 +774,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
     // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
-    // 雙指觸控由 touchstart 事件處理（縮放/平移），此處僅允許單指書寫
-    if (e.pointerType === 'touch') {
-      // 若有多個觸控點，不觸發繪圖（雙指操作）
-      const canvas = e.currentTarget as HTMLCanvasElement;
-      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
-      if (touchCount > 1) return;
-    }
+    // 雙指觸控不觸發繪圖：使用 isPrimary 判斷是否為主要觸控點（單指）
+    if (e.pointerType === 'touch' && !e.isPrimary) return;
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const pos = getPos(e);
@@ -868,10 +863,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
     // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
-    if (e.pointerType === 'touch') {
-      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
-      if (touchCount > 1) return;
-    }
+    // 雙指觸控不觸發繪圖：使用 isPrimary 判斷
+    if (e.pointerType === 'touch' && !e.isPrimary) return;
 
     // 平移已停用
 
@@ -968,10 +961,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const currentTool = toolRef.current;
     // 允許 Apple Pencil（pen）、滑鼠（mouse）和手指單指（touch）書寫
-    if (e.pointerType === 'touch') {
-      const touchCount = (e as any).touches ? (e as any).touches.length : 1;
-      if (touchCount > 1) return;
-    }
+    // 雙指觸控不觸發繪圖：使用 isPrimary 判斷
+    if (e.pointerType === 'touch' && !e.isPrimary) return;
 
     // 平移已停用
     if (resizeHandleRef.current) { resizeHandleRef.current = null; isDrawingRef.current = false; redrawAll(); return; }

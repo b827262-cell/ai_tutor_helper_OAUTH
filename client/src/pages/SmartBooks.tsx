@@ -2167,7 +2167,12 @@ function SavedNotebook({ bookId }: { bookId: number }) {
   // 圖片筆記
   const { data: imageNotes, isLoading: imageNotesLoading, refetch: refetchImageNotes } = trpc.pdfImageNotes.listByBook.useQuery({ bookId });
   const deleteImageNoteMutation = trpc.pdfImageNotes.delete.useMutation({
-    onSuccess: () => { refetchImageNotes(); toast.success('已刪除圖片筆記'); },
+    onSuccess: () => {
+      refetchImageNotes();
+      // 同時 invalidate 全域快取，讓 BookDetail 的「手寫筆記」按鈕即時更新
+      utils.pdfImageNotes.listByBook.invalidate({ bookId });
+      toast.success('已刪除圖片筆記');
+    },
   });
   const [editingImageNote, setEditingImageNote] = useState<{ id: number; imageUrl: string; drawingJson: string | null; pageNumber: number } | null>(null);
   // 新增空白筆記
