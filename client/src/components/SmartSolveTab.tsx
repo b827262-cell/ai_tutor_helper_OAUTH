@@ -1162,9 +1162,9 @@ function QuestionCard({
             </div>
           )}
           {question.questionType === "essay" && question.modelAnswer && (
-            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-2">參考答案</p>
-              <div className="text-sm text-green-800 dark:text-green-300 prose prose-sm max-w-none prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-green-300 [&_td]:border [&_td]:border-green-300 [&_th]:border [&_th]:border-green-300 [&_th]:bg-green-100 [&_p]:leading-relaxed [&_img]:max-w-full [&_img]:rounded [&_img]:my-2">
+            <div className="bg-white dark:bg-zinc-900 border border-border rounded-lg p-3">
+              <p className="text-xs font-medium text-foreground/70 mb-2">參考答案</p>
+              <div className="text-sm text-foreground prose prose-sm max-w-none dark:prose-invert prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-border [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_p]:leading-relaxed [&_img]:max-w-full [&_img]:rounded [&_img]:my-2">
                 <RichTextRenderer content={question.modelAnswer} />
               </div>
             </div>

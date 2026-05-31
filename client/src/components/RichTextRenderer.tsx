@@ -8,6 +8,30 @@ interface RichTextRendererProps {
 }
 
 /**
+ * 清理 AI 生成的帶空格偽 HTML（如 < /td > 、< p > 變成 </td>、<p>）
+ */
+function fixSpacedHtmlTags(text: string): string {
+  // 將 < /tag > 或 < tag attr="..." > 中多餘空格移除
+  // 例：< /td > → </td>，< tdcolspan = "1" > → <td colspan="1">
+  let result = text;
+  // 修復帶空格的閉合標籤：< /tagname >
+  result = result.replace(/< \/(\w+) >/g, '</$1>');
+  // 修復帶空格的開啟標籤：< tagname >
+  result = result.replace(/< (\w+) >/g, '<$1>');
+  // 修復帶空格的屬性：< td colspan = "1" rowspan = "1" style = "..." >
+  result = result.replace(/< (\w+)((?:\s+\w+ = "[^"]*")*) >/g, (_, tag, attrs) => {
+    const fixedAttrs = attrs.replace(/(\w+) = "([^"]*)"/g, '$1="$2"');
+    return `<${tag}${fixedAttrs}>`;
+  });
+  // 修復帶空格的屬性（單引號版本）
+  result = result.replace(/< (\w+)((?:\s+\w+ = '[^']*')*) >/g, (_, tag, attrs) => {
+    const fixedAttrs = attrs.replace(/(\w+) = '([^']*)'/g, "$1='$2'");
+    return `<${tag}${fixedAttrs}>`;
+  });
+  return result;
+}
+
+/**
  * 解碼 HTML 實體
  */
 function decodeHTMLEntities(text: string): string {
@@ -37,8 +61,8 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
   // 解析內容，提取 LaTeX 公式和 HTML
   const renderContent = () => {
     try {
-      // 步驟 1：解碼 HTML 實體
-      let processedContent = decodeHTMLEntities(content);
+      // 步驟 1：修復 AI 生成的帶空格偽 HTML，再解碼 HTML 實體
+      let processedContent = decodeHTMLEntities(fixSpacedHtmlTags(content));
       
       // 步驟 2：預處理：自動識別並包裹 LaTeX 語法
       // 匹配常見的 LaTeX 命令（未被 $ 包裹的）
