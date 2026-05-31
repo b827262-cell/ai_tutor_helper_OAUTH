@@ -1975,6 +1975,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pasteNoteImages, setPasteNoteImages] = useState<string[]>([]); // base64 data URLs
   const [pasteNoteSaving, setPasteNoteSaving] = useState(false);
   const pasteNoteRef = React.useRef<HTMLDivElement>(null);
+  const [pasteNotePos, setPasteNotePos] = React.useState({ x: 0, y: 64 }); // 浮動視窗位置
+  const pasteNoteDragRef = React.useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   // 取得某書本所有有筆記的頁碼
   const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
@@ -2692,7 +2694,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
             {/* 截圖按鈕 */}
             {/* 截圖按鈕：全平台隱藏 */}
-            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：iPad 顯示手寫，電腦顯示貼圖筆記 */}
+            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：電腦和 iPad 都使用相同畫板 */}
             {!isTouchDevice && (
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
@@ -2700,11 +2702,40 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
-                onClick={() => { setPasteNoteOpen(true); }}
-                title="開啟貼圖筆記視窗（可貼上截圖）"
+                onClick={async () => {
+                  if (bookId && pdfNotePages.includes(currentPage)) {
+                    // 有筆記：查看既有筆記
+                    try {
+                      const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
+                      if (notes.length > 0) {
+                        const latest = notes[0];
+                        const bgUrl = (latest as any).backgroundImageUrl;
+                        if (bgUrl) {
+                          setPdfDrawingBg(bgUrl);
+                          setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                          setPdfDrawingPage(currentPage);
+                          setPdfDrawingNoteId(latest.id);
+                          setPdfDrawingJson(latest.drawingJson ?? undefined);
+                        } else {
+                          setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null });
+                          pendingScaleRestoreRef.current = null;
+                          setBookCaptureTs(Date.now());
+                        }
+                        return;
+                      }
+                    } catch {}
+                  }
+                  // 無筆記：直接開空白畫板（可貼截圖）
+                  setPdfDrawingBg(null);
+                  setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                  setPdfDrawingPage(currentPage);
+                  setPdfDrawingNoteId(null);
+                  setPdfDrawingJson(undefined);
+                }}
+                title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁筆記' : '開啟筆記畫板（可貼截圖）'}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>{bookId && pdfNotePages.includes(currentPage) ? '貼圖筆記' : '貼圖筆記'}</span>
+                <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '貼圖筆記'}</span>
               </button>
             )}
             {isTouchDevice && (<button
@@ -3389,15 +3420,38 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {pasteNoteOpen && !isTouchDevice && (
         <div
           className="fixed z-[60] bg-background border border-border rounded-2xl shadow-2xl flex flex-col"
-          style={{ top: 64, right: 16, width: 420, maxHeight: 'calc(100vh - 80px)' }}
+          style={{
+            top: pasteNotePos.y,
+            ...(pasteNotePos.x === 0 ? { right: 16 } : { left: pasteNotePos.x }),
+            width: 560,
+            minHeight: 480,
+            maxHeight: 'calc(100vh - 80px)'
+          }}
           ref={pasteNoteRef}
         >
-          {/* 標題列 */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+          {/* 標題列（可拖曳） */}
+          <div
+            className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0 cursor-grab active:cursor-grabbing select-none"
+            onMouseDown={e => {
+              const rect = pasteNoteRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              pasteNoteDragRef.current = { startX: e.clientX, startY: e.clientY, origX: rect.left, origY: rect.top };
+              const onMove = (me: MouseEvent) => {
+                if (!pasteNoteDragRef.current) return;
+                const dx = me.clientX - pasteNoteDragRef.current.startX;
+                const dy = me.clientY - pasteNoteDragRef.current.startY;
+                setPasteNotePos({ x: pasteNoteDragRef.current.origX + dx, y: pasteNoteDragRef.current.origY + dy });
+              };
+              const onUp = () => { pasteNoteDragRef.current = null; window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+              window.addEventListener('mousemove', onMove);
+              window.addEventListener('mouseup', onUp);
+            }}
+          >
             <div className="flex items-center gap-2">
               <ClipboardPaste className="w-4 h-4 text-primary" />
               <span className="font-semibold text-sm text-foreground">貼圖筆記</span>
               <span className="text-xs text-muted-foreground">第 {currentPage} 頁</span>
+              <span className="text-xs text-muted-foreground/50">（可拖曳移動）</span>
             </div>
             <button
               className="p-1 rounded-lg hover:bg-muted text-muted-foreground"

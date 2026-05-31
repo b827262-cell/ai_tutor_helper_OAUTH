@@ -747,10 +747,31 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       }
     };
     const onKeyUp = (e: KeyboardEvent) => { if (e.code === "Space") spaceDownRef.current = false; };
+    // Ctrl+V 貼上截圖到畫板
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            const reader = new FileReader();
+            reader.onload = ev => {
+              const dataUrl = ev.target?.result as string;
+              if (dataUrl) insertImageFromDataUrl(dataUrl);
+            };
+            reader.readAsDataURL(file);
+          }
+          break;
+        }
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); };
-  }, [redrawAll]);
+    window.addEventListener("paste", onPaste);
+    return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("paste", onPaste); };
+  }, [redrawAll, insertImageFromDataUrl]);
 
   // ── iPad 雙指觸控：阻止系統手勢，但不做縮放（避免跑版）─────────────────────
   useEffect(() => {
@@ -1127,7 +1148,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // ── 匯入圖片 ──────────────────────────────────────────────────────────────
   // 將圖片 dataURL 匹入畫板（裁切後呼叫）
-  const insertImageFromDataUrl = (src: string) => {
+  const insertImageFromDataUrl = useCallback((src: string) => {
     const img = new Image();
     img.onload = () => {
       const MAX_PX = 1200;
@@ -1157,7 +1178,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       compressedImg.src = compressedSrc;
     };
     img.src = src;
-  };
+  }, [canvasSize, redrawAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
