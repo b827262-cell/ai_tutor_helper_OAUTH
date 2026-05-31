@@ -693,16 +693,7 @@ function PracticeView({
         {/* 左側：PDF 檢視（左右滑動手勢翻頁） */}
         {showPdf && pdfUrl && (
           <div className="w-1/2 border-r flex flex-col overflow-hidden relative">
-            {/* 截圖按鈕（右上角） */}
-            <div className="absolute right-2 top-12 z-20 flex flex-col gap-1">
-              <button
-                onClick={() => handleScreenshot("ask")}
-                className="px-2 py-1.5 bg-blue-600/80 hover:bg-blue-600 text-white rounded-lg flex items-center gap-1 text-xs transition-all active:scale-95"
-                title="截圖並問AI"
-              >
-                <Camera className="w-3.5 h-3.5" />截圖
-              </button>
-            </div>
+            {/* 截圖按鈕已隱藏 */}
             <div className="flex-1 overflow-hidden">
               <PdfViewer
                 url={pdfUrl}

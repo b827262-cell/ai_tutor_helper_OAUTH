@@ -12,6 +12,27 @@ const COURSE_FREE_ACCESS_KEY = "system_course_free_access";
 // 允許學生匯出 Word 開關 key
 const STUDENT_EXPORT_WORD_KEY = "system_student_export_word_enabled";
 
+// TutorChat Tab 開關 key（智能書本內各分頁）
+const TUTOR_TAB_TOGGLE_KEYS = {
+  CHAT:          "tutor_tab_chat",          // 智能問答
+  CLASSROOM:     "tutor_tab_classroom",     // 智能課堂
+  LESSONPOINTS:  "tutor_tab_lessonpoints",  // 智能知識
+  CHAPTERS:      "tutor_tab_chapters",      // 智能書本
+  LECTURE:       "tutor_tab_lecture",       // 智能函授
+  PRACTICE:      "tutor_tab_practice",      // 智能練題
+  SOLVE:         "tutor_tab_solve",         // 智能解題
+  NOTES:         "tutor_tab_notes",         // 智能筆記
+  DRAWING_NOTES: "tutor_tab_drawing_notes", // 智能手稿
+  CALENDAR:      "tutor_tab_calendar",      // 智能考情
+} as const;
+
+const VALID_TUTOR_TAB_KEYS = [
+  "chat", "classroom", "lessonpoints", "chapters", "lecture",
+  "practice", "solve", "notes", "drawing_notes", "calendar",
+] as const;
+
+type TutorTabKey = typeof VALID_TUTOR_TAB_KEYS[number];
+
 // 功能開關的 key 定義
 const FEATURE_TOGGLE_KEYS = {
   STUDENT_PORTAL: "feature_toggle_student_portal",       // 智能專區整體開關
@@ -46,6 +67,20 @@ const INTERNAL_TOGGLE_KEYS = {
 
 type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
 type InternalToggleKey = typeof INTERNAL_TOGGLE_KEYS[keyof typeof INTERNAL_TOGGLE_KEYS];
+
+// TutorChat Tab 預設值（全部開啟）
+const DEFAULT_TUTOR_TAB_TOGGLES: Record<string, boolean> = {
+  [TUTOR_TAB_TOGGLE_KEYS.CHAT]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.CLASSROOM]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.LESSONPOINTS]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.CHAPTERS]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.LECTURE]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.PRACTICE]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.SOLVE]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.NOTES]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.DRAWING_NOTES]: true,
+  [TUTOR_TAB_TOGGLE_KEYS.CALENDAR]: true,
+};
 
 // 預設値（外部全部開啟，內部全部開啟）
 const DEFAULT_TOGGLES: Record<string, boolean> = {
@@ -129,6 +164,42 @@ const VALID_FEATURE_KEYS = [
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
 
 export const featureTogglesRouter = router({
+  // ===== TutorChat Tab 開關（公開查詢，學生端需要） =====
+  getTutorTabToggles: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) {
+        return { toggles: Object.fromEntries(VALID_TUTOR_TAB_KEYS.map(k => [k, true])) };
+      }
+      const rows = await database.select().from(systemSettings);
+      const settingsMap = new Map(rows.map(r => [r.key, r.value]));
+      const result: Record<string, boolean> = {};
+      for (const key of VALID_TUTOR_TAB_KEYS) {
+        const fullKey = `tutor_tab_${key}`;
+        result[key] = settingsMap.has(fullKey)
+          ? settingsMap.get(fullKey) === "true"
+          : (DEFAULT_TUTOR_TAB_TOGGLES[fullKey] ?? true);
+      }
+      return { toggles: result };
+    } catch {
+      return { toggles: Object.fromEntries(VALID_TUTOR_TAB_KEYS.map(k => [k, true])) };
+    }
+  }),
+
+  // 管理員更新 TutorChat Tab 開關
+  updateTutorTab: adminProcedure
+    .input(z.object({ key: z.enum(VALID_TUTOR_TAB_KEYS), enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        const fullKey = `tutor_tab_${input.key}`;
+        await setToggleValue(fullKey, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error("[featureToggles.updateTutorTab] 錯誤:", error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "更新 Tab 開關失敗" });
+      }
+    }),
+
   // ===== 全站學生存取開關 =====
   // 公開查詢：學生端需要知道是否可以存取
   getStudentAccess: publicProcedure.query(async () => {

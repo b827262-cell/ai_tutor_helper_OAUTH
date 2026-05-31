@@ -2670,7 +2670,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
-            {/* 截圖按鈕已隱藏 */}
+            {/* 截圖按鈕 */}
+            <button
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
+              onClick={() => triggerCapture()}
+              title="截取當前 PDF 頁面"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>截圖</span>
+            </button>
             {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增） */}
             <button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
