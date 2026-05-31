@@ -1574,12 +1574,14 @@ ${answerHint}${explanationHint}${extraNotes}
 
 排版規則：
 1. 【表格】：若圖片中有表格（含欄位標題、數字對齊），請輸出 <table> HTML，使用 <thead>/<tbody>/<tr>/<th>/<td>，數字欄位加 style="text-align:right"，文字欄位靠左。
-2. 【會計分錄】：若有會計分錄格式（借方/貸方縮排、金額靠右），請用 <div> 模擬：
-   - 借方科目（不縮排）：<div style="display:flex;justify-content:space-between"><span>科目名稱</span><span>金額</span></div>
-   - 貸方科目（縮排）：<div style="display:flex;justify-content:space-between;padding-left:3em"><span>科目名稱</span><span>金額</span></div>
+2. 【會計分錄】：若有會計分錄格式（借方/貳方縮排、金額靠右），請用 <table> 格式輸出，不要加表頭，縮排用空白字元或 &nbsp; 表示：
+   - 借方科目（不縮排）：<tr><td>日期</td><td>科目名稱</td><td style="text-align:right">金額</td><td></td></tr>
+   - 貳方科目（縮排）：<tr><td></td><td style="padding-left:2em">科目名稱</td><td></td><td style="text-align:right">金額</td></tr>
+   - 表格加 style="width:100%;border-collapse:collapse;font-family:monospace"
 3. 【一般段落】：用 <p> 標籤，保留換行和縮排（縮排用 style="padding-left:Xem"）。
 4. 【數學/計算式】：保留原始格式，用 <p> 包裹。
-5. 只輸出 HTML 內容（不含 <html>/<body> 標籤），不要加任何說明文字。`,
+5. 只輸出 HTML 內容（不含 <html>/<body> 標籤），不要加任何說明文字。
+6. 【重要】會計分錄的表格不要加外框，直接輸出 <table> 內容。`,
           },
           {
             role: "user",
