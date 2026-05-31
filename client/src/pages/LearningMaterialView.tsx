@@ -107,7 +107,7 @@ export default function LearningMaterialView() {
     e.target.value = '';
   }
 
-  // 獲取智能解題詳情（staleTime: 0 確保每次進入頁面都重新取得最新資料）
+  // 獲取智能題庫詳情（staleTime: 0 確保每次進入頁面都重新取得最新資料）
   const { data: materialData } = trpc.learningMaterials.getById.useQuery(
     { id: materialId },
     { staleTime: 0, refetchOnWindowFocus: true }
@@ -876,7 +876,7 @@ export default function LearningMaterialView() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => sendMessage("請提供相關的延伸智能解題和參考資源。")}
+              onClick={() => sendMessage("請提供相關的延伸智能題庫和參考資源。")}
               disabled={isStreaming}
             >
               <BookOpen className="w-4 h-4 mr-1" />

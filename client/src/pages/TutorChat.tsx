@@ -957,7 +957,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     return () => clearInterval(totalInterval);
   }, [mockPhase]);
 
-  // 老師精選題：來自智能解題（exam_set）
+  // 老師精選題：來自智能題庫（exam_set）
   const { data: teacherSources = [], isLoading: teacherSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
     { bookId, sourceType: 'exam_set' },
     { enabled: sourceMode === 'teacher' }
@@ -3445,7 +3445,7 @@ export default function TutorChat() {
       if (firstVisible) setActiveTab(firstVisible);
     }
   }, [tutorTabToggles]);
-  // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
+  // 函授跳轉（從智能筆記點擊時間點，切換到智能影音分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
   const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
@@ -3877,9 +3877,9 @@ export default function TutorChat() {
               { key: "classroom", label: "智能課堂", icon: ClipboardList },
               { key: "lessonpoints", label: "智能知識", icon: BookOpen },
               { key: "chapters", label: "智能書本", icon: BookMarked },
-              { key: "lecture", label: "智能函授", icon: GraduationCap },
+              { key: "lecture", label: "智能影音", icon: GraduationCap },
               { key: "practice", label: "智能練題", icon: ListChecks },
-              { key: "solve", label: "智能解題", icon: Brain },
+              { key: "solve", label: "智能題庫", icon: Brain },
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "drawing_notes", label: "智能手稿", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
@@ -4042,7 +4042,7 @@ export default function TutorChat() {
           <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
         </div>
       )}
-      {/* 智能解題 Tab */}
+      {/* 智能題庫 Tab */}
       {activeTab === "solve" && (
         <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
           <SmartSolveTab
@@ -4072,7 +4072,7 @@ export default function TutorChat() {
         </div>
       )}
 
-      {/* 智能函授 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
+      {/* 智能影音 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0" style={{ display: activeTab === 'lecture' ? 'flex' : 'none', flexDirection: 'column' }}>
         <LectureCourseTab subjectId={subjectIdFromUrl} bookId={bookIdNum || undefined} jumpTo={lectureJumpTo} onJumpConsumed={() => setLectureJumpTo(null)}         onOpenHandwriting={(bgImage, pdfPage) => { setLectureDrawingBgImage(bgImage); setLectureDrawingPdfPage(pdfPage ?? 0); setLectureDrawingOpen(true); }} />
       </div>
@@ -4267,7 +4267,7 @@ type ConversationItem = {
 };
 
 // =====================================================
-// LectureCourseTab：智能函授（內嵌版，使用影音課程）
+// LectureCourseTab：智能影音（內嵌版，使用影音課程）
 // =====================================================
 function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string, pdfPage?: number) => void }) {
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
@@ -4354,7 +4354,7 @@ function _LectureCourseTabOld({ subjectId }: { subjectId?: number }) {
       <div className="flex flex-col h-full">
         <div className="px-4 py-3 border-b border-border flex items-center gap-2">
           <GraduationCap className="w-4 h-4 text-primary" />
-          <span className="text-sm font-medium">智能函授</span>
+          <span className="text-sm font-medium">智能影音</span>
           {subjectId && <Badge variant="outline" className="text-xs ml-auto">類科相關課程</Badge>}
         </div>
         {coursesLoading ? (
@@ -6015,13 +6015,13 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
 
           {(() => {
-            const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能函授', '智能練題', '智能解題'];
+            const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題', '智能題庫'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
             // 只顯示系統資料夾（移除自訂資料夾功能，因為無法移動筆記到自訂資料夾）
             return SYSTEM_FOLDER_ORDER.filter(f => allFolders.includes(f));
           })().map(folder => (
             <div key={folder}>
-              {folder === '智能函授' ? (
+              {folder === '智能影音' ? (
                 <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
                   <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto">{(videoSavedQAList as any[]).length}</span>
                 </button>
@@ -6036,7 +6036,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           ))}
 
         </div>
-        {/* 筆記列表（智能函授模式時隱藏） */}
+        {/* 筆記列表（智能影音模式時隱藏） */}
         <div className="flex-1 overflow-y-auto" style={{ display: showVideoSavedQA ? 'none' : undefined }}>
           {isLoading ? (<div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>) : notes.length === 0 ? (
             <div className="p-6 text-center">

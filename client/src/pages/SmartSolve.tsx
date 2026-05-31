@@ -1,5 +1,5 @@
 /**
- * 學生端智能解題頁面
+ * 學生端智能題庫頁面
  * 功能：書本列表 → 場次選擇 → 左右分割解題（PDF 對照）→ AI 批改 → 錯題本
  */
 import { useState, useRef, useEffect } from "react";
@@ -89,7 +89,7 @@ function BookListView({ onSelectBook }: { onSelectBook: (id: number) => void }) 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">智能解題</h1>
+        <h1 className="text-3xl font-bold">智能題庫</h1>
         <p className="text-muted-foreground mt-2">選擇解題書，搭配 PDF 原文練習歷屆試題</p>
       </div>
 

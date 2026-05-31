@@ -128,7 +128,7 @@ export const examSetAdminRouter = router({
       return { success: true };
     }),
 
-  // 取得某份智能解題已關聯的考古題集列表
+  // 取得某份智能題庫已關聯的考古題集列表
   getLinkedExamSets: adminProcedure
     .input(z.object({ materialId: z.number() }))
     .query(async ({ input }) => {

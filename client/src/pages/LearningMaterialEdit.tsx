@@ -1,5 +1,5 @@
 /**
- * 智能解題編輯頁面（管理者專用）
+ * 智能題庫編輯頁面（管理者專用）
  * 獨立全頁面：左側基本資訊，右側完整題目列表（支援富文本 + 圖片貼上 + 以圖生圖）
  */
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -590,7 +590,7 @@ export default function LearningMaterialEdit() {
           返回列表
         </Button>
         <div className="h-4 w-px bg-border" />
-        <span className="font-semibold text-sm truncate max-w-md">{form.title || "編輯智能解題"}</span>
+        <span className="font-semibold text-sm truncate max-w-md">{form.title || "編輯智能題庫"}</span>
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleSaveInfo} disabled={updateMutation.isPending} className="gap-1">
             <Save className="h-3.5 w-3.5" />

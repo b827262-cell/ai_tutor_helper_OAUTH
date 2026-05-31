@@ -706,7 +706,7 @@ export default function AdminVideoCourse() {
       <div className="p-6 max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">智能函授管理</h1>
+            <h1 className="text-2xl font-bold text-gray-900">智能影音管理</h1>
             <p className="text-gray-500 mt-1 text-sm">管理影音課程、上傳字幕、AI 生成知識點</p>
           </div>
           <div className="flex items-center gap-2">
@@ -828,7 +828,7 @@ export default function AdminVideoCourse() {
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1 block">關聯書本（選填）</label>
-                <p className="text-xs text-gray-500 mb-1">設定後，學生進入該書本的智能函授只會顯示此課程</p>
+                <p className="text-xs text-gray-500 mb-1">設定後，學生進入該書本的智能影音只會顯示此課程</p>
                 <Select
                   value={editingCourse?.smartBookId != null ? String(editingCourse.smartBookId) : "none"}
                   onValueChange={v => setEditingCourse(prev => prev ? { ...prev, smartBookId: v === "none" ? null : Number(v) } : prev)}

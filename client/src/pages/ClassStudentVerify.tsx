@@ -7,7 +7,7 @@ import { GraduationCap, Lock, CheckCircle, KeyRound, User, Loader2 } from "lucid
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 
-// 班內生驗證頁面（支援課程群組 courseId 和智能解題 materialId 兩種模式）
+// 班內生驗證頁面（支援課程群組 courseId 和智能題庫 materialId 兩種模式）
 // 使用「學員編號 + 班級密碼」驗證，成功後存入資料庫，3 天有效
 // 進入時自動檢查資料庫驗證狀態，已驗證則直接跳過
 export default function ClassStudentVerify() {
@@ -33,7 +33,7 @@ export default function ClassStudentVerify() {
     { enabled: !!courseId && !isMaterialMode }
   );
 
-  // 自動查詢智能解題驗證狀態
+  // 自動查詢智能題庫驗證狀態
   const materialVerificationQuery = trpc.learningMaterials.checkVerification.useQuery(
     { materialId: materialId ? parseInt(materialId) : 0 },
     { enabled: !!materialId && isMaterialMode }
@@ -77,7 +77,7 @@ export default function ClassStudentVerify() {
     },
   });
 
-  // 驗證智能解題（learningMaterials 用）
+  // 驗證智能題庫（learningMaterials 用）
   const verifyMaterialCodeMutation = trpc.learningMaterials.verifyClassCode.useMutation({
     onSuccess: () => {
       handleVerifySuccess();
@@ -111,7 +111,7 @@ export default function ClassStudentVerify() {
       return;
     }
     if (isMaterialMode) {
-      // 智能解題模式
+      // 智能題庫模式
       verifyMaterialCodeMutation.mutate({
         materialId: parseInt(materialId!),
         studentId: studentId.trim(),

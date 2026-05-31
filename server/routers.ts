@@ -229,7 +229,7 @@ export const appRouter = router({
   smartBookLearningAdmin: smartBookLearningAdminRouter,
   smartBookMarkdown: smartBookMarkdownRouter,
 
-  // ==================== 智能解題 ====================
+  // ==================== 智能題庫 ====================
   smartSolveAdmin: smartSolveAdminRouter,
   smartSolveStudent: smartSolveStudentRouter,
 
@@ -237,7 +237,7 @@ export const appRouter = router({
   lessonPointsAdmin: lessonPointsAdminRouter,
   lessonPointsStudent: lessonPointsStudentRouter,
 
-  // ==================== 智能函授 ====================
+  // ==================== 智能影音 ====================
   videoCourseAdmin: videoCourseAdminRouter,
   videoCourseStudent: videoCourseStudentRouter,
   videoCourseQuestion: videoCourseQuestionRouter,
@@ -10979,7 +10979,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       }),
   }),
   
-  // 智能解題管理
+  // 智能題庫管理
   learningMaterials: learningMaterialsRouter,
   
   // 學習筆記管理
@@ -10995,7 +10995,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .input(z.object({ previewAsStudent: z.boolean().optional().default(false) }).optional())
       .query(async ({ ctx, input }) => {
         const previewAsStudent = input?.previewAsStudent ?? false;
-        // 智能課堂科目只來自 pdfCategories 表（與智能解題向量化完全獨立）
+        // 智能課堂科目只來自 pdfCategories 表（與智能題庫向量化完全獨立）
         const allCategories = await db.getAllPdfCategories();
         
         // 讀取隱藏科目清單（管理員可在功能開關設定中勾選隱藏）
@@ -11412,8 +11412,8 @@ ${categoryGuidelines}${context}${nextStepsInstruction}`
    - 你有特定的章節或主題想要學習嗎？
    - 你是想了解某個具體的概念、理論、或應用嗎？
 
-3. **建議上傳智能解題**：
-   - 如果你有「${ragCategoryDisplay}」的講義、教科書、或考題 PDF，歡迎上傳到「智能解題」功能
+3. **建議上傳智能題庫**：
+   - 如果你有「${ragCategoryDisplay}」的講義、教科書、或考題 PDF，歡迎上傳到「智能題庫」功能
    - 這樣我就可以基於你的實際課程內容提供更精準的引導
 
 **現在請告訴我：**

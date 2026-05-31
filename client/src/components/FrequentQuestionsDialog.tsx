@@ -31,7 +31,7 @@ export function FrequentQuestionsDialog({
   const categoryLabels: Record<string, string> = {
     exam: "考試練習",
     knowledge: "知識庫學習",
-    learning_material: "智能解題",
+    learning_material: "智能題庫",
     chapter: "章節學習",
     general: "一般問題",
   };

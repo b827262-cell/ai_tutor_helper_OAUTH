@@ -18,9 +18,9 @@ const TUTOR_TAB_TOGGLE_KEYS = {
   CLASSROOM:     "tutor_tab_classroom",     // 智能課堂
   LESSONPOINTS:  "tutor_tab_lessonpoints",  // 智能知識
   CHAPTERS:      "tutor_tab_chapters",      // 智能書本
-  LECTURE:       "tutor_tab_lecture",       // 智能函授
+  LECTURE:       "tutor_tab_lecture",       // 智能影音
   PRACTICE:      "tutor_tab_practice",      // 智能練題
-  SOLVE:         "tutor_tab_solve",         // 智能解題
+  SOLVE:         "tutor_tab_solve",         // 智能題庫
   NOTES:         "tutor_tab_notes",         // 智能筆記
   DRAWING_NOTES: "tutor_tab_drawing_notes", // 智能手稿
   CALENDAR:      "tutor_tab_calendar",      // 智能考情
@@ -37,7 +37,7 @@ type TutorTabKey = typeof VALID_TUTOR_TAB_KEYS[number];
 const FEATURE_TOGGLE_KEYS = {
   STUDENT_PORTAL: "feature_toggle_student_portal",       // 智能專區整體開關
   PRACTICE_SYSTEM: "feature_toggle_practice_system",     // 1. 練題系統
-  LEARNING_MATERIALS: "feature_toggle_learning_materials", // 2. 智能解題
+  LEARNING_MATERIALS: "feature_toggle_learning_materials", // 2. 智能題庫
   ESSAY_GRADING: "feature_toggle_essay_grading",         // 3. 申論批改
   SMART_CLASSROOM: "feature_toggle_smart_classroom",     // 4. 智能課堂
   LAW_BOOK: "feature_toggle_law_book",                   // 5. 六法全書
@@ -46,7 +46,7 @@ const FEATURE_TOGGLE_KEYS = {
   AI_QUESTION_BANK: "feature_toggle_ai_question_bank",   // 8. 智能題庫練習
   SMART_BOOKS: "feature_toggle_smart_books",             // 9. 智能書本
   ACCOUNTING: "feature_toggle_accounting",               // 10. 會計實務助手
-  VIDEO_COURSE: "feature_toggle_video_course",             // 11. 智能函授
+  VIDEO_COURSE: "feature_toggle_video_course",             // 11. 智能影音
 } as const;
 
 // 內部開關 key（管理員測試用）
@@ -95,7 +95,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.AI_QUESTION_BANK]: false,
   [FEATURE_TOGGLE_KEYS.SMART_BOOKS]: false,
   [FEATURE_TOGGLE_KEYS.ACCOUNTING]: true,
-  [FEATURE_TOGGLE_KEYS.VIDEO_COURSE]: false,              // 智能函授預設關閉（需管理員手動開啟）
+  [FEATURE_TOGGLE_KEYS.VIDEO_COURSE]: false,              // 智能影音預設關閉（需管理員手動開啟）
   // 內部預設全部開啟
   [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -446,7 +446,7 @@ export const featureTogglesRouter = router({
       }
     }),
 
-  // ===== 智能課堂：是否排除智能解題向量化的科目 =====
+  // ===== 智能課堂：是否排除智能題庫向量化的科目 =====
   getSmartClassroomExcludeLearningMaterial: protectedProcedure.query(async () => {
     try {
       const database = await getDb();

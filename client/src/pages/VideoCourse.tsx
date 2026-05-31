@@ -2668,7 +2668,7 @@ export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed,
   return (
     <div className="h-full overflow-y-auto bg-gray-50">
       <div className="p-4 max-w-2xl mx-auto">
-        <h1 className="text-xl font-bold text-gray-900 mb-1">智能函授</h1>
+        <h1 className="text-xl font-bold text-gray-900 mb-1">智能影音</h1>
         <p className="text-gray-500 text-sm mb-4">AI 輔助影音課程，邊看邊學</p>
 
         {isLoading ? (
@@ -2758,7 +2758,7 @@ export default function VideoCourse() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="p-4 max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">智能函授</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-2">智能影音</h1>
       <p className="text-gray-500 text-sm mb-6">AI 輔助影音課程，邊看邊學</p>
 
       {isLoading ? (

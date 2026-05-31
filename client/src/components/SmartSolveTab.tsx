@@ -1,6 +1,6 @@
 /**
- * 智能解題 Tab 元件
- * 嵌入在 TutorChat.tsx 的「智能解題」Tab 中
+ * 智能題庫 Tab 元件
+ * 嵌入在 TutorChat.tsx 的「智能題庫」Tab 中
  * 功能：依教科書 ID 查詢關聯解題書 → 場次選擇 → 左右分割解題（PDF 對照）→ AI 批改 → 錯題本
  * 新增：鍵盤左右鍵翻題、PDF 大型上下頁按鈕（PAD 友善）、截圖裁切貼入、收藏筆記、問AI
  */
@@ -399,7 +399,7 @@ function PracticeView({
   // pdfContainerRef 已不需要，改用 PdfViewer 的 onCapture prop
 
   const saveNote = trpc.savedNotes.save.useMutation({
-    onSuccess: () => toast.success("已收藏到智能筆記「智能解題」資料夾"),
+    onSuccess: () => toast.success("已收藏到智能筆記「智能題庫」資料夾"),
     onError: (e) => toast.error("收藏失敗：" + e.message),
   });
 
@@ -542,7 +542,7 @@ function PracticeView({
       question: currentQuestion.questionText ?? undefined,
       content: noteContent,
       subjectName: subjectName ?? undefined,
-      folderName: "智能解題",
+      folderName: "智能題庫",
     });
   }, [currentQuestion, bookId, subjectName, lastResult, saveNote]);
 

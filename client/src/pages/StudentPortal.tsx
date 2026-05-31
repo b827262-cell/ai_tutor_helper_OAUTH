@@ -48,11 +48,11 @@ export default function StudentPortal() {
     smart_books: pwdRequired_books, accounting: pwdRequired_accounting, video_course: pwdRequired_video,
   };
   const FEATURE_LABELS_MAP: Record<string, string> = {
-    practice_system: '練題系統', learning_materials: '智能解題',
+    practice_system: '練題系統', learning_materials: '智能題庫',
     essay_grading: '申論批改', smart_classroom: '智能課堂',
     law_book: '六法全書', material_qa: '教材Q&A',
     auditory_hall: '知識達試聽館', ai_question_bank: '智能題庫練習',
-    smart_books: '智能書本', accounting: '會計實務助手', video_course: '智能函授',
+    smart_books: '智能書本', accounting: '會計實務助手', video_course: '智能影音',
   };
 
   // 需要密碼時彈出對話框，否則直接跳轉
@@ -199,14 +199,14 @@ export default function StudentPortal() {
             </Card>
           )}
 
-          {/* 2. 智能解題 */}
+          {/* 2. 智能題庫 */}
           {show("learning_materials") && (
             <Card className="hover:shadow-lg transition-shadow">
               <CardHeader>
                 <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
                   <FileText className="w-6 h-6 text-green-500" />
                 </div>
-                <CardTitle>智能解題</CardTitle>
+                <CardTitle>智能題庫</CardTitle>
                 <CardDescription>
                   智能補充老師簡答，逐步詳解解題思路，讓每道考題都能徹底搞懂。
                 </CardDescription>
@@ -402,14 +402,14 @@ export default function StudentPortal() {
             </CardContent>
           </Card>)}
 
-          {/* 智能函授 */}
+          {/* 智能影音 */}
           {show("video_course") && (
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
                 <Video className="w-6 h-6 text-purple-500" />
               </div>
-              <CardTitle>智能函授</CardTitle>
+              <CardTitle>智能影音</CardTitle>
               <CardDescription>
                 影音課程學習，AI 即時解答，字幕同步顯示，知識點一鍵跳轉，隨時暫停發問。
               </CardDescription>

@@ -89,7 +89,7 @@ function SubjectList({
                     <p className="text-muted-foreground">• 每次提問：<span className="text-orange-500 font-medium">-1 點</span></p>
                   </div>
                   <div className="bg-gray-50 rounded-xl p-3">
-                    <p className="font-semibold text-foreground mb-2">🎧 智能函授 / 其他功能</p>
+                    <p className="font-semibold text-foreground mb-2">🎧 智能影音 / 其他功能</p>
                     <p className="text-muted-foreground">• 每次提問：<span className="text-orange-500 font-medium">-1 點</span></p>
                   </div>
                   <p className="text-xs text-muted-foreground pt-1">💡 每日登入可獲得免費點數，購書憑證可額外獲得贈點。</p>

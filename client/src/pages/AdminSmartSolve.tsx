@@ -1,5 +1,5 @@
 /**
- * 智能解題管理後台
+ * 智能題庫管理後台
  * 功能：解題書上傳 → AI 場次偵測 → 題目拆解 → 審核
  */
 import { useState, useRef, useEffect } from "react";
@@ -555,7 +555,7 @@ export default function AdminSmartSolve() {
         {/* 頂部麥包屑 */}
         <div className="border-b px-6 py-3 flex items-center gap-2 text-sm text-muted-foreground bg-background shrink-0 z-10">
           <button onClick={() => { setViewMode("list"); setSelectedBookId(null); setSelectedSessionId(null); }} className="hover:text-foreground transition-colors">
-            智能解題管理
+            智能題庫管理
           </button>
           {selectedBookId && bookDetail && (
             <>
@@ -1058,7 +1058,7 @@ export default function AdminSmartSolve() {
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h1 className="text-2xl font-bold">智能解題管理</h1>
+                  <h1 className="text-2xl font-bold">智能題庫管理</h1>
                   <p className="text-sm text-muted-foreground mt-1">上傳解題書 PDF，AI 自動偵測場次並拆解題目</p>
                 </div>
                 <Button onClick={() => setShowUploadDialog(true)}>
