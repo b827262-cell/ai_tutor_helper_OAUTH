@@ -472,16 +472,16 @@ export default function PdfViewer({
     onPageChange?.(next);
   };
 
-  const MAX_SCALE = 1.5; // 最大 150%
-  const MIN_SCALE = 0.7; // 最小 70%
+  const MAX_SCALE = 2.0; // 最大 200%
+  const MIN_SCALE = 0.5; // 最小 50%
   const zoomIn = () => {
     // 用 scale（externalScale ?? internalScale）計算，避免外部調整後 internalScale 與 scale 不同步
-    const next = Math.min(scale + 0.25, MAX_SCALE);
+    const next = Math.min(Math.round((scale + 0.1) * 10) / 10, MAX_SCALE);
     setInternalScale(next);
     onScaleChange?.(next);
   };
   const zoomOut = () => {
-    const next = Math.max(scale - 0.25, MIN_SCALE);
+    const next = Math.max(Math.round((scale - 0.1) * 10) / 10, MIN_SCALE);
     setInternalScale(next);
     onScaleChange?.(next);
   };
@@ -553,11 +553,11 @@ export default function PdfViewer({
       let newScale = currentScale;
       if (changeRatio > 1 + STEP_THRESHOLD) {
         // 兩指張開：放大 10%
-        newScale = Math.min(1.5, currentScale + STEP_SIZE); // 最大 150%
+        newScale = Math.min(2.0, currentScale + STEP_SIZE); // 最大 200%
         pinchLastStepDist.current = dist;
       } else if (changeRatio < 1 - STEP_THRESHOLD) {
         // 兩指小小：縮小 10%
-        newScale = Math.max(0.7, currentScale - STEP_SIZE); // 最小 70%
+        newScale = Math.max(0.5, currentScale - STEP_SIZE); // 最小 50%
         pinchLastStepDist.current = dist;
       } else {
         // 尚未達到閾値，不觸發縮放

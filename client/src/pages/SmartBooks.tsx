@@ -3162,10 +3162,10 @@ function BookDetail({
           {/* PDF 縮放按鈕 */}
           <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden">
             <button
-              onClick={() => setSplitNoteScale(s => Math.max(0.7, s - 0.25))}
-              disabled={splitNoteScale <= 0.7}
+              onClick={() => setSplitNoteScale(s => Math.max(0.5, Math.round((s - 0.1) * 10) / 10))}
+              disabled={splitNoteScale <= 0.5}
               className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
-              title="縮小 (-25%)"
+              title="縮小 (-10%)"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -3177,10 +3177,10 @@ function BookDetail({
               {Math.round(splitNoteScale * 100)}%
             </button>
             <button
-              onClick={() => setSplitNoteScale(s => Math.min(2.0, s + 0.25))}
+              onClick={() => setSplitNoteScale(s => Math.min(2.0, Math.round((s + 0.1) * 10) / 10))}
               disabled={splitNoteScale >= 2.0}
               className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
-              title="放大 (+25%)"
+              title="放大 (+10%)"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
