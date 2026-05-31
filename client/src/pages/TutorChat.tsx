@@ -1946,6 +1946,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
   const utils = trpc.useUtils();
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
+  const [pdfDrawingKey, setPdfDrawingKey] = useState(0); // 每次開啟畫板時遞增，強制重新掛載
   const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 截圖）
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
@@ -1988,7 +1989,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 截圖並開啟畫板
   const openPdfDrawingCanvas = React.useCallback((capturedDataUrl: string) => {
     setPdfDrawingBg(capturedDataUrl);
-    setPdfDrawingOpen(true);
+    setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
     setPdfDrawingPage(currentPage);
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
@@ -2149,7 +2150,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setPendingViewNoteCapture(null);
       // 若有儲存的 PDF 底圖（S3 URL），直接使用，不用新截圖
       setPdfDrawingBg(backgroundImageUrl ?? dataUrl);
-      setPdfDrawingOpen(true);
+      setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
       setPdfDrawingPage(currentPage);
       setPdfDrawingNoteId(noteId);
       setPdfDrawingJson(drawingJson);
@@ -2665,7 +2666,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       const bgUrl = (latest as any).backgroundImageUrl;
                       if (bgUrl) {
                         setPdfDrawingBg(bgUrl);
-                        setPdfDrawingOpen(true);
+                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
                         setPdfDrawingPage(currentPage);
                         setPdfDrawingNoteId(latest.id);
                         setPdfDrawingJson(latest.drawingJson ?? undefined);
@@ -2680,7 +2681,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 }
                 // 無筆記：直接開空白畫板（不截圖 PDF 為背景）
                 setPdfDrawingBg(null);
-                setPdfDrawingOpen(true);
+                setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
                 setPdfDrawingPage(currentPage);
                 setPdfDrawingNoteId(null);
                 setPdfDrawingJson(undefined);
@@ -3000,6 +3001,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {pdfDrawingOpen && (
         <div className="fixed inset-0 z-50 bg-background flex flex-col">
           <DrawingCanvas
+            key={pdfDrawingKey}
             backgroundImage={pdfDrawingBg ?? undefined}
             initialPagesJson={pdfDrawingJson}
             noteMode={true}
@@ -3260,7 +3262,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             if (action === 'note') {
               // 匯入手寫筆記：以截圖為背景開啟畫板
               setPdfDrawingBg(editedDataUrl);
-              setPdfDrawingOpen(true);
+              setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
               setPdfDrawingPage(currentPage);
               setPdfDrawingNoteId(null);
               setPdfDrawingJson(undefined);
@@ -6351,6 +6353,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: (page: number) => void }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
+  const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
+  const [editingTitleValue, setEditingTitleValue] = useState("");
   // 燈笥對應的筆記資料（用於燈笥中的編輯按鈕）
   const [lightboxNote, setLightboxNote] = useState<{ id: number; pageNumber: number; imageUrl: string; backgroundImageUrl?: string | null; drawingJson?: string | null; source?: string } | null>(null);
   // 繼續編輯的筆記資料
@@ -6360,10 +6364,18 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const utils = trpc.useUtils();
 
-  const { data: notes, isLoading } = trpc.pdfImageNotes.listByBook.useQuery(
+  const updateTitleMutation = trpc.pdfImageNotes.updateTitle.useMutation({
+    onSuccess: () => {
+      utils.pdfImageNotes.listByBook.invalidate({ bookId });
+      setEditingTitleId(null);
+    },
+  });
+  const { data: rawNotes, isLoading } = trpc.pdfImageNotes.listByBook.useQuery(
     { bookId },
     { enabled: bookId > 0 }
   );
+  // 最新的在前（按 createdAt 降序）
+  const notes = rawNotes ? [...rawNotes].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) : rawNotes;
 
   const deleteMutation = trpc.pdfImageNotes.delete.useMutation({
     onSuccess: () => {
@@ -6555,6 +6567,37 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
                               alt={note.title ?? `第 ${note.pageNumber} 頁`}
                               className="w-full h-full object-cover"
                             />
+                          </div>
+                          {/* 標題（可點擊編輯） */}
+                          <div className="px-1.5 pt-1">
+                            {editingTitleId === note.id ? (
+                              <input
+                                autoFocus
+                                className="w-full text-xs border border-orange-300 rounded px-1 py-0.5 outline-none bg-orange-50"
+                                value={editingTitleValue}
+                                onChange={e => setEditingTitleValue(e.target.value)}
+                                onBlur={() => {
+                                  if (editingTitleValue.trim()) {
+                                    updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
+                                  } else {
+                                    setEditingTitleId(null);
+                                  }
+                                }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    if (editingTitleValue.trim()) updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
+                                    else setEditingTitleId(null);
+                                  }
+                                  if (e.key === 'Escape') setEditingTitleId(null);
+                                }}
+                              />
+                            ) : (
+                              <p
+                                className="text-xs truncate cursor-pointer hover:text-orange-600 text-muted-foreground"
+                                title="點擊編輯標題"
+                                onClick={() => { setEditingTitleId(note.id); setEditingTitleValue(note.title ?? `第 ${note.pageNumber} 頁`); }}
+                              >{note.title || `第 ${note.pageNumber} 頁`}</p>
+                            )}
                           </div>
                           {/* 操作列 */}
                           {!selectMode && (

@@ -208,6 +208,24 @@ export const pdfImageNotesRouter = router({
       return rows;
     }),
 
+  // 更新筆記標題
+  updateTitle: protectedProcedure
+    .input(z.object({ id: z.number(), title: z.string().min(1).max(200) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .update(pdfImageNotes)
+        .set({ title: input.title, updatedAt: Date.now() })
+        .where(
+          and(
+            eq(pdfImageNotes.id, input.id),
+            eq(pdfImageNotes.userId, ctx.user.id)
+          )
+        );
+      return { success: true };
+    }),
+
   // 删除圖片筆記
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
