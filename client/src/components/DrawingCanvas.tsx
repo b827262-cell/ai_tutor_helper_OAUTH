@@ -1595,28 +1595,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           ))}
 
-          {/* 螢光筆選色（移到第一行，避免開分頁擠壓選色） */}
-          {tool === "highlighter" && (
-            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
-              <span className="text-xs text-muted-foreground mr-0.5">螢光:</span>
-              {HIGHLIGHT_COLORS.map(c => (
-                <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
-                  className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                  style={{ backgroundColor: c.value }} />
-              ))}
-            </div>
-          )}
 
-          {/* 顏色選色（移到第一行，橡皮和螢光筆時隱藏） */}
-          {tool !== "eraser" && tool !== "highlighter" && (
-            <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5">
-              {COLORS.map(c => (
-                <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
-                  className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
-                  style={{ backgroundColor: c.value }} />
-              ))}
-            </div>
-          )}
 
           <div className="flex-1" />
 
@@ -1647,8 +1626,29 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
         {/* 第二行：顏色/線寬/橡皮（左）+ 頁碼控制 + 操作按鈕（右） */}
         <div className="flex items-center gap-2">
-          {/* 左側：線寬/字體/橡皮大小（顏色已移到第一行） */}
+          {/* 左側：顏色選色 + 線寬/字體/橡皮大小 */}
           <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto">
+            {/* 螢光筆選色 */}
+            {tool === "highlighter" && (
+              <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0">
+                <span className="text-xs text-muted-foreground mr-0.5">螢光:</span>
+                {HIGHLIGHT_COLORS.map(c => (
+                  <button key={c.value} onClick={() => setHighlightColor(c.value)} title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${highlightColor === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                    style={{ backgroundColor: c.value }} />
+                ))}
+              </div>
+            )}
+            {/* 顏色選色（橡皮和螢光筆時隱藏） */}
+            {tool !== "eraser" && tool !== "highlighter" && (
+              <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0">
+                {COLORS.map(c => (
+                  <button key={c.value} onClick={() => setColor(c.value)} title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${color === c.value ? "border-gray-800 dark:border-white scale-125" : "border-transparent"}`}
+                    style={{ backgroundColor: c.value }} />
+                ))}
+              </div>
+            )}
             {(tool === "pen" || ["line","rect","circle","ellipse","arrow","arrow2"].includes(tool)) && (
               <div className="flex items-center gap-0.5">
                 {WIDTHS.map(w => (
