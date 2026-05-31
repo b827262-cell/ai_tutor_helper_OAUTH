@@ -1186,8 +1186,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         }
       }
     };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
   }, []); // 只掛一次，不依賴 insertImageFromDataUrl
 
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
