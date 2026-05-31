@@ -11,7 +11,7 @@ import {
   BookOpen, Calendar, FileText, NotebookPen, CheckSquare,
   Square, AlertTriangle, Tag, ImagePlus, MessageSquare,
   Highlighter, Folder, FolderOpen,
-  FolderPlus, PenLine, ExternalLink, ZoomIn, Layers,
+  FolderPlus, PenLine, ExternalLink, ZoomIn, Layers, Video,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -844,6 +844,26 @@ export default function MyNotes() {
                             <div className="p-2">
                               <p className="text-xs font-medium truncate">{note.title || `第 ${note.pageNumber} 頁筆記`}</p>
                               <p className="text-xs text-muted-foreground">PDF 第 {note.pageNumber} 頁</p>
+                              {note.videoTimeSec != null && note.videoTimeSec > 0 && (
+                                <button
+                                  className="mt-0.5 flex items-center gap-1 text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors w-full"
+                                  title="點擊跳回影片該時間點"
+                                  onClick={() => {
+                                    const sec = note.videoTimeSec!;
+                                    const m = Math.floor(sec / 60);
+                                    const s = sec % 60;
+                                    const timeStr = `${m}:${String(s).padStart(2, '0')}`;
+                                    if (note.unitId) {
+                                      navigate(`/video-course?unitId=${note.unitId}&t=${sec}`);
+                                    } else {
+                                      toast.info(`截圖時間：${timeStr}`);
+                                    }
+                                  }}
+                                >
+                                  <Video className="w-3 h-3 flex-shrink-0" />
+                                  <span className="truncate">影片 {(() => { const sec = note.videoTimeSec!; const m = Math.floor(sec / 60); const s = sec % 60; return `${m}:${String(s).padStart(2, '0')}`; })()}</span>
+                                </button>
+                              )}
                               <p className="text-xs text-muted-foreground/60">{new Date(note.updatedAt).toLocaleDateString('zh-TW')}</p>
                             </div>
                             {/* 操作按鈕 */}

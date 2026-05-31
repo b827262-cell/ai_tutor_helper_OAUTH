@@ -13,6 +13,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import PdfViewer, { type HighlightMark } from "@/components/PdfViewer";
+import DrawingCanvas from "@/components/DrawingCanvas";
 import {
   ChevronLeft,
   ChevronRight,
@@ -45,6 +46,8 @@ import {
   Undo2,
   Hand,
   PenLine,
+  Scissors,
+  NotebookPen,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -436,6 +439,14 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [pdfScreenshotSrc, setPdfScreenshotSrc] = useState<string | null>(null);
   // 儲存 PdfViewer 暴露的同步截圖函數（用於手寫筆記背景）
   const pdfCaptureFnRef = useRef<(() => string | null) | null>(null);
+  // 截取可視區域純 PDF canvas（不含浮水印）的函數
+  const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
+  // 截圖畫板相關 state
+  const [pdfSnapshotOpen, setPdfSnapshotOpen] = useState(false); // 畫板是否開啟
+  const [pdfSnapshotBg, setPdfSnapshotBg] = useState<string | null>(null); // 截圖底圖
+  const [pdfSnapshotTimeSec, setPdfSnapshotTimeSec] = useState<number>(0); // 截圖時影片秒數
+  const [pdfSnapshotKey, setPdfSnapshotKey] = useState(0); // 強制重新挂載畫板
+  const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
   const [showPdfSidebar, setShowPdfSidebar] = useState(true);
   // showPdfChat 已停用：AI 問答統一由右下角發問
   const [showPdfChat] = useState(false);
@@ -596,6 +607,17 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   });
 
   const getPageFullTextMutation = trpc.tutorPublic.getPageFullText.useMutation();
+  const trpcUtils = trpc.useUtils();
+  const saveSnapshotNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: () => {
+      setIsSavingSnapshot(false);
+      setPdfSnapshotOpen(false);
+      setPdfSnapshotBg(null);
+      trpcUtils.pdfImageNotes.listAll.invalidate();
+      toast.success('畫板重點已存入智能手稿！');
+    },
+    onError: () => { setIsSavingSnapshot(false); toast.error('儲存失敗，請稍後再試'); },
+  });
 
   // 若已兌換過，直接設定 voucherCode
   React.useEffect(() => {
@@ -1595,6 +1617,25 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                   <div className="flex-1" />
 
+                  {/* 截圖畫板重點按鈕 */}
+                  {selectedBook?.pdfUrl && (
+                    <button
+                      onClick={() => {
+                        const dataUrl = pdfViewportCaptureFnRef.current?.();
+                        if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
+                        setPdfSnapshotBg(dataUrl);
+                        setPdfSnapshotTimeSec(currentSec);
+                        setPdfSnapshotKey(k => k + 1);
+                        setPdfSnapshotOpen(true);
+                      }}
+                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors font-medium"
+                      title="截取目前畫面畫重點，存入智能手稿"
+                    >
+                      <NotebookPen className="w-3.5 h-3.5" />
+                      <span>畫重點</span>
+                    </button>
+                  )}
+
 {/* 截圖問AI按鈕已隱藏 */}
 
                   {/* 儲存中提示：緊接在截圖按鈕後，用 fixed 定位不佔排版空間 */}
@@ -1611,7 +1652,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
               </div>
 
               {/* PDF 內容區 */}
-              <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
+              <div className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }}>
                 {!selectedBook?.pdfUrl ? (
                   <div className="flex-1 flex flex-col items-center justify-center gap-4">
                     <div className="text-center text-muted-foreground">
@@ -1645,7 +1686,71 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     onPanModeChange={setPdfIsPanMode}
                     onScaleChange={setPdfScale}
                     onCaptureReady={(fn) => { pdfCaptureFnRef.current = fn; }}
+                    onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
                   />
+                )}
+
+                {/* 截圖畫板 overlay：覆蓋在 PDF 上方，右側影片繼續播放 */}
+                {pdfSnapshotOpen && pdfSnapshotBg && selectedBookId && (
+                  <div className="absolute inset-0 z-40 bg-background flex flex-col">
+                    {/* 畫板標題列 */}
+                    <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/50 flex-shrink-0">
+                      <NotebookPen className="w-4 h-4 text-amber-600" />
+                      <span className="text-sm font-semibold text-foreground">畫重點</span>
+                      <span className="text-xs text-muted-foreground">第 {pdfCurrentPage} 頁</span>
+                      {pdfSnapshotTimeSec > 0 && (
+                        <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">
+                          ▶ {secToDisplay(pdfSnapshotTimeSec)}
+                        </span>
+                      )}
+                      <div className="flex-1" />
+                      <button
+                        onClick={() => { setPdfSnapshotOpen(false); setPdfSnapshotBg(null); }}
+                        className="w-7 h-7 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                        title="關閉畫板"
+                      ><X className="w-4 h-4" /></button>
+                    </div>
+                    {/* DrawingCanvas 使用截圖為背景 */}
+                    <div className="flex-1 overflow-hidden">
+                      <DrawingCanvas
+                        key={pdfSnapshotKey}
+                        backgroundImage={pdfSnapshotBg}
+                        submitLabel="存入智能手稿"
+                        onSubmit={(imageDataUrl) => {
+                          if (!selectedBookId || isSavingSnapshot) return;
+                          setIsSavingSnapshot(true);
+                          const timeLabel = pdfSnapshotTimeSec > 0 ? ` @ ${secToDisplay(pdfSnapshotTimeSec)}` : '';
+                          saveSnapshotNoteMutation.mutate({
+                            bookId: selectedBookId,
+                            pageNumber: pdfCurrentPage,
+                            source: 'lecture',
+                            imageDataUrl,
+                            backgroundImageDataUrl: pdfSnapshotBg,
+                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
+                            videoTimeSec: pdfSnapshotTimeSec > 0 ? pdfSnapshotTimeSec : undefined,
+                            unitId: unitId ? Number(unitId) : undefined,
+                          });
+                        }}
+                        onCancel={() => { setPdfSnapshotOpen(false); setPdfSnapshotBg(null); }}
+                        onSave={(imageDataUrl) => {
+                          if (!selectedBookId || isSavingSnapshot) return;
+                          setIsSavingSnapshot(true);
+                          const timeLabel = pdfSnapshotTimeSec > 0 ? ` @ ${secToDisplay(pdfSnapshotTimeSec)}` : '';
+                          saveSnapshotNoteMutation.mutate({
+                            bookId: selectedBookId,
+                            pageNumber: pdfCurrentPage,
+                            source: 'lecture',
+                            imageDataUrl,
+                            backgroundImageDataUrl: pdfSnapshotBg,
+                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
+                            videoTimeSec: pdfSnapshotTimeSec > 0 ? pdfSnapshotTimeSec : undefined,
+                            unitId: unitId ? Number(unitId) : undefined,
+                          });
+                        }}
+                        saveLabel="存入手稿"
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -2709,9 +2814,14 @@ export function VideoCourseEmbedded({ subjectId, bookId, jumpTo, onJumpConsumed,
 // ==================== 課程列表 ====================
 export default function VideoCourse() {
   const { data: courses, isLoading } = trpc.videoCourseStudent.listCourses.useQuery();
-  const [view, setView] = useState<View>("courses");
+  // 解析 URL 參數（從智能手稿點擊跳回影片用）
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlUnitId = urlParams.get('unitId') ? Number(urlParams.get('unitId')) : null;
+  const urlTimeSec = urlParams.get('t') ? Number(urlParams.get('t')) : undefined;
+  const [view, setView] = useState<View>(() => urlUnitId ? 'unit-player' : 'courses');
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
-  const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<number | null>(urlUnitId);
+  const [initialTimeSec] = useState<number | undefined>(urlTimeSec);
   const [courseUnitIds, setCourseUnitIds] = useState<number[]>([]);
   const [, navigate] = useLocation();
 
@@ -2739,6 +2849,7 @@ export default function VideoCourse() {
         unitId={selectedUnitId}
         onBack={() => { setView("course-detail"); }}
         onNextUnit={hasNextUnit ? handleNextUnit : undefined}
+        initialTimeSec={initialTimeSec}
       />
     );
   }

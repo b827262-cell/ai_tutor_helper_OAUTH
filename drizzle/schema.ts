@@ -3918,6 +3918,8 @@ export const pdfImageNotes = mysqlTable("pdf_image_notes", {
   backgroundImageUrl: varchar("background_image_url", { length: 1000 }), // S3 URL（原始 PDF 底圖，不含筆跡，供繼續編輯用）
   drawingJson: longtext("drawing_json"),           // 繪圖板向量資料 JSON（DrawItem[]），供繼續編輯
   sortOrder: int("sort_order").default(0).notNull(), // 同頁排序
+  videoTimeSec: int("video_time_sec"),               // 截圖時影片秒數（null = 非影音來源）
+  unitId: int("unit_id"),                             // 課程單元 ID（用於跳回影片）
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },

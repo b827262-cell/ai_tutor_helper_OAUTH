@@ -89,6 +89,8 @@ export const pdfImageNotesRouter = router({
         title: z.string().optional(),
         id: z.number().optional(),          // 若有則覆蓋，否則新增
         overwriteId: z.number().optional(), // 對映舊版參數名
+        videoTimeSec: z.number().optional(), // 截圖時影片秒數
+        unitId: z.number().optional(),       // 課程單元 ID
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -175,6 +177,8 @@ export const pdfImageNotesRouter = router({
           backgroundImageUrl: resolvedBgImageUrl,
           drawingJson: input.drawingJson ?? null,
           sortOrder: existingRows.length,
+          videoTimeSec: input.videoTimeSec ?? null,
+          unitId: input.unitId ?? null,
           createdAt: now,
           updatedAt: now,
         });
@@ -196,6 +200,8 @@ export const pdfImageNotesRouter = router({
           source: pdfImageNotes.source,
           title: pdfImageNotes.title,
           imageUrl: pdfImageNotes.imageUrl,
+          videoTimeSec: pdfImageNotes.videoTimeSec,
+          unitId: pdfImageNotes.unitId,
           createdAt: pdfImageNotes.createdAt,
           updatedAt: pdfImageNotes.updatedAt,
           bookTitle: smartBooks.title,

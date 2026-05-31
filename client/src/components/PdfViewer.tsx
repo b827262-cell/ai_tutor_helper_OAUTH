@@ -115,6 +115,8 @@ interface PdfViewerProps {
   onScaleChange?: (scale: number) => void;
   /** 截圖函數準備就緒回調（將截圖函數暴露給父層） */
   onCaptureReady?: (captureFn: () => string | null) => void;
+  /** 截取目前可視區域純 PDF canvas（不含浮水印）的函數暴露給父層 */
+  onViewportCaptureReady?: (captureFn: () => string | null) => void;
 }
 
 export default function PdfViewer({
@@ -150,6 +152,7 @@ export default function PdfViewer({
   onPanModeChange,
   onScaleChange,
   onCaptureReady,
+  onViewportCaptureReady,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -304,6 +307,71 @@ export default function PdfViewer({
       onCaptureReady(captureForParent);
     }
   }, [onCaptureReady, captureForParent]);
+
+  // 截取目前可視區域純 PDF canvas（不含浮水印）
+  const captureViewportOnly = useCallback((): string | null => {
+    const container = containerRef.current;
+    if (!container) return null;
+    // 找到 PDF.js 渲染的主 canvas（面積最大的，排除 overlay canvas）
+    const canvases = Array.from(container.querySelectorAll('canvas')) as HTMLCanvasElement[];
+    let mainCanvas: HTMLCanvasElement | null = null;
+    let maxArea = 0;
+    canvases.forEach(c => {
+      if (c === highlightCanvasRef.current) return; // 排除 overlay
+      const area = c.width * c.height;
+      if (area > maxArea) { maxArea = area; mainCanvas = c; }
+    });
+    if (!mainCanvas) return null;
+    try {
+      // 取得容器可視區域（scrollTop/scrollLeft）
+      const scrollTop = container.scrollTop;
+      const scrollLeft = container.scrollLeft;
+      const viewW = container.clientWidth;
+      const viewH = container.clientHeight;
+      // 取得 canvas 相對於容器的位置
+      const canvasRect = mainCanvas.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const canvasLeft = canvasRect.left - containerRect.left + scrollLeft;
+      const canvasTop = canvasRect.top - containerRect.top + scrollTop;
+      // canvas 的 CSS 顯示尺寸
+      const cssW = canvasRect.width;
+      const cssH = canvasRect.height;
+      // 計算可視區域與 canvas 的交集（CSS 座標）
+      const visLeft = Math.max(0, scrollLeft - canvasLeft);
+      const visTop = Math.max(0, scrollTop - canvasTop);
+      const visRight = Math.min(cssW, scrollLeft + viewW - canvasLeft);
+      const visBottom = Math.min(cssH, scrollTop + viewH - canvasTop);
+      if (visRight <= visLeft || visBottom <= visTop) {
+        // 可視區域與 canvas 無交集，直接回傳整個 canvas
+        return mainCanvas.toDataURL('image/jpeg', 0.92);
+      }
+      // 換算到 canvas 像素座標（canvas 像素 vs CSS 像素的比例）
+      const dpr = mainCanvas.width / cssW;
+      const srcX = Math.round(visLeft * dpr);
+      const srcY = Math.round(visTop * dpr);
+      const srcW = Math.round((visRight - visLeft) * dpr);
+      const srcH = Math.round((visBottom - visTop) * dpr);
+      // 建立輸出 canvas，只包含可視區域
+      const out = document.createElement('canvas');
+      out.width = srcW;
+      out.height = srcH;
+      const ctx = out.getContext('2d');
+      if (!ctx) return mainCanvas.toDataURL('image/jpeg', 0.92);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, srcW, srcH);
+      ctx.drawImage(mainCanvas, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+      return out.toDataURL('image/jpeg', 0.92);
+    } catch {
+      return null;
+    }
+  }, [highlightCanvasRef]);
+
+  // 將 captureViewportOnly 暴露給父層
+  useEffect(() => {
+    if (onViewportCaptureReady) {
+      onViewportCaptureReady(captureViewportOnly);
+    }
+  }, [onViewportCaptureReady, captureViewportOnly]);
 
   // 當 captureTs 變化時自動截圖（使用 useRef 記錄上次的値，避免元件挂載時自動觸發）
   const prevCaptureTsRef = useRef<number>(captureTs ?? 0);
