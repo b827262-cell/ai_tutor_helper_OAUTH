@@ -4094,6 +4094,7 @@ export default function TutorChat() {
             onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }}
             onGoToBook={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }}
             onGoToLecture={(_pg) => { setActiveTab('lecture'); }}
+            isTabVisible={isTabVisible}
           />
         </div>
       )}
@@ -5417,7 +5418,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
-function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA, onGoToBook, onGoToLecture }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean; onGoToBook?: (page: number) => void; onGoToLecture?: (page: number) => void }) {
+function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA, onGoToBook, onGoToLecture, isTabVisible }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean; onGoToBook?: (page: number) => void; onGoToLecture?: (page: number) => void; isTabVisible?: (key: string) => boolean }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
   interface NoteHighlight {
@@ -6027,7 +6028,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               if (!allFolders.includes(f)) return false;
               const tabKey = Object.entries(TAB_TO_FOLDER).find(([, v]) => v === f)?.[0];
               if (!tabKey) return true; // 非 Tab 對應的資料夾一律顯示
-              return isTabVisible(tabKey);
+              return (isTabVisible ?? (() => true))(tabKey);
             });
           })().map(folder => (
             <div key={folder}>
