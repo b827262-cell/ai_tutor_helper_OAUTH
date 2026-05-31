@@ -1677,23 +1677,23 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
 
           {/* 頁碼控制：每頁可單獨刪除 */}
-          <div className="flex items-center gap-0.5 border rounded-lg overflow-hidden shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {Array.from({ length: totalPages }, (_, i) => (
-              <div key={i} className="relative flex items-center group">
+              <div key={i} className="flex items-center border rounded-lg overflow-hidden">
                 <button
                   onClick={() => { if (i !== currentPage) switchPage(i); }}
-                  className={`px-2 py-1 text-xs font-medium transition-colors ${currentPage === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                  className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${currentPage === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
                 >
                   {i + 1}
                 </button>
-                {/* 刪除此頁按鈕（hover 顯示，只有多頁時才顯示） */}
+                {/* 刪除此頁按鈕（常駐顯示，只有多頁時才顯示） */}
                 {totalPages > 1 && (
                   <button
                     onClick={(e) => { e.stopPropagation(); if (confirm(`確定刪除第 ${i + 1} 頁？`)) deletePage(i); }}
-                    className="hidden group-hover:flex absolute -top-1.5 -right-1.5 w-3.5 h-3.5 bg-red-500 hover:bg-red-600 text-white rounded-full items-center justify-center z-10"
+                    className="flex items-center justify-center w-6 h-6 bg-red-100 hover:bg-red-500 text-red-500 hover:text-white transition-colors border-l"
                     title={`刪除第 ${i + 1} 頁`}
                   >
-                    <svg className="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
                   </button>
                 )}
               </div>
