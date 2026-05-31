@@ -587,7 +587,7 @@ export default function PdfViewer({
     onPageChange?.(next);
   };
 
-  const MAX_SCALE = 2.0; // 最大 200%
+  const MAX_SCALE = 3.0; // 最大 300%
   const MIN_SCALE = 0.5; // 最小 50%
   const zoomIn = () => {
     // 用 scale（externalScale ?? internalScale）計算，避免外部調整後 internalScale 與 scale 不同步
@@ -1314,7 +1314,7 @@ export default function PdfViewer({
               variant="ghost"
               size="icon"
               onClick={zoomIn}
-              disabled={scale >= 1.5 || loading || drawingMode}
+              disabled={scale >= 3.0 || loading || drawingMode}
               className="h-7 w-7"
               title="放大 (+25%)"
             >

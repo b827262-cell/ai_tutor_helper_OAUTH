@@ -1966,8 +1966,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
   const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
-  const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>({ x: 80, y: 60 });
-  const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>({ w: 820, h: 620 });
+  const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>({ x: 80, y: 40 });
+  const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>({ w: 620, h: 880 }); // A4 比例（約 1:1.414）
   const noteWinDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const noteWinResizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
@@ -2398,7 +2398,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, bookId]);
 
-  // 鍵盤左右方向鍵翻頁
+  // 鍵盤左右方向鍵翻頁、+/- 縮放 PDF
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // 若目前 focus 在輸入框（textarea, input）內則不觸發
@@ -2410,6 +2410,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setCurrentPage(p => p + 1);
+      } else if (e.key === '+' || e.key === '=') {
+        // + 或 = 鍵放大（= 是未按 Shift 的 + 鍵）
+        e.preventDefault();
+        setPdfScale(s => Math.min(3.0, Math.round((s + 0.1) * 10) / 10));
+      } else if (e.key === '-') {
+        // - 鍵縮小
+        e.preventDefault();
+        setPdfScale(s => Math.max(0.5, Math.round((s - 0.1) * 10) / 10));
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -2688,8 +2696,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {Math.round(pdfScale * 100)}%
               </button>
               <button
-                onClick={() => setPdfScale(s => Math.min(2.0, Math.round((s + 0.1) * 10) / 10))}
-                disabled={pdfScale >= 2.0}
+                onClick={() => setPdfScale(s => Math.min(3.0, Math.round((s + 0.1) * 10) / 10))}
+                disabled={pdfScale >= 3.0}
                 className="p-1.5 hover:bg-muted disabled:opacity-30 text-muted-foreground"
                 title="放大 (+10%)"
               >
@@ -2707,8 +2715,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  if (bookId && pdfNotePages.includes(currentPage)) {
-                    // 有筆記：查看既有筆記
+                  if (bookId) {
+                    // 先即時查詢最新筆記狀態（避免刪除後小筆記頁碼尚未更新就開啟舊底圖）
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                       if (notes.length > 0) {
@@ -2749,8 +2757,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
               }`}
               onClick={async () => {
-                if (bookId && pdfNotePages.includes(currentPage)) {
-                  // 有筆記：查看既有筆記
+                if (bookId) {
+                  // 先即時查詢最新筆記狀態（避免刪除後小筆記頁碼尚未更新就開啟舊底圖）
                   try {
                     const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                     if (notes.length > 0) {
@@ -3093,7 +3101,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {pdfDrawingOpen && (
         <div
           className="fixed z-50 flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
-          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 300 }}
+          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400 }}
         >
           {/* 浮動視窗標題列（拖曳手柄） */}
           <div
@@ -3117,7 +3125,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <button
                 className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
                 title="最小化"
-                onClick={() => setNoteWinSize({ w: 820, h: 620 })}
+                onClick={() => setNoteWinSize({ w: 620, h: 880 })}
               >↺ 預設大小</button>
               <button
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
@@ -3137,7 +3145,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 if (!noteWinResizeRef.current) return;
                 const dw = ev.clientX - noteWinResizeRef.current.startX;
                 const dh = ev.clientY - noteWinResizeRef.current.startY;
-                setNoteWinSize({ w: Math.max(400, noteWinResizeRef.current.origW + dw), h: Math.max(300, noteWinResizeRef.current.origH + dh) });
+                setNoteWinSize({ w: Math.max(400, noteWinResizeRef.current.origW + dw), h: Math.max(400, noteWinResizeRef.current.origH + dh) });
               };
               const onUp = () => { noteWinResizeRef.current = null; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); document.body.style.userSelect = ''; };
               document.body.style.userSelect = 'none';

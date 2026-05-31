@@ -520,6 +520,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       bgImageRef.current = null;
       pageBgImagesRef.current[0] = null; // 清除第 0 頁的背景記錄
       setBgImageLoaded(false);
+      setBgImageNaturalSize(null); // 清除尺寸，避免畫布依舊圖比例計算
       return;
     }
     const img = new Image();
@@ -625,7 +626,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         const calcH = r.width * imgAspect;
         setCanvasSize({ w: r.width, h: calcH });
       } else {
-        setCanvasSize({ w: r.width, h: r.height });
+        // 空白畫板：寬度用容器寬，高度至少 A4 比例（寬 * 1.4142），不足則用容器高
+        const a4Height = Math.round(r.width * 1.4142);
+        setCanvasSize({ w: r.width, h: Math.max(r.height, a4Height) });
       }
     };
     update();
@@ -1502,10 +1505,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       {/* ── 畫布區 ─────────────────────────────────────────────────────────── */}
       <div
         ref={containerRef}
-        className="relative flex-1 overflow-hidden"
+        className="relative flex-1 overflow-auto"
         style={{ touchAction: "none" }}
         onContextMenu={e => e.preventDefault()}
       >
+        {/* 展開容器：讓容器根據畫布大小延伸，支援滾動 */}
+        <div style={{ width: canvasSize.w || '100%', height: canvasSize.h || '100%', position: 'relative', flexShrink: 0 }}>
         {/* 底層 canvas：只畫 PDF 背景，不接受事件 */}
         <canvas
           ref={bgCanvasRef}
@@ -1672,6 +1677,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           </div>
         )}
+        </div> {/* 展開容器結束 */}
       </div>
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
