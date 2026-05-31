@@ -1547,23 +1547,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                                 {/* 第三排：手寫筆記 + 頁碼 + 縮放 + 截圖 + AI提示 */}
                 <div className="flex items-center gap-2 px-3 py-1.5 border-t border-border/50 flex-wrap">
-                  {onOpenHandwriting && (
-                    <button
-                      onClick={() => {
-                        if ((pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && pdfCaptureFnRef.current) {
-                          const bgImage = pdfCaptureFnRef.current();
-                          onOpenHandwriting(bgImage ?? undefined, pdfCurrentPage);
-                        } else {
-                          onOpenHandwriting(undefined, undefined);
-                        }
-                      }}
-                      className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 transition-colors flex-shrink-0"
-                      title="開啟手寫筆記"
-                    >
-                      <PenLine className="w-3.5 h-3.5" />
-                      <span>手寫筆記</span>
-                    </button>
-                  )}
+{/* 手寫筆記按鈕已隱藏 */}
                   {/* 頁碼控制 */}
                   <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg px-1.5 py-1">
                     <button
@@ -1611,14 +1595,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                   <div className="flex-1" />
 
-                  {/* 截圖按鈕 */}
-                  <button
-                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors"
-                    onClick={() => setPdfCaptureTs(Date.now())}
-                    title="截取當前 PDF 頁面"
-                  >
-                    <Camera className="w-4 h-4" />截圖問 AI
-                  </button>
+{/* 截圖問AI按鈕已隱藏 */}
 
                   {/* 儲存中提示：緊接在截圖按鈕後，用 fixed 定位不佔排版空間 */}
                   {isSavingPdfHighlights && (
