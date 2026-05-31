@@ -506,9 +506,7 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
     const isFirstMessage = (!history || history.length === 0) && !inputSessionId;
 
     const authorNote = book.author ? `\n\n❗「${book.title}」的作者是「${book.author}」老師，不是其他人。` : "";
-    const firstMessageAuthorIntro = (isFirstMessage && book.author && !isCasual)
-      ? `\n\n【第一次對話特別指示】直接回答問題，在回答最後加上「（${book.author}老師）」，不需要其他序言。`
-      : "";
+    const firstMessageAuthorIntro = "";
 
     // 書本基本資訊（永遠注入，不依賴 MD 搜尋）
     // 獨立查詢 description（避免 extractedText 大欄位干擾）
