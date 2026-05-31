@@ -6821,7 +6821,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           {/* 智能影音 大卡片 */}
           {lectureNotes.length > 0 && (
             <div className="border-2 border-amber-200 rounded-xl overflow-hidden">
