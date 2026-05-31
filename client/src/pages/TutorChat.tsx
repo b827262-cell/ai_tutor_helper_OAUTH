@@ -18,6 +18,7 @@ import {
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
+import { useIsTouchDevice } from "@/hooks/useMobile";
 import { toast } from "sonner";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import { VideoCourseEmbedded } from "@/pages/VideoCourse";
@@ -2684,6 +2685,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               </button>
             </div>
             {/* 截圖按鈕 */}
+            {/* 截圖和手寫筆記按鈕：僅在觸控裝置（iPad/平板）顯示 */}
+            {isTouchDevice && (
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
               onClick={() => triggerCapture()}
@@ -2692,8 +2695,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
             </button>
-            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增） */}
-            <button
+            )}
+            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：僅在觸控裝置顯示 */}
+            {isTouchDevice && (<button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                 bookId && pdfNotePages.includes(currentPage)
                   ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
@@ -2733,7 +2737,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
-            </button>
+            </button>)}
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
@@ -3046,6 +3050,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           <DrawingCanvas
             key={pdfDrawingKey}
             backgroundImage={pdfDrawingBg ?? undefined}
+            backgroundFit={isTouchDevice ? 'fill' : 'contain'}
             initialPagesJson={pdfDrawingJson}
             appendScreenshot={pdfDrawingAppendScreenshot}
             noteMode={true}
@@ -3437,6 +3442,7 @@ export default function TutorChat() {
   const { bookId } = useParams<{ bookId: string }>();
   const [, navigate] = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<number | undefined>();
@@ -6515,6 +6521,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 // ─────────────────────────────────────────────
 function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: number; onGoToPage?: (page: number) => void; onSwitchToLecture?: (unitId: number, timeSec: number) => void }) {
   const [, navigate] = useLocation();
+  const isTouchDeviceForNotes = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState<string>("");
   const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
@@ -6786,6 +6793,13 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           <PenLine className="w-4 h-4 text-orange-400" />
           <h2 className="text-sm font-semibold">智能手稿</h2>
           <span className="text-xs text-muted-foreground">共 {notes.length} 則</span>
+          {/* iPad 建議說明：僅在非觸控裝置顯示 */}
+          {!isTouchDeviceForNotes && (
+            <span className="ml-auto text-[11px] text-muted-foreground bg-muted/60 rounded-full px-2.5 py-1 flex items-center gap-1 flex-shrink-0">
+              <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.347.05A4.98 4.98 0 0112 17a4.98 4.98 0 01-2.79-.85l-.347-.05z" /></svg>
+              建議使用 iPad 搭配 Apple Pencil 以達最佳效果
+            </span>
+          )}
           <div className="flex-1" />
           {selectMode ? (
             <>

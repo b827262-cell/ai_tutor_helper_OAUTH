@@ -19,3 +19,23 @@ export function useIsMobile() {
 
   return !!isMobile;
 }
+
+/**
+ * 偵測是否為觸控裝置（iPad / 平板 / 手機）
+ * 使用 ontouchstart 或 maxTouchPoints > 1 判斷
+ */
+export function useIsTouchDevice() {
+  const [isTouch, setIsTouch] = React.useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return "ontouchstart" in window || navigator.maxTouchPoints > 1;
+  });
+
+  React.useEffect(() => {
+    const check = () => {
+      setIsTouch("ontouchstart" in window || navigator.maxTouchPoints > 1);
+    };
+    check();
+  }, []);
+
+  return isTouch;
+}

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useIsTouchDevice } from "@/hooks/useMobile";
 import React from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -383,6 +384,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     { enabled: !!effectiveSubjectId }
   );
 
+  const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   const [currentSec, setCurrentSec] = useState(0);
   const [showQuestion, setShowQuestion] = useState(false);
   const [questionMode, setQuestionMode] = useState<"text" | "screenshot">("text"); // 區分兩種模式
@@ -1775,8 +1777,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                   <div className="flex-1" />
 
-                  {/* 截圖按鈕（比照智能書本） */}
-                  {selectedBook?.pdfUrl && !lectureDrawingOpen && (
+                  {/* 截圖和手寫筆記按鈕：僅在觸控裝置（iPad/平板）顯示 */}
+                  {isTouchDevice && selectedBook?.pdfUrl && !lectureDrawingOpen && (
                     <button
                       className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 border border-purple-300 transition-colors flex-shrink-0"
                       onClick={() => triggerLectureCapture()}
@@ -1786,8 +1788,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <span>截圖</span>
                     </button>
                   )}
-                  {/* 查看筆記 / 手寫筆記（合併按鈕：有筆記→查看，無筆記→新增） */}
-                  {selectedBook?.pdfUrl && !lectureDrawingOpen && (
+                  {/* 查看筆記 / 手寫筆記（合併按鈕：有筆記→查看，無筆記→新增）：僅在觸控裝置顯示 */}
+                  {isTouchDevice && selectedBook?.pdfUrl && !lectureDrawingOpen && (
                     <button
                       className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                         lectureNotePages.includes(pdfCurrentPage)
@@ -1913,7 +1915,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <DrawingCanvas
                         key={pdfSnapshotKey}
                         backgroundImage={pdfSnapshotBg}
-                        backgroundFit="fill"
+                        backgroundFit={isTouchDevice ? 'fill' : 'contain'}
                         submitLabel="存入智能手稿"
                         onSubmit={(imageDataUrl) => {
                           if (!selectedBookId || isSavingSnapshot) return;
@@ -1977,7 +1979,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       <DrawingCanvas
                         key={lectureDrawingKey}
                         backgroundImage={lectureDrawingBg}
-                        backgroundFit="contain"
+                        backgroundFit={isTouchDevice ? 'fill' : 'contain'}
                         submitLabel="存入影音手稿"
                         initialPagesJson={lectureDrawingJson}
                         onSubmit={(imageDataUrl, drawingJson) => {
