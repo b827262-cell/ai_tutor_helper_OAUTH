@@ -1413,6 +1413,32 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
               style={{ width: 22, height: 22, borderRadius: 4, background: 'rgba(55,65,81,0.85)', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
             >＋</button>
           </div>
+
+          {/* Picture-in-Picture 懸浮視窗按鈕 */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '140px',
+              right: '8px',
+              zIndex: 11,
+              pointerEvents: 'auto'
+            }}
+          >
+            <button
+              onClick={() => videoPlayerRef.current?.requestPiP()}
+              title="懸浮視窗"
+              style={{
+                width: 28, height: 28, borderRadius: 6,
+                background: 'rgba(55,65,81,0.85)',
+                color: '#d1d5db',
+                fontSize: 14,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                border: 'none', cursor: 'pointer'
+              }}
+            >
+              ⧉
+            </button>
+          </div>
         </div>
 
           {/* 影片下方常駐 AI 問答區域 */}

@@ -37,6 +37,8 @@ export interface VideoPlayerHandle {
   play: () => void;
   /** 設定播放速度（0.5 ~ 2.0） */
   setPlaybackRate: (rate: number) => void;
+  /** 進入 Picture-in-Picture 懸浮視窗模式 */
+  requestPiP: () => Promise<void>;
 }
 
 // ---- 判斷影片類型 ----
@@ -114,6 +116,15 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     },
     setPlaybackRate: (rate: number) => {
       if (videoRef.current) videoRef.current.playbackRate = rate;
+    },
+    requestPiP: async () => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (document.pictureInPictureElement === video) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled) {
+        await video.requestPictureInPicture();
+      }
     },
   }));
   const [error, setError] = useState<string | null>(null);
