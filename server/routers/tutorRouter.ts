@@ -3638,16 +3638,18 @@ export const savedNotesRouter = router({
       return { success: true, count: input.ids.length };
     }),
 
-  // 一鍵全刪（可依科目篩選）
+  // 一鍵全刪（可依科目或資料夾篩選）
   deleteAll: protectedProcedure
     .input(z.object({
       subjectName: z.string().optional(), // 不傳則刪除全部
+      folderName: z.string().optional(),  // 指定資料夾名稱
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const conditions = [eq(smartBookSavedMessages.userId, ctx.user.id)];
       if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
+      if (input.folderName) conditions.push(eq(smartBookSavedMessages.folderName, input.folderName));
       await db.delete(smartBookSavedMessages).where(and(...conditions));
       return { success: true };
     }),

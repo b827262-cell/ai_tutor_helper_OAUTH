@@ -5683,6 +5683,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       setSelectedId(null); setSelectedIds(new Set()); setSelectMode(false); toast.success("已清空");
     },
   });
+  const deleteAllVideoQAMutation = trpc.videoCourseStudent.deleteAllSavedQA.useMutation({
+    onSuccess: () => { utils.videoCourseStudent.listSavedQA.invalidate(); toast.success("已刪除全部智能影音收藏"); },
+    onError: (e) => toast.error('刪除失敗：' + e.message),
+  });
   const deleteFolderMutation = trpc.savedNotes.deleteFolder.useMutation({
     onSuccess: () => {
       utils.savedNotes.list.invalidate(); utils.savedNotes.getFolders.invalidate(); utils.savedNotes.getCategories.invalidate(); utils.savedNotes.totalCount.invalidate();
@@ -6066,21 +6070,45 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               if (!tabKey) return true; // 非 Tab 對應的資料夾一律顯示
               return (isTabVisible ?? (() => true))(tabKey);
             });
-          })().map(folder => (
-            <div key={folder}>
+          })().map(folder => {
+            const folderCount = folder === '智能影音'
+              ? (videoSavedQAList as any[]).length
+              : folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0);
+            return (
+            <div key={folder} className="group relative">
               {folder === '智能影音' ? (
                 <button onClick={() => { setShowVideoSavedQA(true); setActiveFolder(undefined); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${showVideoSavedQA ? "bg-blue-500/10 text-blue-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
-                  <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto">{(videoSavedQAList as any[]).length}</span>
+                  <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto mr-4">{folderCount}</span>
                 </button>
               ) : (
                 <button onClick={() => { setActiveFolder(folder); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>
                   {activeFolder === folder && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}
                   <span className="truncate">{folder}</span>
-                  <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
+                  <span className="ml-auto mr-4">{folderCount}</span>
+                </button>
+              )}
+              {/* 資料夾刪除按鈕（hover 時顯示） */}
+              {folderCount > 0 && (
+                <button
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                  title={`刪除「${folder}」的全部筆記`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirm(`確定要刪除「${folder}」的全部 ${folderCount} 則筆記？此操作不可復原。`)) {
+                      if (folder === '智能影音') {
+                        deleteAllVideoQAMutation.mutate();
+                      } else {
+                        deleteAllMutation.mutate({ folderName: folder });
+                      }
+                    }
+                  }}
+                >
+                  <Trash2 className="w-3 h-3" />
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
 
         </div>
         {/* 筆記列表（智能影音模式時隱藏） */}

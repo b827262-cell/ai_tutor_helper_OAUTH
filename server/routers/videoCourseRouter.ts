@@ -1467,6 +1467,15 @@ export const videoCourseStudentRouter = router({
       return { success: true };
     }),
 
+  // 一鍵刪除全部函授收藏
+  deleteAllSavedQA: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(savedQa).where(eq(savedQa.userId, ctx.user.id));
+      return { success: true };
+    }),
+
   // 更新收藏的補充資料（螢光筆、補充文字、補充圖片、追問記錄）
   updateSavedQA: protectedProcedure
     .input((input: unknown) => {
