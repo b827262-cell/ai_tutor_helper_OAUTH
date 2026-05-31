@@ -1888,6 +1888,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   externalJumpPage?: number;
   onJumpConsumed?: () => void;
 }) {
+  const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   // 書本選擇器：若有 subjectId 則只取該類科的公開書本，否則取得所有公開書本
   const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getAllPublicBooks.useQuery(
     subjectId ? { subjectId } : undefined
