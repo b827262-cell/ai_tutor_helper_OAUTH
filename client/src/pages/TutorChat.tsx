@@ -3385,6 +3385,144 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         />
       )}
 
+      {/* 貼圖筆記浮動視窗（電腦端） */}
+      {pasteNoteOpen && !isTouchDevice && (
+        <div
+          className="fixed z-[60] bg-background border border-border rounded-2xl shadow-2xl flex flex-col"
+          style={{ top: 64, right: 16, width: 420, maxHeight: 'calc(100vh - 80px)' }}
+          ref={pasteNoteRef}
+        >
+          {/* 標題列 */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+            <div className="flex items-center gap-2">
+              <ClipboardPaste className="w-4 h-4 text-primary" />
+              <span className="font-semibold text-sm text-foreground">貼圖筆記</span>
+              <span className="text-xs text-muted-foreground">第 {currentPage} 頁</span>
+            </div>
+            <button
+              className="p-1 rounded-lg hover:bg-muted text-muted-foreground"
+              onClick={() => { setPasteNoteOpen(false); setPasteNoteImages([]); }}
+            ><X className="w-4 h-4" /></button>
+          </div>
+          {/* 貼圖區域 */}
+          <div
+            className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+            onPaste={e => {
+              const items = Array.from(e.clipboardData?.items ?? []);
+              const imgItem = items.find(i => i.type.startsWith('image/'));
+              if (imgItem) {
+                const file = imgItem.getAsFile();
+                if (file) {
+                  const reader = new FileReader();
+                  reader.onload = ev => {
+                    const dataUrl = ev.target?.result as string;
+                    if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
+                  };
+                  reader.readAsDataURL(file);
+                }
+              }
+            }}
+            tabIndex={0}
+          >
+            {pasteNoteImages.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 py-8 text-center border-2 border-dashed border-border rounded-xl">
+                <ClipboardPaste className="w-10 h-10 text-muted-foreground/40" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">請貼上截圖</p>
+                  <p className="text-xs text-muted-foreground mt-1">先用截圖工具截圖，再點這裡按 Ctrl+V</p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {pasteNoteImages.map((img, i) => (
+                  <div key={i} className="relative group">
+                    <img
+                      src={img}
+                      alt={`筆記圖片 ${i + 1}`}
+                      className="w-full rounded-lg border border-border object-contain"
+                      style={{ imageRendering: 'pixelated' }}
+                    />
+                    <button
+                      className="absolute top-1 right-1 w-6 h-6 bg-destructive/90 text-white rounded-full text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      onClick={() => setPasteNoteImages(prev => prev.filter((_, idx) => idx !== i))}
+                    >×</button>
+                  </div>
+                ))}
+                <div
+                  className="flex items-center justify-center gap-2 py-3 border-2 border-dashed border-border rounded-xl text-xs text-muted-foreground cursor-pointer hover:border-primary/50 hover:text-primary transition-colors"
+                  onPaste={e => {
+                    const items = Array.from(e.clipboardData?.items ?? []);
+                    const imgItem = items.find(i => i.type.startsWith('image/'));
+                    if (imgItem) {
+                      const file = imgItem.getAsFile();
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onload = ev => {
+                          const dataUrl = ev.target?.result as string;
+                          if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }
+                  }}
+                  tabIndex={0}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  再貼一張圖片 (Ctrl+V)
+                </div>
+              </div>
+            )}
+          </div>
+          {/* 底部按鈕 */}
+          <div className="px-4 py-3 border-t border-border flex gap-2 flex-shrink-0">
+            <button
+              className="flex-1 py-2 rounded-lg text-sm text-muted-foreground hover:bg-muted transition-colors"
+              onClick={() => { setPasteNoteOpen(false); setPasteNoteImages([]); }}
+            >取消</button>
+            <button
+              disabled={pasteNoteImages.length === 0 || pasteNoteSaving || !bookId}
+              className="flex-1 py-2 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 disabled:opacity-40 transition-colors"
+              onClick={async () => {
+                if (!bookId || pasteNoteImages.length === 0) return;
+                setPasteNoteSaving(true);
+                try {
+                  // 將多張圖片合併為一張大圖（縱向排列）
+                  let finalDataUrl: string;
+                  if (pasteNoteImages.length === 1) {
+                    finalDataUrl = pasteNoteImages[0];
+                  } else {
+                    // 將多張圖片縱向拼接
+                    const imgs = await Promise.all(pasteNoteImages.map(src => new Promise<HTMLImageElement>((res, rej) => {
+                      const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = src;
+                    })));
+                    const totalHeight = imgs.reduce((sum, img) => sum + img.naturalHeight, 0);
+                    const maxWidth = Math.max(...imgs.map(img => img.naturalWidth));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = maxWidth; canvas.height = totalHeight;
+                    const ctx2d = canvas.getContext('2d')!;
+                    let y = 0;
+                    for (const img of imgs) { ctx2d.drawImage(img, 0, y); y += img.naturalHeight; }
+                    finalDataUrl = canvas.toDataURL('image/png');
+                  }
+                  await savePdfImageNoteMutation.mutateAsync({
+                    bookId,
+                    pageNumber: currentPage,
+                    imageDataUrl: finalDataUrl,
+                    source: 'book',
+                    title: `第 ${currentPage} 頁 貼圖筆記`,
+                  });
+                  setPasteNoteOpen(false);
+                  setPasteNoteImages([]);
+                } catch {
+                  toast.error('儲存失敗，請稍後再試');
+                } finally {
+                  setPasteNoteSaving(false);
+                }
+              }}
+            >{pasteNoteSaving ? '儲存中...' : `儲存到第 ${currentPage} 頁筆記`}</button>
+          </div>
+        </div>
+      )}
       {/* 頁數已滿對話框 */}
       {pageFullDialog?.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">

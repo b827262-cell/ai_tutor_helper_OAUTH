@@ -1102,8 +1102,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         </Button>
         <h1 className="text-white font-semibold text-sm flex-1 truncate min-w-0">{unit.title}</h1>
 
-        {/* PDF 書本選擇（有書本時顯示） */}
-        {subjectBooks && subjectBooks.length > 0 && (
+        {/* PDF 書本選擇（暫時隱藏，統一在智能書本貼圖筆記） */}
+        {false && subjectBooks && subjectBooks.length > 0 && (
           <div className="flex items-center gap-1 shrink-0">
             <select
               value={selectedBookId ?? ""}
