@@ -3436,6 +3436,15 @@ export default function TutorChat() {
   // TutorChat Tab 開關
   const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery();
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
+  // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
+  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
+  useEffect(() => {
+    if (!tutorTabToggles) return;
+    if (!isTabVisible(activeTab)) {
+      const firstVisible = ALL_TAB_KEYS.find(k => tutorTabToggles?.toggles?.[k] ?? true);
+      if (firstVisible) setActiveTab(firstVisible);
+    }
+  }, [tutorTabToggles]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能函授分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
