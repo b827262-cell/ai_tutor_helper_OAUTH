@@ -1759,19 +1759,34 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                             setShowTemplateMenu(false);
                             return;
                           }
-                          // 新增一頁空白頁（保留現有頁面）
-                          const newPageIdx = pagesRef.current.length;
-                          pagesRef.current.push({ items: [], textItems: [], imageItems: [] });
-                          pageBgImagesRef.current.push(null); // 空白頁沒有 PDF 背景
-                          // 儲存當前頁樣板，新頁設定為選擇的樣板
+                          // 先儲存當前頁內容（避免 switchPage 的 stale closure 問題）
+                          pagesRef.current[currentPage] = {
+                            items: [...itemsRef.current],
+                            textItems: [...textItemsRef.current],
+                            imageItems: [...imageItemsRef.current],
+                            stickyNotes: [...stickyNotes],
+                          };
                           pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
+                          // 新增一頁空白頁
+                          const newPageIdx = pagesRef.current.length;
+                          pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
+                          pageBgImagesRef.current.push(null); // 空白頁沒有 PDF 背景
                           pageTemplatesRef.current.push(t.key as BackgroundTemplate);
-                          setBgTemplate(t.key);
-                          bgTemplateRef.current = t.key;
+                          // 直接設定新頁狀態（不經過 switchPage，避免 stale closure 导致載入舊頁內容）
+                          itemsRef.current = [];
+                          textItemsRef.current = []; setTextItems([]);
+                          imageItemsRef.current = []; setImageItems([]);
+                          setStickyNotes([]);
+                          setCurrentPage(newPageIdx);
                           setTotalPages(pagesRef.current.length);
+                          setHasContent(false);
+                          setSelectedId(null); selectedIdRef.current = null;
+                          bgImageRef.current = null;
+                          setBgImageLoaded(false);
+                          bgTemplateRef.current = t.key;
+                          setBgTemplate(t.key);
                           setShowTemplateMenu(false);
-                          // 切換到新頁
-                          switchPage(newPageIdx);
+                          redrawAll();
                         }}
                       >
                         <span className="text-base leading-none">{t.icon}</span>
