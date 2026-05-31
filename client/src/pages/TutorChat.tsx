@@ -6015,10 +6015,20 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
 
           {(() => {
+            // Tab key -> 資料夾名稱對應
+            const TAB_TO_FOLDER: Record<string, string> = {
+              chat: '智能問答', classroom: '智能課堂', lessonpoints: '智能知識',
+              chapters: '智能書本', lecture: '智能影音', practice: '智能練題', solve: '智能題庫',
+            };
             const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題', '智能題庫'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
-            // 只顯示系統資料夾（移除自訂資料夾功能，因為無法移動筆記到自訂資料夾）
-            return SYSTEM_FOLDER_ORDER.filter(f => allFolders.includes(f));
+            // 只顯示系統資料夾，且對應 Tab 開關為開啟的才顯示
+            return SYSTEM_FOLDER_ORDER.filter(f => {
+              if (!allFolders.includes(f)) return false;
+              const tabKey = Object.entries(TAB_TO_FOLDER).find(([, v]) => v === f)?.[0];
+              if (!tabKey) return true; // 非 Tab 對應的資料夾一律顯示
+              return isTabVisible(tabKey);
+            });
           })().map(folder => (
             <div key={folder}>
               {folder === '智能影音' ? (
