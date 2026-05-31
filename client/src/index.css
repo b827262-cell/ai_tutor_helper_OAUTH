@@ -342,7 +342,7 @@ body {
 
 .ProseMirror table th,
 .prose table th {
-  background: hsl(var(--muted));
+  background: transparent;
   font-weight: 600;
   text-align: left;
 }
@@ -362,7 +362,7 @@ body {
   position: absolute;
   content: "";
   left: 0; right: 0; top: 0; bottom: 0;
-  background: rgba(200, 200, 255, 0.4);
+  background: rgba(100, 150, 255, 0.15);
   pointer-events: none;
 }
 

@@ -107,6 +107,10 @@ export default function AdminSmartSolve() {
   const [ocrTarget, setOcrTarget] = useState<string | null>(null); // 目標欄位
   const [ocrPreviewImg, setOcrPreviewImg] = useState<string | null>(null); // 截圖預覽
   const ocrPasteRef = useRef<HTMLDivElement>(null);
+  // 各欄位 RichTextEditor 的 insertHtml 函數 ref（OCR 直接插入 HTML 用）
+  const insertHtmlRefQuestion = useRef<((html: string) => void) | null>(null);
+  const insertHtmlRefExplanation = useRef<((html: string) => void) | null>(null);
+  const insertHtmlRefModelAnswer = useRef<((html: string) => void) | null>(null);
   const [ocrModeDialog, setOcrModeDialog] = useState<string | null>(null); // 辨識方式選擇對話框（欄位名）
   const [ocrImgPasteDialog, setOcrImgPasteDialog] = useState<string | null>(null); // 截圖貼上對話框（欄位名）
   // 貼上截圖後選擇：插入圖片 or 辨識文字
@@ -320,17 +324,29 @@ export default function AdminSmartSolve() {
   const imageOcr = trpc.smartSolveAdmin.imageOcr.useMutation({
     onSuccess: (data) => {
       if (ocrTarget && data.text) {
-        setInlineEditData((d: any) => {
-          const prev = d[ocrTarget] ?? "";
-          // 若回傳 HTML 格式，直接將 HTML 插入（保留排版）
-          if ((data as any).isHtml) {
-            const separator = prev.trim() ? "" : "";
-            return { ...d, [ocrTarget]: prev + separator + data.text };
+        if ((data as any).isHtml) {
+          // HTML 格式：直接呼叫 editor 的 insertContent，不經過 state
+          const insertFn = ocrTarget === "questionText" ? insertHtmlRefQuestion.current
+            : ocrTarget === "explanation" ? insertHtmlRefExplanation.current
+            : ocrTarget === "modelAnswer" ? insertHtmlRefModelAnswer.current
+            : null;
+          if (insertFn) {
+            insertFn(data.text);
+            toast.success("OCR 辨識完成！排版已保留。");
+          } else {
+            // fallback: 更新 state
+            setInlineEditData((d: any) => ({ ...d, [ocrTarget]: (d[ocrTarget] ?? "") + data.text }));
+            toast.success("OCR 辨識完成。");
           }
-          const separator = prev.trim() ? "\n" : "";
-          return { ...d, [ocrTarget]: prev + separator + data.text };
-        });
-        toast.success("OCR 辨識完成！排版已保留。");
+        } else {
+          // 純文字模式：更新 state
+          setInlineEditData((d: any) => {
+            const prev = d[ocrTarget] ?? "";
+            const separator = prev.trim() ? "\n" : "";
+            return { ...d, [ocrTarget]: prev + separator + data.text };
+          });
+          toast.success("OCR 辨識完成。");
+        }
       }
       setOcrTarget(null);
       setOcrPreviewImg(null);
@@ -885,7 +901,7 @@ export default function AdminSmartSolve() {
                                 </button>
                               </div>
                               <div onPaste={(e) => handleOcrPaste("questionText", e)}>
-                                <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" />
+                                <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" insertHtmlRef={insertHtmlRefQuestion} />
                               </div>
                               {ocrTarget === "questionText" && imageOcr.isPending && (
                                 <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
@@ -941,7 +957,7 @@ export default function AdminSmartSolve() {
                                   </div>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("explanation", e)}>
-                                  <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" />
+                                  <RichTextEditor content={inlineEditData.explanation ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, explanation: v }))} className="text-sm" insertHtmlRef={insertHtmlRefExplanation} />
                                 </div>
                                 {ocrTarget === "explanation" && imageOcr.isPending && (
                                   <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
@@ -959,7 +975,7 @@ export default function AdminSmartSolve() {
                                   </button>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("modelAnswer", e)}>
-                                  <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" />
+                                  <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" insertHtmlRef={insertHtmlRefModelAnswer} />
                                 </div>
                                 {ocrTarget === "modelAnswer" && imageOcr.isPending && (
                                   <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">

@@ -33,7 +33,7 @@ import {
   Calculator,
   FileText,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import PdfExtractDialog from "./PdfExtractDialog";
 import { LatexSymbolPicker } from "./LatexSymbolPicker";
@@ -47,6 +47,7 @@ interface RichTextEditorProps {
   insertImageUrl?: string | null; // 外部插入圖片 URL
   onImageInserted?: () => void; // 圖片插入完成回調
   onFocus?: () => void; // 焦點事件回調
+  insertHtmlRef?: React.MutableRefObject<((html: string) => void) | null>; // 外部直接插入 HTML
 }
 
 export default function RichTextEditor({
@@ -57,6 +58,7 @@ export default function RichTextEditor({
   className = "",
   insertImageUrl,
   onImageInserted,
+  insertHtmlRef,
 }: RichTextEditorProps) {
   const editor = useEditor({
     extensions: [
@@ -106,6 +108,20 @@ export default function RichTextEditor({
       onImageInserted?.();
     }
   }, [insertImageUrl, editor, onImageInserted]);
+
+  // 暴露 insertHtml 函數給父元件（用於 OCR 直接插入 HTML）
+  useEffect(() => {
+    if (insertHtmlRef) {
+      insertHtmlRef.current = (html: string) => {
+        if (editor) {
+          editor.chain().focus().insertContent(html, { parseOptions: { preserveWhitespace: false } }).run();
+        }
+      };
+    }
+    return () => {
+      if (insertHtmlRef) insertHtmlRef.current = null;
+    };
+  }, [editor, insertHtmlRef]);
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false);
