@@ -1982,8 +1982,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 刪除圖片筆記 mutation
   const deletePdfImageNoteMutation = trpc.pdfImageNotes.delete.useMutation({
     onSuccess: () => {
-      utils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId: bookId! });
-      utils.pdfImageNotes.getByPage.invalidate({ bookId: bookId!, pageNumber: pdfDrawingPage });
+      // 不帶 input 的 invalidate，確保所有 getPagesWithNotes 查詢都被清除
+      utils.pdfImageNotes.getPagesWithNotes.invalidate();
+      utils.pdfImageNotes.getByPage.invalidate();
       toast.success('筆記已刪除');
     },
     onError: () => toast.error('刪除失敗，請稍後再試'),
