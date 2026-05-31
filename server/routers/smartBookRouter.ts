@@ -5202,6 +5202,46 @@ print(json.dumps({"pages": len(output)}))
     return { started: true, total: totalTasks, startPage, endPage };
   }),
 
+  /** 取得已生成的頁面快取內容列表 */
+  getPageCacheList: adminProcedure.input(z.object({
+    bookId: z.number(),
+    page: z.number().default(1),
+    pageSize: z.number().default(20),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const offset = (input.page - 1) * input.pageSize;
+    const rows = await db2
+      .select({
+        id: pageAiResponseCache.id,
+        page: pageAiResponseCache.page,
+        questionType: pageAiResponseCache.questionType,
+        response: pageAiResponseCache.response,
+        hitCount: pageAiResponseCache.hitCount,
+        createdAt: pageAiResponseCache.createdAt,
+      })
+      .from(pageAiResponseCache)
+      .where(eq(pageAiResponseCache.bookId, input.bookId))
+      .orderBy(pageAiResponseCache.page, pageAiResponseCache.questionType)
+      .limit(input.pageSize)
+      .offset(offset);
+    const [countResult] = await db2
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(pageAiResponseCache)
+      .where(eq(pageAiResponseCache.bookId, input.bookId));
+    return { rows, total: Number(countResult?.total ?? 0), page: input.page, pageSize: input.pageSize };
+  }),
+
+  /** 刪除單一頁面快取 */
+  deletePageCache: adminProcedure.input(z.object({
+    id: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    await db2.delete(pageAiResponseCache).where(eq(pageAiResponseCache.id, input.id));
+    return { success: true };
+  }),
+
   /** 取得批次生成頁面快取進度 */
   getBatchPageCacheProgress: adminProcedure.input(z.object({
     bookId: z.number(),
