@@ -329,44 +329,17 @@ export default function PdfViewer({
     });
     if (!mainCanvas) return null;
     try {
-      // 取得容器可視區域（scrollTop/scrollLeft）
-      const scrollTop = container.scrollTop;
-      const scrollLeft = container.scrollLeft;
-      const viewW = container.clientWidth;
-      const viewH = container.clientHeight;
-      // 取得 canvas 相對於容器的位置
-      const canvasRect = mainCanvas.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-      const canvasLeft = canvasRect.left - containerRect.left + scrollLeft;
-      const canvasTop = canvasRect.top - containerRect.top + scrollTop;
-      // canvas 的 CSS 顯示尺寸
-      const cssW = canvasRect.width;
-      const cssH = canvasRect.height;
-      // 計算可視區域與 canvas 的交集（CSS 座標）
-      const visLeft = Math.max(0, scrollLeft - canvasLeft);
-      const visTop = Math.max(0, scrollTop - canvasTop);
-      const visRight = Math.min(cssW, scrollLeft + viewW - canvasLeft);
-      const visBottom = Math.min(cssH, scrollTop + viewH - canvasTop);
-      if (visRight <= visLeft || visBottom <= visTop) {
-        // 可視區域與 canvas 無交集，直接回傳整個 canvas
-        return mainCanvas.toDataURL('image/jpeg', 0.92);
-      }
-      // 換算到 canvas 像素座標（canvas 像素 vs CSS 像素的比例）
-      const dpr = mainCanvas.width / cssW;
-      const srcX = Math.round(visLeft * dpr);
-      const srcY = Math.round(visTop * dpr);
-      const srcW = Math.round((visRight - visLeft) * dpr);
-      const srcH = Math.round((visBottom - visTop) * dpr);
-      // 建立輸出 canvas，只包含可視區域
+      // 直接回傳整頁 PDF canvas（高解析度，含 DPR，不裁切可視區域）
+      // 使用 PNG 格式避免 JPEG 壓縮模糊
       const out = document.createElement('canvas');
-      out.width = srcW;
-      out.height = srcH;
+      out.width = mainCanvas.width;
+      out.height = mainCanvas.height;
       const ctx = out.getContext('2d');
-      if (!ctx) return mainCanvas.toDataURL('image/jpeg', 0.92);
+      if (!ctx) return mainCanvas.toDataURL('image/png');
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, srcW, srcH);
-      ctx.drawImage(mainCanvas, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
-      return out.toDataURL('image/jpeg', 0.92);
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(mainCanvas, 0, 0);
+      return out.toDataURL('image/png');
     } catch {
       return null;
     }
@@ -410,9 +383,9 @@ export default function PdfViewer({
       if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
         ctx.drawImage(overlayCanvas, 0, 0, outputCanvas.width, outputCanvas.height);
       }
-      return outputCanvas.toDataURL('image/jpeg', 0.95);
+      return outputCanvas.toDataURL('image/png');
     } catch {
-      try { return mainCanvas.toDataURL('image/jpeg', 0.95); } catch { return null; }
+      try { return mainCanvas.toDataURL('image/png'); } catch { return null; }
     }
   }, []);
 
@@ -1468,6 +1441,7 @@ export default function PdfViewer({
                   <Page
                     pageNumber={1}
                     width={renderWidth}
+                    devicePixelRatio={Math.min(window.devicePixelRatio || 2, 3)}
                     loading={null}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
@@ -1539,6 +1513,7 @@ export default function PdfViewer({
                   <Page
                     pageNumber={pageNumber}
                     width={renderWidth}
+                    devicePixelRatio={Math.min(window.devicePixelRatio || 2, 3)}
                     loading={null}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
