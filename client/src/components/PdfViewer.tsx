@@ -1441,7 +1441,6 @@ export default function PdfViewer({
                   <Page
                     pageNumber={1}
                     width={renderWidth}
-                    devicePixelRatio={Math.min(window.devicePixelRatio || 2, 3)}
                     loading={null}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
@@ -1513,7 +1512,6 @@ export default function PdfViewer({
                   <Page
                     pageNumber={pageNumber}
                     width={renderWidth}
-                    devicePixelRatio={Math.min(window.devicePixelRatio || 2, 3)}
                     loading={null}
                     renderTextLayer={false}
                     renderAnnotationLayer={false}
