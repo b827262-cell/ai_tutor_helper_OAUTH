@@ -390,7 +390,7 @@ function PracticeView({
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 }); // 強制跳轉用
-  const [showPdf, setShowPdf] = useState(false);
+  const [showPdf, setShowPdf] = useState(true);
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
   const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
@@ -1469,7 +1469,7 @@ function TimedPracticeView({
   const [lastResult, setLastResult] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState(totalMinutes * 60); // 秒
   const [isFinished, setIsFinished] = useState(false);
-  const [showPdf, setShowPdf] = useState(false);
+  const [showPdf, setShowPdf] = useState(true);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 });
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
