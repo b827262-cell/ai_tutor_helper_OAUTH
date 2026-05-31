@@ -6368,6 +6368,7 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
   const deleteMutation = trpc.pdfImageNotes.delete.useMutation({
     onSuccess: () => {
       utils.pdfImageNotes.listByBook.invalidate({ bookId });
+      utils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId });
     },
   });
 
@@ -6375,6 +6376,7 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
   const batchDeleteMutation = trpc.pdfImageNotes.delete.useMutation({
     onSuccess: () => {
       utils.pdfImageNotes.listByBook.invalidate({ bookId });
+      utils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId });
     },
   });
 
@@ -6387,6 +6389,16 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
     setSelectedIds(new Set());
     setSelectMode(false);
     toast.success(`已刪除 ${selectedIds.size} 則手稿`);
+  };
+
+  // 一鍵全清除
+  const handleClearAll = async () => {
+    if (!notes || notes.length === 0) return;
+    if (!confirm(`確定清除全部 ${notes.length} 則手稿？此操作無法復原。`)) return;
+    for (const note of notes) {
+      await batchDeleteMutation.mutateAsync({ id: note.id });
+    }
+    toast.success('已清除全部手稿');
   };
 
   const toggleSelect = (id: number) => {
@@ -6450,100 +6462,128 @@ function DrawingNotesTab({ bookId, onGoToPage }: { bookId: number; onGoToPage?: 
               >取消</button>
             </>
           ) : (
-            <button
-              className="text-xs px-2.5 py-1 rounded-lg border border-border hover:bg-muted"
-              onClick={() => setSelectMode(true)}
-            >管理</button>
+            <div className="flex items-center gap-1.5">
+              {notes.length > 0 && (
+                <button
+                  className="text-xs px-2.5 py-1 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 font-medium"
+                  onClick={handleClearAll}
+                  disabled={batchDeleteMutation.isPending}
+                >全清除</button>
+              )}
+              <button
+                className="text-xs px-2.5 py-1 rounded-lg border border-border hover:bg-muted"
+                onClick={() => setSelectMode(true)}
+              >管理</button>
+            </div>
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          {notes.map((note) => (
-            <div
-              key={note.id}
-              className={`group relative rounded-lg overflow-hidden border bg-card transition-colors ${
-                selectMode && selectedIds.has(note.id) ? 'border-orange-500 ring-2 ring-orange-400' : 'border-border'
-              }`}
-            >
-              {/* 選取 checkbox（管理模式） */}
-              {selectMode && (
-                <div
-                  className="absolute top-1.5 left-1.5 z-10 cursor-pointer"
-                  onClick={() => toggleSelect(note.id)}
-                >
-                  {selectedIds.has(note.id)
-                    ? <CheckSquare className="w-5 h-5 text-orange-500 drop-shadow" />
-                    : <Square className="w-5 h-5 text-white drop-shadow" />}
-                </div>
-              )}
-              {/* 縮圖 */}
-              <div
-                className="aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
-                onClick={() => {
-                  if (selectMode) { toggleSelect(note.id); return; }
-                  setLightboxUrl(note.imageUrl);
-                  setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`);
-                  setLightboxNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source });
-                }}
-              >
-                <img
-                  src={note.imageUrl}
-                  alt={note.title ?? `第 ${note.pageNumber} 頁`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {/* 資訊列 */}
-              <div className="px-2 py-1.5 flex items-center justify-between gap-1">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <p className="text-xs font-medium truncate">{note.title ?? `第 ${note.pageNumber} 頁`}</p>
-                    {(note as any).source === 'lecture' ? (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-blue-500/15 text-blue-600 font-medium shrink-0">函授</span>
-                    ) : (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-primary/15 text-primary font-medium shrink-0">書本</span>
-                    )}
+        {/* 按頁碼分組顯示 */}
+        {(() => {
+          // 按 pageNumber 分組
+          const grouped = (notes ?? []).reduce<Record<number, typeof notes>>((acc, note) => {
+            const pg = note.pageNumber;
+            if (!acc[pg]) acc[pg] = [];
+            acc[pg].push(note);
+            return acc;
+          }, {});
+          const pages = Object.keys(grouped).map(Number).sort((a, b) => a - b);
+          return (
+            <div className="space-y-4">
+              {pages.map(pg => {
+                const pageNotes = grouped[pg];
+                return (
+                  <div key={pg} className="border rounded-lg overflow-hidden">
+                    {/* 頁碼標題列 */}
+                    <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
+                      <span className="text-xs font-semibold text-foreground">第 {pg} 頁</span>
+                      <span className="text-xs text-muted-foreground">共 {pageNotes.length} 則筆記</span>
+                      <div className="flex-1" />
+                      {onGoToPage && (
+                        <button
+                          className="text-xs px-2 py-0.5 rounded border border-primary/30 text-primary hover:bg-primary/10"
+                          onClick={() => onGoToPage(pg)}
+                        >跳到此頁</button>
+                      )}
+                      {selectMode && (
+                        <button
+                          className="text-xs px-2 py-0.5 rounded border border-orange-300 text-orange-600 hover:bg-orange-50"
+                          onClick={() => {
+                            const allSelected = pageNotes.every(n => selectedIds.has(n.id));
+                            setSelectedIds(prev => {
+                              const next = new Set(prev);
+                              if (allSelected) { pageNotes.forEach(n => next.delete(n.id)); }
+                              else { pageNotes.forEach(n => next.add(n.id)); }
+                              return next;
+                            });
+                          }}
+                        >{pageNotes.every(n => selectedIds.has(n.id)) ? '取消全選' : '全選此頁'}</button>
+                      )}
+                    </div>
+                    {/* 此頁的筆記縮圖列表 */}
+                    <div className="grid grid-cols-3 gap-2 p-2">
+                      {pageNotes.map(note => (
+                        <div
+                          key={note.id}
+                          className={`group relative rounded-lg overflow-hidden border bg-card transition-colors ${
+                            selectMode && selectedIds.has(note.id) ? 'border-orange-500 ring-2 ring-orange-400' : 'border-border'
+                          }`}
+                        >
+                          {/* 選取 checkbox（管理模式） */}
+                          {selectMode && (
+                            <div
+                              className="absolute top-1.5 left-1.5 z-10 cursor-pointer"
+                              onClick={() => toggleSelect(note.id)}
+                            >
+                              {selectedIds.has(note.id)
+                                ? <CheckSquare className="w-5 h-5 text-orange-500 drop-shadow" />
+                                : <Square className="w-5 h-5 text-white drop-shadow" />}
+                            </div>
+                          )}
+                          {/* 縮圖 */}
+                          <div
+                            className="aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
+                            onClick={() => {
+                              if (selectMode) { toggleSelect(note.id); return; }
+                              setLightboxUrl(note.imageUrl);
+                              setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`);
+                              setLightboxNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source });
+                            }}
+                          >
+                            <img
+                              src={note.imageUrl}
+                              alt={note.title ?? `第 ${note.pageNumber} 頁`}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          {/* 操作列 */}
+                          {!selectMode && (
+                            <div className="px-1.5 py-1 flex items-center justify-end gap-1">
+                              <button
+                                className="p-1 rounded hover:bg-orange-100 text-orange-600"
+                                title="繼續編輯"
+                                onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source })}
+                              ><Pencil className="w-3 h-3" /></button>
+                              <button
+                                className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                                title="刪除筆記"
+                                onClick={() => {
+                                  if (confirm(`確定刪除這則筆記？`)) {
+                                    deleteMutation.mutate({ id: note.id });
+                                  }
+                                }}
+                              ><Trash2 className="w-3 h-3" /></button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <p className="text-xs text-muted-foreground">第 {note.pageNumber} 頁</p>
-                </div>
-                {!selectMode && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    {/* 繼續編輯 */}
-                    <button
-                      className="p-1 rounded hover:bg-orange-100 text-orange-600"
-                      title="繼續編輯"
-                      onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source })}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    {/* 跳回該頁 */}
-                    {onGoToPage && (
-                      <button
-                        className="p-1 rounded hover:bg-primary/10 text-primary"
-                        title="跳到該頁"
-                        onClick={() => onGoToPage(note.pageNumber)}
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {/* 刪除 */}
-                    <button
-                      className="p-1 rounded hover:bg-destructive/10 text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-                      title="刪除筆記"
-                      onClick={() => {
-                        if (confirm(`確定刪除「${note.title ?? `第 ${note.pageNumber} 頁`}」？`)) {
-                          deleteMutation.mutate({ id: note.id });
-                        }
-                      }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          );
+        })()}
       </div>
 
       {/* 放大燈箱 */}
