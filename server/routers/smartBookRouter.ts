@@ -1480,6 +1480,7 @@ export const smartBookAdminRouter = router({
     title: z.string(),
     startPage: z.number(),
     endPage: z.number(),
+    parentChapterId: z.number().optional().nullable(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });

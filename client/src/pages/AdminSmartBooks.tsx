@@ -499,6 +499,11 @@ function ChapterEditor({
   const [batchDeleteChapterId, setBatchDeleteChapterId] = useState<number | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const ocrImageMutation = trpc.smartBookMarkdown.ocrImage.useMutation();
+  // 新增子節：記錄哪個章節正在顯示「新增子節」表單
+  const [addSubForChapterId, setAddSubForChapterId] = useState<number | null>(null);
+  const [newSubTitle, setNewSubTitle] = useState('');
+  const [newSubStart, setNewSubStart] = useState(1);
+  const [newSubEnd, setNewSubEnd] = useState(1);
 
   const batchDeleteChapters = trpc.smartBookAdmin.batchDeleteChapters.useMutation({
     onSuccess: () => {
@@ -584,6 +589,27 @@ function ChapterEditor({
     });
     setShowAddForm(false);
     setNewTitle("");
+  };
+
+  const handleAddSubSection = (parentChapterId: number) => {
+    if (!newSubTitle.trim()) return;
+    addChapter.mutate({
+      bookId,
+      chapterNumber: 0,
+      title: newSubTitle,
+      startPage: newSubStart,
+      endPage: newSubEnd,
+      parentChapterId,
+    }, {
+      onSuccess: () => {
+        setAddSubForChapterId(null);
+        setNewSubTitle('');
+        setNewSubStart(1);
+        setNewSubEnd(1);
+        // 自動展開該章節
+        setExpandedId(parentChapterId);
+      }
+    });
   };
 
   return (
@@ -900,6 +926,22 @@ function ChapterEditor({
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(ch)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
+                          {/* 新增子節按鈕 */}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-purple-500 hover:text-purple-700"
+                            title="新增子節"
+                            onClick={() => {
+                              setAddSubForChapterId(addSubForChapterId === ch.id ? null : ch.id);
+                              setNewSubTitle('');
+                              setNewSubStart(currentPdfPage || 1);
+                              setNewSubEnd(currentPdfPage || 1);
+                              setExpandedId(ch.id);
+                            }}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -914,7 +956,7 @@ function ChapterEditor({
                   )}
                 </div>
                 {/* 節列表 */}
-                {hasSubs && isExpanded && (
+                {(hasSubs && isExpanded || addSubForChapterId === ch.id) && (
                   <div className="ml-4 mt-1 space-y-1">
                     {/* 批次操作工具列 */}
                     <div className="flex items-center gap-2 px-1 py-0.5">
@@ -951,6 +993,34 @@ function ChapterEditor({
                         </button>
                       )}
                     </div>
+                    {/* 新增子節 inline 表單 */}
+                    {addSubForChapterId === ch.id && (
+                      <div className="border border-purple-300 rounded-lg p-2 bg-purple-50 space-y-1.5 mb-1">
+                        <p className="text-xs font-medium text-purple-700">新增子節</p>
+                        <Input
+                          autoFocus
+                          value={newSubTitle}
+                          onChange={e => setNewSubTitle(e.target.value)}
+                          placeholder="節標題"
+                          className="h-7 text-xs"
+                          onKeyDown={e => { if (e.key === 'Enter') handleAddSubSection(ch.id); else if (e.key === 'Escape') setAddSubForChapterId(null); }}
+                        />
+                        <div className="flex gap-1 items-center text-xs">
+                          <span className="text-gray-500">起</span>
+                          <Input type="number" value={newSubStart} onChange={e => setNewSubStart(parseInt(e.target.value) || 1)} className="h-6 w-16 text-xs" />
+                          <Button variant="outline" size="sm" className="h-6 text-xs px-1.5" onClick={() => setNewSubStart(currentPdfPage || 1)}>←當前</Button>
+                          <span className="text-gray-500">辺</span>
+                          <Input type="number" value={newSubEnd} onChange={e => setNewSubEnd(parseInt(e.target.value) || 1)} className="h-6 w-16 text-xs" />
+                          <Button variant="outline" size="sm" className="h-6 text-xs px-1.5" onClick={() => setNewSubEnd(currentPdfPage || 1)}>←當前</Button>
+                        </div>
+                        <div className="flex gap-1">
+                          <Button size="sm" className="h-6 text-xs px-2 bg-purple-600 hover:bg-purple-700" onClick={() => handleAddSubSection(ch.id)} disabled={!newSubTitle.trim() || addChapter.isPending}>
+                            {addChapter.isPending ? '新增中...' : '新增'}
+                          </Button>
+                          <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setAddSubForChapterId(null)}>取消</Button>
+                        </div>
+                      </div>
+                    )}
                     {subTopics.map((st: any, si: number) => (
                       <div
                         key={st.id}
