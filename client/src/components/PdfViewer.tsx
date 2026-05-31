@@ -1213,16 +1213,7 @@ export default function PdfViewer({
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={resetZoom}
-              disabled={loading}
-              className="h-7 w-7"
-              title="回到 100%"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </Button>
+            {/* 全螢幕按鈕已隱藏 */}
           </div>
         </div>
       )}
