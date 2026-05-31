@@ -4299,7 +4299,7 @@ type ConversationItem = {
 function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHandwriting }: { subjectId?: number; bookId?: number; jumpTo?: { unitId: number; timeSec: number } | null; onJumpConsumed?: () => void; onOpenHandwriting?: (bgImage?: string, pdfPage?: number) => void }) {
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex-1 flex flex-col overflow-hidden min-h-0">
       <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} onOpenHandwriting={onOpenHandwriting} />
     </div>
   );
@@ -6608,6 +6608,173 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
     );
   }
 
+  // 分兩大類：智能影音（有影片時間點）vs 智能書本（無影片時間點）
+  const lectureNotes = (notes ?? []).filter(n => n.videoTimeSec != null && n.videoTimeSec > 0);
+  const bookNotes = (notes ?? []).filter(n => !(n.videoTimeSec != null && n.videoTimeSec > 0));
+
+  // 輔助：渲染一組筆記（按頁碼分組）
+  const renderNoteGroup = (groupNotes: typeof notes) => {
+    if (!groupNotes || groupNotes.length === 0) return null;
+    const grouped = groupNotes.reduce<Record<number, typeof groupNotes>>((acc, note) => {
+      const pg = note.pageNumber;
+      if (!acc[pg]) acc[pg] = [];
+      acc[pg].push(note);
+      return acc;
+    }, {});
+    const pages = Object.keys(grouped).map(Number).sort((a, b) => a - b);
+    return (
+      <div className="space-y-3">
+        {pages.map(pg => {
+          const pageNotes = grouped[pg];
+          return (
+            <div key={pg} className="border rounded-lg overflow-hidden">
+              {/* 頁碼標題列 */}
+              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
+                <span className="text-xs font-semibold text-foreground">第 {pg} 頁</span>
+                <span className="text-xs text-muted-foreground">共 {pageNotes.length} 則筆記</span>
+                <div className="flex-1" />
+                {onGoToPage && (
+                  <button
+                    className="text-xs px-2 py-0.5 rounded border border-primary/30 text-primary hover:bg-primary/10"
+                    onClick={() => onGoToPage(pg)}
+                  >跳到此頁</button>
+                )}
+                {selectMode && (
+                  <button
+                    className="text-xs px-2 py-0.5 rounded border border-orange-300 text-orange-600 hover:bg-orange-50"
+                    onClick={() => {
+                      const allSelected = pageNotes.every(n => selectedIds.has(n.id));
+                      setSelectedIds(prev => {
+                        const next = new Set(prev);
+                        if (allSelected) { pageNotes.forEach(n => next.delete(n.id)); }
+                        else { pageNotes.forEach(n => next.add(n.id)); }
+                        return next;
+                      });
+                    }}
+                  >{pageNotes.every(n => selectedIds.has(n.id)) ? '取消全選' : '全選此頁'}</button>
+                )}
+              </div>
+              {/* 此頁的筆記縮圖列表 */}
+              <div className="grid grid-cols-3 gap-2 p-2">
+                {pageNotes.map(note => (
+                  <div
+                    key={note.id}
+                    className={`group relative rounded-lg overflow-hidden border bg-card transition-colors ${
+                      selectMode && selectedIds.has(note.id) ? 'border-orange-500 ring-2 ring-orange-400' : 'border-border'
+                    }`}
+                  >
+                    {/* 選取 checkbox（管理模式） */}
+                    {selectMode && (
+                      <div
+                        className="absolute top-1.5 left-1.5 z-10 cursor-pointer"
+                        onClick={() => toggleSelect(note.id)}
+                      >
+                        {selectedIds.has(note.id)
+                          ? <CheckSquare className="w-5 h-5 text-orange-500 drop-shadow" />
+                          : <Square className="w-5 h-5 text-white drop-shadow" />}
+                      </div>
+                    )}
+                    {/* 縮圖 */}
+                    <div
+                      className="aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
+                      onClick={() => {
+                        if (selectMode) { toggleSelect(note.id); return; }
+                        setLightboxUrl(note.imageUrl);
+                        setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`);
+                        setLightboxNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source, videoTimeSec: note.videoTimeSec, unitId: note.unitId });
+                      }}
+                    >
+                      <img
+                        src={note.imageUrl}
+                        alt={note.title ?? `第 ${note.pageNumber} 頁`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    {/* 標題（可點擊編輯） */}
+                    <div className="px-1.5 pt-1">
+                      {editingTitleId === note.id ? (
+                        <input
+                          autoFocus
+                          className="w-full text-xs border border-orange-300 rounded px-1 py-0.5 outline-none bg-orange-50"
+                          value={editingTitleValue}
+                          onChange={e => setEditingTitleValue(e.target.value)}
+                          onBlur={() => {
+                            if (editingTitleValue.trim()) {
+                              updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
+                            } else {
+                              setEditingTitleId(null);
+                            }
+                          }}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              if (editingTitleValue.trim()) updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
+                              else setEditingTitleId(null);
+                            }
+                            if (e.key === 'Escape') setEditingTitleId(null);
+                          }}
+                        />
+                      ) : (
+                        <p
+                          className="text-xs truncate cursor-pointer hover:text-orange-600 text-muted-foreground"
+                          title="點擊編輯標題"
+                          onClick={() => { setEditingTitleId(note.id); setEditingTitleValue(note.title ?? `第 ${note.pageNumber} 頁`); }}
+                        >{note.title || `第 ${note.pageNumber} 頁`}</p>
+                      )}
+                    </div>
+                    {/* 影片時間戳（智能影音類才顯示） */}
+                    {note.videoTimeSec != null && note.videoTimeSec > 0 && !selectMode && (
+                      <div className="px-1.5 pb-1">
+                        <button
+                          className="w-full flex items-center gap-1 text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors"
+                          title="點擊跳回影片該時間點"
+                          onClick={() => {
+                            const sec = note.videoTimeSec as number;
+                            const noteUnitId = note.unitId;
+                            if (noteUnitId && onSwitchToLecture) {
+                              onSwitchToLecture(noteUnitId, sec);
+                            } else if (noteUnitId) {
+                              navigate(`/video-course?unitId=${noteUnitId}&t=${sec}`);
+                            } else {
+                              const m = Math.floor(sec / 60);
+                              const s = sec % 60;
+                              toast.info(`截圖時間點：${m}:${String(s).padStart(2, '0')}，請手動找到對應影片`);
+                            }
+                          }}
+                        >
+                          <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
+                          <span className="truncate">{(() => { const sec = note.videoTimeSec as number; const m = Math.floor(sec / 60); const s = sec % 60; return `影片 ${m}:${String(s).padStart(2, '0')}`; })()}</span>
+                        </button>
+                      </div>
+                    )}
+                    {/* 操作列 */}
+                    {!selectMode && (
+                      <div className="px-1.5 py-1 flex items-center justify-end gap-1">
+                        <button
+                          className="p-1 rounded hover:bg-orange-100 text-orange-600"
+                          title="繼續編輯"
+                          onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source, videoTimeSec: note.videoTimeSec, unitId: note.unitId })}
+                        ><Pencil className="w-3 h-3" /></button>
+                        <button
+                          className="p-1 rounded hover:bg-destructive/10 text-destructive"
+                          title="刪除筆記"
+                          onClick={() => {
+                            if (confirm(`確定刪除這則筆記？`)) {
+                              deleteMutation.mutate({ id: note.id });
+                            }
+                          }}
+                        ><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="max-w-4xl mx-auto px-4 py-4">
@@ -6650,169 +6817,35 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           )}
         </div>
 
-        {/* 按頁碼分組顯示 */}
-        {(() => {
-          // 按 pageNumber 分組
-          const grouped = (notes ?? []).reduce<Record<number, typeof notes>>((acc, note) => {
-            const pg = note.pageNumber;
-            if (!acc[pg]) acc[pg] = [];
-            acc[pg].push(note);
-            return acc;
-          }, {});
-          const pages = Object.keys(grouped).map(Number).sort((a, b) => a - b);
-          return (
-            <div className="space-y-4">
-              {pages.map(pg => {
-                const pageNotes = grouped[pg];
-                return (
-                  <div key={pg} className="border rounded-lg overflow-hidden">
-                    {/* 頁碼標題列 */}
-                    <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
-                      <span className="text-xs font-semibold text-foreground">第 {pg} 頁</span>
-                      <span className="text-xs text-muted-foreground">共 {pageNotes.length} 則筆記</span>
-                      <div className="flex-1" />
-                      {onGoToPage && (
-                        <button
-                          className="text-xs px-2 py-0.5 rounded border border-primary/30 text-primary hover:bg-primary/10"
-                          onClick={() => onGoToPage(pg)}
-                        >跳到此頁</button>
-                      )}
-                      {selectMode && (
-                        <button
-                          className="text-xs px-2 py-0.5 rounded border border-orange-300 text-orange-600 hover:bg-orange-50"
-                          onClick={() => {
-                            const allSelected = pageNotes.every(n => selectedIds.has(n.id));
-                            setSelectedIds(prev => {
-                              const next = new Set(prev);
-                              if (allSelected) { pageNotes.forEach(n => next.delete(n.id)); }
-                              else { pageNotes.forEach(n => next.add(n.id)); }
-                              return next;
-                            });
-                          }}
-                        >{pageNotes.every(n => selectedIds.has(n.id)) ? '取消全選' : '全選此頁'}</button>
-                      )}
-                    </div>
-                    {/* 此頁的筆記縮圖列表 */}
-                    <div className="grid grid-cols-3 gap-2 p-2">
-                      {pageNotes.map(note => (
-                        <div
-                          key={note.id}
-                          className={`group relative rounded-lg overflow-hidden border bg-card transition-colors ${
-                            selectMode && selectedIds.has(note.id) ? 'border-orange-500 ring-2 ring-orange-400' : 'border-border'
-                          }`}
-                        >
-                          {/* 選取 checkbox（管理模式） */}
-                          {selectMode && (
-                            <div
-                              className="absolute top-1.5 left-1.5 z-10 cursor-pointer"
-                              onClick={() => toggleSelect(note.id)}
-                            >
-                              {selectedIds.has(note.id)
-                                ? <CheckSquare className="w-5 h-5 text-orange-500 drop-shadow" />
-                                : <Square className="w-5 h-5 text-white drop-shadow" />}
-                            </div>
-                          )}
-                          {/* 縮圖 */}
-                          <div
-                            className="aspect-[4/3] cursor-pointer overflow-hidden bg-muted"
-                            onClick={() => {
-                              if (selectMode) { toggleSelect(note.id); return; }
-                              setLightboxUrl(note.imageUrl);
-                              setLightboxTitle(note.title ?? `第 ${note.pageNumber} 頁`);
-                              setLightboxNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source });
-                            }}
-                          >
-                            <img
-                              src={note.imageUrl}
-                              alt={note.title ?? `第 ${note.pageNumber} 頁`}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          {/* 標題（可點擊編輯） */}
-                          <div className="px-1.5 pt-1">
-                            {editingTitleId === note.id ? (
-                              <input
-                                autoFocus
-                                className="w-full text-xs border border-orange-300 rounded px-1 py-0.5 outline-none bg-orange-50"
-                                value={editingTitleValue}
-                                onChange={e => setEditingTitleValue(e.target.value)}
-                                onBlur={() => {
-                                  if (editingTitleValue.trim()) {
-                                    updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
-                                  } else {
-                                    setEditingTitleId(null);
-                                  }
-                                }}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
-                                    if (editingTitleValue.trim()) updateTitleMutation.mutate({ id: note.id, title: editingTitleValue.trim() });
-                                    else setEditingTitleId(null);
-                                  }
-                                  if (e.key === 'Escape') setEditingTitleId(null);
-                                }}
-                              />
-                            ) : (
-                              <p
-                                className="text-xs truncate cursor-pointer hover:text-orange-600 text-muted-foreground"
-                                title="點擊編輯標題"
-                                onClick={() => { setEditingTitleId(note.id); setEditingTitleValue(note.title ?? `第 ${note.pageNumber} 頁`); }}
-                              >{note.title || `第 ${note.pageNumber} 頁`}</p>
-                            )}
-                          </div>
-                          {/* 影片時間戳（第二列） */}
-                          {(note as any).videoTimeSec != null && (note as any).videoTimeSec > 0 && !selectMode && (
-                            <div className="px-1.5 pb-1">
-                              <button
-                                className="w-full flex items-center gap-1 text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors"
-                                title="點擊跳回影片該時間點"
-                                onClick={() => {
-                                   const sec = (note as any).videoTimeSec as number;
-                                   const noteUnitId = (note as any).unitId;
-                                   if (noteUnitId && onSwitchToLecture) {
-                                     // 在 TutorChat 內部切換到智能影音 tab，保留 tab 列
-                                     onSwitchToLecture(noteUnitId, sec);
-                                   } else if (noteUnitId) {
-                                     navigate(`/video-course?unitId=${noteUnitId}&t=${sec}`);
-                                   } else {
-                                     const m = Math.floor(sec / 60);
-                                     const s = sec % 60;
-                                     toast.info(`截圖時間點：${m}:${String(s).padStart(2, '0')}，請手動找到對應影片`);
-                                   }
-                                }}
-                              >
-                                <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
-                                <span className="truncate">{(() => { const sec = (note as any).videoTimeSec as number; const m = Math.floor(sec / 60); const s = sec % 60; return `影片 ${m}:${String(s).padStart(2, '0')}`; })()}</span>
-                              </button>
-                            </div>
-                          )}
-                          {/* 操作列 */}
-                          {!selectMode && (
-                            <div className="px-1.5 py-1 flex items-center justify-end gap-1">
-                              <button
-                                className="p-1 rounded hover:bg-orange-100 text-orange-600"
-                                title="繼續編輯"
-                                onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source })}
-                              ><Pencil className="w-3 h-3" /></button>
-                              <button
-                                className="p-1 rounded hover:bg-destructive/10 text-destructive"
-                                title="刪除筆記"
-                                onClick={() => {
-                                  if (confirm(`確定刪除這則筆記？`)) {
-                                    deleteMutation.mutate({ id: note.id });
-                                  }
-                                }}
-                              ><Trash2 className="w-3 h-3" /></button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
+        <div className="space-y-6">
+          {/* 智能影音 大卡片 */}
+          {lectureNotes.length > 0 && (
+            <div className="border-2 border-amber-200 rounded-xl overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border-b border-amber-200">
+                <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
+                <span className="text-sm font-semibold text-amber-800">智能影音</span>
+                <span className="text-xs text-amber-600">共 {lectureNotes.length} 則</span>
+              </div>
+              <div className="p-3">
+                {renderNoteGroup(lectureNotes)}
+              </div>
             </div>
-          );
-        })()}
+          )}
+
+          {/* 智能書本 大卡片 */}
+          {bookNotes.length > 0 && (
+            <div className="border-2 border-blue-200 rounded-xl overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 border-b border-blue-200">
+                <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" /></svg>
+                <span className="text-sm font-semibold text-blue-800">智能書本</span>
+                <span className="text-xs text-blue-600">共 {bookNotes.length} 則</span>
+              </div>
+              <div className="p-3">
+                {renderNoteGroup(bookNotes)}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 放大燈箱 */}

@@ -427,20 +427,38 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [kpCollapsed, setKpCollapsed] = useState(false);
 
   // PDF 分割畫面 — 用 subjectId 記憶書籍選擇，用 unitId 記憶版面
-  const lsBookKey = subjectId ? `vc_book_${subjectId}` : null;
+  // 優先用 props subjectId，fallback 到 effectiveSubjectId（從 unit 資料異步取得）
+  const lsBookKey = effectiveSubjectId ? `vc_book_${effectiveSubjectId}` : null;
   const lsLayoutKey = `vc_layout_${unitId}`;
   const [selectedBookId, setSelectedBookId] = useState<number | null>(() => {
-    if (!lsBookKey) return null;
-    const saved = localStorage.getItem(lsBookKey);
+    // 初始化時先用 subjectId（props），若沒有則等 useEffect 從 effectiveSubjectId 讀取
+    const initKey = subjectId ? `vc_book_${subjectId}` : null;
+    if (!initKey) return null;
+    const saved = localStorage.getItem(initKey);
     if (!saved) return null;
     try { const p = JSON.parse(saved); return typeof p.bookId === 'number' ? p.bookId : null; } catch { return null; }
   });
   const [pdfMode, setPdfMode] = useState<"video-only" | "split" | "pdf-only">(() => {
-    if (!lsBookKey) return 'video-only';
-    const saved = localStorage.getItem(lsBookKey);
+    const initKey = subjectId ? `vc_book_${subjectId}` : null;
+    if (!initKey) return 'video-only';
+    const saved = localStorage.getItem(initKey);
     if (!saved) return 'video-only';
     try { const p = JSON.parse(saved); return p.pdfMode ?? 'video-only'; } catch { return 'video-only'; }
   });
+  // 當 effectiveSubjectId 從 unit 資料取得時（props subjectId 為 undefined 的情況），從 localStorage 恢復書籍選擇
+  const bookRestoredRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!effectiveSubjectId || subjectId || bookRestoredRef.current) return;
+    bookRestoredRef.current = true;
+    const key = `vc_book_${effectiveSubjectId}`;
+    const saved = localStorage.getItem(key);
+    if (!saved) return;
+    try {
+      const p = JSON.parse(saved);
+      if (typeof p.bookId === 'number') setSelectedBookId(p.bookId);
+      if (p.pdfMode) setPdfMode(p.pdfMode);
+    } catch { /* ignore */ }
+  }, [effectiveSubjectId]);
   const selectedBook = subjectBooks?.find(b => b.id === selectedBookId) ?? null;
 
   // PDF 智能書本功能（章節目錄、縮放、購書憑證）
@@ -662,6 +680,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
       setPdfDrawingMode(false);
       setPdfDrawingHighlights([]);
       trpcUtils.pdfImageNotes.listAll.invalidate();
+      if (selectedBookId) trpcUtils.pdfImageNotes.listByBook.invalidate({ bookId: selectedBookId });
       toast.success('畫重點已存入智能手稿！');
     },
     onError: () => { setIsSavingDrawing(false); toast.error('儲存失敗，請稍後再試'); },
@@ -673,6 +692,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
       setPdfSnapshotOpen(false);
       setPdfSnapshotBg(null);
       trpcUtils.pdfImageNotes.listAll.invalidate();
+      if (selectedBookId) trpcUtils.pdfImageNotes.listByBook.invalidate({ bookId: selectedBookId });
       toast.success('畫板重點已存入智能手稿！');
     },
     onError: () => { setIsSavingSnapshot(false); toast.error('儲存失敗，請稍後再試'); },
@@ -996,7 +1016,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#030712', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0', minHeight: 0, background: '#030712', overflow: 'hidden' }}>
       {/* 頂部導覽 */}
       <div className="flex items-center gap-2 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-wrap">
         <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white" onClick={onBack}>
