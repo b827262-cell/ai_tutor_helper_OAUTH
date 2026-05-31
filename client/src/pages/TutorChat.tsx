@@ -3767,7 +3767,7 @@ export default function TutorChat() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-background overflow-hidden">
+    <div className="flex flex-col bg-background overflow-hidden" style={{ height: '100dvh' }}>
       {/* 圖片編輯器 Modal */}
       {editingImageSrc && (
         <ImageEditorModal src={editingImageSrc} onConfirm={handleEditorConfirm} onCancel={handleEditorCancel} />
@@ -4094,7 +4094,7 @@ export default function TutorChat() {
       )}
 
       {/* 輸入區域（僅 chat tab 顯示） */}
-      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none", paddingBottom: "max(0px, env(safe-area-inset-bottom))" }}>
+      <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
         <div className="max-w-4xl mx-auto px-4 pt-3 pb-2 space-y-2">
           {/* 章節限制提示 */}
           {selectedChapterTitle && (
