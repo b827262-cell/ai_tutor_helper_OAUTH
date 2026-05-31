@@ -2638,31 +2638,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 title="下一頁"
               ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
-            {/* 縮放控制 */}
-            <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
-              <button
-                onClick={() => setPdfScale(s => Math.max(s - 0.25, 0.5))}
-                disabled={pdfScale <= 0.5}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                title="縮小 (-25%)"
-              ><ZoomOut className="w-3.5 h-3.5" /></button>
-              <button
-                onClick={() => setPdfScale(1.0)}
-                className={`text-xs min-w-[36px] text-center transition-colors px-1 py-0.5 rounded ${
-                  Math.round(pdfScale * 100) !== 100
-                    ? 'text-primary font-semibold hover:bg-primary/10'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-                title="點擊回到 100%"
-              >{Math.round(pdfScale * 100)}%</button>
-
-              <button
-                onClick={() => setPdfScale(s => Math.min(s + 0.25, 1.5))}
-                disabled={pdfScale >= 1.5}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                title="放大 (+25%)"
-              ><ZoomIn className="w-3.5 h-3.5" /></button>
-            </div>
+            {/* 縮放固定 100%（放大縮小已移除，避免截圖黑畫面） */}
             {/* 截圖按鈕 */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border border-purple-300 transition-colors flex-shrink-0"
@@ -2672,9 +2648,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
             </button>
-            {/* 筆記畫板按鈕 */}
+            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增） */}
             <button
-              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border border-amber-300 transition-colors flex-shrink-0"
+              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                bookId && pdfNotePages.includes(currentPage)
+                  ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
+                  : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
+              }`}
               onClick={async () => {
                 // 先查詢當前頁是否已有筆記
                 if (bookId) {
@@ -2685,18 +2665,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       const latest = notes[0];
                       const bgUrl = (latest as any).backgroundImageUrl;
                       if (bgUrl) {
-                        // 有儲存的 PDF 底圖，直接使用
                         setPdfDrawingBg(bgUrl);
                         setPdfDrawingOpen(true);
                         setPdfDrawingPage(currentPage);
                         setPdfDrawingNoteId(latest.id);
                         setPdfDrawingJson(latest.drawingJson ?? undefined);
                       } else {
-                        // 沒有底圖，重新截圖並載入筆記
                         setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null });
                         pendingScaleRestoreRef.current = null;
-                        const needScaleReset = Math.round(pdfScale * 100) !== 100;
-                        if (needScaleReset) setPdfScale(1.0);
                         setBookCaptureTs(Date.now());
                       }
                       return;
@@ -2706,14 +2682,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 // 沒有既有筆記：開新畫板（截圖當前頁面作為背景）
                 setPendingDrawingCapture(true);
                 pendingScaleRestoreRef.current = null;
-                const needScaleReset = Math.round(pdfScale * 100) !== 100;
-                if (needScaleReset) setPdfScale(1.0);
                 setBookCaptureTs(Date.now());
               }}
-              title="開啟手寫筆記（已有筆記則載入既有，否則開新畫板）"
+              title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁手寫筆記' : '開啟手寫筆記（截圖當前頁面作為背景）'}
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-              <span>手寫筆記</span>
+              <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
             </button>
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
@@ -3017,37 +2991,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
           />
 
-          {/* PDF 旁的圖片筆記圖示 */}
-          {bookId && pdfNotePages.includes(currentPage) && !pdfDrawingOpen && !showChat && (
-            <div className="absolute bottom-4 right-4 z-10">
-              <button
-                onClick={async () => {
-                  if (!bookId) return;
-                  try {
-                    const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
-                    if (notes.length > 0) {
-                      const latest = notes[0];
-                      // 若有儲存的 PDF 底圖，直接用它（不需重新截圖）
-                      if ((latest as any).backgroundImageUrl) {
-                        setPdfDrawingBg((latest as any).backgroundImageUrl);
-                        setPdfDrawingOpen(true);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingNoteId(latest.id);
-                        setPdfDrawingJson(latest.drawingJson ?? undefined);
-                      } else {
-                        triggerCapture({ viewNote: { noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: (latest as any).backgroundImageUrl } });
-                      }
-                    }
-                  } catch {}
-                }}
-                className="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-500 text-white text-xs font-medium px-3 py-2 rounded-full shadow-lg"
-                title="開啟此頁圖片筆記"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                查看筆記
-              </button>
-            </div>
-          )}
+          {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
         </div>
       </div>
 
