@@ -676,7 +676,6 @@ function PracticeView({
             {answeredCount}/{totalQuestions} 題 ｜ 正確 {correctCount} 題
           </span>
         </div>
-        <span className="text-xs text-muted-foreground hidden sm:block">← → 鍵翻題</span>
         <Button
           variant="outline"
           size="sm"
@@ -1233,15 +1232,7 @@ function QuestionCard({
           </div>
         </div>
       )}
-      {/* 上一題 / 下一題 */}
-      <div className="flex gap-2 pt-1">
-        <Button variant="outline" size="sm" onClick={onPrev} disabled={isFirst} className="flex-1">
-          <ChevronLeft className="w-4 h-4 mr-1" />上一題
-        </Button>
-        <Button variant="outline" size="sm" onClick={onNext} disabled={isLast} className="flex-1">
-          下一題<ChevronRight className="w-4 h-4 ml-1" />
-        </Button>
-      </div>
+
     </div>
   );
 }
