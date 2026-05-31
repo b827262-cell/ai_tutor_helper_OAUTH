@@ -34,41 +34,41 @@ export const pdfImageNotesRouter = router({
       return notes;
     }),
 
-  // 取得某書本某頁的所有圖片筆記
+  // 取得某書本某頁的所有圖片筆記（支援 source 篩選）
   getByPage: protectedProcedure
-    .input(z.object({ bookId: z.number(), pageNumber: z.number() }))
+    .input(z.object({ bookId: z.number(), pageNumber: z.number(), source: z.enum(["book", "lecture"]).optional() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const conditions = [
+        eq(pdfImageNotes.userId, ctx.user.id),
+        eq(pdfImageNotes.bookId, input.bookId),
+        eq(pdfImageNotes.pageNumber, input.pageNumber),
+        ...(input.source ? [eq(pdfImageNotes.source, input.source)] : []),
+      ];
       const notes = await db
         .select()
         .from(pdfImageNotes)
-        .where(
-          and(
-            eq(pdfImageNotes.userId, ctx.user.id),
-            eq(pdfImageNotes.bookId, input.bookId),
-            eq(pdfImageNotes.pageNumber, input.pageNumber)
-          )
-        )
+        .where(and(...conditions))
         .orderBy(desc(pdfImageNotes.sortOrder), desc(pdfImageNotes.createdAt));
       return notes;
     }),
 
-  // 取得某書本所有有筆記的頁碼列表
+  // 取得某書本所有有筆記的頁碼列表（支援 source 篩選）
   getPagesWithNotes: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
+    .input(z.object({ bookId: z.number(), source: z.enum(["book", "lecture"]).optional() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const conditions = [
+        eq(pdfImageNotes.userId, ctx.user.id),
+        eq(pdfImageNotes.bookId, input.bookId),
+        ...(input.source ? [eq(pdfImageNotes.source, input.source)] : []),
+      ];
       const rows = await db
         .selectDistinct({ pageNumber: pdfImageNotes.pageNumber })
         .from(pdfImageNotes)
-        .where(
-          and(
-            eq(pdfImageNotes.userId, ctx.user.id),
-            eq(pdfImageNotes.bookId, input.bookId)
-          )
-        );
+        .where(and(...conditions));
       return rows.map((r) => r.pageNumber);
     }),
 

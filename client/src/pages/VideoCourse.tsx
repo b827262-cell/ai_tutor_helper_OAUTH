@@ -51,6 +51,7 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
+import ImageEditorModal from "@/components/ImageEditorModal";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 
 type View = "courses" | "course-detail" | "unit-player";
@@ -491,6 +492,18 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [pdfSnapshotTimeSec, setPdfSnapshotTimeSec] = useState<number>(0); // 截圖時影片秒數
   const [pdfSnapshotKey, setPdfSnapshotKey] = useState(0); // 強制重新挂載畫板
   const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
+  // ── 智能影音截圖手稿（比照智能書本）──────────────────────────────────────────
+  const [lectureScreenshotSrc, setLectureScreenshotSrc] = useState<string | null>(null); // 截圖後的 ImageEditorModal
+  const [pendingLectureDrawingCapture, setPendingLectureDrawingCapture] = useState(false); // 截圖→開畫板
+  const [pendingLectureViewNote, setPendingLectureViewNote] = useState<{ noteId: number; drawingJson?: string; backgroundImageUrl?: string | null } | null>(null); // 查看筆記截圖模式
+  const pendingLectureScaleRestoreRef = React.useRef<number | null>(null);
+  const [lectureDrawingOpen, setLectureDrawingOpen] = useState(false);
+  const [lectureDrawingKey, setLectureDrawingKey] = useState(0);
+  const [lectureDrawingBg, setLectureDrawingBg] = useState<string | null>(null);
+  const [lectureDrawingNoteId, setLectureDrawingNoteId] = useState<number | null>(null);
+  const [lectureDrawingJson, setLectureDrawingJson] = useState<string | undefined>(undefined);
+  const [lectureDrawingTimeSec, setLectureDrawingTimeSec] = useState<number>(0);
+  const [isSavingLectureNote, setIsSavingLectureNote] = useState(false);
   const [showPdfSidebar, setShowPdfSidebar] = useState<boolean>(() => {
     try { const p = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}'); return p.showPdfSidebar !== false; } catch { return true; }
   });
@@ -697,6 +710,69 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     },
     onError: () => { setIsSavingSnapshot(false); toast.error('儲存失敗，請稍後再試'); },
   });
+
+  // 智能影音截圖手稿：儲存筆記
+  const saveLectureNoteMutation = trpc.pdfImageNotes.save.useMutation({
+    onSuccess: (data) => {
+      setIsSavingLectureNote(false);
+      setLectureDrawingNoteId(data.id);
+      trpcUtils.pdfImageNotes.listAll.invalidate();
+      if (selectedBookId) {
+        trpcUtils.pdfImageNotes.listByBook.invalidate({ bookId: selectedBookId });
+        trpcUtils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId: selectedBookId });
+        trpcUtils.pdfImageNotes.getPagesWithNotes.invalidate({ bookId: selectedBookId, source: 'lecture' });
+        trpcUtils.pdfImageNotes.getByPage.invalidate({ bookId: selectedBookId, pageNumber: pdfCurrentPage });
+      }
+      toast.success('影音手稿已儲存！');
+    },
+    onError: () => { setIsSavingLectureNote(false); toast.error('儲存失敗，請稍後再試'); },
+  });
+
+  // 智能影音手稿：取得有影音筆記的頁碼
+  const { data: lectureNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
+    { bookId: selectedBookId!, source: 'lecture' },
+    { enabled: !!selectedBookId, staleTime: 0 }
+  );
+  const lectureUtils = trpc.useUtils();
+
+  // 智能影音截圖手稿：截圖回調（比照 handleBookCapture）
+  const handleLectureCapture = React.useCallback((dataUrl: string) => {
+    if (pendingLectureScaleRestoreRef.current !== null) {
+      setPdfScale(pendingLectureScaleRestoreRef.current);
+      pendingLectureScaleRestoreRef.current = null;
+    }
+    if (pendingLectureViewNote) {
+      const { noteId, drawingJson, backgroundImageUrl } = pendingLectureViewNote;
+      setPendingLectureViewNote(null);
+      setLectureDrawingBg(backgroundImageUrl ?? dataUrl);
+      setLectureDrawingKey(k => k + 1);
+      setLectureDrawingOpen(true);
+      setLectureDrawingNoteId(noteId);
+      setLectureDrawingJson(drawingJson);
+    } else if (pendingLectureDrawingCapture) {
+      setPendingLectureDrawingCapture(false);
+      setLectureDrawingBg(dataUrl);
+      setLectureDrawingKey(k => k + 1);
+      setLectureDrawingOpen(true);
+      setLectureDrawingNoteId(null);
+      setLectureDrawingJson(undefined);
+    } else {
+      setLectureScreenshotSrc(dataUrl);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingLectureViewNote, pendingLectureDrawingCapture]);
+
+  // 智能影音截圖手稿：觸發截圖（比照 triggerCapture）
+  const triggerLectureCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string; backgroundImageUrl?: string | null } }) => {
+    const scaleWas = pdfScale;
+    const needScaleReset = Math.round(scaleWas * 100) !== 100;
+    if (needScaleReset) pendingLectureScaleRestoreRef.current = scaleWas;
+    if (opts?.drawingMode) setPendingLectureDrawingCapture(true);
+    if (opts?.viewNote) setPendingLectureViewNote(opts.viewNote);
+    if (needScaleReset) setPdfScale(1.0);
+    const delay = needScaleReset ? 350 : 0;
+    setTimeout(() => setPdfCaptureTs(Date.now()), delay);
+  }, [pdfScale]);
 
   // 若已兌換過，直接設定 voucherCode
   React.useEffect(() => {
@@ -1699,150 +1775,54 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
                   <div className="flex-1" />
 
-                  {/* 畫重點按鈕：直接在 PDF 上畫，不需截圖 */}
-                  {selectedBook?.pdfUrl && !pdfDrawingMode && (
+                  {/* 截圖按鈕（比照智能書本） */}
+                  {selectedBook?.pdfUrl && !lectureDrawingOpen && (
                     <button
-                      onClick={() => {
-                        setPdfDrawingTimeSec(currentSec);
-                        setPdfDrawingHighlights([]); // 清除舊筆跡
-                        setPdfDrawingMode(true);
-                      }}
-                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors font-medium"
-                      title="直接在 PDF 上畫重點，存入智能手稿"
+                      className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg text-purple-600 hover:bg-purple-50 border border-purple-300 transition-colors flex-shrink-0"
+                      onClick={() => triggerLectureCapture()}
+                      title="截取當前 PDF 頁面"
                     >
-                      <NotebookPen className="w-3.5 h-3.5" />
-                      <span>畫重點</span>
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>截圖</span>
                     </button>
                   )}
-                  {/* 畫重點模式中：工具列（螢光筆/畫筆/橡皮擦 + 多色選擇 + 存入/取消） */}
-                  {pdfDrawingMode && (
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {/* 工具選擇 */}
-                      <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
-                        <button
-                          onClick={() => setPdfDrawingAnnotationMode('highlighter')}
-                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
-                            pdfDrawingAnnotationMode === 'highlighter' ? 'bg-amber-400 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
-                          }`}
-                          title="螢光筆"
-                        >
-                          <span className="text-[11px]">&#9650;</span>螢光筆
-                        </button>
-                        <button
-                          onClick={() => setPdfDrawingAnnotationMode('pen')}
-                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
-                            pdfDrawingAnnotationMode === 'pen' ? 'bg-blue-500 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
-                          }`}
-                          title="畫筆"
-                        >
-                          <Pencil className="w-3 h-3" />畫筆
-                        </button>
-                        <button
-                          onClick={() => setPdfDrawingAnnotationMode('eraser')}
-                          className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-medium ${
-                            pdfDrawingAnnotationMode === 'eraser' ? 'bg-gray-500 text-white shadow-sm' : 'text-muted-foreground hover:bg-background'
-                          }`}
-                          title="橡皮擦"
-                        >
-                          <span className="text-[11px]">&#9633;</span>橡皮擦
-                        </button>
-                      </div>
-
-                      {/* 螢光筆色彩選擇 */}
-                      {pdfDrawingAnnotationMode === 'highlighter' && (
-                        <div className="flex items-center gap-0.5">
-                          {['#FFFF00','#FFD700','#FF6B6B','#98FB98','#87CEEB','#DDA0DD','#FFA500'].map(c => (
-                            <button
-                              key={c}
-                              onClick={() => setPdfDrawingHighlightColor(c)}
-                              className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                                pdfDrawingHighlightColor === c ? 'border-gray-700 scale-125' : 'border-gray-300 hover:scale-110'
-                              }`}
-                              style={{ backgroundColor: c }}
-                              title={c}
-                            />
-                          ))}
-                          <select
-                            value={pdfDrawingHighlightWidth}
-                            onChange={e => setPdfDrawingHighlightWidth(Number(e.target.value))}
-                            className="text-xs border border-border rounded px-1 py-0.5 bg-background text-foreground ml-1"
-                            title="螢光筆粗細"
-                          >
-                            <option value={12}>細</option>
-                            <option value={20}>中</option>
-                            <option value={32}>粗</option>
-                          </select>
-                        </div>
-                      )}
-
-                      {/* 畫筆色彩選擇 */}
-                      {pdfDrawingAnnotationMode === 'pen' && (
-                        <div className="flex items-center gap-0.5">
-                          {['#FF0000','#000000','#0000FF','#008000','#FF6600','#9900CC','#00AAAA'].map(c => (
-                            <button
-                              key={c}
-                              onClick={() => setPdfDrawingPenColor(c)}
-                              className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                                pdfDrawingPenColor === c ? 'border-gray-700 scale-125' : 'border-gray-300 hover:scale-110'
-                              }`}
-                              style={{ backgroundColor: c }}
-                              title={c}
-                            />
-                          ))}
-                          <select
-                            value={pdfDrawingPenWidth}
-                            onChange={e => setPdfDrawingPenWidth(Number(e.target.value))}
-                            className="text-xs border border-border rounded px-1 py-0.5 bg-background text-foreground ml-1"
-                            title="畫筆粗細"
-                          >
-                            <option value={1}>細</option>
-                            <option value={3}>中</option>
-                            <option value={6}>粗</option>
-                          </select>
-                        </div>
-                      )}
-
-                      {/* 存入手稿按鈕 */}
-                      <button
-                        onClick={() => {
-                          if (isSavingDrawing) return;
-                          // 合成圖（PDF + 筆跡）
-                          const dataUrl = pdfDrawingCaptureFnRef.current?.();
-                          if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
-                          // 純 PDF 底圖（不含筆跡，用於繼續編輯時的底圖）
-                          const bgDataUrl = pdfViewportCaptureFnRef.current?.() ?? undefined;
-                          setIsSavingDrawing(true);
-                          const timeLabel = pdfDrawingTimeSec > 0 ? ` @ ${secToDisplay(pdfDrawingTimeSec)}` : '';
-                          saveDrawingNoteMutation.mutate({
-                            bookId: selectedBookId!,
-                            pageNumber: pdfCurrentPage,
-                            source: 'lecture',
-                            imageDataUrl: dataUrl,
-                            backgroundImageDataUrl: bgDataUrl,
-                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
-                            videoTimeSec: pdfDrawingTimeSec > 0 ? pdfDrawingTimeSec : undefined,
-                            unitId: unitId ? Number(unitId) : undefined,
-                          });
-                        }}
-                        disabled={isSavingDrawing}
-                        className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 transition-colors font-medium disabled:opacity-50"
-                        title="存入智能手稿"
-                      >
-                        {isSavingDrawing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                        <span>存入手稿</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setPdfDrawingMode(false);
-                          setPdfDrawingHighlights([]);
-                        }}
-                        className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-600 border border-gray-200 transition-colors font-medium"
-                        title="取消畫重點"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>取消</span>
-                      </button>
-                    </div>
+                  {/* 查看筆記 / 手寫筆記（合併按鈕：有筆記→查看，無筆記→新增） */}
+                  {selectedBook?.pdfUrl && !lectureDrawingOpen && (
+                    <button
+                      className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                        lectureNotePages.includes(pdfCurrentPage)
+                          ? 'text-emerald-600 hover:bg-emerald-50 border-emerald-400'
+                          : 'text-amber-600 hover:bg-amber-50 border-amber-300'
+                      }`}
+                      onClick={async () => {
+                        if (selectedBookId && lectureNotePages.includes(pdfCurrentPage)) {
+                          // 有筆記：查看既有筆記
+                          try {
+                            const notes = await lectureUtils.pdfImageNotes.getByPage.fetch({ bookId: selectedBookId, pageNumber: pdfCurrentPage, source: 'lecture' });
+                            if (notes.length > 0) {
+                              const latest = notes[0];
+                              const bgUrl = (latest as any).backgroundImageUrl;
+                              if (bgUrl) {
+                                setLectureDrawingBg(bgUrl);
+                                setLectureDrawingKey(k => k + 1);
+                                setLectureDrawingOpen(true);
+                                setLectureDrawingNoteId(latest.id);
+                                setLectureDrawingJson(latest.drawingJson ?? undefined);
+                              } else {
+                                triggerLectureCapture({ viewNote: { noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null } });
+                              }
+                              return;
+                            }
+                          } catch {}
+                        }
+                        // 無筆記：截圖後開啟畫板
+                        triggerLectureCapture({ drawingMode: true });
+                      }}
+                      title={lectureNotePages.includes(pdfCurrentPage) ? '查看此頁影音手稿' : '截圖開啟手寫筆記'}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      <span>{lectureNotePages.includes(pdfCurrentPage) ? '查看筆記' : '手寫筆記'}</span>
+                    </button>
                   )}
 
 {/* 截圖問AI按鈕已隱藏 */}
@@ -1887,7 +1867,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     watermark={watermarkSettings}
                     voucherCode={myWatermarkCode}
                     captureTs={pdfCaptureTs}
-                    onCapture={(dataUrl) => setPdfScreenshotSrc(dataUrl)}
+                    onCapture={(dataUrl) => { if (pendingLectureDrawingCapture || pendingLectureViewNote) { handleLectureCapture(dataUrl); } else { setPdfScreenshotSrc(dataUrl); } }}
                     highlightMode={pdfHighlightMode || pdfDrawingMode}
                     annotationMode={pdfDrawingMode ? pdfDrawingAnnotationMode : pdfAnnotationMode}
                     highlightColor={pdfDrawingMode ? pdfDrawingHighlightColor : pdfHighlightColor}
@@ -1964,6 +1944,77 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                             title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
                             videoTimeSec: pdfSnapshotTimeSec > 0 ? pdfSnapshotTimeSec : undefined,
                             unitId: unitId ? Number(unitId) : undefined,
+                          });
+                        }}
+                        saveLabel="存入手稿"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 智能影音截圖手稿畫板 overlay（比照智能書本） */}
+                {lectureDrawingOpen && selectedBookId && (
+                  <div className="absolute inset-0 z-40 bg-background flex flex-col">
+                    {/* 畫板標題列 */}
+                    <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/50 flex-shrink-0">
+                      <NotebookPen className="w-4 h-4 text-emerald-600" />
+                      <span className="text-sm font-semibold text-foreground">影音手稿</span>
+                      <span className="text-xs text-muted-foreground">第 {pdfCurrentPage} 頁</span>
+                      {lectureDrawingTimeSec > 0 && (
+                        <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">
+                          ▶ {secToDisplay(lectureDrawingTimeSec)}
+                        </span>
+                      )}
+                      <div className="flex-1" />
+                      <button
+                        onClick={() => { setLectureDrawingOpen(false); setLectureDrawingBg(null); setLectureDrawingNoteId(null); setLectureDrawingJson(undefined); }}
+                        className="w-7 h-7 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                        title="關閉畫板"
+                      ><X className="w-4 h-4" /></button>
+                    </div>
+                    {/* DrawingCanvas 使用截圖為背景 */}
+                    <div className="flex-1 overflow-hidden">
+                      <DrawingCanvas
+                        key={lectureDrawingKey}
+                        backgroundImage={lectureDrawingBg}
+                        backgroundFit="contain"
+                        submitLabel="存入影音手稿"
+                        initialPagesJson={lectureDrawingJson}
+                        onSubmit={(imageDataUrl, drawingJson) => {
+                          if (!selectedBookId || isSavingLectureNote) return;
+                          setIsSavingLectureNote(true);
+                          const timeSec = currentSec > 0 ? currentSec : lectureDrawingTimeSec;
+                          const timeLabel = timeSec > 0 ? ` @ ${secToDisplay(timeSec)}` : '';
+                          saveLectureNoteMutation.mutate({
+                            bookId: selectedBookId,
+                            pageNumber: pdfCurrentPage,
+                            source: 'lecture',
+                            imageDataUrl,
+                            backgroundImageUrl: lectureDrawingBg ?? undefined,
+                            drawingJson,
+                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
+                            videoTimeSec: timeSec > 0 ? timeSec : undefined,
+                            unitId: unitId ? Number(unitId) : undefined,
+                            ...(lectureDrawingNoteId ? { id: lectureDrawingNoteId } : {}),
+                          });
+                        }}
+                        onCancel={() => { setLectureDrawingOpen(false); setLectureDrawingBg(null); setLectureDrawingNoteId(null); setLectureDrawingJson(undefined); }}
+                        onSave={(imageDataUrl, drawingJson) => {
+                          if (!selectedBookId || isSavingLectureNote) return;
+                          setIsSavingLectureNote(true);
+                          const timeSec = currentSec > 0 ? currentSec : lectureDrawingTimeSec;
+                          const timeLabel = timeSec > 0 ? ` @ ${secToDisplay(timeSec)}` : '';
+                          saveLectureNoteMutation.mutate({
+                            bookId: selectedBookId,
+                            pageNumber: pdfCurrentPage,
+                            source: 'lecture',
+                            imageDataUrl,
+                            backgroundImageUrl: lectureDrawingBg ?? undefined,
+                            drawingJson,
+                            title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
+                            videoTimeSec: timeSec > 0 ? timeSec : undefined,
+                            unitId: unitId ? Number(unitId) : undefined,
+                            ...(lectureDrawingNoteId ? { id: lectureDrawingNoteId } : {}),
                           });
                         }}
                         saveLabel="存入手稿"
@@ -2839,6 +2890,35 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             </div>
           </DialogContent>
         </Dialog>
+      )}
+
+      {/* 智能影音截圖手稿：ImageEditorModal（比照智能書本） */}
+      {lectureScreenshotSrc && (
+        <ImageEditorModal
+          src={lectureScreenshotSrc}
+          showActionChoice={true}
+          onConfirm={async (editedDataUrl, action) => {
+            setLectureScreenshotSrc(null);
+            if (action === 'note') {
+              // 存入手稿：截圖作為背景開啟畫板
+              const timeSec = currentSec;
+              setLectureDrawingTimeSec(timeSec);
+              setLectureDrawingBg(editedDataUrl);
+              setLectureDrawingKey(k => k + 1);
+              setLectureDrawingOpen(true);
+              setLectureDrawingNoteId(null);
+              setLectureDrawingJson(undefined);
+              toast.success('截圖已載入影音手稿！');
+            } else {
+              // 貼到 AI 問答
+              setScreenshotDataUrl(editedDataUrl);
+              setQuestionMode('screenshot');
+              setShowQuestion(true);
+              toast.success('截圖已貼入問答框！');
+            }
+          }}
+          onCancel={() => setLectureScreenshotSrc(null)}
+        />
       )}
     </div>
   );

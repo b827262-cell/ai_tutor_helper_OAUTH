@@ -345,6 +345,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null); // 外層捲動容器（有背景圖時用）
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── 多頁狀態 ──────────────────────────────────────────────────────────────
@@ -406,6 +407,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // ── 背景圖 ────────────────────────────────────────────────────────────────
   const bgImageRef = useRef<HTMLImageElement | null>(null);
   const [bgImageLoaded, setBgImageLoaded] = useState(false);
+  const [bgImageNaturalSize, setBgImageNaturalSize] = useState<{ w: number; h: number } | null>(null);
   // 多頁背景圖（每頁各自的背景圖，第 0 頁用 bgImageRef）
   const pageBgImagesRef = useRef<(HTMLImageElement | null)[]>([null]);
   // 底圖樣板（空白筆記用）
@@ -524,11 +526,13 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     img.onload = () => {
       bgImageRef.current = img;
       pageBgImagesRef.current[0] = img; // 同步存入第 0 頁的背景記錄
+      setBgImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
       setBgImageLoaded(true);
     };
     img.onerror = () => {
       bgImageRef.current = null;
       pageBgImagesRef.current[0] = null;
+      setBgImageNaturalSize(null);
       setBgImageLoaded(false);
     };
     img.src = backgroundImage;
@@ -614,12 +618,19 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       const c = containerRef.current;
       if (!c) return;
       const r = c.getBoundingClientRect();
-      setCanvasSize({ w: r.width, h: r.height });
+      // 有背景圖時：畫布寬度固定為容器寬，高度依圖片比例計算（fill 模式，保持原始比例）
+      if (bgImageNaturalSize && bgImageNaturalSize.w > 0) {
+        const imgAspect = bgImageNaturalSize.h / bgImageNaturalSize.w;
+        const calcH = r.width * imgAspect;
+        setCanvasSize({ w: r.width, h: calcH });
+      } else {
+        setCanvasSize({ w: r.width, h: r.height });
+      }
     };
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [questionCollapsed]);
+  }, [questionCollapsed, bgImageNaturalSize]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
