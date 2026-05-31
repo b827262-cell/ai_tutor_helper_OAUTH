@@ -1564,12 +1564,22 @@ ${answerHint}${explanationHint}${extraNotes}
         const text = response?.choices?.[0]?.message?.content ?? "";
         return { text };
       }
-      // 截圖模式：用 AI Vision 辨識圖片
+      // 截圖模式：用 AI Vision 辨識圖片，輸出保留排版的 HTML
       const response = await invokeLLM({
         messages: [
           {
             role: "system",
-            content: "你是一個 OCR 文字辨識助手。請將圖片中的所有文字完整辨識出來，保持原始排版（換行、縮排），不要加任何解釋或額外文字，只輸出辨識到的文字內容。",
+            content: `你是一個專業的 OCR 文字辨識助手，專門處理會計、財務、考試題目等內容。
+請將圖片中的所有文字完整辨識出來，並輸出保留原始排版的 HTML 格式。
+
+排版規則：
+1. 【表格】：若圖片中有表格（含欄位標題、數字對齊），請輸出 <table> HTML，使用 <thead>/<tbody>/<tr>/<th>/<td>，數字欄位加 style="text-align:right"，文字欄位靠左。
+2. 【會計分錄】：若有會計分錄格式（借方/貸方縮排、金額靠右），請用 <div> 模擬：
+   - 借方科目（不縮排）：<div style="display:flex;justify-content:space-between"><span>科目名稱</span><span>金額</span></div>
+   - 貸方科目（縮排）：<div style="display:flex;justify-content:space-between;padding-left:3em"><span>科目名稱</span><span>金額</span></div>
+3. 【一般段落】：用 <p> 標籤，保留換行和縮排（縮排用 style="padding-left:Xem"）。
+4. 【數學/計算式】：保留原始格式，用 <p> 包裹。
+5. 只輸出 HTML 內容（不含 <html>/<body> 標籤），不要加任何說明文字。`,
           },
           {
             role: "user",
@@ -1580,14 +1590,16 @@ ${answerHint}${explanationHint}${extraNotes}
               },
               {
                 type: "text" as const,
-                text: input.hint ? `請辨識圖片中的文字（${input.hint}）` : "請辨識圖片中的所有文字",
+                text: input.hint ? `請辨識圖片中的文字（${input.hint}），輸出保留排版的 HTML` : "請辨識圖片中的所有文字，輸出保留排版的 HTML",
               },
             ],
           },
         ],
       });
-      const text = response?.choices?.[0]?.message?.content ?? "";
-      return { text };
+      let text = response?.choices?.[0]?.message?.content ?? "";
+      // 清理 markdown code block 包裹（若 LLM 回傳了 ```html ... ```）
+      text = text.replace(/^```html\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+      return { text, isHtml: true };
     }),
 
   /** 單題解析來源：用 AI 從題目文字中辨識 sourceTag/sourceYear/sourceSchool */

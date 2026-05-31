@@ -322,10 +322,15 @@ export default function AdminSmartSolve() {
       if (ocrTarget && data.text) {
         setInlineEditData((d: any) => {
           const prev = d[ocrTarget] ?? "";
+          // 若回傳 HTML 格式，直接將 HTML 插入（保留排版）
+          if ((data as any).isHtml) {
+            const separator = prev.trim() ? "" : "";
+            return { ...d, [ocrTarget]: prev + separator + data.text };
+          }
           const separator = prev.trim() ? "\n" : "";
           return { ...d, [ocrTarget]: prev + separator + data.text };
         });
-        toast.success("OCR 辨識完成！");
+        toast.success("OCR 辨識完成！排版已保留。");
       }
       setOcrTarget(null);
       setOcrPreviewImg(null);
@@ -2348,7 +2353,7 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
       }[addOcrTarget];
       if (setText) setText((prev: string) => prev + data.text);
       setAddOcrTarget(null);
-      toast.success("辨識完成");
+      toast.success("辨識完成！排版已保留。");
     },
     onError: (e) => { toast.error(e.message); setAddOcrTarget(null); },
   });

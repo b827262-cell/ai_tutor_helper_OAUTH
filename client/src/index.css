@@ -316,3 +316,64 @@ body {
 .pb-safe-lg {
   padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
+
+/* ==================== Tiptap 表格樣式（OCR 排版保留）==================== */
+/* 編輯器內的表格 */
+.ProseMirror table,
+.prose table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.9em;
+  overflow: auto;
+  display: table;
+}
+
+.ProseMirror table td,
+.ProseMirror table th,
+.prose table td,
+.prose table th {
+  border: 1px solid hsl(var(--border));
+  padding: 4px 8px;
+  vertical-align: top;
+  min-width: 40px;
+  position: relative;
+}
+
+.ProseMirror table th,
+.prose table th {
+  background: hsl(var(--muted));
+  font-weight: 600;
+  text-align: left;
+}
+
+/* 數字欄位靠右（OCR 自動加的 style） */
+.ProseMirror table td[style*="text-align:right"],
+.ProseMirror table td[style*="text-align: right"],
+.prose table td[style*="text-align:right"],
+.prose table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 選中的表格儲存格 */
+.ProseMirror .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(200, 200, 255, 0.4);
+  pointer-events: none;
+}
+
+/* ==================== OCR 會計分錄排版樣式 ==================== */
+/* 讓 OCR 輸出的 div 會計分錄在前台也正確顯示 */
+.prose div[style*="display:flex"],
+.prose div[style*="display: flex"],
+.ProseMirror div[style*="display:flex"],
+.ProseMirror div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}

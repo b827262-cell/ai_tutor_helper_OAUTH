@@ -8,6 +8,10 @@ import { TextStyle } from "@tiptap/extension-text-style";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Mathematics from "@tiptap/extension-mathematics";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableHeader from "@tiptap/extension-table-header";
+import TableCell from "@tiptap/extension-table-cell";
 import { Button } from "@/components/ui/button";
 import {
   Bold,
@@ -75,6 +79,10 @@ export default function RichTextEditor({
       Subscript,
       Superscript,
       Mathematics,
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableHeader,
+      TableCell,
     ],
     content,
     onUpdate: ({ editor }) => {
