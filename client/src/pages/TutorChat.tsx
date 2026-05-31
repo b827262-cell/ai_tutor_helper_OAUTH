@@ -1952,6 +1952,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
   const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
+  const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
+  // 頁數已滿對話框狀態
+  const [pageFullDialog, setPageFullDialog] = useState<{ open: boolean; screenshotUrl: string; existingNoteId: number } | null>(null);
 
   // 取得某書本所有有筆記的頁碼
   const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
@@ -3029,6 +3032,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             key={pdfDrawingKey}
             backgroundImage={pdfDrawingBg ?? undefined}
             initialPagesJson={pdfDrawingJson}
+            appendScreenshot={pdfDrawingAppendScreenshot}
             noteMode={true}
             submitLabel="完成並關閉"
             saveLabel="儲存筆記"
@@ -3282,15 +3286,51 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         <ImageEditorModal
           src={bookScreenshotSrc}
           showActionChoice={true}
-          onConfirm={(editedDataUrl, action) => {
+          onConfirm={async (editedDataUrl, action) => {
             setBookScreenshotSrc(null);
             if (action === 'note') {
-              // 匯入手寫筆記：以截圖為背景開啟畫板
+              // 匠入手寫筆記：檢查該頁是否已有筆記
+              if (bookId && pdfNotePages.includes(currentPage)) {
+                // 有既有筆記：查詢筆記資料
+                try {
+                  const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
+                  if (notes.length > 0) {
+                    const latest = notes[0];
+                    // 解析現有筆記頁數
+                    let existingPageCount = 1;
+                    try {
+                      if (latest.drawingJson) {
+                        const pages = JSON.parse(latest.drawingJson);
+                        if (Array.isArray(pages)) existingPageCount = pages.length;
+                      }
+                    } catch { /* 解析失敗，預設 1 頁 */ }
+
+                    if (existingPageCount < 5) {
+                      // 未滿 5 頁：插入截圖到現有筆記最後一頁
+                      const bgUrl = (latest as any).backgroundImageUrl;
+                      setPdfDrawingBg(bgUrl ?? null);
+                      setPdfDrawingKey(k => k + 1);
+                      setPdfDrawingOpen(true);
+                      setPdfDrawingPage(currentPage);
+                      setPdfDrawingNoteId(latest.id);
+                      setPdfDrawingJson(latest.drawingJson ?? undefined);
+                      setPdfDrawingAppendScreenshot(editedDataUrl);
+                      toast.success(`截圖已插入筆記第 ${existingPageCount + 1} 頁！`);
+                    } else {
+                      // 已滿 5 頁：彈出對話框詢問同學
+                      setPageFullDialog({ open: true, screenshotUrl: editedDataUrl, existingNoteId: latest.id });
+                    }
+                    return;
+                  }
+                } catch { /* 查詢失敗，建立新筆記 */ }
+              }
+              // 沒有筆記（或查詢失敗）：直接開新筆記，以截圖為背景
               setPdfDrawingBg(editedDataUrl);
               setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
               setPdfDrawingPage(currentPage);
               setPdfDrawingNoteId(null);
               setPdfDrawingJson(undefined);
+              setPdfDrawingAppendScreenshot(null);
               toast.success('截圖已載入手寫筆記！');
             } else {
               // 貼到 AI 問答
@@ -3300,6 +3340,75 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           }}
           onCancel={() => setBookScreenshotSrc(null)}
         />
+      )}
+
+      {/* 頁數已滿對話框 */}
+      {pageFullDialog?.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+            <div className="flex flex-col items-center text-center mb-5">
+              <div className="w-14 h-14 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mb-3">
+                <span className="text-2xl">📝</span>
+              </div>
+              <h2 className="text-lg font-bold text-foreground mb-1">筆記已達 5 頁上限</h2>
+              <p className="text-sm text-muted-foreground">
+                現有筆記已有 5 頁，無法再插入。<br />
+                舊筆記不會被刪除，可在「智能手稿」查看完整紀錄。
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="outline"
+                className="w-full border-destructive/50 text-destructive hover:bg-destructive/10"
+                onClick={() => {
+                  const { screenshotUrl, existingNoteId } = pageFullDialog;
+                  setPageFullDialog(null);
+                  // 先刪除舊筆記，再開新筆記
+                  deletePdfImageNoteMutation.mutate(
+                    { id: existingNoteId },
+                    {
+                      onSettled: () => {
+                        setPdfDrawingBg(screenshotUrl);
+                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(null);
+                        setPdfDrawingJson(undefined);
+                        setPdfDrawingAppendScreenshot(null);
+                        toast.success('舊筆記已刪除，已開新筆記');
+                      }
+                    }
+                  );
+                }}
+              >
+                🗑️ 刪除現有筆記，開新筆記
+              </Button>
+              <Button
+                className="w-full"
+                onClick={() => {
+                  const { screenshotUrl } = pageFullDialog;
+                  setPageFullDialog(null);
+                  // 不刪除，直接開新筆記
+                  setPdfDrawingBg(screenshotUrl);
+                  setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                  setPdfDrawingPage(currentPage);
+                  setPdfDrawingNoteId(null);
+                  setPdfDrawingJson(undefined);
+                  setPdfDrawingAppendScreenshot(null);
+                  toast.success('已開新筆記');
+                }}
+              >
+                ➕ 直接開新筆記
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full text-muted-foreground"
+                onClick={() => setPageFullDialog(null)}
+              >
+                取消
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

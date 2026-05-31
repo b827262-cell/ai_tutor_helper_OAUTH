@@ -30,6 +30,7 @@ export interface DrawingCanvasProps {
   onLoadBackground?: () => void; // 重新載入本頁 PDF 背景（由父層觸發截圖）
   defaultTemplate?: BackgroundTemplate; // 預設底圖樣板（空白筆記用）
   initialScreenshot?: string | null; // 載入截圖到畫板
+  appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -339,7 +340,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -541,6 +542,61 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScreenshot]);
+
+  // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
+  useEffect(() => {
+    if (!appendScreenshot) return;
+    const timer = setTimeout(() => {
+      // 儲存目前頁
+      pagesRef.current[currentPage] = {
+        items: [...itemsRef.current],
+        textItems: [...textItemsRef.current],
+        imageItems: [...imageItemsRef.current],
+        stickyNotes: stickyNotes,
+      };
+      pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
+      // 新增一頁（以截圖為背景）
+      const newPageIdx = pagesRef.current.length;
+      pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
+      pageTemplatesRef.current.push('blank' as BackgroundTemplate); // 截圖背景不需要格線
+      // 載入截圖為新頁背景
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        pageBgImagesRef.current[newPageIdx] = img;
+        // 切換到新頁
+        itemsRef.current = [];
+        textItemsRef.current = []; setTextItems([]);
+        imageItemsRef.current = []; setImageItems([]);
+        setStickyNotes([]);
+        bgImageRef.current = img;
+        setBgImageLoaded(true);
+        setBgTemplate('blank');
+        bgTemplateRef.current = 'blank';
+        setCurrentPage(newPageIdx);
+        setTotalPages(pagesRef.current.length);
+        setHasContent(false);
+        setSelectedId(null); selectedIdRef.current = null;
+      };
+      img.onerror = () => {
+        // 圖片載入失敗，仍切換到新頁（空白）
+        pageBgImagesRef.current.push(null);
+        itemsRef.current = [];
+        textItemsRef.current = []; setTextItems([]);
+        imageItemsRef.current = []; setImageItems([]);
+        setStickyNotes([]);
+        bgImageRef.current = null;
+        setBgImageLoaded(false);
+        setCurrentPage(newPageIdx);
+        setTotalPages(pagesRef.current.length);
+        setHasContent(false);
+        setSelectedId(null); selectedIdRef.current = null;
+      };
+      img.src = appendScreenshot;
+    }, 400);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appendScreenshot]);
 
   // ── 畫布尺寸 ──────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
