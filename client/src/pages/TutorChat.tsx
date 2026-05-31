@@ -6895,7 +6895,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           <DrawingCanvas
             noteMode={true}
             saveLabel="儲存筆記"
-            backgroundFit="fill"
+            backgroundFit="contain"
             backgroundImage={
               // 永遠用 imageUrl（整頁合成圖）作為底圖
               // imageUrl 是 PDF + 筆跡的合成圖，是整頁的，不是可視區域截圖
