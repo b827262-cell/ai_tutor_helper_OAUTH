@@ -6536,7 +6536,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
   });
   const { data: rawNotes, isLoading } = trpc.pdfImageNotes.listByBook.useQuery(
     { bookId },
-    { enabled: bookId > 0 }
+    { enabled: bookId > 0, staleTime: 0, refetchOnMount: true }
   );
   // 最新的在前（按 createdAt 降序）
   const notes = rawNotes ? [...rawNotes].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) : rawNotes;
