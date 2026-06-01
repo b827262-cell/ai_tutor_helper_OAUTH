@@ -3566,13 +3566,21 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     if (existingPageCount < 5) {
                       // 未滿 5 頁：插入截圖到現有筆記最後一頁
                       const bgUrl = (latest as any).backgroundImageUrl;
-                      setPdfDrawingBg(bgUrl ?? null);
-                      setPdfDrawingKey(k => k + 1);
-                      setPdfDrawingOpen(true);
-                      setPdfDrawingPage(currentPage);
-                      setPdfDrawingNoteId(latest.id);
-                      setPdfDrawingJson(latest.drawingJson ?? undefined);
-                      setPdfDrawingAppendScreenshot(editedDataUrl);
+                      if (pdfDrawingOpen && pdfDrawingPage === currentPage) {
+                        // 畫板已開啟且是同一頁：直接 appendScreenshot，不重新挂載
+                        setPdfDrawingAppendScreenshot(editedDataUrl);
+                      } else {
+                        // 畫板未開啟：先開啟並載入 JSON，再延遲 appendScreenshot
+                        flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
+                        setPdfDrawingBg(bgUrl ?? null);
+                        setPdfDrawingKey(k => k + 1);
+                        setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
+                        // 延遲設定 appendScreenshot，等元件挂載完成且 isMounted=true
+                        setTimeout(() => setPdfDrawingAppendScreenshot(editedDataUrl), 100);
+                      }
                       toast.success(`截圖已插入筆記第 ${existingPageCount + 1} 頁！`);
                     } else {
                       // 已滿 5 頁：彈出對話框詢問同學
