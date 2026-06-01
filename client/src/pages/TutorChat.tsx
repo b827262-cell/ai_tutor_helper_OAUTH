@@ -72,6 +72,7 @@ interface Message {
     sessionTitle: string | null;
     solveBookId: number | null;
     sessionId: number | null;
+    matchMethod: string | null;
   }; // 「這頁有考題嗎？」的考題資料
 }
 
@@ -3595,11 +3596,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     {msg.role === 'assistant' && msg.quizData && (
                       <div className="mt-1 w-full">
                         {msg.quizData.questions.length === 0 ? (
-                          <div className="text-xs text-muted-foreground px-1">這頁目前尚無關聯考題，可先學習本頁重點內容。</div>
+                          <div className="text-xs text-muted-foreground px-1">
+                            {msg.quizData.sessionTitle
+                              ? `「${msg.quizData.sessionTitle}」這章節目前尚無關聯考題，可先學習本頁重點內容。`
+                              : '這頁目前尚無關聯考題，可先學習本頁重點內容。'
+                            }
+                          </div>
                         ) : (
                           <>
                             <div className="text-xs text-muted-foreground px-1 mb-1.5">
-                              📚 找到 {msg.quizData.questions.length} 道相關考題{msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}：
+                              📚 找到 {msg.quizData.questions.length} 道相關考題
+                              {msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}
+                              {msg.quizData.matchMethod === 'keyword' && <span className="ml-1 text-amber-500">• 關鍵字比對</span>}
+                              {msg.quizData.matchMethod === 'chapter_title' && <span className="ml-1 text-emerald-500">• 章節比對</span>}
+                              ：
                             </div>
                             {msg.quizData.questions.map((q) => (
                               <QuizCard key={q.id} quiz={q} onJumpToPage={(page) => jumpToPage(page)} />
