@@ -612,6 +612,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         imageItemsRef.current = []; setImageItems([]);
         setStickyNotes([]);
         bgImageRef.current = img;
+        // 更新背景圖尺寸，讓 canvasSize 依截圖比例調整畫板高度
+        setBgImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
         setBgImageLoaded(true);
         setBgTemplate('blank');
         bgTemplateRef.current = 'blank';
@@ -694,16 +696,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     }
     redrawBg();
     redrawAll();
-    // iPad noteMode 且有背景圖時，自動執行「符合高度」，避免截圖被工具列切到
-    if (noteMode && isTouchDevice && canvasSize.h > 0) {
+    // iPad noteMode 時，自動執行「符合寬度」，讓截圖填満寬度可上下捲動
+      if (noteMode && isTouchDevice && canvasSize.w > 0) {
       // 延遲一個 tick 等 DOM 更新完成
       setTimeout(() => {
         const container = scrollAreaRef.current ?? containerRef.current;
-        if (!container || !canvasSize.h) return;
-        const containerH = container.clientHeight;
-        if (containerH <= 0) return;
-        const fitZoom = containerH / canvasSize.h;
-        const clamped = Math.max(0.3, Math.min(2.0, fitZoom));
+        if (!container || !canvasSize.w) return;
+        const containerW = container.clientWidth;
+        if (containerW <= 0) return;
+        // 符合寬度：讓 canvas 寬度剛好填満容器（減去 padding 16px）
+        const fitZoom = (containerW - 16) / canvasSize.w;
+        const clamped = Math.max(0.3, Math.min(3.0, fitZoom));
         setCanvasZoom(clamped); canvasZoomRef.current = clamped;
         const c = canvasRef.current, bg = bgCanvasRef.current;
         if (c && canvasSize.w) { c.style.width = `${canvasSize.w * clamped}px`; c.style.height = `${canvasSize.h * clamped}px`; }
