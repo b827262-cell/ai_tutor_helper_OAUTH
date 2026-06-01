@@ -279,6 +279,8 @@ function PracticeView({
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(initialPage ?? 1);
   const [showPdf, setShowPdf] = useState(true);
+  // 記錄 initialPage 是否已生效一次（避免被第一道題的 pdfPage 覆蓋）
+  const initialPageApplied = React.useRef(false);
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
     onSuccess: (data) => {
@@ -299,6 +301,12 @@ function PracticeView({
     setEssayAnswer("");
     setLastResult(null);
     // 跳到題目對應的 PDF 頁碼
+    // 如果 initialPage 尚未生效（第一次進入），保留 initialPage 不覆蓋
+    if (initialPage && !initialPageApplied.current) {
+      initialPageApplied.current = true;
+      // 保留 initialPage，不覆蓋
+      return;
+    }
     if (currentQuestion?.pdfPage) {
       setPdfPage(currentQuestion.pdfPage);
     }

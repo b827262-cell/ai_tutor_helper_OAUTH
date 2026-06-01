@@ -343,6 +343,8 @@ function AppContent() {
   const isVideoCoursePage = location === '/video-course' || location.startsWith('/video-course/');
   // SmartBooks 頁面自己管理內部滾動，外層不需要 overflow-y-auto
   const isSmartBooksPage = location === '/smart-books' || location.startsWith('/smart-books/');
+  // SmartSolve 頁面自帶 Navbar，不需要外層再加
+  const isSmartSolvePage = location === '/smart-solve' || location.startsWith('/smart-solve/');
   // LearningMaterialView 自帶 h-screen 全屏佈局，不需要 Navbar 也不需要 overflow-y-auto
   const isLearningPage = location.startsWith('/learning/');
   // 後台頁面統一加入 AdminNavbar（漢堡選單）
@@ -382,6 +384,9 @@ function AppContent() {
             <Router />
           </div>
         </div>
+      ) : isSmartSolvePage ? (
+        // SmartSolve 自帶 Navbar，不需要外層再加
+        <Router />
       ) : (
         <div className="flex flex-col" style={{ height: '100dvh', overflow: 'hidden' }}>
           <Navbar />
