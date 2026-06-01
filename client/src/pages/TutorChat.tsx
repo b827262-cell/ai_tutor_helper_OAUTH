@@ -2068,6 +2068,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     setPdfDrawingJson(undefined);
   }, []);
 
+  // iPad 開啟畫板時重置全螢幕尺寸
+  React.useEffect(() => {
+    if (pdfDrawingOpen && ('ontouchstart' in window || navigator.maxTouchPoints > 1)) {
+      setNoteWinPos({ x: 0, y: 0 });
+      setNoteWinSize({ w: window.innerWidth, h: window.innerHeight });
+    }
+  }, [pdfDrawingOpen]);
+
   // 清空筆記（保留背景圖，只重置筆記 ID 為新增模式）
   const handlePdfDrawingNewNote = React.useCallback(() => {
     // 不重新截圖，保留現有背景圖，只將筆記 ID 設為 null（下次儲存會新增一筆記）
