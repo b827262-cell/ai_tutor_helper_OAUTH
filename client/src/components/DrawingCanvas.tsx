@@ -482,6 +482,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     if (!bgCanvas) return;
     const ctx = bgCanvas.getContext("2d");
     if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const w = canvasSize.w || bgCanvas.offsetWidth;
     const h = canvasSize.h || bgCanvas.offsetHeight;
     ctx.clearRect(0, 0, w, h);
