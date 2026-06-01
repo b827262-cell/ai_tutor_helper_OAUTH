@@ -1223,6 +1223,28 @@ function QuestionCard({
           );
         })()}
       </div>
+      {/* 上下一題按鈕 */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onPrev}
+          disabled={isFirst}
+          className="flex-1 gap-1"
+        >
+          <ChevronLeft className="w-4 h-4" />上一題
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onNext}
+          disabled={isLast}
+          className="flex-1 gap-1"
+        >
+          下一題<ChevronRight className="w-4 h-4" />
+        </Button>
+      </div>
+
       {/* AI 解析內容：只有按「智能詳解」按鈕後才顯示（不顯示預生成） */}
       {aiExplanation && (hasAnswered || showAnswer) && (
         <div className="bg-white dark:bg-zinc-900 rounded-lg p-3 border border-border">
