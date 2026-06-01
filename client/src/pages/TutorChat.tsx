@@ -2017,15 +2017,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     onError: () => toast.error('刪除失敗，請稍後再試'),
   });
   // OCR 辨識 mutation（貼上截圖選擇 OCR 時使用）
+  // 注意：成功後的處理由 per-call onSuccess 負責（插入畫板），這裡只處理錯誤
   const ocrImageMutation = trpc.tutorChat.ocrImage.useMutation({
-    onSuccess: (data) => {
-      if (data.text) {
-        setChatInput(prev => prev ? prev + '\n' + data.text : data.text);
-        toast.success('辨識完成，已輸入問答框');
-      } else {
-        toast.error('OCR 辨識失敗');
-      }
-    },
     onError: () => toast.error('OCR 辨識失敗'),
   });
   // 截圖並開啟畫板
@@ -3219,9 +3212,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               setPdfDrawingJson(pagesJson);
             }}
             onCancel={handlePdfDrawingClose}
-            onPasteOcr={(base64) => {
-              // 貼上截圖選擇 OCR：辨識文字并輸入問答框
-              ocrImageMutation.mutate({ imageBase64: base64, bookTitle: selectedBook?.title });
+            onPasteOcr={(base64, onResult) => {
+              // 貼上截圖選擇 OCR：辨識文字带插入畫板（不是問答框）
+              ocrImageMutation.mutate(
+                { imageBase64: base64, bookTitle: selectedBook?.title },
+                { onSuccess: (data) => { if (data.text) onResult(data.text); } }
+              );
             }}
             onNewNote={handlePdfDrawingNewNote}
             onDeleteNote={pdfDrawingNoteId ? () => {

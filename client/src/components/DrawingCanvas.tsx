@@ -32,7 +32,7 @@ export interface DrawingCanvasProps {
   defaultTemplate?: BackgroundTemplate; // 預設底圖樣板（空白筆記用）
   initialScreenshot?: string | null; // 載入截圖到畫板
   appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
-  onPasteOcr?: (imageBase64: string) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理）
+  onPasteOcr?: (imageBase64: string, onResult: (text: string) => void) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理，完成後回傳文字插入畫板）
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -872,6 +872,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     textItemsRef.current = []; setTextItems([]);
     imageItemsRef.current = []; setImageItems([]);
     setStickyNotes([]);
+    // 重要：必須在 setCurrentPage 之前同步更新 currentPageRef，
+    // 避免 backgroundImage useEffect 在 React 批次更新期間誤判當前頁為第 0 頁，
+    // 導致空白頁被誤套用 PDF 底圖
+    currentPageRef.current = newPageIdx;
     setCurrentPage(newPageIdx);
     setHasContent(false);
     setSelectedId(null); selectedIdRef.current = null;
@@ -2101,8 +2105,21 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               <button
                 className="flex-1 flex flex-col items-center gap-2 p-3 rounded-lg border-2 border-green-200 hover:border-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors"
                 onClick={() => {
-                  onPasteOcr?.(pasteChoiceData);
+                  const choiceData = pasteChoiceData;
                   setPasteChoiceData(null);
+                  onPasteOcr?.(choiceData, (text) => {
+                    // OCR 完成後，將文字插入畫板左上角（文字工具）
+                    if (!text) return;
+                    const x = 40;
+                    const y = 60;
+                    const newItem: TextItem = { id: `t-${Date.now()}`, type: 'text', x, y, text, color: colorRef.current, fontSize };
+                    const updated = [...textItemsRef.current, newItem];
+                    textItemsRef.current = updated;
+                    setTextItems(updated);
+                    setEditingTextId(newItem.id);
+                    setHasContent(true);
+                    import('sonner').then(({ toast }) => toast.success('辨識完成，已插入畫板'));
+                  });
                 }}
               >
                 <Type className="w-8 h-8 text-green-500" />
