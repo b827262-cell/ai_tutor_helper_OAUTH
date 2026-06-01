@@ -871,9 +871,13 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     if (newBg) {
       bgImageRef.current = newBg;
       setBgImageLoaded(true);
+      // 更新背景圖尺寸，讓 canvasSize 依新頁背景比例調整
+      setBgImageNaturalSize({ w: newBg.naturalWidth, h: newBg.naturalHeight });
     } else {
       bgImageRef.current = null;
       setBgImageLoaded(false);
+      // 清除背景圖尺寸，空白頁用 A4 比例
+      setBgImageNaturalSize(null);
     }
     // 恢復該頁的底圖樣板
     const newTemplate = pageTemplatesRef.current[newPage] ?? 'lined';
@@ -916,6 +920,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     pageBgImagesRef.current[newPageIdx] = null;
     bgImageRef.current = null;
     setBgImageLoaded(false);
+    // 清除背景圖尺寸，空白頁用 A4 比例
+    setBgImageNaturalSize(null);
     redrawAll();
   }, [currentPage, stickyNotes, redrawAll]);
 
@@ -2106,6 +2112,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                           setSelectedId(null); selectedIdRef.current = null;
                           bgImageRef.current = null;
                           setBgImageLoaded(false);
+                          // 清除背景圖尺寸，空白頁用 A4 比例
+                          setBgImageNaturalSize(null);
                           bgTemplateRef.current = t.key;
                           setBgTemplate(t.key);
                           setShowTemplateMenu(false);
