@@ -1695,6 +1695,27 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         <p className="text-xs font-semibold text-muted-foreground px-1">選擇要閱讀的書本</p>
                       </div>
                       <div className="max-h-64 overflow-y-auto">
+                        {/* 關閉書本面板選項 */}
+                        {selectedBookId && (
+                          <button
+                            onClick={() => {
+                              setSelectedBookId(null);
+                              setPdfMode('video-only');
+                              setShowBookPicker(false);
+                              if (lsBookKey) {
+                                try { localStorage.setItem(lsBookKey, JSON.stringify({ bookId: null, pdfMode: 'video-only' })); } catch {}
+                              }
+                            }}
+                            className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-red-500"
+                          >
+                            <div className="w-8 h-10 rounded flex-shrink-0 border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 flex items-center justify-center">
+                              <X className="w-4 h-4 text-red-400" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-medium">關閉書本面板</p>
+                            </div>
+                          </button>
+                        )}
                         {subjectBooks?.map(b => (
                           <button
                             key={b.id}

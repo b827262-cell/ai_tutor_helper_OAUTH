@@ -120,10 +120,28 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     requestPiP: async () => {
       const video = videoRef.current;
       if (!video) return;
-      if (document.pictureInPictureElement === video) {
-        await document.exitPictureInPicture();
-      } else if (document.pictureInPictureEnabled) {
-        await video.requestPictureInPicture();
+      // 標準 PiP API（Chrome / Firefox / 桃子電腦版 Safari）
+      if (document.pictureInPictureEnabled) {
+        try {
+          if (document.pictureInPictureElement === video) {
+            await document.exitPictureInPicture();
+          } else {
+            await video.requestPictureInPicture();
+          }
+          return;
+        } catch {
+          // fall through to webkit fallback
+        }
+      }
+      // iPad Safari webkit PiP
+      const v = video as HTMLVideoElement & {
+        webkitSupportsPresentationMode?: (mode: string) => boolean;
+        webkitSetPresentationMode?: (mode: string) => void;
+        webkitPresentationMode?: string;
+      };
+      if (v.webkitSupportsPresentationMode?.('picture-in-picture') && v.webkitSetPresentationMode) {
+        const currentMode = v.webkitPresentationMode ?? 'inline';
+        v.webkitSetPresentationMode(currentMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
       }
     },
   }));
@@ -360,6 +378,8 @@ const VideoPlayer = forwardRef(function VideoPlayer(
         controls
         controlsList="nodownload"
         playsInline
+        // @ts-expect-error webkit-playsinline is non-standard but required for iPad Safari PiP
+        webkit-playsinline="true"
         onTimeUpdate={() => {
           if (onTimeUpdate && videoRef.current) {
             onTimeUpdate(Math.floor(videoRef.current.currentTime));

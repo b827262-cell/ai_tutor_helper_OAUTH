@@ -2016,7 +2016,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     },
     onError: () => toast.error('刪除失敗，請稍後再試'),
   });
-
+  // OCR 辨識 mutation（貼上截圖選擇 OCR 時使用）
+  const ocrImageMutation = trpc.tutorChat.ocrImage.useMutation({
+    onSuccess: (data) => {
+      if (data.text) {
+        setChatInput(prev => prev ? prev + '\n' + data.text : data.text);
+        toast.success('辨識完成，已輸入問答框');
+      } else {
+        toast.error('OCR 辨識失敗');
+      }
+    },
+    onError: () => toast.error('OCR 辨識失敗'),
+  });
   // 截圖並開啟畫板
   const openPdfDrawingCanvas = React.useCallback((capturedDataUrl: string) => {
     setPdfDrawingBg(capturedDataUrl);
@@ -3210,19 +3221,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onCancel={handlePdfDrawingClose}
             onPasteOcr={(base64) => {
               // 貼上截圖選擇 OCR：辨識文字并輸入問答框
-              fetch('/api/trpc/tutorChat.ocrImage', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ json: { imageBase64: base64 } }),
-              }).then(r => r.json()).then(res => {
-                const text = res?.result?.data?.json?.text || '';
-                if (text) {
-                  setInputValue(prev => prev ? prev + '\n' + text : text);
-                  toast.success('辨識完成，已輸入問答框');
-                } else {
-                  toast.error('OCR 辨識失敗');
-                }
-              }).catch(() => toast.error('OCR 辨識失敗'));
+              ocrImageMutation.mutate({ imageBase64: base64, bookTitle: selectedBook?.title });
             }}
             onNewNote={handlePdfDrawingNewNote}
             onDeleteNote={pdfDrawingNoteId ? () => {
