@@ -280,7 +280,7 @@ function PracticeView({
   const [pdfPage, setPdfPage] = useState(initialPage ?? 1);
   const [showPdf, setShowPdf] = useState(true);
   // 記錄 initialPage 是否已生效一次（避免被第一道題的 pdfPage 覆蓋）
-  const initialPageApplied = React.useRef(false);
+  const initialPageApplied = useRef(false);
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
     onSuccess: (data) => {
