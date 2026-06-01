@@ -1967,8 +1967,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
   const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
-  const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>(() => ({ x: Math.max(20, Math.min(window.innerWidth - 640, 80)), y: Math.max(20, Math.min(window.innerHeight - 500, 60)) }));
-  const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>(() => { const maxH = Math.max(400, window.innerHeight - 80); return { w: 620, h: Math.min(880, maxH) }; }); // A4 比例（約 1:1.414）
+  const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>(() => {
+    const isTouchInit = 'ontouchstart' in window;
+    if (isTouchInit) return { x: 0, y: 0 }; // iPad 全螢幕
+    return { x: Math.max(20, Math.min(window.innerWidth - 640, 80)), y: Math.max(20, Math.min(window.innerHeight - 500, 60)) };
+  });
+  const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>(() => {
+    const isTouchInit = 'ontouchstart' in window;
+    if (isTouchInit) return { w: window.innerWidth, h: window.innerHeight }; // iPad 全螢幕
+    const maxH = Math.max(400, window.innerHeight - 80);
+    return { w: 620, h: Math.min(880, maxH) };
+  }); // A4 比例（約 1:1.414）
   const noteWinDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const noteWinResizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數

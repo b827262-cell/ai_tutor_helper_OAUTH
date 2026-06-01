@@ -2207,7 +2207,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                   className="flex-1 py-2 text-sm font-medium rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors"
                   onClick={() => { handleSave(); setShowCloseConfirm(false); onCancel(); }}
                 >
-                  💾 儲存並離開
+                  💾 儲存離開
                 </button>
               )}
               <button
