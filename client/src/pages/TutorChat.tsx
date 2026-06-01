@@ -1962,6 +1962,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const utils = trpc.useUtils();
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
   const [showDrawingCloseConfirm, setShowDrawingCloseConfirm] = useState(false); // X 按鈕確認關閉對話框
+  const drawingSaveTriggerRef = React.useRef<(() => void) | null>(null); // 觸發 DrawingCanvas 內部儲存
   const [pdfDrawingKey, setPdfDrawingKey] = useState(0); // 每次開啟畫板時遞增，強制重新掛載
   const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 截圖）
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
@@ -3204,6 +3205,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           <div className="flex-1 flex flex-col" style={{ minHeight: 0, overflow: 'hidden' }}>
           <DrawingCanvas
             key={pdfDrawingKey}
+            saveTriggerRef={drawingSaveTriggerRef}
             backgroundImage={pdfDrawingBg ?? undefined}
             backgroundFit={isTouchDevice ? 'fill' : 'contain'}
             initialPagesJson={pdfDrawingJson}
@@ -3280,13 +3282,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <button
                 className="flex-1 py-2 text-sm font-medium rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors"
                 onClick={() => {
-                  // 觸發 DrawingCanvas 內部的儲存（透過 ref 或 event）
-                  // 直接呼叫 handlePdfDrawingSave，但沒有 imageDataUrl，改用 toast 提示先儲存
                   setShowDrawingCloseConfirm(false);
-                  import('sonner').then(({ toast }) => toast.info('請先點擊「💾 儲存」按鈕儲存後再關閉'));
+                  if (drawingSaveTriggerRef.current) {
+                    drawingSaveTriggerRef.current();
+                  }
+                  handlePdfDrawingClose();
                 }}
               >
-                先去儲存
+                💾 儲存離開
               </button>
               <button
                 className="flex-1 py-2 text-sm font-medium rounded-lg border border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"

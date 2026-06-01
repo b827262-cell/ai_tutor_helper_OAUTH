@@ -34,6 +34,7 @@ export interface DrawingCanvasProps {
   initialScreenshot?: string | null; // 載入截圖到畫板
   appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
   onPasteOcr?: (imageBase64: string, onResult: (text: string) => void) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理，完成後回傳文字插入畫板）
+  saveTriggerRef?: React.MutableRefObject<(() => void) | null>; // 父層可透過此 ref 呼叫內部儲存
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -343,7 +344,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -570,6 +571,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // 背景圖載入完成後觸發底層重繪
   useEffect(() => { if (bgImageLoaded) { redrawBg(); redrawAll(); } }, [bgImageLoaded]);
+  // 掛載 saveTriggerRef，讓父層可觸發內部儲存
+  useEffect(() => {
+    if (saveTriggerRef) saveTriggerRef.current = handleSave;
+    return () => { if (saveTriggerRef) saveTriggerRef.current = null; };
+  }, [saveTriggerRef, handleSave]);
   // bgTemplate 變化時同步 ref 並重繪底圖
   useEffect(() => { bgTemplateRef.current = bgTemplate; redrawBg(); }, [bgTemplate, redrawBg]);
 
@@ -1458,7 +1464,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   };
 
   // ── 儲存（不關閉畫板） ───────────────────────────────────────────────────────────────
-  const handleSave = () => {
+  const handleSave = useCallback(() => {
     if (!onSave) return;
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
@@ -1529,7 +1535,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const pagesJson = JSON.stringify(pagesRef.current);
     // 使用 JPEG 壓縮（貓質 0.92）減小傳輸大小
     onSave(saveCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
-  };
+  }, [onSave, currentPage, stickyNotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
   // 主要工具（常駐）
