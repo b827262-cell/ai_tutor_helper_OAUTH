@@ -2578,11 +2578,14 @@ export const smartSolveStudentRouter = router({
       // 這樣即使教科書和解題書用了不同連接詞（「及」 vs 「、」）也能比對
       const extractKeywords = (title: string): string[] => {
         // 先移除章節編號前置詞
-        const cleaned = title
+        let cleaned = title
           .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
-          .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.\uff0e]\s*/, '')
-          .replace(/^[\d一二三四五六七八九十]+[、.\.\uff0e]\s*/, '')
+          .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.．]\s*/, '')
+          .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')
           .trim();
+        if (!cleaned) return [];
+        // 移除括號內容（如「(IAS 40)」、「(IFRS 5)」），避免括號干擾比對
+        cleaned = cleaned.replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '').trim();
         if (!cleaned) return [];
         // 用頓號、「及」、「與」、「和」分割成多個短關鍵字
         const parts = cleaned.split(/[、。，；]|及|與|和/).map(p => p.trim()).filter(p => p.length >= 2);
@@ -2619,6 +2622,11 @@ export const smartSolveStudentRouter = router({
         return { questions: [], totalCount: 0, sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       }
 
+      // page 模式：若子章節關鍵字找不到 session，自動 fallback 到父章節關鍵字
+      // （解題書可能只按主章分 session，沒有按節分）
+      let effectiveKeywords = keywords;
+      let effectiveChapterTitle = rawChapterTitle;
+
       const questionSelectFields = {
         id: smartSolveQuestions.id,
         sessionId: smartSolveQuestions.sessionId,
@@ -2649,8 +2657,35 @@ export const smartSolveStudentRouter = router({
         ))
         .limit(20);  // 最多取 20 個相關 session
 
+      // page 模式：子章節找不到時，fallback 到父章節關鍵字
+      if (matchedSessions.length === 0 && input.searchMode === 'page') {
+        const mainChapters = chaptersAtPage.filter(c => c.parentChapterId === null);
+        if (mainChapters.length > 0) {
+          const fallbackKeywordSet = new Set<string>();
+          for (const ch of mainChapters) {
+            for (const kw of extractKeywords(ch.title)) fallbackKeywordSet.add(kw);
+          }
+          effectiveKeywords = Array.from(fallbackKeywordSet);
+          effectiveChapterTitle = mainChapters[0].title;
+          if (effectiveKeywords.length > 0) {
+            const fallbackConditions = effectiveKeywords.map(kw => like(smartSolveSessions.title, `%${kw}%`));
+            const fallbackSessions = await db2
+              .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
+              .from(smartSolveSessions)
+              .where(and(
+                inArray(smartSolveSessions.solveBookId, solveBookIds),
+                or(...fallbackConditions),
+              ))
+              .limit(20);
+            if (fallbackSessions.length > 0) {
+              matchedSessions.push(...fallbackSessions);
+            }
+          }
+        }
+      }
+
       if (matchedSessions.length === 0) {
-        return { questions: [], totalCount: 0, sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
+        return { questions: [], totalCount: 0, sessionTitle: effectiveChapterTitle || rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       }
 
       const sessionIds = matchedSessions.map(s => s.id);
