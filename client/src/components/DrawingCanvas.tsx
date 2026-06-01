@@ -375,7 +375,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const resizeHandleRef = useRef<{ id: string; dir: HandleDir; origShape: ShapeItem } | null>(null);
 
   // ── 畫布縮放/平移（已停用，固定 1:1 避免跑版）─────────────────────────────
-  const zoom = 1;
+  // zoom 用 canvasZoom，讓文字 overlay 位置和字體大小隨畫布縮放同步
+  const zoom = canvasZoom;
   const panOffset = { x: 0, y: 0 };
   const zoomRef = useRef(1);
   const panOffsetRef = useRef({ x: 0, y: 0 });
