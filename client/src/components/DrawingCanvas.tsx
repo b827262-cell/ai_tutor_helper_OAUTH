@@ -571,11 +571,6 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   // 背景圖載入完成後觸發底層重繪
   useEffect(() => { if (bgImageLoaded) { redrawBg(); redrawAll(); } }, [bgImageLoaded]);
-  // 掛載 saveTriggerRef，讓父層可觸發內部儲存
-  useEffect(() => {
-    if (saveTriggerRef) saveTriggerRef.current = handleSave;
-    return () => { if (saveTriggerRef) saveTriggerRef.current = null; };
-  }, [saveTriggerRef, handleSave]);
   // bgTemplate 變化時同步 ref 並重繪底圖
   useEffect(() => { bgTemplateRef.current = bgTemplate; redrawBg(); }, [bgTemplate, redrawBg]);
 
@@ -1536,6 +1531,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     // 使用 JPEG 壓縮（貓質 0.92）減小傳輸大小
     onSave(saveCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
   }, [onSave, currentPage, stickyNotes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 掛載 saveTriggerRef，讓父層可觸發內部儲存
+  useEffect(() => {
+    if (saveTriggerRef) saveTriggerRef.current = handleSave;
+    return () => { if (saveTriggerRef) saveTriggerRef.current = null; };
+  }, [saveTriggerRef, handleSave]);
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
   // 主要工具（常駐）
