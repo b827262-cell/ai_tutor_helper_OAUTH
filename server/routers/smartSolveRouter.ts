@@ -36,12 +36,21 @@ async function getPdfParse() {
 
 // ===== 輔助函數 =====
 
+/** 清理 LLM 回傳文字中的非法 JSON 控制字元（避免 JSON parse 錯誤）
+ * 保留 \n（換行）、\r（回車）、\t（tab），移除其他 U+0000-U+001F 控制字元
+ */
+function sanitizeLLMText(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+}
+
 /** 解析 LLM JSON 回應 */
 function parseLLMJson<T>(rawContent: unknown): T | null {
   try {
-    const content = Array.isArray(rawContent)
+    const rawStr = Array.isArray(rawContent)
       ? rawContent.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
       : (rawContent as string) || "{}";
+    const content = sanitizeLLMText(rawStr);
     return JSON.parse(content) as T;
   } catch {
     return null;
@@ -2328,8 +2337,7 @@ export const smartSolveStudentRouter = router({
         ],
       });
 
-      const explanation = response?.choices?.[0]?.message?.content ?? "AI 解析暫時無法使用，請稍後再試。";
-
+            const explanation = sanitizeLLMText(response?.choices?.[0]?.message?.content ?? "AI 解析暫時無法使用，請稍後再試。");
       // 若有 questionId，將結果存入資料庫快取
       if (input.questionId && db2 && explanation) {
         const { smartSolveQuestions } = await import("../../drizzle/schema");

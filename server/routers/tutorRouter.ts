@@ -11,6 +11,12 @@ import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm-providers";
+
+/** 清理 LLM 回傳文字中的非法 JSON 控制字元 */
+function sanitizeLLMText(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+}
 import {
   tutorSubjects,
   tutorSubjectBooks,
@@ -1874,7 +1880,7 @@ ${(book as any).teacherBio ? `- 老師介紹：${(book as any).teacherBio}` : ''
         ],
       });
 
-      const aiAnswer = aiResponse.choices[0].message.content as string;
+      const aiAnswer = sanitizeLLMText(aiResponse.choices[0].message.content as string);
 
       // 7. 儲存 AI 回答
       const aiNow = Date.now();
@@ -2023,7 +2029,7 @@ ${aiAnswer.slice(0, 1500)}
           ]},
         ],
       });
-      return { text: ocrResponse.choices[0].message.content as string };
+      return { text: sanitizeLLMText(ocrResponse.choices[0].message.content as string) };
     }),
 
   // 移動 session 到資料夾
