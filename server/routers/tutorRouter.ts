@@ -3611,6 +3611,22 @@ export const savedNotesRouter = router({
       return { success: true };
     }),
 
+  // 快速更新螢光筆標記（只更新 highlights 欄位）
+  updateHighlights: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      highlights: z.string(), // JSON string of highlight array
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ highlights: input.highlights, updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
+        .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
   // 刪除筆記
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
