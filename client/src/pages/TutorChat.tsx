@@ -1904,7 +1904,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
   const [showSidebar, setShowSidebar] = useState(true);
-  const [showChat, setShowChat] = useState(true);
+  const [showChat, setShowChat] = useState(false);
   // 比例模式: '1:1' | '3:7' | '7:3'
   const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
@@ -2712,7 +2712,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 截圖按鈕 */}
             {/* 截圖按鈕：全平台隱藏 */}
             {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：電腦和 iPad 都使用相同畫板 */}
-            {!isTouchDevice && (
+            {(
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                   bookId && pdfNotePages.includes(currentPage)
@@ -2750,7 +2750,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '貼圖筆記'}</span>
               </button>
             )}
-            {isTouchDevice && (<button
+            {false && isTouchDevice && (<button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                 bookId && pdfNotePages.includes(currentPage)
                   ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
@@ -2810,7 +2810,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               onClick={() => setShowChat(!showChat)}
               title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
             >
-              <MessageSquare className="w-3.5 h-3.5" />
+              <span className="font-medium">問 AI</span>
             </button>
           </div>
           {/* 第二排：筆記工具列（已隱藏，改用手寫筆記功能） */}
