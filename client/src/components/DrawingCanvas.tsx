@@ -455,6 +455,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       if (!Array.isArray(pages) || pages.length === 0) return;
       pagesRef.current = pages;
       setTotalPages(pages.length);
+      // 初始化 pageBgImagesRef 為與 pages 數量相同的 null 陣列（第 0 頁背景由 backgroundImage prop 負責）
+      pageBgImagesRef.current = Array(pages.length).fill(null);
+      // 初始化 pageTemplatesRef
+      pageTemplatesRef.current = Array(pages.length).fill(defaultTemplate ?? 'lined');
       // 載入第一頁到當前工作區
       const firstPage = pages[0];
       itemsRef.current = [...firstPage.items];
@@ -523,27 +527,40 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   }, [canvasSize, backgroundFit]);
 
   // ── 背景圖載入
+  // 注意：backgroundImage prop 代表第 0 頁的 PDF 底圖。
+  // 若目前不在第 0 頁（例如空白頁），不能讓此 effect 覆蓋當前頁的背景狀態，
+  // 否則切換到空白頁後，第 0 頁的底圖會被誤套用到空白頁。
+  const currentPageRef = useRef(0);
+  useEffect(() => { currentPageRef.current = currentPage; }, [currentPage]);
   useEffect(() => {
     if (!backgroundImage) {
-      bgImageRef.current = null;
       pageBgImagesRef.current[0] = null; // 清除第 0 頁的背景記錄
-      setBgImageLoaded(false);
-      setBgImageNaturalSize(null); // 清除尺寸，避免畫布依舊圖比例計算
+      // 只有在第 0 頁時才清除當前背景
+      if (currentPageRef.current === 0) {
+        bgImageRef.current = null;
+        setBgImageLoaded(false);
+        setBgImageNaturalSize(null);
+      }
       return;
     }
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      bgImageRef.current = img;
       pageBgImagesRef.current[0] = img; // 同步存入第 0 頁的背景記錄
-      setBgImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
-      setBgImageLoaded(true);
+      // 只有在第 0 頁時才更新當前背景（避免空白頁被誤套用底圖）
+      if (currentPageRef.current === 0) {
+        bgImageRef.current = img;
+        setBgImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+        setBgImageLoaded(true);
+      }
     };
     img.onerror = () => {
-      bgImageRef.current = null;
       pageBgImagesRef.current[0] = null;
-      setBgImageNaturalSize(null);
-      setBgImageLoaded(false);
+      if (currentPageRef.current === 0) {
+        bgImageRef.current = null;
+        setBgImageNaturalSize(null);
+        setBgImageLoaded(false);
+      }
     };
     img.src = backgroundImage;
   }, [backgroundImage]);
