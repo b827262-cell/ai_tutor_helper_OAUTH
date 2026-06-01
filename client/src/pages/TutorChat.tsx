@@ -179,12 +179,14 @@ function ExpandableSourceCard({ source }: { source: Source }) {
 
 // ─── 互動式考題卡片（「這頁有考題嗎？」功能） ────────────────────────────────────
 // 包裝器：管理多題的上下題導航
-function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, matchMethod }: {
+function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, matchMethod, bookId, chapterId }: {
   questions: NonNullable<Message['quizData']>['questions'];
   solveBookId?: number | null;
   solveBookTitle?: string | null;
   sessionTitle?: string | null;
   matchMethod?: string | null;
+  bookId?: number;
+  chapterId?: number;
 }) {
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const quiz = questions[currentIndex];
@@ -202,30 +204,51 @@ function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, m
       <QuizCard
         quiz={quiz}
         solveBookId={solveBookId}
+        solveBookTitle={solveBookTitle}
         currentIndex={currentIndex}
         total={questions.length}
         onPrev={() => setCurrentIndex(i => Math.max(0, i - 1))}
         onNext={() => setCurrentIndex(i => Math.min(questions.length - 1, i + 1))}
+        bookId={bookId}
+        chapterId={chapterId}
       />
     </div>
   );
 }
 
-function QuizCard({ quiz, solveBookId, currentIndex, total, onPrev, onNext }: {
+function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPrev, onNext, bookId, chapterId }: {
   quiz: NonNullable<Message['quizData']>['questions'][number];
   solveBookId?: number | null;
+  solveBookTitle?: string | null;
   currentIndex: number;
   total: number;
   onPrev: () => void;
   onNext: () => void;
+  bookId?: number;
+  chapterId?: number;
 }) {
   const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
   const [showAnswer, setShowAnswer] = React.useState(false);
+  const [isSaved, setIsSaved] = React.useState(false);
+  const [aiExplanation, setAiExplanation] = React.useState<string | null>(null);
+  const [isExplaining, setIsExplaining] = React.useState(false);
+  const utils = trpc.useUtils();
+  const saveNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => { setIsSaved(true); toast.success('已收藏到智能筆記！'); },
+    onError: () => toast.error('收藏失敗，請稍後再試'),
+  });
+  const solveQuestionMutation = trpc.smartSolveStudent.solveQuestion.useMutation({
+    onSuccess: (data) => { setAiExplanation(data.explanation); setIsExplaining(false); },
+    onError: () => { setIsExplaining(false); toast.error('智能詳解失敗，請稍後再試'); },
+  });
 
   // 切換題目時重置狀態
   React.useEffect(() => {
     setSelectedAnswer(null);
     setShowAnswer(false);
+    setIsSaved(false);
+    setAiExplanation(null);
+    setIsExplaining(false);
   }, [quiz.id]);
 
   // 組合出處標籤（如「114年特考」、「113年東吴會計所」）
@@ -325,17 +348,69 @@ function QuizCard({ quiz, solveBookId, currentIndex, total, onPrev, onNext }: {
       {hasAnswered && (
         <div className="flex gap-2">
           <button
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-amber-400 text-amber-600 hover:bg-amber-50"
-            onClick={() => {}}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
+              isSaved
+                ? 'border-amber-300 text-amber-400 bg-amber-50 cursor-default'
+                : 'border-amber-400 text-amber-600 hover:bg-amber-50'
+            }`}
+            disabled={isSaved || saveNoteMutation.isPending}
+            onClick={() => {
+              if (isSaved) return;
+              const optionsText = ['A','B','C','D'].map(o => {
+                const t = quiz[`option${o}` as 'optionA'|'optionB'|'optionC'|'optionD'];
+                return t ? `${o}. ${t}` : null;
+              }).filter(Boolean).join('\n');
+              const noteContent = [
+                quiz.questionText,
+                optionsText ? `\n\n${optionsText}` : '',
+                quiz.correctAnswer ? `\n\n答案：${quiz.correctAnswer}` : '',
+                quiz.explanation ? `\n\n解析：${quiz.explanation}` : '',
+              ].join('');
+              saveNoteMutation.mutate({
+                bookId: bookId ?? 0,
+                chapterId: chapterId ?? null,
+                title: quiz.questionText.slice(0, 30),
+                content: noteContent,
+                folderName: '考題筆記',
+              });
+            }}
           >
-            🔖 收藏筆記
+            {isSaved ? '✓ 已收藏' : '🔖 收藏筆記'}
           </button>
           <button
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-blue-400 text-blue-600 hover:bg-blue-50"
-            onClick={() => {}}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
+              isExplaining
+                ? 'border-blue-200 text-blue-300 cursor-wait'
+                : 'border-blue-400 text-blue-600 hover:bg-blue-50'
+            }`}
+            disabled={isExplaining || solveQuestionMutation.isPending}
+            onClick={() => {
+              if (aiExplanation || isExplaining) return;
+              setIsExplaining(true);
+              const options = ['A','B','C','D'].map(o => ({
+                label: o,
+                text: quiz[`option${o}` as 'optionA'|'optionB'|'optionC'|'optionD'] ?? '',
+              })).filter(o => o.text);
+              solveQuestionMutation.mutate({
+                questionId: quiz.id,
+                questionText: quiz.questionText,
+                options,
+                correctAnswer: quiz.correctAnswer ?? undefined,
+                explanation: quiz.explanation ?? undefined,
+                bookTitle: solveBookTitle ?? undefined,
+              });
+            }}
           >
-            ✨ 智能詳解
+            {isExplaining ? '處理中…' : '✨ 智能詳解'}
           </button>
+        </div>
+      )}
+
+      {/* AI 詳解區域 */}
+      {aiExplanation && (
+        <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
+          <p className="text-xs font-semibold text-purple-700 mb-1">✨ AI 詳解</p>
+          <p className="text-sm text-purple-800 whitespace-pre-wrap">{aiExplanation}</p>
         </div>
       )}
 
@@ -3789,6 +3864,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             solveBookTitle={msg.quizData.solveBookTitle}
                             sessionTitle={msg.quizData.sessionTitle}
                             matchMethod={msg.quizData.matchMethod}
+                            bookId={bookId}
+                            chapterId={selectedChapterId ?? undefined}
                           />
                         )}
                       </div>
