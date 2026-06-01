@@ -7221,18 +7221,18 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
             saveLabel="儲存筆記"
             backgroundFit="contain"
             backgroundImage={
-              // 永遠用 imageUrl（整頁合成圖）作為底圖
-              // imageUrl 是 PDF + 筆跡的合成圖，是整頁的，不是可視區域截圖
-              editingNote.imageUrl ?? editingNote.backgroundImageUrl ?? undefined
+              // 用 backgroundImageUrl（原始 PDF 截圖）作為底圖，筆跡由 drawingJson 還原
+              // 若無 backgroundImageUrl（舊筆記），才 fallback 到 imageUrl
+              editingNote.backgroundImageUrl ?? undefined
             }
-            initialPagesJson={undefined}
-            onSave={(imageDataUrl, _pagesJson) => {
+            initialPagesJson={editingNote.drawingJson ?? undefined}
+            onSave={(imageDataUrl, pagesJson) => {
               saveMutation.mutate({
                 bookId,
                 pageNumber: editingNote.pageNumber,
                 source: (editingNote.source as any) ?? 'book',
                 imageDataUrl,
-                drawingJson: undefined,
+                drawingJson: pagesJson,
                 id: editingNote.id,
                 backgroundImageUrl: undefined,
               });
