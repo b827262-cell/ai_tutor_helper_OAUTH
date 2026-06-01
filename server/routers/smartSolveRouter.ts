@@ -2574,11 +2574,23 @@ export const smartSolveStudentRouter = router({
         .orderBy(asc(smartBookChapters.startPage));
 
       // 取得所有層級的章節關鍵字（子章節 + 父章節）
-      const extractKeyword = (title: string) => title
-        .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
-        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.\uff0e]\s*/, '')
-        .replace(/^[\d一二三四五六七八九十]+[、.\.\uff0e]\s*/, '')
-        .trim();
+      // 將章節標題拆成多個短關鍵字（用頓號、「及」、空白分割）
+      // 這樣即使教科書和解題書用了不同連接詞（「及」 vs 「、」）也能比對
+      const extractKeywords = (title: string): string[] => {
+        // 先移除章節編號前置詞
+        const cleaned = title
+          .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
+          .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.\uff0e]\s*/, '')
+          .replace(/^[\d一二三四五六七八九十]+[、.\.\uff0e]\s*/, '')
+          .trim();
+        if (!cleaned) return [];
+        // 用頓號、「及」、「與」、「和」分割成多個短關鍵字
+        const parts = cleaned.split(/[、。，；]|及|與|和/).map(p => p.trim()).filter(p => p.length >= 2);
+        // 如果分割後只有一個，直接用整個清理後的標題
+        if (parts.length <= 1) return [cleaned];
+        // 回傳分割的短關鍵字 + 整個標題（提高比對機率）
+        return [...parts, cleaned];
+      };
 
       // 依据 searchMode 決定搜尋範圍
       // page 模式：只用子章節（節）關鍵字，範圍較小但更精準
@@ -2589,14 +2601,12 @@ export const smartSolveStudentRouter = router({
         const subChapters = chaptersAtPage.filter(c => c.parentChapterId !== null);
         const targetChapters = subChapters.length > 0 ? subChapters : chaptersAtPage;
         for (const ch of targetChapters) {
-          const kw = extractKeyword(ch.title);
-          if (kw.length >= 2) keywordSet.add(kw);
+          for (const kw of extractKeywords(ch.title)) keywordSet.add(kw);
         }
       } else {
         // chapter 模式：所有章節關鍵字（包含主章節）
         for (const ch of chaptersAtPage) {
-          const kw = extractKeyword(ch.title);
-          if (kw.length >= 2) keywordSet.add(kw);
+          for (const kw of extractKeywords(ch.title)) keywordSet.add(kw);
         }
       }
       const keywords = Array.from(keywordSet);
