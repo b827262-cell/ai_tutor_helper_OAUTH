@@ -1459,7 +1459,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   };
 
   // ── 儲存（不關閉畫板） ───────────────────────────────────────────────────────────────
-  const handleSave = useCallback(() => {
+  const handleSave = () => {
     if (!onSave) return;
     pagesRef.current[currentPage] = {
       items: [...itemsRef.current],
@@ -1530,13 +1530,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const pagesJson = JSON.stringify(pagesRef.current);
     // 使用 JPEG 壓縮（貓質 0.92）減小傳輸大小
     onSave(saveCanvas.toDataURL("image/jpeg", 0.92), pagesJson);
-  }, [onSave, currentPage, stickyNotes]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
 
-  // 掛載 saveTriggerRef，讓父層可觸發內部儲存
+  // 掛載 saveTriggerRef，讓父層可觸發內部儲存（用 ref 包裝避免陷入 stale closure）
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
   useEffect(() => {
-    if (saveTriggerRef) saveTriggerRef.current = handleSave;
+    if (saveTriggerRef) saveTriggerRef.current = () => handleSaveRef.current();
     return () => { if (saveTriggerRef) saveTriggerRef.current = null; };
-  }, [saveTriggerRef, handleSave]);
+  }, [saveTriggerRef]);
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
   // 主要工具（常駐）
