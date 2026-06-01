@@ -375,15 +375,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const resizeHandleRef = useRef<{ id: string; dir: HandleDir; origShape: ShapeItem } | null>(null);
 
   // ── 畫布縮放/平移（已停用，固定 1:1 避免跑版）─────────────────────────────
-  // zoom 用 canvasZoom，讓文字 overlay 位置和字體大小隨畫布縮放同步
-  const zoom = canvasZoom;
   const panOffset = { x: 0, y: 0 };
   const zoomRef = useRef(1);
   const panOffsetRef = useRef({ x: 0, y: 0 });
-  // ── 顯示縮放（CSS transform，不影響座標）────────────────────────────────────
+  // ── 顯示縮放（CSS transform，不影響座標）───────────────────────────────────
   const isTouchDeviceInit = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 1);
   const [canvasZoom, setCanvasZoom] = useState(isTouchDeviceInit ? 0.75 : 1.0);
   const canvasZoomRef = useRef(isTouchDeviceInit ? 0.75 : 1.0);
+  // zoom 用 canvasZoom，讓文字 overlay 位置和字體大小隨畫布縮放同步
+  const zoom = canvasZoom;
   // 貼上截圖選擇選單
   const [pasteChoiceData, setPasteChoiceData] = useState<string | null>(null); // base64 data URL
   const isPanningRef = useRef(false);
