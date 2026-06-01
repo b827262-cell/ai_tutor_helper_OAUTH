@@ -645,15 +645,20 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       const c = containerRef.current;
       if (!c) return;
       const r = c.getBoundingClientRect();
-      // 有背景圖時：畫布寬度固定為容器寬，高度依圖片比例計算（fill 模式，保持原始比例）
+      // 扣掉容器內的 padding (16px * 2 = 32px)，並限制畫布最大寬度為 800px
+      const CANVAS_PADDING = 32;
+      const MAX_CANVAS_W = 800;
+      const availW = Math.min(r.width - CANVAS_PADDING, MAX_CANVAS_W);
+      // 有背景圖時：畫布寬度固定為可用寬，高度依圖片比例計算（fill 模式，保持原始比例）
       if (bgImageNaturalSize && bgImageNaturalSize.w > 0) {
         const imgAspect = bgImageNaturalSize.h / bgImageNaturalSize.w;
-        const calcH = r.width * imgAspect;
-        setCanvasSize({ w: r.width, h: calcH });
+        const calcH = availW * imgAspect;
+        setCanvasSize({ w: availW, h: calcH });
       } else {
-        // 空白畫板：寬度用容器寬，高度至少 A4 比例（寬 * 1.4142），不足則用容器高
-        const a4Height = Math.round(r.width * 1.4142);
-        setCanvasSize({ w: r.width, h: Math.max(r.height, a4Height) });
+        // 空白畫板：寬度用可用寬，高度至少 A4 比例（寬 * 1.4142）
+        const a4Height = Math.round(availW * 1.4142);
+        const availH = r.height - CANVAS_PADDING;
+        setCanvasSize({ w: availW, h: Math.max(availH, a4Height) });
       }
     };
     update();
@@ -829,6 +834,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         img.src = item.src;
       }
     }
+    // 立即同步更新 currentPageRef，避免 backgroundImage useEffect 的 img.onload
+    // 回調在 React 批次更新前執行時，誤判仍在第 0 頁而套用 PDF 底圖到空白頁
+    currentPageRef.current = newPage;
     setCurrentPage(newPage);
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(page.items.length > 0 || page.textItems.length > 0 || page.imageItems.length > 0);
@@ -1254,6 +1262,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     e.stopPropagation(); e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     setDraggingTextId(id);
+    // 選取文字項目，讓工具列可以顯示格式控制
+    setSelectedId(id); selectedIdRef.current = id;
     const t = textItemsRef.current.find(x => x.id === id);
     if (t) textDragOffRef.current = { x: e.clientX - t.x * zoomRef.current - panOffsetRef.current.x, y: e.clientY - t.y * zoomRef.current - panOffsetRef.current.y };
   };
@@ -1283,9 +1293,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       imageItemsRef.current = imgUpdated; setImageItems([...imgUpdated]); imgCacheRef.current.delete(id);
     }
     itemsRef.current = itemsRef.current.filter(i => i.id !== id);
+    // 也刪除文字項目
+    const txtUpdated = textItemsRef.current.filter(t => t.id !== id);
+    if (txtUpdated.length !== textItemsRef.current.length) {
+      textItemsRef.current = txtUpdated; setTextItems([...txtUpdated]);
+    }
     setSelectedId(null); selectedIdRef.current = null;
     setHasContent(itemsRef.current.length > 0 || textItemsRef.current.length > 0 || imageItemsRef.current.length > 0);
     redrawAll();
+  };
+  // ── 更新選取的文字項目格式
+  const updateSelectedTextColor = (newColor: string) => {
+    const id = selectedIdRef.current; if (!id) return;
+    const updated = textItemsRef.current.map(t => t.id === id ? { ...t, color: newColor } : t);
+    textItemsRef.current = updated; setTextItems([...updated]); redrawAll();
+  };
+  const updateSelectedTextFontSize = (newSize: number) => {
+    const id = selectedIdRef.current; if (!id) return;
+    const updated = textItemsRef.current.map(t => t.id === id ? { ...t, fontSize: newSize } : t);
+    textItemsRef.current = updated; setTextItems([...updated]); redrawAll();
   };
 
   // ── 復原 / 重做 / 清除 ───────────────────────────────────────────────────
@@ -1549,22 +1575,22 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       {/* ── 畫布區 ─────────────────────────────────────────────────────────── */}
       <div
         ref={containerRef}
-        className="relative flex-1 overflow-auto"
-        style={{ touchAction: "none" }}
+        className="relative flex-1 overflow-auto bg-gray-200 dark:bg-zinc-700"
+        style={{ touchAction: "none", padding: '16px' }}
         onContextMenu={e => e.preventDefault()}
       >
         {/* 展開容器：讓容器根據畫布大小延伸，支援滾動；縮放用 CSS width/height，保持內部畫布座標不變 */}
-        <div style={{ width: canvasSize.w ? canvasSize.w * canvasZoom : '100%', height: canvasSize.h ? canvasSize.h * canvasZoom : '100%', position: 'relative', flexShrink: 0 }}>
+        <div style={{ width: canvasSize.w ? canvasSize.w * canvasZoom : '100%', height: canvasSize.h ? canvasSize.h * canvasZoom : '100%', position: 'relative', flexShrink: 0, margin: '0 auto', boxShadow: '0 2px 12px rgba(0,0,0,0.18)', border: '1.5px solid #b0b8c1', borderRadius: '2px', background: '#fff' }}>
         <div style={{ width: '100%', height: '100%', position: 'relative' }}>
         {/* 底層 canvas：只畫 PDF 背景，不接受事件 */}
         <canvas
           ref={bgCanvasRef}
           style={{ position: "absolute", top: 0, left: 0, display: "block", pointerEvents: "none" }}
         />
-        {/* 上層 canvas：只畫筆跡，背景透明 */}
+        {/* 上層 canvas：只畫筆跡，背景透明；螢光筆/橡皮擦模式時提高 zIndex 讓其在文字方塊上方 */}
         <canvas
           ref={canvasRef}
-          style={{ position: "absolute", top: 0, left: 0, cursor: getCursor(), display: "block", touchAction: "none", userSelect: "none" }}
+          style={{ position: "absolute", top: 0, left: 0, cursor: getCursor(), display: "block", touchAction: "none", userSelect: "none", zIndex: (tool === "highlighter" || tool === "eraser" || tool === "pen") ? 15 : 5 }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -1611,7 +1637,10 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             <div
               key={tb.id}
               className="absolute"
-              style={{ left: sp.left, top: sp.top, zIndex: 10, cursor: editingTextId === tb.id ? "text" : "move", userSelect: "none", WebkitUserSelect: "none" }}
+              style={{ left: sp.left, top: sp.top, zIndex: 10, cursor: editingTextId === tb.id ? "text" : "move", userSelect: "none", WebkitUserSelect: "none",
+                // 螢光筆/筆/橡皮擦模式下，文字方塊不攔截 pointer 事件，讓筆跡可畫在文字上方
+                pointerEvents: (tool === "highlighter" || tool === "pen" || tool === "eraser") ? "none" : "auto"
+              }}
               onPointerDown={e => onTextPointerDown(e, tb.id)}
               onDoubleClick={() => setEditingTextId(tb.id)}
             >
@@ -1702,8 +1731,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
         )}
 
-        {/* 選取刪除按鈕 */}
-        {tool === "select" && selectedId && (
+        {/* 選取刪除按鈕：選取工具選取形狀/圖片，或點擊文字項目時顯示 */}
+        {selectedId && (tool === "select" || textItemsRef.current.some(t => t.id === selectedId)) && (
           <div className="absolute top-2 right-2 z-20">
             <button className="flex items-center gap-1 px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs shadow-lg" onClick={deleteSelected}>
               <Trash2 className="w-3 h-3" />刪除
@@ -1771,6 +1800,32 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                   className={`px-1.5 py-0.5 text-xs rounded transition-colors ${fontSize === s ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"}`}>{s}</button>
               ))}
             </div>
+          )}
+          {/* 文字項目被選取時，顯示換色和換字級控制 */}
+          {selectedId && textItemsRef.current.some(t => t.id === selectedId) && (
+            <>
+              <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0 bg-blue-50 dark:bg-blue-950/30">
+                <span className="text-xs text-blue-600 dark:text-blue-400 mr-0.5 font-medium">A</span>
+                {COLORS.map(c => (
+                  <button key={c.value} onClick={() => updateSelectedTextColor(c.value)} title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition-all ${
+                      textItemsRef.current.find(t => t.id === selectedId)?.color === c.value
+                        ? "border-gray-800 dark:border-white scale-125" : "border-transparent"
+                    }`}
+                    style={{ backgroundColor: c.value }} />
+                ))}
+              </div>
+              <div className="flex items-center gap-0.5 border rounded-lg px-1.5 py-0.5 shrink-0 bg-blue-50 dark:bg-blue-950/30">
+                <span className="text-xs text-blue-600 dark:text-blue-400 mr-0.5 font-medium">T</span>
+                {[12, 14, 18, 24, 32, 42].map(s => (
+                  <button key={s} onClick={() => updateSelectedTextFontSize(s)}
+                    className={`px-1.5 py-0.5 text-xs rounded transition-colors ${
+                      textItemsRef.current.find(t => t.id === selectedId)?.fontSize === s
+                        ? "bg-primary/20 ring-1 ring-primary" : "hover:bg-muted"
+                    }`}>{s}</button>
+                ))}
+              </div>
+            </>
           )}
           {tool === "eraser" && (
             <div className="flex items-center gap-1 shrink-0">
