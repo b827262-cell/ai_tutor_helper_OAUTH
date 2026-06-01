@@ -5242,6 +5242,99 @@ print(json.dumps({"pages": len(output)}))
     return { success: true };
   }),
 
+  /** 更新單一頁面快取內容（管理員手動編輯） */
+  updatePageCache: adminProcedure.input(z.object({
+    id: z.number(),
+    response: z.string().min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    await db2.update(pageAiResponseCache)
+      .set({ response: input.response, updatedAt: Date.now() })
+      .where(eq(pageAiResponseCache.id, input.id));
+    return { success: true };
+  }),
+
+  /** 取得指定頁面的快速回答快取（管理員查看用） */
+  getPageCacheByPage: adminProcedure.input(z.object({
+    bookId: z.number(),
+    page: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const rows = await db2
+      .select({
+        id: pageAiResponseCache.id,
+        page: pageAiResponseCache.page,
+        questionType: pageAiResponseCache.questionType,
+        response: pageAiResponseCache.response,
+        hitCount: pageAiResponseCache.hitCount,
+        updatedAt: pageAiResponseCache.updatedAt,
+      })
+      .from(pageAiResponseCache)
+      .where(and(
+        eq(pageAiResponseCache.bookId, input.bookId),
+        eq(pageAiResponseCache.page, input.page),
+        inArray(pageAiResponseCache.questionType, ['summary', 'exam_points', 'example']),
+      ))
+      .orderBy(pageAiResponseCache.questionType);
+    return rows;
+  }),
+
+  /** 取得指定頁面的快速回答快取（分頁，不含 page_markdown） */
+  getQuickAnswerCacheList: adminProcedure.input(z.object({
+    bookId: z.number(),
+    page: z.number().default(1),
+    pageSize: z.number().default(30),
+    pageFilter: z.number().optional(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const offset = (input.page - 1) * input.pageSize;
+    const conditions = [
+      eq(pageAiResponseCache.bookId, input.bookId),
+      inArray(pageAiResponseCache.questionType, ['summary', 'exam_points', 'example']),
+    ];
+    if (input.pageFilter) conditions.push(eq(pageAiResponseCache.page, input.pageFilter));
+    const rows = await db2
+      .select({
+        id: pageAiResponseCache.id,
+        page: pageAiResponseCache.page,
+        questionType: pageAiResponseCache.questionType,
+        response: pageAiResponseCache.response,
+        hitCount: pageAiResponseCache.hitCount,
+        updatedAt: pageAiResponseCache.updatedAt,
+      })
+      .from(pageAiResponseCache)
+      .where(and(...conditions))
+      .orderBy(asc(pageAiResponseCache.page), asc(pageAiResponseCache.questionType))
+      .limit(input.pageSize)
+      .offset(offset);
+    const [countResult] = await db2
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(pageAiResponseCache)
+      .where(and(...conditions));
+    return { rows, total: Number(countResult?.total ?? 0), page: input.page, pageSize: input.pageSize };
+  }),
+
+  /** 取得有快速回答快取的頁碼列表 */
+  getQuickAnswerPages: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const rows = await db2
+      .select({ page: pageAiResponseCache.page })
+      .from(pageAiResponseCache)
+      .where(and(
+        eq(pageAiResponseCache.bookId, input.bookId),
+        inArray(pageAiResponseCache.questionType, ['summary', 'exam_points', 'example']),
+      ))
+      .groupBy(pageAiResponseCache.page)
+      .orderBy(asc(pageAiResponseCache.page));
+    return rows.map(r => r.page);
+  }),
+
   /** 取得批次生成頁面快取進度 */
   getBatchPageCacheProgress: adminProcedure.input(z.object({
     bookId: z.number(),

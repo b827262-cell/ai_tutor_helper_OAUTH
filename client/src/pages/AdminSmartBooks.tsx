@@ -310,6 +310,12 @@ function ChapterEditor({
     onSuccess: () => { refetchCacheList(); },
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
+  const updatePageCacheMutation = trpc.smartBookAdmin.updatePageCache.useMutation({
+    onSuccess: () => { refetchCacheList(); setEditingCacheId(null); setEditingCacheText(''); toast.success('已儲存編輯內容'); },
+    onError: (err) => toast.error('儲存失敗：' + err.message),
+  });
+  const [editingCacheId, setEditingCacheId] = useState<number | null>(null);
+  const [editingCacheText, setEditingCacheText] = useState('');
   const typeLabel: Record<string, string> = {
     summary: '整理重點',
     exam_points: '考點',
@@ -1972,8 +1978,38 @@ function ChapterEditor({
                       </div>
                     </div>
                     {expandedCacheId === row.id && (
-                      <div className="px-3 py-2 text-sm text-gray-700 bg-white border-t border-gray-100 max-h-60 overflow-y-auto">
-                        <MarkdownRenderer content={row.response} />
+                      <div className="px-3 py-3 bg-white border-t border-gray-100">
+                        {editingCacheId === row.id ? (
+                          <div className="space-y-2">
+                            <textarea
+                              className="w-full min-h-[160px] text-sm border border-blue-300 rounded p-2 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-y font-mono"
+                              value={editingCacheText}
+                              onChange={e => setEditingCacheText(e.target.value)}
+                              autoFocus
+                            />
+                            <div className="flex items-center gap-2 justify-end">
+                              <button
+                                className="text-xs px-3 py-1 rounded border border-gray-300 hover:bg-gray-50 text-gray-600"
+                                onClick={() => { setEditingCacheId(null); setEditingCacheText(''); }}
+                              >取消</button>
+                              <button
+                                className="text-xs px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                                disabled={updatePageCacheMutation.isPending || !editingCacheText.trim()}
+                                onClick={() => updatePageCacheMutation.mutate({ id: row.id, response: editingCacheText })}
+                              >{updatePageCacheMutation.isPending ? '儲存中...' : '儲存'}</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="relative group">
+                            <div className="text-sm text-gray-700 max-h-60 overflow-y-auto">
+                              <MarkdownRenderer content={row.response} />
+                            </div>
+                            <button
+                              className="mt-2 text-xs px-2.5 py-1 rounded border border-blue-300 text-blue-600 hover:bg-blue-50 flex items-center gap-1"
+                              onClick={() => { setEditingCacheId(row.id); setEditingCacheText(row.response); }}
+                            >✏️ 編輯內容</button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
