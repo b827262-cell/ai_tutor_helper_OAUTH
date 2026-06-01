@@ -558,11 +558,16 @@ export default function PdfViewer({
   const onDocumentLoadSuccess = useCallback(
     ({ numPages }: { numPages: number }) => {
       setNumPages(numPages);
-      setPageNumber(1);
+      // 如果有外部指定頁碼，載入完成後跳到該頁；否則從第 1 頁開始
+      if (externalPage && externalPage > 1) {
+        setPageNumber(externalPage);
+      } else {
+        setPageNumber(1);
+      }
       setLoading(false);
       setError(null);
     },
-    []
+    [externalPage]
   );
 
   const onDocumentLoadError = useCallback(
