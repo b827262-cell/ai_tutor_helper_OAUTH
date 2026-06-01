@@ -3364,7 +3364,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               ].map(({ label, q, quickType }) => (
                 <button
                   key={label}
-                  className="text-[10px] px-2 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap"
+                  className="text-xs px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap font-medium"
                   disabled={isAsking}
                   onClick={() => {
                     setChatInput("");
