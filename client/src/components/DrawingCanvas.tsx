@@ -586,7 +586,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScreenshot]);
 
-  // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
+  // 插入截圖到現有筆記：新增 A4 空白頁，截圖貼入作為圖片物件（不作為背景底圖）
   useEffect(() => {
     if (!appendScreenshot) return;
     const timer = setTimeout(() => {
@@ -598,49 +598,33 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         stickyNotes: stickyNotes,
       };
       pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
-      // 新增一頁（以截圖為背景）
+      // 新增 A4 空白頁
       const newPageIdx = pagesRef.current.length;
       pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
-      pageTemplatesRef.current.push('blank' as BackgroundTemplate); // 截圖背景不需要格線
-      // 載入截圖為新頁背景
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        pageBgImagesRef.current[newPageIdx] = img;
-        // 切換到新頁
-        itemsRef.current = [];
-        textItemsRef.current = []; setTextItems([]);
-        imageItemsRef.current = []; setImageItems([]);
-        setStickyNotes([]);
-        bgImageRef.current = img;
-        // 更新背景圖尺寸，讓 canvasSize 依截圖比例調整畫板高度
-        setBgImageNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
-        setBgImageLoaded(true);
-        setBgTemplate('blank');
-        bgTemplateRef.current = 'blank';
-        setCurrentPage(newPageIdx);
-        setTotalPages(pagesRef.current.length);
-        setHasContent(false);
-        setSelectedId(null); selectedIdRef.current = null;
-        // 立即重繪，清空舊筆跡並顯示截圖背景
-        redrawAll();
-        redrawBg();
-      };
-      img.onerror = () => {
-        // 圖片載入失敗，仍切換到新頁（空白）
-        pageBgImagesRef.current.push(null);
-        itemsRef.current = [];
-        textItemsRef.current = []; setTextItems([]);
-        imageItemsRef.current = []; setImageItems([]);
-        setStickyNotes([]);
-        bgImageRef.current = null;
-        setBgImageLoaded(false);
-        setCurrentPage(newPageIdx);
-        setTotalPages(pagesRef.current.length);
-        setHasContent(false);
-        setSelectedId(null); selectedIdRef.current = null;
-      };
-      img.src = appendScreenshot;
+      pageTemplatesRef.current.push('blank' as BackgroundTemplate);
+      pageBgImagesRef.current[newPageIdx] = null; // 空白頁沒有背景底圖
+      // 切換到新空白頁
+      itemsRef.current = [];
+      textItemsRef.current = []; setTextItems([]);
+      imageItemsRef.current = []; setImageItems([]);
+      setStickyNotes([]);
+      bgImageRef.current = null;
+      setBgImageNaturalSize(null); // A4 空白頁，不依截圖比例
+      setBgImageLoaded(false);
+      setBgTemplate('blank');
+      bgTemplateRef.current = 'blank';
+      setCurrentPage(newPageIdx);
+      setTotalPages(pagesRef.current.length);
+      setHasContent(false);
+      setSelectedId(null); selectedIdRef.current = null;
+      redrawAll();
+      redrawBg();
+      // 延遲貼入截圖作為圖片物件（等待畫板切換完成）
+      setTimeout(() => {
+        if (insertImageFromDataUrlRef.current) {
+          insertImageFromDataUrlRef.current(appendScreenshot);
+        }
+      }, 200);
     }, 400);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps

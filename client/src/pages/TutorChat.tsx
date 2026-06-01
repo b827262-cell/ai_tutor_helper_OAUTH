@@ -1964,18 +1964,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [showDrawingCloseConfirm, setShowDrawingCloseConfirm] = useState(false); // X 按鈕確認關閉對話框
   const drawingSaveTriggerRef = React.useRef<(() => void) | null>(null); // 觸發 DrawingCanvas 內部儲存
   const [pdfDrawingKey, setPdfDrawingKey] = useState(0); // 每次開啟畫板時遞增，強制重新掛載
-  const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 截圖）
+  const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 底圖，非截圖）
+  const [pdfDrawingInitialScreenshot, setPdfDrawingInitialScreenshot] = useState<string | null>(null); // 截圖貼入圖片物件（不作為背景底圖）
   const [pdfDrawingNoteId, setPdfDrawingNoteId] = useState<number | null>(null); // 當前編輯的筆記 ID（null = 新增）
   const [pdfDrawingJson, setPdfDrawingJson] = useState<string | undefined>(undefined); // 當前編輯的向量資料
   const [pdfDrawingPage, setPdfDrawingPage] = useState<number>(1); // 畫板對應的頁碼
   const [noteWinPos, setNoteWinPos] = useState<{ x: number; y: number }>(() => {
     const isTouchInit = 'ontouchstart' in window;
-    if (isTouchInit) return { x: 0, y: 0 }; // iPad 全螢幕
+    if (isTouchInit) return { x: 8, y: 8 }; // iPad 浮動視窗，留邊距
     return { x: Math.max(20, Math.min(window.innerWidth - 640, 80)), y: Math.max(20, Math.min(window.innerHeight - 500, 60)) };
   });
   const [noteWinSize, setNoteWinSize] = useState<{ w: number; h: number }>(() => {
     const isTouchInit = 'ontouchstart' in window;
-    if (isTouchInit) return { w: window.innerWidth, h: window.innerHeight }; // iPad 全螢幕
+    if (isTouchInit) return { w: window.innerWidth - 16, h: window.innerHeight - 80 }; // iPad 浮動視窗，留空間給工具列
     const maxH = Math.max(400, window.innerHeight - 80);
     return { w: 620, h: Math.min(880, maxH) };
   }); // A4 比例（約 1:1.414）
@@ -2040,7 +2041,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       toast.success('第二張截圖已插入新頁！');
       return;
     }
-    setPdfDrawingBg(capturedDataUrl);
+    // 截圖不作為背景底圖，改為貼入圖片物件到 A4 空白畫板
+    setPdfDrawingBg(null);
+    setPdfDrawingInitialScreenshot(capturedDataUrl);
     setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
     setPdfDrawingPage(currentPage);
     setPdfDrawingNoteId(null);
@@ -2071,17 +2074,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const handlePdfDrawingClose = React.useCallback(() => {
     setPdfDrawingOpen(false);
     setPdfDrawingBg(null);
+    setPdfDrawingInitialScreenshot(null); // 清空截圖圖片物件
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
     // 強制重新取得有筆記的頁碼列表，確保按鈕狀態即時更新
     setTimeout(() => refetchPdfNotePages(), 300);
   }, [refetchPdfNotePages]);
 
-  // iPad 開啟畫板時重置全螢幕尺寸
+  // iPad 開啟畫板時重置適合尺寸（非全螢幕，留邊距）
   React.useEffect(() => {
     if (pdfDrawingOpen && ('ontouchstart' in window || navigator.maxTouchPoints > 1)) {
-      setNoteWinPos({ x: 0, y: 0 });
-      setNoteWinSize({ w: window.innerWidth, h: window.innerHeight });
+      setNoteWinPos({ x: 8, y: 8 });
+      setNoteWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 80 });
     }
   }, [pdfDrawingOpen]);
 
@@ -3223,6 +3227,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             backgroundImage={pdfDrawingBg ?? undefined}
             backgroundFit="contain"
             initialPagesJson={pdfDrawingJson}
+            initialScreenshot={pdfDrawingInitialScreenshot ?? undefined}
             appendScreenshot={pdfDrawingAppendScreenshot}
             noteMode={true}
             submitLabel="完成並關閉"
