@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { flushSync } from 'react-dom';
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -2763,7 +2764,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  setPdfDrawingInitialScreenshot(null); // 查看筆記時不貼入截圖
+                  // 先用 flushSync 同步清空截圖，確保新元件挂載時 initialScreenshot 已為 null
+                  flushSync(() => { setPdfDrawingInitialScreenshot(null); });
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
@@ -2799,7 +2801,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  setPdfDrawingInitialScreenshot(null); // 查看筆記時不貼入截圖
+                  // 先用 flushSync 同步清空截圖，確保新元件挂載時 initialScreenshot 已為 null
+                  flushSync(() => { setPdfDrawingInitialScreenshot(null); });
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
