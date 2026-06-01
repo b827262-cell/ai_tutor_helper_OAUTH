@@ -2722,17 +2722,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       if (notes.length > 0) {
                         const latest = notes[0];
                         const bgUrl = (latest as any).backgroundImageUrl;
-                        if (bgUrl) {
-                          setPdfDrawingBg(bgUrl);
-                          setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                          setPdfDrawingPage(currentPage);
-                          setPdfDrawingNoteId(latest.id);
-                          setPdfDrawingJson(latest.drawingJson ?? undefined);
-                        } else {
-                          setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null });
-                          pendingScaleRestoreRef.current = null;
-                          setBookCaptureTs(Date.now());
-                        }
+                        // 無論有無底圖，直接開啟畫板（bgUrl 為 null 時用空白底圖）
+                        setPdfDrawingBg(bgUrl ?? null);
+                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
                         return;
                       }
                     } catch {}
@@ -2764,17 +2759,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     if (notes.length > 0) {
                       const latest = notes[0];
                       const bgUrl = (latest as any).backgroundImageUrl;
-                      if (bgUrl) {
-                        setPdfDrawingBg(bgUrl);
-                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingNoteId(latest.id);
-                        setPdfDrawingJson(latest.drawingJson ?? undefined);
-                      } else {
-                        setPendingViewNoteCapture({ noteId: latest.id, drawingJson: latest.drawingJson ?? undefined, backgroundImageUrl: null });
-                        pendingScaleRestoreRef.current = null;
-                        setBookCaptureTs(Date.now());
-                      }
+                      // 無論有無底圖，直接開啟畫板（bgUrl 為 null 時用空白底圖）
+                      setPdfDrawingBg(bgUrl ?? null);
+                      setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                      setPdfDrawingPage(currentPage);
+                      setPdfDrawingNoteId(latest.id);
+                      setPdfDrawingJson(latest.drawingJson ?? undefined);
                       return;
                     }
                   } catch {}
@@ -3192,6 +3182,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               setPdfDrawingJson(pagesJson);
             }}
             onCancel={handlePdfDrawingClose}
+            onPasteOcr={(base64) => {
+              // 貼上截圖選擇 OCR：辨識文字并輸入問答框
+              fetch('/api/trpc/tutorChat.ocrImage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ json: { imageBase64: base64 } }),
+              }).then(r => r.json()).then(res => {
+                const text = res?.result?.data?.json?.text || '';
+                if (text) {
+                  setInputValue(prev => prev ? prev + '\n' + text : text);
+                  toast.success('辨識完成，已輸入問答框');
+                } else {
+                  toast.error('OCR 辨識失敗');
+                }
+              }).catch(() => toast.error('OCR 辨識失敗'));
+            }}
             onNewNote={handlePdfDrawingNewNote}
             onDeleteNote={pdfDrawingNoteId ? () => {
               deletePdfImageNoteMutation.mutate(

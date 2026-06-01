@@ -32,6 +32,7 @@ export interface DrawingCanvasProps {
   defaultTemplate?: BackgroundTemplate; // 預設底圖樣板（空白筆記用）
   initialScreenshot?: string | null; // 載入截圖到畫板
   appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
+  onPasteOcr?: (imageBase64: string) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理）
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -341,7 +342,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -374,6 +375,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const panOffset = { x: 0, y: 0 };
   const zoomRef = useRef(1);
   const panOffsetRef = useRef({ x: 0, y: 0 });
+  // ── 顯示縮放（CSS transform，不影響座標）────────────────────────────────────
+  const [canvasZoom, setCanvasZoom] = useState(1.0);
+  const canvasZoomRef = useRef(1.0);
+  // 貼上截圖選擇選單
+  const [pasteChoiceData, setPasteChoiceData] = useState<string | null>(null); // base64 data URL
   const isPanningRef = useRef(false);
   const panStartRef = useRef({ x: 0, y: 0, ox: 0, oy: 0 });
   const spaceDownRef = useRef(false);
@@ -1183,7 +1189,15 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             const reader = new FileReader();
             reader.onload = ev => {
               const dataUrl = ev.target?.result as string;
-              if (dataUrl) insertImageFromDataUrlRef.current?.(dataUrl);
+              if (dataUrl) {
+                if (onPasteOcr) {
+                  // 有 OCR 回調時，顯示選擇選單
+                  setPasteChoiceData(dataUrl);
+                } else {
+                  // 無 OCR 回調時，直接插入圖片
+                  insertImageFromDataUrlRef.current?.(dataUrl);
+                }
+              }
             };
             reader.readAsDataURL(file);
           }
@@ -1193,7 +1207,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
-  }, []); // 只掛一次，不依賴 insertImageFromDataUrl
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onPasteOcr]); // 依賴 onPasteOcr
 
   const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1337,6 +1352,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       for (const item of page.items) {
         if (item.type === "pen") drawCatmullRom(mctx, item.points, item.color, item.width, false);
         else if (item.type === "eraser") drawCatmullRom(mctx, item.points, "", item.width, true);
+        else if (item.type === "highlighter") drawCatmullRom(mctx, item.points, (item as HighlighterStroke).color, (item as HighlighterStroke).width, false, true);
         else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) drawShape(mctx, item as ShapeItem);
         else if (item.type === "image") drawImageItem(mctx, item as ImageItem, imgCacheRef.current);
       }
@@ -1413,6 +1429,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     for (const item of pagesRef.current[currentPage].items) {
       if (item.type === "pen") drawCatmullRom(sctx, item.points, item.color, item.width, false);
       else if (item.type === "eraser") drawCatmullRom(sctx, item.points, "", item.width, true);
+      else if (item.type === "highlighter") drawCatmullRom(sctx, item.points, (item as HighlighterStroke).color, (item as HighlighterStroke).width, false, true);
       else if (["line","rect","circle","ellipse","arrow","arrow2"].includes(item.type)) drawShape(sctx, item as ShapeItem);
       else if (item.type === "image") drawImageItem(sctx, item as ImageItem, imgCacheRef.current);
     }
@@ -1511,8 +1528,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         style={{ touchAction: "none" }}
         onContextMenu={e => e.preventDefault()}
       >
-        {/* 展開容器：讓容器根據畫布大小延伸，支援滾動 */}
-        <div style={{ width: canvasSize.w || '100%', height: canvasSize.h || '100%', position: 'relative', flexShrink: 0 }}>
+        {/* 展開容器：讓容器根據畫布大小延伸，支援滾動；縮放用 CSS transform，不影響座標 */}
+        <div style={{ width: canvasSize.w ? canvasSize.w * canvasZoom : '100%', height: canvasSize.h ? canvasSize.h * canvasZoom : '100%', position: 'relative', flexShrink: 0 }}>
+        <div style={{ width: canvasSize.w || '100%', height: canvasSize.h || '100%', position: 'relative', transformOrigin: 'top left', transform: `scale(${canvasZoom})` }}>
         {/* 底層 canvas：只畫 PDF 背景，不接受事件 */}
         <canvas
           ref={bgCanvasRef}
@@ -1679,7 +1697,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             </div>
           </div>
         )}
-        </div> {/* 展開容器結束 */}
+        </div> {/* 縮放 transform 層結束 */}
+        </div> {/* 外層縮放大小容器結束 */}
       </div>
 
       {/* ── 底部工具列 ──────────────────────────────────────────────────────── */}
@@ -1793,6 +1812,33 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
 
           <div className="flex-1" />
+
+          {/* 縮放控制 */}
+          <div className="flex items-center gap-0.5 border rounded-lg overflow-hidden shrink-0">
+            <button
+              onClick={() => { const nz = Math.min(2.0, Math.round((canvasZoom + 0.1) * 10) / 10); setCanvasZoom(nz); canvasZoomRef.current = nz; }}
+              className="p-1.5 hover:bg-muted text-muted-foreground"
+              title="放大"
+            ><ZoomIn className="w-3.5 h-3.5" /></button>
+            <span className="text-xs text-muted-foreground px-1 min-w-[36px] text-center">{Math.round(canvasZoom * 100)}%</span>
+            <button
+              onClick={() => { const nz = Math.max(0.3, Math.round((canvasZoom - 0.1) * 10) / 10); setCanvasZoom(nz); canvasZoomRef.current = nz; }}
+              className="p-1.5 hover:bg-muted text-muted-foreground"
+              title="縮小"
+            ><ZoomOut className="w-3.5 h-3.5" /></button>
+            <button
+              onClick={() => {
+                const container = scrollAreaRef.current ?? containerRef.current;
+                if (!container || !canvasSize.h) return;
+                const containerH = container.clientHeight;
+                const fitZoom = Math.round((containerH / canvasSize.h) * 10) / 10;
+                const clamped = Math.max(0.3, Math.min(2.0, fitZoom));
+                setCanvasZoom(clamped); canvasZoomRef.current = clamped;
+              }}
+              className="p-1.5 hover:bg-muted text-muted-foreground border-l"
+              title="符合高度"
+            ><Maximize2 className="w-3.5 h-3.5" /></button>
+          </div>
 
           {/* 便利貼按鈕 */}
           <button
@@ -1999,6 +2045,39 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       </div>
 
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageImport} />
+
+      {/* 貼上截圖選擇選單 */}
+      {pasteChoiceData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setPasteChoiceData(null)}>
+          <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-5 flex flex-col gap-3 min-w-[260px]" onClick={e => e.stopPropagation()}>
+            <p className="text-sm font-semibold text-center mb-1">貼上截圖：請選擇操作</p>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 flex flex-col items-center gap-2 p-3 rounded-lg border-2 border-blue-200 hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors"
+                onClick={() => {
+                  insertImageFromDataUrlRef.current?.(pasteChoiceData);
+                  setPasteChoiceData(null);
+                }}
+              >
+                <ImageIcon className="w-8 h-8 text-blue-500" />
+                <span className="text-xs font-medium">插入圖片</span>
+              </button>
+              <button
+                className="flex-1 flex flex-col items-center gap-2 p-3 rounded-lg border-2 border-green-200 hover:border-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors"
+                onClick={() => {
+                  onPasteOcr?.(pasteChoiceData);
+                  setPasteChoiceData(null);
+                }}
+              >
+                <Type className="w-8 h-8 text-green-500" />
+                <span className="text-xs font-medium">辨識文字 (OCR)</span>
+              </button>
+            </div>
+            <button className="text-xs text-muted-foreground hover:underline text-center" onClick={() => setPasteChoiceData(null)}>取消</button>
+          </div>
+        </div>
+      )}
+
       {/* 圖片裁切 Modal */}
       {importCropSrc && (
         <ImageEditorModal
