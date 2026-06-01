@@ -45,15 +45,21 @@ type PageView = "list" | "sessions" | "practice" | "wrong-answers";
 // ===== 主頁面 =====
 export default function SmartSolve() {
   const [location] = useLocation();
-  // 解析 URL 參數：?bookId=123&page=45
+  // 解析 URL 參數：?bookId=123&sessionId=456&page=45
   const urlParams = new URLSearchParams(window.location.search);
   const urlBookId = urlParams.get('bookId') ? Number(urlParams.get('bookId')) : null;
+  const urlSessionId = urlParams.get('sessionId') ? Number(urlParams.get('sessionId')) : null;
   const urlPage = urlParams.get('page') ? Number(urlParams.get('page')) : null;
 
-  const [pageView, setPageView] = useState<PageView>(() => urlBookId ? "sessions" : "list");
+  // 如果有 bookId+sessionId 則直接進入 practice，如果只有 bookId 則進入 sessions
+  const [pageView, setPageView] = useState<PageView>(() => {
+    if (urlBookId && urlSessionId) return "practice";
+    if (urlBookId) return "sessions";
+    return "list";
+  });
   const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(urlBookId);
-  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
-  // 如果有 urlPage，傳給 SessionsView 供其自動跳頁
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(urlSessionId);
+  // 如果有 urlPage，傳給 PracticeView 供其自動跳頁
   const [initialPage, setInitialPage] = useState<number | null>(urlPage);
 
   return (

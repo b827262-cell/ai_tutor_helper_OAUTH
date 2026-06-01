@@ -2541,8 +2541,21 @@ export const smartSolveStudentRouter = router({
       const rawChapterTitle = chapterAtPage?.title ?? '';
       const chapterKeyword = rawChapterTitle
         .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')  // 去掉「第X章」前綴
-        .replace(/^[\d一二三四五六七八九十]+[、.．]\s*/, '')           // 去掉「一、」「1.」前綴
+        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.．]\s*/, '')  // 去掉「第X節」「第四節」「一、」「1.」前綴
+        .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')           // 去掉「一、」「1.」前綴
         .trim();
+
+      // 同時取得父章節標題（用於備援比對）
+      let parentChapterKeyword = '';
+      if (chapterAtPage?.parentChapterId) {
+        const parentChapter = chaptersAtPage.find(c => c.id === chapterAtPage.parentChapterId);
+        if (parentChapter) {
+          parentChapterKeyword = (parentChapter.title ?? '')
+            .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
+            .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')
+            .trim();
+        }
+      }
 
       const questionSelectFields = {
         id: smartSolveQuestions.id,
@@ -2593,32 +2606,65 @@ export const smartSolveStudentRouter = router({
         }
       }
 
-      // ── 步驟 3b：關鍵字備援搜尋（用章節標題關鍵字搜尋題目文字）──
-      if (chapterKeyword.length >= 2) {
-        // 取所有關聯解題書的選擇題，用關鍵字搜尋 questionText
-        const allSessionIds = await db2
+      // ── 步驟 3b：父章節標題比對（如「複利及年金」對應第三章）──
+      if (parentChapterKeyword.length >= 2) {
+        const parentMatchedSessions = await db2
           .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
           .from(smartSolveSessions)
-          .where(inArray(smartSolveSessions.solveBookId, solveBookIds));
+          .where(and(
+            inArray(smartSolveSessions.solveBookId, solveBookIds),
+            like(smartSolveSessions.title, `%${parentChapterKeyword}%`),
+          ))
+          .limit(3);
 
-        if (allSessionIds.length > 0) {
-          const allSessIds = allSessionIds.map(s => s.id);
+        if (parentMatchedSessions.length > 0) {
+          const sessionIds = parentMatchedSessions.map(s => s.id);
           const questions = await db2
             .select(questionSelectFields)
             .from(smartSolveQuestions)
             .where(and(
-              inArray(smartSolveQuestions.sessionId, allSessIds),
+              inArray(smartSolveQuestions.sessionId, sessionIds),
               eq(smartSolveQuestions.questionType, 'multiple_choice'),
-              like(smartSolveQuestions.questionText, `%${chapterKeyword}%`),
             ))
             .orderBy(asc(smartSolveQuestions.sortOrder))
             .limit(input.limit);
 
           if (questions.length > 0) {
-            // 找到題目後，回傳對應的 session 資訊
-            const firstQ = questions[0];
-            const sess = allSessionIds.find(s => s.id === (firstQ as any).sessionId) ?? allSessionIds[0];
-            return { questions, sessionTitle: sess.title, solveBookId: sess.solveBookId, sessionId: sess.id, matchMethod: 'keyword', solveBookTitle: solveBookTitleMap.get(sess.solveBookId) ?? null };
+            const s = parentMatchedSessions[0];
+            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
+          }
+        }
+      }
+
+      // ── 步驟 3c：關鍵字備援搜尋（用章節關鍵字搜尋 session 標題，不搜尋題目文字）──
+      if (chapterKeyword.length >= 2) {
+        const allSessions = await db2
+          .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
+          .from(smartSolveSessions)
+          .where(and(
+            inArray(smartSolveSessions.solveBookId, solveBookIds),
+            or(
+              like(smartSolveSessions.title, `%${chapterKeyword}%`),
+              parentChapterKeyword.length >= 2 ? like(smartSolveSessions.title, `%${parentChapterKeyword}%`) : undefined as any,
+            ),
+          ))
+          .limit(3);
+
+        if (allSessions.length > 0) {
+          const sessionIds = allSessions.map(s => s.id);
+          const questions = await db2
+            .select(questionSelectFields)
+            .from(smartSolveQuestions)
+            .where(and(
+              inArray(smartSolveQuestions.sessionId, sessionIds),
+              eq(smartSolveQuestions.questionType, 'multiple_choice'),
+            ))
+            .orderBy(asc(smartSolveQuestions.sortOrder))
+            .limit(input.limit);
+
+          if (questions.length > 0) {
+            const s = allSessions[0];
+            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'keyword', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
           }
         }
       }

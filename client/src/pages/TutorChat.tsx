@@ -55,6 +55,7 @@ interface Message {
   quizData?: {
     questions: Array<{
       id: number;
+      sessionId: number | null;
       questionText: string;
       optionA: string | null;
       optionB: string | null;
@@ -197,7 +198,9 @@ function QuizCard({ quiz, solveBookId }: {
 
   const handleViewInSolveBook = () => {
     if (solveBookId && quiz.pdfPage) {
-      window.location.href = `/smart-solve?bookId=${solveBookId}&page=${quiz.pdfPage}`;
+      // sessionId 由父層傳入，讓 SmartSolve 可直接進入正確的 session
+      const sessionParam = quiz.sessionId ? `&sessionId=${quiz.sessionId}` : '';
+      window.location.href = `/smart-solve?bookId=${solveBookId}${sessionParam}&page=${quiz.pdfPage}`;
     }
   };
 
