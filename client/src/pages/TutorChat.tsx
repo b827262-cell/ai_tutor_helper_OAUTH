@@ -2261,32 +2261,44 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const utils = trpc.useUtils();
   // ── 「這頁有考題嗎？」功能 ─────────────────────────────────────────────────────────────────────────────────────
   const [isLoadingQuiz, setIsLoadingQuiz] = React.useState(false);
-  const handleFetchPageQuiz = async () => {
-    if (!bookId || isLoadingQuiz) return;
-    setIsLoadingQuiz(true);
-    const userMsg = `這頁（第 ${currentPage} 頁）有考題嗎？`;
+  const [isLoadingChapterQuiz, setIsLoadingChapterQuiz] = React.useState(false);
+
+  const handleFetchPageQuiz = async (mode: 'page' | 'chapter' = 'page') => {
+    if (!bookId) return;
+    if (mode === 'page' && isLoadingQuiz) return;
+    if (mode === 'chapter' && isLoadingChapterQuiz) return;
+    if (mode === 'page') setIsLoadingQuiz(true);
+    else setIsLoadingChapterQuiz(true);
+    const userMsg = mode === 'page'
+      ? `這頁（第 ${currentPage} 頁）有考題嗎？`
+      : `本章有考題嗎？`;
     setChatMessages(prev => [...prev,
       { role: 'user', content: userMsg, createdAt: Date.now() },
       { role: 'assistant', content: '__loading__', createdAt: Date.now() }
     ]);
     try {
-      // 第一步：先查總題數（limit=1 只取一題用於確認有沒有考題）
-      const countResult = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit: 1 });
+      // 第一步：先查總題數
+      const countResult = await utils.smartSolveStudent.getQuestionsForPage.fetch({
+        smartBookId: bookId,
+        page: currentPage,
+        limit: 1,
+        searchMode: mode,
+      });
       if (countResult.totalCount === 0) {
         setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
           role: 'assistant',
           content: countResult.sessionTitle
             ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題。`
             : `這頁目前尚無關聯考題。`,
-          quizData: { ...countResult, questions: [] },
+          quizData: { ...countResult, questions: [], searchMode: mode },
           createdAt: Date.now(),
         }));
       } else {
-        // 顯示「共 N 題，要出幾題？」選擇介面
+        const rangeLabel = mode === 'page' ? '這頁內容' : '本章內容';
         setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
           role: 'assistant',
-          content: `找到與「${countResult.sessionTitle || '這頁內容'}」相關的考題，共 ${countResult.totalCount} 道。要出幾題？`,
-          quizData: { ...countResult, questions: [], pendingLimit: true },
+          content: `找到與「${countResult.sessionTitle || rangeLabel}」相關的考題，共 ${countResult.totalCount} 道。要出幾題？`,
+          quizData: { ...countResult, questions: [], pendingLimit: true, searchMode: mode },
           createdAt: Date.now(),
         }));
       }
@@ -2294,7 +2306,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
       toast.error('載入考題失敗，請稍後再試');
     } finally {
-      setIsLoadingQuiz(false);
+      if (mode === 'page') setIsLoadingQuiz(false);
+      else setIsLoadingChapterQuiz(false);
     }
   };
 
@@ -2309,7 +2322,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       : m
     ));
     try {
-      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit });
+      const searchMode = (targetMsg.quizData as any)?.searchMode ?? 'chapter';
+      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit, searchMode });
       setChatMessages(prev => prev.map((m, i) => i === msgIdx
         ? {
             ...m,
@@ -3923,11 +3937,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {/* 這頁有考題嗎？按鈕（特殊：直接呼叫 handleFetchPageQuiz） */}
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-amber-200"
-                disabled={isAsking || isLoadingQuiz}
-                onClick={handleFetchPageQuiz}
+                disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
+                onClick={() => handleFetchPageQuiz('page')}
               >
                 {isLoadingQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📋 '}
-                這頁有考題嗎？
+                這頁有考題？
+              </button>
+              {/* 本章有考題嗎？按鈕 */}
+              <button
+                className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"
+                disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
+                onClick={() => handleFetchPageQuiz('chapter')}
+              >
+                {isLoadingChapterQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📖 '}
+                本章有考題？
               </button>
             </div>
             {/* 輸入區 */}

@@ -2527,9 +2527,10 @@ export const smartSolveStudentRouter = router({
     .input(z.object({
       smartBookId: z.number(),
       page: z.number(),
-      limit: z.number().default(3),  // 要出幾題（隨機抽取）
+      limit: z.number().default(3),  // 要出幾題（隨機抄取）
       countOnly: z.boolean().default(false),  // 只查總題數，不回傳題目內容
       solveBookId: z.number().optional(),  // 指定解題書（不指定則搜尋所有關聯解題書）
+      searchMode: z.enum(['page', 'chapter']).default('chapter'),  // page=本頁（子章節精準）, chapter=本章（主章節廣泛）
     }))
     .query(async ({ input }) => {
       const db2 = await getDb();
@@ -2575,15 +2576,28 @@ export const smartSolveStudentRouter = router({
       // 取得所有層級的章節關鍵字（子章節 + 父章節）
       const extractKeyword = (title: string) => title
         .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
-        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.．]\s*/, '')
-        .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')
+        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.\uff0e]\s*/, '')
+        .replace(/^[\d一二三四五六七八九十]+[、.\.\uff0e]\s*/, '')
         .trim();
 
-      // 收集所有關鍵字（去重）
+      // 依据 searchMode 決定搜尋範圍
+      // page 模式：只用子章節（節）關鍵字，範圍較小但更精準
+      // chapter 模式：用所有章節關鍵字（包含主章節），範圍較大
       const keywordSet = new Set<string>();
-      for (const ch of chaptersAtPage) {
-        const kw = extractKeyword(ch.title);
-        if (kw.length >= 2) keywordSet.add(kw);
+      if (input.searchMode === 'page') {
+        // 只用子章節（有 parentChapterId 的）
+        const subChapters = chaptersAtPage.filter(c => c.parentChapterId !== null);
+        const targetChapters = subChapters.length > 0 ? subChapters : chaptersAtPage;
+        for (const ch of targetChapters) {
+          const kw = extractKeyword(ch.title);
+          if (kw.length >= 2) keywordSet.add(kw);
+        }
+      } else {
+        // chapter 模式：所有章節關鍵字（包含主章節）
+        for (const ch of chaptersAtPage) {
+          const kw = extractKeyword(ch.title);
+          if (kw.length >= 2) keywordSet.add(kw);
+        }
       }
       const keywords = Array.from(keywordSet);
 
