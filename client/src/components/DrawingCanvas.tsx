@@ -426,6 +426,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const pageTemplatesRef = useRef<BackgroundTemplate[]>([defaultTemplate ?? 'lined']);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [showDeletePageMenu, setShowDeletePageMenu] = useState(false);
+  const [showCloseConfirm, setShowCloseConfirm] = useState(false); // X 按鈕確認關閉對話框
 
   // ── UI 狀態 ───────────────────────────────────────────────────────────────
   const [tool, setTool] = useState<ToolType>("pen");
@@ -1966,13 +1967,13 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
         {/* 第二行：頁碼控制 + 操作按鈕（色票/線寬已移到第一排右側） */}
         <div className="flex items-center gap-2">
-          {/* 頁碼控制：純頁碼切換（無 × 按鈕） */}
-          <div className="flex items-center gap-1 shrink-0">
+          {/* 頁碼控制：純頁碼切換（可橫向滑動，超過 5 頁不擠版） */}
+          <div className="flex items-center gap-1 overflow-x-auto" style={{ maxWidth: 'min(50vw, 200px)', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
             {Array.from({ length: totalPages }, (_, i) => (
               <button
                 key={i}
                 onClick={() => { if (i !== currentPage) switchPage(i); }}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${currentPage === i ? "bg-primary text-primary-foreground border-primary" : "text-muted-foreground hover:bg-muted border-border"}`}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors shrink-0 ${currentPage === i ? "bg-primary text-primary-foreground border-primary" : "text-muted-foreground hover:bg-muted border-border"}`}
               >
                 {i + 1}
               </button>
@@ -2113,9 +2114,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               <Button
                 size="sm"
                 className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
-                onClick={() => { handleSave(); onCancel?.(); }}
+                onClick={() => { handleSave(); }}
               >
-                💾 儲存並離開
+                💾 儲存
               </Button>
             )}
             {!noteMode && !onSave && (
@@ -2186,6 +2187,33 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               </button>
             </div>
             <button className="text-xs text-muted-foreground hover:underline text-center" onClick={() => setPasteChoiceData(null)}>取消</button>
+          </div>
+        </div>
+      )}
+
+      {/* 關閉確認對話框（noteMode 下 X 按鈕觸發） */}
+      {showCloseConfirm && onCancel && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40" onClick={() => setShowCloseConfirm(false)}>
+          <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-5 flex flex-col gap-3 min-w-[260px] max-w-[320px]" onClick={e => e.stopPropagation()}>
+            <p className="text-sm font-semibold text-center">離開前要儲存嗎？</p>
+            <p className="text-xs text-muted-foreground text-center">未儲存的筆記將會遺失</p>
+            <div className="flex gap-2 mt-1">
+              {onSave && (
+                <button
+                  className="flex-1 py-2 text-sm font-medium rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors"
+                  onClick={() => { handleSave(); setShowCloseConfirm(false); onCancel(); }}
+                >
+                  💾 儲存並離開
+                </button>
+              )}
+              <button
+                className="flex-1 py-2 text-sm font-medium rounded-lg border border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+                onClick={() => { setShowCloseConfirm(false); onCancel(); }}
+              >
+                不儲存離開
+              </button>
+            </div>
+            <button className="text-xs text-muted-foreground hover:underline text-center" onClick={() => setShowCloseConfirm(false)}>取消</button>
           </div>
         </div>
       )}
