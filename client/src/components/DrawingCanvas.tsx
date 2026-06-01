@@ -693,7 +693,23 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     }
     redrawBg();
     redrawAll();
-  }, [canvasSize]);
+    // iPad noteMode 且有背景圖時，自動執行「符合高度」，避免截圖被工具列切到
+    if (noteMode && isTouchDevice && canvasSize.h > 0) {
+      // 延遲一個 tick 等 DOM 更新完成
+      setTimeout(() => {
+        const container = scrollAreaRef.current ?? containerRef.current;
+        if (!container || !canvasSize.h) return;
+        const containerH = container.clientHeight;
+        if (containerH <= 0) return;
+        const fitZoom = containerH / canvasSize.h;
+        const clamped = Math.max(0.3, Math.min(2.0, fitZoom));
+        setCanvasZoom(clamped); canvasZoomRef.current = clamped;
+        const c = canvasRef.current, bg = bgCanvasRef.current;
+        if (c && canvasSize.w) { c.style.width = `${canvasSize.w * clamped}px`; c.style.height = `${canvasSize.h * clamped}px`; }
+        if (bg && canvasSize.w) { bg.style.width = `${canvasSize.w * clamped}px`; bg.style.height = `${canvasSize.h * clamped}px`; }
+      }, 100);
+    }
+  }, [canvasSize, noteMode, isTouchDevice]);
 
   // ── 重繪 ──────────────────────────────────────────────────────────────────
   const redrawAll = useCallback((previewShape?: ShapeItem) => {
