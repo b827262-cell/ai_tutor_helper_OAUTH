@@ -2746,4 +2746,120 @@ export const smartSolveStudentRouter = router({
         .limit(input.limit);
       return records;
     }),
+
+  /** 從截圖提取關鍵字（AI 辨識圖片內容） */
+  extractKeywordsFromImage: protectedProcedure
+    .input(z.object({
+      imageBase64: z.string(),  // base64 encoded image
+      mimeType: z.string().default('image/png'),
+    }))
+    .mutation(async ({ input }) => {
+      const dataUrl = `data:${input.mimeType};base64,${input.imageBase64}`;
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: '你是考試輔導助手。請從圖片中提取 2-4 個最重要的考試關鍵字（名詞或概念），用於搜尋相關考題。只回傳關鍵字，用逗號分隔，不要其他說明。例如：「存貨評價,成本流動假設」',
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: dataUrl, detail: 'low' } },
+              { type: 'text', text: '請從這張圖片中提取 2-4 個考試關鍵字，用逗號分隔。' },
+            ],
+          },
+        ],
+      });
+      const raw = (response as any)?.choices?.[0]?.message?.content ?? '';
+      const keywords = raw.split(/[,，、]/).map((k: string) => k.trim()).filter((k: string) => k.length >= 2 && k.length <= 20);
+      return { keywords: keywords.slice(0, 4) };
+    }),
+
+  /** 用關鍵字搜尋考題（AI 問答頁面「關鍵字找考題」功能） */
+  searchQuestionsByKeyword: protectedProcedure
+    .input(z.object({
+      keywords: z.array(z.string().min(1)).min(1).max(10),
+      smartBookId: z.number(),
+      solveBookId: z.number().optional(),  // 指定解題書（不指定則搜尋所有關聯解題書）
+      limit: z.number().default(3),
+      countOnly: z.boolean().default(false),
+    }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // ── 步驟 1：找關聯的解題書 ──
+      const relations = await db2
+        .select({
+          solveBookId: smartSolveBookRelations.solveBookId,
+          title: smartSolveBooks.title,
+        })
+        .from(smartSolveBookRelations)
+        .innerJoin(smartSolveBooks, eq(smartSolveBooks.id, smartSolveBookRelations.solveBookId))
+        .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
+      if (!relations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
+      const filteredRelations = input.solveBookId
+        ? relations.filter(r => r.solveBookId === input.solveBookId)
+        : relations;
+      if (!filteredRelations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
+      const solveBookIds = filteredRelations.map(r => r.solveBookId);
+      const solveBookTitleMap = new Map(filteredRelations.map(r => [r.solveBookId, r.title ?? '']));
+      // ── 步驟 2：用 OR 條件比對 session 標題 ──
+      const sessionLikeConditions = input.keywords.map(kw => like(smartSolveSessions.title, `%${kw}%`));
+      const matchedSessions = await db2
+        .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
+        .from(smartSolveSessions)
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          or(...sessionLikeConditions),
+        ))
+        .limit(30);
+      if (matchedSessions.length === 0) {
+        return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
+      }
+      const sessionIds = matchedSessions.map(s => s.id);
+      // ── 步驟 3：查詢題目 ──
+      const questionSelectFields = {
+        id: smartSolveQuestions.id,
+        sessionId: smartSolveQuestions.sessionId,
+        questionText: smartSolveQuestions.questionText,
+        optionA: smartSolveQuestions.optionA,
+        optionB: smartSolveQuestions.optionB,
+        optionC: smartSolveQuestions.optionC,
+        optionD: smartSolveQuestions.optionD,
+        correctAnswer: smartSolveQuestions.correctAnswer,
+        explanation: smartSolveQuestions.explanation,
+        pdfPage: smartSolveQuestions.pdfPage,
+        sourceTag: smartSolveQuestions.sourceTag,
+        sourceYear: smartSolveQuestions.sourceYear,
+        sourceSchool: smartSolveQuestions.sourceSchool,
+        questionType: smartSolveQuestions.questionType,
+        sortOrder: smartSolveQuestions.sortOrder,
+      };
+      const allQuestions = await db2
+        .select(questionSelectFields)
+        .from(smartSolveQuestions)
+        .where(and(
+          inArray(smartSolveQuestions.sessionId, sessionIds),
+          eq(smartSolveQuestions.questionType, 'multiple_choice'),
+        ))
+        .orderBy(asc(smartSolveQuestions.sortOrder))
+        .limit(500);
+      const totalCount = allQuestions.length;
+      if (input.countOnly || totalCount === 0) {
+        const s = matchedSessions[0];
+        return { questions: [], totalCount, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
+      }
+      // ── 步驟 4：隨機抽取 limit 題 ──
+      const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
+      const questions = shuffled.slice(0, Math.min(input.limit, totalCount));
+      const s = matchedSessions[0];
+      return {
+        questions,
+        totalCount,
+        sessionTitle: s.title,
+        solveBookId: s.solveBookId,
+        sessionId: s.id,
+        solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null,
+      };
+    }),
 });

@@ -79,6 +79,8 @@ interface Message {
     sessionId: number | null;
     matchMethod: string | null;
     solveBookTitle: string | null;
+    keywordSearch?: boolean;  // true = 由關鍵字搜尋觸發
+    searchKeywords?: string[];  // 搜尋用的關鍵字
   }; // 「這頁有考題嗎？」的考題資料
 }
 
@@ -2311,6 +2313,96 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   };
 
+  // 關鍵字找考題功能
+  const [isKeywordSearchOpen, setIsKeywordSearchOpen] = React.useState(false);
+  const [keywordInput, setKeywordInput] = React.useState('');
+  const [keywordImage, setKeywordImage] = React.useState<string | null>(null);  // base64
+  const [keywordImageMime, setKeywordImageMime] = React.useState<string>('image/png');
+  const [isExtractingKeywords, setIsExtractingKeywords] = React.useState(false);
+  const [isLoadingKeywordQuiz, setIsLoadingKeywordQuiz] = React.useState(false);
+  const keywordInputRef = React.useRef<HTMLInputElement>(null);
+
+  const extractKeywordsFromImageMutation = trpc.smartSolveStudent.extractKeywordsFromImage.useMutation({
+    onSuccess: (data) => {
+      setIsExtractingKeywords(false);
+      if (data.keywords.length > 0) {
+        setKeywordInput(data.keywords.join('，'));
+        toast.success(`AI 提取到 ${data.keywords.length} 個關鍵字：${data.keywords.join('、')}`);
+      } else {
+        toast.error('未能從圖片提取關鍵字，請手動輸入');
+      }
+    },
+    onError: () => { setIsExtractingKeywords(false); toast.error('AI 提取關鍵字失敗'); },
+  });
+
+  const handleKeywordImagePaste = React.useCallback((e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target?.result as string;
+          const base64 = dataUrl.split(',')[1];
+          setKeywordImage(dataUrl);
+          setKeywordImageMime(item.type);
+          setIsExtractingKeywords(true);
+          extractKeywordsFromImageMutation.mutate({ imageBase64: base64, mimeType: item.type });
+        };
+        reader.readAsDataURL(file);
+        e.preventDefault();
+        return;
+      }
+    }
+  }, [extractKeywordsFromImageMutation]);
+
+  const handleKeywordSearch = async () => {
+    if (!bookId) return;
+    const rawKeywords = keywordInput.trim();
+    if (!rawKeywords) { toast.error('請輸入關鍵字'); return; }
+    const keywords = rawKeywords.split(/[，、,]/).map(k => k.trim()).filter(k => k.length >= 2);
+    if (keywords.length === 0) { toast.error('關鍵字長度至少 2 個字'); return; }
+    setIsLoadingKeywordQuiz(true);
+    setIsKeywordSearchOpen(false);
+    const userMsg = `🔍 關鍵字找考題：${keywords.join('、')}`;
+    setChatMessages(prev => [...prev,
+      { role: 'user', content: userMsg, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    try {
+      const countResult = await utils.smartSolveStudent.searchQuestionsByKeyword.fetch({
+        keywords,
+        smartBookId: bookId,
+        countOnly: true,
+        limit: 1,
+      });
+      if (countResult.totalCount === 0) {
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: `關鍵字「${keywords.join('、')}」目前尚無關聯考題。`,
+          quizData: { ...countResult, questions: [], keywordSearch: true, searchKeywords: keywords },
+          createdAt: Date.now(),
+        }));
+      } else {
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: `找到與「${keywords.join('、')}」相關的考題，共 ${countResult.totalCount} 道。要出幾題？`,
+          quizData: { ...countResult, questions: [], pendingLimit: true, keywordSearch: true, searchKeywords: keywords },
+          createdAt: Date.now(),
+        }));
+      }
+    } catch (e) {
+      setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
+      toast.error('搜尋考題失敗，請稍後再試');
+    } finally {
+      setIsLoadingKeywordQuiz(false);
+      setKeywordInput('');
+      setKeywordImage(null);
+    }
+  };
+
   // 選擇出題數後，實際取得隨機考題
   const handleSelectQuizLimit = async (msgIdx: number, limit: number) => {
     if (!bookId) return;
@@ -2322,15 +2414,28 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       : m
     ));
     try {
-      const searchMode = (targetMsg.quizData as any)?.searchMode ?? 'chapter';
-      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit, searchMode });
+      const isKeyword = (targetMsg.quizData as any)?.keywordSearch;
+      const searchKeywords = (targetMsg.quizData as any)?.searchKeywords as string[] | undefined;
+      let result;
+      if (isKeyword && searchKeywords && searchKeywords.length > 0) {
+        // 關鍵字搜尋模式
+        result = await utils.smartSolveStudent.searchQuestionsByKeyword.fetch({
+          keywords: searchKeywords,
+          smartBookId: bookId,
+          limit,
+        });
+      } else {
+        // 頁碼/章節搜尋模式
+        const searchMode = (targetMsg.quizData as any)?.searchMode ?? 'chapter';
+        result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit, searchMode });
+      }
       setChatMessages(prev => prev.map((m, i) => i === msgIdx
         ? {
             ...m,
             content: result.questions.length > 0
               ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
               : '載入考題失敗，請稍後再試。',
-            quizData: { ...result, pendingLimit: false },
+            quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords },
           }
         : m
       ));
@@ -3952,7 +4057,69 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {isLoadingChapterQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📖 '}
                 本章有考題？
               </button>
+              {/* 🔍 關鍵字找考題按鈕 */}
+              <button
+                className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
+                  isKeywordSearchOpen
+                    ? 'bg-teal-600 text-white border-teal-600'
+                    : 'bg-teal-50 text-teal-700 hover:bg-teal-100 border-teal-200'
+                }`}
+                disabled={isAsking || isLoadingKeywordQuiz}
+                onClick={() => {
+                  setIsKeywordSearchOpen(v => !v);
+                  if (!isKeywordSearchOpen) setTimeout(() => keywordInputRef.current?.focus(), 100);
+                }}
+              >
+                {isLoadingKeywordQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '🔍 '}
+                關鍵字找考題
+              </button>
             </div>
+            {/* 關鍵字搜尋輸入框 */}
+            {isKeywordSearchOpen && (
+              <div className="px-3 pb-2 flex-shrink-0">
+                <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-2.5 space-y-2">
+                  <div className="text-xs text-teal-700 font-medium">🔍 關鍵字找考題（支援貼上截圖）</div>
+                  {/* 截圖預覽 */}
+                  {keywordImage && (
+                    <div className="flex items-center gap-2">
+                      <img src={keywordImage} alt="截圖" className="h-12 rounded-lg object-contain border border-teal-200" />
+                      {isExtractingKeywords && (
+                        <span className="text-xs text-teal-600 flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" /> AI 提取關鍵字中…
+                        </span>
+                      )}
+                      <button
+                        className="text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => { setKeywordImage(null); }}
+                      >× 移除</button>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <input
+                      ref={keywordInputRef}
+                      type="text"
+                      className="flex-1 text-xs rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-400/30"
+                      placeholder="輸入關鍵字（用逗號分隔）或貼上截圖..."
+                      value={keywordInput}
+                      onChange={e => setKeywordInput(e.target.value)}
+                      onPaste={handleKeywordImagePaste}
+                      onKeyDown={e => { if (e.key === 'Enter') handleKeywordSearch(); }}
+                      disabled={isExtractingKeywords}
+                    />
+                    <button
+                      className="px-3 py-1.5 bg-teal-600 text-white rounded-lg text-xs font-medium hover:bg-teal-700 disabled:opacity-50 whitespace-nowrap"
+                      onClick={handleKeywordSearch}
+                      disabled={isExtractingKeywords || !keywordInput.trim()}
+                    >搜尋</button>
+                    <button
+                      className="px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => { setIsKeywordSearchOpen(false); setKeywordInput(''); setKeywordImage(null); }}
+                    >關閉</button>
+                  </div>
+                  <div className="text-[10px] text-teal-500">提示：可直接貼上截圖，AI 自動提取關鍵字</div>
+                </div>
+              </div>
+            )}
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
               <div className="flex gap-2 items-end">
