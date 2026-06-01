@@ -278,9 +278,21 @@ function PracticeView({
     aiScore: number | null;
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(initialPage ?? 1);
+  const [pdfPageTs, setPdfPageTs] = useState(0);
   const [showPdf, setShowPdf] = useState(true);
   // 記錄 initialPage 是否已生效一次（避免被第一道題的 pdfPage 覆蓋）
   const initialPageApplied = useRef(false);
+
+  // 挂載後如果有 initialPage，強制觸發一次跳頁
+  useEffect(() => {
+    if (initialPage && initialPage > 1) {
+      // 延遲一小段時間等 PDF 載入完成
+      const timer = setTimeout(() => {
+        setPdfPageTs(Date.now());
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  }, []);
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
     onSuccess: (data) => {
@@ -377,7 +389,7 @@ function PracticeView({
         {showPdf && pdfUrl && (
           <div className="w-1/2 border-r flex flex-col overflow-hidden">
             <div className="flex-1 overflow-hidden">
-              <PdfViewer url={pdfUrl} height="100%" externalPage={pdfPage} onPageChange={setPdfPage} />
+              <PdfViewer url={pdfUrl} height="100%" externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} />
             </div>
           </div>
         )}
