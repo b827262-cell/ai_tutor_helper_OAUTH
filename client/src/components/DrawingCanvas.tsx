@@ -652,16 +652,17 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     // 上層（筆跡）canvas
     canvas.width = canvasSize.w * dpr;
     canvas.height = canvasSize.h * dpr;
-    canvas.style.width = `${canvasSize.w}px`;
-    canvas.style.height = `${canvasSize.h}px`;
+    // CSS 顯示大小用 canvasZoom 縮放，內部畫布座標不變
+    canvas.style.width = `${canvasSize.w * canvasZoomRef.current}px`;
+    canvas.style.height = `${canvasSize.h * canvasZoomRef.current}px`;
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.scale(dpr, dpr);
     // 底層（背景）canvas
     if (bgCanvas) {
       bgCanvas.width = canvasSize.w * dpr;
       bgCanvas.height = canvasSize.h * dpr;
-      bgCanvas.style.width = `${canvasSize.w}px`;
-      bgCanvas.style.height = `${canvasSize.h}px`;
+      bgCanvas.style.width = `${canvasSize.w * canvasZoomRef.current}px`;
+      bgCanvas.style.height = `${canvasSize.h * canvasZoomRef.current}px`;
       const bgCtx = bgCanvas.getContext("2d");
       if (bgCtx) bgCtx.scale(dpr, dpr);
     }
@@ -734,7 +735,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const getPos = useCallback((e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const r = canvasRef.current!.getBoundingClientRect();
-    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    // 除以 canvasZoom 將顯示座標轉換回畫布內部座標
+    const cz = canvasZoomRef.current;
+    const sx = (e.clientX - r.left) / cz, sy = (e.clientY - r.top) / cz;
     const { x, y } = screenToCanvas(sx, sy);
     return { x, y, pressure: e.pressure > 0 ? e.pressure : 0.5 };
   }, [screenToCanvas]);
@@ -1076,8 +1079,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       if (!currentStrokeRef.current) return;
       const events = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent];
       const r = canvasRef.current!.getBoundingClientRect();
+      const cz = canvasZoomRef.current;
       for (const ev of events) {
-        const { x, y } = screenToCanvas(ev.clientX - r.left, ev.clientY - r.top);
+        const { x, y } = screenToCanvas((ev.clientX - r.left) / cz, (ev.clientY - r.top) / cz);
         currentStrokeRef.current.points.push({ x, y, pressure: ev.pressure > 0 ? ev.pressure : 0.5 });
       }
       // 重繪全部（含當前筆劃），確保筆跡完整平滑連貫
@@ -1528,9 +1532,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         style={{ touchAction: "none" }}
         onContextMenu={e => e.preventDefault()}
       >
-        {/* 展開容器：讓容器根據畫布大小延伸，支援滾動；縮放用 CSS transform，不影響座標 */}
+        {/* 展開容器：讓容器根據畫布大小延伸，支援滾動；縮放用 CSS width/height，保持內部畫布座標不變 */}
         <div style={{ width: canvasSize.w ? canvasSize.w * canvasZoom : '100%', height: canvasSize.h ? canvasSize.h * canvasZoom : '100%', position: 'relative', flexShrink: 0 }}>
-        <div style={{ width: canvasSize.w || '100%', height: canvasSize.h || '100%', position: 'relative', transformOrigin: 'top left', transform: `scale(${canvasZoom})` }}>
+        <div style={{ width: '100%', height: '100%', position: 'relative' }}>
         {/* 底層 canvas：只畫 PDF 背景，不接受事件 */}
         <canvas
           ref={bgCanvasRef}
@@ -1816,13 +1820,25 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           {/* 縮放控制 */}
           <div className="flex items-center gap-0.5 border rounded-lg overflow-hidden shrink-0">
             <button
-              onClick={() => { const nz = Math.min(2.0, Math.round((canvasZoom + 0.1) * 10) / 10); setCanvasZoom(nz); canvasZoomRef.current = nz; }}
+              onClick={() => {
+                const nz = Math.min(2.0, Math.round((canvasZoom + 0.1) * 10) / 10);
+                setCanvasZoom(nz); canvasZoomRef.current = nz;
+                const c = canvasRef.current, bg = bgCanvasRef.current;
+                if (c && canvasSize.w) { c.style.width = `${canvasSize.w * nz}px`; c.style.height = `${canvasSize.h * nz}px`; }
+                if (bg && canvasSize.w) { bg.style.width = `${canvasSize.w * nz}px`; bg.style.height = `${canvasSize.h * nz}px`; }
+              }}
               className="p-1.5 hover:bg-muted text-muted-foreground"
               title="放大"
             ><ZoomIn className="w-3.5 h-3.5" /></button>
             <span className="text-xs text-muted-foreground px-1 min-w-[36px] text-center">{Math.round(canvasZoom * 100)}%</span>
             <button
-              onClick={() => { const nz = Math.max(0.3, Math.round((canvasZoom - 0.1) * 10) / 10); setCanvasZoom(nz); canvasZoomRef.current = nz; }}
+              onClick={() => {
+                const nz = Math.max(0.3, Math.round((canvasZoom - 0.1) * 10) / 10);
+                setCanvasZoom(nz); canvasZoomRef.current = nz;
+                const c = canvasRef.current, bg = bgCanvasRef.current;
+                if (c && canvasSize.w) { c.style.width = `${canvasSize.w * nz}px`; c.style.height = `${canvasSize.h * nz}px`; }
+                if (bg && canvasSize.w) { bg.style.width = `${canvasSize.w * nz}px`; bg.style.height = `${canvasSize.h * nz}px`; }
+              }}
               className="p-1.5 hover:bg-muted text-muted-foreground"
               title="縮小"
             ><ZoomOut className="w-3.5 h-3.5" /></button>
@@ -1834,6 +1850,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 const fitZoom = Math.round((containerH / canvasSize.h) * 10) / 10;
                 const clamped = Math.max(0.3, Math.min(2.0, fitZoom));
                 setCanvasZoom(clamped); canvasZoomRef.current = clamped;
+                const c = canvasRef.current, bg = bgCanvasRef.current;
+                if (c && canvasSize.w) { c.style.width = `${canvasSize.w * clamped}px`; c.style.height = `${canvasSize.h * clamped}px`; }
+                if (bg && canvasSize.w) { bg.style.width = `${canvasSize.w * clamped}px`; bg.style.height = `${canvasSize.h * clamped}px`; }
               }}
               className="p-1.5 hover:bg-muted text-muted-foreground border-l"
               title="符合高度"
