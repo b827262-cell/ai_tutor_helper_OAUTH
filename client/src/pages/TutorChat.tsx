@@ -3207,7 +3207,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             key={pdfDrawingKey}
             saveTriggerRef={drawingSaveTriggerRef}
             backgroundImage={pdfDrawingBg ?? undefined}
-            backgroundFit={isTouchDevice ? 'fill' : 'contain'}
+            backgroundFit="contain"
             initialPagesJson={pdfDrawingJson}
             appendScreenshot={pdfDrawingAppendScreenshot}
             noteMode={true}
