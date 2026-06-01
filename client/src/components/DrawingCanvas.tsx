@@ -587,9 +587,20 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScreenshot]);
 
+  // appendScreenshot 用一個 isMounted ref 避免初始挂載時觸發
+  const appendScreenshotMountedRef = useRef(false);
+  useEffect(() => {
+    appendScreenshotMountedRef.current = false;
+    // 下一個 tick 設為已挂載，往後的變化才會觸發
+    const t = setTimeout(() => { appendScreenshotMountedRef.current = true; }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
   // 插入截圖到現有筆記：新增 A4 空白頁，截圖貼入作為圖片物件（不作為背景底圖）
   useEffect(() => {
     if (!appendScreenshot) return;
+    // 初始挂載時不觸發（避免查看筆記時複載舊截圖）
+    if (!appendScreenshotMountedRef.current) return;
     const timer = setTimeout(() => {
       // 儲存目前頁
       pagesRef.current[currentPage] = {

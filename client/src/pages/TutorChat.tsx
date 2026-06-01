@@ -2077,6 +2077,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     setPdfDrawingOpen(false);
     setPdfDrawingBg(null);
     setPdfDrawingInitialScreenshot(null); // 清空截圖圖片物件
+    setPdfDrawingAppendScreenshot(null); // 清空 appendScreenshot，避免下次開啟時重複觸發
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
     // 強制重新取得有筆記的頁碼列表，確保按鈕狀態即時更新
@@ -2764,8 +2765,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  // 先用 flushSync 同步清空截圖，確保新元件挂載時 initialScreenshot 已為 null
-                  flushSync(() => { setPdfDrawingInitialScreenshot(null); });
+                  // 先用 flushSync 同步清空截圖和 appendScreenshot
+                  flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
@@ -2801,8 +2802,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  // 先用 flushSync 同步清空截圖，確保新元件挂載時 initialScreenshot 已為 null
-                  flushSync(() => { setPdfDrawingInitialScreenshot(null); });
+                  // 先用 flushSync 同步清空截圖和 appendScreenshot
+                  flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
