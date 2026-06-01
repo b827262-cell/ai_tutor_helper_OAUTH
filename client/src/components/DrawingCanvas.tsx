@@ -760,12 +760,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
   const getPos = useCallback((e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const r = canvasRef.current!.getBoundingClientRect();
-    // 除以 canvasZoom 將顯示座標轉換回畫布內部座標
-    const cz = canvasZoomRef.current;
-    const sx = (e.clientX - r.left) / cz, sy = (e.clientY - r.top) / cz;
+    // 用實際顯示寬高計算比例（比 canvasZoomRef 更準確，相容 iPad devicePixelRatio 和任何縮放）
+    const scaleX = r.width > 0 ? canvasSize.w / r.width : 1;
+    const scaleY = r.height > 0 ? canvasSize.h / r.height : 1;
+    const sx = (e.clientX - r.left) * scaleX;
+    const sy = (e.clientY - r.top) * scaleY;
     const { x, y } = screenToCanvas(sx, sy);
     return { x, y, pressure: e.pressure > 0 ? e.pressure : 0.5 };
-  }, [screenToCanvas]);
+  }, [screenToCanvas, canvasSize]);
 
   // 滑鼠滾輪縮放已停用（避免跑版）
 
@@ -1111,9 +1113,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       if (!currentStrokeRef.current) return;
       const events = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent];
       const r = canvasRef.current!.getBoundingClientRect();
-      const cz = canvasZoomRef.current;
+      // 用實際顯示寬高計算比例（相容 iPad devicePixelRatio 和任何縮放）
+      const scaleX2 = r.width > 0 ? canvasSize.w / r.width : 1;
+      const scaleY2 = r.height > 0 ? canvasSize.h / r.height : 1;
       for (const ev of events) {
-        const { x, y } = screenToCanvas((ev.clientX - r.left) / cz, (ev.clientY - r.top) / cz);
+        const { x, y } = screenToCanvas((ev.clientX - r.left) * scaleX2, (ev.clientY - r.top) * scaleY2);
         currentStrokeRef.current.points.push({ x, y, pressure: ev.pressure > 0 ? ev.pressure : 0.5 });
       }
       // 重繪全部（含當前筆劃），確保筆跡完整平滑連貫
