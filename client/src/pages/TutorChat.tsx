@@ -3114,6 +3114,32 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               document.addEventListener('mousemove', onMove);
               document.addEventListener('mouseup', onUp);
             }}
+            onTouchStart={(e) => {
+              // iPad 觸控拖曳：阻止事件穿透到下方視窗
+              e.stopPropagation();
+              const touch = e.touches[0];
+              noteWinDragRef.current = { startX: touch.clientX, startY: touch.clientY, origX: noteWinPos.x, origY: noteWinPos.y };
+              const onTouchMove = (ev: TouchEvent) => {
+                ev.preventDefault(); // 阻止頁面滾動
+                ev.stopPropagation();
+                if (!noteWinDragRef.current) return;
+                const t = ev.touches[0];
+                const dx = t.clientX - noteWinDragRef.current.startX;
+                const dy = t.clientY - noteWinDragRef.current.startY;
+                const newX = noteWinDragRef.current.origX + dx;
+                const newY = noteWinDragRef.current.origY + dy;
+                const clampedX = Math.max(0, Math.min(window.innerWidth - noteWinSize.w, newX));
+                const clampedY = Math.max(0, Math.min(window.innerHeight - 60, newY));
+                setNoteWinPos({ x: clampedX, y: clampedY });
+              };
+              const onTouchEnd = () => {
+                noteWinDragRef.current = null;
+                document.removeEventListener('touchmove', onTouchMove);
+                document.removeEventListener('touchend', onTouchEnd);
+              };
+              document.addEventListener('touchmove', onTouchMove, { passive: false });
+              document.addEventListener('touchend', onTouchEnd);
+            }}
           >
             <span className="text-xs font-semibold text-foreground">✏️ 筆記畫板 — 第 {pdfDrawingPage} 頁</span>
             <div className="ml-auto flex items-center gap-1">
