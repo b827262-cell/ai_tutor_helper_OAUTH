@@ -2496,7 +2496,12 @@ export const smartSolveStudentRouter = router({
    * 2. 備援關鍵字搜尋：若章節比對找不到，用章節標題關鍵字直接搜尋 questionText
    */
   getQuestionsForPage: protectedProcedure
-    .input(z.object({ smartBookId: z.number(), page: z.number(), limit: z.number().default(3) }))
+    .input(z.object({
+      smartBookId: z.number(),
+      page: z.number(),
+      limit: z.number().default(3),  // 要出幾題（隨機抽取）
+      countOnly: z.boolean().default(false),  // 只查總題數，不回傳題目內容
+    }))
     .query(async ({ input }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2511,12 +2516,11 @@ export const smartSolveStudentRouter = router({
         .from(smartSolveBookRelations)
         .innerJoin(smartSolveBooks, eq(smartSolveBooks.id, smartSolveBookRelations.solveBookId))
         .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
-      if (!relations.length) return { questions: [], sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
+      if (!relations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       const solveBookIds = relations.map(r => r.solveBookId);
-      // 建立 solveBookId -> title 對照表
       const solveBookTitleMap = new Map(relations.map(r => [r.solveBookId, r.title ?? '']));
 
-      // ── 步驟 2：用頁碼找到教科書所在章節（取最精確的子章節，否則取主章節）──
+      // ── 步驟 2：用頁碼找到教科書所在章節（取所有覆蓋該頁的章節）──
       const chaptersAtPage = await db2
         .select({
           id: smartBookChapters.id,
@@ -2534,27 +2538,27 @@ export const smartSolveStudentRouter = router({
         ))
         .orderBy(asc(smartBookChapters.startPage));
 
-      // 優先選子章節（有 parentChapterId），否則選主章節
-      const chapterAtPage = chaptersAtPage.find(c => c.parentChapterId !== null) ?? chaptersAtPage[0] ?? null;
-
-      // 從章節標題提取關鍵詞（去掉章節編號前綴，如「第三章 」）
-      const rawChapterTitle = chapterAtPage?.title ?? '';
-      const chapterKeyword = rawChapterTitle
-        .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')  // 去掉「第X章」前綴
-        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.．]\s*/, '')  // 去掉「第X節」「第四節」「一、」「1.」前綴
-        .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')           // 去掉「一、」「1.」前綴
+      // 取得所有層級的章節關鍵字（子章節 + 父章節）
+      const extractKeyword = (title: string) => title
+        .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
+        .replace(/^[第一二三四五六七八九十百千万\d]+[章節節、.\.．]\s*/, '')
+        .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')
         .trim();
 
-      // 同時取得父章節標題（用於備援比對）
-      let parentChapterKeyword = '';
-      if (chapterAtPage?.parentChapterId) {
-        const parentChapter = chaptersAtPage.find(c => c.id === chapterAtPage.parentChapterId);
-        if (parentChapter) {
-          parentChapterKeyword = (parentChapter.title ?? '')
-            .replace(/^第[一二三四五六七八九十百千万\d]+[章節節]\s*/, '')
-            .replace(/^[\d一二三四五六七八九十]+[、.\.．]\s*/, '')
-            .trim();
-        }
+      // 收集所有關鍵字（去重）
+      const keywordSet = new Set<string>();
+      for (const ch of chaptersAtPage) {
+        const kw = extractKeyword(ch.title);
+        if (kw.length >= 2) keywordSet.add(kw);
+      }
+      const keywords = Array.from(keywordSet);
+
+      // 優先選子章節（有 parentChapterId），否則選主章節
+      const chapterAtPage = chaptersAtPage.find(c => c.parentChapterId !== null) ?? chaptersAtPage[0] ?? null;
+      const rawChapterTitle = chapterAtPage?.title ?? '';
+
+      if (keywords.length === 0) {
+        return { questions: [], totalCount: 0, sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       }
 
       const questionSelectFields = {
@@ -2575,102 +2579,60 @@ export const smartSolveStudentRouter = router({
         sortOrder: smartSolveQuestions.sortOrder,
       };
 
-      // ── 步驟 3a：章節標題比對（優先）──
-      // 用章節標題關鍵字去比對 session.title（LIKE 模糊比對）
-      if (chapterKeyword.length >= 2) {
-        const matchedSessions = await db2
-          .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
-          .from(smartSolveSessions)
-          .where(and(
-            inArray(smartSolveSessions.solveBookId, solveBookIds),
-            like(smartSolveSessions.title, `%${chapterKeyword}%`),
-          ))
-          .limit(3);
+      // ── 步驟 3：多層次搜尋（子章節 → 父章節 → 所有關鍵字 OR 搜尋）──
+      // 建立 OR 條件：所有關鍵字都去比對 session 標題
+      const sessionLikeConditions = keywords.map(kw => like(smartSolveSessions.title, `%${kw}%`));
+      const matchedSessions = await db2
+        .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
+        .from(smartSolveSessions)
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          or(...sessionLikeConditions),
+        ))
+        .limit(20);  // 最多取 20 個相關 session
 
-        if (matchedSessions.length > 0) {
-          const sessionIds = matchedSessions.map(s => s.id);
-          const questions = await db2
-            .select(questionSelectFields)
-            .from(smartSolveQuestions)
-            .where(and(
-              inArray(smartSolveQuestions.sessionId, sessionIds),
-              eq(smartSolveQuestions.questionType, 'multiple_choice'),
-            ))
-            .orderBy(asc(smartSolveQuestions.sortOrder))
-            .limit(input.limit);
-
-          if (questions.length > 0) {
-            const s = matchedSessions[0];
-            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
-          }
-        }
+      if (matchedSessions.length === 0) {
+        return { questions: [], totalCount: 0, sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       }
 
-      // ── 步驟 3b：父章節標題比對（如「複利及年金」對應第三章）──
-      if (parentChapterKeyword.length >= 2) {
-        const parentMatchedSessions = await db2
-          .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
-          .from(smartSolveSessions)
-          .where(and(
-            inArray(smartSolveSessions.solveBookId, solveBookIds),
-            like(smartSolveSessions.title, `%${parentChapterKeyword}%`),
-          ))
-          .limit(3);
+      const sessionIds = matchedSessions.map(s => s.id);
 
-        if (parentMatchedSessions.length > 0) {
-          const sessionIds = parentMatchedSessions.map(s => s.id);
-          const questions = await db2
-            .select(questionSelectFields)
-            .from(smartSolveQuestions)
-            .where(and(
-              inArray(smartSolveQuestions.sessionId, sessionIds),
-              eq(smartSolveQuestions.questionType, 'multiple_choice'),
-            ))
-            .orderBy(asc(smartSolveQuestions.sortOrder))
-            .limit(input.limit);
+      // ── 步驟 4：查詢所有符合的題目（取得總題數）──
+      const allQuestions = await db2
+        .select(questionSelectFields)
+        .from(smartSolveQuestions)
+        .where(and(
+          inArray(smartSolveQuestions.sessionId, sessionIds),
+          eq(smartSolveQuestions.questionType, 'multiple_choice'),
+        ))
+        .orderBy(asc(smartSolveQuestions.sortOrder))
+        .limit(500);  // 最多取 500 題用於計算總數和隨機抽取
 
-          if (questions.length > 0) {
-            const s = parentMatchedSessions[0];
-            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
-          }
-        }
+      const totalCount = allQuestions.length;
+
+      if (totalCount === 0) {
+        const s = matchedSessions[0];
+        return { questions: [], totalCount: 0, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
       }
 
-      // ── 步驟 3c：關鍵字備援搜尋（用章節關鍵字搜尋 session 標題，不搜尋題目文字）──
-      if (chapterKeyword.length >= 2) {
-        const allSessions = await db2
-          .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
-          .from(smartSolveSessions)
-          .where(and(
-            inArray(smartSolveSessions.solveBookId, solveBookIds),
-            or(
-              like(smartSolveSessions.title, `%${chapterKeyword}%`),
-              parentChapterKeyword.length >= 2 ? like(smartSolveSessions.title, `%${parentChapterKeyword}%`) : undefined as any,
-            ),
-          ))
-          .limit(3);
+      // ── 步驟 5：隨機抽取 limit 題 ──
+      const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
+      const questions = shuffled.slice(0, Math.min(input.limit, totalCount));
 
-        if (allSessions.length > 0) {
-          const sessionIds = allSessions.map(s => s.id);
-          const questions = await db2
-            .select(questionSelectFields)
-            .from(smartSolveQuestions)
-            .where(and(
-              inArray(smartSolveQuestions.sessionId, sessionIds),
-              eq(smartSolveQuestions.questionType, 'multiple_choice'),
-            ))
-            .orderBy(asc(smartSolveQuestions.sortOrder))
-            .limit(input.limit);
+      const s = matchedSessions[0];
+      // 判斷比對方式（子章節 or 父章節）
+      const subChapter = chaptersAtPage.find(c => c.parentChapterId !== null);
+      const matchMethod = subChapter ? 'section_title' : 'chapter_title';
 
-          if (questions.length > 0) {
-            const s = allSessions[0];
-            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'keyword', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
-          }
-        }
-      }
-
-      // ── 步驟 4：完全找不到 ──
-      return { questions: [], sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
+      return {
+        questions,
+        totalCount,
+        sessionTitle: s.title,
+        solveBookId: s.solveBookId,
+        sessionId: s.id,
+        matchMethod,
+        solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null,
+      };
     }),
 
   /** 取得計時練習歷史記錄 */

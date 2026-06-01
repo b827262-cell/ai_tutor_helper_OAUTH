@@ -70,6 +70,8 @@ interface Message {
       questionType: string | null;
       sortOrder: number | null;
     }>;
+    totalCount: number;         // 符合條件的總題數
+    pendingLimit?: boolean;       // true = 等待使用者選擇出題數量
     sessionTitle: string | null;
     solveBookId: number | null;
     sessionId: number | null;
@@ -174,18 +176,55 @@ function ExpandableSourceCard({ source }: { source: Source }) {
 }
 
 // ─── 互動式考題卡片（「這頁有考題嗎？」功能） ────────────────────────────────────
-function QuizCard({ quiz, solveBookId }: {
+// 包裝器：管理多題的上下題導航
+function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, matchMethod }: {
+  questions: NonNullable<Message['quizData']>['questions'];
+  solveBookId?: number | null;
+  solveBookTitle?: string | null;
+  sessionTitle?: string | null;
+  matchMethod?: string | null;
+}) {
+  const [currentIndex, setCurrentIndex] = React.useState(0);
+  const quiz = questions[currentIndex];
+  if (!quiz) return null;
+  return (
+    <div className="w-full">
+      {/* 標頭：來源資訊 */}
+      <div className="text-xs text-muted-foreground px-1 mb-2 flex flex-wrap items-center gap-1">
+        <span>📚 共 {questions.length} 道相關考題</span>
+        {sessionTitle && <span>（{sessionTitle}）</span>}
+        {matchMethod === 'keyword' && <span className="text-amber-500">• 關鍵字比對</span>}
+        {matchMethod === 'chapter_title' && <span className="text-emerald-500">• 章節比對</span>}
+        {solveBookTitle && <span className="text-blue-500">• 來自「{solveBookTitle}」</span>}
+      </div>
+      <QuizCard
+        quiz={quiz}
+        solveBookId={solveBookId}
+        currentIndex={currentIndex}
+        total={questions.length}
+        onPrev={() => setCurrentIndex(i => Math.max(0, i - 1))}
+        onNext={() => setCurrentIndex(i => Math.min(questions.length - 1, i + 1))}
+      />
+    </div>
+  );
+}
+
+function QuizCard({ quiz, solveBookId, currentIndex, total, onPrev, onNext }: {
   quiz: NonNullable<Message['quizData']>['questions'][number];
   solveBookId?: number | null;
+  currentIndex: number;
+  total: number;
+  onPrev: () => void;
+  onNext: () => void;
 }) {
   const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
   const [showAnswer, setShowAnswer] = React.useState(false);
 
-  const options: Array<{ label: string; text: string }> = [];
-  if (quiz.optionA) options.push({ label: 'A', text: quiz.optionA });
-  if (quiz.optionB) options.push({ label: 'B', text: quiz.optionB });
-  if (quiz.optionC) options.push({ label: 'C', text: quiz.optionC });
-  if (quiz.optionD) options.push({ label: 'D', text: quiz.optionD });
+  // 切換題目時重置狀態
+  React.useEffect(() => {
+    setSelectedAnswer(null);
+    setShowAnswer(false);
+  }, [quiz.id]);
 
   // 組合出處標籤（如「114年特考」、「113年東吴會計所」）
   const sourceLabel = (() => {
@@ -196,78 +235,136 @@ function QuizCard({ quiz, solveBookId }: {
     return parts.length > 0 ? parts.join('') : null;
   })();
 
+  const hasAnswered = showAnswer;
+  const isCorrect = selectedAnswer === quiz.correctAnswer;
+
   const handleViewInSolveBook = () => {
     if (solveBookId && quiz.pdfPage) {
-      // sessionId 由父層傳入，讓 SmartSolve 可直接進入正確的 session
       const sessionParam = quiz.sessionId ? `&sessionId=${quiz.sessionId}` : '';
       window.location.href = `/smart-solve?bookId=${solveBookId}${sessionParam}&page=${quiz.pdfPage}`;
     }
   };
 
   return (
-    <div className="border border-border rounded-xl p-3 bg-card text-sm mb-2">
-      {sourceLabel && (
-        <span className="inline-block mb-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
-          📋 {sourceLabel}
-        </span>
-      )}
-      <p className="font-medium text-foreground mb-2.5 leading-relaxed">{quiz.questionText}</p>
-      {options.length > 0 && (
-        <div className="space-y-1.5 mb-2.5">
-          {options.map((opt) => {
-            const isSelected = selectedAnswer === opt.label;
-            const isCorrect = opt.label === quiz.correctAnswer;
-            let btnClass = 'w-full text-left px-3 py-2 rounded-lg border text-xs transition-colors ';
-            if (showAnswer) {
-              btnClass += isCorrect
-                ? 'bg-green-50 border-green-400 text-green-800 font-medium'
-                : isSelected
-                  ? 'bg-red-50 border-red-300 text-red-700'
-                  : 'bg-muted border-border text-muted-foreground';
-            } else {
-              btnClass += isSelected
-                ? 'bg-primary/10 border-primary text-primary'
-                : 'bg-muted border-border hover:bg-accent';
-            }
-            return (
-              <button
-                key={opt.label}
-                className={btnClass}
-                onClick={() => { if (!showAnswer) setSelectedAnswer(opt.label); }}
-                disabled={showAnswer}
-              >
-                <span className="font-semibold mr-2">{opt.label}.</span>{opt.text}
-                {showAnswer && isCorrect && <span className="ml-2 text-green-600">✔</span>}
-                {showAnswer && isSelected && !isCorrect && <span className="ml-2 text-red-500">✖</span>}
-              </button>
-            );
-          })}
+    <div className="border border-border rounded-xl p-4 bg-card text-sm space-y-3">
+      {/* 題號 + 出處標籤 */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">第 {currentIndex + 1} 題 / 共 {total} 題</span>
+          {sourceLabel && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+              {sourceLabel}
+            </span>
+          )}
         </div>
-      )}
-      <div className="flex gap-2 flex-wrap items-center">
-        {!showAnswer && selectedAnswer && (
-          <button
-            onClick={() => setShowAnswer(true)}
-            className="px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:bg-primary/90"
-          >
-            確認答案
-          </button>
-        )}
-        {quiz.pdfPage && solveBookId && (
-          <button
-            onClick={handleViewInSolveBook}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 hover:border-blue-500 flex items-center gap-1"
-          >
-            <ExternalLink className="w-3 h-3" />
-            在解題書中查看（第 {quiz.pdfPage} 頁）
-          </button>
+        {hasAnswered && (
+          isCorrect
+            ? <span className="flex items-center gap-1 text-green-600 text-xs font-medium">✅ 正確</span>
+            : <span className="flex items-center gap-1 text-red-500 text-xs font-medium">❌ 錯誤</span>
         )}
       </div>
-      {showAnswer && quiz.explanation && (
-        <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
-          <span className="font-semibold">💡 解析：</span>{quiz.explanation}
+
+      {/* 題目文字 */}
+      <div className="text-sm leading-relaxed whitespace-pre-wrap bg-muted/20 rounded-lg p-3">
+        {quiz.questionText}
+      </div>
+
+      {/* 選項 */}
+      <div className="space-y-2">
+        {(['A', 'B', 'C', 'D'] as const).map(opt => {
+          const optText = quiz[`option${opt}` as 'optionA' | 'optionB' | 'optionC' | 'optionD'];
+          if (!optText) return null;
+          const isSelected = selectedAnswer === opt;
+          const isCorrectOpt = quiz.correctAnswer?.toUpperCase() === opt;
+          let optClass = 'border rounded-lg p-3 text-sm cursor-pointer transition-all w-full text-left ';
+          if (hasAnswered) {
+            if (isCorrectOpt) optClass += 'border-green-500 bg-green-50 text-green-800 font-medium';
+            else if (isSelected && !isCorrectOpt) optClass += 'border-red-400 bg-red-50 text-red-800';
+            else optClass += 'border-border text-muted-foreground';
+          } else if (isSelected) {
+            optClass += 'border-primary bg-primary/10';
+          } else {
+            optClass += 'border-border hover:border-primary/50 hover:bg-muted/30';
+          }
+          return (
+            <button
+              key={opt}
+              className={optClass}
+              onClick={() => !hasAnswered && setSelectedAnswer(opt)}
+              disabled={hasAnswered}
+            >
+              <span className="font-medium mr-2">{opt}.</span>{optText}
+              {hasAnswered && isCorrectOpt && <span className="ml-2 text-green-600">✔</span>}
+              {hasAnswered && isSelected && !isCorrectOpt && <span className="ml-2 text-red-500">✖</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 確認答案按鈕（未作答時顯示） */}
+      {!hasAnswered && selectedAnswer && (
+        <button
+          onClick={() => setShowAnswer(true)}
+          className="w-full py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90"
+        >
+          確認答案
+        </button>
+      )}
+
+      {/* 解析區域 */}
+      {hasAnswered && quiz.explanation && (
+        <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
+          <p className="text-xs font-semibold text-blue-700 mb-1">解析</p>
+          <p className="text-sm text-blue-800 whitespace-pre-wrap">{quiz.explanation}</p>
         </div>
       )}
+
+      {/* 收藏筆記 + 智能詳解 按鈕 */}
+      {hasAnswered && (
+        <div className="flex gap-2">
+          <button
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-amber-400 text-amber-600 hover:bg-amber-50"
+            onClick={() => {}}
+          >
+            🔖 收藏筆記
+          </button>
+          <button
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-blue-400 text-blue-600 hover:bg-blue-50"
+            onClick={() => {}}
+          >
+            ✨ 智能詳解
+          </button>
+        </div>
+      )}
+
+      {/* 在解題書中查看 */}
+      {quiz.pdfPage && solveBookId && (
+        <button
+          onClick={handleViewInSolveBook}
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border text-muted-foreground hover:bg-muted/30"
+        >
+          <ExternalLink className="w-3 h-3" />
+          在解題書中查看（第 {quiz.pdfPage} 頁）
+        </button>
+      )}
+
+      {/* 上一題 / 下一題 */}
+      <div className="flex gap-2 pt-1">
+        <button
+          onClick={onPrev}
+          disabled={currentIndex === 0}
+          className="flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-sm border border-border hover:bg-muted/30 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          ‹ 上一題
+        </button>
+        <button
+          onClick={onNext}
+          disabled={currentIndex === total - 1}
+          className="flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-sm border border-border hover:bg-muted/30 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          下一題 ›
+        </button>
+      </div>
     </div>
   );
 }
@@ -2096,20 +2193,62 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       { role: 'assistant', content: '__loading__', createdAt: Date.now() }
     ]);
     try {
-      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit: 3 });
-      setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
-        role: 'assistant',
-        content: result.questions.length > 0
-          ? `我幫你找到第 ${currentPage} 頁相關的 ${result.questions.length} 道考題，可以直接作答！`
-          : `這頁目前尚無關聯考題。`,
-        quizData: result,
-        createdAt: Date.now(),
-      }));
+      // 第一步：先查總題數（limit=1 只取一題用於確認有沒有考題）
+      const countResult = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit: 1 });
+      if (countResult.totalCount === 0) {
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: countResult.sessionTitle
+            ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題。`
+            : `這頁目前尚無關聯考題。`,
+          quizData: { ...countResult, questions: [] },
+          createdAt: Date.now(),
+        }));
+      } else {
+        // 顯示「共 N 題，要出幾題？」選擇介面
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: `找到與「${countResult.sessionTitle || '這頁內容'}」相關的考題，共 ${countResult.totalCount} 道。要出幾題？`,
+          quizData: { ...countResult, questions: [], pendingLimit: true },
+          createdAt: Date.now(),
+        }));
+      }
     } catch (e) {
       setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
       toast.error('載入考題失敗，請稍後再試');
     } finally {
       setIsLoadingQuiz(false);
+    }
+  };
+
+  // 選擇出題數後，實際取得隨機考題
+  const handleSelectQuizLimit = async (msgIdx: number, limit: number) => {
+    if (!bookId) return;
+    const targetMsg = chatMessages[msgIdx];
+    if (!targetMsg?.quizData) return;
+    // 更新該訊息為 loading 狀態
+    setChatMessages(prev => prev.map((m, i) => i === msgIdx
+      ? { ...m, content: `正在隨機抽取 ${limit} 道考題…`, quizData: { ...m.quizData!, pendingLimit: false, questions: [] } }
+      : m
+    ));
+    try {
+      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit });
+      setChatMessages(prev => prev.map((m, i) => i === msgIdx
+        ? {
+            ...m,
+            content: result.questions.length > 0
+              ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
+              : '載入考題失敗，請稍後再試。',
+            quizData: { ...result, pendingLimit: false },
+          }
+        : m
+      ));
+    } catch (e) {
+      setChatMessages(prev => prev.map((m, i) => i === msgIdx
+        ? { ...m, content: '載入考題失敗，請稍後再試。', quizData: { ...m.quizData!, pendingLimit: false } }
+        : m
+      ));
+      toast.error('載入考題失敗');
     }
   };
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
@@ -3605,7 +3744,36 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     {/* 考題卡片（「這頁有考題嗎？」） */}
                     {msg.role === 'assistant' && msg.quizData && (
                       <div className="mt-1 w-full">
-                        {msg.quizData.questions.length === 0 ? (
+                        {/* 等待選擇出題數：顯示 3/5/10 選項 */}
+                        {msg.quizData.pendingLimit ? (
+                          <div className="p-3 border border-border rounded-xl bg-card space-y-2">
+                            <p className="text-sm font-medium">
+                              共 {msg.quizData.totalCount} 道相關考題
+                              {msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}
+                              ，要出幾題？
+                            </p>
+                            <div className="flex gap-2">
+                              {[3, 5, 10].filter(n => n <= msg.quizData!.totalCount).map(n => (
+                                <button
+                                  key={n}
+                                  onClick={() => handleSelectQuizLimit(idx, n)}
+                                  className="flex-1 py-2 rounded-lg text-sm font-medium border border-primary text-primary hover:bg-primary/10"
+                                >
+                                  {n} 題
+                                </button>
+                              ))}
+                              {/* 如果題數少於 3，直接顯示全部 */}
+                              {msg.quizData.totalCount < 3 && (
+                                <button
+                                  onClick={() => handleSelectQuizLimit(idx, msg.quizData!.totalCount)}
+                                  className="flex-1 py-2 rounded-lg text-sm font-medium border border-primary text-primary hover:bg-primary/10"
+                                >
+                                  全部 {msg.quizData.totalCount} 題
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : msg.quizData.questions.length === 0 ? (
                           <div className="text-xs text-muted-foreground px-1">
                             {msg.quizData.sessionTitle
                               ? `「${msg.quizData.sessionTitle}」這章節目前尚無關聯考題，可先學習本頁重點內容。`
@@ -3613,21 +3781,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             }
                           </div>
                         ) : (
-                          <>
-                            <div className="text-xs text-muted-foreground px-1 mb-1.5">
-                              📚 找到 {msg.quizData.questions.length} 道相關考題
-                              {msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}
-                              {msg.quizData.matchMethod === 'keyword' && <span className="ml-1 text-amber-500">• 關鍵字比對</span>}
-                              {msg.quizData.matchMethod === 'chapter_title' && <span className="ml-1 text-emerald-500">• 章節比對</span>}
-                              {msg.quizData.solveBookTitle && (
-                                <span className="ml-1 text-blue-500">• 來自「{msg.quizData.solveBookTitle}」</span>
-                              )}
-                              ：
-                            </div>
-                            {msg.quizData.questions.map((q) => (
-                              <QuizCard key={q.id} quiz={q} solveBookId={msg.quizData!.solveBookId} />
-                            ))}
-                          </>
+                          <QuizCardGroup
+                            questions={msg.quizData.questions}
+                            solveBookId={msg.quizData.solveBookId}
+                            solveBookTitle={msg.quizData.solveBookTitle}
+                            sessionTitle={msg.quizData.sessionTitle}
+                            matchMethod={msg.quizData.matchMethod}
+                          />
                         )}
                       </div>
                     )}
