@@ -2638,11 +2638,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           {/* 第一排：目錄 + 書本選擇 + 頁碼 + 縮放 + 截圖 + AI問答開關 */}
           <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 min-w-0 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
             <button
-              className="p-2 rounded-lg hover:bg-muted transition-colors flex-shrink-0"
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg hover:bg-muted transition-colors flex-shrink-0 text-muted-foreground"
               onClick={() => setShowSidebar(!showSidebar)}
               title={showSidebar ? '收起目錄' : '展開目錄'}
             >
-              <BookMarked className="w-4 h-4 text-muted-foreground" />
+              <BookMarked className="w-3.5 h-3.5" />
+              <span>{showSidebar ? '收合章節' : '展開章節'}</span>
             </button>
             <div className="flex-1 min-w-0 overflow-hidden" style={{ minWidth: 80 }}>{bookPickerUI}</div>
             {/* 頁碼控制 */}
@@ -2710,7 +2711,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               </button>
             </div>
             {/* 截圖按鈕 */}
-            {/* 截圖按鈕：全平台隱藏 */}
+            {/* iPad 專屬截圖按鈕：觸控裝置才顯示 */}
+            {isTouchDevice && (
+              <button
+                className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-blue-300"
+                onClick={() => triggerCapture({ drawingMode: false })}
+                title="截圖 PDF 發問 AI"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>截圖</span>
+              </button>
+            )}
             {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：電腦和 iPad 都使用相同畫板 */}
             {(
               <button
