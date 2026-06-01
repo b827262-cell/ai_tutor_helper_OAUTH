@@ -73,6 +73,7 @@ interface Message {
     solveBookId: number | null;
     sessionId: number | null;
     matchMethod: string | null;
+    solveBookTitle: string | null;
   }; // 「這頁有考題嗎？」的考題資料
 }
 
@@ -172,9 +173,9 @@ function ExpandableSourceCard({ source }: { source: Source }) {
 }
 
 // ─── 互動式考題卡片（「這頁有考題嗎？」功能） ────────────────────────────────────
-function QuizCard({ quiz, onJumpToPage }: {
+function QuizCard({ quiz, solveBookId }: {
   quiz: NonNullable<Message['quizData']>['questions'][number];
-  onJumpToPage?: (page: number) => void;
+  solveBookId?: number | null;
 }) {
   const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
   const [showAnswer, setShowAnswer] = React.useState(false);
@@ -185,7 +186,7 @@ function QuizCard({ quiz, onJumpToPage }: {
   if (quiz.optionC) options.push({ label: 'C', text: quiz.optionC });
   if (quiz.optionD) options.push({ label: 'D', text: quiz.optionD });
 
-  // 組合出處標籤（如「114年特考」、「113年東吳會計所」）
+  // 組合出處標籤（如「114年特考」、「113年東吴會計所」）
   const sourceLabel = (() => {
     if (quiz.sourceTag) return quiz.sourceTag;
     const parts: string[] = [];
@@ -193,6 +194,12 @@ function QuizCard({ quiz, onJumpToPage }: {
     if (quiz.sourceSchool) parts.push(quiz.sourceSchool);
     return parts.length > 0 ? parts.join('') : null;
   })();
+
+  const handleViewInSolveBook = () => {
+    if (solveBookId && quiz.pdfPage) {
+      window.location.href = `/smart-solve?bookId=${solveBookId}&page=${quiz.pdfPage}`;
+    }
+  };
 
   return (
     <div className="border border-border rounded-xl p-3 bg-card text-sm mb-2">
@@ -243,13 +250,13 @@ function QuizCard({ quiz, onJumpToPage }: {
             確認答案
           </button>
         )}
-        {quiz.pdfPage && onJumpToPage && (
+        {quiz.pdfPage && solveBookId && (
           <button
-            onClick={() => onJumpToPage(quiz.pdfPage!)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-border text-muted-foreground hover:text-primary hover:border-primary/50 flex items-center gap-1"
+            onClick={handleViewInSolveBook}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 hover:border-blue-500 flex items-center gap-1"
           >
             <ExternalLink className="w-3 h-3" />
-            跳到第 {quiz.pdfPage} 頁
+            在解題書中查看（第 {quiz.pdfPage} 頁）
           </button>
         )}
       </div>
@@ -3609,10 +3616,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                               {msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}
                               {msg.quizData.matchMethod === 'keyword' && <span className="ml-1 text-amber-500">• 關鍵字比對</span>}
                               {msg.quizData.matchMethod === 'chapter_title' && <span className="ml-1 text-emerald-500">• 章節比對</span>}
+                              {msg.quizData.solveBookTitle && (
+                                <span className="ml-1 text-blue-500">• 來自「{msg.quizData.solveBookTitle}」</span>
+                              )}
                               ：
                             </div>
                             {msg.quizData.questions.map((q) => (
-                              <QuizCard key={q.id} quiz={q} onJumpToPage={(page) => jumpToPage(page)} />
+                              <QuizCard key={q.id} quiz={q} solveBookId={msg.quizData!.solveBookId} />
                             ))}
                           </>
                         )}

@@ -2501,13 +2501,20 @@ export const smartSolveStudentRouter = router({
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      // ── 步驟 1：找關聯的解題書 ──
+      // ── 步驟 1：找關聯的解題書（同時取書名）──
       const relations = await db2
-        .select({ solveBookId: smartSolveBookRelations.solveBookId })
+        .select({
+          solveBookId: smartSolveBookRelations.solveBookId,
+          title: smartSolveBooks.title,
+          year: smartSolveBooks.year,
+        })
         .from(smartSolveBookRelations)
+        .innerJoin(smartSolveBooks, eq(smartSolveBooks.id, smartSolveBookRelations.solveBookId))
         .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
-      if (!relations.length) return { questions: [], sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null };
+      if (!relations.length) return { questions: [], sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
       const solveBookIds = relations.map(r => r.solveBookId);
+      // 建立 solveBookId -> title 對照表
+      const solveBookTitleMap = new Map(relations.map(r => [r.solveBookId, r.title ?? '']));
 
       // ── 步驟 2：用頁碼找到教科書所在章節（取最精確的子章節，否則取主章節）──
       const chaptersAtPage = await db2
@@ -2581,7 +2588,7 @@ export const smartSolveStudentRouter = router({
 
           if (questions.length > 0) {
             const s = matchedSessions[0];
-            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title' };
+            return { questions, sessionTitle: s.title, solveBookId: s.solveBookId, sessionId: s.id, matchMethod: 'chapter_title', solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null };
           }
         }
       }
@@ -2611,13 +2618,13 @@ export const smartSolveStudentRouter = router({
             // 找到題目後，回傳對應的 session 資訊
             const firstQ = questions[0];
             const sess = allSessionIds.find(s => s.id === (firstQ as any).sessionId) ?? allSessionIds[0];
-            return { questions, sessionTitle: sess.title, solveBookId: sess.solveBookId, sessionId: sess.id, matchMethod: 'keyword' };
+            return { questions, sessionTitle: sess.title, solveBookId: sess.solveBookId, sessionId: sess.id, matchMethod: 'keyword', solveBookTitle: solveBookTitleMap.get(sess.solveBookId) ?? null };
           }
         }
       }
 
       // ── 步驟 4：完全找不到 ──
-      return { questions: [], sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null };
+      return { questions: [], sessionTitle: rawChapterTitle || null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
     }),
 
   /** 取得計時練習歷史記錄 */

@@ -3,6 +3,7 @@
  * 功能：書本列表 → 場次選擇 → 左右分割解題（PDF 對照）→ AI 批改 → 錯題本
  */
 import { useState, useRef, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,9 +44,17 @@ type PageView = "list" | "sessions" | "practice" | "wrong-answers";
 
 // ===== 主頁面 =====
 export default function SmartSolve() {
-  const [pageView, setPageView] = useState<PageView>("list");
-  const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(null);
+  const [location] = useLocation();
+  // 解析 URL 參數：?bookId=123&page=45
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlBookId = urlParams.get('bookId') ? Number(urlParams.get('bookId')) : null;
+  const urlPage = urlParams.get('page') ? Number(urlParams.get('page')) : null;
+
+  const [pageView, setPageView] = useState<PageView>(() => urlBookId ? "sessions" : "list");
+  const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(urlBookId);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  // 如果有 urlPage，傳給 SessionsView 供其自動跳頁
+  const [initialPage, setInitialPage] = useState<number | null>(urlPage);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -62,6 +71,8 @@ export default function SmartSolve() {
             onBack={() => setPageView("list")}
             onSelectSession={(id) => { setSelectedSessionId(id); setPageView("practice"); }}
             onWrongAnswers={() => setPageView("wrong-answers")}
+            initialPage={initialPage}
+            onInitialPageConsumed={() => setInitialPage(null)}
           />
         )}
         {pageView === "practice" && selectedSolveBookId && selectedSessionId && (
@@ -69,6 +80,7 @@ export default function SmartSolve() {
             solveBookId={selectedSolveBookId}
             sessionId={selectedSessionId}
             onBack={() => setPageView("sessions")}
+            initialPage={initialPage}
           />
         )}
         {pageView === "wrong-answers" && selectedSolveBookId && (
@@ -135,11 +147,15 @@ function SessionsView({
   onBack,
   onSelectSession,
   onWrongAnswers,
+  initialPage,
+  onInitialPageConsumed,
 }: {
   solveBookId: number;
   onBack: () => void;
   onSelectSession: (id: number) => void;
   onWrongAnswers: () => void;
+  initialPage?: number | null;
+  onInitialPageConsumed?: () => void;
 }) {
   const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: stats } = trpc.smartSolveStudent.getStats.useQuery({ solveBookId });
@@ -235,10 +251,12 @@ function PracticeView({
   solveBookId,
   sessionId,
   onBack,
+  initialPage,
 }: {
   solveBookId: number;
   sessionId: number;
   onBack: () => void;
+  initialPage?: number | null;
 }) {
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
@@ -253,7 +271,7 @@ function PracticeView({
     aiGrading: string | null;
     aiScore: number | null;
   } | null>(null);
-  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPage, setPdfPage] = useState(initialPage ?? 1);
   const [showPdf, setShowPdf] = useState(true);
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
