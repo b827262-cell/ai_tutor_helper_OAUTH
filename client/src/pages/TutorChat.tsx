@@ -2763,6 +2763,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
+                  setPdfDrawingInitialScreenshot(null); // 查看筆記時不貼入截圖
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
@@ -2798,6 +2799,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
+                  setPdfDrawingInitialScreenshot(null); // 查看筆記時不貼入截圖
                   if (bookId) {
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });

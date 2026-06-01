@@ -1992,9 +1992,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
         </div>
 
         {/* 第二行：頁碼控制 + 操作按鈕（色票/線寬已移到第一排右側） */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {/* 頁碼控制：純頁碼切換（可橫向滑動，超過 5 頁不擠版） */}
-          <div className="flex items-center gap-1 overflow-x-auto" style={{ maxWidth: 'min(50vw, 200px)', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
+          <div className="flex items-center gap-1 overflow-x-auto flex-shrink-0" style={{ maxWidth: 'min(40vw, 240px)', minWidth: '60px', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
             {Array.from({ length: totalPages }, (_, i) => (
               <button
                 key={i}
