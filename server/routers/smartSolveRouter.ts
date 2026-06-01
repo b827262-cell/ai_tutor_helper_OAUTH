@@ -14,7 +14,7 @@ import {
   smartBooks,
   smartSolveBookRelations,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray, count, lte, gte } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import * as fs from "fs";
@@ -2449,6 +2449,102 @@ export const smartSolveStudentRouter = router({
         createdAt: Date.now(),
       });
       return { success: true };
+    }),
+
+  /** 根據書本 ID 和頁碼查詢對應的場次 */
+  getSessionByPage: protectedProcedure
+    .input(z.object({ smartBookId: z.number(), page: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 先找關聯的解題書
+      const relations = await db2
+        .select({ solveBookId: smartSolveBookRelations.solveBookId })
+        .from(smartSolveBookRelations)
+        .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
+      if (!relations.length) return null;
+      const solveBookIds = relations.map(r => r.solveBookId);
+      // 查詢頁碼在範圍內的 session
+      const sessions = await db2
+        .select()
+        .from(smartSolveSessions)
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          lte(smartSolveSessions.startPage, input.page),
+          gte(smartSolveSessions.endPage, input.page),
+        ))
+        .limit(1);
+      if (!sessions.length) return null;
+      const session = sessions[0];
+      // 確認有題目
+      const [qCount] = await db2
+        .select({ cnt: count() })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, session.id));
+      return {
+        sessionId: session.id,
+        solveBookId: session.solveBookId,
+        title: session.title,
+                questionCount: Number(qCount?.cnt ?? 0),
+      };
+    }),
+
+  /** 取得指定書本頁碼的考題（用於「這頁有考題嗎？」功能） */
+  getQuestionsForPage: protectedProcedure
+    .input(z.object({ smartBookId: z.number(), page: z.number(), limit: z.number().default(3) }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 找關聯的解題書
+      const relations = await db2
+        .select({ solveBookId: smartSolveBookRelations.solveBookId })
+        .from(smartSolveBookRelations)
+        .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
+      if (!relations.length) return { questions: [], sessionTitle: null, solveBookId: null, sessionId: null };
+      const solveBookIds = relations.map(r => r.solveBookId);
+      // 找頁碼在範圍內的 session
+      const sessions = await db2
+        .select()
+        .from(smartSolveSessions)
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          lte(smartSolveSessions.startPage, input.page),
+          gte(smartSolveSessions.endPage, input.page),
+        ))
+        .limit(1);
+      if (!sessions.length) return { questions: [], sessionTitle: null, solveBookId: null, sessionId: null };
+      const session = sessions[0];
+      // 取前 N 道選擇題（優先有 sourceTag 的）
+      const questions = await db2
+        .select({
+          id: smartSolveQuestions.id,
+          questionText: smartSolveQuestions.questionText,
+          optionA: smartSolveQuestions.optionA,
+          optionB: smartSolveQuestions.optionB,
+          optionC: smartSolveQuestions.optionC,
+          optionD: smartSolveQuestions.optionD,
+          correctAnswer: smartSolveQuestions.correctAnswer,
+          explanation: smartSolveQuestions.explanation,
+          pdfPage: smartSolveQuestions.pdfPage,
+          sourceTag: smartSolveQuestions.sourceTag,
+          sourceYear: smartSolveQuestions.sourceYear,
+          sourceSchool: smartSolveQuestions.sourceSchool,
+          questionType: smartSolveQuestions.questionType,
+          sortOrder: smartSolveQuestions.sortOrder,
+        })
+        .from(smartSolveQuestions)
+        .where(and(
+          eq(smartSolveQuestions.sessionId, session.id),
+          eq(smartSolveQuestions.questionType, 'multiple_choice'),
+        ))
+        .orderBy(asc(smartSolveQuestions.sortOrder))
+        .limit(input.limit);
+      return {
+        questions,
+        sessionTitle: session.title,
+        solveBookId: session.solveBookId,
+        sessionId: session.id,
+      };
     }),
 
   /** 取得計時練習歷史記錄 */

@@ -52,6 +52,27 @@ interface Message {
   followUpQuestions?: string[]; // AI 回答後的進一步思考問題
   isStreaming?: boolean; // 是否正在流式輸出中
   isDetailDone?: boolean; // 是否已點擊詳細解析（點後隱藏按鈕）
+  quizData?: {
+    questions: Array<{
+      id: number;
+      questionText: string;
+      optionA: string | null;
+      optionB: string | null;
+      optionC: string | null;
+      optionD: string | null;
+      correctAnswer: string | null;
+      explanation: string | null;
+      pdfPage: number | null;
+      sourceTag: string | null;
+      sourceYear: number | null;
+      sourceSchool: string | null;
+      questionType: string | null;
+      sortOrder: number | null;
+    }>;
+    sessionTitle: string | null;
+    solveBookId: number | null;
+    sessionId: number | null;
+  }; // 「這頁有考題嗎？」的考題資料
 }
 
 // 可展開的題目卡片
@@ -143,6 +164,97 @@ function ExpandableSourceCard({ source }: { source: Source }) {
             className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
             <ChevronRight className="w-3 h-3 rotate-90" />收起
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── 互動式考題卡片（「這頁有考題嗎？」功能） ────────────────────────────────────
+function QuizCard({ quiz, onJumpToPage }: {
+  quiz: NonNullable<Message['quizData']>['questions'][number];
+  onJumpToPage?: (page: number) => void;
+}) {
+  const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
+  const [showAnswer, setShowAnswer] = React.useState(false);
+
+  const options: Array<{ label: string; text: string }> = [];
+  if (quiz.optionA) options.push({ label: 'A', text: quiz.optionA });
+  if (quiz.optionB) options.push({ label: 'B', text: quiz.optionB });
+  if (quiz.optionC) options.push({ label: 'C', text: quiz.optionC });
+  if (quiz.optionD) options.push({ label: 'D', text: quiz.optionD });
+
+  // 組合出處標籤（如「114年特考」、「113年東吳會計所」）
+  const sourceLabel = (() => {
+    if (quiz.sourceTag) return quiz.sourceTag;
+    const parts: string[] = [];
+    if (quiz.sourceYear) parts.push(String(quiz.sourceYear) + '年');
+    if (quiz.sourceSchool) parts.push(quiz.sourceSchool);
+    return parts.length > 0 ? parts.join('') : null;
+  })();
+
+  return (
+    <div className="border border-border rounded-xl p-3 bg-card text-sm mb-2">
+      {sourceLabel && (
+        <span className="inline-block mb-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+          📋 {sourceLabel}
+        </span>
+      )}
+      <p className="font-medium text-foreground mb-2.5 leading-relaxed">{quiz.questionText}</p>
+      {options.length > 0 && (
+        <div className="space-y-1.5 mb-2.5">
+          {options.map((opt) => {
+            const isSelected = selectedAnswer === opt.label;
+            const isCorrect = opt.label === quiz.correctAnswer;
+            let btnClass = 'w-full text-left px-3 py-2 rounded-lg border text-xs transition-colors ';
+            if (showAnswer) {
+              btnClass += isCorrect
+                ? 'bg-green-50 border-green-400 text-green-800 font-medium'
+                : isSelected
+                  ? 'bg-red-50 border-red-300 text-red-700'
+                  : 'bg-muted border-border text-muted-foreground';
+            } else {
+              btnClass += isSelected
+                ? 'bg-primary/10 border-primary text-primary'
+                : 'bg-muted border-border hover:bg-accent';
+            }
+            return (
+              <button
+                key={opt.label}
+                className={btnClass}
+                onClick={() => { if (!showAnswer) setSelectedAnswer(opt.label); }}
+                disabled={showAnswer}
+              >
+                <span className="font-semibold mr-2">{opt.label}.</span>{opt.text}
+                {showAnswer && isCorrect && <span className="ml-2 text-green-600">✔</span>}
+                {showAnswer && isSelected && !isCorrect && <span className="ml-2 text-red-500">✖</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex gap-2 flex-wrap items-center">
+        {!showAnswer && selectedAnswer && (
+          <button
+            onClick={() => setShowAnswer(true)}
+            className="px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-medium hover:bg-primary/90"
+          >
+            確認答案
+          </button>
+        )}
+        {quiz.pdfPage && onJumpToPage && (
+          <button
+            onClick={() => onJumpToPage(quiz.pdfPage!)}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-border text-muted-foreground hover:text-primary hover:border-primary/50 flex items-center gap-1"
+          >
+            <ExternalLink className="w-3 h-3" />
+            跳到第 {quiz.pdfPage} 頁
+          </button>
+        )}
+      </div>
+      {showAnswer && quiz.explanation && (
+        <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
+          <span className="font-semibold">💡 解析：</span>{quiz.explanation}
         </div>
       )}
     </div>
@@ -1962,6 +2074,33 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
   const utils = trpc.useUtils();
+  // ── 「這頁有考題嗎？」功能 ─────────────────────────────────────────────────────────────────────────────────────
+  const [isLoadingQuiz, setIsLoadingQuiz] = React.useState(false);
+  const handleFetchPageQuiz = async () => {
+    if (!bookId || isLoadingQuiz) return;
+    setIsLoadingQuiz(true);
+    const userMsg = `這頁（第 ${currentPage} 頁）有考題嗎？`;
+    setChatMessages(prev => [...prev,
+      { role: 'user', content: userMsg, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    try {
+      const result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit: 3 });
+      setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+        role: 'assistant',
+        content: result.questions.length > 0
+          ? `我幫你找到第 ${currentPage} 頁相關的 ${result.questions.length} 道考題，可以直接作答！`
+          : `這頁目前尚無關聯考題。`,
+        quizData: result,
+        createdAt: Date.now(),
+      }));
+    } catch (e) {
+      setChatMessages(prev => prev.filter(m => m.content !== '__loading__'));
+      toast.error('載入考題失敗，請稍後再試');
+    } finally {
+      setIsLoadingQuiz(false);
+    }
+  };
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
   const [showDrawingCloseConfirm, setShowDrawingCloseConfirm] = useState(false); // X 按鈕確認關閉對話框
   const drawingSaveTriggerRef = React.useRef<(() => void) | null>(null); // 觸發 DrawingCanvas 內部儲存
@@ -3452,6 +3591,23 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         {savedBookMsgIds.has(idx) ? '✓ 已收藏' : '+ 收藏到筆記'}
                       </button>
                     )}
+                    {/* 考題卡片（「這頁有考題嗎？」） */}
+                    {msg.role === 'assistant' && msg.quizData && (
+                      <div className="mt-1 w-full">
+                        {msg.quizData.questions.length === 0 ? (
+                          <div className="text-xs text-muted-foreground px-1">這頁目前尚無關聯考題，可先學習本頁重點內容。</div>
+                        ) : (
+                          <>
+                            <div className="text-xs text-muted-foreground px-1 mb-1.5">
+                              📚 找到 {msg.quizData.questions.length} 道相關考題{msg.quizData.sessionTitle ? `（${msg.quizData.sessionTitle}）` : ''}：
+                            </div>
+                            {msg.quizData.questions.map((q) => (
+                              <QuizCard key={q.id} quiz={q} onJumpToPage={(page) => jumpToPage(page)} />
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -3502,8 +3658,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   }}
                 >{label}</button>
               ))}
+              {/* 這頁有考題嗎？按鈕（特殊：直接呼叫 handleFetchPageQuiz） */}
+              <button
+                className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-amber-200"
+                disabled={isAsking || isLoadingQuiz}
+                onClick={handleFetchPageQuiz}
+              >
+                {isLoadingQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📋 '}
+                這頁有考題嗎？
+              </button>
             </div>
-
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
               <div className="flex gap-2 items-end">
@@ -3874,6 +4038,9 @@ export default function TutorChat() {
   }, [tutorTabToggles]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能影音分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
+  // 題庫跳轉（從「這頁有考題嗎？」按鈕觸發）
+  const [jumpToSessionId, setJumpToSessionId] = useState<number | null>(null);
+  const [jumpToSolveBookId, setJumpToSolveBookId] = useState<number | null>(null);
   // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
   const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
   // 函授手寫筆記畫板開關

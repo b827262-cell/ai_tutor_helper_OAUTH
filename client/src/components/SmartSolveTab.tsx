@@ -55,15 +55,21 @@ export function SmartSolveTab({
   onAskAI,
   bookId,
   subjectName,
+  initialSessionId,
+  initialSolveBookId,
 }: {
   smartBookId: number;
   onAskAI?: (q: string) => void;
   bookId?: number;
   subjectName?: string;
+  initialSessionId?: number | null;
+  initialSolveBookId?: number | null;
 }) {
-  const [subView, setSubView] = useState<SubView>("books");
-  const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [subView, setSubView] = useState<SubView>(
+    initialSessionId && initialSolveBookId ? "practice" : "books"
+  );
+  const [selectedSolveBookId, setSelectedSolveBookId] = useState<number | null>(initialSolveBookId ?? null);
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(initialSessionId ?? null);
   const [timedSessionIds, setTimedSessionIds] = useState<number[]>([]);
   const [timedMinutes, setTimedMinutes] = useState<number>(30);
   const [timedLimitCount, setTimedLimitCount] = useState<number | null>(null);
