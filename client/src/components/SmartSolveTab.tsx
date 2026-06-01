@@ -558,22 +558,22 @@ function PracticeView({
   // 預先定義 solveQuestion mutation
   const solveQuestion = trpc.smartSolveStudent.solveQuestion.useMutation();
 
-  // 智能詳解 Modal
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [modalAiContent, setModalAiContent] = useState<string | null>(null);
-  const [modalAiLoading, setModalAiLoading] = useState(false);
+  // 智能詳解（直接顯示在卡片下方）
+  const [inlineAiContent, setInlineAiContent] = useState<string | null>(null);
+  const [inlineAiLoading, setInlineAiLoading] = useState(false);
 
   const handleOpenDetailModal = useCallback(async () => {
     if (!currentQuestion) return;
-    setShowDetailModal(true);
-    setModalAiContent(null);
-    setModalAiLoading(true);
+    // 如果已有內容就不重複呼叫
+    if (inlineAiContent) return;
+    setInlineAiContent(null);
+    setInlineAiLoading(true);
     try {
       const options = ["A", "B", "C", "D"]
         .map(l => ({ label: l, text: currentQuestion[`option${l}`] ?? "" }))
         .filter(o => o.text);
       const result = await solveQuestion.mutateAsync({
-        questionId: currentQuestion.id, // 傳入 questionId 以支援快取
+        questionId: currentQuestion.id,
         questionText: currentQuestion.questionText,
         options: options.length > 0 ? options : undefined,
         correctAnswer: currentQuestion.correctAnswer ?? undefined,
@@ -581,22 +581,19 @@ function PracticeView({
         bookTitle: bookDetail?.title ?? undefined,
         subjectName: subjectName ?? undefined,
       });
-      setModalAiContent(result.explanation);
+      setInlineAiContent(result.explanation);
     } catch {
       toast.error("AI 解析失敗，請稍後再試");
-      setShowDetailModal(false);
     } finally {
-      setModalAiLoading(false);
+      setInlineAiLoading(false);
     }
-  }, [currentQuestion, bookDetail, subjectName, solveQuestion]);
+  }, [currentQuestion, bookDetail, subjectName, solveQuestion, inlineAiContent]);
 
-  // 切換題目時關閉 Modal
-  useEffect(() => { setShowDetailModal(false); setModalAiContent(null); }, [currentIdx]);
+  // 切換題目時清除 AI 詳解
+  useEffect(() => { setInlineAiContent(null); setInlineAiLoading(false); }, [currentIdx]);
 
-  // 頁面內 AI 解析：優先顯示預生成的 question.aiExplanation
-  // aiExplanation 由 QuestionCard 直接從 question.aiExplanation 讀取，此處保留 null 供相容
-  const [aiExplanation] = useState<string | null>(null);
-  const [aiExplaining] = useState(false);
+  const aiExplanation = inlineAiContent;
+  const aiExplaining = inlineAiLoading;
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
@@ -629,47 +626,6 @@ function PracticeView({
           showActionChoice={true}
         />
       )}
-
-      {/* 智能詳解 Modal */}
-      <Dialog open={showDetailModal} onOpenChange={setShowDetailModal}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="w-4 h-4 text-blue-500" />智能詳解
-            </DialogTitle>
-          </DialogHeader>
-          {currentQuestion && (
-            <div className="space-y-4">
-              <div className="bg-muted/30 rounded-lg p-3">
-                <p className="text-xs font-medium text-muted-foreground mb-1">題目</p>
-                <p className="text-sm leading-relaxed">{currentQuestion.questionText}</p>
-              </div>
-              {currentQuestion.explanation && (
-                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
-                  <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">解析</p>
-                  <p className="text-sm text-blue-800 dark:text-blue-200 whitespace-pre-wrap">{currentQuestion.explanation}</p>
-                </div>
-              )}
-              <div className="border-t pt-3">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <Sparkles className="w-4 h-4 text-purple-500" />
-                  <span className="text-xs font-medium text-purple-700 dark:text-purple-400">AI 詳解</span>
-                </div>
-                {modalAiLoading ? (
-                  <div className="flex items-center gap-2 py-4 text-muted-foreground">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span className="text-sm">AI 正在生成詳解中...</span>
-                  </div>
-                ) : modalAiContent ? (
-                  <div className="text-sm leading-relaxed text-foreground prose prose-sm dark:prose-invert max-w-none">
-                    <Streamdown>{modalAiContent}</Streamdown>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {/* 頂部工具列 */}
       <div className="border-b px-4 py-2 flex items-center gap-3 bg-background shrink-0">
@@ -1251,16 +1207,23 @@ function QuestionCard({
         </Button>
       </div>
 
-      {/* AI 解析內容：只有按「智能詳解」按鈕後才顯示（不顯示預生成） */}
-      {aiExplanation && (hasAnswered || showAnswer) && (
-        <div className="bg-white dark:bg-zinc-900 rounded-lg p-3 border border-border">
+      {/* AI 詳解內容：按「智能詳解」後直接顯示在卡片下方 */}
+      {(aiExplaining || aiExplanation) && (hasAnswered || showAnswer) && (
+        <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3 border border-purple-100 dark:border-purple-900">
           <div className="flex items-center gap-1.5 mb-2">
-            <Sparkles className="w-4 h-4 text-blue-600" />
-            <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 解析</span>
+            <Sparkles className="w-4 h-4 text-purple-500" />
+            <span className="text-xs font-medium text-purple-700 dark:text-purple-400">AI 詳解</span>
           </div>
-          <div className="text-sm text-foreground leading-relaxed prose prose-sm dark:prose-invert max-w-none">
-            <Streamdown>{aiExplanation}</Streamdown>
-          </div>
+          {aiExplaining ? (
+            <div className="flex items-center gap-2 py-2 text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span className="text-sm">AI 正在生成詳解中...</span>
+            </div>
+          ) : (
+            <div className="text-sm text-purple-800 dark:text-purple-200 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+              <Streamdown>{aiExplanation!}</Streamdown>
+            </div>
+          )}
         </div>
       )}
 
