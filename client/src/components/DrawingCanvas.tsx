@@ -2009,7 +2009,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           </div>
 
           {/* 右側按鈕群組：空白頁 | 刪除頁面 | 清空 | 刪除 | 儲存並離開 */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {/* 刪除頁面按鈕：選擇要刪除哪一頁 */}
             {noteMode && totalPages > 1 && (
               <div className="relative">
