@@ -3202,7 +3202,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               >↺ 預設大小</button>
               )}
               <button
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                className="w-9 h-9 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                style={{ touchAction: 'manipulation' }}
                 title="關閉"
                 onClick={() => setShowDrawingCloseConfirm(true)}
               >×</button>
