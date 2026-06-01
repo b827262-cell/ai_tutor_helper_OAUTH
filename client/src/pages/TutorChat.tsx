@@ -2034,12 +2034,19 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   });
   // 截圖並開啟畫板
   const openPdfDrawingCanvas = React.useCallback((capturedDataUrl: string) => {
+    // 若畫板已開啟且是同一頁，改用 appendScreenshot 插入新頁（不清空現有筆跡）
+    if (pdfDrawingOpen && pdfDrawingPage === currentPage) {
+      setPdfDrawingAppendScreenshot(capturedDataUrl);
+      toast.success('第二張截圖已插入新頁！');
+      return;
+    }
     setPdfDrawingBg(capturedDataUrl);
     setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
     setPdfDrawingPage(currentPage);
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
-  }, [currentPage]);
+    setPdfDrawingAppendScreenshot(null);
+  }, [currentPage, pdfDrawingOpen, pdfDrawingPage]);
 
   // 儲存畫板內容（不關閉）
   const handlePdfDrawingSave = React.useCallback((imageDataUrl: string, pagesJson: string) => {
@@ -3220,6 +3227,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             noteMode={true}
             submitLabel="完成並關閉"
             saveLabel="儲存筆記"
+            isSaving={savePdfImageNoteMutation.isPending}
             onSave={(imageDataUrl, pagesJson) => handlePdfDrawingSave(imageDataUrl, pagesJson)}
             onSubmit={(imageDataUrl, pagesJson) => {
               // 先儲存，等 mutation 完成再關閉（避免元件被卸載導致中斷）

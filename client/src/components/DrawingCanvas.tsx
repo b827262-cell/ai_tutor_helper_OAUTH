@@ -35,6 +35,7 @@ export interface DrawingCanvasProps {
   appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
   onPasteOcr?: (imageBase64: string, onResult: (text: string) => void) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理，完成後回傳文字插入畫板）
   saveTriggerRef?: React.MutableRefObject<(() => void) | null>; // 父層可透過此 ref 呼叫內部儲存
+  isSaving?: boolean; // 父層傳入儲存中狀態，顯示 loading
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -344,7 +345,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, isSaving = false }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -2155,8 +2156,22 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 size="sm"
                 className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white"
                 onClick={() => { handleSave(); }}
+                disabled={isSaving}
               >
-                💾 儲存
+                {isSaving ? (
+                  <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin mr-1 inline-block" />儲存中...</>
+                ) : '💾 儲存'}
+              </Button>
+            )}
+            {noteMode && onCancel && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                onClick={onCancel}
+                title="關閉畫板"
+              >
+                ✕ 關閉
               </Button>
             )}
             {!noteMode && !onSave && (
