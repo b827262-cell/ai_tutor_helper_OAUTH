@@ -1904,7 +1904,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
   const [showSidebar, setShowSidebar] = useState(true);
-  const [showChat, setShowChat] = useState(false);
+  // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
+  const [showChat, setShowChat] = useState(() => !('ontouchstart' in window || navigator.maxTouchPoints > 1));
   // 比例模式: '1:1' | '3:7' | '7:3'
   const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
@@ -3187,11 +3188,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           >
             <span className="text-xs font-semibold text-foreground">✏️ 筆記畫板 — 第 {pdfDrawingPage} 頁</span>
             <div className="ml-auto flex items-center gap-1">
+              {!isTouchDevice && (
               <button
                 className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
                 title="最小化"
                 onClick={() => { const maxH = Math.max(400, window.innerHeight - noteWinPos.y - 10); setNoteWinSize({ w: 620, h: Math.min(880, maxH) }); }}
               >↺ 預設大小</button>
+              )}
               <button
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                 title="關閉"

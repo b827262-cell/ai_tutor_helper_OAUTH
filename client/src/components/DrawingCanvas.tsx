@@ -380,8 +380,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const zoomRef = useRef(1);
   const panOffsetRef = useRef({ x: 0, y: 0 });
   // ── 顯示縮放（CSS transform，不影響座標）────────────────────────────────────
-  const [canvasZoom, setCanvasZoom] = useState(1.0);
-  const canvasZoomRef = useRef(1.0);
+  const isTouchDeviceInit = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 1);
+  const [canvasZoom, setCanvasZoom] = useState(isTouchDeviceInit ? 0.75 : 1.0);
+  const canvasZoomRef = useRef(isTouchDeviceInit ? 0.75 : 1.0);
   // 貼上截圖選擇選單
   const [pasteChoiceData, setPasteChoiceData] = useState<string | null>(null); // base64 data URL
   const isPanningRef = useRef(false);
@@ -1923,7 +1924,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           <div className="flex items-center gap-0.5 border rounded-lg overflow-hidden shrink-0">
             <button
               onClick={() => {
-                const nz = Math.min(2.0, Math.round((canvasZoom + 0.1) * 10) / 10);
+                const step = isTouchDevice ? 0.05 : 0.1;
+                const nz = Math.min(2.0, Math.round((canvasZoom + step) * 100) / 100);
                 setCanvasZoom(nz); canvasZoomRef.current = nz;
                 const c = canvasRef.current, bg = bgCanvasRef.current;
                 if (c && canvasSize.w) { c.style.width = `${canvasSize.w * nz}px`; c.style.height = `${canvasSize.h * nz}px`; }
@@ -1935,7 +1937,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             <span className="text-xs text-muted-foreground px-1 min-w-[36px] text-center">{Math.round(canvasZoom * 100)}%</span>
             <button
               onClick={() => {
-                const nz = Math.max(0.3, Math.round((canvasZoom - 0.1) * 10) / 10);
+                const step = isTouchDevice ? 0.05 : 0.1;
+                const nz = Math.max(0.3, Math.round((canvasZoom - step) * 100) / 100);
                 setCanvasZoom(nz); canvasZoomRef.current = nz;
                 const c = canvasRef.current, bg = bgCanvasRef.current;
                 if (c && canvasSize.w) { c.style.width = `${canvasSize.w * nz}px`; c.style.height = `${canvasSize.h * nz}px`; }
