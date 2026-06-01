@@ -719,7 +719,7 @@ function PracticeView({
                 onSaveNote={handleSaveNote}
                 onAskAI={handleOpenDetailModal}
                 aiExplanation={aiExplanation}
-                aiExplaining={modalAiLoading}
+                aiExplaining={aiExplaining}
                 isSavingNote={saveNote.isPending}
                 optimisticAnswer={optimisticAnswer}
               />
