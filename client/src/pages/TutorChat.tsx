@@ -2742,8 +2742,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <span>截圖</span>
               </button>
             )}
-            {/* 手寫筆記 / 查看筆記（合併按鈕：有筆記→查看，無筆記→新增）：電腦和 iPad 都使用相同畫板 */}
-            {(
+            {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」 */}
+            {!isTouchDevice && (
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                   bookId && pdfNotePages.includes(currentPage)
@@ -2752,13 +2752,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 }`}
                 onClick={async () => {
                   if (bookId) {
-                    // 先即時查詢最新筆記狀態（避免刪除後小筆記頁碼尚未更新就開啟舊底圖）
                     try {
                       const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
                       if (notes.length > 0) {
                         const latest = notes[0];
                         const bgUrl = (latest as any).backgroundImageUrl;
-                        // 無論有無底圖，直接開啟畫板（bgUrl 為 null 時用空白底圖）
                         setPdfDrawingBg(bgUrl ?? null);
                         setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
                         setPdfDrawingPage(currentPage);
@@ -2768,7 +2766,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       }
                     } catch {}
                   }
-                  // 無筆記：直接開空白畫板（可貼截圖）
                   setPdfDrawingBg(null);
                   setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
                   setPdfDrawingPage(currentPage);
@@ -2781,42 +2778,42 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '貼圖筆記'}</span>
               </button>
             )}
-            {false && isTouchDevice && (<button
-              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
-                bookId && pdfNotePages.includes(currentPage)
-                  ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
-                  : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
-              }`}
-              onClick={async () => {
-                if (bookId) {
-                  // 先即時查詢最新筆記狀態（避免刪除後小筆記頁碼尚未更新就開啟舊底圖）
-                  try {
-                    const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
-                    if (notes.length > 0) {
-                      const latest = notes[0];
-                      const bgUrl = (latest as any).backgroundImageUrl;
-                      // 無論有無底圖，直接開啟畫板（bgUrl 為 null 時用空白底圖）
-                      setPdfDrawingBg(bgUrl ?? null);
-                      setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                      setPdfDrawingPage(currentPage);
-                      setPdfDrawingNoteId(latest.id);
-                      setPdfDrawingJson(latest.drawingJson ?? undefined);
-                      return;
-                    }
-                  } catch {}
-                }
-                // 無筆記：直接開空白畫板（不截圖 PDF 為背景）
-                setPdfDrawingBg(null);
-                setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                setPdfDrawingPage(currentPage);
-                setPdfDrawingNoteId(null);
-                setPdfDrawingJson(undefined);
-              }}
-              title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁手寫筆記' : '開啟手寫筆記（空白畫板）'}
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-              <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
-            </button>)}
+            {isTouchDevice && (
+              <button
+                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                  bookId && pdfNotePages.includes(currentPage)
+                    ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
+                    : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
+                }`}
+                onClick={async () => {
+                  if (bookId) {
+                    try {
+                      const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
+                      if (notes.length > 0) {
+                        const latest = notes[0];
+                        const bgUrl = (latest as any).backgroundImageUrl;
+                        setPdfDrawingBg(bgUrl ?? null);
+                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                        setPdfDrawingPage(currentPage);
+                        setPdfDrawingNoteId(latest.id);
+                        setPdfDrawingJson(latest.drawingJson ?? undefined);
+                        return;
+                      }
+                    } catch {}
+                  }
+                  // 無筆記：直接開空白畫板（不截圖 PDF 為背景）
+                  setPdfDrawingBg(null);
+                  setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
+                  setPdfDrawingPage(currentPage);
+                  setPdfDrawingNoteId(null);
+                  setPdfDrawingJson(undefined);
+                }}
+                title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁手寫筆記' : '開啟手寫筆記（空白畫板）'}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
+              </button>
+            )}
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
