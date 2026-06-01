@@ -1994,9 +1994,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const pasteNoteDragRef = React.useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   // 取得某書本所有有筆記的頁碼
-  const { data: pdfNotePages = [] } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
+  const { data: pdfNotePages = [], refetch: refetchPdfNotePages } = trpc.pdfImageNotes.getPagesWithNotes.useQuery(
     { bookId: bookId! },
-    { enabled: !!bookId, staleTime: 0 } // 刪除/儲存後立即重新查詢，確保浮動按鈕即時更新
+    { enabled: !!bookId, staleTime: 0, refetchOnWindowFocus: true, refetchOnMount: true } // 刪除/儲存後立即重新查詢，確保浮動按鈕即時更新
   );
 
   // 取得當前頁的筆記列表
@@ -2066,7 +2066,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     setPdfDrawingBg(null);
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
-  }, []);
+    // 強制重新取得有筆記的頁碼列表，確保按鈕狀態即時更新
+    setTimeout(() => refetchPdfNotePages(), 300);
+  }, [refetchPdfNotePages]);
 
   // iPad 開啟畫板時重置全螢幕尺寸
   React.useEffect(() => {
