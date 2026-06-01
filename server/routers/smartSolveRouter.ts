@@ -766,7 +766,12 @@ export const smartSolveAdminRouter = router({
    - sourceTag：完整來源字串（去掉括號），如「113年臺灣大學會計研究所」；若無則填空字串
    - sourceYear：民國年份數字，如 113；若無則填 0
    - sourceSchool：學校名稱，如「臺灣大學」；若無則填空字串
-7. 只回傳 JSON，不要其他文字`;
+7. 正確答案提取規則（最重要）：
+   - 只提取文字中明確標示的答案，例如「答：(D)」「正確答案：D」「答案：(D)」「(D)」等明確標示
+   - 答案必須是 A、B、C、D 其中一個大寫字母
+   - 如果文字中沒有明確標示答案，則 correctAnswer 填空字串，不要自行推斷或猜測
+   - 即使解析中有說明哪項正確，也必須有明確的答案標示（如「答：D」）才能填入 correctAnswer
+8. 只回傳 JSON，不要其他文字`;
 
           let globalSortOrder = 0;
           let totalExtracted = 0;
@@ -1478,11 +1483,16 @@ ${typeHint}。${sourceCategoryHint}
 ${answerHint}${explanationHint}${extraNotes}
 規則：
 1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
-2. 選擇題：提取 A/B/C/D 選項內容，正確答案為 A/B/C/D 其中一個
+2. 選擇題：提取 A/B/C/D 選項內容
 3. 申論題：提取題目內容，若有參考答案也一並提取
 4. 若圖片中有解析或詳解，一並提取到 explanation 欄位
 5. pdfPage 為該題目出現的頁碼（從第 ${input.startPage} 頁開始）
-6. 只回傳 JSON，不要其他文字`,
+6. 正確答案提取規則（最重要）：
+   - 只提取圖片中明確標示的答案，例如「答：(D)」「正確答案：D」「答案：(D)」「(D)」等明確標示
+   - 答案必須是 A、B、C、D 其中一個大寫字母
+   - 如果圖片中沒有明確標示答案，則 correctAnswer 填空字串，不要自行推斷或猜測
+   - 即使解析中有說明哪項正確，也必須有明確的答案標示才能填入
+7. 只回傳 JSON，不要其他文字`,
             },
             {
               role: "user",
@@ -2495,12 +2505,31 @@ export const smartSolveStudentRouter = router({
    * 1. 章節標題比對：用頁碼找到所在章節，再用章節標題去比對 session 標題
    * 2. 備援關鍵字搜尋：若章節比對找不到，用章節標題關鍵字直接搜尋 questionText
    */
+  /** 取得與指定教科書關聯的所有解題書清單 */
+  getRelatedSolveBooks: protectedProcedure
+    .input(z.object({ smartBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const relations = await db2
+        .select({
+          solveBookId: smartSolveBookRelations.solveBookId,
+          title: smartSolveBooks.title,
+          year: smartSolveBooks.year,
+        })
+        .from(smartSolveBookRelations)
+        .innerJoin(smartSolveBooks, eq(smartSolveBooks.id, smartSolveBookRelations.solveBookId))
+        .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
+      return relations.map(r => ({ solveBookId: r.solveBookId, title: r.title ?? '', year: r.year }));
+    }),
+
   getQuestionsForPage: protectedProcedure
     .input(z.object({
       smartBookId: z.number(),
       page: z.number(),
       limit: z.number().default(3),  // 要出幾題（隨機抽取）
       countOnly: z.boolean().default(false),  // 只查總題數，不回傳題目內容
+      solveBookId: z.number().optional(),  // 指定解題書（不指定則搜尋所有關聯解題書）
     }))
     .query(async ({ input }) => {
       const db2 = await getDb();
@@ -2517,8 +2546,13 @@ export const smartSolveStudentRouter = router({
         .innerJoin(smartSolveBooks, eq(smartSolveBooks.id, smartSolveBookRelations.solveBookId))
         .where(eq(smartSolveBookRelations.smartBookId, input.smartBookId));
       if (!relations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
-      const solveBookIds = relations.map(r => r.solveBookId);
-      const solveBookTitleMap = new Map(relations.map(r => [r.solveBookId, r.title ?? '']));
+      // 如果指定了 solveBookId，就只搜尋該本解題書
+      const filteredRelations = input.solveBookId
+        ? relations.filter(r => r.solveBookId === input.solveBookId)
+        : relations;
+      if (!filteredRelations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, matchMethod: null, solveBookTitle: null };
+      const solveBookIds = filteredRelations.map(r => r.solveBookId);
+      const solveBookTitleMap = new Map(filteredRelations.map(r => [r.solveBookId, r.title ?? '']));
 
       // ── 步驟 2：用頁碼找到教科書所在章節（取所有覆蓋該頁的章節）──
       const chaptersAtPage = await db2

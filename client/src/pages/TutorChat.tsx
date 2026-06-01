@@ -72,6 +72,8 @@ interface Message {
     }>;
     totalCount: number;         // 符合條件的總題數
     pendingLimit?: boolean;       // true = 等待使用者選擇出題數量
+    pendingSolveBookSelection?: boolean;  // true = 等待使用者選擇解題書
+    solveBooks?: Array<{ solveBookId: number; title: string; year: number | null }>;  // 可選解題書清單
     sessionTitle: string | null;
     solveBookId: number | null;
     sessionId: number | null;
