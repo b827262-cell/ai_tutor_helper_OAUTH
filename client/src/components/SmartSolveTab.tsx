@@ -390,7 +390,8 @@ function PracticeView({
   } | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 }); // 強制跳轉用
-  const [showPdf, setShowPdf] = useState(true);
+  const [showPdf, setShowPdf] = useState(false); // 預設隱藏 PDF
+  const [optimisticAnswer, setOptimisticAnswer] = useState<string | null>(null); // 樂觀更新
   // 截圖編輯器
   const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
   const [screenshotTarget, setScreenshotTarget] = useState<"essay" | "ask">("essay");
@@ -425,6 +426,7 @@ function PracticeView({
     setShowAnswer(!!currentQuestion?.myRecord);
     setEssayAnswer("");
     setLastResult(null);
+    setOptimisticAnswer(null); // 切換題目時清除樂觀更新
     if (currentQuestion?.pdfPage) {
       setPdfPage(currentQuestion.pdfPage);
       setPdfPageForce({ page: currentQuestion.pdfPage, ts: Date.now() });
@@ -452,6 +454,7 @@ function PracticeView({
   const handleSelectAnswer = (option: string) => {
     if (showAnswer || submitting) return;
     setSubmitting(true);
+    setOptimisticAnswer(option); // 樂觀更新：立即顯示選中狀態
     submitAnswer.mutate({ questionId: currentQuestion!.id, userAnswer: option });
   };
 
@@ -756,6 +759,7 @@ function PracticeView({
                 aiExplanation={aiExplanation}
                 aiExplaining={modalAiLoading}
                 isSavingNote={saveNote.isPending}
+                optimisticAnswer={optimisticAnswer}
               />
             )}
           </div>
@@ -785,6 +789,7 @@ function QuestionCard({
   aiExplanation,
   aiExplaining,
   isSavingNote,
+  optimisticAnswer,
 }: {
   question: any;
   showAnswer: boolean;
@@ -804,6 +809,7 @@ function QuestionCard({
   aiExplanation?: string | null;
   aiExplaining?: boolean;
   isSavingNote: boolean;
+  optimisticAnswer?: string | null;
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
@@ -935,7 +941,7 @@ function QuestionCard({
           {["A", "B", "C", "D"].map(opt => {
             const optText = question[`option${opt}`];
             if (!optText) return null;
-            const isSelected = record?.userAnswer?.toUpperCase() === opt;
+            const isSelected = (record?.userAnswer?.toUpperCase() === opt) || (!hasAnswered && optimisticAnswer === opt);
             const isCorrectOpt = displayResult?.correctAnswer?.toUpperCase() === opt;
             let optClass = "border rounded-lg p-2.5 text-sm cursor-pointer transition-all w-full text-left flex items-start gap-1 ";
             if (showAnswer && displayResult) {
@@ -1217,18 +1223,15 @@ function QuestionCard({
           );
         })()}
       </div>
-      {/* AI 解析內容：優先顯示動態詳解，其次顯示預生成的 question.aiExplanation */}
-      {(aiExplanation || question.aiExplanation) && (hasAnswered || showAnswer) && (
+      {/* AI 解析內容：只有按「智能詳解」按鈕後才顯示（不顯示預生成） */}
+      {aiExplanation && (hasAnswered || showAnswer) && (
         <div className="bg-white dark:bg-zinc-900 rounded-lg p-3 border border-border">
           <div className="flex items-center gap-1.5 mb-2">
             <Sparkles className="w-4 h-4 text-blue-600" />
             <span className="text-xs font-medium text-blue-700 dark:text-blue-400">AI 解析</span>
-            {!aiExplanation && question.aiExplanation && (
-              <span className="text-xs text-blue-500 opacity-70">（預生成）</span>
-            )}
           </div>
           <div className="text-sm text-foreground leading-relaxed prose prose-sm dark:prose-invert max-w-none">
-            <Streamdown>{aiExplanation ?? question.aiExplanation}</Streamdown>
+            <Streamdown>{aiExplanation}</Streamdown>
           </div>
         </div>
       )}
@@ -1458,7 +1461,8 @@ function TimedPracticeView({
   const [lastResult, setLastResult] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState(totalMinutes * 60); // 秒
   const [isFinished, setIsFinished] = useState(false);
-  const [showPdf, setShowPdf] = useState(true);
+  const [showPdf, setShowPdf] = useState(false); // 預設隱藏 PDF
+  const [optimisticAnswer2, setOptimisticAnswer2] = useState<string | null>(null); // 樂觀更新
   const [pdfPageForce, setPdfPageForce] = useState<{ page: number; ts: number }>({ page: 1, ts: 0 });
 
   const submitAnswer = trpc.smartSolveStudent.submitAnswer.useMutation({
@@ -1496,6 +1500,7 @@ function TimedPracticeView({
     setShowAnswer(!!q?.myRecord);
     setEssayAnswer("");
     setLastResult(null);
+    setOptimisticAnswer2(null); // 切換題目時清除樂觀更新
     if (q?.pdfPage) setPdfPageForce({ page: q.pdfPage, ts: Date.now() });
   }, [currentIdx]);
 
@@ -1706,6 +1711,7 @@ function TimedPracticeView({
                 onSelectAnswer={(opt) => {
                   if (showAnswer || submitting) return;
                   setSubmitting(true);
+                  setOptimisticAnswer2(opt); // 樂觀更新
                   submitAnswer.mutate({ questionId: currentQuestion.id, userAnswer: opt });
                 }}
                 onSubmitEssay={() => {
@@ -1725,6 +1731,7 @@ function TimedPracticeView({
                 aiExplanation={null}
                 aiExplaining={false}
                 isSavingNote={false}
+                optimisticAnswer={optimisticAnswer2}
               />
             )}
           </div>
