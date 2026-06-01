@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ImageEditorModal from "@/components/ImageEditorModal";
+import { useIsTouchDevice } from "@/hooks/useMobile";
 
 export type BackgroundTemplate = 'blank' | 'lined' | 'grid' | 'dotted';
 
@@ -347,6 +348,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null); // 外層捲動容器（有背景圖時用）
+  const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   const fileInputRef = useRef<HTMLInputElement>(null);
   const insertImageFromDataUrlRef = useRef<((src: string) => void) | null>(null);
 
@@ -1918,6 +1920,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               className="p-1.5 hover:bg-muted text-muted-foreground"
               title="縮小"
             ><ZoomOut className="w-3.5 h-3.5" /></button>
+            {!isTouchDevice && (
             <button
               onClick={() => {
                 const container = scrollAreaRef.current ?? containerRef.current;
@@ -1933,6 +1936,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               className="p-1.5 hover:bg-muted text-muted-foreground border-l"
               title="符合高度"
             ><Maximize2 className="w-3.5 h-3.5" /></button>
+            )}
           </div>
 
           {/* 便利貼按鈕 */}
