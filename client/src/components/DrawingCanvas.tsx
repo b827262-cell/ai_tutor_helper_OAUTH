@@ -682,22 +682,12 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     }
     redrawBg();
     redrawAll();
-    // iPad noteMode 時，自動執行「符合寬度」，讓截圖填満寬度可上下捲動
-      if (noteMode && isTouchDevice && canvasSize.w > 0) {
-      // 延遲一個 tick 等 DOM 更新完成
-      setTimeout(() => {
-        const container = scrollAreaRef.current ?? containerRef.current;
-        if (!container || !canvasSize.w) return;
-        const containerW = container.clientWidth;
-        if (containerW <= 0) return;
-        // 符合寬度：讓 canvas 寬度剛好填満容器（減去 padding 16px）
-        const fitZoom = (containerW - 16) / canvasSize.w;
-        const clamped = Math.max(0.3, Math.min(3.0, fitZoom));
-        setCanvasZoom(clamped); canvasZoomRef.current = clamped;
-        const c = canvasRef.current, bg = bgCanvasRef.current;
-        if (c && canvasSize.w) { c.style.width = `${canvasSize.w * clamped}px`; c.style.height = `${canvasSize.h * clamped}px`; }
-        if (bg && canvasSize.w) { bg.style.width = `${canvasSize.w * clamped}px`; bg.style.height = `${canvasSize.h * clamped}px`; }
-      }, 100);
+    // iPad noteMode 時，套用初始 75% 縮放（不再自動符合寬度）
+    if (noteMode && isTouchDevice && canvasSize.w > 0) {
+      const initZoom = canvasZoomRef.current; // 保持現有縮放値（初始為 75%）
+      const c = canvasRef.current, bg = bgCanvasRef.current;
+      if (c) { c.style.width = `${canvasSize.w * initZoom}px`; c.style.height = `${canvasSize.h * initZoom}px`; }
+      if (bg) { bg.style.width = `${canvasSize.w * initZoom}px`; bg.style.height = `${canvasSize.h * initZoom}px`; }
     }
   }, [canvasSize, noteMode, isTouchDevice]);
 
