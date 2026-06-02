@@ -442,7 +442,7 @@ function PracticeView({
 
   // 分析考題對應的書本章節（只有在 bookId 存在且 onSwitchToChapters 存在時才啟用）
   const { data: chapterAnalysis, isFetching: chapterAnalyzing } = trpc.smartSolveStudent.analyzeQuestionChapter.useQuery(
-    { questionId: currentQuestion?.id ?? 0, bookId: bookId ?? 0 },
+    { questionId: currentQuestion?.id ?? 0, bookId: bookId ?? 0, sessionId: sessionId },
     { enabled: !!currentQuestion && !!bookId && !!onSwitchToChapters, staleTime: 5 * 60 * 1000 }
   );
 
@@ -817,7 +817,7 @@ function QuestionCard({
   chapterTitle?: string | null;
   chapterStartPage?: number | null;
   chapterReason?: string | null;
-  chapterMatchMethod?: 'page' | 'llm' | null;
+  chapterMatchMethod?: 'page' | 'session' | 'llm' | null;
   chapterAnalyzing?: boolean;
   onSwitchToChapters?: (page: number) => void;
 }) {
@@ -1213,11 +1213,13 @@ function QuestionCard({
           {chapterReason && !chapterAnalyzing && (
             <p className="text-xs text-muted-foreground px-1 flex items-start gap-1">
               <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
-                chapterMatchMethod === 'page'
+                chapterMatchMethod === 'session'
+                  ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400'
+                  : chapterMatchMethod === 'page'
                   ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400'
                   : 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400'
               }`}>
-                {chapterMatchMethod === 'page' ? '頁碼比對' : 'AI 判斷'}
+                {chapterMatchMethod === 'session' ? '場次比對' : chapterMatchMethod === 'page' ? '頁碼比對' : 'AI 判斷'}
               </span>
               <span>{chapterReason}</span>
             </p>

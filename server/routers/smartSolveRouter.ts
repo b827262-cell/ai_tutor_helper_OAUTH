@@ -2899,6 +2899,7 @@ export const smartSolveStudentRouter = router({
     .input(z.object({
       questionId: z.number(),
       bookId: z.number(),
+      sessionId: z.number().optional(), // 場次 ID，用於取得場次標題作為比對依據
     }))
     .query(async ({ input }) => {
       const db2 = await getDb();
@@ -2938,23 +2939,46 @@ export const smartSolveStudentRouter = router({
 
       if (chapters.length === 0) return { chapterId: null, chapterTitle: null, startPage: null };
 
-      // 若考題有 pdfPage，先嘗試直接用頁碼比對章節
-      if (question.pdfPage) {
-        const matched = chapters.find(ch => ch.startPage <= question.pdfPage! && ch.endPage >= question.pdfPage!);
-        if (matched) {
-          return {
-            chapterId: matched.id,
-            chapterTitle: matched.title,
-            startPage: matched.startPage,
-            reason: `依 PDF 頁碼（第 ${question.pdfPage} 頁）落在此章節範圍（第 ${matched.startPage}-${matched.endPage} 頁）`,
-            matchMethod: 'page' as const,
-          };
+      // 如果有 sessionId，嘗試用場次標題直接比對章節名稱
+      if (input.sessionId) {
+        const [session] = await db2
+          .select({ title: smartSolveSessions.title })
+          .from(smartSolveSessions)
+          .where(eq(smartSolveSessions.id, input.sessionId))
+          .limit(1);
+
+        if (session?.title) {
+          // 用場次標題比對章節名稱（如「第六章 存貨」對應「第六章」）
+          const titleNormalized = session.title.replace(/\s+/g, '');
+          const matched = chapters.find(ch => {
+            const chNorm = ch.title.replace(/\s+/g, '');
+            return titleNormalized.includes(chNorm) || chNorm.includes(titleNormalized) ||
+              // 比對章節編號，如「第六章」
+              (chNorm.match(/第[\u4e00-\u9fff\d]+章/) && titleNormalized.includes(chNorm.match(/第[\u4e00-\u9fff\d]+章/)![0]));
+          });
+          if (matched) {
+            return {
+              chapterId: matched.id,
+              chapterTitle: matched.title,
+              startPage: matched.startPage,
+              reason: `場次標題「${session.title}」與此章節名稱對應`,
+              matchMethod: 'session' as const,
+            };
+          }
         }
       }
 
-      // 用 LLM 分析
+      // 用 LLM 分析（場次標題比對失敗時）
+      const sessionTitle = input.sessionId ? await db2
+        .select({ title: smartSolveSessions.title })
+        .from(smartSolveSessions)
+        .where(eq(smartSolveSessions.id, input.sessionId))
+        .limit(1)
+        .then(rows => rows[0]?.title ?? '') : '';
+
       const chapterList = chapters.map((ch, i) => `${i + 1}. [id:${ch.id}] ${ch.title}（第${ch.startPage}-${ch.endPage}頁）${ch.summary ? '：' + ch.summary.slice(0, 80) : ''}`).join('\n');
       const questionContent = [
+        sessionTitle ? `場次標題：${sessionTitle}` : '',
         `題目：${question.questionText}`,
         question.optionA ? `A. ${question.optionA}` : '',
         question.optionB ? `B. ${question.optionB}` : '',
@@ -2965,8 +2989,8 @@ export const smartSolveStudentRouter = router({
 
       const resp = await invokeLLM({
         messages: [
-          { role: 'system', content: '你是一位專業的教學助理，請根據考題內容，判斷這道題目最可能對應書本中的哪個章節。請直接回傳 JSON，不要有其他文字。' },
-          { role: 'user', content: `以下是書本章節列表：\n${chapterList}\n\n以下是考題：\n${questionContent}\n\n請從章節列表中選出最符合的一個章節，回傳格式：{"chapterId": <數字id>, "reason": "<簡短理由，20字以內>"}` },
+          { role: 'system', content: '你是一位專業的教學助理，請根據考題內容和場次標題，判斷這道題目最可能對應書本中的哪個章節。請直接回傳 JSON，不要有其他文字。' },
+          { role: 'user', content: `以下是書本章節列表：\n${chapterList}\n\n以下是考題資訊：\n${questionContent}\n\n請從章節列表中選出最符合的一個章節，回傳格式：{"chapterId": <數字id>, "reason": "<簡短理由，20字以內>"}` },
         ],
         response_format: { type: 'json_schema', json_schema: { name: 'chapter_match', strict: true, schema: { type: 'object', properties: { chapterId: { type: 'integer' }, reason: { type: 'string' } }, required: ['chapterId', 'reason'], additionalProperties: false } } },
       });
