@@ -2893,4 +2893,85 @@ export const smartSolveStudentRouter = router({
         solveBookTitle: solveBookTitleMap.get(s.solveBookId) ?? null,
       };
     }),
+
+  /** 分析考題對應的書本章節（用 LLM 判斷這題考的是哪個章節重點） */
+  analyzeQuestionChapter: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      bookId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得考題內容
+      const [question] = await db2
+        .select({
+          id: smartSolveQuestions.id,
+          questionText: smartSolveQuestions.questionText,
+          optionA: smartSolveQuestions.optionA,
+          optionB: smartSolveQuestions.optionB,
+          optionC: smartSolveQuestions.optionC,
+          optionD: smartSolveQuestions.optionD,
+          explanation: smartSolveQuestions.explanation,
+          pdfPage: smartSolveQuestions.pdfPage,
+        })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.id, input.questionId))
+        .limit(1);
+
+      if (!question) throw new TRPCError({ code: "NOT_FOUND", message: "找不到考題" });
+
+      // 取得書本所有章節
+      const chapters = await db2
+        .select({
+          id: smartBookChapters.id,
+          title: smartBookChapters.title,
+          startPage: smartBookChapters.startPage,
+          endPage: smartBookChapters.endPage,
+          summary: smartBookChapters.summary,
+          parentChapterId: smartBookChapters.parentChapterId,
+        })
+        .from(smartBookChapters)
+        .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
+        .orderBy(asc(smartBookChapters.sortOrder));
+
+      if (chapters.length === 0) return { chapterId: null, chapterTitle: null, startPage: null };
+
+      // 若考題有 pdfPage，先嘗試直接用頁碼比對章節
+      if (question.pdfPage) {
+        const matched = chapters.find(ch => ch.startPage <= question.pdfPage! && ch.endPage >= question.pdfPage!);
+        if (matched) {
+          return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage };
+        }
+      }
+
+      // 用 LLM 分析
+      const chapterList = chapters.map((ch, i) => `${i + 1}. [id:${ch.id}] ${ch.title}（第${ch.startPage}-${ch.endPage}頁）${ch.summary ? '：' + ch.summary.slice(0, 80) : ''}`).join('\n');
+      const questionContent = [
+        `題目：${question.questionText}`,
+        question.optionA ? `A. ${question.optionA}` : '',
+        question.optionB ? `B. ${question.optionB}` : '',
+        question.optionC ? `C. ${question.optionC}` : '',
+        question.optionD ? `D. ${question.optionD}` : '',
+        question.explanation ? `解析：${question.explanation.slice(0, 200)}` : '',
+      ].filter(Boolean).join('\n');
+
+      const resp = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位專業的教學助理，請根據考題內容，判斷這道題目最可能對應書本中的哪個章節。請直接回傳 JSON，不要有其他文字。' },
+          { role: 'user', content: `以下是書本章節列表：\n${chapterList}\n\n以下是考題：\n${questionContent}\n\n請從章節列表中選出最符合的一個章節，回傳格式：{"chapterId": <數字id>, "reason": "<簡短理由，20字以內>"}` },
+        ],
+        response_format: { type: 'json_schema', json_schema: { name: 'chapter_match', strict: true, schema: { type: 'object', properties: { chapterId: { type: 'integer' }, reason: { type: 'string' } }, required: ['chapterId', 'reason'], additionalProperties: false } } },
+      });
+
+      try {
+        const parsed = JSON.parse(resp.choices[0].message.content as string) as { chapterId: number; reason: string };
+        const matched = chapters.find(ch => ch.id === parsed.chapterId);
+        if (!matched) return { chapterId: null, chapterTitle: null, startPage: null };
+        return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage, reason: parsed.reason };
+      } catch {
+        return { chapterId: null, chapterTitle: null, startPage: null };
+      }
+    }),
 });

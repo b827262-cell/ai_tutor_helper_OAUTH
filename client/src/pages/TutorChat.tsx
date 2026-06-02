@@ -5160,6 +5160,7 @@ export default function TutorChat() {
             initialSessionId={solveTabSessionId}
             initialSolveBookId={solveTabSolveBookId}
             initialQuestionId={solveTabQuestionId}
+            onSwitchToChapters={(page) => { setChaptersJumpPage(page); setActiveTab('chapters'); }}
           />
         </div>
       )}

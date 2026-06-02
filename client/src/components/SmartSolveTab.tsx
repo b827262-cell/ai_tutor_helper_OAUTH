@@ -40,6 +40,7 @@ import {
   PenLine,
   ImagePlus,
   X,
+  MapPin,
 } from "lucide-react";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -58,6 +59,7 @@ export function SmartSolveTab({
   initialSessionId,
   initialSolveBookId,
   initialQuestionId,
+  onSwitchToChapters,
 }: {
   smartBookId: number;
   onAskAI?: (q: string) => void;
@@ -66,6 +68,7 @@ export function SmartSolveTab({
   initialSessionId?: number | null;
   initialSolveBookId?: number | null;
   initialQuestionId?: number | null;
+  onSwitchToChapters?: (page: number) => void;
 }) {
   const [subView, setSubView] = useState<SubView>(
     initialSessionId && initialSolveBookId ? "practice" : "books"
@@ -132,6 +135,7 @@ export function SmartSolveTab({
           subjectName={subjectName}
           typeFilter={practiceTypeFilter}
           initialQuestionId={initialQuestionId}
+          onSwitchToChapters={onSwitchToChapters}
         />
       )}
       {subView === "wrong-answers" && selectedSolveBookId && (
@@ -375,6 +379,7 @@ function PracticeView({
   subjectName,
   typeFilter = "all",
   initialQuestionId,
+  onSwitchToChapters,
 }: {
   solveBookId: number;
   sessionId: number;
@@ -384,11 +389,13 @@ function PracticeView({
   subjectName?: string;
   typeFilter?: "all" | "multiple_choice" | "essay";
   initialQuestionId?: number | null;
+  onSwitchToChapters?: (page: number) => void;
 }) {
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
   const [currentIdx, setCurrentIdx] = useState(0);
   const [initialQuestionApplied, setInitialQuestionApplied] = useState(false);
+  const [chapterAnalyzed, setChapterAnalyzed] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false); // 預設不顯示解析，作答後再顯示
   const [essayAnswer, setEssayAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -432,6 +439,12 @@ function PracticeView({
     : questions?.filter(q => q.questionType === typeFilter);
   const currentQuestion = filteredQuestions?.[currentIdx];
   const pdfUrl = bookDetail?.book?.pdfUrl;
+
+  // 分析考題對應的書本章節（只有在 bookId 存在且 onSwitchToChapters 存在時才啟用）
+  const { data: chapterAnalysis, isFetching: chapterAnalyzing } = trpc.smartSolveStudent.analyzeQuestionChapter.useQuery(
+    { questionId: currentQuestion?.id ?? 0, bookId: bookId ?? 0 },
+    { enabled: !!currentQuestion && !!bookId && !!onSwitchToChapters, staleTime: 5 * 60 * 1000 }
+  );
 
   // 題目載入後，若有 initialQuestionId 則跳到對應題目（只執行一次）
   useEffect(() => {
@@ -739,6 +752,10 @@ function PracticeView({
                 aiExplaining={aiExplaining}
                 isSavingNote={saveNote.isPending}
                 optimisticAnswer={optimisticAnswer}
+                chapterTitle={chapterAnalysis?.chapterTitle ?? null}
+                chapterStartPage={chapterAnalysis?.startPage ?? null}
+                chapterAnalyzing={chapterAnalyzing}
+                onSwitchToChapters={onSwitchToChapters}
               />
             )}
           </div>
@@ -769,6 +786,10 @@ function QuestionCard({
   aiExplaining,
   isSavingNote,
   optimisticAnswer,
+  chapterTitle,
+  chapterStartPage,
+  chapterAnalyzing,
+  onSwitchToChapters,
 }: {
   question: any;
   showAnswer: boolean;
@@ -789,6 +810,10 @@ function QuestionCard({
   aiExplaining?: boolean;
   isSavingNote: boolean;
   optimisticAnswer?: string | null;
+  chapterTitle?: string | null;
+  chapterStartPage?: number | null;
+  chapterAnalyzing?: boolean;
+  onSwitchToChapters?: (page: number) => void;
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
@@ -1157,6 +1182,29 @@ function QuestionCard({
       )}
 
 
+
+      {/* 對應章節按鈕（只有在 onSwitchToChapters 存在時才顯示） */}
+      {onSwitchToChapters && (
+        <div className="flex">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (chapterStartPage) onSwitchToChapters(chapterStartPage);
+            }}
+            disabled={chapterAnalyzing || !chapterTitle || !chapterStartPage}
+            className="flex-1 text-green-700 border-green-300 hover:bg-green-50 dark:text-green-400 dark:border-green-700 dark:hover:bg-green-950/20"
+          >
+            {chapterAnalyzing ? (
+              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />分析章節中...</>
+            ) : chapterTitle ? (
+              <><MapPin className="w-4 h-4 mr-1" />回書本查看：{chapterTitle}</>
+            ) : (
+              <><MapPin className="w-4 h-4 mr-1" />對應章節（無法判斷）</>
+            )}
+          </Button>
+        </div>
+      )}
 
       {/* 收藏筆記 + 問AI 按鈕 */}
       <div className="flex gap-2">
