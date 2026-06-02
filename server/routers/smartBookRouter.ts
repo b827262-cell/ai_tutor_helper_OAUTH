@@ -412,9 +412,9 @@ for line in merged:
         book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
         current_chapter['sections'].append({'title': title, 'bookPage': book_page})
 
-sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\n')
+sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\\n')
 for _ch in structure[:3]:
-    sys.stderr.write(f'  ch: {_ch["chapterTitle"]} bookPage={_ch["chapterBookPage"]} secs={len(_ch["sections"])} partTitle={_ch.get("partTitle","")}\n')
+    sys.stderr.write(f'  ch: {_ch["chapterTitle"]} bookPage={_ch["chapterBookPage"]} secs={len(_ch["sections"])} partTitle={_ch.get("partTitle","")}\\n')
 print(json.dumps(structure, ensure_ascii=False))
 `;
     const tmpScript = path.join(os.tmpdir(), `parse_toc_${Date.now()}.py`);
@@ -4453,10 +4453,12 @@ ${chapterText}`
       if (totalPages === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無法取得 PDF 頁數，請確認檔案格式" });
       const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
       // 同時執行章節偵測和目錄解析（節的結構）
+      console.log(`[previewOutline] 開始 Promise.all，structureLevel=${input.structureLevel}`);
       const [chapters, tocSections] = await Promise.all([
         detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel),
         parseTocSections(tmpPath, input.structureLevel),
       ]);
+      console.log(`[previewOutline] Promise.all 完成，chapters=${chapters.length} tocSections=${tocSections.length}`);
 
       // 將目錄解析的節資訊對應到偵測到的章
       // 中文數字→阿拉伯數字正規化（讓「第一章」和「第1章」能互相比對）
@@ -4479,22 +4481,40 @@ ${chapterText}`
       };
 
       // 比對章標題（去除頁碼和點線後）
+      // key 格式：「篇名|章號」（如「第一篇|第一章」），避免多篇同名章號衝突
       const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }>; fullTitle: string; partTitle?: string }>();
       for (const tocCh of tocSections) {
         // 提取「第X章」部分作為 key（同時存中文版和阿拉伯數字版）
         const rawKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
         const normKey = normalizeChapterKey(rawKey);
         const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections, fullTitle: tocCh.chapterTitle, partTitle: tocCh.partTitle };
-        chapterSectionsMap.set(rawKey, data);
-        if (normKey !== rawKey) chapterSectionsMap.set(normKey, data);
+        // 優先用「篇名|章號」作為 key（避免多篇同名章號衝突）
+        // 同時存完整篇名和简短篇號（如「第一篇 刑法ABC」和「第一篇」）
+        const shortPartTitle = tocCh.partTitle ? (tocCh.partTitle.match(/第[零〇一二三四五六七八九十百\d]+篇/)?.[0] || tocCh.partTitle) : '';
+        const partPrefix = tocCh.partTitle ? `${tocCh.partTitle}|` : '';
+        const shortPartPrefix = shortPartTitle && shortPartTitle !== tocCh.partTitle ? `${shortPartTitle}|` : '';
+        const partRawKey = `${partPrefix}${rawKey}`;
+        const partNormKey = `${partPrefix}${normKey}`;
+        chapterSectionsMap.set(partRawKey, data);
+        if (partNormKey !== partRawKey) chapterSectionsMap.set(partNormKey, data);
+        // 同時存简短篇號版本（如「第一篇|第一章」）
+        if (shortPartPrefix) {
+          if (!chapterSectionsMap.has(`${shortPartPrefix}${rawKey}`)) chapterSectionsMap.set(`${shortPartPrefix}${rawKey}`, data);
+          if (normKey !== rawKey && !chapterSectionsMap.has(`${shortPartPrefix}${normKey}`)) chapterSectionsMap.set(`${shortPartPrefix}${normKey}`, data);
+        }
+        // 同時存不含篇名的 key 作為 fallback（只在沒有衝突時有效）
+        if (!chapterSectionsMap.has(rawKey)) chapterSectionsMap.set(rawKey, data);
+        if (normKey !== rawKey && !chapterSectionsMap.has(normKey)) chapterSectionsMap.set(normKey, data);
         // 同時用純章名（去除章號前綴）作為 key，方便書籤標題不含章號時也能匹配
         const chapterNameOnly = tocCh.chapterTitle.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
         if (chapterNameOnly && chapterNameOnly !== rawKey) {
-          chapterSectionsMap.set(chapterNameOnly, data);
-          chapterSectionsMap.set(chapterNameOnly.replace(/\s+/g, ''), data);
+          if (!chapterSectionsMap.has(chapterNameOnly)) chapterSectionsMap.set(chapterNameOnly, data);
+          const noSpaceKey = chapterNameOnly.replace(/\s+/g, '');
+          if (!chapterSectionsMap.has(noSpaceKey)) chapterSectionsMap.set(noSpaceKey, data);
         }
         // 完整標題也存一份
-        chapterSectionsMap.set(tocCh.chapterTitle.replace(/\s+/g, ' ').trim(), data);
+        const fullTitleKey = tocCh.chapterTitle.replace(/\s+/g, ' ').trim();
+        if (!chapterSectionsMap.has(fullTitleKey)) chapterSectionsMap.set(fullTitleKey, data);
       }
 
       console.log(`[previewOutline] tocSections.length=${tocSections.length} chapterSectionsMap.size=${chapterSectionsMap.size} mapKeys=${JSON.stringify(Array.from(chapterSectionsMap.keys()).slice(0,8))}`);
@@ -4506,7 +4526,11 @@ ${chapterText}`
           const normKey = normalizeChapterKey(rawKey);
           // 純章名（去除章號前綴）也嘗試匹配
           const chNameOnly = ch.title.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
-          const tocChData = chapterSectionsMap.get(rawKey)
+          // 優先用「篇名|章號」查找，避免多篇同名章號衝突
+          const chPartTitle = (ch as any).partTitle as string | undefined;
+          const partPrefix = chPartTitle ? `${chPartTitle}|` : '';
+          const tocChData = (partPrefix ? chapterSectionsMap.get(`${partPrefix}${rawKey}`) || chapterSectionsMap.get(`${partPrefix}${normKey}`) : undefined)
+            || chapterSectionsMap.get(rawKey)
             || chapterSectionsMap.get(normKey)
             || chapterSectionsMap.get(ch.title.replace(/\s+/g, ' ').trim())
             || chapterSectionsMap.get(chNameOnly)

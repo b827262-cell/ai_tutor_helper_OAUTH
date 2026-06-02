@@ -1301,7 +1301,40 @@ function ChapterEditor({
                               >
                                 {sec.title}
                               </button>
-                              <span className="text-xs text-gray-400 shrink-0">第 {sec.startPage} 頁</span>
+                              {editingSubPageId === sec.id ? (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className="text-xs text-gray-400">第</span>
+                                  <input
+                                    type="number"
+                                    className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
+                                    value={editingSubStart}
+                                    autoFocus
+                                    onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter') {
+                                        updateChapter.mutate({ id: sec.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                          onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                        });
+                                      } else if (e.key === 'Escape') setEditingSubPageId(null);
+                                    }}
+                                  />
+                                  <span className="text-xs text-gray-400">頁</span>
+                                  <button className="text-xs text-green-600 hover:text-green-800 px-1" onClick={() => {
+                                    updateChapter.mutate({ id: sec.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                      onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                    });
+                                  }}>✓</button>
+                                  <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => setEditingSubPageId(null)}>×</button>
+                                </div>
+                              ) : (
+                                <button
+                                  className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer shrink-0"
+                                  title="點擊編輯頁碼"
+                                  onClick={() => { setEditingSubPageId(sec.id); setEditingSubStart(sec.startPage); }}
+                                >
+                                  第 {sec.startPage} 頁
+                                </button>
+                              )}
                               <Button variant="ghost" size="icon" className="h-5 w-5 text-red-400 hover:text-red-600 shrink-0" onClick={() => deleteChapter.mutate({ id: sec.id })}>
                                 <Trash2 className="w-3 h-3" />
                               </Button>
