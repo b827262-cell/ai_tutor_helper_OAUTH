@@ -2175,7 +2175,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
-function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed }: {
+function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed, onSwitchToSolveTab }: {
   bookId: number;
   pdfUrl?: string | null;
   onAskAboutChapter: (chapterId: number, chapterTitle: string) => void;
@@ -2187,6 +2187,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   subjectId?: number;
   externalJumpPage?: number;
   onJumpConsumed?: () => void;
+  onSwitchToSolveTab?: (sessionId: number, solveBookId: number) => void;
 }) {
   const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   // 書本選擇器：若有 subjectId 則只取該類科的公開書本，否則取得所有公開書本
@@ -2463,16 +2464,25 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         const searchMode = (targetMsg.quizData as any)?.searchMode ?? 'chapter';
         result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit, searchMode });
       }
-      setChatMessages(prev => prev.map((m, i) => i === msgIdx
-        ? {
-            ...m,
-            content: result.questions.length > 0
-              ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
-              : '載入考題失敗，請稍後再試。',
-            quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords },
-          }
-        : m
-      ));
+      if (result.questions.length > 0 && result.sessionId && result.solveBookId && onSwitchToSolveTab) {
+        // 切換到 solve tab，直接進入練習模式
+        setChatMessages(prev => prev.map((m, i) => i === msgIdx
+          ? { ...m, content: `已切換到「智能題庫」，為你從「${result.solveBookTitle || '解題書'}」抽取了 ${result.questions.length} 道考題，請在右側作答！`, quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords } }
+          : m
+        ));
+        onSwitchToSolveTab(result.sessionId, result.solveBookId);
+      } else {
+        setChatMessages(prev => prev.map((m, i) => i === msgIdx
+          ? {
+              ...m,
+              content: result.questions.length > 0
+                ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
+                : '載入考題失敗，請稍後再試。',
+              quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords },
+            }
+          : m
+        ));
+      }
     } catch (e) {
       setChatMessages(prev => prev.map((m, i) => i === msgIdx
         ? { ...m, content: '載入考題失敗，請稍後再試。', quizData: { ...m.quizData!, pendingLimit: false } }
@@ -4508,6 +4518,10 @@ export default function TutorChat() {
   // Tab
   const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes">("chat");
   const activeTabRef = useRef(activeTab);
+  // 從 ChaptersTab 切換到 solve tab 時，傳遞的 sessionId 和 solveBookId
+  const [solveTabSessionId, setSolveTabSessionId] = useState<number | null>(null);
+  const [solveTabSolveBookId, setSolveTabSolveBookId] = useState<number | null>(null);
+  const [solveTabKey, setSolveTabKey] = useState(0); // 每次切換到 solve tab 時遞增，強制重新掛載 SmartSolveTab
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // TutorChat Tab 開關
   const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery();
@@ -5138,10 +5152,13 @@ export default function TutorChat() {
       {activeTab === "solve" && (
         <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
           <SmartSolveTab
+            key={solveTabKey}
             smartBookId={bookIdNum}
             bookId={bookIdNum}
             subjectName={subjectName || undefined}
             onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }}
+            initialSessionId={solveTabSessionId}
+            initialSolveBookId={solveTabSolveBookId}
           />
         </div>
       )}
@@ -5154,7 +5171,7 @@ export default function TutorChat() {
 
       {/* 章節瀏覽 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0 flex flex-col" style={{ display: activeTab === 'chapters' ? 'flex' : 'none' }}>
-        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} externalJumpPage={chaptersJumpPage ?? undefined} onJumpConsumed={() => setChaptersJumpPage(null)} />
+        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} externalJumpPage={chaptersJumpPage ?? undefined} onJumpConsumed={() => setChaptersJumpPage(null)} onSwitchToSolveTab={(sessionId, solveBookId) => { setSolveTabSessionId(sessionId); setSolveTabSolveBookId(solveBookId); setSolveTabKey(k => k + 1); setActiveTab('solve'); }} />
       </div>
 
       {/* AI 課堂 Tab */}
