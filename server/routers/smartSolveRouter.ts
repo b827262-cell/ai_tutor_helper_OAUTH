@@ -2803,7 +2803,7 @@ export const smartSolveStudentRouter = router({
       if (!filteredRelations.length) return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
       const solveBookIds = filteredRelations.map(r => r.solveBookId);
       const solveBookTitleMap = new Map(filteredRelations.map(r => [r.solveBookId, r.title ?? '']));
-      // ── 步驟 2：用 OR 條件比對 session 標題 ──
+      // ── 步驟 2：同時搜尋 session 標題和題目文字 ──
       const sessionLikeConditions = input.keywords.map(kw => like(smartSolveSessions.title, `%${kw}%`));
       const matchedSessions = await db2
         .select({ id: smartSolveSessions.id, title: smartSolveSessions.title, solveBookId: smartSolveSessions.solveBookId })
@@ -2813,11 +2813,7 @@ export const smartSolveStudentRouter = router({
           or(...sessionLikeConditions),
         ))
         .limit(30);
-      if (matchedSessions.length === 0) {
-        return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
-      }
-      const sessionIds = matchedSessions.map(s => s.id);
-      // ── 步驟 3：查詢題目 ──
+      // ── 步驟 2b：直接對題目文字進行關鍵字比對 ──
       const questionSelectFields = {
         id: smartSolveQuestions.id,
         sessionId: smartSolveQuestions.sessionId,
@@ -2835,6 +2831,41 @@ export const smartSolveStudentRouter = router({
         questionType: smartSolveQuestions.questionType,
         sortOrder: smartSolveQuestions.sortOrder,
       };
+      const questionLikeConditions = input.keywords.map(kw => like(smartSolveQuestions.questionText, `%${kw}%`));
+      const directMatchedQuestions = await db2
+        .select({ ...questionSelectFields, solveBookId: smartSolveSessions.solveBookId, sessionTitle: smartSolveSessions.title })
+        .from(smartSolveQuestions)
+        .innerJoin(smartSolveSessions, eq(smartSolveSessions.id, smartSolveQuestions.sessionId))
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          eq(smartSolveQuestions.questionType, 'multiple_choice'),
+          or(...questionLikeConditions),
+        ))
+        .orderBy(asc(smartSolveQuestions.sortOrder))
+        .limit(200);
+      // 如果直接在題目文字找到匹配，優先回傳
+      if (directMatchedQuestions.length > 0) {
+        const totalCount = directMatchedQuestions.length;
+        if (input.countOnly) {
+          const firstQ = directMatchedQuestions[0];
+          return { questions: [], totalCount, sessionTitle: firstQ.sessionTitle, solveBookId: firstQ.solveBookId, sessionId: firstQ.sessionId, solveBookTitle: solveBookTitleMap.get(firstQ.solveBookId) ?? null };
+        }
+        const shuffled = [...directMatchedQuestions].sort(() => Math.random() - 0.5);
+        const questions = shuffled.slice(0, Math.min(input.limit, totalCount)).map(q => ({
+          id: q.id, sessionId: q.sessionId, questionText: q.questionText,
+          optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD,
+          correctAnswer: q.correctAnswer, explanation: q.explanation, pdfPage: q.pdfPage,
+          sourceTag: q.sourceTag, sourceYear: q.sourceYear, sourceSchool: q.sourceSchool,
+          questionType: q.questionType, sortOrder: q.sortOrder,
+        }));
+        const firstQ = directMatchedQuestions[0];
+        return { questions, totalCount, sessionTitle: firstQ.sessionTitle, solveBookId: firstQ.solveBookId, sessionId: firstQ.sessionId, solveBookTitle: solveBookTitleMap.get(firstQ.solveBookId) ?? null };
+      }
+      if (matchedSessions.length === 0) {
+        return { questions: [], totalCount: 0, sessionTitle: null, solveBookId: null, sessionId: null, solveBookTitle: null };
+      }
+      const sessionIds = matchedSessions.map(s => s.id);
+      // ── 步驟 3：查詢題目 ──
       const allQuestions = await db2
         .select(questionSelectFields)
         .from(smartSolveQuestions)

@@ -2389,7 +2389,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     if (!bookId) return;
     const rawKeywords = keywordInput.trim();
     if (!rawKeywords) { toast.error('請輸入關鍵字'); return; }
-    const keywords = rawKeywords.split(/[，、,]/).map(k => k.trim()).filter(k => k.length >= 2);
+    // 輸入超過 15 字且沒有逗號分隔，視為題目文字直接搜尋
+    let keywords: string[];
+    if (rawKeywords.length > 15 && !/[，、,]/.test(rawKeywords)) {
+      // 長文字：直接用整段文字搜尋（server 端會比對題目文字）
+      keywords = [rawKeywords];
+    } else {
+      keywords = rawKeywords.split(/[，、,]/).map(k => k.trim()).filter(k => k.length >= 2);
+    }
     if (keywords.length === 0) { toast.error('關鍵字長度至少 2 個字'); return; }
     setIsLoadingKeywordQuiz(true);
     setIsKeywordSearchOpen(false);
