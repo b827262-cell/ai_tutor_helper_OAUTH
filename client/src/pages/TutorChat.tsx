@@ -181,7 +181,7 @@ function ExpandableSourceCard({ source }: { source: Source }) {
 
 // ─── 互動式考題卡片（「這頁有考題嗎？」功能） ────────────────────────────────────
 // 包裝器：管理多題的上下題導航
-function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, matchMethod, bookId, chapterId }: {
+function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, matchMethod, bookId, chapterId, onViewInSolveTab }: {
   questions: NonNullable<Message['quizData']>['questions'];
   solveBookId?: number | null;
   solveBookTitle?: string | null;
@@ -189,6 +189,7 @@ function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, m
   matchMethod?: string | null;
   bookId?: number;
   chapterId?: number;
+  onViewInSolveTab?: (sessionId: number, solveBookId: number) => void;
 }) {
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const quiz = questions[currentIndex];
@@ -213,12 +214,13 @@ function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, m
         onNext={() => setCurrentIndex(i => Math.min(questions.length - 1, i + 1))}
         bookId={bookId}
         chapterId={chapterId}
+        onViewInSolveTab={onViewInSolveTab}
       />
     </div>
   );
 }
 
-function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPrev, onNext, bookId, chapterId }: {
+function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPrev, onNext, bookId, chapterId, onViewInSolveTab }: {
   quiz: NonNullable<Message['quizData']>['questions'][number];
   solveBookId?: number | null;
   solveBookTitle?: string | null;
@@ -228,6 +230,7 @@ function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPr
   onNext: () => void;
   bookId?: number;
   chapterId?: number;
+  onViewInSolveTab?: (sessionId: number, solveBookId: number) => void;
 }) {
   const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
   const [showAnswer, setShowAnswer] = React.useState(false);
@@ -266,7 +269,11 @@ function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPr
   const isCorrect = selectedAnswer === quiz.correctAnswer;
 
   const handleViewInSolveBook = () => {
-    if (solveBookId && quiz.pdfPage) {
+    if (solveBookId && quiz.sessionId && onViewInSolveTab) {
+      // 切換到同頁面的智能題庫 tab
+      onViewInSolveTab(quiz.sessionId, solveBookId);
+    } else if (solveBookId && quiz.pdfPage) {
+      // fallback：跳轉到獨立頁面
       const sessionParam = quiz.sessionId ? `&sessionId=${quiz.sessionId}` : '';
       window.location.href = `/smart-solve?bookId=${solveBookId}${sessionParam}&page=${quiz.pdfPage}`;
     }
@@ -2464,25 +2471,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         const searchMode = (targetMsg.quizData as any)?.searchMode ?? 'chapter';
         result = await utils.smartSolveStudent.getQuestionsForPage.fetch({ smartBookId: bookId, page: currentPage, limit, searchMode });
       }
-      if (result.questions.length > 0 && result.sessionId && result.solveBookId && onSwitchToSolveTab) {
-        // 切換到 solve tab，直接進入練習模式
-        setChatMessages(prev => prev.map((m, i) => i === msgIdx
-          ? { ...m, content: `已切換到「智能題庫」，為你從「${result.solveBookTitle || '解題書'}」抽取了 ${result.questions.length} 道考題，請在右側作答！`, quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords } }
-          : m
-        ));
-        onSwitchToSolveTab(result.sessionId, result.solveBookId);
-      } else {
-        setChatMessages(prev => prev.map((m, i) => i === msgIdx
-          ? {
-              ...m,
-              content: result.questions.length > 0
-                ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
-                : '載入考題失敗，請稍後再試。',
-              quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords },
-            }
-          : m
-        ));
-      }
+      setChatMessages(prev => prev.map((m, i) => i === msgIdx
+        ? {
+            ...m,
+            content: result.questions.length > 0
+              ? `我幫你從「${result.solveBookTitle || '解題書'}」隨機抽取了 ${result.questions.length} 道考題，可以直接作答！`
+              : '載入考題失敗，請稍後再試。',
+            quizData: { ...result, pendingLimit: false, keywordSearch: isKeyword, searchKeywords },
+          }
+        : m
+      ));
     } catch (e) {
       setChatMessages(prev => prev.map((m, i) => i === msgIdx
         ? { ...m, content: '載入考題失敗，請稍後再試。', quizData: { ...m.quizData!, pendingLimit: false } }
@@ -4038,6 +4036,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             matchMethod={msg.quizData.matchMethod}
                             bookId={bookId}
                             chapterId={selectedChapterId ?? undefined}
+                            onViewInSolveTab={(sessionId, solveBookId) => { setSolveTabSessionId(sessionId); setSolveTabSolveBookId(solveBookId); setSolveTabKey(k => k + 1); setActiveTab('solve'); }}
                           />
                         )}
                       </div>
