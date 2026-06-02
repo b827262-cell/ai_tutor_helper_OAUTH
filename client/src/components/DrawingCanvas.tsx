@@ -380,8 +380,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const panOffsetRef = useRef({ x: 0, y: 0 });
   // ── 顯示縮放（CSS transform，不影響座標）───────────────────────────────────
   const isTouchDeviceInit = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 1);
-  const [canvasZoom, setCanvasZoom] = useState(isTouchDeviceInit ? 0.75 : 1.0);
-  const canvasZoomRef = useRef(isTouchDeviceInit ? 0.75 : 1.0);
+  const [canvasZoom, setCanvasZoom] = useState(0.85);
+  const canvasZoomRef = useRef(0.85);
   // zoom 用 canvasZoom，讓文字 overlay 位置和字體大小隨畫布縮放同步
   const zoom = canvasZoom;
   // 貼上截圖選擇選單

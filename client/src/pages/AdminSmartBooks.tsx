@@ -1076,9 +1076,12 @@ function ChapterEditor({
                         </div>
                       </div>
                     )}
-                    {subTopics.map((st: any, si: number) => (
+                    {subTopics.map((st: any, si: number) => {
+                      // 第三層：節（st 是章，st 的子節是節）
+                      const stSubSections = getSubTopics(st.id);
+                      return (
+                      <div key={st.id} className="space-y-0.5">
                       <div
-                        key={st.id}
                         className={`border border-dashed rounded-lg p-2 flex items-center justify-between gap-2 ${selectedSubIds.has(st.id) ? 'border-red-300 bg-red-50' : 'border-purple-200 bg-purple-50'}`}
                       >
                         <input
@@ -1281,7 +1284,29 @@ function ChapterEditor({
                           <Trash2 className="w-3 h-3" />
                         </Button>
                       </div>
-                    ))}
+                      {/* 第三層：節（如果有） */}
+                      {stSubSections.length > 0 && (
+                        <div className="ml-4 space-y-0.5">
+                          {stSubSections.map((sec: any) => (
+                            <div key={sec.id} className="border border-dashed rounded px-2 py-1 flex items-center justify-between gap-2 border-green-200 bg-green-50">
+                              <button
+                                className="text-xs text-green-800 font-medium text-left hover:text-green-600 flex-1 truncate"
+                                onClick={() => onJumpToPage(sec.startPage)}
+                                title="點擊跳到此節"
+                              >
+                                {sec.title}
+                              </button>
+                              <span className="text-xs text-gray-400 shrink-0">第 {sec.startPage} 頁</span>
+                              <Button variant="ghost" size="icon" className="h-5 w-5 text-red-400 hover:text-red-600 shrink-0" onClick={() => deleteChapter.mutate({ id: sec.id })}>
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
