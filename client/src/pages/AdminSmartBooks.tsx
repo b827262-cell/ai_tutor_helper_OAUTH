@@ -2542,6 +2542,7 @@ function UploadBookDialog({
   const [editSecEnd, setEditSecEnd] = useState(0);
 
   const [autoProcess, setAutoProcess] = useState(true);
+  const [structureLevel, setStructureLevel] = useState<2|3|4>(2); // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
   // 確認大綱後自動處理選項
@@ -2620,7 +2621,7 @@ function UploadBookDialog({
           difficulty: autoDifficulty,
         });
       } else {
-        previewOutline.mutate({ pdfBase64: base64, fileName });
+        previewOutline.mutate({ pdfBase64: base64, fileName, structureLevel });
       }
     } catch (err: any) {
       toast.error('轉換失敗：' + err.message);
@@ -2796,6 +2797,29 @@ function UploadBookDialog({
                     autoProcess ? 'translate-x-6' : 'translate-x-1'
                   }`} />
                 </button>
+              </div>
+              {/* 書本結構層級選擇 */}
+              <div className="mt-3 border-t border-blue-200 pt-3">
+                <p className="text-xs font-medium text-blue-800 mb-1.5">📚 書本章節結構層級</p>
+                <div className="flex gap-2">
+                  {([2, 3, 4] as const).map(level => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setStructureLevel(level)}
+                      className={`flex-1 text-xs px-2 py-1.5 rounded border transition-colors text-left ${
+                        structureLevel === level
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
+                      }`}
+                    >
+                      <div className="font-bold">{level} 層</div>
+                      <div className="opacity-80 mt-0.5">
+                        {level === 2 ? '章 → 節' : level === 3 ? '篇 → 章 → 節' : '部 → 篇 → 章 → 節'}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
               {autoProcess && (
                 <div className="mt-2 flex items-center gap-2">

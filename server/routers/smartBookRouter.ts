@@ -325,8 +325,9 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
  * 回傳：[{ chapterTitle, sections: [sectionTitle, ...] }, ...]
  */
 async function parseTocSections(
-  pdfPath: string
-): Promise<Array<{ chapterTitle: string; chapterBookPage: number; sections: Array<{ title: string; bookPage: number }> }>> {
+  pdfPath: string,
+  structureLevel: 2 | 3 | 4 = 2
+): Promise<Array<{ chapterTitle: string; chapterBookPage: number; partTitle?: string; sections: Array<{ title: string; bookPage: number }> }>> {
   try {
     const script = `
 import fitz, re, sys, json
@@ -353,19 +354,30 @@ for line in raw_lines:
     else:
         merged.append(line)
 
+# 篇：第X篇 標題 ... N-M
+part_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+篇)\\s*(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 # 章：第X章 標題 ... N-M（頁碼可能已合併到同行）
 chapter_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+章)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 # 節：第X節 標題 ... N-M
 section_pattern = re.compile(r'^\\s*(第[一二三四五六七八九十百\\d]+節)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
+structure_level = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 
 structure = []
 current_chapter = None
+current_part_title = None
 for line in merged:
     # 清理點線
     clean = re.sub(r'[.…]{3,}', '  ', line).strip()
+    part_match = part_pattern.match(clean) if structure_level >= 3 else None
     ch_match = chapter_pattern.match(clean)
     sec_match = section_pattern.match(clean)
-    if ch_match and '節' not in clean[:8]:
+    if part_match and structure_level >= 3:
+        # 記錄當前篇名
+        part_num = part_match.group(1)
+        part_name = re.sub(r'\\s+\\d+-\\d+.*$', '', part_match.group(2)).strip()
+        part_name = re.sub(r'\\s+', '', part_name)
+        current_part_title = part_num + ' ' + part_name
+    elif ch_match and '節' not in clean[:8]:
         ch_num = ch_match.group(1)
         ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
         ch_name = re.sub(r'\\s+', '', ch_name)  # 去除章名中的多餘空格（如「負 債」→「負債」）
@@ -373,6 +385,8 @@ for line in merged:
         # 取頁碼（章-節 格式，取節號部分）
         book_page = int(ch_match.group(4)) if ch_match.group(4) else 1
         current_chapter = {'chapterTitle': title, 'chapterBookPage': book_page, 'sections': []}
+        if current_part_title:
+            current_chapter['partTitle'] = current_part_title
         structure.append(current_chapter)
     elif sec_match and current_chapter:
         sec_num = sec_match.group(1)
@@ -386,7 +400,7 @@ print(json.dumps(structure, ensure_ascii=False))
 `;
     const tmpScript = path.join(os.tmpdir(), `parse_toc_${Date.now()}.py`);
     fs.writeFileSync(tmpScript, script);
-    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
+    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}" ${structureLevel}`, { maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
     try { fs.unlinkSync(tmpScript); } catch {}
     const trimmed = stdout.trim();
     if (!trimmed) return [];
@@ -481,7 +495,8 @@ async function detectChapters(
   pageIndex?: Array<{ page: number; startChar: number; endChar: number; text: string }>,
   pdfPath?: string,
   pageOffset: number = 0,
-  rawTocData?: Array<{ level: number; title: string; page: number }> // 已儲存的書籤，优先於重新提取
+  rawTocData?: Array<{ level: number; title: string; page: number }>, // 已儲存的書籤，优先於重新提取
+  structureLevel: 2 | 3 | 4 = 2 // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節
 ): Promise<Array<{
   chapterNumber: number;
   title: string;
@@ -4322,6 +4337,7 @@ ${chapterText}`
   previewOutline: adminProcedure.input(z.object({
     pdfBase64: z.string(),
     fileName: z.string(),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional().default(2),
   })).mutation(async ({ input }) => {
     const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
     const tmpPath = path.join(os.tmpdir(), `preview-outline-${Date.now()}.pdf`);
@@ -4332,8 +4348,8 @@ ${chapterText}`
       const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
       // 同時執行章節偵測和目錄解析（節的結構）
       const [chapters, tocSections] = await Promise.all([
-        detectChapters(fullText, totalPages, pageIndex, tmpPath, 0),
-        parseTocSections(tmpPath),
+        detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel),
+        parseTocSections(tmpPath, input.structureLevel),
       ]);
 
       // 將目錄解析的節資訊對應到偵測到的章
