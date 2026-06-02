@@ -233,6 +233,7 @@ export const smartSolveAdminRouter = router({
       year: z.number().optional(),
       pdfBase64: z.string(),
       fileName: z.string(),
+      bookType: z.enum(['by_session', 'by_topic']).optional().default('by_session'),  // 書本類型
     }))
     .mutation(async ({ input, ctx }) => {
       const db2 = await getDb();
@@ -262,6 +263,7 @@ export const smartSolveAdminRouter = router({
         pdfUrl,
         pdfKey,
         totalPages,
+        bookType: input.bookType ?? 'by_session',
         processingStatus: "pending",
         processingStep: "等待 AI 場次偵測...",
         createdBy: ctx.user.id,
@@ -279,7 +281,7 @@ export const smartSolveAdminRouter = router({
     .input(z.object({
       solveBookId: z.number(),
       // 場次分類方式
-      sessionMode: z.enum(['auto', 'chapter', 'exam_year']).optional().default('auto'),
+      sessionMode: z.enum(['auto', 'chapter', 'exam_year', 'topic']).optional().default('auto'),
       // 拆解特性設定（偵測完成後套用到所有場次）
       questionTypeHint: z.enum(['multiple_choice_only', 'essay_only', 'mixed', 'auto']).optional().default('auto'),
       hasAnswer: z.boolean().optional().default(true),
@@ -317,6 +319,47 @@ export const smartSolveAdminRouter = router({
           const tocPages = pageTexts.slice(0, tocPageCount).map(p => p.text).join("\n");
 
           const uniqueMatches: Array<{ title: string; startPage: number }> = [];
+
+          // ===== 書本類型：按主題（by_topic）=====
+          // 偵測「主題X 標題」格式（如「主題1 刑法ABC」）
+          const bookTypeField = (book as any).bookType ?? 'by_session';
+          if (bookTypeField === 'by_topic' || input.sessionMode === 'topic') {
+            await db2.update(smartSolveBooks).set({ processingStep: '偵測主題格式...' }).where(eq(smartSolveBooks.id, input.solveBookId));
+
+            // 從目錄頁提取主題列表
+            // 格式：「主題1 刑法ABC ........... 1-1」
+            const topicTocLines = tocPages.split('\n');
+            const topicMatches: Array<{ topicNum: number; title: string; pageLabel: string }> = [];
+            const seenTopicNums = new Set<number>();
+            // 單行格式：「主題N 標題... N-1」
+            const topicLineRegex = /^主題(\d+)\s+(.+?)\s+(\d+)\s*-\s*1\s*$/;
+            for (const tline of topicTocLines) {
+              const tm = topicLineRegex.exec(tline.trim());
+              if (tm) {
+                const topicNum = parseInt(tm[1]);
+                const rawTitle = tm[2].replace(/[.．。·\s]+$/, '').trim();
+                const pageLabel = `${tm[3]}-1`;
+                if (rawTitle && !seenTopicNums.has(topicNum)) {
+                  seenTopicNums.add(topicNum);
+                  topicMatches.push({ topicNum, title: `主題${topicNum} ${rawTitle}`, pageLabel });
+                }
+              }
+            }
+
+            if (topicMatches.length >= 2) {
+              await db2.update(smartSolveBooks).set({ processingStep: `偵測到 ${topicMatches.length} 個主題，掃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
+              for (const tp of topicMatches) {
+                const topicNumStr = tp.pageLabel.split('-')[0].trim();
+                const labelPattern = new RegExp(`(?<!\\d)${topicNumStr}-\\s*1(?!\\d)`);
+                const found = pageTexts.slice(2).find(p => labelPattern.test(p.text));
+                if (found) {
+                  uniqueMatches.push({ title: tp.title, startPage: found.page });
+                }
+              }
+              uniqueMatches.sort((a, b) => a.startPage - b.startPage);
+              console.log(`[smartSolve] detectSessions: topic scan found ${uniqueMatches.length} topics`);
+            }
+          }
 
           // --- 策略 A：章節標題掃描 ---
           // 支援三種目錄格式：

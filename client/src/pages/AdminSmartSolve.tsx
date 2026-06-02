@@ -430,7 +430,7 @@ export default function AdminSmartSolve() {
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
-  const [detectSessionMode, setDetectSessionMode] = useState<'auto'|'chapter'|'exam_year'>('auto');
+  const [detectSessionMode, setDetectSessionMode] = useState<'auto'|'chapter'|'exam_year'|'topic'>('auto');
   const [detectQuestionTypeHint, setDetectQuestionTypeHint] = useState<'multiple_choice_only'|'essay_only'|'mixed'|'auto'>('auto');
   const [detectHasAnswer, setDetectHasAnswer] = useState(true);
   const [detectHasExplanation, setDetectHasExplanation] = useState(true);
@@ -1421,6 +1421,7 @@ export default function AdminSmartSolve() {
                   { value: 'auto', label: '自動判斷' },
                   { value: 'chapter', label: '以章節為分類' },
                   { value: 'exam_year', label: '以考試年份為分類' },
+                  { value: 'topic', label: '以主題為分類' },
                 ] as const).map(opt => (
                   <button key={opt.value} type="button"
                     className={`px-3 py-1 rounded-full text-xs border transition-colors ${
@@ -2145,12 +2146,13 @@ function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
   const [bookId, setBookId] = useState("");
+  const [bookType, setBookType] = useState<'by_session' | 'by_topic'>('by_session');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const upload = trpc.smartSolveAdmin.upload.useMutation({
-    onSuccess: () => { onSuccess(); setTitle(""); setYear(""); setBookId(""); setPdfFile(null); },
+    onSuccess: () => { onSuccess(); setTitle(""); setYear(""); setBookId(""); setBookType('by_session'); setPdfFile(null); },
     onError: (e) => { toast.error(e.message); setIsUploading(false); },
   });
 
@@ -2168,6 +2170,7 @@ function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
         bookId: parseInt(bookId),
         pdfBase64,
         fileName: pdfFile.name,
+        bookType,
       });
     } catch (e: any) {
       toast.error("轉換失敗：" + e.message);
@@ -2202,6 +2205,35 @@ function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div>
+            <Label>書本類型 *</Label>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setBookType('by_session')}
+                className={`p-3 rounded-lg border-2 text-left transition-colors ${
+                  bookType === 'by_session'
+                    ? 'border-blue-500 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <div className="font-medium text-sm">按場次</div>
+                <div className="text-xs text-gray-500 mt-0.5">年份/考試場次分類</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBookType('by_topic')}
+                className={`p-3 rounded-lg border-2 text-left transition-colors ${
+                  bookType === 'by_topic'
+                    ? 'border-orange-500 bg-orange-50 text-orange-700'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <div className="font-medium text-sm">按主題</div>
+                <div className="text-xs text-gray-500 mt-0.5">主題/章節分類</div>
+              </button>
+            </div>
           </div>
           <div>
             <Label>PDF 檔案 *</Label>
