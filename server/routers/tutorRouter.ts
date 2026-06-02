@@ -36,6 +36,7 @@ import {
   practiceWrongBook,
   pageTextCache,
   lessonPoints,
+  smartBookProgress,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -3102,10 +3103,56 @@ ${aiAnswer.slice(0, 1500)}
         };
       });
 
-      return { questions, total: allRows.length };
+            return { questions, total: allRows.length };
+    }),
+
+  // 儲存書本最後閱讀頁數
+  saveLastPage: protectedProcedure
+    .input(z.object({ bookId: z.number(), page: z.number().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const existing = await db.select({ id: smartBookProgress.id })
+        .from(smartBookProgress)
+        .where(and(
+          eq(smartBookProgress.bookId, input.bookId),
+          eq(smartBookProgress.userId, ctx.user.id),
+          eq(smartBookProgress.chapterId, 0)
+        ))
+        .limit(1);
+      if (existing.length > 0) {
+        await db.update(smartBookProgress)
+          .set({ lastPage: input.page })
+          .where(eq(smartBookProgress.id, existing[0].id));
+      } else {
+        await db.insert(smartBookProgress).values({
+          bookId: input.bookId,
+          userId: ctx.user.id,
+          chapterId: 0,
+          progressPercent: 0,
+          lastPage: input.page,
+        });
+      }
+      return { success: true };
+    }),
+
+  // 取得書本最後閱讀頁數
+  getLastPage: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { lastPage: 1 };
+      const rows = await db.select({ lastPage: smartBookProgress.lastPage })
+        .from(smartBookProgress)
+        .where(and(
+          eq(smartBookProgress.bookId, input.bookId),
+          eq(smartBookProgress.userId, ctx.user.id),
+          eq(smartBookProgress.chapterId, 0)
+        ))
+        .limit(1);
+      return { lastPage: rows[0]?.lastPage ?? 1 };
     }),
 });
-
 // ==================== 後台問答記錄 ====================
 export const tutorAdminRecordsRouter = router({
   // 取得所有問答記錄
@@ -4549,13 +4596,12 @@ export const aiClassroomRouter = router({
         ],
       });
 
-      return {
+            return {
         content: response.choices[0]?.message?.content ?? "",
         lessonPhase: "question" as const,
       };
-    }),
+        }),
 });
-
 // ==================== AI 課堂後台管理 ====================
 export const aiClassroomAdminRouter = router({
   /**

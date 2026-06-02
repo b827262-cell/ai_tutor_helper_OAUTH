@@ -2261,6 +2261,33 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   // ── PDF 圖片筆記（截圖畫板） ───────────────────────────────────────────────────────────────
   const utils = trpc.useUtils();
+
+  // ── 記住上次閱讀頁數 ──────────────────────────────────────────────────────────────────────────
+  const saveLastPageMutation = trpc.tutorChat.saveLastPage.useMutation();
+  const { data: lastPageData } = trpc.tutorChat.getLastPage.useQuery(
+    { bookId: bookId! },
+    { enabled: !!bookId, staleTime: Infinity }
+  );
+  // 初次載入書本時，跳到上次閱讀頁數
+  const lastPageRestoredRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (lastPageData?.lastPage && lastPageData.lastPage > 1 && lastPageRestoredRef.current !== bookId) {
+      lastPageRestoredRef.current = bookId ?? null;
+      setCurrentPage(lastPageData.lastPage);
+      setPageInputValue(String(lastPageData.lastPage));
+    }
+  }, [lastPageData, bookId]);
+  // 換頁時儲存（防抖 2 秒）
+  const saveLastPageTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => {
+    if (!bookId || currentPage < 1) return;
+    if (saveLastPageTimerRef.current) clearTimeout(saveLastPageTimerRef.current);
+    saveLastPageTimerRef.current = setTimeout(() => {
+      saveLastPageMutation.mutate({ bookId, page: currentPage });
+    }, 2000);
+    return () => { if (saveLastPageTimerRef.current) clearTimeout(saveLastPageTimerRef.current); };
+  }, [currentPage, bookId]);
+
   // ── 「這頁有考題嗎？」功能 ─────────────────────────────────────────────────────────────────────────────────────
   const [isLoadingQuiz, setIsLoadingQuiz] = React.useState(false);
   const [isLoadingChapterQuiz, setIsLoadingChapterQuiz] = React.useState(false);
