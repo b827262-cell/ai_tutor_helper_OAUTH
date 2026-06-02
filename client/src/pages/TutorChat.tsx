@@ -5968,6 +5968,8 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
   const isLoading = startLessonMutation.isPending || submitAnswerMutation.isPending || askQuestionMutation.isPending;
   const mainChapters = chapters?.filter(c => !c.parentChapterId) ?? [];
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(() => new Set());
+  const [expandedSubChapters, setExpandedSubChapters] = useState<Set<number>>(() => new Set());
+  const toggleSubExpand = (id: number) => setExpandedSubChapters(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
   const [expandedQuizzes, setExpandedQuizzes] = useState<Set<number>>(() => new Set()); // 收合的已答 quiz（key = conversation index）
   const toggleQuizExpand = (idx: number) => setExpandedQuizzes(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; });
   const [expandedHistory, setExpandedHistory] = useState<Set<number>>(() => new Set()); // 展開的歷史知識點（key = conversation index）
@@ -6088,14 +6090,26 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                           const subRec = recordMap.get(sub.id);
                           const subAccuracy = subRec && subRec.totalQuestions > 0 ? Math.round((subRec.correctCount / subRec.totalQuestions) * 100) : null;
                           const subHasProgress = subRec && (subRec.lastKnowledgePointIndex ?? 0) > 0;
+                          // 第三層：此子節下是否還有子節（節）
+                          const grandChildren = chapters?.filter(c => c.parentChapterId === sub.id) ?? [];
+                          const hasGrandChildren = grandChildren.length > 0;
+                          const isSubExpanded = expandedSubChapters.has(sub.id);
                           return (
                             <div key={sub.id} className="border-b border-border/50 last:border-b-0">
-                              <div className="px-4 py-3 flex items-center gap-3">
+                              <div
+                                className={`px-4 py-3 flex items-center gap-3 ${hasGrandChildren ? 'cursor-pointer hover:bg-muted/50' : ''} transition-all`}
+                                onClick={hasGrandChildren ? () => toggleSubExpand(sub.id) : undefined}
+                              >
                                 <div className="w-1.5 h-1.5 rounded-full bg-blue-400 flex-shrink-0 ml-2" />
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm truncate">{sub.title}</p>
+                                  {hasGrandChildren && (
+                                    <p className="text-xs text-muted-foreground mt-0.5">{grandChildren.length} 個小節</p>
+                                  )}
                                 </div>
-                                {subRec && (
+                                {hasGrandChildren ? (
+                                  <ChevronRight className={`w-3.5 h-3.5 text-muted-foreground flex-shrink-0 transition-transform ${isSubExpanded ? 'rotate-90' : ''}`} />
+                                ) : subRec ? (
                                   <div className="flex items-center gap-1.5 flex-shrink-0">
                                     {subRec.isCompleted ? (
                                       <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成{subAccuracy !== null ? ` · 理解 ${subAccuracy}%` : ''}</span>
@@ -6105,24 +6119,74 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
                                     )}
                                   </div>
-                                )}
+                                ) : null}
                               </div>
-                              <div className="px-4 pb-3 flex gap-2">
-                                {subHasProgress ? (
-                                  <>
-                                    <button onClick={() => handleStartLesson(sub.id, sub.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-blue-400 text-blue-600 font-medium hover:bg-blue-50 transition-colors">
-                                      ▶ 繼續上次（第 {subRec!.lastKnowledgePointIndex} 題）
+                              {/* 第二層無子節：顯示開始按鈕 */}
+                              {!hasGrandChildren && (
+                                <div className="px-4 pb-3 flex gap-2">
+                                  {subHasProgress ? (
+                                    <>
+                                      <button onClick={() => handleStartLesson(sub.id, sub.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-blue-400 text-blue-600 font-medium hover:bg-blue-50 transition-colors">
+                                        ▶ 繼續上次（第 {subRec!.lastKnowledgePointIndex} 題）
+                                      </button>
+                                      <button onClick={() => handleStartLesson(sub.id, sub.title, true)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors">
+                                        從頭開始
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button onClick={() => handleStartLesson(sub.id, sub.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1">
+                                      開始學習 <ChevronRight className="w-3 h-3" />
                                     </button>
-                                    <button onClick={() => handleStartLesson(sub.id, sub.title, true)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors">
-                                      從頭開始
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button onClick={() => handleStartLesson(sub.id, sub.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1">
-                                    開始學習 <ChevronRight className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </div>
+                                  )}
+                                </div>
+                              )}
+                              {/* 第三層：展開後顯示孫節 */}
+                              {hasGrandChildren && isSubExpanded && (
+                                <div className="border-t border-border/30 bg-muted/30">
+                                  {grandChildren.map((grand) => {
+                                    const grandRec = recordMap.get(grand.id);
+                                    const grandAccuracy = grandRec && grandRec.totalQuestions > 0 ? Math.round((grandRec.correctCount / grandRec.totalQuestions) * 100) : null;
+                                    const grandHasProgress = grandRec && (grandRec.lastKnowledgePointIndex ?? 0) > 0;
+                                    return (
+                                      <div key={grand.id} className="border-b border-border/30 last:border-b-0">
+                                        <div className="px-4 py-2.5 flex items-center gap-3">
+                                          <div className="w-1 h-1 rounded-full bg-indigo-300 flex-shrink-0 ml-6" />
+                                          <div className="flex-1 min-w-0">
+                                            <p className="text-sm truncate text-muted-foreground">{grand.title}</p>
+                                          </div>
+                                          {grandRec && (
+                                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                                              {grandRec.isCompleted ? (
+                                                <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ 完成{grandAccuracy !== null ? ` · ${grandAccuracy}%` : ''}</span>
+                                              ) : (grandRec.lastKnowledgePointIndex ?? 0) > 0 ? (
+                                                <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">學到 {grandRec.lastKnowledgePointIndex}</span>
+                                              ) : (
+                                                <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">進行中</span>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="px-4 pb-2.5 pl-12 flex gap-2">
+                                          {grandHasProgress ? (
+                                            <>
+                                              <button onClick={() => handleStartLesson(grand.id, grand.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-blue-400 text-blue-600 font-medium hover:bg-blue-50 transition-colors">
+                                                ▶ 繼續上次（第 {grandRec!.lastKnowledgePointIndex} 題）
+                                              </button>
+                                              <button onClick={() => handleStartLesson(grand.id, grand.title, true)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors">
+                                                從頭開始
+                                              </button>
+                                            </>
+                                          ) : (
+                                            <button onClick={() => handleStartLesson(grand.id, grand.title, false)} className="flex-1 text-xs py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1">
+                                              開始學習 <ChevronRight className="w-3 h-3" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
