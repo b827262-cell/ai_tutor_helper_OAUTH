@@ -412,11 +412,16 @@ for line in merged:
         book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
         current_chapter['sections'].append({'title': title, 'bookPage': book_page})
 
+import sys as _sys
+_sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\n')
+for _ch in structure[:3]:
+    _sys.stderr.write(f'  ch: {_ch["chapterTitle"]} bookPage={_ch["chapterBookPage"]} secs={len(_ch["sections"])} partTitle={_ch.get("partTitle","")}\n')
 print(json.dumps(structure, ensure_ascii=False))
 `;
     const tmpScript = path.join(os.tmpdir(), `parse_toc_${Date.now()}.py`);
     fs.writeFileSync(tmpScript, script);
-    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}" ${structureLevel}`, { maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
+    const { stdout, stderr: tocStderr } = await execAsync(`python3 "${tmpScript}" "${pdfPath}" ${structureLevel}`, { maxBuffer: 2 * 1024 * 1024, timeout: 30000 });
+    if (tocStderr) console.log(`[parseTocSections stderr] ${tocStderr.slice(0, 500)}`);
     try { fs.unlinkSync(tmpScript); } catch {}
     const trimmed = stdout.trim();
     if (!trimmed) return [];
@@ -539,10 +544,79 @@ async function detectChapters(
         let topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
         console.log(`[detectChapters] 正規化後 Level1 章數: ${topLevel.length}, 有篇: ${hasParts}, 前3個: ${topLevel.slice(0,3).map(t=>t.title).join(' | ')}`);
 
-        // 【新增】非標準格式書籤處理：從書籤標題中提取「第X章」
-        // 例如「01－1～37＋1第1章」→「第1章」
+        // 【新增】非標準格式書籤處理：從書籤標題中提取「第X篇第X章」
+        // 例如「01－01～23＋1第1篇第1章」→ 篇:「第1篇」章:「第1章」
         if (topLevel.length === 0 && !hasParts) {
           const allLevel1 = toc.filter(t => t.level === 1);
+          // 先嘗試提取含「第X篇第X章」格式的書籤（三層結構）
+          const partChapterPattern = /第(\d+|[零〇一二三四五六七八九十百]+)篇.*?第(\d+|[零〇一二三四五六七八九十百]+)章/;
+          const hasPartChapterFormat = allLevel1.some(t => partChapterPattern.test(t.title));
+          
+          if (hasPartChapterFormat && structureLevel >= 3) {
+            // 三層結構：從書籤標題中提取篇和章，建立虛擬的三層 TOC
+            const virtualToc: Array<{ level: number; title: string; page: number }> = [];
+            let lastPartTitle = '';
+            let lastPartNum = '';
+            for (const t of allLevel1) {
+              if (isNonChapterBookmark(t.title)) continue;
+              const pcMatch = t.title.match(/第(\d+|[零〇一二三四五六七八九十百]+)篇.*?第(\d+|[零〇一二三四五六七八九十百]+)章/);
+              const partOnlyMatch = !pcMatch && t.title.match(/第(\d+|[零〇一二三四五六七八九十百]+)篇/);
+              if (pcMatch) {
+                const partNum = pcMatch[1];
+                const chNum = pcMatch[2];
+                const partTitle = `第${partNum}篇`;
+                if (partTitle !== lastPartTitle) {
+                  // 新篇：加入虛擬篇書籤（用第一個屬於此篇的章的頁碼）
+                  virtualToc.push({ level: 0, title: partTitle, page: t.page });
+                  lastPartTitle = partTitle;
+                  lastPartNum = partNum;
+                }
+                virtualToc.push({ level: 1, title: `第${chNum}章`, page: t.page });
+              } else if (partOnlyMatch) {
+                // 篇扉頁書籤（如「01－00＋1第1篇扉頁」），跳過
+                continue;
+              } else {
+                const cleanTitle = extractCleanChapterTitle(t.title);
+                if (cleanTitle) virtualToc.push({ level: 1, title: cleanTitle, page: t.page });
+              }
+            }
+            if (virtualToc.some(t => t.level === 0)) {
+              console.log(`[detectChapters] 非標準書籤三層結構: ${virtualToc.filter(t=>t.level===0).length} 篇, ${virtualToc.filter(t=>t.level===1).length} 章`);
+              // 重新走三層路徑（用虛擬 TOC 替換 toc）
+              const vParts = virtualToc.filter(t => t.level === 0);
+              const vChapters = virtualToc.filter(t => t.level === 1);
+              const result: Array<{
+                chapterNumber: number;
+                title: string;
+                startPage: number;
+                endPage: number;
+                partTitle?: string;
+                sections?: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
+              }> = [];
+              let chapterCount = 0;
+              for (let pi = 0; pi < vParts.length; pi++) {
+                const part = vParts[pi];
+                const partEnd = pi + 1 < vParts.length ? vParts[pi + 1].page - 1 : totalPages;
+                const partChapters = vChapters.filter(ch => ch.page >= part.page && ch.page <= partEnd);
+                for (let ci = 0; ci < partChapters.length; ci++) {
+                  const ch = partChapters[ci];
+                  const chEnd = ci + 1 < partChapters.length ? partChapters[ci + 1].page - 1 : partEnd;
+                  chapterCount++;
+                  result.push({
+                    chapterNumber: chapterCount,
+                    title: ch.title, // 章名後續在 previewOutline 的 chapterSectionsMap 中補充
+                    startPage: ch.page,
+                    endPage: chEnd,
+                    partTitle: part.title,
+                  });
+                  console.log(`[detectChapters] 非標準三層: ${part.title} > ${ch.title} → PDF頁 ${ch.page}-${chEnd}`);
+                }
+              }
+              if (result.length > 0) return result;
+            }
+          }
+          
+          // 兩層結構：只提取章
           const extractedChapters = allLevel1
             .filter(t => !isNonChapterBookmark(t.title)) // 跳過自序、目錄、版權頁等
             .map(t => {
