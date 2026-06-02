@@ -333,6 +333,37 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
     if (response.ok) {
       const result = (await response.json()) as InvokeResult;
+      // 防禦性檢查：API 偶爾回傳非標準格式（choices 不是 array 或為空）
+      if (!result || !Array.isArray(result.choices) || result.choices.length === 0) {
+        const raw = result as any;
+        console.error('[LLM] Unexpected response format (choices missing/empty):', JSON.stringify(raw).slice(0, 500));
+        // 嘗試從各種非標準欄位修復
+        const fallbackContent =
+          raw?.content ??
+          raw?.text ??
+          raw?.message?.content ??
+          raw?.candidates?.[0]?.content?.parts?.[0]?.text ??
+          null;
+        if (fallbackContent) {
+          return {
+            id: raw?.id ?? `fallback-${Date.now()}`,
+            created: raw?.created ?? Math.floor(Date.now() / 1000),
+            model: raw?.model ?? 'unknown',
+            choices: [{
+              index: 0,
+              message: { role: 'assistant' as Role, content: String(fallbackContent) },
+              finish_reason: 'stop',
+            }],
+          };
+        }
+        // 無法修復時重試
+        if (attempt < MAX_RETRIES) {
+          console.warn(`[LLM] Empty/invalid choices, retrying... (attempt ${attempt + 1}/${MAX_RETRIES})`);
+          await sleep(BASE_DELAY_MS);
+          continue;
+        }
+        throw new Error(`LLM returned empty or invalid choices: ${JSON.stringify(raw).slice(0, 200)}`);
+      }
       // 過濾掉 Gemini thinking 標籤，只保留實際回答內容
       for (const choice of result.choices) {
         if (typeof choice.message.content === 'string') {
