@@ -4498,6 +4498,7 @@ ${chapterText}`
         chapterSectionsMap.set(tocCh.chapterTitle.replace(/\s+/g, ' ').trim(), data);
       }
 
+      console.log(`[previewOutline] tocSections.length=${tocSections.length} chapterSectionsMap.size=${chapterSectionsMap.size} mapKeys=${JSON.stringify(Array.from(chapterSectionsMap.keys()).slice(0,8))}`);
       return {
         totalPages,
         chapters: chapters.map((ch, i) => {
