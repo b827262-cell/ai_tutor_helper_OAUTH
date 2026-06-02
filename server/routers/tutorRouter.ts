@@ -1341,6 +1341,26 @@ export const tutorChatRouter = router({
         sessionId = newSession.id;
       }
 
+      // 3. 將 base64 data URL 上傳到 S3，取得公開 URL（Manus API 不接受 data URL）
+      let normalizedImageUrls: string[] | null = null;
+      if (input.imageUrls && input.imageUrls.length > 0) {
+        const { storagePut } = await import("../storage.js");
+        normalizedImageUrls = await Promise.all(
+          input.imageUrls.map(async (url: string, idx: number) => {
+            if (url.startsWith("data:")) {
+              const base64Data = url.replace(/^data:[^;]+;base64,/, "");
+              const mimeType = url.match(/data:([^;]+);/)?.[1] || "image/png";
+              const ext = mimeType.split("/")[1] || "png";
+              const buffer = Buffer.from(base64Data, "base64");
+              const key = `chat-images/${ctx.user.id}/${now}-${idx}.${ext}`;
+              const { url: s3Url } = await storagePut(key, buffer, mimeType);
+              return s3Url;
+            }
+            return url; // 已是 https:// URL，直接使用
+          })
+        );
+      }
+
       // 3. 儲存使用者訊息
       await db.insert(tutorChatMessages).values({
         sessionId,
@@ -1348,7 +1368,7 @@ export const tutorChatRouter = router({
         role: "user",
         content: input.question,
         sources: null,
-        imageUrls: input.imageUrls ?? null,
+        imageUrls: normalizedImageUrls ?? null,
         createdAt: now,
       });
 
@@ -1660,7 +1680,7 @@ export const tutorChatRouter = router({
       }
 
       // 5b. 圖片相關性檢查（有圖片時先判斷是否與書本主題相關）
-      if (input.imageUrls && input.imageUrls.length > 0 && !isCasual) {
+      if (normalizedImageUrls && normalizedImageUrls.length > 0 && !isCasual) {
         try {
           const relevanceCheck = await invokeLLM({
             messages: [
@@ -1674,7 +1694,7 @@ export const tutorChatRouter = router({
                 role: "user",
                 content: [
                   { type: "text" as const, text: `問題：${input.question}\n請判斷此圖片是否與「${book.title}」相關` },
-                  ...input.imageUrls.map(url => ({ type: "image_url" as const, image_url: { url, detail: "low" as const } })),
+                  ...normalizedImageUrls.map(url => ({ type: "image_url" as const, image_url: { url, detail: "low" as const } })),
                 ],
               },
             ],
@@ -1853,9 +1873,9 @@ ${(book as any).teacherBio ? `- 老師介紹：${(book as any).teacherBio}` : ''
           }${chapterContent}${chapterQAContent}${unitQAContent}${examContent}${lessonPointContent}${cachedPageContent}${notesContent}`;
 
       // 當有圖片時，在文字前加入圖片解題提示，讓 AI 優先識別圖片中的題目
-      const hasImages = input.imageUrls && input.imageUrls.length > 0;
+      const hasImages = normalizedImageUrls && normalizedImageUrls.length > 0;
       const imageHint = hasImages
-        ? `【圖片說明】學生上傳了 ${input.imageUrls!.length} 張圖片。請仔細閱讀圖片中的所有內容（可能包含題目、選項、計算過程等），並直接針對圖片內容進行解答。若學生的文字問題是「請解答」、「幫我解這題」等簡短指令，代表要解答圖片中的題目，請直接解題，不要反問學生問題是什麼。\n\n`
+        ? `【圖片說明】學生上傳了 ${normalizedImageUrls!.length} 張圖片。請仔細閱讀圖片中的所有內容（可能包含題目、選項、計算過程等），並直接針對圖片內容進行解答。若學生的文字問題是「請解答」、「幫我解這題」等簡短指令，代表要解答圖片中的題目，請直接解題，不要反問學生問題是什麼。\n\n`
         : '';
 
       const baseUserTextWithImageHint = isCasual
@@ -1868,7 +1888,7 @@ ${(book as any).teacherBio ? `- 老師介紹：${(book as any).teacherBio}` : ''
         (hasImages && !isCasual)
           ? [
               { type: "text", text: baseUserTextWithImageHint },
-              ...input.imageUrls!.map(url => ({ type: "image_url", image_url: { url, detail: "high" } })),
+              ...normalizedImageUrls!.map(url => ({ type: "image_url", image_url: { url, detail: "high" } })),
             ]
           : baseUserTextWithImageHint;
 

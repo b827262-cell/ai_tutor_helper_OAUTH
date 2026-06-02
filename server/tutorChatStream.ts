@@ -103,6 +103,26 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       sessionId = newSession.id;
     }
 
+    // 3. 將 base64 data URL 上傳到 S3，取得公開 URL（Manus API 不接受 data URL）
+    let normalizedImageUrls: string[] | null = null;
+    if (imageUrls && imageUrls.length > 0) {
+      const { storagePut } = await import("./storage.js");
+      normalizedImageUrls = await Promise.all(
+        imageUrls.map(async (url: string, idx: number) => {
+          if (url.startsWith("data:")) {
+            const base64Data = url.replace(/^data:[^;]+;base64,/, "");
+            const mimeType = url.match(/data:([^;]+);/)?.[1] || "image/png";
+            const ext = mimeType.split("/")[1] || "png";
+            const buffer = Buffer.from(base64Data, "base64");
+            const key = `chat-images/${user.id}/${now}-${idx}.${ext}`;
+            const { url: s3Url } = await storagePut(key, buffer, mimeType);
+            return s3Url;
+          }
+          return url; // 已是 https:// URL，直接使用
+        })
+      );
+    }
+
     // 3. 儲存使用者訊息
     await db.insert(tutorChatMessages).values({
       sessionId,
@@ -110,7 +130,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       role: "user",
       content: question,
       sources: null,
-      imageUrls: imageUrls ?? null,
+      imageUrls: normalizedImageUrls ?? null,
       createdAt: now,
     });
 
@@ -560,10 +580,10 @@ ${book.author ? `\n【作者資訊（必須嚴格遵守）】\n- 本書作者：
           bookContent ? `\n【相關講義內容】\n${bookContent.slice(0, 5000)}` : isBookMetaQuestion ? "（此問題為書本基本資訊查詢，請直接使用上方【書本基本資訊】中的資料回答，不需要搜尋講義頁面。）" : "（未找到直接相關的講義頁面，請根據書本主題盡力回答）"
         }${chapterContent}${unitQAContent}${examContent}`;
 
-    const userMsgContent = (imageUrls && imageUrls.length > 0 && !isCasual)
+    const userMsgContent = (normalizedImageUrls && normalizedImageUrls.length > 0 && !isCasual)
       ? [
           { type: "text", text: baseUserText },
-          ...imageUrls.map((url: string) => ({ type: "image_url", image_url: { url, detail: "high" } })),
+          ...normalizedImageUrls.map((url: string) => ({ type: "image_url", image_url: { url, detail: "high" } })),
         ]
       : baseUserText;
 
