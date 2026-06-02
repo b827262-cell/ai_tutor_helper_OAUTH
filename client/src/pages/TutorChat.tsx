@@ -189,7 +189,7 @@ function QuizCardGroup({ questions, solveBookId, solveBookTitle, sessionTitle, m
   matchMethod?: string | null;
   bookId?: number;
   chapterId?: number;
-  onViewInSolveTab?: (sessionId: number, solveBookId: number) => void;
+  onViewInSolveTab?: (sessionId: number, solveBookId: number, questionId: number) => void;
 }) {
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const quiz = questions[currentIndex];
@@ -230,7 +230,7 @@ function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPr
   onNext: () => void;
   bookId?: number;
   chapterId?: number;
-  onViewInSolveTab?: (sessionId: number, solveBookId: number) => void;
+  onViewInSolveTab?: (sessionId: number, solveBookId: number, questionId: number) => void;
 }) {
   const [selectedAnswer, setSelectedAnswer] = React.useState<string | null>(null);
   const [showAnswer, setShowAnswer] = React.useState(false);
@@ -270,8 +270,8 @@ function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPr
 
   const handleViewInSolveBook = () => {
     if (solveBookId && quiz.sessionId && onViewInSolveTab) {
-      // 切換到同頁面的智能題庫 tab
-      onViewInSolveTab(quiz.sessionId, solveBookId);
+      // 切換到同頁面的智能題庫 tab，並傳入 questionId 直接跳到那道題
+      onViewInSolveTab(quiz.sessionId, solveBookId, quiz.id);
     } else if (solveBookId && quiz.pdfPage) {
       // fallback：跳轉到獨立頁面
       const sessionParam = quiz.sessionId ? `&sessionId=${quiz.sessionId}` : '';
@@ -2194,7 +2194,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   subjectId?: number;
   externalJumpPage?: number;
   onJumpConsumed?: () => void;
-  onSwitchToSolveTab?: (sessionId: number, solveBookId: number) => void;
+  onSwitchToSolveTab?: (sessionId: number, solveBookId: number, questionId?: number) => void;
 }) {
   const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   // 書本選擇器：若有 subjectId 則只取該類科的公開書本，否則取得所有公開書本
@@ -4036,7 +4036,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             matchMethod={msg.quizData.matchMethod}
                             bookId={bookId}
                             chapterId={selectedChapterId ?? undefined}
-                            onViewInSolveTab={(sessionId, solveBookId) => { onSwitchToSolveTab?.(sessionId, solveBookId); }}
+                            onViewInSolveTab={(sessionId, solveBookId, questionId) => { onSwitchToSolveTab?.(sessionId, solveBookId, questionId); }}
                           />
                         )}
                       </div>
@@ -4521,6 +4521,7 @@ export default function TutorChat() {
   const [solveTabSessionId, setSolveTabSessionId] = useState<number | null>(null);
   const [solveTabSolveBookId, setSolveTabSolveBookId] = useState<number | null>(null);
   const [solveTabKey, setSolveTabKey] = useState(0); // 每次切換到 solve tab 時遞增，強制重新掛載 SmartSolveTab
+  const [solveTabQuestionId, setSolveTabQuestionId] = useState<number | null>(null);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // TutorChat Tab 開關
   const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery();
@@ -5158,6 +5159,7 @@ export default function TutorChat() {
             onAskAI={(q) => { setInput(q); setActiveTab('chat'); setTimeout(() => textareaRef.current?.focus(), 100); }}
             initialSessionId={solveTabSessionId}
             initialSolveBookId={solveTabSolveBookId}
+            initialQuestionId={solveTabQuestionId}
           />
         </div>
       )}
@@ -5170,7 +5172,7 @@ export default function TutorChat() {
 
       {/* 章節瀏覽 Tab（用 display:none 隱藏而非條件渲染，保持 state 不被清空） */}
       <div className="flex-1 overflow-hidden min-h-0 flex flex-col" style={{ display: activeTab === 'chapters' ? 'flex' : 'none' }}>
-        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} externalJumpPage={chaptersJumpPage ?? undefined} onJumpConsumed={() => setChaptersJumpPage(null)} onSwitchToSolveTab={(sessionId, solveBookId) => { setSolveTabSessionId(sessionId); setSolveTabSolveBookId(solveBookId); setSolveTabKey(k => k + 1); setActiveTab('solve'); }} />
+        <ChaptersTab bookId={bookIdNum} pdfUrl={book?.pdfUrl} onAskAboutChapter={handleAskAboutChapter} fontSize={chatFontSize} externalMessages={chapterChatMessages} onMessagesChange={setChapterChatMessages} externalSessionId={chapterSessionId} onSessionIdChange={setChapterSessionId} subjectId={subjectIdFromUrl} externalJumpPage={chaptersJumpPage ?? undefined} onJumpConsumed={() => setChaptersJumpPage(null)} onSwitchToSolveTab={(sessionId, solveBookId, questionId) => { setSolveTabSessionId(sessionId); setSolveTabSolveBookId(solveBookId); setSolveTabQuestionId(questionId ?? null); setSolveTabKey(k => k + 1); setActiveTab('solve'); }} />
       </div>
 
       {/* AI 課堂 Tab */}

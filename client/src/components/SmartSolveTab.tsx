@@ -57,6 +57,7 @@ export function SmartSolveTab({
   subjectName,
   initialSessionId,
   initialSolveBookId,
+  initialQuestionId,
 }: {
   smartBookId: number;
   onAskAI?: (q: string) => void;
@@ -64,6 +65,7 @@ export function SmartSolveTab({
   subjectName?: string;
   initialSessionId?: number | null;
   initialSolveBookId?: number | null;
+  initialQuestionId?: number | null;
 }) {
   const [subView, setSubView] = useState<SubView>(
     initialSessionId && initialSolveBookId ? "practice" : "books"
@@ -129,6 +131,7 @@ export function SmartSolveTab({
           bookId={bookId}
           subjectName={subjectName}
           typeFilter={practiceTypeFilter}
+          initialQuestionId={initialQuestionId}
         />
       )}
       {subView === "wrong-answers" && selectedSolveBookId && (
@@ -371,6 +374,7 @@ function PracticeView({
   bookId,
   subjectName,
   typeFilter = "all",
+  initialQuestionId,
 }: {
   solveBookId: number;
   sessionId: number;
@@ -379,10 +383,12 @@ function PracticeView({
   bookId?: number;
   subjectName?: string;
   typeFilter?: "all" | "multiple_choice" | "essay";
+  initialQuestionId?: number | null;
 }) {
   const { data: bookDetail } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: questions, isLoading, refetch } = trpc.smartSolveStudent.getSessionQuestions.useQuery({ sessionId });
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [initialQuestionApplied, setInitialQuestionApplied] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false); // 預設不顯示解析，作答後再顯示
   const [essayAnswer, setEssayAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -426,6 +432,17 @@ function PracticeView({
     : questions?.filter(q => q.questionType === typeFilter);
   const currentQuestion = filteredQuestions?.[currentIdx];
   const pdfUrl = bookDetail?.book?.pdfUrl;
+
+  // 題目載入後，若有 initialQuestionId 則跳到對應題目（只執行一次）
+  useEffect(() => {
+    if (!initialQuestionApplied && initialQuestionId && filteredQuestions && filteredQuestions.length > 0) {
+      const idx = filteredQuestions.findIndex(q => q.id === initialQuestionId);
+      if (idx >= 0) {
+        setCurrentIdx(idx);
+      }
+      setInitialQuestionApplied(true);
+    }
+  }, [filteredQuestions, initialQuestionId, initialQuestionApplied]);
 
   useEffect(() => {
     // 已作答過的題目自動顯示解析，未作答的題目隱藏解析
