@@ -412,10 +412,9 @@ for line in merged:
         book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
         current_chapter['sections'].append({'title': title, 'bookPage': book_page})
 
-import sys as _sys
-_sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\n')
+sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\n')
 for _ch in structure[:3]:
-    _sys.stderr.write(f'  ch: {_ch["chapterTitle"]} bookPage={_ch["chapterBookPage"]} secs={len(_ch["sections"])} partTitle={_ch.get("partTitle","")}\n')
+    sys.stderr.write(f'  ch: {_ch["chapterTitle"]} bookPage={_ch["chapterBookPage"]} secs={len(_ch["sections"])} partTitle={_ch.get("partTitle","")}\n')
 print(json.dumps(structure, ensure_ascii=False))
 `;
     const tmpScript = path.join(os.tmpdir(), `parse_toc_${Date.now()}.py`);
