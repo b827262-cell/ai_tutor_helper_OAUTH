@@ -4036,7 +4036,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             matchMethod={msg.quizData.matchMethod}
                             bookId={bookId}
                             chapterId={selectedChapterId ?? undefined}
-                            onViewInSolveTab={(sessionId, solveBookId) => { setSolveTabSessionId(sessionId); setSolveTabSolveBookId(solveBookId); setSolveTabKey(k => k + 1); setActiveTab('solve'); }}
+                            onViewInSolveTab={(sessionId, solveBookId) => { onSwitchToSolveTab?.(sessionId, solveBookId); }}
                           />
                         )}
                       </div>
