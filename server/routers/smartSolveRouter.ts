@@ -2942,7 +2942,13 @@ export const smartSolveStudentRouter = router({
       if (question.pdfPage) {
         const matched = chapters.find(ch => ch.startPage <= question.pdfPage! && ch.endPage >= question.pdfPage!);
         if (matched) {
-          return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage };
+          return {
+            chapterId: matched.id,
+            chapterTitle: matched.title,
+            startPage: matched.startPage,
+            reason: `依 PDF 頁碼（第 ${question.pdfPage} 頁）落在此章節範圍（第 ${matched.startPage}-${matched.endPage} 頁）`,
+            matchMethod: 'page' as const,
+          };
         }
       }
 
@@ -2969,7 +2975,7 @@ export const smartSolveStudentRouter = router({
         const parsed = JSON.parse(resp.choices[0].message.content as string) as { chapterId: number; reason: string };
         const matched = chapters.find(ch => ch.id === parsed.chapterId);
         if (!matched) return { chapterId: null, chapterTitle: null, startPage: null };
-        return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage, reason: parsed.reason };
+        return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage, reason: parsed.reason, matchMethod: 'llm' as const };
       } catch {
         return { chapterId: null, chapterTitle: null, startPage: null };
       }

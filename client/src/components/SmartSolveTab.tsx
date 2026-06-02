@@ -754,6 +754,8 @@ function PracticeView({
                 optimisticAnswer={optimisticAnswer}
                 chapterTitle={chapterAnalysis?.chapterTitle ?? null}
                 chapterStartPage={chapterAnalysis?.startPage ?? null}
+                chapterReason={chapterAnalysis?.reason ?? null}
+                chapterMatchMethod={chapterAnalysis?.matchMethod ?? null}
                 chapterAnalyzing={chapterAnalyzing}
                 onSwitchToChapters={onSwitchToChapters}
               />
@@ -788,6 +790,8 @@ function QuestionCard({
   optimisticAnswer,
   chapterTitle,
   chapterStartPage,
+  chapterReason,
+  chapterMatchMethod,
   chapterAnalyzing,
   onSwitchToChapters,
 }: {
@@ -812,6 +816,8 @@ function QuestionCard({
   optimisticAnswer?: string | null;
   chapterTitle?: string | null;
   chapterStartPage?: number | null;
+  chapterReason?: string | null;
+  chapterMatchMethod?: 'page' | 'llm' | null;
   chapterAnalyzing?: boolean;
   onSwitchToChapters?: (page: number) => void;
 }) {
@@ -1185,7 +1191,7 @@ function QuestionCard({
 
       {/* 對應章節按鈕（只有在 onSwitchToChapters 存在時才顯示） */}
       {onSwitchToChapters && (
-        <div className="flex">
+        <div className="flex flex-col gap-1">
           <Button
             variant="outline"
             size="sm"
@@ -1203,6 +1209,19 @@ function QuestionCard({
               <><MapPin className="w-4 h-4 mr-1" />對應章節（無法判斷）</>
             )}
           </Button>
+          {/* 判斷依據說明 */}
+          {chapterReason && !chapterAnalyzing && (
+            <p className="text-xs text-muted-foreground px-1 flex items-start gap-1">
+              <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
+                chapterMatchMethod === 'page'
+                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400'
+                  : 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400'
+              }`}>
+                {chapterMatchMethod === 'page' ? '頁碼比對' : 'AI 判斷'}
+              </span>
+              <span>{chapterReason}</span>
+            </p>
+          )}
         </div>
       )}
 
