@@ -4057,7 +4057,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
                 { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary' },
-                { label: '這頁考點是什麼', q: `第 ${currentPage} 頁有哪些常考的考點？`, quickType: 'exam_points' },
                 { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example' },
               ].map(({ label, q, quickType }) => (
                 <button
@@ -4082,15 +4081,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   }}
                 >{label}</button>
               ))}
-              {/* 這頁有考題嗎？按鈕（特殊：直接呼叫 handleFetchPageQuiz） */}
-              <button
-                className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-amber-200"
-                disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
-                onClick={() => handleFetchPageQuiz('page')}
-              >
-                {isLoadingQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📋 '}
-                這頁有考題？
-              </button>
               {/* 本章有考題嗎？按鈕 */}
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"
