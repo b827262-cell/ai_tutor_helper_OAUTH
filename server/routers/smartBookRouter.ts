@@ -332,15 +332,24 @@ async function parseTocSections(
     const script = `
 import fitz, re, sys, json
 doc = fitz.open(sys.argv[1])
-# 掃描前 15 頁找目錄（只取含多個 N-M 格式頁碼的頁面）
+structure_level_early = int(sys.argv[2]) if len(sys.argv) > 2 else 2
+# 掃描前 20 頁找目錄（只取含多個 N-M 格式頁碼的頁面）
 toc_text = ''
-for i in range(min(15, doc.page_count)):
+for i in range(min(20, doc.page_count)):
     page = doc[i]
     text = page.get_text()
-    # 目錄頁特徵：含有第X章，且有 3 個以上 N-M 格式頁碼
+    # 目錄頁特徵：含有第X章或第X篇，且有 3 個以上 N-M 格式頁碼
     nm_count = len(re.findall(r'\\d+-\\d+', text))
-    if re.search(r'第[零一二三四五六七八九十百\\d]+章', text) and nm_count >= 3:
+    has_chapter = bool(re.search(r'第[零一二三四五六七八九十百\\d]+章', text))
+    # 篇識別：支援「第X篇」和「總則篇」、「分則篇」等格式
+    has_part = bool(re.search(r'(第[零一二三四五六七八九十百\\d]+篇|[一-鿿]{2,6}篇)', text)) if structure_level_early >= 3 else False
+    if (has_chapter or has_part) and nm_count >= 3:
         toc_text += text + '\\n'
+    elif (has_chapter or has_part) and nm_count >= 1:
+        # 部分目錄頁可能頁碼格式不同（如純數字），也納入
+        plain_page_count = len(re.findall(r'(?:^|\\s)(\\d{1,4})(?:\\s|$)', text))
+        if plain_page_count >= 3:
+            toc_text += text + '\\n'
 
 # 把所有行整理，去掉空行
 raw_lines = [l.strip() for l in toc_text.split('\\n') if l.strip()]
@@ -354,8 +363,11 @@ for line in raw_lines:
     else:
         merged.append(line)
 
-# 篇：第X篇 標題 ... N-M
+# 篇：第X篇 標題 ... N-M 或 總則篇/分則篇 等
+# 格式1：第X篇 標題
 part_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+篇)\\s*(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
+# 格式2：總則篇/分則篇 等不含「第X」的篇名
+part_pattern2 = re.compile(r'^([一-鿿]{2,6}篇)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 # 章：第X章 標題 ... N-M（頁碼可能已合併到同行）
 chapter_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+章)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 # 節：第X節 標題 ... N-M
@@ -371,12 +383,16 @@ for line in merged:
     part_match = part_pattern.match(clean) if structure_level >= 3 else None
     ch_match = chapter_pattern.match(clean)
     sec_match = section_pattern.match(clean)
+    part_match2 = part_pattern2.match(clean) if structure_level >= 3 else None
     if part_match and structure_level >= 3:
-        # 記錄當前篇名
+        # 記錄當前篇名（格式1：第X篇 標題）
         part_num = part_match.group(1)
         part_name = re.sub(r'\\s+\\d+-\\d+.*$', '', part_match.group(2)).strip()
         part_name = re.sub(r'\\s+', '', part_name)
         current_part_title = part_num + ' ' + part_name
+    elif part_match2 and structure_level >= 3:
+        # 記錄當前篇名（格式2：總則篇/分則篇）
+        current_part_title = part_match2.group(1)
     elif ch_match and '節' not in clean[:8]:
         ch_num = ch_match.group(1)
         ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
@@ -4373,12 +4389,12 @@ ${chapterText}`
       };
 
       // 比對章標題（去除頁碼和點線後）
-      const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }>; fullTitle: string }>();
+      const chapterSectionsMap = new Map<string, { chapterBookPage: number; sections: Array<{ title: string; bookPage: number }>; fullTitle: string; partTitle?: string }>();
       for (const tocCh of tocSections) {
         // 提取「第X章」部分作為 key（同時存中文版和阿拉伯數字版）
         const rawKey = tocCh.chapterTitle.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || tocCh.chapterTitle;
         const normKey = normalizeChapterKey(rawKey);
-        const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections, fullTitle: tocCh.chapterTitle };
+        const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections, fullTitle: tocCh.chapterTitle, partTitle: tocCh.partTitle };
         chapterSectionsMap.set(rawKey, data);
         if (normKey !== rawKey) chapterSectionsMap.set(normKey, data);
       }
@@ -4423,6 +4439,9 @@ ${chapterText}`
             sectionWithEndPages = [];
           }
 
+          // partTitle 優先從 tocSections（目錄解析）取得，fallback 到 detectChapters（書籤路徑）的 partTitle
+          const partTitle = tocChData?.partTitle || (ch as any).partTitle as string | undefined;
+
           return {
             chapterNumber: ch.chapterNumber,
             title: preferredTitle,
@@ -4430,7 +4449,7 @@ ${chapterText}`
             endPage: ch.endPage,
             sortOrder: i,
             sections: sectionWithEndPages,
-            partTitle: (ch as any).partTitle as string | undefined,
+            partTitle,
           };
         }),
         textPreview: fullText.slice(0, 500),
