@@ -440,6 +440,23 @@ print(json.dumps(structure, ensure_ascii=False))
  * 從書籤標題中提取乾淨的章節名稱
  * 支援非標準格式，如「01－1～37＋1第1章」→「第1章」
  */
+/** 將阿拉伯數字轉換為中文國字（1-99）*/
+function arabicToChinese(n: number | string): string {
+  const num = typeof n === 'string' ? parseInt(n, 10) : n;
+  if (isNaN(num)) return String(n);
+  const singles = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
+    '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
+    '二十一', '二十二', '二十三', '二十四', '二十五', '二十六', '二十七', '二十八', '二十九', '三十',
+    '三十一', '三十二', '三十三', '三十四', '三十五', '三十六', '三十七', '三十八', '三十九', '四十',
+    '四十一', '四十二', '四十三', '四十四', '四十五', '四十六', '四十七', '四十八', '四十九', '五十',
+    '五十一', '五十二', '五十三', '五十四', '五十五', '五十六', '五十七', '五十八', '五十九', '六十',
+    '六十一', '六十二', '六十三', '六十四', '六十五', '六十六', '六十七', '六十八', '六十九', '七十',
+    '七十一', '七十二', '七十三', '七十四', '七十五', '七十六', '七十七', '七十八', '七十九', '八十',
+    '八十一', '八十二', '八十三', '八十四', '八十五', '八十六', '八十七', '八十八', '八十九', '九十',
+    '九十一', '九十二', '九十三', '九十四', '九十五', '九十六', '九十七', '九十八', '九十九'];
+  return singles[num] || String(num);
+}
+
 function extractCleanChapterTitle(rawTitle: string): string | null {
   const title = rawTitle.trim();
   // 嘗試從標題中提取「第X章」（支援中文數字和阿拉伯數字，以及「之N」後綴）
@@ -564,14 +581,14 @@ async function detectChapters(
               if (pcMatch) {
                 const partNum = pcMatch[1];
                 const chNum = pcMatch[2];
-                const partTitle = `第${partNum}篇`;
-                if (partTitle !== lastPartTitle) {
+                const partTitleCn = `第${arabicToChinese(partNum)}篇`;
+                if (partTitleCn !== lastPartTitle) {
                   // 新篇：加入虛擬篇書籤（用第一個屬於此篇的章的頁碼）
-                  virtualToc.push({ level: 0, title: partTitle, page: t.page });
-                  lastPartTitle = partTitle;
+                  virtualToc.push({ level: 0, title: partTitleCn, page: t.page });
+                  lastPartTitle = partTitleCn;
                   lastPartNum = partNum;
                 }
-                virtualToc.push({ level: 1, title: `第${chNum}章`, page: t.page });
+                virtualToc.push({ level: 1, title: `第${arabicToChinese(chNum)}章`, page: t.page });
               } else if (partOnlyMatch) {
                 // 篇扉頁書籤（如「01－00＋1第1篇扉頁」），跳過
                 continue;
