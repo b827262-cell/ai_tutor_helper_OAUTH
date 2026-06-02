@@ -4397,6 +4397,14 @@ ${chapterText}`
         const data = { chapterBookPage: tocCh.chapterBookPage, sections: tocCh.sections, fullTitle: tocCh.chapterTitle, partTitle: tocCh.partTitle };
         chapterSectionsMap.set(rawKey, data);
         if (normKey !== rawKey) chapterSectionsMap.set(normKey, data);
+        // 同時用純章名（去除章號前綴）作為 key，方便書籤標題不含章號時也能匹配
+        const chapterNameOnly = tocCh.chapterTitle.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
+        if (chapterNameOnly && chapterNameOnly !== rawKey) {
+          chapterSectionsMap.set(chapterNameOnly, data);
+          chapterSectionsMap.set(chapterNameOnly.replace(/\s+/g, ''), data);
+        }
+        // 完整標題也存一份
+        chapterSectionsMap.set(tocCh.chapterTitle.replace(/\s+/g, ' ').trim(), data);
       }
 
       return {
@@ -4405,7 +4413,14 @@ ${chapterText}`
           // 從章標題中提取「第X章」作為 key 查找節（同時嘗試中文和阿拉伯數字版）
           const rawKey = ch.title.match(/第[零〇一二三四五六七八九十百\d]+章/)?.[0] || ch.title;
           const normKey = normalizeChapterKey(rawKey);
-          const tocChData = chapterSectionsMap.get(rawKey) || chapterSectionsMap.get(normKey);
+          // 純章名（去除章號前綴）也嘗試匹配
+          const chNameOnly = ch.title.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
+          const tocChData = chapterSectionsMap.get(rawKey)
+            || chapterSectionsMap.get(normKey)
+            || chapterSectionsMap.get(ch.title.replace(/\s+/g, ' ').trim())
+            || chapterSectionsMap.get(chNameOnly)
+            || chapterSectionsMap.get(chNameOnly.replace(/\s+/g, ''));
+          console.log(`[previewOutline] ch.title=${ch.title} rawKey=${rawKey} chNameOnly=${chNameOnly} tocChData=${tocChData ? 'found('+tocChData.sections.length+'sec)' : 'NOT FOUND'} mapKeys=${JSON.stringify(Array.from(chapterSectionsMap.keys()).slice(0,5))}`);
           const sections = tocChData?.sections || [];
           const chapterBookPage = tocChData?.chapterBookPage ?? 1;
           // 優先使用目錄的完整章名（含中文數字，如「第十章 負債」），fallback 到書簽章名
