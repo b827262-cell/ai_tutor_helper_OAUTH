@@ -423,6 +423,7 @@ function isNonChapterBookmark(title: string): boolean {
 
 /**
  * 當書籤全部為同一層級（Level 1）時，依標題文字自動重新分配層級：
+ * - 「第X篇」→ Level 0（頂層篇）
  * - 「第X章」/ 「Chapter X」/ 「CHAPTER X」→ Level 1（頂層章）
  * - 「第X節」/ 「Section X」→ Level 2（子節）
  * - 其他前言/附錄/索引等 → Level 1（視為頂層）
@@ -432,14 +433,35 @@ function normalizeBookmarkLevels(
 ): Array<{ level: number; title: string; page: number }> {
   if (toc.length === 0) return toc;
 
-  // 檢查是否全部都是同一層級
+  // 篇/章/節的識別 pattern
+  const partPattern = /^第[零〇一二三四五六七八九十百\d]+篇/;
+  const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
+  const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+|SECTION\s*\d+|[一二三四五六七八九十]+[、．.。]|（[一二三四五六七八九十]+）|\([一二三四五六七八九十]+\)|\d+[、．.。]\s*[\u4e00-\u9fff])/;
+
+  // 檢查是否有「篇」層級的書籤
+  const hasPart = toc.some(t => partPattern.test(t.title.trim()));
+
+  // 如果有「篇」，重新分配層級（不管原本是否同層）
+  if (hasPart) {
+    return toc.map(item => {
+      const title = item.title.trim();
+      if (partPattern.test(title)) {
+        return { ...item, level: 0 }; // 篇 → Level 0
+      } else if (chapterPattern.test(title)) {
+        return { ...item, level: 1 }; // 章 → Level 1
+      } else if (sectionPattern.test(title)) {
+        return { ...item, level: 2 }; // 節 → Level 2
+      } else {
+        return { ...item, level: 1 }; // 其他視為章
+      }
+    });
+  }
+
+  // 無「篇」：檢查是否全部都是同一層級
   const levels = new Set(toc.map(t => t.level));
   if (levels.size > 1) return toc; // 已有多層級，不需調整
 
   // 全部同層級：依標題文字判斷
-  const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
-  // 節標題：「第X節」、「Section X」、「一、」「二、」「三、」「(一)」「1.」等格式
-  const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+|SECTION\s*\d+|[一二三四五六七八九十]+[、．.。]|（[一二三四五六七八九十]+）|\([一二三四五六七八九十]+\)|\d+[、．.。]\s*[\u4e00-\u9fff])/;
   return toc.map(item => {
     if (chapterPattern.test(item.title.trim())) {
       return { ...item, level: 1 };
@@ -449,7 +471,7 @@ function normalizeBookmarkLevels(
       // 前言、附錄、總序、索引等視為頂層
       return { ...item, level: 1 };
     }
-  });;
+  });
 }
 
 /** AI 自動偵測章節結構（優先使用 PDF 書籤，fallback 到 AI 文字分析） */
@@ -478,14 +500,17 @@ async function detectChapters(
       if (rawToc.length > 0) {
         const toc = normalizeBookmarkLevels(rawToc);
 
-        // 只保留「第X章」標題的頂層項目（過濾前言/附錄/總序等）
+        // 檢查是否有「篇」層級（Level 0）
+        const partPattern = /^第[零〇一二三四五六七八九十百\d]+篇/;
         const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
+        const hasParts = toc.some(t => t.level === 0 && partPattern.test(t.title.trim()));
+
         let topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
-        console.log(`[detectChapters] 正規化後 Level1 章數: ${topLevel.length}, 前3個: ${topLevel.slice(0,3).map(t=>t.title).join(' | ')}`);
+        console.log(`[detectChapters] 正規化後 Level1 章數: ${topLevel.length}, 有篇: ${hasParts}, 前3個: ${topLevel.slice(0,3).map(t=>t.title).join(' | ')}`);
 
         // 【新增】非標準格式書籤處理：從書籤標題中提取「第X章」
         // 例如「01－1～37＋1第1章」→「第1章」
-        if (topLevel.length === 0) {
+        if (topLevel.length === 0 && !hasParts) {
           const allLevel1 = toc.filter(t => t.level === 1);
           const extractedChapters = allLevel1
             .filter(t => !isNonChapterBookmark(t.title)) // 跳過自序、目錄、版權頁等
@@ -502,7 +527,66 @@ async function detectChapters(
         }
 
         // 如果還是沒有符合「章」的項目，就取所有 Level 1（包括前言附錄，最後備援）
-        const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
+        const items = topLevel.length > 0 ? topLevel : (hasParts ? [] : toc.filter(t => t.level === 1));
+
+        // === 三層結構路徑（有「篇」時）===
+        if (hasParts) {
+          const parts = toc.filter(t => t.level === 0 && partPattern.test(t.title.trim()));
+          const chapters = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
+          console.log(`[detectChapters] 三層書籤路徑: ${parts.length} 篇, ${chapters.length} 章`);
+
+          const result: Array<{
+            chapterNumber: number;
+            title: string;
+            startPage: number;
+            endPage: number;
+            partTitle?: string;  // 所屬篇名
+            sections?: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
+          }> = [];
+
+          // 計算每個篇的頁碼範圍
+          const partsWithPages = parts.map((p, pi) => ({
+            ...p,
+            endPage: pi + 1 < parts.length ? parts[pi + 1].page - 1 : totalPages,
+          }));
+
+          let chapterCount = 0;
+          for (const part of partsWithPages) {
+            // 找屬於這個篇的章（頁碼在篇範圍內）
+            const partChapters = chapters.filter(ch => ch.page >= part.page && ch.page <= part.endPage);
+
+            for (let ci = 0; ci < partChapters.length; ci++) {
+              const ch = partChapters[ci];
+              const nextCh = partChapters[ci + 1];
+              const chStart = ch.page;
+              const chEnd = nextCh ? nextCh.page - 1 : part.endPage;
+              const fullTitle = extractFullTitleFromPage(chStart, ch.title);
+
+              // 找屬於這個章的節（Level 2）
+              const chSections = toc.filter(t => t.level === 2 && t.page >= chStart && t.page <= chEnd);
+              const sectionsWithEnd = chSections.map((sec, si) => ({
+                title: sec.title,
+                startPage: sec.page,
+                endPage: si + 1 < chSections.length ? chSections[si + 1].page - 1 : chEnd,
+                sectionNumber: si + 1,
+                sortOrder: si,
+              }));
+
+              chapterCount++;
+              result.push({
+                chapterNumber: chapterCount,
+                title: fullTitle,
+                startPage: chStart,
+                endPage: chEnd,
+                partTitle: part.title,
+                ...(sectionsWithEnd.length > 0 ? { sections: sectionsWithEnd } : {}),
+              });
+              console.log(`[detectChapters] 篇章: ${part.title} > ${fullTitle} → PDF頁 ${chStart}-${chEnd}`);
+            }
+          }
+
+          if (result.length > 0) return result;
+        }
 
         if (items.length > 0) {
           console.log(`[detectChapters] 書籤路徑: ${items.length} 章`);
@@ -4330,6 +4414,7 @@ ${chapterText}`
             endPage: ch.endPage,
             sortOrder: i,
             sections: sectionWithEndPages,
+            partTitle: (ch as any).partTitle as string | undefined,
           };
         }),
         textPreview: fullText.slice(0, 500),
@@ -4357,6 +4442,7 @@ ${chapterText}`
       startPage: z.number(),
       endPage: z.number(),
       sortOrder: z.number(),
+      partTitle: z.string().optional(), // 所屬篇名（三層結構用）
       sections: z.array(z.object({
         sectionNumber: z.number(),
         title: z.string(),
@@ -4401,9 +4487,36 @@ ${chapterText}`
     });
     const bookId = (result as any).insertId;
 
-    // 插入管理員確認的章節（並同步建立節）
+    // 插入管理員確認的章節（支援三層：篇→章→節）
+    // 先收集所有篇名，建立篇章節記錄
+    const partIdMap = new Map<string, number>(); // partTitle -> chapterId
+    let partSortOrder = 0;
+
     for (let i = 0; i < input.chapters.length; i++) {
       const ch = input.chapters[i];
+
+      // 如果有 partTitle，先確保篇章節已建立
+      let partChapterId: number | undefined;
+      if (ch.partTitle) {
+        if (!partIdMap.has(ch.partTitle)) {
+          // 建立篇章節（第一層）
+          const [partResult] = await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: partIdMap.size + 1,
+            title: ch.partTitle,
+            startPage: ch.startPage,
+            endPage: ch.endPage, // 將在後續更新
+            sortOrder: partSortOrder++,
+          });
+          const pid = (partResult as any).insertId;
+          partIdMap.set(ch.partTitle, pid);
+          partChapterId = pid;
+        } else {
+          partChapterId = partIdMap.get(ch.partTitle)!;
+        }
+      }
+
+      // 建立章章節（第二層）
       const [chResult] = await db2.insert(smartBookChapters).values({
         bookId,
         chapterNumber: ch.chapterNumber,
@@ -4411,10 +4524,11 @@ ${chapterText}`
         startPage: ch.startPage,
         endPage: ch.endPage,
         sortOrder: ch.sortOrder,
+        parentChapterId: partChapterId ?? null, // 章的父篇 ID
       });
       const chapterId = (chResult as any).insertId;
 
-      // 建立節（如果有）
+      // 建立節（第三層）
       if (ch.sections && ch.sections.length > 0) {
         for (let j = 0; j < ch.sections.length; j++) {
           const sec = ch.sections[j];
@@ -4422,12 +4536,22 @@ ${chapterText}`
             bookId,
             chapterNumber: sec.sectionNumber,
             title: sec.title,
-            startPage: sec.startPage ?? ch.startPage, // 使用換算後的節物理頁碼
+            startPage: sec.startPage ?? ch.startPage,
             endPage: sec.endPage ?? ch.endPage,
             sortOrder: sec.sortOrder,
-            parentChapterId: chapterId, // 節的父章節 ID
+            parentChapterId: chapterId, // 節的父章 ID
           });
         }
+      }
+    }
+
+    // 更新篇章節的 endPage（設為最後一個子章節的 endPage）
+    for (const [partTitle, partId] of partIdMap.entries()) {
+      const partChapters = input.chapters.filter(ch => ch.partTitle === partTitle);
+      if (partChapters.length > 0) {
+        const lastChapter = partChapters[partChapters.length - 1];
+        await db2.update(smartBookChapters).set({ endPage: lastChapter.endPage })
+          .where(eq(smartBookChapters.id, partId));
       }
     }
 
