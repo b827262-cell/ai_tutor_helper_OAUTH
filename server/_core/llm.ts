@@ -126,6 +126,12 @@ const normalizeContentPart = (
   }
 
   if (part.type === "image_url") {
+    // 修復空 MIME type 的 data URL（例如 data:;base64,... → data:image/png;base64,...）
+    const url = part.image_url?.url || '';
+    if (url.startsWith('data:') && !url.startsWith('data:image/')) {
+      const fixedUrl = url.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+      return { ...part, image_url: { ...part.image_url, url: fixedUrl } };
+    }
     return part;
   }
 
@@ -285,9 +291,21 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     response_format,
   } = params;
 
+  const normalizedMsgs = messages.map(normalizeMessage);
+  // Debug: log image URLs being sent to API
+  for (const msg of normalizedMsgs) {
+    if (Array.isArray((msg as any).content)) {
+      for (const part of (msg as any).content) {
+        if (part.type === 'image_url') {
+          const url = part.image_url?.url || '';
+          console.log('[LLM] image_url:', url.startsWith('data:') ? url.slice(0, 50) + '...' : url.slice(0, 100));
+        }
+      }
+    }
+  }
   const payload: Record<string, unknown> = {
     model: "gemini-2.5-flash",
-    messages: messages.map(normalizeMessage),
+    messages: normalizedMsgs,
   };
 
   if (tools && tools.length > 0) {

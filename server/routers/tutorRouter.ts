@@ -2040,12 +2040,26 @@ ${aiAnswer.slice(0, 1500)}
   ocrImage: protectedProcedure
     .input(z.object({ imageBase64: z.string(), bookTitle: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 將 base64 data URL 上傳到 S3，取得公開 URL（Manus API 不接受 data URL）
+      let imageUrl = input.imageBase64;
+      if (input.imageBase64.startsWith("data:")) {
+        const { storagePut } = await import("../storage.js");
+        const base64Data = input.imageBase64.replace(/^data:[^;]+;base64,/, "");
+        const mimeType = input.imageBase64.match(/data:([^;]+);/)?.[1] || "image/png";
+        const ext = mimeType.split("/")[1] || "png";
+        const buffer = Buffer.from(base64Data, "base64");
+        const key = `ocr-images/${ctx.user.id}/${Date.now()}.${ext}`;
+        const { url: s3Url } = await storagePut(key, buffer, mimeType);
+        imageUrl = s3Url;
+      }
       const ocrResponse = await invokeLLM({
         messages: [
           { role: "system", content: `你是精準的 OCR 文字辨識助手。請完整辨識圖片中的所有文字，保持原始排版和格式。如果是題目，請完整保留題號、題幹、選項。只回傳辨識出的文字，不要加任何說明。` },
           { role: "user", content: [
             { type: "text" as const, text: "請辨識這張圖片中的所有文字：" },
-            { type: "image_url" as const, image_url: { url: input.imageBase64, detail: "high" as const } },
+            { type: "image_url" as const, image_url: { url: imageUrl, detail: "high" as const } },
           ]},
         ],
       });

@@ -2868,7 +2868,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const readFileAsBase64Split = (file: File, cb: (b64: string) => void) => {
     const reader = new FileReader();
-    reader.onload = (e) => { if (e.target?.result) cb(e.target.result as string); };
+    reader.onload = (e) => {
+      if (e.target?.result) {
+        let dataUrl = e.target.result as string;
+        // 修復空 MIME type（例如 data:;base64,... → data:image/png;base64,...）
+        if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
+          dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+        }
+        cb(dataUrl);
+      }
+    };
     reader.readAsDataURL(file);
   };
 
@@ -4678,7 +4687,16 @@ export default function TutorChat() {
 
   const readFileAsBase64 = (file: File, cb: (base64: string) => void) => {
     const reader = new FileReader();
-    reader.onload = (e) => { if (e.target?.result) cb(e.target.result as string); };
+    reader.onload = (e) => {
+      if (e.target?.result) {
+        let dataUrl = e.target.result as string;
+        // 修復空 MIME type（例如 data:;base64,... → data:image/png;base64,...）
+        if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
+          dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+        }
+        cb(dataUrl);
+      }
+    };
     reader.readAsDataURL(file);
   };
 
