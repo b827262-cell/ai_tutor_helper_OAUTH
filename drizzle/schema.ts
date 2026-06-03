@@ -2390,6 +2390,7 @@ export const smartBooks = mysqlTable("smart_books", {
   relatedBooks: json("related_books"), // 關聯書本設定 [{bookId, relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}]
   quickButtonConfig: json("quick_button_config"), // 快捷按鈕開關設定 {showSummary, showExample, showChapterQuiz, showKeywordSearch, showSolveQuestion}
   tabConfig: json("tab_config"), // 功能頁籤開關設定 {showBook, showVideo, showQuiz, showNote, showHandwriting}
+  sortOrder: int("sort_order").default(0).notNull(), // 書本排序（類科內排序用）
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -2398,6 +2399,7 @@ export const smartBooks = mysqlTable("smart_books", {
   index("sb_isPublic_idx").on(table.isPublic),
   index("sb_processingStatus_idx").on(table.processingStatus),
   index("sb_createdBy_idx").on(table.createdBy),
+  index("sb_sortOrder_idx").on(table.sortOrder),
 ]);
 export type SmartBook = typeof smartBooks.$inferSelect;
 export type InsertSmartBook = typeof smartBooks.$inferInsert;

@@ -1980,6 +1980,20 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 批次書本排序（類科內書本順序） */
+  reorderBooks: adminProcedure.input(z.object({
+    orders: z.array(z.object({ id: z.number(), sortOrder: z.number() })),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    for (const item of input.orders) {
+      await db2.update(smartBooks)
+        .set({ sortOrder: item.sortOrder })
+        .where(eq(smartBooks.id, item.id));
+    }
+    return { success: true };
+  }),
+
   /** 調整書本所有章節頁碼（以 delta 偏移），用於對齊書本印刷頁碼 */
   adjustChapterPages: adminProcedure.input(z.object({
     bookId: z.number(),
@@ -6288,10 +6302,11 @@ export const smartBookStudentRouter = router({
         processingStatus: smartBooks.processingStatus,
         bypassPassword: smartBooks.bypassPassword,
         categoryId: smartBooks.categoryId,
+        sortOrder: smartBooks.sortOrder,
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
-      .orderBy(asc(smartBooks.createdAt));
+      .orderBy(asc(smartBooks.sortOrder), asc(smartBooks.createdAt));
 
     // 取得每本書的驗證狀態
     const bookIds = books.map(b => b.id);

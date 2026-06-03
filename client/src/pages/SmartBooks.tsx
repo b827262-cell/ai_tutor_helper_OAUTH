@@ -462,66 +462,98 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
     );
   }
 
-  // 第一層：類科卡片列表
+  // 第一層：按類科分組的一頁式書封網格
   const allCategories = categories ?? [];
   const uncatBooks = books?.filter(b => !(b as any).categoryId) ?? [];
 
+  const totalBooks = (books?.length ?? 0);
+
   return (
-    <div className="p-4 max-w-3xl mx-auto">
+    <div className="p-4 max-w-4xl mx-auto">
+      {/* 標題 */}
       <div className="mb-6">
         <h1 className="text-xl font-bold flex items-center gap-2">
           <BookOpen className="w-6 h-6 text-blue-600" />
           智能書本
         </h1>
-        <p className="text-gray-500 text-xs mt-1">選擇類科，開始 AI 引導式學習</p>
+        <p className="text-gray-500 text-xs mt-1">點擊書封，開始 AI 引導式學習</p>
       </div>
 
-      {allCategories.length === 0 && uncatBooks.length === 0 ? (
+      {totalBooks === 0 ? (
         <div className="text-center py-20 text-gray-400">
           <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
           <p className="text-lg">目前沒有可用的書本</p>
           <p className="text-sm mt-1">請稍後再來查看</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-8">
+          {/* 按類科分組顯示 */}
           {allCategories.map(cat => {
-            const catBooks = books?.filter(b => (b as any).categoryId === cat.id) ?? [];
+            const catBooks = (books?.filter(b => (b as any).categoryId === cat.id) ?? [])
+              .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
+            if (catBooks.length === 0) return null;
             return (
-              <div
-                key={cat.id}
-                className="bg-white border rounded-xl p-5 hover:shadow-lg hover:border-indigo-200 transition-all cursor-pointer group"
-                onClick={() => setSelectedCategoryId(cat.id)}
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
-                    style={{ backgroundColor: cat.color + '20' }}
-                  >
-                    {cat.icon}
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-indigo-400 transition-colors mt-1" />
+              <div key={cat.id}>
+                {/* 類科大標題 */}
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-xl">{cat.icon}</span>
+                  <h2 className="text-base font-bold" style={{ color: cat.color }}>
+                    {cat.name}
+                  </h2>
+                  <span className="text-xs text-gray-400 ml-1">{catBooks.length} 本</span>
+                  <div className="flex-1 h-px bg-gray-100 ml-2" />
                 </div>
-                <h2 className="font-bold text-base mb-1 group-hover:text-indigo-600 transition-colors" style={{ color: cat.color }}>
-                  {cat.name}
-                </h2>
-                <p className="text-xs text-gray-400">{catBooks.length} 本書</p>
+                {/* 書封網格 */}
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                  {catBooks.map(book => (
+                    <div
+                      key={book.id}
+                      className="cursor-pointer group"
+                      onClick={() => onSelectBook(book)}
+                    >
+                      <div className="aspect-[3/4] rounded-lg overflow-hidden bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow">
+                        {book.coverImageUrl ? (
+                          <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                        ) : (
+                          <BookOpen className="w-8 h-8 text-blue-200" />
+                        )}
+                      </div>
+                      <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
+                      {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })}
-          {/* 未分類的書本類科卡 */}
+          {/* 未分類的書本 */}
           {uncatBooks.length > 0 && (
-            <div
-              className="bg-white border rounded-xl p-5 hover:shadow-lg hover:border-gray-300 transition-all cursor-pointer group"
-              onClick={() => setSelectedCategoryId(-1)}
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl bg-gray-100">
-                  📂
-                </div>
-                <ChevronRight className="w-5 h-5 text-gray-300 group-hover:text-gray-500 transition-colors mt-1" />
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">📂</span>
+                <h2 className="text-base font-bold text-gray-600">其他書本</h2>
+                <span className="text-xs text-gray-400 ml-1">{uncatBooks.length} 本</span>
+                <div className="flex-1 h-px bg-gray-100 ml-2" />
               </div>
-              <h2 className="font-bold text-base mb-1 text-gray-600">其他書本</h2>
-              <p className="text-xs text-gray-400">{uncatBooks.length} 本書</p>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                {uncatBooks.map(book => (
+                  <div
+                    key={book.id}
+                    className="cursor-pointer group"
+                    onClick={() => onSelectBook(book)}
+                  >
+                    <div className="aspect-[3/4] rounded-lg overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow">
+                      {book.coverImageUrl ? (
+                        <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                      ) : (
+                        <BookOpen className="w-8 h-8 text-gray-300" />
+                      )}
+                    </div>
+                    <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
+                    {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

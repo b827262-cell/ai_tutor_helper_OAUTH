@@ -5375,6 +5375,15 @@ export default function AdminSmartBooks() {
     onError: (e) => toast.error('設定分類失敗：' + e.message),
   });
 
+  // 書本排序模式
+  const [isSortMode, setIsSortMode] = useState(false);
+  const [sortedBookIds, setSortedBookIds] = useState<number[]>([]);
+  const [dragSortIdx, setDragSortIdx] = useState<number | null>(null);
+  const reorderBooksMutation = trpc.smartBookAdmin.reorderBooks.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('排序已儲存'); setIsSortMode(false); },
+    onError: (e) => toast.error('排序失敗：' + e.message),
+  });
+
   // 如果在編輯模式，顯示分割畫面
   if (editingBookId) {
     return <BookEditor bookId={editingBookId} onBack={() => setEditingBookId(null)} />;
@@ -5403,7 +5412,37 @@ export default function AdminSmartBooks() {
     if (filterCategoryId === 'all') return true;
     if (filterCategoryId === 'uncategorized') return !(book as any).categoryId;
     return (book as any).categoryId === filterCategoryId;
-  });
+  })?.sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
+
+  // 排序模式下的書本順序
+  const sortDisplayBooks = isSortMode && sortedBookIds.length > 0
+    ? sortedBookIds.map(id => filteredBooks?.find(b => b.id === id)).filter(Boolean) as typeof filteredBooks
+    : filteredBooks;
+
+  const handleSortDragStart = (e: React.DragEvent, idx: number) => {
+    e.dataTransfer.setData('text/plain', String(idx));
+    setDragSortIdx(idx);
+  };
+  const handleSortDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (dragSortIdx === null || dragSortIdx === idx) return;
+    setSortedBookIds(prev => {
+      const next = [...prev];
+      const [moved] = next.splice(dragSortIdx, 1);
+      next.splice(idx, 0, moved);
+      setDragSortIdx(idx);
+      return next;
+    });
+  };
+  const handleSortDragEnd = () => setDragSortIdx(null);
+  const handleEnterSortMode = () => {
+    setSortedBookIds((filteredBooks ?? []).map(b => b.id));
+    setIsSortMode(true);
+  };
+  const handleSaveSort = () => {
+    const orders = sortedBookIds.map((id, i) => ({ id, sortOrder: i }));
+    reorderBooksMutation.mutate({ orders });
+  };
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
@@ -5469,6 +5508,26 @@ export default function AdminSmartBooks() {
         </button>
       </div>
 
+      {/* 排序模式工具列 */}
+      {!isSortMode && filterCategoryId !== 'all' && (filteredBooks?.length ?? 0) > 1 && (
+        <div className="flex justify-end mb-3">
+          <Button variant="outline" size="sm" onClick={handleEnterSortMode}>
+            <span className="mr-1">↕️</span>調整書本順序
+          </Button>
+        </div>
+      )}
+      {isSortMode && (
+        <div className="flex items-center justify-between mb-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
+          <span className="text-sm text-amber-700">拖拉書本卡片調整順序</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setIsSortMode(false)}>取消</Button>
+            <Button size="sm" onClick={handleSaveSort} disabled={reorderBooksMutation.isPending}>
+              {reorderBooksMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '儲存順序'}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* 書本列表 */}
       {isLoading ? (
         <div className="flex items-center justify-center h-40">
@@ -5482,8 +5541,15 @@ export default function AdminSmartBooks() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredBooks?.map(book => (
-            <div key={book.id} className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+          {(isSortMode ? sortDisplayBooks : filteredBooks)?.map((book, sortIdx) => (
+            <div
+              key={book.id}
+              className={`bg-white border rounded-xl overflow-hidden shadow-sm transition-shadow ${isSortMode ? 'cursor-grab hover:shadow-lg border-amber-300' : 'hover:shadow-md'} ${dragSortIdx === sortIdx ? 'opacity-50' : ''}`}
+              draggable={isSortMode}
+              onDragStart={isSortMode ? (e) => handleSortDragStart(e, sortIdx) : undefined}
+              onDragOver={isSortMode ? (e) => handleSortDragOver(e, sortIdx) : undefined}
+              onDragEnd={isSortMode ? handleSortDragEnd : undefined}
+            >
               {/* 封面 */}
               <div className="bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative" style={{ minHeight: '160px' }}>
                 {book.coverImageUrl ? (
