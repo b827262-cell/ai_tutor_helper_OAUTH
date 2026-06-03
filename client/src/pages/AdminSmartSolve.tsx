@@ -853,7 +853,7 @@ export default function AdminSmartSolve() {
                       // 預充當前場次頁碼範圍
                       if (selectedSession) {
                         setVisionStartPage(selectedSession.startPage ?? 1);
-                        setVisionEndPage(Math.min((selectedSession.startPage ?? 1) + 4, selectedSession.endPage ?? 9999));
+                        setVisionEndPage(Math.min((selectedSession.startPage ?? 1) + 9, selectedSession.endPage ?? 9999));
                       }
                       setVisionResults(null);
                       setShowVisionDialog(true);
@@ -2117,6 +2117,9 @@ export default function AdminSmartSolve() {
             <div className="space-y-5 py-2">
               <p className="text-sm text-muted-foreground">
                 指定 PDF 頁碼範圍，系統將那幾頁轉成圖片後用 AI Vision 辨識題目。最多一次辨識 10 頁。
+              </p>
+              <p className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded px-3 py-2">
+                ⚠️ 解題書提示：一道申論題的「爭點解析」「解題架構」「擬答」「實務怎麼說」通常跨多頁，建議將結束頁碼設為起始頁 +9，確保全部內容都在辨識範圍內。
               </p>
               <div className="grid grid-cols-2 gap-4">
                 <div>
