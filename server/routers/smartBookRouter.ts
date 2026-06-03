@@ -507,7 +507,7 @@ function extractCleanChapterTitle(rawTitle: string): string | null {
 
 /** 判斷書籤是否為應跳過的非章節項目（自序、目錄、版權頁等） */
 function isNonChapterBookmark(title: string): boolean {
-  return /自序|目錄|版權頁|前言|附錄|索引|序言|後記|參考文獻|致謝|凡例/.test(title);
+  return /自序|目錄|版權頁|前言|附錄|索引|序言|後記|參考文獻|致謝|凡例|書名頁|版序|推薦序|作者序|編者序|出版序|總序|代序|序文|扉頁|版權|著作權|出版資訊|出版說明/.test(title);
 }
 
 /**
@@ -686,12 +686,13 @@ async function detectChapters(
         }
 
         // === structureLevel=5：解題書三層結構（部→主題→題型）===
-        // 識別「第N部分」「主題N」「題型N.M」格式的書籤
+        // 識別「第N部分」「主題N」「題型N.M」格式的書簽
         if (structureLevel === 5) {
           const buPattern = /^第[零〇一二三四五六七八九十百\d]+部分/;
           const topicPattern = /^主題\d+/;
           const qtypePattern = /^題型\d+\.\d+/;
-          const allItems = toc.filter(t => t.level <= 2);
+          // 過濾前言書簽（書名頁、版序、目錄等），只保留第N部分、主題N、題型N.M 格式的書簽
+          const allItems = toc.filter(t => t.level <= 2 && !isNonChapterBookmark(t.title.trim()));
           const buItems = allItems.filter(t => buPattern.test(t.title.trim()));
           const topicItems = allItems.filter(t => topicPattern.test(t.title.trim()));
           const qtypeItems = allItems.filter(t => qtypePattern.test(t.title.trim()));
@@ -925,6 +926,129 @@ async function detectChapters(
   // === Fallback：AI 文字分析（兩階段：先識別標題，再掃描 pageIndex 定位頁碼）===
   // 取前 20000 字（涵蓋更多目錄內容）
   const tocText = extractedText.slice(0, 20000);
+
+  // === structureLevel=5 解題書：優先用正規表達式掃描目錄（參考智能題庫的成功邏輯）===
+  if (structureLevel === 5) {
+    const topicTocLines = tocText.split('\n');
+    const topicMatchesFull: Array<{ partNum: number; partTitle: string; topicNum: number; title: string; pageLabel: string }> = [];
+    const seenKeys = new Set<string>();
+    const partLineRegex = /^第(\d+)部分\s+(.+?)(?:\s+\d+-\d+)?\s*$/;
+    const topicLineRegex = /^主題(\d+)\s+([^\d].+?)\s*$/;
+    const qtypeWithPageRegex = /^題型(\d+)\.1\s+.+?\s+(\d+)\s*-\s*(\d+)\s*$/;
+    const qtypeStartRegex = /^題型(\d+)\.1\s+/;
+    const pageNMRegex = /^(\d+)\s*-\s*(\d+)\s*$/;
+    const inlinePageRegex = /(\d+)\s*-\s*(\d+)\s*$/;
+
+    let currentPartNum = 0;
+    let currentPartTitle = '';
+    const topicFirstPageMap = new Map<string, string>();
+    let lastQtypeKey: string | null = null;
+
+    for (let ti = 0; ti < topicTocLines.length; ti++) {
+      const trimmed = topicTocLines[ti].trim();
+      if (!trimmed) { lastQtypeKey = null; continue; }
+
+      const pm = partLineRegex.exec(trimmed);
+      if (pm && !trimmed.startsWith('題型') && !trimmed.startsWith('主題')) {
+        currentPartNum = parseInt(pm[1]);
+        currentPartTitle = pm[2].replace(/[.\s]+$/, '').trim();
+        lastQtypeKey = null;
+        continue;
+      }
+
+      const qmFull = qtypeWithPageRegex.exec(trimmed);
+      if (qmFull) {
+        const topicNum = parseInt(qmFull[1]);
+        const pageKey = `${currentPartNum}|${topicNum}`;
+        if (!topicFirstPageMap.has(pageKey)) topicFirstPageMap.set(pageKey, `${qmFull[2]}-${qmFull[3]}`);
+        lastQtypeKey = null;
+        continue;
+      }
+
+      const qmStart = qtypeStartRegex.exec(trimmed);
+      if (qmStart) {
+        const inlineMatch = inlinePageRegex.exec(trimmed);
+        const topicNum = parseInt(qmStart[1]);
+        const pageKey = `${currentPartNum}|${topicNum}`;
+        if (inlineMatch && !topicFirstPageMap.has(pageKey)) {
+          topicFirstPageMap.set(pageKey, `${inlineMatch[1]}-${inlineMatch[2]}`);
+          lastQtypeKey = null;
+        } else {
+          lastQtypeKey = pageKey;
+        }
+        continue;
+      }
+
+      if (lastQtypeKey !== null) {
+        const pnm = pageNMRegex.exec(trimmed);
+        if (pnm) {
+          if (!topicFirstPageMap.has(lastQtypeKey)) topicFirstPageMap.set(lastQtypeKey, `${pnm[1]}-${pnm[2]}`);
+          lastQtypeKey = null;
+          continue;
+        }
+        const inlineMatch2 = inlinePageRegex.exec(trimmed);
+        if (inlineMatch2) {
+          if (!topicFirstPageMap.has(lastQtypeKey)) topicFirstPageMap.set(lastQtypeKey, `${inlineMatch2[1]}-${inlineMatch2[2]}`);
+          lastQtypeKey = null;
+          continue;
+        }
+        if (/^題型\d+\./.test(trimmed) || /^主題\d+/.test(trimmed) || /^第\d+部分/.test(trimmed)) {
+          lastQtypeKey = null;
+        } else {
+          continue;
+        }
+      }
+
+      const tm = topicLineRegex.exec(trimmed);
+      if (tm && !trimmed.startsWith('題型')) {
+        const topicNum = parseInt(tm[1]);
+        const rawTitle = tm[2].replace(/[.\s]+$/, '').trim();
+        const key = `${currentPartNum}|${topicNum}`;
+        if (rawTitle && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          topicMatchesFull.push({ partNum: currentPartNum, partTitle: currentPartTitle, topicNum, title: `主題${topicNum} ${rawTitle}`, pageLabel: '' });
+        }
+      }
+    }
+
+    for (const tp of topicMatchesFull) {
+      const key = `${tp.partNum}|${tp.topicNum}`;
+      if (topicFirstPageMap.has(key)) tp.pageLabel = topicFirstPageMap.get(key)!;
+    }
+    const validTopicMatches = topicMatchesFull.filter(tp => tp.pageLabel);
+    console.log(`[detectChapters] structureLevel=5 regex fallback: ${topicMatchesFull.length} 主題, ${validTopicMatches.length} 有頁碼`);
+
+    if (validTopicMatches.length >= 2 && pageIndex && pageIndex.length > 0) {
+      const isTocPage = (text: string) => (text.match(/\.{3,}|\u2026/g) || []).length >= 3;
+      let bodyStartIdx = 2;
+      for (let bi = 2; bi < Math.min(25, pageIndex.length); bi++) {
+        if (!isTocPage(pageIndex[bi].text)) { bodyStartIdx = bi; break; }
+      }
+      const bodyPages = pageIndex.slice(bodyStartIdx);
+      const regexUniqueMatches: Array<{ title: string; startPage: number; partTitle?: string }> = [];
+      for (const tp of validTopicMatches) {
+        const [partNumStr, pageNumStr] = tp.pageLabel.split('-');
+        const partNum = parseInt(partNumStr);
+        const labelPattern = new RegExp(`(?<!\\d)${partNum}-\\s*${pageNumStr}(?!\\d)`);
+        const found = bodyPages.find(p => labelPattern.test(p.text));
+        if (found) {
+          const fullTitle = tp.partTitle ? `[第${tp.partNum}部分 ${tp.partTitle}] ${tp.title}` : tp.title;
+          regexUniqueMatches.push({ title: fullTitle, startPage: found.page, partTitle: tp.partTitle ? `第${tp.partNum}部分 ${tp.partTitle}` : undefined });
+        }
+      }
+      regexUniqueMatches.sort((a, b) => a.startPage - b.startPage);
+      if (regexUniqueMatches.length >= 2) {
+        console.log(`[detectChapters] structureLevel=5 regex fallback 成功: ${regexUniqueMatches.length} 個主題`);
+        return regexUniqueMatches.map((m, idx) => ({
+          chapterNumber: idx + 1,
+          title: m.title,
+          startPage: m.startPage,
+          endPage: idx + 1 < regexUniqueMatches.length ? regexUniqueMatches[idx + 1].startPage - 1 : totalPages,
+          partTitle: m.partTitle,
+        }));
+      }
+    }
+  }
 
   // 第一階段：讓 AI 只識別章節標題（不猜頁碼）
   const titleResponse = await invokeLLM({
