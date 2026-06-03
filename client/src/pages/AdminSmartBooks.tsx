@@ -2901,7 +2901,7 @@ function UploadBookDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className={step === 'preview' ? 'max-w-2xl w-[calc(100vw-2rem)] overflow-x-hidden' : 'max-w-lg'}>
+      <DialogContent className={step === 'preview' ? 'max-w-2xl w-[calc(100vw-2rem)] max-h-[90vh] flex flex-col overflow-hidden' : 'max-w-lg max-h-[90vh] flex flex-col overflow-hidden'}>
         <DialogHeader>
           <DialogTitle>
             {step === 'form' ? '上傳新書本' : `確認大綱—「${title}」（共 ${previewTotalPages} 頁）`}
@@ -2909,7 +2909,7 @@ function UploadBookDialog({
         </DialogHeader>
 
         {step === 'form' && (
-          <div className="space-y-4 py-2">
+          <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-1">
             <div>
               <Label className="text-sm">書名 *</Label>
               <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
@@ -3068,7 +3068,7 @@ function UploadBookDialog({
         )}
 
         {step === 'preview' && (
-          <div className="py-2 min-w-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto py-2 min-w-0 overflow-x-hidden">
             {/* 書名輸入（如果為空則顯示） */}
             {!title && (
               <div className="mb-3">

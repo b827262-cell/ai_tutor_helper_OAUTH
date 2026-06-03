@@ -1001,123 +1001,117 @@ async function detectChapters(
 
   // === structureLevel=5 解題書：優先用正規表達式掃描目錄（參考智能題庫的成功邏輯）===
   if (structureLevel === 5) {
-    const topicTocLines = tocText.split('\n');
-    const topicMatchesFull: Array<{ partNum: number; partTitle: string; topicNum: number; title: string; pageLabel: string }> = [];
-    const seenKeys = new Set<string>();
-    const partLineRegex = /^第(\d+)部分\s+(.+?)(?:\s+\d+-\d+)?\s*$/;
-    const topicLineRegex = /^主題(\d+)\s+([^\d].+?)\s*$/;
-    const qtypeWithPageRegex = /^題型(\d+)\.1\s+.+?\s+(\d+)\s*-\s*(\d+)\s*$/;
-    const qtypeStartRegex = /^題型(\d+)\.1\s+/;
-    const pageNMRegex = /^(\d+)\s*-\s*(\d+)\s*$/;
-    const inlinePageRegex = /(\d+)\s*-\s*(\d+)\s*$/;
-
-    let currentPartNum = 0;
-    let currentPartTitle = '';
-    const topicFirstPageMap = new Map<string, string>();
-    let lastQtypeKey: string | null = null;
-
-    for (let ti = 0; ti < topicTocLines.length; ti++) {
-      const trimmed = topicTocLines[ti].trim();
-      if (!trimmed) { lastQtypeKey = null; continue; }
-
-      const pm = partLineRegex.exec(trimmed);
-      if (pm && !trimmed.startsWith('題型') && !trimmed.startsWith('主題')) {
-        currentPartNum = parseInt(pm[1]);
-        currentPartTitle = pm[2].replace(/[.\s]+$/, '').trim();
-        lastQtypeKey = null;
-        continue;
-      }
-
-      const qmFull = qtypeWithPageRegex.exec(trimmed);
-      if (qmFull) {
-        const topicNum = parseInt(qmFull[1]);
-        const pageKey = `${currentPartNum}|${topicNum}`;
-        if (!topicFirstPageMap.has(pageKey)) topicFirstPageMap.set(pageKey, `${qmFull[2]}-${qmFull[3]}`);
-        lastQtypeKey = null;
-        continue;
-      }
-
-      const qmStart = qtypeStartRegex.exec(trimmed);
-      if (qmStart) {
-        const inlineMatch = inlinePageRegex.exec(trimmed);
-        const topicNum = parseInt(qmStart[1]);
-        const pageKey = `${currentPartNum}|${topicNum}`;
-        if (inlineMatch && !topicFirstPageMap.has(pageKey)) {
-          topicFirstPageMap.set(pageKey, `${inlineMatch[1]}-${inlineMatch[2]}`);
-          lastQtypeKey = null;
-        } else {
-          lastQtypeKey = pageKey;
+    // === 完整三層解析：主題 + 題型 ===
+    const rawLines5 = tocText.split('\n');
+    // 合併跨行的題型標題
+    const mergedLines5: string[] = [];
+    for (let i = 0; i < rawLines5.length; i++) {
+      const line = rawLines5[i].trim();
+      if (!line) continue;
+      const isSubtypeStart = /^題型\d+\.\d+/.test(line);
+      const hasPageNum = /\d+-\d+\s*$/.test(line);
+      if (isSubtypeStart && !hasPageNum) {
+        let combined = line;
+        let j = i + 1;
+        while (j < rawLines5.length) {
+          const nextLine = rawLines5[j].trim();
+          if (!nextLine) { j++; continue; }
+          if (/^(主題|題型|第\d+部分)/.test(nextLine)) break;
+          combined += ' ' + nextLine;
+          i = j;
+          if (/\d+-\d+\s*$/.test(combined)) break;
+          j++;
         }
-        continue;
-      }
-
-      if (lastQtypeKey !== null) {
-        const pnm = pageNMRegex.exec(trimmed);
-        if (pnm) {
-          if (!topicFirstPageMap.has(lastQtypeKey)) topicFirstPageMap.set(lastQtypeKey, `${pnm[1]}-${pnm[2]}`);
-          lastQtypeKey = null;
-          continue;
-        }
-        const inlineMatch2 = inlinePageRegex.exec(trimmed);
-        if (inlineMatch2) {
-          if (!topicFirstPageMap.has(lastQtypeKey)) topicFirstPageMap.set(lastQtypeKey, `${inlineMatch2[1]}-${inlineMatch2[2]}`);
-          lastQtypeKey = null;
-          continue;
-        }
-        if (/^題型\d+\./.test(trimmed) || /^主題\d+/.test(trimmed) || /^第\d+部分/.test(trimmed)) {
-          lastQtypeKey = null;
-        } else {
-          continue;
-        }
-      }
-
-      const tm = topicLineRegex.exec(trimmed);
-      if (tm && !trimmed.startsWith('題型')) {
-        const topicNum = parseInt(tm[1]);
-        const rawTitle = tm[2].replace(/[.\s]+$/, '').trim();
-        const key = `${currentPartNum}|${topicNum}`;
-        if (rawTitle && !seenKeys.has(key)) {
-          seenKeys.add(key);
-          topicMatchesFull.push({ partNum: currentPartNum, partTitle: currentPartTitle, topicNum, title: `主題${topicNum} ${rawTitle}`, pageLabel: '' });
-        }
+        mergedLines5.push(combined);
+      } else {
+        mergedLines5.push(line);
       }
     }
 
-    for (const tp of topicMatchesFull) {
-      const key = `${tp.partNum}|${tp.topicNum}`;
-      if (topicFirstPageMap.has(key)) tp.pageLabel = topicFirstPageMap.get(key)!;
+    // 解析三層結構
+    const parsed5Chapters: Array<{ title: string; pageLabel: string; partTitle: string; itemType: 'topic' | 'subtype' }> = [];
+    let currentPart5 = '';
+    let currentTopic5 = '';
+    for (const line of mergedLines5) {
+      if (!line.trim()) continue;
+      // 第N部分
+      const partMatch5 = line.match(/^第(\d+)部分\s+([^\d\-]+?)\s*$/);
+      if (partMatch5) { currentPart5 = `第${partMatch5[1]}部分 ${partMatch5[2].trim()}`; continue; }
+      // 主題N 標題
+      const topicMatch5 = line.match(/^主題(\d+)\s+(.+?)(?:\s+\d+-\d+)?\s*$/);
+      if (topicMatch5 && !line.startsWith('題型')) {
+        const title5 = topicMatch5[2].replace(/\s+\d+-\d+\s*$/, '').trim();
+        currentTopic5 = `主題${topicMatch5[1]}`;
+        parsed5Chapters.push({ title: `主題${topicMatch5[1]} ${title5}`, pageLabel: '', partTitle: currentPart5, itemType: 'topic' });
+        continue;
+      }
+      // 題型N.M 標題 ... 頁碼
+      const subtypeMatch5 = line.match(/^題型(\d+)\.(\d+)\s+(.+?)\s*(?:\.{2,}|\s{3,})\s*(\d+-\d+)\s*$/) ||
+                            line.match(/^題型(\d+)\.(\d+)\s+(.+?)\s+(\d+-\d+)\s*$/);
+      if (subtypeMatch5) {
+        parsed5Chapters.push({
+          title: `題型${subtypeMatch5[1]}.${subtypeMatch5[2]} ${subtypeMatch5[3].trim()}`,
+          pageLabel: subtypeMatch5[4],
+          partTitle: currentTopic5,
+          itemType: 'subtype',
+        });
+      }
     }
-    const validTopicMatches = topicMatchesFull.filter(tp => tp.pageLabel);
-    console.log(`[detectChapters] structureLevel=5 regex fallback: ${topicMatchesFull.length} 主題, ${validTopicMatches.length} 有頁碼`);
 
-    if (validTopicMatches.length >= 2 && pageIndex && pageIndex.length > 0) {
-      const isTocPage = (text: string) => (text.match(/\.{3,}|\u2026/g) || []).length >= 3;
-      let bodyStartIdx = 2;
+    const topicCount5 = parsed5Chapters.filter(c => c.itemType === 'topic').length;
+    const subtypeCount5 = parsed5Chapters.filter(c => c.itemType === 'subtype').length;
+    console.log(`[detectChapters] structureLevel=5 全解析: ${topicCount5} 主題, ${subtypeCount5} 題型`);
+
+    if (topicCount5 >= 2 && pageIndex && pageIndex.length > 0) {
+      // 建立頁碼對映表
+      const isTocPage5 = (text: string) => (text.match(/\.{3,}|\u2026/g) || []).length >= 3;
+      let bodyStartIdx5 = 2;
       for (let bi = 2; bi < Math.min(25, pageIndex.length); bi++) {
-        if (!isTocPage(pageIndex[bi].text)) { bodyStartIdx = bi; break; }
+        if (!isTocPage5(pageIndex[bi].text)) { bodyStartIdx5 = bi; break; }
       }
-      const bodyPages = pageIndex.slice(bodyStartIdx);
-      const regexUniqueMatches: Array<{ title: string; startPage: number; partTitle?: string }> = [];
-      for (const tp of validTopicMatches) {
-        const [partNumStr, pageNumStr] = tp.pageLabel.split('-');
-        const partNum = parseInt(partNumStr);
-        const labelPattern = new RegExp(`(?<!\\d)${partNum}-\\s*${pageNumStr}(?!\\d)`);
-        const found = bodyPages.find(p => labelPattern.test(p.text));
-        if (found) {
-          const fullTitle = tp.partTitle ? `[第${tp.partNum}部分 ${tp.partTitle}] ${tp.title}` : tp.title;
-          regexUniqueMatches.push({ title: fullTitle, startPage: found.page, partTitle: tp.partTitle ? `第${tp.partNum}部分 ${tp.partTitle}` : undefined });
+      const bodyPages5 = pageIndex.slice(bodyStartIdx5);
+      const labelToPage5 = new Map<string, number>();
+      for (const ch of parsed5Chapters) {
+        if (!ch.pageLabel || labelToPage5.has(ch.pageLabel)) continue;
+        const nmMatch5 = ch.pageLabel.match(/^(\d+)-(\d+)$/);
+        if (nmMatch5) {
+          const pn = parseInt(nmMatch5[1]), pg = parseInt(nmMatch5[2]);
+          const pat5 = new RegExp(`(?<!\\d)${pn}-\\s*${pg}(?!\\d)`);
+          const found5 = bodyPages5.find(p => pat5.test(p.text));
+          if (found5) labelToPage5.set(ch.pageLabel, found5.page);
         }
       }
-      regexUniqueMatches.sort((a, b) => a.startPage - b.startPage);
-      if (regexUniqueMatches.length >= 2) {
-        console.log(`[detectChapters] structureLevel=5 regex fallback 成功: ${regexUniqueMatches.length} 個主題`);
-        return regexUniqueMatches.map((m, idx) => ({
-          chapterNumber: idx + 1,
-          title: m.title,
-          startPage: m.startPage,
-          endPage: idx + 1 < regexUniqueMatches.length ? regexUniqueMatches[idx + 1].startPage - 1 : totalPages,
-          partTitle: m.partTitle,
-        }));
+
+      // 換算所有章節的頁碼（主題用下一個題型的頁碼推算）
+      const resolved5: Array<{ title: string; startPage: number; endPage: number; partTitle?: string; chapterNumber: number }> = [];
+      for (let ci = 0; ci < parsed5Chapters.length; ci++) {
+        const ch = parsed5Chapters[ci];
+        let foundPage: number;
+        if (ch.pageLabel && labelToPage5.has(ch.pageLabel)) {
+          foundPage = labelToPage5.get(ch.pageLabel)!;
+        } else if (!ch.pageLabel) {
+          // 主題：找下一個有頁碼的題型
+          const nextWithPage = parsed5Chapters.slice(ci + 1).find(c => c.pageLabel && labelToPage5.has(c.pageLabel));
+          foundPage = nextWithPage ? labelToPage5.get(nextWithPage.pageLabel)! : (resolved5.length > 0 ? resolved5[resolved5.length - 1].startPage : bodyStartIdx5 + 1);
+        } else {
+          continue; // 有 pageLabel 但找不到對應頁碼，跳過
+        }
+        resolved5.push({
+          title: ch.title,
+          startPage: foundPage,
+          endPage: foundPage,
+          partTitle: ch.partTitle || undefined,
+          chapterNumber: resolved5.length + 1,
+        });
+      }
+      // 計算 endPage
+      for (let ri = 0; ri < resolved5.length; ri++) {
+        const next5 = resolved5[ri + 1];
+        resolved5[ri].endPage = next5 ? next5.startPage - 1 : totalPages;
+      }
+      if (resolved5.length >= 2) {
+        console.log(`[detectChapters] structureLevel=5 全解析成功: ${resolved5.length} 個章節`);
+        return resolved5;
       }
     }
   }
@@ -4992,7 +4986,7 @@ ${chapterText}`
           // 第N部分  標題（排除含頁碼的行）
           const partMatch = line.match(/^第(\d+)部分\s+([^\d\-]+?)\s*$/);
           if (partMatch) {
-            currentPart = `第${partMatch[1]}部分`;
+            currentPart = `第${partMatch[1]}部分 ${partMatch[2].trim()}`;
             continue;
           }
 
