@@ -91,6 +91,8 @@ export default function AdminSmartSolve() {
   const [deleteBookId, setDeleteBookId] = useState<number | null>(null);
   const [deleteSessionId, setDeleteSessionId] = useState<number | null>(null);
   const [deleteQuestionId, setDeleteQuestionId] = useState<number | null>(null);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<number>>(new Set());
+  const [batchDeleteQConfirmOpen, setBatchDeleteQConfirmOpen] = useState(false);
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageTs, setPdfPageTs] = useState(0); // 強制跳頁用時間戳
@@ -283,6 +285,10 @@ export default function AdminSmartSolve() {
   });
   const deleteQuestion = trpc.smartSolveAdmin.deleteQuestion.useMutation({
     onSuccess: () => { toast.success("題目已刪除"); refetchQuestions(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const batchDeleteQuestions = trpc.smartSolveAdmin.batchDeleteQuestions.useMutation({
+    onSuccess: (data) => { toast.success(`已刪除 ${data.deletedCount} 題`); setSelectedQuestionIds(new Set()); setBatchDeleteQConfirmOpen(false); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
   });
   const updateBook = trpc.smartSolveAdmin.updateBook.useMutation({
@@ -860,8 +866,36 @@ export default function AdminSmartSolve() {
                     <Plus className="w-3.5 h-3.5" />
                     <span className="ml-1 hidden sm:inline">新增</span>
                   </Button>
+                  {/* 全選按鈕 */}
+                  {(sessionQuestions?.length ?? 0) > 0 && (
+                    <Button
+                      size="sm" variant="outline"
+                      onClick={() => {
+                        const allIds = (sessionQuestions ?? []).map(q => q.id);
+                        if (selectedQuestionIds.size === allIds.length) {
+                          setSelectedQuestionIds(new Set());
+                        } else {
+                          setSelectedQuestionIds(new Set(allIds));
+                        }
+                      }}
+                    >
+                      {selectedQuestionIds.size === (sessionQuestions?.length ?? 0) ? "取消全選" : "全選"}
+                    </Button>
+                  )}
                 </div>
               </div>
+              {/* 批次操作列 */}
+              {selectedQuestionIds.size > 0 && (
+                <div className="flex items-center gap-3 px-3 py-2 bg-primary/5 border border-primary/20 rounded-lg mx-3 mb-2">
+                  <span className="text-sm font-medium text-primary">已勾選 {selectedQuestionIds.size} 題</span>
+                  <div className="flex gap-2 ml-auto">
+                    <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => setBatchDeleteQConfirmOpen(true)} disabled={batchDeleteQuestions.isPending}>
+                      <Trash2 className="w-3.5 h-3.5" />刪除選取
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedQuestionIds(new Set())}>取消</Button>
+                  </div>
+                </div>
+              )}
               {/* 題目列表 — 独立捲動 */}
               <div className="flex-1 overflow-y-auto min-h-0">
                 {questionsLoading ? (
@@ -1049,6 +1083,18 @@ export default function AdminSmartSolve() {
                         ) : (
                           /* 預覽模式 */
                           <div className="flex items-start gap-2">
+                            {/* 勾選框 */}
+                            <input
+                              type="checkbox"
+                              className="mt-1 w-4 h-4 shrink-0 cursor-pointer accent-primary"
+                              checked={selectedQuestionIds.has(q.id)}
+                              onChange={() => {
+                                const next = new Set(selectedQuestionIds);
+                                next.has(q.id) ? next.delete(q.id) : next.add(q.id);
+                                setSelectedQuestionIds(next);
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 mb-1">
                                 <span className="text-xs font-medium text-muted-foreground">#{q.questionNumber ?? idx + 1}</span>
@@ -1813,6 +1859,26 @@ export default function AdminSmartSolve() {
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => { deleteQuestion.mutate({ id: deleteQuestionId! }); setDeleteQuestionId(null); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ===== 批次刪除題目確認 Dialog ===== */}
+      <AlertDialog open={batchDeleteQConfirmOpen} onOpenChange={(v) => !v && setBatchDeleteQConfirmOpen(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認批次刪除？</AlertDialogTitle>
+            <AlertDialogDescription>將刪除已勾選的 {selectedQuestionIds.size} 題題目，此操作無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setBatchDeleteQConfirmOpen(false)}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => batchDeleteQuestions.mutate({ ids: Array.from(selectedQuestionIds) })}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={batchDeleteQuestions.isPending}
+            >
+              {batchDeleteQuestions.isPending ? "刪除中..." : "確認刪除"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1131,6 +1131,16 @@ export const smartSolveAdminRouter = router({
       return { success: true };
     }),
 
+  /** 批次刪除題目 */
+  batchDeleteQuestions: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1) }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.id, input.ids));
+      return { success: true, deletedCount: input.ids.length };
+    }),
+
   /** 一鍵去重：保留每組重複題目中 ID 最小的，刪除其餘 */
   batchDeduplicateQuestions: adminProcedure
     .input(z.object({ sessionId: z.number() }))
