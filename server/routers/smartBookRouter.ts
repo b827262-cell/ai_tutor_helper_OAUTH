@@ -4923,39 +4923,19 @@ ${chapterText}`
       const endPage = Math.min(totalPages, input.scanEndPage ?? 20);
       console.log(`[visualDetectOutline] 掃描頁碼範圍: ${startPage}-${endPage} / 共 ${totalPages} 頁`);
 
-      // 將 PDF 頁面轉成圖片（每次最多 5 頁，避免超時）
-      const BATCH_SIZE = 5;
-      const allImageUrls: string[] = [];
-      for (let p = startPage; p <= endPage; p += BATCH_SIZE) {
-        const batchEnd = Math.min(p + BATCH_SIZE - 1, endPage);
-        const batchUrls = await (async () => {
-          // 直接從暫存檔轉圖（不需要 S3 URL）
-          const tempImgDir = path.join(os.tmpdir(), `vis-outline-imgs-${Date.now()}`);
-          fs.mkdirSync(tempImgDir, { recursive: true });
-          try {
-            const outputPrefix = path.join(tempImgDir, 'page');
-            const cmd = `pdftoppm -png -r 150 -f ${p} -l ${batchEnd} "${tmpPath}" "${outputPrefix}"`;
-            await execAsync(cmd, { timeout: 30000 });
-            const files = fs.readdirSync(tempImgDir).filter(f => f.endsWith('.png')).sort();
-            const urls: string[] = [];
-            for (const f of files) {
-              const imgBuf = fs.readFileSync(path.join(tempImgDir, f));
-              const b64 = imgBuf.toString('base64');
-              urls.push(`data:image/png;base64,${b64}`);
-            }
-            return urls;
-          } finally {
-            try { fs.rmSync(tempImgDir, { recursive: true, force: true }); } catch {}
-          }
-        })();
-        allImageUrls.push(...batchUrls);
+      // 用 pdftotext 直接提取指定頁碼範圍的文字（數位 PDF 最快最準）
+      let tocText = '';
+      try {
+        const { stdout } = await execAsync(
+          `pdftotext -f ${startPage} -l ${endPage} -layout "${tmpPath}" -`,
+          { timeout: 30000 }
+        );
+        tocText = stdout.trim();
+      } catch (e) {
+        console.warn('[visualDetectOutline] pdftotext 失敗，改用圖片辨識', e);
       }
 
-      if (allImageUrls.length === 0) {
-        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法將 PDF 頁面轉成圖片，請確認伺服器已安裝 pdftoppm' });
-      }
-
-      console.log(`[visualDetectOutline] 共轉換 ${allImageUrls.length} 頁圖片，開始 AI 視覺辨識`);
+      console.log(`[visualDetectOutline] pdftotext 提取 ${startPage}-${endPage} 頁，共 ${tocText.length} 字元`);
 
       // 建立不同結構層級的 prompt
       const structureHint = {
@@ -4965,33 +4945,45 @@ ${chapterText}`
         5: '解題書結構：部分（第N部分）→主題（主題N）→題型（題型N.M）',
       }[input.structureLevel ?? 2];
 
-      // 用視覺 AI 辨識目錄圖片
-      const imageContent = allImageUrls.map(url => ({
-        type: 'image_url' as const,
-        image_url: { url, detail: 'high' as const },
-      }));
+      // 用 AI 分析提取的文字
+      if (!tocText) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法提取 PDF 文字，請確認是數位 PDF（非揃描版）' });
+      }
+
+      // 限制文字長度，避免超出 token 限制
+      const MAX_TEXT_LEN = 8000;
+      const truncatedText = tocText.length > MAX_TEXT_LEN ? tocText.slice(0, MAX_TEXT_LEN) + '\n...' : tocText;
+
+      const structurePrompt = input.structureLevel === 5 ? `
+這是一本「解題書」，目錄結構為：部分（第N部分）→ 主題（主題N）→ 題型（題型N.M）
+
+請提取每個「主題」和「題型」：
+- 主題格式示例：「主題1 故意的概念」、「主題2 過失與誤認」
+- 題型格式示例：「題型1.1 故意的認識」、「題型1.2 故意的內容」
+- 每個主題和題型後面會有頁碼（格式如 1-1、1-2、第1頁等）
+- partTitle 填屬於哪個「第N部分」（如「第1部分」、「第2部分」）
+- 題型的 partTitle 也要填屬於哪個主題（如「主題1」）
+- 不要跳過任何主題或題型，全部列出` : `
+請提取目錄中所有章節標題和頁碼。結構類型：${structureHint}`;
 
       const aiResponse = await invokeLLM({
         messages: [
           {
             role: 'system',
-            content: `你是一個專業的書本目錄辨識專家。請從提供的 PDF 頁面圖片中，辨識目錄頁並提取章節結構。
+            content: `你是一個專業的書本目錄分析專家。我會提供 PDF 目錄頁的文字內容，請分析并提取章節結構。
+${structurePrompt}
 
-書本結構類型：${structureHint}
-
-规則：
-1. 只提取目錄頁中的章節標題和對應的書本頁碼（如 1-1、2-3、第1頁等）
-2. 跳過前言、序言、目錄頁本身、广告、版權頁等非內容頁
-3. 如果有多頁目錄，請將所有目錄頁的內容全部列出
-4. 頁碼格式保持原樣（如 1-1、2-3、第1頁等），不要轉換
-5. 只回傳 JSON，不要其他文字`,
+通用規則：
+1. 只提取目錄中的章節標題和對應頁碼
+2. 跳過前言、序言、廣告、版權頁等非內容項目
+3. 頁碼格式保持原樣（如 1-1、2-3、第1頁等）
+4. 只回傳 JSON，不要其他文字`,
           },
           {
             role: 'user',
-            content: [
-              { type: 'text' as const, text: `請從這 ${allImageUrls.length} 頁 PDF 圖片中辨識目錄並提取章節結構：` },
-              ...imageContent,
-            ],
+            content: `以下是 PDF 目錄頁的文字內容（第 ${startPage}-${endPage} 頁），請分析並提取章節結構：
+
+${truncatedText}`,
           },
         ],
         response_format: {
@@ -5013,11 +5005,12 @@ ${chapterText}`
                   items: {
                     type: 'object',
                     properties: {
-                      title: { type: 'string', description: '章節標題' },
-                      pageLabel: { type: 'string', description: '目錄中顯示的頁碼（如 1-1、2-3、第1頁）' },
-                      partTitle: { type: 'string', description: '所屬的上層組織（如第1部分、第一篹），如果沒有就留空字串' },
+                      title: { type: 'string', description: '章節標題（完整標題，如「主題1 故意的概念」、「題型1.1 故意的認識」）' },
+                      pageLabel: { type: 'string', description: '目錄中顯示的頁碼（如 1-1、2-3、第1頁），如果沒有頁碼就留空字串' },
+                      partTitle: { type: 'string', description: '所屬的上層組織：主題填「第N部分」，題型填「主題N」，如果沒有就留空字串' },
+                      itemType: { type: 'string', description: '項目類型：「topic」=主題，「subtype」=題型，「chapter」=一般章節' },
                     },
-                    required: ['title', 'pageLabel', 'partTitle'],
+                    required: ['title', 'pageLabel', 'partTitle', 'itemType'],
                     additionalProperties: false,
                   },
                 },
@@ -5030,7 +5023,7 @@ ${chapterText}`
       });
 
       const rawContent = aiResponse.choices?.[0]?.message?.content ?? '{}';
-      let parsed: { tocFound: boolean; tocPages: number[]; chapters: Array<{ title: string; pageLabel: string; partTitle: string }> };
+      let parsed: { tocFound: boolean; tocPages: number[]; chapters: Array<{ title: string; pageLabel: string; partTitle: string; itemType?: string }> };
       try {
         parsed = JSON.parse(rawContent);
       } catch {
