@@ -1092,3 +1092,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 後端：updateBook API 支援修改 title, year, author
 - [x] 前端：AdminSmartSolve 解題書列表加入「資訊」按鈕，詳情頁加入鱋筆圖示按鈕
 - [x] 前端：彈出 Dialog 含標題、年份、作者欄位，可修改後儲存
+
+## 📚 新增「部→主題→題型」書本結構層級（2026-06-03）
+
+- [ ] 後端：新增 structureLevel=5（部→主題→題型），修改 parseTocSections 和 detectChapters 支援此格式
+- [ ] 後端：previewOutline / uploadAndAutoProcess / uploadWithOutline API 的 structureLevel 支援 literal(5)
+- [ ] 前端：上傳書本 Dialog 新增「部→主題→題型」選項按鈕
+- [ ] 前端：大綱確認頁新增「部管理」區塊（類似篇管理），可手動新增/編輯「部」
+- [ ] 前端：「部管理」支援貼圖辨識（與篇管理相同的 OCR 流程）

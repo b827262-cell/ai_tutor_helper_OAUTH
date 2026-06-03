@@ -326,7 +326,7 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
  */
 async function parseTocSections(
   pdfPath: string,
-  structureLevel: 2 | 3 | 4 = 2
+  structureLevel: 2 | 3 | 4 | 5 = 2
 ): Promise<Array<{ chapterTitle: string; chapterBookPage: number; partTitle?: string; sections: Array<{ title: string; bookPage: number }> }>> {
   try {
     const script = `
@@ -343,9 +343,12 @@ for i in range(min(20, doc.page_count)):
     has_chapter = bool(re.search(r'第[零一二三四五六七八九十百\\d]+章', text))
     # 篇識別：支援「第X篇」和「總則篇」、「分則篇」等格式
     has_part = bool(re.search(r'(第[零一二三四五六七八九十百\\d]+篇|[一-鿿]{2,6}篇)', text)) if structure_level_early >= 3 else False
-    if (has_chapter or has_part) and nm_count >= 3:
+    # 解題書三層結構識別（structureLevel=5）：「第N部分」「主題N」「題型N.M」
+    has_bu = bool(re.search(r'第[零一二三四五六七八九十百\\d]+部分', text)) if structure_level_early == 5 else False
+    has_topic = bool(re.search(r'主題\\d+', text)) if structure_level_early == 5 else False
+    if (has_chapter or has_part or has_bu or has_topic) and nm_count >= 3:
         toc_text += text + '\\n'
-    elif (has_chapter or has_part) and nm_count >= 1:
+    elif (has_chapter or has_part or has_bu or has_topic) and nm_count >= 1:
         # 部分目錄頁可能頁碼格式不同（如純數字），也納入
         plain_page_count = len(re.findall(r'(?:^|\\s)(\\d{1,4})(?:\\s|$)', text))
         if plain_page_count >= 3:
@@ -372,6 +375,13 @@ part_pattern2 = re.compile(r'^([一-鿿]{2,6}篇)(?:[.…\\s]+(\\d+)-(\\d+))?\\s
 chapter_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+章)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
 # 節：第X節 標題 ... N-M
 section_pattern = re.compile(r'^\\s*(第[一二三四五六七八九十百\\d]+節)\\s+(.+?)(?:[.…\\s]+(\\d+)-(\\d+))?\\s*$')
+# === structureLevel=5 解題書三層格式 ===
+# 部：「第N部分 標題」
+bu_pattern = re.compile(r'^(第[零〇一二三四五六七八九十百\\d]+部分)\\s*(.+?)(?:[.…\\s]+(\\d+))?\\s*$')
+# 主題：「主題N 標題」或「主題N.M 標題」
+topic_pattern = re.compile(r'^(主題\\d+(?:\\.\\d+)?)\\s+(.+?)(?:[.…\\s]+(\\d+))?\\s*$')
+# 題型：「題型N.M 標題」
+qtype_pattern = re.compile(r'^(題型\\d+\\.\\d+)\\s+(.+?)(?:[.…\\s]+(\\d+))?\\s*$')
 structure_level = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 
 structure = []
@@ -380,37 +390,65 @@ current_part_title = None
 for line in merged:
     # 清理點線
     clean = re.sub(r'[.…]{3,}', '  ', line).strip()
-    part_match = part_pattern.match(clean) if structure_level >= 3 else None
-    ch_match = chapter_pattern.match(clean)
-    sec_match = section_pattern.match(clean)
-    part_match2 = part_pattern2.match(clean) if structure_level >= 3 else None
-    if part_match and structure_level >= 3:
-        # 記錄當前篇名（格式1：第X篇 標題）
-        part_num = part_match.group(1)
-        part_name = re.sub(r'\\s+\\d+-\\d+.*$', '', part_match.group(2)).strip()
-        part_name = re.sub(r'\\s+', '', part_name)
-        current_part_title = part_num + ' ' + part_name
-    elif part_match2 and structure_level >= 3:
-        # 記錄當前篇名（格式2：總則篇/分則篇）
-        current_part_title = part_match2.group(1)
-    elif ch_match and '節' not in clean[:8]:
-        ch_num = ch_match.group(1)
-        ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
-        ch_name = re.sub(r'\\s+', '', ch_name)  # 去除章名中的多餘空格（如「負 債」→「負債」）
-        title = ch_num + ' ' + ch_name
-        # 取頁碼（章-節 格式，取節號部分）
-        book_page = int(ch_match.group(4)) if ch_match.group(4) else 1
-        current_chapter = {'chapterTitle': title, 'chapterBookPage': book_page, 'sections': []}
-        if current_part_title:
-            current_chapter['partTitle'] = current_part_title
-        structure.append(current_chapter)
-    elif sec_match and current_chapter:
-        sec_num = sec_match.group(1)
-        sec_name = re.sub(r'\\s+\\d+-\\d+.*$', '', sec_match.group(2)).strip()
-        sec_name = re.sub(r'\\s+', '', sec_name)  # 去除節名中的多餘空格
-        title = sec_num + ' ' + sec_name
-        book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
-        current_chapter['sections'].append({'title': title, 'bookPage': book_page})
+    if structure_level == 5:
+        # 解題書三層：部→主題→題型
+        bu_match = bu_pattern.match(clean)
+        topic_match = topic_pattern.match(clean)
+        qtype_match = qtype_pattern.match(clean)
+        if bu_match:
+            bu_num = bu_match.group(1)
+            bu_name = re.sub(r'\\s+\\d+.*$', '', bu_match.group(2)).strip()
+            bu_name = re.sub(r'\\s+', '', bu_name)
+            current_part_title = bu_num + ' ' + bu_name
+        elif topic_match:
+            topic_num = topic_match.group(1)
+            topic_name = re.sub(r'\\s+\\d+.*$', '', topic_match.group(2)).strip()
+            topic_name = re.sub(r'\\s+', '', topic_name)
+            title = topic_num + ' ' + topic_name
+            book_page = int(topic_match.group(3)) if topic_match.group(3) else 1
+            current_chapter = {'chapterTitle': title, 'chapterBookPage': book_page, 'sections': []}
+            if current_part_title:
+                current_chapter['partTitle'] = current_part_title
+            structure.append(current_chapter)
+        elif qtype_match and current_chapter:
+            qtype_num = qtype_match.group(1)
+            qtype_name = re.sub(r'\\s+\\d+.*$', '', qtype_match.group(2)).strip()
+            qtype_name = re.sub(r'\\s+', '', qtype_name)
+            title = qtype_num + ' ' + qtype_name
+            book_page = int(qtype_match.group(3)) if qtype_match.group(3) else 1
+            current_chapter['sections'].append({'title': title, 'bookPage': book_page})
+    else:
+        part_match = part_pattern.match(clean) if structure_level >= 3 else None
+        ch_match = chapter_pattern.match(clean)
+        sec_match = section_pattern.match(clean)
+        part_match2 = part_pattern2.match(clean) if structure_level >= 3 else None
+        if part_match and structure_level >= 3:
+            # 記錄當前篇名（格式1：第X篇 標題）
+            part_num = part_match.group(1)
+            part_name = re.sub(r'\\s+\\d+-\\d+.*$', '', part_match.group(2)).strip()
+            part_name = re.sub(r'\\s+', '', part_name)
+            current_part_title = part_num + ' ' + part_name
+        elif part_match2 and structure_level >= 3:
+            # 記錄當前篇名（格式2：總則篇/分則篇）
+            current_part_title = part_match2.group(1)
+        elif ch_match and '節' not in clean[:8]:
+            ch_num = ch_match.group(1)
+            ch_name = re.sub(r'\\s+\\d+-\\d+.*$', '', ch_match.group(2)).strip()
+            ch_name = re.sub(r'\\s+', '', ch_name)  # 去除章名中的多餘空格（如「負 債」→「負債」）
+            title = ch_num + ' ' + ch_name
+            # 取頁碼（章-節 格式，取節號部分）
+            book_page = int(ch_match.group(4)) if ch_match.group(4) else 1
+            current_chapter = {'chapterTitle': title, 'chapterBookPage': book_page, 'sections': []}
+            if current_part_title:
+                current_chapter['partTitle'] = current_part_title
+            structure.append(current_chapter)
+        elif sec_match and current_chapter:
+            sec_num = sec_match.group(1)
+            sec_name = re.sub(r'\\s+\\d+-\\d+.*$', '', sec_match.group(2)).strip()
+            sec_name = re.sub(r'\\s+', '', sec_name)  # 去除節名中的多餘空格
+            title = sec_num + ' ' + sec_name
+            book_page = int(sec_match.group(4)) if sec_match.group(4) else 1
+            current_chapter['sections'].append({'title': title, 'bookPage': book_page})
 
 sys.stderr.write(f'[parseTocSections] toc_text_len={len(toc_text)} merged_lines={len(merged)} structure_count={len(structure)}\\n')
 for _ch in structure[:3]:
@@ -533,7 +571,7 @@ async function detectChapters(
   pdfPath?: string,
   pageOffset: number = 0,
   rawTocData?: Array<{ level: number; title: string; page: number }>, // 已儲存的書籤，优先於重新提取
-  structureLevel: 2 | 3 | 4 = 2 // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節
+  structureLevel: 2 | 3 | 4 | 5 = 2 // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型（解題書）
 ): Promise<Array<{
   chapterNumber: number;
   title: string;
@@ -644,6 +682,84 @@ async function detectChapters(
           if (extractedChapters.length > 0) {
             console.log(`[detectChapters] 非標準書籤提取到 ${extractedChapters.length} 個章節: ${extractedChapters.slice(0,3).map(t=>t.title).join(' | ')}`);
             topLevel = extractedChapters;
+          }
+        }
+
+        // === structureLevel=5：解題書三層結構（部→主題→題型）===
+        // 識別「第N部分」「主題N」「題型N.M」格式的書籤
+        if (structureLevel === 5) {
+          const buPattern = /^第[零〇一二三四五六七八九十百\d]+部分/;
+          const topicPattern = /^主題\d+/;
+          const qtypePattern = /^題型\d+\.\d+/;
+          const allItems = toc.filter(t => t.level <= 2);
+          const buItems = allItems.filter(t => buPattern.test(t.title.trim()));
+          const topicItems = allItems.filter(t => topicPattern.test(t.title.trim()));
+          const qtypeItems = allItems.filter(t => qtypePattern.test(t.title.trim()));
+          console.log(`[detectChapters] structureLevel=5: 部=${buItems.length}, 主題=${topicItems.length}, 題型=${qtypeItems.length}`);
+          if (topicItems.length > 0) {
+            const result: Array<{
+              chapterNumber: number;
+              title: string;
+              startPage: number;
+              endPage: number;
+              partTitle?: string;
+              sections?: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
+            }> = [];
+            let chapterCount = 0;
+            if (buItems.length > 0) {
+              // 有「部」：部→主題→題型
+              for (let bi = 0; bi < buItems.length; bi++) {
+                const bu = buItems[bi];
+                const buEnd = bi + 1 < buItems.length ? buItems[bi + 1].page - 1 : totalPages;
+                const buTopics = topicItems.filter(t => t.page >= bu.page && t.page <= buEnd);
+                for (let ti = 0; ti < buTopics.length; ti++) {
+                  const topic = buTopics[ti];
+                  const topicEnd = ti + 1 < buTopics.length ? buTopics[ti + 1].page - 1 : buEnd;
+                  const topicQtypes = qtypeItems.filter(q => q.page >= topic.page && q.page <= topicEnd);
+                  const sectionsWithEnd = topicQtypes.map((q, qi) => ({
+                    title: q.title,
+                    startPage: q.page,
+                    endPage: qi + 1 < topicQtypes.length ? topicQtypes[qi + 1].page - 1 : topicEnd,
+                    sectionNumber: qi + 1,
+                    sortOrder: qi,
+                  }));
+                  chapterCount++;
+                  result.push({
+                    chapterNumber: chapterCount,
+                    title: topic.title,
+                    startPage: topic.page,
+                    endPage: topicEnd,
+                    partTitle: bu.title,
+                    ...(sectionsWithEnd.length > 0 ? { sections: sectionsWithEnd } : {}),
+                  });
+                  console.log(`[detectChapters] 部主題: ${bu.title} > ${topic.title} → PDF頁 ${topic.page}-${topicEnd}`);
+                }
+              }
+            } else {
+              // 無「部」：只有主題→題型
+              for (let ti = 0; ti < topicItems.length; ti++) {
+                const topic = topicItems[ti];
+                const topicEnd = ti + 1 < topicItems.length ? topicItems[ti + 1].page - 1 : totalPages;
+                const topicQtypes = qtypeItems.filter(q => q.page >= topic.page && q.page <= topicEnd);
+                const sectionsWithEnd = topicQtypes.map((q, qi) => ({
+                  title: q.title,
+                  startPage: q.page,
+                  endPage: qi + 1 < topicQtypes.length ? topicQtypes[qi + 1].page - 1 : topicEnd,
+                  sectionNumber: qi + 1,
+                  sortOrder: qi,
+                }));
+                chapterCount++;
+                result.push({
+                  chapterNumber: chapterCount,
+                  title: topic.title,
+                  startPage: topic.page,
+                  endPage: topicEnd,
+                  ...(sectionsWithEnd.length > 0 ? { sections: sectionsWithEnd } : {}),
+                });
+                console.log(`[detectChapters] 主題: ${topic.title} → PDF頁 ${topic.page}-${topicEnd}`);
+              }
+            }
+            if (result.length > 0) return result;
           }
         }
 
@@ -4443,7 +4559,7 @@ ${chapterText}`
   previewOutline: adminProcedure.input(z.object({
     pdfBase64: z.string(),
     fileName: z.string(),
-    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional().default(2),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
   })).mutation(async ({ input }) => {
     const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
     const tmpPath = path.join(os.tmpdir(), `preview-outline-${Date.now()}.pdf`);
@@ -4607,7 +4723,7 @@ ${chapterText}`
       startPage: z.number(),
       endPage: z.number(),
       sortOrder: z.number(),
-      partTitle: z.string().optional(), // 所屬篇名（三層結構用）
+      partTitle: z.string().optional(), // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
       sections: z.array(z.object({
         sectionNumber: z.number(),
         title: z.string(),

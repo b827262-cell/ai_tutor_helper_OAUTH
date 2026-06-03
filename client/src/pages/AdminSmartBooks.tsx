@@ -2556,7 +2556,7 @@ type OutlineChapter = {
   endPage: number;
   sortOrder: number;
   sections?: OutlineSection[];
-  partTitle?: string; // 所屬篇名（三層結構用）
+  partTitle?: string; // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
 };
 
 async function fileToBase64(file: File): Promise<{ base64: string; fileName: string }> {
@@ -2628,7 +2628,7 @@ function UploadBookDialog({
   const [editSecEnd, setEditSecEnd] = useState(0);
 
   const [autoProcess, setAutoProcess] = useState(true);
-  const [structureLevel, setStructureLevel] = useState<2|3|4>(2); // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節
+  const [structureLevel, setStructureLevel] = useState<2|3|4|5>(2); // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
   // 確認大綱後自動處理選項
@@ -2953,7 +2953,7 @@ function UploadBookDialog({
               <div className="mt-3 border-t border-blue-200 pt-3">
                 <p className="text-xs font-medium text-blue-800 mb-1.5">📚 書本章節結構層級</p>
                 <div className="flex gap-2">
-                  {([2, 3, 4] as const).map(level => (
+                  {([2, 3, 4, 5] as const).map(level => (
                     <button
                       key={level}
                       type="button"
@@ -2964,9 +2964,9 @@ function UploadBookDialog({
                           : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
                       }`}
                     >
-                      <div className="font-bold">{level} 層</div>
+                      <div className="font-bold">{level === 5 ? '解題書' : `${level} 層`}</div>
                       <div className="opacity-80 mt-0.5">
-                        {level === 2 ? '章 → 節' : level === 3 ? '篇 → 章 → 節' : '部 → 篇 → 章 → 節'}
+                        {level === 2 ? '章 → 節' : level === 3 ? '篇 → 章 → 節' : level === 4 ? '部 → 篇 → 章 → 節' : '部 → 主題 → 題型'}
                       </div>
                     </button>
                   ))}
@@ -3005,20 +3005,22 @@ function UploadBookDialog({
               </div>
             )}
             <p className="text-sm text-gray-500 mb-2">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
-            {/* === 篇管理區（展開式，只在 structureLevel >= 3 時顯示） === */}
+            {/* === 篇/部管理區（展開式，只在 structureLevel >= 3 時顯示） === */}
             {structureLevel >= 3 && (
-              <div className="mb-2 border rounded-lg p-2 bg-indigo-50 border-indigo-200">
+              <div className={`mb-2 border rounded-lg p-2 ${structureLevel === 5 ? 'bg-orange-50 border-orange-200' : 'bg-indigo-50 border-indigo-200'}`}>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-indigo-700">篇管理</span>
-                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2 text-indigo-600"
+                  <span className={`text-xs font-bold ${structureLevel === 5 ? 'text-orange-700' : 'text-indigo-700'}`}>
+                    {structureLevel === 5 ? '部管理（第N部分）' : '篇管理'}
+                  </span>
+                  <Button variant="ghost" size="sm" className={`h-6 text-xs px-2 ${structureLevel === 5 ? 'text-orange-600' : 'text-indigo-600'}`}
                     onClick={() => { setShowAddPart(true); setNewPartName(''); }}>
-                    <Plus className="w-3 h-3 mr-1" />新增篇
+                    <Plus className="w-3 h-3 mr-1" />{structureLevel === 5 ? '新增部' : '新增篇'}
                   </Button>
                 </div>
-                {/* 已有篇列表 */}
+                {/* 已有篇/部列表 */}
                 <div className="flex flex-wrap gap-1 mb-1">
                   {existingParts.map(pt => (
-                    <div key={pt} className="flex items-center gap-0.5 bg-indigo-100 border border-indigo-300 rounded px-2 py-0.5">
+                    <div key={pt} className={`flex items-center gap-0.5 ${structureLevel === 5 ? 'bg-orange-100 border-orange-300' : 'bg-indigo-100 border-indigo-300'} border rounded px-2 py-0.5`}>
                       {editPartIdx === pt ? (
                         <>
                           <input
@@ -3039,7 +3041,7 @@ function UploadBookDialog({
                             }}
                             autoFocus
                           />
-                          <button className="text-indigo-500 hover:text-indigo-700" onClick={() => {
+                          <button className={`${structureLevel === 5 ? 'text-orange-500 hover:text-orange-700' : 'text-indigo-500 hover:text-indigo-700'}`} onClick={() => {
                             const newPt = editPartTitle.trim();
                             if (newPt && newPt !== pt) {
                               setPreviewChapters(prev => prev.map(ch => ch.partTitle === pt ? { ...ch, partTitle: newPt } : ch));
@@ -3050,8 +3052,8 @@ function UploadBookDialog({
                         </>
                       ) : (
                         <>
-                          <span className="text-xs text-indigo-700 font-medium">{pt}</span>
-                          <button className="text-indigo-400 hover:text-indigo-600 ml-0.5" onClick={() => { setEditPartIdx(pt); setEditPartTitle(pt); }}><Pencil className="w-2.5 h-2.5" /></button>
+                          <span className={`text-xs font-medium ${structureLevel === 5 ? 'text-orange-700' : 'text-indigo-700'}`}>{pt}</span>
+                          <button className={`${structureLevel === 5 ? 'text-orange-400 hover:text-orange-600' : 'text-indigo-400 hover:text-indigo-600'} ml-0.5`} onClick={() => { setEditPartIdx(pt); setEditPartTitle(pt); }}><Pencil className="w-2.5 h-2.5" /></button>
                           <button className="text-red-400 hover:text-red-600 ml-0.5" onClick={() => {
                             setPreviewChapters(prev => prev.map(ch => ch.partTitle === pt ? { ...ch, partTitle: undefined } : ch));
                             setParts(prev => prev.filter(p => p !== pt));
@@ -3060,7 +3062,7 @@ function UploadBookDialog({
                       )}
                     </div>
                   ))}
-                  {existingParts.length === 0 && <span className="text-xs text-indigo-400">尚未建立任何篇，請點擊「新增篇」</span>}
+                  {existingParts.length === 0 && <span className={`text-xs ${structureLevel === 5 ? 'text-orange-400' : 'text-indigo-400'}`}>{structureLevel === 5 ? '尚未建立任何部，請點擊「新增部」' : '尚未建立任何篇，請點擊「新增篇」'}</span>}
                 </div>
                 {/* 新增篇輸入框 */}
                 {showAddPart && (
@@ -3070,16 +3072,16 @@ function UploadBookDialog({
                         className="w-full text-xs border rounded px-2 py-1 h-7 pr-7"
                         value={newPartName}
                         onChange={e => setNewPartName(e.target.value)}
-                        placeholder="輸入篇名，或 Ctrl+V 貼上截圖 OCR"
+                        placeholder={structureLevel === 5 ? '輸入部名（如：第一部分 刑法總則），或 Ctrl+V 貼上截圖 OCR' : '輸入篇名，或 Ctrl+V 貼上截圖 OCR'}
                         onPaste={e => handlePartNamePaste(e, 'newPart')}
                         onKeyDown={e => {
                           if (e.key === 'Enter') {
                             const pt = newPartName.trim();
                             if (pt && !existingParts.includes(pt)) {
                               setParts(prev => [...prev, pt]);
-                              toast.success(`已建立篇「${pt}」，請在下方章節中選擇歸屬篇`);
+                              toast.success(structureLevel === 5 ? `已建立部「${pt}」，請在下方主題中選擇歸屬部` : `已建立篇「${pt}」，請在下方章節中選擇歸屬篇`);
                             } else if (pt && existingParts.includes(pt)) {
-                              toast.error(`篇「${pt}」已存在`);
+                              toast.error(structureLevel === 5 ? `部「${pt}」已存在` : `篇「${pt}」已存在`);
                               return;
                             }
                             setShowAddPart(false);
@@ -3090,16 +3092,16 @@ function UploadBookDialog({
                         autoFocus
                       />
                       {ocrMutation.isPending && ocrTargetField === 'newPart' && (
-                        <Loader2 className="absolute right-2 top-1.5 w-3 h-3 animate-spin text-indigo-400" />
+                        <Loader2 className={`absolute right-2 top-1.5 w-3 h-3 animate-spin ${structureLevel === 5 ? 'text-orange-400' : 'text-indigo-400'}`} />
                       )}
                     </div>
                     <Button size="sm" className="h-7 text-xs px-2" onClick={() => {
                       const pt = newPartName.trim();
                       if (pt && !existingParts.includes(pt)) {
                         setParts(prev => [...prev, pt]);
-                        toast.success(`已建立篇「${pt}」，請在下方章節中選擇歸屬篇`);
+                        toast.success(structureLevel === 5 ? `已建立部「${pt}」，請在下方主題中選擇歸屬部` : `已建立篇「${pt}」，請在下方章節中選擇歸屬篇`);
                       } else if (pt && existingParts.includes(pt)) {
-                        toast.error(`篇「${pt}」已存在`);
+                        toast.error(structureLevel === 5 ? `部「${pt}」已存在` : `篇「${pt}」已存在`);
                         return;
                       }
                       setShowAddPart(false);
@@ -3132,7 +3134,7 @@ function UploadBookDialog({
                         <span className="shrink-0 text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
                         <span className="flex-1 text-sm font-semibold truncate text-blue-800 min-w-0">{ch.title}</span>
                         {ch.sections && ch.sections.length > 0 && (
-                          <span className="shrink-0 text-xs text-blue-400">{ch.sections.length}節</span>
+                          <span className="shrink-0 text-xs text-blue-400">{ch.sections.length}{structureLevel === 5 ? '題型' : '節'}</span>
                         )}
                         <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移"><ArrowUp className="w-3 h-3" /></Button>
@@ -3142,10 +3144,10 @@ function UploadBookDialog({
                       </div>
                     )}
                   </div>
-                  {/* 歸屬篇選擇（只在 structureLevel >= 3 且有已建立篇時顯示） */}
+                  {/* 歸屬篇/部選擇（只在 structureLevel >= 3 且有已建立篇/部時顯示） */}
                   {structureLevel >= 3 && existingParts.length > 0 && (
                     <div className="px-3 pb-2 flex items-center gap-1">
-                      <span className="text-xs text-gray-400 shrink-0">歸屬篇：</span>
+                      <span className="text-xs text-gray-400 shrink-0">{structureLevel === 5 ? '歸屬部：' : '歸屬篇：'}</span>
                       <Select
                         value={ch.partTitle || '__none__'}
                         onValueChange={val => {
@@ -3153,10 +3155,10 @@ function UploadBookDialog({
                         }}
                       >
                         <SelectTrigger className="h-6 text-xs flex-1 min-w-0">
-                          <SelectValue placeholder="未分篇" />
+                          <SelectValue placeholder={structureLevel === 5 ? '未分部' : '未分篇'} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__none__">未分篇</SelectItem>
+                          <SelectItem value="__none__">{structureLevel === 5 ? '未分部' : '未分篇'}</SelectItem>
                           {existingParts.map(pt => (
                             <SelectItem key={pt} value={pt}>{pt}</SelectItem>
                           ))}
