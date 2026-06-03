@@ -4657,21 +4657,6 @@ export default function TutorChat() {
   const [solveTabKey, setSolveTabKey] = useState(0); // 每次切換到 solve tab 時遞增，強制重新掛載 SmartSolveTab
   const [solveTabQuestionId, setSolveTabQuestionId] = useState<number | null>(null);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
-  // TutorChat Tab 開關
-  const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
-    { bookId: bookIdNum || undefined },
-    { enabled: !!bookIdNum }
-  );
-  const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
-  // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
-  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
-  useEffect(() => {
-    if (!tutorTabToggles) return;
-    if (!isTabVisible(activeTab)) {
-      const firstVisible = ALL_TAB_KEYS.find(k => tutorTabToggles?.toggles?.[k] ?? true);
-      if (firstVisible) setActiveTab(firstVisible);
-    }
-  }, [tutorTabToggles]);
   // 函授跳轉（從智能筆記點擊時間點，切換到智能影音分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 題庫跳轉（從「這頁有考題嗎？」按鈕觸發）
@@ -4716,6 +4701,23 @@ export default function TutorChat() {
   const [chapterSessionId, setChapterSessionId] = useState<number | undefined>();
 
   const bookIdNum = parseInt(bookId ?? "0");
+
+  // TutorChat Tab 開關
+  const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
+    { bookId: bookIdNum || undefined },
+    { enabled: !!bookIdNum }
+  );
+  const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
+  // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
+  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
+  useEffect(() => {
+    if (!tutorTabToggles) return;
+    if (!isTabVisible(activeTab)) {
+      const firstVisible = ALL_TAB_KEYS.find(k => tutorTabToggles?.toggles?.[k] ?? true);
+      if (firstVisible) setActiveTab(firstVisible);
+    }
+  }, [tutorTabToggles]);
+
 
   // 從 URL 讀取類科名稱、老師名稱和類科 ID
   const urlParams = new URLSearchParams(window.location.search);
