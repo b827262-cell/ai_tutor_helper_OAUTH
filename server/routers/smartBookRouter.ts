@@ -7667,38 +7667,6 @@ ${lessonPointPrompt || modePrompt}
     return { success: true };
   }),
 
-  /** 查看 QA 答案，扣 1 點（同一題只扣一次） */
-  viewQA: protectedProcedure.input(z.object({
-    qaId: z.number(),
-    bookId: z.number(),
-  })).mutation(async ({ input, ctx }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    // 檢查是否已查看過（避免重複扣點）
-    const [existing] = await db2
-      .select({ id: smartBookQAViewed.id })
-      .from(smartBookQAViewed)
-      .where(and(
-        eq(smartBookQAViewed.userId, ctx.user.id),
-        eq(smartBookQAViewed.qaId, input.qaId)
-      ))
-      .limit(1);
-    if (existing) {
-      return { alreadyViewed: true, creditsDeducted: 0, success: true };
-    }
-    // 扣 1 點
-    const success = await deductUserCredits(ctx.user.id, 1, 'qa_view', `查看精選簡答 #${input.qaId}`);
-    if (success) {
-      // 記錄已查看
-      await db2.insert(smartBookQAViewed).values({
-        userId: ctx.user.id,
-        qaId: input.qaId,
-        bookId: input.bookId,
-      });
-    }
-    return { alreadyViewed: false, success, creditsDeducted: success ? 1 : 0 };
-  }),
-
   /** 考題這題扣 1 點（每答一題立即扣，支援章節考題和模擬考試） */
   deductOneQuestion: protectedProcedure.input(z.object({
     bookId: z.number(),
