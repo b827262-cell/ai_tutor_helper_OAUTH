@@ -4950,8 +4950,8 @@ ${chapterText}`
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法提取 PDF 文字，請確認是數位 PDF（非揃描版）' });
       }
 
-      // 限制文字長度，避免超出 token 限制
-      const MAX_TEXT_LEN = 8000;
+      // 限制文字長度，避免超出 token 限制（目錄頁文字可能很多，需要足夠大的限制）
+      const MAX_TEXT_LEN = 30000;
       const truncatedText = tocText.length > MAX_TEXT_LEN ? tocText.slice(0, MAX_TEXT_LEN) + '\n...' : tocText;
 
       const structurePrompt = input.structureLevel === 5 ? `
