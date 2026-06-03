@@ -1176,7 +1176,19 @@ export const smartSolveAdminRouter = router({
       function formatField(html: string): string {
         if (!html) return html;
         let t = stripHtml(html);
-        t = t.split('\u2296').join('1.').split('\u2297').join('2.').split('\u2295').join('3.').split('\u2299').join('4.');
+        // 圓圈數字符號（①-⑩）轉為一般數字
+        const circleNums: [string, string][] = [
+          ['\u2460','1.'],['\u2461','2.'],['\u2462','3.'],['\u2463','4.'],['\u2464','5.'],
+          ['\u2465','6.'],['\u2466','7.'],['\u2467','8.'],['\u2468','9.'],['\u2469','10.'],
+          // 黑底圓圈數字（❶-❿）
+          ['\u2776','1.'],['\u2777','2.'],['\u2778','3.'],['\u2779','4.'],['\u277a','5.'],
+          ['\u277b','6.'],['\u277c','7.'],['\u277d','8.'],['\u277e','9.'],['\u277f','10.'],
+          // 數學圆圈符號（万一轉換）
+          ['\u2296','1.'],['\u2297','2.'],['\u2295','3.'],['\u2299','4.'],
+        ];
+        for (const [sym, rep] of circleNums) {
+          t = t.split(sym).join(rep);
+        }
         t = t.replace(new RegExp('(\\n)(《[\\s\\S]{1,20}?》)', 'g'), '\n\n$2');
         t = t.replace(/(\n)([一二三四五六七八九十百]+、)/g, '\n\n$2');
         t = t.replace(/(\n)(（[一二三四五六七八九十]+）)/g, '\n\n$2');
@@ -1685,7 +1697,7 @@ export const smartSolveAdminRouter = router({
       const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "解題書不存在" });
 
-      const maxPages = Math.min(input.endPage, input.startPage + 9); // 最多 10 頁
+      const maxPages = Math.min(input.endPage, input.startPage + 19); // 最多 20 頁（兩階段辨識）
       const actualEndPage = maxPages;
 
       let tmpPath: string | null = null;
@@ -1734,6 +1746,37 @@ export const smartSolveAdminRouter = router({
               image_url: { url: `data:image/png;base64,${b64}` },
             };
           });
+        }
+
+        // 5a. 【第一階段】PDF 圖片 → Markdown OCR（忠實辨識所有文字）
+        // 若是截圖模式，跳過第一階段直接進入第二階段
+        let markdownText = '';
+        if (!input.cropImageBase64) {
+          const ocrResponse = await invokeLLM({
+            messages: [
+              {
+                role: 'system',
+                content: `你是一個 OCR 辨識專家。請將以下考試解題書圖片中的所有文字完整辨識成 Markdown 格式。
+
+規則：
+1. 忠實辨識所有文字，不遺漏任何段落
+2. 保留原始的標題層次（如「一、」「（一）」「1.」等）
+3. 保留原始換行和段落結構
+4. 段落標題（如「◀ 擬答 ▶」「◀ 解題架構 ▶」「◀ 實務怎麼說 ▶」「◀ 爭點解析 ▶」）用 ## 標記
+5. 題號（如「第1題」「1.」）用 ### 標記
+6. 不要解釋、不要補充，只做純文字辨識
+7. 若有跨頁的段落，請完整辨識不要截斷`,
+              },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text' as const, text: `請辨識以下第 ${input.startPage} 頁到第 ${actualEndPage} 頁的圖片：` },
+                  ...imageContents,
+                ],
+              },
+            ],
+          });
+          markdownText = ocrResponse?.choices?.[0]?.message?.content ?? '';
         }
 
         // 5. 查詢場次特性（若有 sessionId）
@@ -1787,14 +1830,14 @@ export const smartSolveAdminRouter = router({
           messages: [
             {
               role: "system",
-              content: `你是一個考試題目辨識專家。請從以下考試試卷圖片中提取所有題目。
+              content: `你是一個考試題目辨識專家。請從以下${markdownText ? 'OCR 辨識的 Markdown 文字' : '考試試卷圖片'}中提取所有題目。
 ${typeHint}。${sourceCategoryHint}
 ${answerHint}${explanationHint}${extraNotes}
 
-【核心原則：忠實辨識，不補充、不推斷、不創作】
-- 所有欄位只填入圖片中明確可見的文字，若圖片中沒有該內容，一律填空字串 ""
+【核心原則：忠實提取，不補充、不推斷、不創作】
+- 所有欄位只填入${markdownText ? '文字中明確出現的內容' : '圖片中明確可見的文字'}，若沒有該內容，一律填空字串 ""
 - 嚴禁自行補充、推斷、改寫或創作任何內容
-- 若文字辨識不清楚，寧可留空也不要猜測
+- 若文字不清楚，寧可留空也不要猜測
 
 規則：
 1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
@@ -1840,13 +1883,16 @@ ${answerHint}${explanationHint}${extraNotes}
             },
             {
               role: "user",
-              content: [
-                {
-                  type: "text" as const,
-                  text: `以下是${pageDesc}的考試試卷圖片，請提取所有題目：`,
-                },
-                ...imageContents,
-              ],
+              content: markdownText
+                // 第二階段：用 Markdown 文字輸入（不再傳圖片，節省 token）
+                ? `以下是第 ${input.startPage} 頁到第 ${actualEndPage} 頁的 OCR 辨識文字，請從中提取所有題目：
+
+${markdownText}`
+                // 截圖模式：直接傳圖片
+                : [
+                    { type: "text" as const, text: `以下是${pageDesc}的考試試卷圖片，請提取所有題目：` },
+                    ...imageContents,
+                  ],
             },
           ],
           response_format: {

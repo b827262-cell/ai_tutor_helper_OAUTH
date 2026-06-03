@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -60,6 +61,13 @@ import {
   Camera,
   ArrowRightLeft,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MoreHorizontal } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import PdfViewer from "@/components/PdfViewer";
 import RichTextEditor from "@/components/RichTextEditor";
@@ -885,7 +893,7 @@ export default function AdminSmartSolve() {
                     </Button>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <Button variant="outline" size="sm" onClick={() => batchReclassify.mutate({ bookId: selectedBookId! })} disabled={batchReclassify.isPending} title="掃描整本書所有題目，將沒有選項的題目自動改為申論題">
                     {batchReclassify.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                     <span className="ml-1 hidden sm:inline">批次重新分類</span>
@@ -958,33 +966,27 @@ export default function AdminSmartSolve() {
                       {selectedQuestionIds.size === (sessionQuestions?.length ?? 0) ? "取消全選" : "全選"}
                     </Button>
                   )}
-                  {/* 一鍵全部排版 */}
-                  {(sessionQuestions?.length ?? 0) > 0 && selectedSessionId && (
-                    <Button
-                      size="sm" variant="outline"
-                      className="border-green-400 text-green-600 hover:bg-green-50 dark:hover:bg-green-950/20"
-                      onClick={() => {
-                        if (!selectedSessionId) return;
-                        batchFormatQuestions.mutate({ sessionId: selectedSessionId });
-                      }}
-                      disabled={batchFormatQuestions.isPending}
-                      title="對所有題目一次排版"
-                    >
-                      {batchFormatQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>✨</span>}
-                      <span className="ml-1 hidden sm:inline">全部排版</span>
-                    </Button>
-                  )}
-                  {/* 搜尋取代 */}
-                  {(sessionQuestions?.length ?? 0) > 0 && selectedSessionId && (
-                    <Button
-                      size="sm" variant="outline"
-                      className="border-orange-400 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20"
-                      onClick={() => setShowReplaceDialog(true)}
-                      title="搜尋取代所有題目中的文字"
-                    >
-                      <span>🔍</span>
-                      <span className="ml-1 hidden sm:inline">搜尋取代</span>
-                    </Button>
+                  {/* 更多操作下拉選單 */}
+                  {selectedSessionId && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="sm" variant="outline" title="更多操作">
+                          <MoreHorizontal className="w-3.5 h-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuItem
+                          onClick={() => batchFormatQuestions.mutate({ sessionId: selectedSessionId })}
+                          disabled={batchFormatQuestions.isPending}
+                        >
+                          <span className="mr-2">✨</span>
+                          {batchFormatQuestions.isPending ? '排版中...' : '全部排版'}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setShowReplaceDialog(true)}>
+                          <span className="mr-2">🔍</span>搜尋取代
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   )}
                 </div>
               </div>
@@ -2369,8 +2371,26 @@ export default function AdminSmartSolve() {
                   ))}
                 </div>
               </div>
-              <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded p-3 text-xs text-amber-700 dark:text-amber-400">
-                ⚠️ 辨識時間約 30-90 秒，請耐心等候。辨識完成後可審閱結果再存入資料庫。
+              <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded p-3 text-xs text-amber-700 dark:text-amber-400 space-y-1">
+                {visionRecognize.isPending ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span className="font-medium">辨識中，請耐心等候...</span>
+                    </div>
+                    <div className="text-xs space-y-0.5 pl-5">
+                      <div>• 第一階段：PDF 圖片 → Markdown OCR 辨識（忠實轉寫所有文字）</div>
+                      <div>• 第二階段：Markdown → 結構化 JSON（提取題目/擬答/實務怎麼說）</div>
+                      <div>• 預計時間：60-120 秒（20 頁內）</div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div>⚠️ 兩階段辨識：先 OCR 轉成文字，再提取結構，辨識更完整。</div>
+                    <div>頁數上限已提升為 20 頁，適合跨頁的長答題。</div>
+                    <div>預計時間：60-120 秒，請耐心等候。</div>
+                  </>
+                )}
               </div>
             </div>
           )}
