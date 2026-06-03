@@ -3819,6 +3819,7 @@ export const smartSolveBooks = mysqlTable("smart_solve_books", {
   bookId: int("book_id").notNull(),           // 關聯到 smart_books（教科書）
   title: varchar("title", { length: 300 }).notNull(), // 解題書標題，如「114年解題全攻略」
   year: int("year"),                          // 年份，如 114
+  author: varchar("author", { length: 200 }),   // 作者/編著者
   pdfUrl: varchar("pdf_url", { length: 1000 }).notNull(),
   pdfKey: varchar("pdf_key", { length: 500 }).notNull(),
   totalPages: int("total_pages").default(0).notNull(),

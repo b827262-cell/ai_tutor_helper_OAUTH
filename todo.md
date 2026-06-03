@@ -1077,3 +1077,18 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [ ] DrawingCanvas 新增 backgroundTemplate prop，用於空白筆記底圖
 - [ ] 新增頁面時，若有 PDF 背景則複製同一背景到新頁（而非空白）
 - [ ] 提升截圖解析度：合成 PDF canvas + 螢光筆 overlay canvas 再輸出
+
+## 🐛 智能解題庫問題修復（2026-06-03）
+
+### 問題一：申論題被拆解成選擇題 + 修改題型後解析消失
+- [x] 分析 AI 拆題 prompt，確認申論題識別邏輯
+- [x] 修改 prompt：明確指示題型判斷規則，題型提示為「全部為申論題」時強制識別為 essay
+- [x] 修復題型修改後解析消失的問題：切換到申論題時自動將 explanation 複製到 modelAnswer
+- [x] 前端：題型切換按鈕修改後保留已有的解析內容
+
+### 問題二：解題書資訊（標題、年份、作者）需可編輯
+- [x] 後端：新增 smartSolveBooks.author 欄位（已執行 ALTER TABLE）
+- [x] 確認 smartSolveBooks schema 新增 author 欄位
+- [x] 後端：updateBook API 支援修改 title, year, author
+- [x] 前端：AdminSmartSolve 解題書列表加入「資訊」按鈕，詳情頁加入鱋筆圖示按鈕
+- [x] 前端：彈出 Dialog 含標題、年份、作者欄位，可修改後儲存

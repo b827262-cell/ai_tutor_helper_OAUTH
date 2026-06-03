@@ -119,6 +119,12 @@ export default function AdminSmartSolve() {
   // 移動題目到其他場次
   const [moveQuestionId, setMoveQuestionId] = useState<number | null>(null);
   const [moveToSessionId, setMoveToSessionId] = useState<string>("");
+  // 解題書資訊編輯 Dialog
+  const [showEditBookDialog, setShowEditBookDialog] = useState(false);
+  const [editBookTitle, setEditBookTitle] = useState("");
+  const [editBookYear, setEditBookYear] = useState("");
+  const [editBookAuthor, setEditBookAuthor] = useState("");
+
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -896,8 +902,13 @@ export default function AdminSmartSolve() {
                             <div className="flex items-center gap-2 mb-2">
                               <span className="text-xs font-medium text-muted-foreground">第 {q.questionNumber ?? idx + 1} 題</span>
                               <div className="flex gap-1">
-                                <button onClick={() => setInlineEditData((d: any) => ({ ...d, questionType: "multiple_choice" }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "multiple_choice" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary/50"}`}>選擇題</button>
-                                <button onClick={() => setInlineEditData((d: any) => ({ ...d, questionType: "essay" }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "essay" ? "bg-orange-500 text-white border-orange-500" : "border-border hover:border-primary/50"}`}>申論題</button>
+                                <button onClick={() => setInlineEditData((d: any) => ({ ...d, questionType: "multiple_choice", modelAnswer: d.modelAnswer }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "multiple_choice" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary/50"}`}>選擇題</button>
+                                <button onClick={() => setInlineEditData((d: any) => ({
+                                  ...d,
+                                  questionType: "essay",
+                                  // 切換到申論題時，若 modelAnswer 為空則自動將 explanation 內容複製過來
+                                  modelAnswer: (d.modelAnswer?.trim()) ? d.modelAnswer : (d.explanation ?? ""),
+                                }))} className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${inlineEditData.questionType === "essay" ? "bg-orange-500 text-white border-orange-500" : "border-border hover:border-primary/50"}`}>申論題</button>
                               </div>
                               {inlineEditData.questionType !== q.questionType && <span className="text-xs text-orange-600">⚠️ 題型已變更</span>}
                             </div>
@@ -1126,6 +1137,7 @@ export default function AdminSmartSolve() {
                             )}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1">
+                            {(book as any).author && <span>作者：{(book as any).author} ｜ </span>}
                             關聯教科書：{book.smartBookTitle} ｜ {book.totalPages} 頁 ｜ {book.sessionCount} 個場次
                           </p>
                           {book.processingStatus !== "ready" && book.processingStatus !== "pending" && (
@@ -1135,6 +1147,20 @@ export default function AdminSmartSolve() {
                         <div className="flex items-center gap-2 shrink-0">
                           <Button variant="outline" size="sm" onClick={() => { setSelectedBookId(book.id); setViewMode("detail"); }}>
                             <Edit2 className="w-4 h-4 mr-1" />管理
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            title="編輯書本資訊"
+                            onClick={() => {
+                              setSelectedBookId(book.id);
+                              setEditBookTitle(book.title ?? "");
+                              setEditBookYear(book.year ? String(book.year) : "");
+                              setEditBookAuthor((book as any).author ?? "");
+                              setShowEditBookDialog(true);
+                            }}
+                          >
+                            資訊
                           </Button>
                           <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteBookId(book.id)}>
                             <Trash2 className="w-4 h-4" />
@@ -1200,8 +1226,27 @@ export default function AdminSmartSolve() {
                     />
                   </div>
                   <div>
-                  <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
-                  <p className="text-sm text-muted-foreground mt-1">{bookDetail.book.totalPages} 頁</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xl font-bold">{bookDetail.book.title}</h2>
+                    <button
+                      onClick={() => {
+                        setEditBookTitle(bookDetail.book.title ?? "");
+                        setEditBookYear(bookDetail.book.year ? String(bookDetail.book.year) : "");
+                        setEditBookAuthor((bookDetail.book as any).author ?? "");
+                        setShowEditBookDialog(true);
+                      }}
+                      className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                      title="編輯書本資訊"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    {(bookDetail.book as any).author && <span className="text-sm text-muted-foreground">作者：{(bookDetail.book as any).author}</span>}
+                    {(bookDetail.book as any).author && bookDetail.book.year && <span className="text-muted-foreground">·</span>}
+                    {bookDetail.book.year && <span className="text-sm text-muted-foreground">{bookDetail.book.year}年</span>}
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-0.5">{bookDetail.book.totalPages} 頁</p>
                   {/* 關聯教科書：已關聯 tag + 搜尋新增 */}
                   <BookRelationEditor
                     solveBookId={selectedBookId!}
@@ -1517,6 +1562,68 @@ export default function AdminSmartSolve() {
               });
             }} disabled={detectSessions.isPending}>
               <Sparkles className="w-4 h-4 mr-2" />開始偵測
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== 解題書資訊編輯 Dialog ===== */}
+      <Dialog open={showEditBookDialog} onOpenChange={setShowEditBookDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>編輯解題書資訊</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-sm font-medium">書名標題</Label>
+              <Input
+                value={editBookTitle}
+                onChange={e => setEditBookTitle(e.target.value)}
+                placeholder="請輸入書名標題"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label className="text-sm font-medium">年份（民國年）</Label>
+              <Input
+                type="number"
+                value={editBookYear}
+                onChange={e => setEditBookYear(e.target.value)}
+                placeholder="如：114"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label className="text-sm font-medium">作者 / 編著者</Label>
+              <Input
+                value={editBookAuthor}
+                onChange={e => setEditBookAuthor(e.target.value)}
+                placeholder="如：王小明著"
+                className="mt-1"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEditBookDialog(false)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (!editBookTitle.trim()) return toast.error("請輸入書名標題");
+                updateBook.mutate({
+                  id: selectedBookId!,
+                  title: editBookTitle.trim(),
+                  year: editBookYear ? parseInt(editBookYear) : null,
+                  author: editBookAuthor.trim() || null,
+                }, {
+                  onSuccess: () => {
+                    setShowEditBookDialog(false);
+                    toast.success("書本資訊已更新");
+                  }
+                });
+              }}
+              disabled={updateBook.isPending}
+            >
+              {updateBook.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              儲存
             </Button>
           </DialogFooter>
         </DialogContent>

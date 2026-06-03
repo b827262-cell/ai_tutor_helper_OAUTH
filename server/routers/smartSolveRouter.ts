@@ -134,6 +134,7 @@ export const smartSolveAdminRouter = router({
         bookId: smartSolveBooks.bookId,
         title: smartSolveBooks.title,
         year: smartSolveBooks.year,
+        author: smartSolveBooks.author,
         totalPages: smartSolveBooks.totalPages,
         processingStatus: smartSolveBooks.processingStatus,
         processingStep: smartSolveBooks.processingStep,
@@ -321,39 +322,169 @@ export const smartSolveAdminRouter = router({
           const uniqueMatches: Array<{ title: string; startPage: number }> = [];
 
           // ===== 書本類型：按主題（by_topic）=====
-          // 偵測「主題X 標題」格式（如「主題1 刑法ABC」）
+          // 偵測「第N部分 標題」和「主題N 標題」格式
           const bookTypeField = (book as any).bookType ?? 'by_session';
           if (bookTypeField === 'by_topic' || input.sessionMode === 'topic') {
-            await db2.update(smartSolveBooks).set({ processingStep: '偵測主題格式...' }).where(eq(smartSolveBooks.id, input.solveBookId));
+            await db2.update(smartSolveBooks).set({ processingStep: '偵測部分和主題格式...' }).where(eq(smartSolveBooks.id, input.solveBookId));
 
-            // 從目錄頁提取主題列表
-            // 格式：「主題1 刑法ABC ........... 1-1」
             const topicTocLines = tocPages.split('\n');
-            const topicMatches: Array<{ topicNum: number; title: string; pageLabel: string }> = [];
-            const seenTopicNums = new Set<number>();
-            // 單行格式：「主題N 標題... N-1」
-            const topicLineRegex = /^主題(\d+)\s+(.+?)\s+(\d+)\s*-\s*1\s*$/;
-            for (const tline of topicTocLines) {
-              const tm = topicLineRegex.exec(tline.trim());
-              if (tm) {
+            // 用 partNum|topicNum 組合 key 避免不同部分的同名主題號衝突
+            const topicMatchesFull: Array<{ partNum: number; partTitle: string; topicNum: number; title: string; pageLabel: string }> = [];
+            const seenKeys = new Set<string>(); // partNum|topicNum
+            const partLineRegex = /^第(\d+)部分\s+(.+?)(?:\s+\d+-\d+)?\s*$/;
+            const topicLineRegex2 = /^主題(\d+)\s+([^\d].+?)\s*$/;
+            // 題型行：用來找主題的起始頁碼
+            // 格式1（同行）：題型N.1 ... P-M
+            const qtypeWithPageRegex2 = /^題型(\d+)\.1\s+.+?\s+(\d+)\s*-\s*(\d+)\s*$/;
+            // 格式2（跨行）：題型N.1 開頭，頁碼在下一行
+            const qtypeStartRegex2 = /^題型(\d+)\.1\s+/;
+            const pageNMRegex = /^(\d+)\s*-\s*(\d+)\s*$/; // 純頁碼行
+
+            // 第一過：收集所有部分、主題、題型頁碼
+            let currentPartNum = 0;
+            let currentPartTitle = '';
+            // 用 partNum|topicNum -> pageLabel 存傲首頁碼
+            const topicFirstPageMap2 = new Map<string, string>();
+            // lastQtypeKey: 記錄正在追蹤的題型行 key（頁碼可能在後面 1-3 行）
+            let lastQtypeKey: string | null = null;
+            // 也記錄一個「行內含頁碼」的 regex，用於在後續行中搜尋
+            const inlinePageRegex = /(\d+)\s*-\s*(\d+)\s*$/; // 行尾的頁碼格式
+
+            for (let ti = 0; ti < topicTocLines.length; ti++) {
+              const trimmed = topicTocLines[ti].trim();
+              if (!trimmed) { lastQtypeKey = null; continue; }
+
+              // 偵測部分行（優先，避免誤匹配）
+              const pm = partLineRegex.exec(trimmed);
+              if (pm && !trimmed.startsWith('題型') && !trimmed.startsWith('主題')) {
+                currentPartNum = parseInt(pm[1]);
+                currentPartTitle = pm[2].replace(/[.\s]+$/, '').trim();
+                lastQtypeKey = null;
+                continue;
+              }
+
+              // 偵測題型行（同行含頁碼）
+              const qmFull = qtypeWithPageRegex2.exec(trimmed);
+              if (qmFull) {
+                const topicNum = parseInt(qmFull[1]);
+                const pageNum = parseInt(qmFull[2]);
+                const pageKey = `${currentPartNum}|${topicNum}`;
+                if (!topicFirstPageMap2.has(pageKey)) {
+                  topicFirstPageMap2.set(pageKey, `${pageNum}-${qmFull[3]}`);
+                }
+                lastQtypeKey = null;
+                continue;
+              }
+
+              // 偵測題型行開頭（頁碼在後面 1-3 行）
+              const qmStart = qtypeStartRegex2.exec(trimmed);
+              if (qmStart) {
+                // 先在同一行末尾找頁碼（如 「題型3.1 ... 3-1」）
+                const inlineMatch = inlinePageRegex.exec(trimmed);
+                const topicNum = parseInt(qmStart[1]);
+                const pageKey = `${currentPartNum}|${topicNum}`;
+                if (inlineMatch && !topicFirstPageMap2.has(pageKey)) {
+                  topicFirstPageMap2.set(pageKey, `${inlineMatch[1]}-${inlineMatch[2]}`);
+                  lastQtypeKey = null;
+                } else {
+                  // 頁碼在後面的行，設置 lastQtypeKey 繼續追蹤
+                  lastQtypeKey = pageKey;
+                }
+                continue;
+              }
+
+              // 如果正在追蹤題型行的頁碼，在當前行中搜尋頁碼
+              if (lastQtypeKey !== null) {
+                // 嘗試純頁碼行（如 "3-1"）
+                const pnm = pageNMRegex.exec(trimmed);
+                if (pnm) {
+                  if (!topicFirstPageMap2.has(lastQtypeKey)) {
+                    topicFirstPageMap2.set(lastQtypeKey, `${pnm[1]}-${pnm[2]}`);
+                  }
+                  lastQtypeKey = null;
+                  continue;
+                }
+                // 嘗試行尾頁碼（如 "...第1題） ....  3-1"）
+                const inlineMatch2 = inlinePageRegex.exec(trimmed);
+                if (inlineMatch2) {
+                  if (!topicFirstPageMap2.has(lastQtypeKey)) {
+                    topicFirstPageMap2.set(lastQtypeKey, `${inlineMatch2[1]}-${inlineMatch2[2]}`);
+                  }
+                  lastQtypeKey = null;
+                  continue;
+                }
+                // 如果是新的題型行或主題行，停止追蹤
+                if (/^題型\d+\./.test(trimmed) || /^主題\d+/.test(trimmed) || /^第\d+部分/.test(trimmed)) {
+                  lastQtypeKey = null;
+                  // 不 continue，繼續處理這一行
+                } else {
+                  // 繼續追蹤（可能是跨行的題目標題）
+                  continue;
+                }
+              }
+
+              // 偵測主題行
+              const tm = topicLineRegex2.exec(trimmed);
+              if (tm && !trimmed.startsWith('題型')) {
                 const topicNum = parseInt(tm[1]);
-                const rawTitle = tm[2].replace(/[.．。·\s]+$/, '').trim();
-                const pageLabel = `${tm[3]}-1`;
-                if (rawTitle && !seenTopicNums.has(topicNum)) {
-                  seenTopicNums.add(topicNum);
-                  topicMatches.push({ topicNum, title: `主題${topicNum} ${rawTitle}`, pageLabel });
+                const rawTitle = tm[2].replace(/[.\s]+$/, '').trim();
+                const key = `${currentPartNum}|${topicNum}`;
+                if (rawTitle && !seenKeys.has(key)) {
+                  seenKeys.add(key);
+                  topicMatchesFull.push({
+                    partNum: currentPartNum,
+                    partTitle: currentPartTitle,
+                    topicNum,
+                    title: `主題${topicNum} ${rawTitle}`,
+                    pageLabel: ''
+                  });
                 }
               }
             }
 
-            if (topicMatches.length >= 2) {
-              await db2.update(smartSolveBooks).set({ processingStep: `偵測到 ${topicMatches.length} 個主題，掃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
-              for (const tp of topicMatches) {
-                const topicNumStr = tp.pageLabel.split('-')[0].trim();
-                const labelPattern = new RegExp(`(?<!\\d)${topicNumStr}-\\s*1(?!\\d)`);
-                const found = pageTexts.slice(2).find(p => labelPattern.test(p.text));
+            // 補上頁碼
+            for (const tp of topicMatchesFull) {
+              const key = `${tp.partNum}|${tp.topicNum}`;
+              if (topicFirstPageMap2.has(key)) {
+                tp.pageLabel = topicFirstPageMap2.get(key)!;
+              }
+            }
+            const validTopicMatches = topicMatchesFull.filter(tp => tp.pageLabel);
+            console.log(`[smartSolve] topic scan: found ${topicMatchesFull.length} topics, ${validTopicMatches.length} with page labels`);
+            console.log(`[smartSolve] topicFirstPageMap2:`, JSON.stringify(Object.fromEntries(topicFirstPageMap2)));
+
+            if (validTopicMatches.length >= 2) {
+              await db2.update(smartSolveBooks).set({ processingStep: `偵測到 ${validTopicMatches.length} 個主題，揃描全書找實際頁碼...` }).where(eq(smartSolveBooks.id, input.solveBookId));
+              // 動態偵測目錄頁結束位置：目錄頁的特徵是包含大量點線（....）
+              // 找到第一個不是目錄格式的頁面（即正文頁）
+              const isTocPage = (text: string) => {
+                const dotMatches = text.match(/\.{3,}|\u2026/g) || [];
+                return dotMatches.length >= 3; // 目錄頁包含 3 次以上點線
+              };
+              // 找到第一個非目錄頁的索引（從第 3 頁開始）
+              let bodyStartIdx = 2;
+              for (let bi = 2; bi < Math.min(tocPageCount + 5, pageTexts.length); bi++) {
+                if (!isTocPage(pageTexts[bi].text)) {
+                  bodyStartIdx = bi;
+                  break;
+                }
+              }
+              console.log(`[smartSolve] topic scan: bodyStartIdx=${bodyStartIdx}, PDF頁=${pageTexts[bodyStartIdx]?.page}`);
+              const bodyPages = pageTexts.slice(bodyStartIdx);
+              for (const tp of validTopicMatches) {
+                const [partNumStr, pageNumStr] = tp.pageLabel.split('-');
+                const partNum = parseInt(partNumStr);
+                // 用 partNum-pageNum 格式在正文頁找實際 PDF 頁碼
+                const labelPattern = new RegExp(`(?<!\\d)${partNum}-\\s*${pageNumStr}(?!\\d)`);
+                const found = bodyPages.find(p => labelPattern.test(p.text));
                 if (found) {
-                  uniqueMatches.push({ title: tp.title, startPage: found.page });
+                  // 將部分資訊存入 title 中（格式：「[第N部分 標題] 主題M 標題」）
+                  const fullTitle = tp.partTitle
+                    ? `[第${tp.partNum}部分 ${tp.partTitle}] ${tp.title}`
+                    : tp.title;
+                  uniqueMatches.push({ title: fullTitle, startPage: found.page });
+                } else {
+                  console.log(`[smartSolve] topic scan: 找不到頁碼 ${tp.pageLabel} 對應的 PDF 頁（主題: ${tp.title}）`);
                 }
               }
               uniqueMatches.sort((a, b) => a.startPage - b.startPage);
@@ -801,20 +932,26 @@ export const smartSolveAdminRouter = router({
 本場次特性：題型=${typeHintText}、來源=${sourceHintText}、${hasAnswerHint}、${hasExplHint}${extraNotes}
 規則：
 1. 逐題識別，不要將多題合併為一題
-2. 選擇題識別標準：有 A/B/C/D 選項
-3. 提取題號、題目內容、選項、正確答案、解析
-4. 解析標籤可能是「${explLabel}」「解析」「詳解」等
-5. 若本段沒有題目，回傳空陣列
-6. 識別每題末尾的來源標記（格式如「(113年臺灣大學會計研究所)」「(112年政治大學財管所)」等）：
+2. 題型判斷規則（非常重要）：
+   - 選擇題（single_choice）：題目後面有明確的 A/B/C/D 四個選項
+   - 申論題（essay）：題目後面沒有 A/B/C/D 選項，需要文字作答的題目（包含問答題、說明題、分析題、比較題等）
+   - 本場次題型提示：${typeHintText}
+   - 若題型提示為「全部為申論題」，則所有題目都應識別為 essay，不論是否有選項
+   - 若題型提示為「全部為選擇題」，則所有題目都應識別為 multiple_choice
+   - questionType 欄位只能填 "essay" 或 "multiple_choice"
+3. 提取題號、題目內容、選項（選擇題才有）、正確答案（選擇題才有）、解析
+4. 申論題的解析/標準答案應填入 modelAnswer 欄位，explanation 欄位留空
+5. 解析標籤可能是「${explLabel}」「解析」「詳解」「參考答案」「擬答」等
+6. 若本段沒有題目，回傳空陣列
+7. 識別每題末尾的來源標記（格式如「(113年臺灣大學會計研究所)」「(112年政治大學財管所)」等）：
    - sourceTag：完整來源字串（去掉括號），如「113年臺灣大學會計研究所」；若無則填空字串
    - sourceYear：民國年份數字，如 113；若無則填 0
    - sourceSchool：學校名稱，如「臺灣大學」；若無則填空字串
-7. 正確答案提取規則（最重要）：
+8. 正確答案提取規則（選擇題才需要）：
    - 只提取文字中明確標示的答案，例如「答：(D)」「正確答案：D」「答案：(D)」「(D)」等明確標示
    - 答案必須是 A、B、C、D 其中一個大寫字母
    - 如果文字中沒有明確標示答案，則 correctAnswer 填空字串，不要自行推斷或猜測
-   - 即使解析中有說明哪項正確，也必須有明確的答案標示（如「答：D」）才能填入 correctAnswer
-8. 只回傳 JSON，不要其他文字`;
+9. 只回傳 JSON，不要其他文字`;
 
           let globalSortOrder = 0;
           let totalExtracted = 0;
@@ -1246,6 +1383,7 @@ export const smartSolveAdminRouter = router({
       id: z.number(),
       title: z.string().optional(),
       year: z.number().nullable().optional(),
+      author: z.string().nullable().optional(),  // 作者/編著者
       isPublic: z.boolean().optional(),
       bookId: z.number().optional(),  // 更改關聯教科書
       coverUrl: z.string().nullable().optional(),  // 封面圖 URL
@@ -1257,6 +1395,7 @@ export const smartSolveAdminRouter = router({
       const updateData: Record<string, any> = {};
       if (fields.title !== undefined) updateData.title = fields.title;
       if (fields.year !== undefined) updateData.year = fields.year;
+      if (fields.author !== undefined) updateData.author = fields.author;
       if (fields.isPublic !== undefined) updateData.isPublic = fields.isPublic ? 1 : 0;
       if (fields.bookId !== undefined) updateData.bookId = fields.bookId;
       if (fields.coverUrl !== undefined) updateData.coverUrl = fields.coverUrl;
