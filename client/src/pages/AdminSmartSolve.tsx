@@ -69,45 +69,65 @@ type ViewMode = "list" | "detail" | "sessions" | "questions";
 
 // ===== 一鍵排版工具函式 =====
 // 修正 PDF 提取的圓圈符號數字，並在標題前自動斷行
-function formatLegalText(text: string): string {
-  if (!text) return text;
-  let result = text;
+// 輸入可以是 HTML 或純文字，回傳 HTML 格式
+function formatLegalHtml(html: string): string {
+  if (!html) return html;
 
-  // 1. 修正圓圈符號數字（PDF 圖形化數字轉為一般數字）
+  // 1. 將 HTML 轉成純文字（保留換行結構）
+  let text = html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"');
+
+  // 2. 修正圓圈符號數字（PDF 圖形化數字轉為一般數字）
   const circleMap: Record<string, string> = {
-    '⊖': '', '⊗': '', '⊕': '', '⊙': '',
     '①': '1.', '②': '2.', '③': '3.', '④': '4.', '⑤': '5.',
     '⑥': '6.', '⑦': '7.', '⑧': '8.', '⑨': '9.', '⑩': '10.',
     '❶': '1.', '❷': '2.', '❸': '3.', '❹': '4.', '❺': '5.',
     '❻': '6.', '❼': '7.', '❽': '8.', '❾': '9.', '❿': '10.',
     '㊀': '一、', '㊁': '二、', '㊂': '三、', '㊃': '四、', '㊄': '五、',
   };
-  // 修正行首的圓圈符號（⊖⊗⊕⊖ 通常是 1234）
-  result = result.replace(/^([⊖⊗⊕⊙])/gm, (_, sym) => {
-    const order = ['⊖', '⊗', '⊕', '⊙'];
-    const idx = order.indexOf(sym);
-    return idx >= 0 ? `${idx + 1}.` : sym;
-  });
+  // 修正 ⊖⊗⊕⊙ 符號 → 1. 2. 3. 4.
+  text = text.split('⊖').join('1.');
+  text = text.split('⊗').join('2.');
+  text = text.split('⊕').join('3.');
+  text = text.split('⊙').join('4.');
   // 修正其他圓圈數字
   Object.entries(circleMap).forEach(([sym, rep]) => {
-    if (rep) result = result.split(sym).join(rep);
+    text = text.split(sym).join(rep);
   });
 
-  // 2. 在標題前自動插入空行（若前面不是空行）
-  const titlePatterns = [
-    /(?<![\n])(\n)(《[^》]+》)/g,           // 《原題》《爭點解析》等
-    /(?<=[^\n])(\n)([一二三四五六七八九十]+、)/g, // 一、二、三、
-    /(?<=[^\n])(\n)(（[一二三四五六七八九十]+）)/g, // （一）（二）
-    /(?<=[^\n])(\n)(\([一二三四五六七八九十]+\))/g, // (一)(二)
-  ];
-  titlePatterns.forEach(pattern => {
-    result = result.replace(pattern, '\n\n$2');
-  });
+  // 3. 在標題前自動插入空行
+  // 《》 標題
+  text = text.replace(/(\n)(《[\s\S]{1,20}?》)/g, '\n\n$2');
+  // 一、二、三、 大綱標題
+  text = text.replace(/(\n)([一二三四五六七八九十百]+、)/g, '\n\n$2');
+  // （一）（二） 小標題
+  text = text.replace(/(\n)(（[一二三四五六七八九十]+）)/g, '\n\n$2');
 
-  // 3. 清理多餘的空行（超過兩個換行的壓縮為兩個）
-  result = result.replace(/\n{3,}/g, '\n\n');
+  // 4. 清理多餘空行
+  text = text.replace(/\n{3,}/g, '\n\n').trim();
 
-  return result.trim();
+  // 5. 轉回 HTML：每段落用 <p> 包裹
+  const html_result = text
+    .split('\n\n')
+    .map(para => {
+      const lines = para.split('\n').filter(l => l.trim());
+      if (lines.length === 0) return '';
+      return '<p>' + lines.join('<br>') + '</p>';
+    })
+    .filter(Boolean)
+    .join('');
+
+  return html_result || html;
 }
 
 // ===== 狀態 badge =====
@@ -488,6 +508,19 @@ export default function AdminSmartSolve() {
     onSuccess: (data) => { toast.success(`批次 AI 解析完成！共完成 ${data.explained}/${data.total} 題`); refetchQuestions(); },
     onError: (e) => toast.error(e.message),
   });
+  const batchFormatQuestions = trpc.smartSolveAdmin.batchFormatQuestions.useMutation({
+    onSuccess: (data) => { toast.success(`全部排版完成！共更新 ${data.updated}/${data.total} 題`); refetchQuestions(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const batchReplaceText = trpc.smartSolveAdmin.batchReplaceText.useMutation({
+    onSuccess: (data) => { toast.success(`搜尋取代完成！共更新 ${data.updated}/${data.total} 題`); refetchQuestions(); setShowReplaceDialog(false); },
+    onError: (e) => toast.error(e.message),
+  });
+  // 搜尋取代 Dialog 狀態
+  const [showReplaceDialog, setShowReplaceDialog] = useState(false);
+  const [replaceSearch, setReplaceSearch] = useState('');
+  const [replaceWith, setReplaceWith] = useState('');
+  const [replaceFields, setReplaceFields] = useState<string[]>(['questionText', 'modelAnswer', 'practicalNote']);
 
   // ===== 偵測前設定 Dialog =====
   const [showDetectSettingsDialog, setShowDetectSettingsDialog] = useState(false);
@@ -925,6 +958,34 @@ export default function AdminSmartSolve() {
                       {selectedQuestionIds.size === (sessionQuestions?.length ?? 0) ? "取消全選" : "全選"}
                     </Button>
                   )}
+                  {/* 一鍵全部排版 */}
+                  {(sessionQuestions?.length ?? 0) > 0 && selectedSessionId && (
+                    <Button
+                      size="sm" variant="outline"
+                      className="border-green-400 text-green-600 hover:bg-green-50 dark:hover:bg-green-950/20"
+                      onClick={() => {
+                        if (!selectedSessionId) return;
+                        batchFormatQuestions.mutate({ sessionId: selectedSessionId });
+                      }}
+                      disabled={batchFormatQuestions.isPending}
+                      title="對所有題目一次排版"
+                    >
+                      {batchFormatQuestions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>✨</span>}
+                      <span className="ml-1 hidden sm:inline">全部排版</span>
+                    </Button>
+                  )}
+                  {/* 搜尋取代 */}
+                  {(sessionQuestions?.length ?? 0) > 0 && selectedSessionId && (
+                    <Button
+                      size="sm" variant="outline"
+                      className="border-orange-400 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20"
+                      onClick={() => setShowReplaceDialog(true)}
+                      title="搜尋取代所有題目中的文字"
+                    >
+                      <span>🔍</span>
+                      <span className="ml-1 hidden sm:inline">搜尋取代</span>
+                    </Button>
+                  )}
                 </div>
               </div>
               {/* 批次操作列 */}
@@ -1001,8 +1062,8 @@ export default function AdminSmartSolve() {
                                 <div className="flex items-center gap-2">
                                   <button onClick={() => {
                                     const raw = inlineEditData.questionText ?? "";
-                                    const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-                                    setInlineEditData((d: any) => ({ ...d, questionText: formatLegalText(plain) }));
+                                    const formatted = formatLegalHtml(raw);
+                                    setInlineEditData((d: any) => ({ ...d, questionText: formatted }));
                                     toast.success("題目文字已一鍵排版");
                                   }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
                                     ✨ 一鍵排版
@@ -1085,8 +1146,8 @@ export default function AdminSmartSolve() {
                                   <div className="flex items-center gap-2">
                                     <button onClick={() => {
                                       const raw = inlineEditData.modelAnswer ?? "";
-                                      const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-                                      setInlineEditData((d: any) => ({ ...d, modelAnswer: formatLegalText(plain) }));
+                                      const formatted = formatLegalHtml(raw);
+                                      setInlineEditData((d: any) => ({ ...d, modelAnswer: formatted }));
                                       toast.success("擬答已一鍵排版");
                                     }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
                                       ✨ 一鍵排版
@@ -1113,8 +1174,8 @@ export default function AdminSmartSolve() {
                                   <div className="flex items-center gap-2">
                                     <button onClick={() => {
                                       const raw = inlineEditData.practicalNote ?? "";
-                                      const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-                                      setInlineEditData((d: any) => ({ ...d, practicalNote: formatLegalText(plain) }));
+                                      const formatted = formatLegalHtml(raw);
+                                      setInlineEditData((d: any) => ({ ...d, practicalNote: formatted }));
                                       toast.success("實務怎麼說已一鍵排版");
                                     }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
                                       ✨ 一鍵排版
@@ -1956,6 +2017,79 @@ export default function AdminSmartSolve() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ===== 搜尋取代 Dialog ===== */}
+      <Dialog open={showReplaceDialog} onOpenChange={(v) => { if (!v) setShowReplaceDialog(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>🔍</span>搜尋取代（對所有題目）
+            </DialogTitle>
+            <DialogDescription>對目前場次所有題目進行全文字串取代，操作不可復原。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-sm font-medium mb-1 block">搜尋文字</label>
+              <input
+                value={replaceSearch}
+                onChange={(e) => setReplaceSearch(e.target.value)}
+                placeholder="輸入要搜尋的內容（支援特殊符號）"
+                className="w-full border rounded px-3 py-2 text-sm bg-background"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">取代為</label>
+              <input
+                value={replaceWith}
+                onChange={(e) => setReplaceWith(e.target.value)}
+                placeholder="輸入取代內容（留空則刪除該字串）"
+                className="w-full border rounded px-3 py-2 text-sm bg-background"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">套用欄位</label>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: 'questionText', label: '題目文字' },
+                  { key: 'modelAnswer', label: '擬答' },
+                  { key: 'practicalNote', label: '實務怎麼說' },
+                  { key: 'explanation', label: '解析' },
+                ].map(({ key, label }) => (
+                  <label key={key} className="flex items-center gap-1.5 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={replaceFields.includes(key)}
+                      onChange={(e) => {
+                        if (e.target.checked) setReplaceFields(f => [...f, key]);
+                        else setReplaceFields(f => f.filter(x => x !== key));
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowReplaceDialog(false)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (!replaceSearch.trim() || !selectedSessionId) return;
+                batchReplaceText.mutate({
+                  sessionId: selectedSessionId,
+                  search: replaceSearch,
+                  replace: replaceWith,
+                  fields: replaceFields as any,
+                });
+              }}
+              disabled={!replaceSearch.trim() || replaceFields.length === 0 || batchReplaceText.isPending}
+            >
+              {batchReplaceText.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+              確認取代
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ===== 移動題目到其他場次 Dialog ===== */}
       <Dialog open={!!moveQuestionId} onOpenChange={(v) => { if (!v) { setMoveQuestionId(null); setMoveToSessionId(""); } }}>

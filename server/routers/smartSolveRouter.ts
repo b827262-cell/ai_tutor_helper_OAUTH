@@ -1150,6 +1150,90 @@ export const smartSolveAdminRouter = router({
       return { success: true, deletedCount: input.ids.length };
     }),
 
+  /** 一鍵全部排版：對指定場次所有題目的 questionText/modelAnswer/practicalNote 套用排版規則 */
+  batchFormatQuestions: adminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2.select().from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+
+      function stripHtml(html: string): string {
+        return (html || '')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/p>/gi, '\n')
+          .replace(/<\/div>/gi, '\n')
+          .replace(/<\/li>/gi, '\n')
+          .replace(/<li[^>]*>/gi, '')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"');
+      }
+      function formatField(html: string): string {
+        if (!html) return html;
+        let t = stripHtml(html);
+        t = t.split('\u2296').join('1.').split('\u2297').join('2.').split('\u2295').join('3.').split('\u2299').join('4.');
+        t = t.replace(new RegExp('(\\n)(《[\\s\\S]{1,20}?》)', 'g'), '\n\n$2');
+        t = t.replace(/(\n)([一二三四五六七八九十百]+、)/g, '\n\n$2');
+        t = t.replace(/(\n)(（[一二三四五六七八九十]+）)/g, '\n\n$2');
+        t = t.replace(/\n{3,}/g, '\n\n').trim();
+        return t.split('\n\n').map((para: string) => {
+          const lines = para.split('\n').filter((l: string) => l.trim());
+          if (!lines.length) return '';
+          return '<p>' + lines.join('<br>') + '</p>';
+        }).filter(Boolean).join('');
+      }
+
+      let updated = 0;
+      for (const q of questions) {
+        const newQt = formatField(q.questionText ?? '');
+        const newMa = formatField(q.modelAnswer ?? '');
+        const newPn = formatField(q.practicalNote ?? '');
+        if (newQt !== (q.questionText ?? '') || newMa !== (q.modelAnswer ?? '') || newPn !== (q.practicalNote ?? '')) {
+          await db2.update(smartSolveQuestions).set({
+            questionText: newQt || q.questionText,
+            modelAnswer: newMa || q.modelAnswer,
+            practicalNote: newPn || q.practicalNote,
+          }).where(eq(smartSolveQuestions.id, q.id));
+          updated++;
+        }
+      }
+      return { success: true, updated, total: questions.length };
+    }),
+
+  /** 批次搜尋取代：對指定場次所有題目進行全文字串取代 */
+  batchReplaceText: adminProcedure
+    .input(z.object({
+      sessionId: z.number(),
+      search: z.string().min(1),
+      replace: z.string(),
+      fields: z.array(z.enum(['questionText', 'modelAnswer', 'practicalNote', 'explanation'])).min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const questions = await db2.select().from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, input.sessionId));
+      let updated = 0;
+      for (const q of questions) {
+        const updateData: Record<string, string> = {};
+        for (const field of input.fields) {
+          const orig = (q as any)[field] ?? '';
+          const replaced = orig.split(input.search).join(input.replace);
+          if (replaced !== orig) updateData[field] = replaced;
+        }
+        if (Object.keys(updateData).length > 0) {
+          await db2.update(smartSolveQuestions).set(updateData).where(eq(smartSolveQuestions.id, q.id));
+          updated++;
+        }
+      }
+      return { success: true, updated, total: questions.length };
+    }),
+
   /** 一鍵去重：保留每組重複題目中 ID 最小的，刪除其餘 */
   batchDeduplicateQuestions: adminProcedure
     .input(z.object({ sessionId: z.number() }))
