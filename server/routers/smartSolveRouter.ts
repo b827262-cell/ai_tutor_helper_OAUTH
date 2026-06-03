@@ -909,9 +909,11 @@ export const smartSolveAdminRouter = router({
           tmpPath = await downloadPdf(book.pdfUrl, `extract-${input.sessionId}`);
           const { pageTexts } = await extractPdfText(tmpPath);
 
-          // 取場次頁面，分組（每 3 頁一組）
+          // 取場次頁面，分組
+          // 解題書申論題一道題可能跨 4-6 頁（爭點解析+解題架構+擬答+實務怎麼說），申論題場次用較大的 chunk
           const sessionPages = pageTexts.filter(p => p.page >= (session.startPage ?? 1) && p.page <= (session.endPage ?? 9999));
-          const PAGES_PER_CHUNK = 3;
+          const typeHintForChunk = input.questionTypeHint ?? session.questionTypeHint ?? 'auto';
+          const PAGES_PER_CHUNK = (typeHintForChunk === 'essay_only') ? 8 : 3;
           const chunks: Array<typeof sessionPages> = [];
           for (let i = 0; i < sessionPages.length; i += PAGES_PER_CHUNK) {
             chunks.push(sessionPages.slice(i, i + PAGES_PER_CHUNK));
@@ -947,8 +949,15 @@ export const smartSolveAdminRouter = router({
 5. 解析標籤可能是「${explLabel}」「解析」「詳解」「參考答案」「擬答」等
 5a. 「四段式申論題解析」識別規則（非常重要）：
    解題書的申論題通常包含四個段落：「爭點解析」「解題架構」「擬答」「實務怎麼說」
+   段落標題識別（PDF 文字提取後，符號框可能無法提取，請用以下方式識別）：
+   - 標題關鍵字：「爭點解析」「爭點」「解題架構」「架構」「擬答」「實務怎麼說」「實務見解」「實務」
+   - 若文字中沒有明確標題，則根據段落位置和內容特徵判斷：
+     * 題目後第一段通常是「爭點解析」（分析題目的考點、爭點、法律問題）
+     * 第二段通常是「解題架構」（列出一、二、三... 或 （一）（二）... 的標題紺）
+     * 第三段通常是「擬答」（最長的一段，包含完整的法律分析和論述）
+     * 最後一段通常是「實務怎麼說」（提到法院判決、實務見解）
    處理規則：
-   - 「爭點解析」和「解題架構」：屬於題目的一部分，應合併入 questionText，格式：
+   - 「爭點解析」和「解題架構」：屬於題目的一部分，應合並入 questionText，格式：
      「《原題》
      ...題目原文...
 
