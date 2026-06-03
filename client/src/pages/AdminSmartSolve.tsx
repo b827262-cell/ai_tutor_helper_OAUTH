@@ -67,6 +67,49 @@ import RichTextEditor from "@/components/RichTextEditor";
 // ===== 型別 =====
 type ViewMode = "list" | "detail" | "sessions" | "questions";
 
+// ===== 一鍵排版工具函式 =====
+// 修正 PDF 提取的圓圈符號數字，並在標題前自動斷行
+function formatLegalText(text: string): string {
+  if (!text) return text;
+  let result = text;
+
+  // 1. 修正圓圈符號數字（PDF 圖形化數字轉為一般數字）
+  const circleMap: Record<string, string> = {
+    '⊖': '', '⊗': '', '⊕': '', '⊙': '',
+    '①': '1.', '②': '2.', '③': '3.', '④': '4.', '⑤': '5.',
+    '⑥': '6.', '⑦': '7.', '⑧': '8.', '⑨': '9.', '⑩': '10.',
+    '❶': '1.', '❷': '2.', '❸': '3.', '❹': '4.', '❺': '5.',
+    '❻': '6.', '❼': '7.', '❽': '8.', '❾': '9.', '❿': '10.',
+    '㊀': '一、', '㊁': '二、', '㊂': '三、', '㊃': '四、', '㊄': '五、',
+  };
+  // 修正行首的圓圈符號（⊖⊗⊕⊖ 通常是 1234）
+  result = result.replace(/^([⊖⊗⊕⊙])/gm, (_, sym) => {
+    const order = ['⊖', '⊗', '⊕', '⊙'];
+    const idx = order.indexOf(sym);
+    return idx >= 0 ? `${idx + 1}.` : sym;
+  });
+  // 修正其他圓圈數字
+  Object.entries(circleMap).forEach(([sym, rep]) => {
+    if (rep) result = result.split(sym).join(rep);
+  });
+
+  // 2. 在標題前自動插入空行（若前面不是空行）
+  const titlePatterns = [
+    /(?<![\n])(\n)(《[^》]+》)/g,           // 《原題》《爭點解析》等
+    /(?<=[^\n])(\n)([一二三四五六七八九十]+、)/g, // 一、二、三、
+    /(?<=[^\n])(\n)(（[一二三四五六七八九十]+）)/g, // （一）（二）
+    /(?<=[^\n])(\n)(\([一二三四五六七八九十]+\))/g, // (一)(二)
+  ];
+  titlePatterns.forEach(pattern => {
+    result = result.replace(pattern, '\n\n$2');
+  });
+
+  // 3. 清理多餘的空行（超過兩個換行的壓縮為兩個）
+  result = result.replace(/\n{3,}/g, '\n\n');
+
+  return result.trim();
+}
+
 // ===== 狀態 badge =====
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
@@ -955,9 +998,19 @@ export default function AdminSmartSolve() {
                             <div>
                               <div className="flex items-center justify-between mb-1">
                                 <p className="text-xs text-muted-foreground">題目文字</p>
-                                <button onClick={() => setOcrModeDialog("questionText")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
-                                  <Camera className="w-3 h-3" />可點此貼圖 OCR
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button onClick={() => {
+                                    const raw = inlineEditData.questionText ?? "";
+                                    const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+                                    setInlineEditData((d: any) => ({ ...d, questionText: formatLegalText(plain) }));
+                                    toast.success("題目文字已一鍵排版");
+                                  }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
+                                    ✨ 一鍵排版
+                                  </button>
+                                  <button onClick={() => setOcrModeDialog("questionText")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                  </button>
+                                </div>
                               </div>
                               <div onPaste={(e) => handleOcrPaste("questionText", e)}>
                                 <RichTextEditor content={inlineEditData.questionText ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, questionText: v }))} className="text-sm" insertHtmlRef={insertHtmlRefQuestion} />
@@ -1029,9 +1082,19 @@ export default function AdminSmartSolve() {
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <p className="text-xs text-muted-foreground">擬答（標準答案）</p>
-                                  <button onClick={() => setOcrModeDialog("modelAnswer")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
-                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
-                                  </button>
+                                  <div className="flex items-center gap-2">
+                                    <button onClick={() => {
+                                      const raw = inlineEditData.modelAnswer ?? "";
+                                      const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+                                      setInlineEditData((d: any) => ({ ...d, modelAnswer: formatLegalText(plain) }));
+                                      toast.success("擬答已一鍵排版");
+                                    }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
+                                      ✨ 一鍵排版
+                                    </button>
+                                    <button onClick={() => setOcrModeDialog("modelAnswer")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                      <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                    </button>
+                                  </div>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("modelAnswer", e)}>
                                   <RichTextEditor content={inlineEditData.modelAnswer ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, modelAnswer: v }))} className="text-sm" insertHtmlRef={insertHtmlRefModelAnswer} />
@@ -1047,9 +1110,19 @@ export default function AdminSmartSolve() {
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <p className="text-xs text-muted-foreground">實務怎麼說</p>
-                                  <button onClick={() => setOcrModeDialog("practicalNote")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
-                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
-                                  </button>
+                                  <div className="flex items-center gap-2">
+                                    <button onClick={() => {
+                                      const raw = inlineEditData.practicalNote ?? "";
+                                      const plain = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+                                      setInlineEditData((d: any) => ({ ...d, practicalNote: formatLegalText(plain) }));
+                                      toast.success("實務怎麼說已一鍵排版");
+                                    }} className="text-xs text-green-600 hover:text-green-800 flex items-center gap-1">
+                                      ✨ 一鍵排版
+                                    </button>
+                                    <button onClick={() => setOcrModeDialog("practicalNote")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                      <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                    </button>
+                                  </div>
                                 </div>
                                 <div onPaste={(e) => handleOcrPaste("practicalNote", e)}>
                                   <RichTextEditor content={inlineEditData.practicalNote ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, practicalNote: v }))} className="text-sm" insertHtmlRef={null} />
