@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -5308,7 +5308,7 @@ export default function AdminSmartBooks() {
     },
   });
   // 將書本列表共享給 BookSettingsDialog 使用（關聯書本選擇器）
-  React.useEffect(() => { if (books) (window as any).__adminBooksList = books; }, [books]);
+  useEffect(() => { if (books) (window as any).__adminBooksList = books; }, [books]);
   const deleteBook = trpc.smartBookAdmin.delete.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.list.invalidate();

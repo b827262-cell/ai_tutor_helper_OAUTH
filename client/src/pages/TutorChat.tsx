@@ -1435,7 +1435,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
               <div className="max-w-lg mx-auto space-y-5 pt-4">
                 <h3 className="text-lg font-semibold text-foreground">⚙️ 模擬考試設定</h3>
                 {/* 章節選擇 */}
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">考試範圍</label>
                   <select
                     className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
@@ -3186,7 +3186,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
       {/* 左側章節列表 */}
       {showSidebar && (
-        <div className="w-44 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
+        <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
           <div className="p-3">
             <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>章節目錄</p>
             {isLoading ? (
@@ -3204,7 +3204,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   return (
                   <div key={chapter.id}>
                     <button
-                      className={`w-full text-left px-2 py-1.5 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
+                      className={`w-full text-left px-2 py-2 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
                         currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : ''
                       }`}
                       onClick={() => {
@@ -3214,7 +3214,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="block break-words whitespace-normal leading-snug flex-1 font-semibold text-primary" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
+                        <span className="block break-words whitespace-normal leading-relaxed flex-1 font-semibold text-primary" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
                         {markedPages > 0 && (
                           <span className="flex-shrink-0 bg-yellow-400 text-yellow-900 text-[9px] font-bold px-1 py-0.5 rounded-full leading-none" title={`${markedPages} 頁有螢光筆標記`}>{markedPages}</span>
                         )}
@@ -3226,10 +3226,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
-                        className="w-full text-left pl-3 pr-2 py-1 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
+                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                         onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
                       >
-                        <span className="block break-words whitespace-normal leading-snug" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
+                        <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
                       </button>
                     ))}
                   </div>
