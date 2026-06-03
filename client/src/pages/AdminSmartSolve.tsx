@@ -1009,6 +1009,24 @@ export default function AdminSmartSolve() {
                                 )}
                               </div>
                             )}
+                            {inlineEditData.questionType === "essay" && (
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <p className="text-xs text-muted-foreground">實務怎麼說</p>
+                                  <button onClick={() => setOcrModeDialog("practicalNote")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
+                                    <Camera className="w-3 h-3" />可點此貼圖 OCR
+                                  </button>
+                                </div>
+                                <div onPaste={(e) => handleOcrPaste("practicalNote", e)}>
+                                  <RichTextEditor content={inlineEditData.practicalNote ?? ""} onChange={(v) => setInlineEditData((d: any) => ({ ...d, practicalNote: v }))} className="text-sm" insertHtmlRef={null} />
+                                </div>
+                                {ocrTarget === "practicalNote" && imageOcr.isPending && (
+                                  <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-600">
+                                    <Loader2 className="w-3 h-3 animate-spin" />截圖 OCR 辨識中...
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             {/* PDF 頁碼編輯 */}
                             <div>
                               <p className="text-xs text-muted-foreground mb-0.5">PDF 頁碼</p>
@@ -1083,7 +1101,7 @@ export default function AdminSmartSolve() {
                               <button onClick={() => { setMoveQuestionId(q.id); setMoveToSessionId(""); }} className="p-1.5 rounded hover:bg-orange-50 text-muted-foreground hover:text-orange-600 transition-colors" title="移動到其他場次">
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                               </button>
-                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, pdfPage: q.pdfPage }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
+                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, practicalNote: q.practicalNote, pdfPage: q.pdfPage }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
                               <button onClick={() => setDeleteQuestionId(q.id)} className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-destructive transition-colors" title="刪除">
@@ -2606,6 +2624,7 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
   const [correctAnswer, setCorrectAnswer] = useState("");
   const [explanation, setExplanation] = useState("");
   const [modelAnswer, setModelAnswer] = useState("");
+  const [practicalNote, setPracticalNote] = useState("");
   // 貼上截圖選擇對話框
   const [addPasteChoice, setAddPasteChoice] = useState<{ field: string; base64: string } | null>(null);
   const [addOcrTarget, setAddOcrTarget] = useState<string | null>(null);
@@ -2621,6 +2640,7 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
         optionD: setOptionD,
         explanation: setExplanation,
         modelAnswer: setModelAnswer,
+        practicalNote: setPracticalNote,
       }[addOcrTarget];
       if (setText) setText((prev: string) => prev + data.text);
       setAddOcrTarget(null);
@@ -2667,13 +2687,13 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
   const addQuestion = trpc.smartSolveAdmin.addQuestion.useMutation({
     onSuccess: () => {
       onSuccess();
-      setQuestionText(""); setOptionA(""); setOptionB(""); setOptionC(""); setOptionD(""); setCorrectAnswer(""); setExplanation(""); setModelAnswer("");
+      setQuestionText(""); setOptionA(""); setOptionB(""); setOptionC(""); setOptionD(""); setCorrectAnswer(""); setExplanation(""); setModelAnswer(""); setPracticalNote("");
     },
     onError: (e) => toast.error(e.message),
   });
 
   // 輔助函式：將欄位名轉為提示文字
-  const fieldLabel = (f: string) => ({ questionText: "題目文字", optionA: "選項A", optionB: "選項B", optionC: "選項C", optionD: "選項D", explanation: "解析", modelAnswer: "擬答（標準答案）" }[f] ?? f);
+  const fieldLabel = (f: string) => ({ questionText: "題目文字", optionA: "選項A", optionB: "選項B", optionC: "選項C", optionD: "選項D", explanation: "解析", modelAnswer: "擬答（標準答案）", practicalNote: "實務怎麼說" }[f] ?? f);
 
   return (
     <>
@@ -2746,16 +2766,28 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
             </>
           )}
           {questionType === "essay" && (
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <Label>標準答案</Label>
-                <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-ma-paste')?.focus()}>📷 可貼上截圖</span>
+            <>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <Label>擬答（標準答案）</Label>
+                  <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-ma-paste')?.focus()}>📷 可貼上截圖</span>
+                </div>
+                <div id="add-ma-paste" tabIndex={0} onPaste={(e) => handleAddPaste('modelAnswer', e)} className="outline-none">
+                  <RichTextEditor content={modelAnswer} onChange={setModelAnswer} className="text-sm" />
+                </div>
+                {addOcrTarget === 'modelAnswer' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
               </div>
-              <div id="add-ma-paste" tabIndex={0} onPaste={(e) => handleAddPaste('modelAnswer', e)} className="outline-none">
-                <RichTextEditor content={modelAnswer} onChange={setModelAnswer} className="text-sm" />
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <Label>實務怎麼說</Label>
+                  <span className="text-xs text-blue-500 cursor-pointer" onClick={() => document.getElementById('add-pn-paste')?.focus()}>📷 可貼上截圖</span>
+                </div>
+                <div id="add-pn-paste" tabIndex={0} onPaste={(e) => handleAddPaste('practicalNote', e)} className="outline-none">
+                  <RichTextEditor content={practicalNote} onChange={setPracticalNote} className="text-sm" />
+                </div>
+                {addOcrTarget === 'practicalNote' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
               </div>
-              {addOcrTarget === 'modelAnswer' && imageOcr.isPending && <p className="text-xs text-blue-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />辨識中...</p>}
-            </div>
+            </>
           )}
         </div>
         <DialogFooter>
@@ -2774,6 +2806,7 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
               correctAnswer: correctAnswer || null,
               explanation: explanation || null,
               modelAnswer: modelAnswer || null,
+              practicalNote: practicalNote || null,
             });
           }} disabled={addQuestion.isPending}>
             {addQuestion.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />新增中...</> : "新增"}

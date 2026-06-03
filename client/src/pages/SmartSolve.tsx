@@ -631,6 +631,13 @@ function QuestionCard({
               <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
             </div>
           )}
+          {/* 實務怎麼說 */}
+          {question.questionType === "essay" && (question as any).practicalNote && (
+            <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-1">實務怎麼說</p>
+              <p className="text-sm text-amber-800 dark:text-amber-300 whitespace-pre-wrap">{(question as any).practicalNote}</p>
+            </div>
+          )}
         </div>
       )}
 

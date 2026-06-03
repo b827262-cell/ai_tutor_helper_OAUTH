@@ -957,15 +957,10 @@ export const smartSolveAdminRouter = router({
 
      《解題架構》
      ...內容...」
-   - 「擬答」：才是真正的標準答案，應存入 modelAnswer
-   - 「實務怎麼說」：若存在，將其合並到 modelAnswer 中，格式：
-     「《擬答》
-     ...擬答內容...
-
-     《實務怎麼說》
-     ...內容...」
-   - 若只有「擬答」沒有其他段落，modelAnswer 就直接存擬答內容
-   - 若只有「爭點解析」「解題架構」沒有「擬答」，則將兩者合並入 questionText，modelAnswer 留空
+   - 「擬答」：才是真正的標準答案，應存入 modelAnswer（只存擬答內容，不包含實務怎麼說）
+   - 「實務怎麼說」：應存入獨立的 practicalNote 欄位，不要合並到 modelAnswer
+   - 若只有「擬答」沒有其他段落，modelAnswer 就直接存擬答內容，practicalNote 留空
+   - 若只有「爭點解析」「解題架構」沒有「擬答」，則將兩者合並入 questionText，modelAnswer 留空，practicalNote 留空
 6. 若本段沒有題目，回傳空陣列
 7. 識別每題末尾的來源標記（格式如「(113年臺灣大學會計研究所)」「(112年政治大學財管所)」等）：
    - sourceTag：完整來源字串（去掉括號），如「113年臺灣大學會計研究所」；若無則填空字串
@@ -1017,12 +1012,13 @@ export const smartSolveAdminRouter = router({
                               correctAnswer: { type: "string" },
                               explanation: { type: "string" },
                               modelAnswer: { type: "string" },
+                              practicalNote: { type: "string" },
                               pdfPage: { type: "integer" },
                               sourceTag: { type: "string" },
                               sourceYear: { type: "integer" },
                               sourceSchool: { type: "string" },
                             },
-                            required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage", "sourceTag", "sourceYear", "sourceSchool"],
+                            required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "practicalNote", "pdfPage", "sourceTag", "sourceYear", "sourceSchool"],
                             additionalProperties: false,
                           },
                         },
@@ -1054,6 +1050,7 @@ export const smartSolveAdminRouter = router({
                     correctAnswer: q.correctAnswer || null,
                     explanation: q.explanation || null,
                     modelAnswer: q.modelAnswer || null,
+                    practicalNote: q.practicalNote || null,
                     pdfPage: q.pdfPage || chunk[0].page,
                     sourceTag: q.sourceTag || null,
                     sourceYear: q.sourceYear || null,
@@ -1108,6 +1105,7 @@ export const smartSolveAdminRouter = router({
       correctAnswer: z.string().nullable().optional(),
       explanation: z.string().nullable().optional(),
       modelAnswer: z.string().nullable().optional(),
+      practicalNote: z.string().nullable().optional(),
       pdfPage: z.number().nullable().optional(),
       sessionId: z.number().optional(),  // 移動到其他場次
     }))
@@ -1364,6 +1362,7 @@ export const smartSolveAdminRouter = router({
       correctAnswer: z.string().nullable().optional(),
       explanation: z.string().nullable().optional(),
       modelAnswer: z.string().nullable().optional(),
+      practicalNote: z.string().nullable().optional(),
       pdfPage: z.number().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
@@ -1395,6 +1394,7 @@ export const smartSolveAdminRouter = router({
         correctAnswer: input.correctAnswer ?? null,
         explanation: input.explanation ?? null,
         modelAnswer: input.modelAnswer ?? null,
+        practicalNote: input.practicalNote ?? null,
         pdfPage: input.pdfPage ?? null,
         sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
       });
@@ -1734,9 +1734,10 @@ ${answerHint}${explanationHint}${extraNotes}
                         correctAnswer: { type: "string" },
                         explanation: { type: "string" },
                         modelAnswer: { type: "string" },
+                        practicalNote: { type: "string" },
                         pdfPage: { type: "integer" },
                       },
-                      required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "pdfPage"],
+                      required: ["questionNumber", "questionType", "questionText", "optionA", "optionB", "optionC", "optionD", "correctAnswer", "explanation", "modelAnswer", "practicalNote", "pdfPage"],
                       additionalProperties: false,
                     },
                   },

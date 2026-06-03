@@ -3751,7 +3751,8 @@ export const smartSolveQuestions = mysqlTable("smart_solve_questions", {
   optionD: mediumtext("option_d"),
   correctAnswer: varchar("correct_answer", { length: 10 }), // 選擇題：A/B/C/D
   explanation: mediumtext("explanation"),           // 解析
-  modelAnswer: mediumtext("model_answer"),          // 簡答題標準答案
+  modelAnswer: mediumtext("model_answer"),          // 擬答（標準答案）
+  practicalNote: mediumtext("practical_note"),       // 實務怎麼說
   pdfPage: int("pdf_page"),                   // 對應 PDF 頁碼
   sourceTag: varchar("source_tag", { length: 100 }),   // 完整來源標籤（如「113年臺灣大學會計研究所」）
   sourceYear: int("source_year"),                      // 來源年份（如 113）
