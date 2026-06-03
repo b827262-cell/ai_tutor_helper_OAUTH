@@ -2119,17 +2119,19 @@ function BookSettingsDialog({
     onSuccess: (_data, variables) => {
       utils.smartBookAdmin.list.invalidate();
       toast.success("設定已儲存");
-      // 立即更新 settingsBook，避免重新打開時讀到舊值
-      if (onSaved) {
-        onSaved({
-          ...book,
-          ...variables,
-          relatedBooks: JSON.stringify(variables.relatedBooks ?? []),
-          quickButtonConfig: JSON.stringify(variables.quickButtonConfig ?? {}),
-          tabConfig: JSON.stringify(variables.tabConfig ?? {}),
-        });
-      }
+      // 先關閉對話框，再更新 settingsBook（避免 onClose 把 settingsBook 設為 null 覆蓋 onSaved 的更新）
       onClose();
+      if (onSaved) {
+        setTimeout(() => {
+          onSaved({
+            ...book,
+            ...variables,
+            relatedBooks: JSON.stringify(variables.relatedBooks ?? []),
+            quickButtonConfig: JSON.stringify(variables.quickButtonConfig ?? {}),
+            tabConfig: JSON.stringify(variables.tabConfig ?? {}),
+          });
+        }, 0);
+      }
     },
   });
 
@@ -2212,6 +2214,11 @@ function BookSettingsDialog({
   };
 
   const handleSave = async () => {
+    // book.id 必須存在
+    if (!book?.id) {
+      toast.error("書本資料異常，請重新打開設定。");
+      return;
+    }
     // 作者必填驗證
     if (!author.trim()) {
       toast.error("請填入作者名稱！AI 問答時需要此資訊才能正確介紹本書作者。");
@@ -5375,6 +5382,9 @@ export default function AdminSmartBooks() {
     onError: (e) => toast.error('設定分類失敗：' + e.message),
   });
 
+  // 書本設定對話框開關（分離 open 和 settingsBook，避免 onClose 覆蓋 onSaved）
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
   // 書本排序模式
   const [isSortMode, setIsSortMode] = useState(false);
   const [sortedBookIds, setSortedBookIds] = useState<number[]>([]);
@@ -5674,7 +5684,7 @@ export default function AdminSmartBooks() {
                     variant="outline"
                     size="sm"
                     className="text-xs"
-                    onClick={() => setSettingsBook(book)}
+                    onClick={() => { setSettingsBook(book); setIsSettingsOpen(true); }}
                   >
                     <Settings className="w-3.5 h-3.5" />
                   </Button>
@@ -5747,8 +5757,8 @@ export default function AdminSmartBooks() {
       {settingsBook && (
         <BookSettingsDialog
           book={settingsBook}
-          open={!!settingsBook}
-          onClose={() => setSettingsBook(null)}
+          open={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
           onSaved={(updatedBook) => setSettingsBook(updatedBook)}
         />
       )}

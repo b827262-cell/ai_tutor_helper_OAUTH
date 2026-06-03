@@ -464,7 +464,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
 
   // 第一層：按類科分組的一頁式書封網格
   const allCategories = categories ?? [];
-  const uncatBooks = books?.filter(b => !(b as any).categoryId) ?? [];
+  const uncatBooks = books?.filter(b => !Number((b as any).categoryId)) ?? [];
 
   const totalBooks = (books?.length ?? 0);
 
@@ -489,7 +489,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
         <div className="space-y-8">
           {/* 按類科分組顯示 */}
           {allCategories.map(cat => {
-            const catBooks = (books?.filter(b => (b as any).categoryId === cat.id) ?? [])
+            const catBooks = (books?.filter(b => Number((b as any).categoryId) === Number(cat.id)) ?? [])
               .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
             if (catBooks.length === 0) return null;
             return (

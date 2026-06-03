@@ -4203,22 +4203,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     >← 刪除</button>
                   </div>
                   {/* 數字鍵盤 */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {['1','2','3','4','5','6','7','8','9','','0',''].map((num, idx) => (
-                      num === '' ? (
-                        idx === 9 ? (
-                          <div key={idx} />
-                        ) : (
-                          <button
-                            key={idx}
-                            className="py-2 rounded-lg bg-orange-100 text-orange-700 text-xs font-medium hover:bg-orange-200 transition-colors"
-                            onClick={() => setSolveQuestionNumber(prev => prev.slice(0, -1))}
-                          >←</button>
-                        )
+                  <div className="grid grid-cols-3 gap-1">
+                    {['1','2','3','4','5','6','7','8','9','empty','0','del'].map((num, idx) => (
+                      num === 'empty' ? (
+                        <div key={`numpad-empty`} />
+                      ) : num === 'del' ? (
+                        <button
+                          key={`numpad-del`}
+                          className="py-1.5 rounded-lg bg-orange-100 text-orange-700 text-xs font-medium hover:bg-orange-200 transition-colors"
+                          onClick={() => setSolveQuestionNumber(prev => prev.slice(0, -1))}
+                        >←</button>
                       ) : (
                         <button
-                          key={num}
-                          className="py-2 rounded-lg bg-white border border-orange-200 text-orange-800 font-bold text-base hover:bg-orange-50 transition-colors"
+                          key={`numpad-${num}`}
+                          className="py-1.5 rounded-lg bg-white border border-orange-200 text-orange-800 font-bold text-sm hover:bg-orange-50 transition-colors"
                           onClick={() => setSolveQuestionNumber(prev => prev.length < 3 ? prev + num : prev)}
                         >{num}</button>
                       )
