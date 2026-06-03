@@ -2387,6 +2387,9 @@ export const smartBooks = mysqlTable("smart_books", {
   memberJoinUrl: varchar("member_join_url", { length: 1000 }), // 講義用：加入會員系統網址
   teacherBio: text("teacher_bio"), // 老師介紹，供 AI 問答使用
   mdSharedSearch: tinyint("md_shared_search").default(0).notNull(), // MD 共用搜尋：1=所有助教都可搜尋此書的 MD 建庫內容
+  relatedBooks: json("related_books"), // 關聯書本設定 [{bookId, relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}]
+  quickButtonConfig: json("quick_button_config"), // 快捷按鈕開關設定 {showSummary, showExample, showChapterQuiz, showKeywordSearch, showSolveQuestion}
+  tabConfig: json("tab_config"), // 功能頁籤開關設定 {showBook, showVideo, showQuiz, showNote, showHandwriting}
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

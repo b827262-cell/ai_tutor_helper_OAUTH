@@ -1841,6 +1841,24 @@ export const smartBookAdminRouter = router({
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     clearCover: z.boolean().optional(), // true = 刪除封面
+    relatedBooks: z.array(z.object({
+      bookId: z.number(),
+      relationType: z.enum(['textbook', 'quiz', 'volume_up', 'volume_down']),
+    })).optional(), // 關聯書本設定
+    quickButtonConfig: z.object({
+      showSummary: z.boolean().optional(),
+      showExample: z.boolean().optional(),
+      showChapterQuiz: z.boolean().optional(),
+      showKeywordSearch: z.boolean().optional(),
+      showSolveQuestion: z.boolean().optional(),
+    }).optional(), // 快捷按鈕開關設定
+    tabConfig: z.object({
+      showBook: z.boolean().optional(),
+      showVideo: z.boolean().optional(),
+      showQuiz: z.boolean().optional(),
+      showNote: z.boolean().optional(),
+      showHandwriting: z.boolean().optional(),
+    }).optional(), // 功能頁籤開關設定
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1864,6 +1882,9 @@ export const smartBookAdminRouter = router({
     if (updates.memberJoinUrl !== undefined) updateData.memberJoinUrl = updates.memberJoinUrl || null;
     if (updates.teacherBio !== undefined) updateData.teacherBio = updates.teacherBio || null;
     if (updates.mdSharedSearch !== undefined) updateData.mdSharedSearch = updates.mdSharedSearch ? 1 : 0;
+    if (updates.relatedBooks !== undefined) updateData.relatedBooks = JSON.stringify(updates.relatedBooks);
+    if (updates.quickButtonConfig !== undefined) updateData.quickButtonConfig = JSON.stringify(updates.quickButtonConfig);
+    if (updates.tabConfig !== undefined) updateData.tabConfig = JSON.stringify(updates.tabConfig);
 
     // 如果要清除封面
     if (input.clearCover) {
@@ -6916,6 +6937,52 @@ export const smartBookStudentRouter = router({
       }
     }
 
+    // 【關聯教科書章節查找】若書本有關聯教科書，查找對應章節內容供 AI 解析時引用
+    let relatedBookChapterInfo = "";
+    try {
+      const relatedBooksRaw = (book as any).relatedBooks;
+      const relatedBooksList: Array<{bookId: number; relationType: string}> = relatedBooksRaw
+        ? (typeof relatedBooksRaw === 'string' ? JSON.parse(relatedBooksRaw) : relatedBooksRaw)
+        : [];
+      const textbookRelations = relatedBooksList.filter(r => r.relationType === 'textbook');
+      if (textbookRelations.length > 0 && chapter) {
+        for (const rel of textbookRelations.slice(0, 2)) {
+          const [relBook] = await db2.select({ id: smartBooks.id, title: smartBooks.title, extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex })
+            .from(smartBooks).where(eq(smartBooks.id, rel.bookId)).limit(1);
+          if (!relBook?.extractedText || !relBook.pageIndex) continue;
+          const relChapters = await db2.select().from(smartBookChapters)
+            .where(eq(smartBookChapters.bookId, rel.bookId))
+            .orderBy(asc(smartBookChapters.sortOrder));
+          const currentTitle = chapter.title || '';
+          const keywords = currentTitle.replace(/[第一二三四五六七八九十百千萬章節項]/g, '').trim().split(/[、，,：:\。.]/)[0]?.trim();
+          let matchedChapter = relChapters.find(rc => {
+            if (!keywords || keywords.length < 2) return false;
+            return rc.title?.includes(keywords);
+          });
+          if (!matchedChapter) {
+            const chNumMatch = currentTitle.match(/第([一二三四五六七八九十]+|十[一二三四五六七八九]?|二十[一二三四五六七八九]?)章/);
+            if (chNumMatch) {
+              matchedChapter = relChapters.find(rc => rc.title?.includes(chNumMatch[0]));
+            }
+          }
+          if (matchedChapter) {
+            const relPageIndex = relBook.pageIndex as Array<{page: number; startChar: number; endChar: number}>;
+            const relStart = relPageIndex.find(p => p.page === matchedChapter!.startPage);
+            const relEnd = relPageIndex.find(p => p.page === matchedChapter!.endPage);
+            if (relStart && relEnd) {
+              const relText = relBook.extractedText.slice(relStart.startChar, relEnd.endChar).slice(0, 3000);
+              if (relText.length > 100) {
+                relatedBookChapterInfo += `\n\n《${relBook.title}》「${matchedChapter.title}」章節內容（供參考）：\n${relText}`;
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.error('[sendMessage] 關聯教科書查找失敗:', e);
+    }
+
+
     // 【Vision AI】自動渲染章節頁面圖片，讓 AI 能看到圖表
     // 只在自由問答（isReviewMode）或一般問答時渲染，引導式學習時不渲染（省時間）
     let chapterPageImageUrls: string[] = [];
@@ -7186,6 +7253,7 @@ ${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以�
 請根據書本教材內容及你的知識回答學生的問題。如果學生詢問需要查詢最新資訊的問題，請誠實告知你的知識有截止日期，建議學生自行查詢最新資料。
 
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
+${relatedBookChapterInfo ? `\n【關聯教科書參考內容】以下是關聯教科書的對應章節內容，在解析題目時可以引用並告知學生「可參考《書名》第 X 章的相關觀念」：${relatedBookChapterInfo}` : ""}
 
 ${(input.isGuidedMode && input.isInitial) || input.isReviewMode ? '' : `【你的教學風格】
 你就像一位真人家教，教學方式如下：

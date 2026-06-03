@@ -2140,6 +2140,15 @@ function BookSettingsDialog({
   const [bookDescription, setBookDescription] = useState<string>((book as any)?.description || "");
   const [teacherBio, setTeacherBio] = useState<string>((book as any)?.teacherBio || "");
   const [mdSharedSearch, setMdSharedSearch] = useState<boolean>(!!(book as any)?.mdSharedSearch);
+  const [relatedBooks, setRelatedBooks] = useState<Array<{bookId: number; relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}>>(
+    (() => { try { return JSON.parse((book as any)?.relatedBooks || '[]') || []; } catch { return []; } })()
+  );
+  const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean}>(
+    (() => { try { return JSON.parse((book as any)?.quickButtonConfig || 'null') || {}; } catch { return {}; } })()
+  );
+  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean}>(
+    (() => { try { return JSON.parse((book as any)?.tabConfig || 'null') || {}; } catch { return {}; } })()
+  );
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -2166,6 +2175,9 @@ function BookSettingsDialog({
       setBookDescription((book as any)?.description || "");
       setTeacherBio((book as any)?.teacherBio || "");
       setMdSharedSearch(!!(book as any)?.mdSharedSearch);
+      try { setRelatedBooks(JSON.parse((book as any)?.relatedBooks || '[]') || []); } catch { setRelatedBooks([]); }
+      try { setQuickButtonConfig(JSON.parse((book as any)?.quickButtonConfig || 'null') || {}); } catch { setQuickButtonConfig({}); }
+      try { setTabConfig(JSON.parse((book as any)?.tabConfig || 'null') || {}); } catch { setTabConfig({}); }
     }
   }, [book]);
 
@@ -2229,6 +2241,9 @@ function BookSettingsDialog({
         description: bookDescription.trim() || undefined,
         teacherBio: teacherBio.trim() || undefined,
         mdSharedSearch,
+        relatedBooks,
+        quickButtonConfig,
+        tabConfig,
       });
     } finally {
       setUploadingCover(false);
@@ -2482,6 +2497,98 @@ function BookSettingsDialog({
               rows={3}
             />
             <p className="text-xs text-gray-500 mt-1">當學生詢問「老師是誰」時，AI 會引用此介紹回答</p>
+          </div>
+
+          {/* 關聯書本設定 */}
+          <div className="rounded-lg border border-orange-100 bg-orange-50 px-4 py-3 space-y-3">
+            <div>
+              <Label className="text-sm font-medium text-orange-900">🔗 關聯書本</Label>
+              <p className="text-xs text-orange-600 mt-0.5">AI 解析時會自動引用關聯書本的對應章節內容作為參考</p>
+            </div>
+            {relatedBooks.map((rb, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <select
+                  value={rb.relationType}
+                  onChange={e => {
+                    const updated = [...relatedBooks];
+                    updated[idx] = { ...rb, relationType: e.target.value as any };
+                    setRelatedBooks(updated);
+                  }}
+                  className="border rounded px-2 py-1 text-xs bg-white"
+                >
+                  <option value="textbook">📚 參考教科書</option>
+                  <option value="quiz">📝 配套題庫</option>
+                  <option value="volume_up">📖 上冊</option>
+                  <option value="volume_down">📖 下冊</option>
+                </select>
+                <select
+                  value={rb.bookId}
+                  onChange={e => {
+                    const updated = [...relatedBooks];
+                    updated[idx] = { ...rb, bookId: Number(e.target.value) };
+                    setRelatedBooks(updated);
+                  }}
+                  className="flex-1 border rounded px-2 py-1 text-xs bg-white"
+                >
+                  <option value={0}>— 選擇書本 —</option>
+                  {(window as any).__adminBooksList?.filter((b2: any) => b2.id !== book?.id).map((b2: any) => (
+                    <option key={b2.id} value={b2.id}>{b2.title}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setRelatedBooks(relatedBooks.filter((_, i) => i !== idx))}
+                  className="text-red-400 hover:text-red-600 text-xs px-1"
+                >✕</button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setRelatedBooks([...relatedBooks, { bookId: 0, relationType: 'textbook' }])}
+              className="text-xs text-orange-700 hover:text-orange-900 border border-orange-300 rounded px-2 py-1 bg-white"
+            >+ 新增關聯書本</button>
+          </div>
+
+          {/* 快捷按鈕開關設定 */}
+          <div className="rounded-lg border border-purple-100 bg-purple-50 px-4 py-3 space-y-2">
+            <Label className="text-sm font-medium text-purple-900">⚡ 快捷按鈕設定</Label>
+            <p className="text-xs text-purple-600">選擇要顯示給學生看到的快捷按鈕</p>
+            {[
+              { key: 'showSummary', label: '📝 整理這頁重點', defaultOn: true },
+              { key: 'showExample', label: '💡 用例子解釋', defaultOn: true },
+              { key: 'showChapterQuiz', label: '📚 本章有考題？', defaultOn: true },
+              { key: 'showKeywordSearch', label: '🔍 關鍵字找考題', defaultOn: true },
+              { key: 'showSolveQuestion', label: '🧩 解析第＿題', defaultOn: false },
+            ].map(({ key, label, defaultOn }) => (
+              <div key={key} className="flex items-center justify-between">
+                <span className="text-sm text-purple-800">{label}</span>
+                <Switch
+                  checked={quickButtonConfig[key as keyof typeof quickButtonConfig] ?? defaultOn}
+                  onCheckedChange={v => setQuickButtonConfig(prev => ({ ...prev, [key]: v }))}
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* 功能頁籤開關設定 */}
+          <div className="rounded-lg border border-green-100 bg-green-50 px-4 py-3 space-y-2">
+            <Label className="text-sm font-medium text-green-900">📱 功能頁籤設定</Label>
+            <p className="text-xs text-green-600">選擇要顯示給學生的功能頁籤（隔藏未使用的功能）</p>
+            {[
+              { key: 'showBook', label: '📔 智能書本', defaultOn: true },
+              { key: 'showVideo', label: '🎥 智能影音', defaultOn: true },
+              { key: 'showQuiz', label: '🏆 智能題庫', defaultOn: true },
+              { key: 'showNote', label: '📓 智能筆記', defaultOn: true },
+              { key: 'showHandwriting', label: '✏️ 智能手稿', defaultOn: true },
+            ].map(({ key, label, defaultOn }) => (
+              <div key={key} className="flex items-center justify-between">
+                <span className="text-sm text-green-800">{label}</span>
+                <Switch
+                  checked={tabConfig[key as keyof typeof tabConfig] ?? defaultOn}
+                  onCheckedChange={v => setTabConfig(prev => ({ ...prev, [key]: v }))}
+                />
+              </div>
+            ))}
           </div>
 
           {/* MD 共用搜尋 */}
@@ -5200,6 +5307,8 @@ export default function AdminSmartBooks() {
       return hasProcessing ? 4000 : false;
     },
   });
+  // 將書本列表共享給 BookSettingsDialog 使用（關聯書本選擇器）
+  React.useEffect(() => { if (books) (window as any).__adminBooksList = books; }, [books]);
   const deleteBook = trpc.smartBookAdmin.delete.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.list.invalidate();

@@ -2301,6 +2301,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // ── 「這頁有考題嗎？」功能 ─────────────────────────────────────────────────────────────────────────────────────
   const [isLoadingQuiz, setIsLoadingQuiz] = React.useState(false);
   const [isLoadingChapterQuiz, setIsLoadingChapterQuiz] = React.useState(false);
+  const generateExamPointsMutation = trpc.smartSolveStudent.generateExamPoints.useMutation();
 
   const handleFetchPageQuiz = async (mode: 'page' | 'chapter' = 'page') => {
     if (!bookId) return;
@@ -2381,6 +2382,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       else setIsLoadingChapterQuiz(false);
     }
   };
+
+  // 解析第＿題功能
+  const [isSolveQuestionOpen, setIsSolveQuestionOpen] = React.useState(false);
+  const [solveQuestionNumber, setSolveQuestionNumber] = React.useState('');
+  const [isSolvingQuestion, setIsSolvingQuestion] = React.useState(false);
 
   // 關鍵字找考題功能
   const [isKeywordSearchOpen, setIsKeywordSearchOpen] = React.useState(false);
@@ -4144,6 +4150,23 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {isLoadingChapterQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📖 '}
                 本章有考題？
               </button>
+              {/* 📝 解析第＿題按鈕 */}
+              <button
+                className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
+                  isSolveQuestionOpen
+                    ? 'bg-orange-500 text-white border-orange-500'
+                    : 'bg-orange-50 text-orange-700 hover:bg-orange-100 border-orange-200'
+                }`}
+                disabled={isAsking || isSolvingQuestion}
+                onClick={() => {
+                  setIsSolveQuestionOpen(v => !v);
+                  if (isKeywordSearchOpen) setIsKeywordSearchOpen(false);
+                  setSolveQuestionNumber('');
+                }}
+              >
+                {isSolvingQuestion ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📝 '}
+                解析第＿題
+              </button>
               {/* 🔍 關鍵字找考題按鈕 */}
               <button
                 className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
@@ -4161,6 +4184,72 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 關鍵字找考題
               </button>
             </div>
+            {/* 解析第＿題數字鍵盤 */}
+            {isSolveQuestionOpen && (
+              <div className="px-3 pb-2 flex-shrink-0">
+                <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-2.5 space-y-2">
+                  <div className="text-xs text-orange-700 font-medium">📝 解析第幾題？請輸入題號</div>
+                  {/* 顯示目前輸入的題號 */}
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 text-center text-2xl font-bold text-orange-700 bg-white rounded-lg border border-orange-200 py-2 min-h-[44px]">
+                      {solveQuestionNumber || <span className="text-orange-300 text-base">---</span>}
+                    </div>
+                    <button
+                      className="text-xs text-muted-foreground hover:text-destructive px-2 py-1"
+                      onClick={() => setSolveQuestionNumber(prev => prev.slice(0, -1))}
+                    >← 刪除</button>
+                  </div>
+                  {/* 數字鍵盤 */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {['1','2','3','4','5','6','7','8','9','','0',''].map((num, idx) => (
+                      num === '' ? (
+                        idx === 9 ? (
+                          <div key={idx} />
+                        ) : (
+                          <button
+                            key={idx}
+                            className="py-2 rounded-lg bg-orange-100 text-orange-700 text-xs font-medium hover:bg-orange-200 transition-colors"
+                            onClick={() => setSolveQuestionNumber(prev => prev.slice(0, -1))}
+                          >←</button>
+                        )
+                      ) : (
+                        <button
+                          key={num}
+                          className="py-2 rounded-lg bg-white border border-orange-200 text-orange-800 font-bold text-base hover:bg-orange-50 transition-colors"
+                          onClick={() => setSolveQuestionNumber(prev => prev.length < 3 ? prev + num : prev)}
+                        >{num}</button>
+                      )
+                    ))}
+                  </div>
+                  {/* 確認按鈕 */}
+                  <button
+                    className="w-full py-2 rounded-lg bg-orange-500 text-white font-medium text-sm hover:bg-orange-600 transition-colors disabled:opacity-40"
+                    disabled={!solveQuestionNumber || isSolvingQuestion || isAsking}
+                    onClick={() => {
+                      if (!solveQuestionNumber) return;
+                      const qNum = parseInt(solveQuestionNumber, 10);
+                      const userMsg = `請幫我解析第 ${qNum} 題`;
+                      setIsSolveQuestionOpen(false);
+                      setSolveQuestionNumber('');
+                      setChatMessages(prev => [...prev,
+                        { role: 'user', content: userMsg, createdAt: Date.now() },
+                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                      ]);
+                      setIsAsking(true);
+                      setIsSolvingQuestion(true);
+                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                      splitAskMutation.mutate(
+                        { bookId, question: userMsg, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage, quickType: 'solve_question' },
+                        { onSettled: () => setIsSolvingQuestion(false) }
+                      );
+                    }}
+                  >
+                    {isSolvingQuestion ? <Loader2 className="w-4 h-4 animate-spin inline mr-1" /> : null}
+                    解析第 {solveQuestionNumber || '?'} 題
+                  </button>
+                </div>
+              </div>
+            )}
             {/* 關鍵字搜尋輸入框 */}
             {isKeywordSearchOpen && (
               <div className="px-3 pb-2 flex-shrink-0">
@@ -4569,7 +4658,10 @@ export default function TutorChat() {
   const [solveTabQuestionId, setSolveTabQuestionId] = useState<number | null>(null);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // TutorChat Tab 開關
-  const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery();
+  const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
+    { bookId: bookIdNum || undefined },
+    { enabled: !!bookIdNum }
+  );
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
   const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;

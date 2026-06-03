@@ -165,7 +165,9 @@ type FeatureKey = typeof VALID_FEATURE_KEYS[number];
 
 export const featureTogglesRouter = router({
   // ===== TutorChat Tab 開關（公開查詢，學生端需要） =====
-  getTutorTabToggles: publicProcedure.query(async () => {
+  getTutorTabToggles: publicProcedure
+    .input(z.object({ bookId: z.number().optional() }).optional())
+    .query(async ({ input }) => {
     try {
       const database = await getDb();
       if (!database) {
@@ -179,6 +181,30 @@ export const featureTogglesRouter = router({
         result[key] = settingsMap.has(fullKey)
           ? settingsMap.get(fullKey) === "true"
           : (DEFAULT_TUTOR_TAB_TOGGLES[fullKey] ?? true);
+      }
+      // 若有 bookId，用書本的 tabConfig 覆蓋全站設定
+      if (input?.bookId) {
+        try {
+          const { smartBooks } = await import("../../drizzle/schema");
+          const { eq } = await import("drizzle-orm");
+          const [book] = await database.select({ tabConfig: smartBooks.tabConfig }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+          if (book?.tabConfig) {
+            const tc = typeof book.tabConfig === 'string' ? JSON.parse(book.tabConfig) : book.tabConfig as Record<string, boolean>;
+            // tabConfig 的 key 對應關係
+            const keyMap: Record<string, string> = {
+              showBook: 'chapters',
+              showVideo: 'lecture',
+              showQuiz: 'solve',
+              showNote: 'notes',
+              showHandwriting: 'drawing_notes',
+            };
+            for (const [tcKey, tabKey] of Object.entries(keyMap)) {
+              if (tc[tcKey] === false) result[tabKey] = false;
+            }
+          }
+        } catch (e) {
+          console.error('[getTutorTabToggles] 讀取書本 tabConfig 失敗:', e);
+        }
       }
       return { toggles: result };
     } catch {
