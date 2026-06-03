@@ -2107,16 +2107,28 @@ function BookSettingsDialog({
   book,
   open,
   onClose,
+  onSaved,
 }: {
   book: any;
   open: boolean;
   onClose: () => void;
+  onSaved?: (updatedBook: any) => void;
 }) {
   const utils = trpc.useUtils();
   const updateBook = trpc.smartBookAdmin.update.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       utils.smartBookAdmin.list.invalidate();
       toast.success("設定已儲存");
+      // 立即更新 settingsBook，避免重新打開時讀到舊值
+      if (onSaved) {
+        onSaved({
+          ...book,
+          ...variables,
+          relatedBooks: JSON.stringify(variables.relatedBooks ?? []),
+          quickButtonConfig: JSON.stringify(variables.quickButtonConfig ?? {}),
+          tabConfig: JSON.stringify(variables.tabConfig ?? {}),
+        });
+      }
       onClose();
     },
   });
@@ -5671,6 +5683,7 @@ export default function AdminSmartBooks() {
           book={settingsBook}
           open={!!settingsBook}
           onClose={() => setSettingsBook(null)}
+          onSaved={(updatedBook) => setSettingsBook(updatedBook)}
         />
       )}
 
