@@ -2636,6 +2636,10 @@ function UploadBookDialog({
   const [confirmDifficulty, setConfirmDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>(() => (localStorage.getItem('batchDifficulty') as any) || 'mixed');
   const [confirmQuestionsPerChapter, setConfirmQuestionsPerChapter] = useState<number>(() => parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10));
   const [pendingAutoBookId, setPendingAutoBookId] = useState<number | null>(null);
+  // AI 視覺辨識相關 state
+  const [useVisualDetect, setUseVisualDetect] = useState(false);
+  const [visualScanStart, setVisualScanStart] = useState(1);
+  const [visualScanEnd, setVisualScanEnd] = useState(20);
 
   const uploadAndAutoProcess = trpc.smartBookAdmin.uploadAndAutoProcess.useMutation({
     onSuccess: (data) => {
@@ -2654,6 +2658,19 @@ function UploadBookDialog({
       setStep('preview');
     },
     onError: (err) => toast.error('大綱偵測失敗：' + err.message),
+  });
+  const visualDetectOutline = trpc.smartBookAdmin.visualDetectOutline.useMutation({
+    onSuccess: (data) => {
+      setPreviewTotalPages(data.totalPages);
+      if (!data.tocFound || data.chapters.length === 0) {
+        toast.error('AI 視覺辨識未找到目錄，請調整掃描頁碼範圍後重試');
+        return;
+      }
+      setPreviewChapters(data.chapters.map((ch, i) => ({ ...ch, sortOrder: i })));
+      toast.success(`AI 視覺辨識完成！共辨識到 ${data.chapters.length} 個章節`);
+      setStep('preview');
+    },
+    onError: (err) => toast.error('AI 視覺辨識失敗：' + err.message),
   });
   const batchProcessAfterConfirm = trpc.smartBookAdmin.batchProcessBook.useMutation({
     onSuccess: () => toast.info('已開始全自動處理！請進入書本詳情頁查看進度'),
@@ -2705,6 +2722,14 @@ function UploadBookDialog({
           pdfBase64: base64, fileName,
           coverBase64, coverFileName,
           difficulty: autoDifficulty,
+        });
+      } else if (useVisualDetect) {
+        visualDetectOutline.mutate({
+          pdfBase64: base64,
+          fileName,
+          structureLevel,
+          scanStartPage: visualScanStart,
+          scanEndPage: visualScanEnd,
         });
       } else {
         previewOutline.mutate({ pdfBase64: base64, fileName, structureLevel });
@@ -2845,7 +2870,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending;
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending;
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
@@ -2972,6 +2997,53 @@ function UploadBookDialog({
                   ))}
                 </div>
               </div>
+              {/* AI 視覺辨識目錄選項（只在手動審核模式下顯示） */}
+              {!autoProcess && (
+                <div className="mt-3 border-t border-blue-200 pt-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-medium text-blue-800">👁️ AI 視覺辨識目錄</p>
+                      <p className="text-xs text-blue-600 mt-0.5">截圖目錄頁讓 AI 直接「看」，不受書籤格式限制</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setUseVisualDetect(v => !v)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                        useVisualDetect ? 'bg-blue-600' : 'bg-gray-300'
+                      }`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        useVisualDetect ? 'translate-x-6' : 'translate-x-1'
+                      }`} />
+                    </button>
+                  </div>
+                  {useVisualDetect && (
+                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                      <span className="text-xs text-blue-700">掃描頁碼範圍：</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-gray-500">第</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={visualScanStart}
+                          onChange={e => setVisualScanStart(Math.max(1, parseInt(e.target.value) || 1))}
+                          className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
+                        />
+                        <span className="text-xs text-gray-500">頁 到 第</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={visualScanEnd}
+                          onChange={e => setVisualScanEnd(Math.max(1, parseInt(e.target.value) || 20))}
+                          className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
+                        />
+                        <span className="text-xs text-gray-500">頁</span>
+                      </div>
+                      <span className="text-xs text-gray-400">（預設前 20 頁，可依目錄位置調整）</span>
+                    </div>
+                  )}
+                </div>
+              )}
               {autoProcess && (
                 <div className="mt-2 flex items-center gap-2">
                   <span className="text-xs text-blue-700">選擇題難度：</span>
@@ -3269,9 +3341,11 @@ function UploadBookDialog({
               <Button variant="ghost" onClick={handleClose}>取消</Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : 'AI 偵測大綱中...'}</>
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...'}</>
                 ) : autoProcess ? (
                   <><Sparkles className="w-4 h-4 mr-1" />一鍵全自動處理</>
+                ) : useVisualDetect ? (
+                  <><span className="mr-1">👁️</span>AI 視覺辨識目錄</>
                 ) : (
                   <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱（手動審核）</>
                 )}

@@ -4902,6 +4902,236 @@ ${chapterText}`
   }),
 
   /**
+   * AI 視覺辨識目錄：把 PDF 頁面轉成圖片，讓 AI 直接看目錄圖片提取章節結構
+   * 支援自訂掃描頁碼範圍，預設前 20 頁
+   */
+  visualDetectOutline: adminProcedure.input(z.object({
+    pdfBase64: z.string(),
+    fileName: z.string(),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
+    scanStartPage: z.number().min(1).optional().default(1),   // 掃描起始頁（1-based）
+    scanEndPage: z.number().min(1).optional().default(20),    // 掃描結束頁（1-based）
+  })).mutation(async ({ input }) => {
+    const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+    const tmpPath = path.join(os.tmpdir(), `visual-outline-${Date.now()}.pdf`);
+    fs.writeFileSync(tmpPath, pdfBuffer);
+    try {
+      const totalPages = await getPdfPageCount(tmpPath);
+      if (totalPages === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '無法取得 PDF 頁數' });
+
+      const startPage = Math.max(1, input.scanStartPage ?? 1);
+      const endPage = Math.min(totalPages, input.scanEndPage ?? 20);
+      console.log(`[visualDetectOutline] 掃描頁碼範圍: ${startPage}-${endPage} / 共 ${totalPages} 頁`);
+
+      // 將 PDF 頁面轉成圖片（每次最多 5 頁，避免超時）
+      const BATCH_SIZE = 5;
+      const allImageUrls: string[] = [];
+      for (let p = startPage; p <= endPage; p += BATCH_SIZE) {
+        const batchEnd = Math.min(p + BATCH_SIZE - 1, endPage);
+        const batchUrls = await (async () => {
+          // 直接從暫存檔轉圖（不需要 S3 URL）
+          const tempImgDir = path.join(os.tmpdir(), `vis-outline-imgs-${Date.now()}`);
+          fs.mkdirSync(tempImgDir, { recursive: true });
+          try {
+            const outputPrefix = path.join(tempImgDir, 'page');
+            const cmd = `pdftoppm -png -r 150 -f ${p} -l ${batchEnd} "${tmpPath}" "${outputPrefix}"`;
+            await execAsync(cmd, { timeout: 30000 });
+            const files = fs.readdirSync(tempImgDir).filter(f => f.endsWith('.png')).sort();
+            const urls: string[] = [];
+            for (const f of files) {
+              const imgBuf = fs.readFileSync(path.join(tempImgDir, f));
+              const b64 = imgBuf.toString('base64');
+              urls.push(`data:image/png;base64,${b64}`);
+            }
+            return urls;
+          } finally {
+            try { fs.rmSync(tempImgDir, { recursive: true, force: true }); } catch {}
+          }
+        })();
+        allImageUrls.push(...batchUrls);
+      }
+
+      if (allImageUrls.length === 0) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法將 PDF 頁面轉成圖片，請確認伺服器已安裝 pdftoppm' });
+      }
+
+      console.log(`[visualDetectOutline] 共轉換 ${allImageUrls.length} 頁圖片，開始 AI 視覺辨識`);
+
+      // 建立不同結構層級的 prompt
+      const structureHint = {
+        2: '章節結構：章（第X章）→節（第X節）',
+        3: '章節結構：篹（第X篹）→章（第X章）→節',
+        4: '章節結構：部（第X部）→篹→章→節',
+        5: '解題書結構：部分（第N部分）→主題（主題N）→題型（題型N.M）',
+      }[input.structureLevel ?? 2];
+
+      // 用視覺 AI 辨識目錄圖片
+      const imageContent = allImageUrls.map(url => ({
+        type: 'image_url' as const,
+        image_url: { url, detail: 'high' as const },
+      }));
+
+      const aiResponse = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一個專業的書本目錄辨識專家。請從提供的 PDF 頁面圖片中，辨識目錄頁並提取章節結構。
+
+書本結構類型：${structureHint}
+
+规則：
+1. 只提取目錄頁中的章節標題和對應的書本頁碼（如 1-1、2-3、第1頁等）
+2. 跳過前言、序言、目錄頁本身、广告、版權頁等非內容頁
+3. 如果有多頁目錄，請將所有目錄頁的內容全部列出
+4. 頁碼格式保持原樣（如 1-1、2-3、第1頁等），不要轉換
+5. 只回傳 JSON，不要其他文字`,
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'text' as const, text: `請從這 ${allImageUrls.length} 頁 PDF 圖片中辨識目錄並提取章節結構：` },
+              ...imageContent,
+            ],
+          },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'visual_toc',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                tocFound: { type: 'boolean', description: '是否找到目錄頁' },
+                tocPages: {
+                  type: 'array',
+                  items: { type: 'number' },
+                  description: '目錄在哪幾頁（圖片索引 1-based）'
+                },
+                chapters: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      title: { type: 'string', description: '章節標題' },
+                      pageLabel: { type: 'string', description: '目錄中顯示的頁碼（如 1-1、2-3、第1頁）' },
+                      partTitle: { type: 'string', description: '所屬的上層組織（如第1部分、第一篹），如果沒有就留空字串' },
+                    },
+                    required: ['title', 'pageLabel', 'partTitle'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['tocFound', 'tocPages', 'chapters'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      const rawContent = aiResponse.choices?.[0]?.message?.content ?? '{}';
+      let parsed: { tocFound: boolean; tocPages: number[]; chapters: Array<{ title: string; pageLabel: string; partTitle: string }> };
+      try {
+        parsed = JSON.parse(rawContent);
+      } catch {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 辨識結果解析失敗' });
+      }
+
+      console.log(`[visualDetectOutline] AI 辨識完成: tocFound=${parsed.tocFound}, chapters=${parsed.chapters?.length ?? 0}`);
+
+      // 如果找到目錄，進一步將書本頁碼換算為 PDF 實際頁碼
+      if (parsed.tocFound && parsed.chapters && parsed.chapters.length > 0) {
+        // 提取 PDF 文字和 pageIndex，用於頁碼對映
+        const { pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+
+        // 將書本頁碼標籤（如 1-1、2-3）換算為 PDF 實際頁碼
+        const resolvedChapters: Array<{
+          title: string;
+          startPage: number;
+          endPage: number;
+          partTitle?: string;
+          chapterNumber: number;
+          pageLabel: string;
+        }> = [];
+
+        for (const ch of parsed.chapters) {
+          if (!ch.pageLabel) continue;
+          // 對映頁碼：在 pageIndex 中搜尋含有此頁碼標籤的頁面
+          const labelClean = ch.pageLabel.trim().replace(/^第/, '').replace(/頁$/, '').trim();
+          // 對 N-M 格式（如 1-1）
+          const nmMatch = labelClean.match(/^(\d+)-(\d+)$/);
+          let foundPage: number | null = null;
+          if (nmMatch) {
+            const partNum = parseInt(nmMatch[1]);
+            const pageNum = parseInt(nmMatch[2]);
+            const pattern = new RegExp(`(?<!\\d)${partNum}-\\s*${pageNum}(?!\\d)`);
+            // 從目錄頁之後開始搜尋（避免在目錄頁本身找到）
+            const bodyStart = Math.max(0, (parsed.tocPages?.[parsed.tocPages.length - 1] ?? 5));
+            const bodyPages = pageIndex.filter(p => p.page > bodyStart);
+            const found = bodyPages.find(p => pattern.test(p.text));
+            if (found) foundPage = found.page;
+          } else {
+            // 純數字頁碼（如 "1"、"42"）
+            const numPage = parseInt(labelClean);
+            if (!isNaN(numPage)) {
+              // 假設目錄頁組在 PDF 前半部分，從目錄頁後第 numPage 頁開始
+              const bodyStart = Math.max(0, (parsed.tocPages?.[parsed.tocPages.length - 1] ?? 5));
+              foundPage = bodyStart + numPage;
+              if (foundPage > totalPages) foundPage = numPage; // fallback
+            }
+          }
+
+          if (foundPage !== null) {
+            resolvedChapters.push({
+              title: ch.title,
+              startPage: foundPage,
+              endPage: foundPage, // 待下一步計算
+              partTitle: ch.partTitle || undefined,
+              chapterNumber: resolvedChapters.length + 1,
+              pageLabel: ch.pageLabel,
+            });
+          } else {
+            // 無法換算：保留原始頁碼標籤，讓使用者手動調整
+            resolvedChapters.push({
+              title: ch.title,
+              startPage: 0,
+              endPage: 0,
+              partTitle: ch.partTitle || undefined,
+              chapterNumber: resolvedChapters.length + 1,
+              pageLabel: ch.pageLabel,
+            });
+          }
+        }
+
+        // 計算 endPage
+        for (let i = 0; i < resolvedChapters.length; i++) {
+          const next = resolvedChapters[i + 1];
+          resolvedChapters[i].endPage = next ? next.startPage - 1 : totalPages;
+        }
+
+        return {
+          totalPages,
+          tocFound: true,
+          tocPages: parsed.tocPages,
+          chapters: resolvedChapters,
+          rawChapters: parsed.chapters, // 保留原始 AI 辨識結果，方便前端顯示
+        };
+      }
+
+      // 沒有找到目錄
+      return {
+        totalPages,
+        tocFound: false,
+        tocPages: [],
+        chapters: [],
+        rawChapters: [],
+      };
+    } finally {
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  }),
+
+  /**
    * 確認建立書本（含已確認的章節列表）
    * 跳過自動偵測，直接使用管理員確認的章節結構
    */
