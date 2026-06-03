@@ -125,6 +125,12 @@ export default function AdminSmartSolve() {
   const [editBookYear, setEditBookYear] = useState("");
   const [editBookAuthor, setEditBookAuthor] = useState("");
 
+  // 拆解題型設定 Dialog
+  const [showExtractTypeDialog, setShowExtractTypeDialog] = useState(false);
+  const [extractTypeTarget, setExtractTypeTarget] = useState<'single' | 'batch'>('single');
+  const [extractTargetSessionId, setExtractTargetSessionId] = useState<number | null>(null);
+  const [extractTypeHint, setExtractTypeHint] = useState<'auto' | 'multiple_choice_only' | 'essay_only' | 'mixed'>('essay_only');
+
   // 批次拆解狀態
   const [batchExtracting, setBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
@@ -219,7 +225,7 @@ export default function AdminSmartSolve() {
     onError: (e) => toast.error(e.message),
   });
   // 批次依序拆解勾選的場次（跳過已有題目的場次）
-  const handleBatchExtract = async () => {
+  const handleBatchExtract = async (typeHint?: 'auto' | 'multiple_choice_only' | 'essay_only' | 'mixed') => {
     if (!bookDetail || bookDetail.sessions.length === 0) return;
     // 若有勾選，只拆解勾選的；否則拆解所有未拆解的
     const toExtract = checkedSessionIds.size > 0
@@ -236,7 +242,7 @@ export default function AdminSmartSolve() {
     for (let i = 0; i < toExtract.length; i++) {
       setBatchProgress({ current: i + 1, total: toExtract.length });
       try {
-        await extractQuestions.mutateAsync({ sessionId: toExtract[i].id });
+        await extractQuestions.mutateAsync({ sessionId: toExtract[i].id, questionTypeHint: typeHint });
         successCount++;
       } catch (e: any) {
         failCount++;
@@ -1365,7 +1371,11 @@ export default function AdminSmartSolve() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={handleBatchExtract}
+                        onClick={() => {
+                          setExtractTypeTarget('batch');
+                          setExtractTargetSessionId(null);
+                          setShowExtractTypeDialog(true);
+                        }}
                         disabled={batchExtracting || extractQuestions.isPending}
                       >
                         {batchExtracting ? (
@@ -1427,7 +1437,11 @@ export default function AdminSmartSolve() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => extractQuestions.mutate({ sessionId: session.id })}
+                            onClick={() => {
+                              setExtractTypeTarget('single');
+                              setExtractTargetSessionId(session.id);
+                              setShowExtractTypeDialog(true);
+                            }}
                             disabled={extractQuestions.isPending || batchExtracting}
                           >
                             <Sparkles className="w-4 h-4 mr-1" />{isDone ? 'AI 重拆' : 'AI 拆解'}
@@ -1562,6 +1576,60 @@ export default function AdminSmartSolve() {
               });
             }} disabled={detectSessions.isPending}>
               <Sparkles className="w-4 h-4 mr-2" />開始偵測
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== 拆解題型設定 Dialog ===== */}
+      <Dialog open={showExtractTypeDialog} onOpenChange={setShowExtractTypeDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>選擇題型</DialogTitle>
+          </DialogHeader>
+          <div className="py-3">
+            <p className="text-sm text-muted-foreground mb-4">
+              {extractTypeTarget === 'batch' ? '請選擇批次拆解的題型提示，這將套用到所有場次。' : '請選擇此場次的題型提示。'}
+            </p>
+            <div className="space-y-2">
+              {([
+                { value: 'essay_only', label: '全部為申論題', desc: '適用於申論解題書，所有題目強制識別為申論題' },
+                { value: 'multiple_choice_only', label: '全部為選擇題', desc: '適用於選擇題解題書' },
+                { value: 'mixed', label: '選擇題 + 申論題混合', desc: 'AI 根據選項判斷題型' },
+                { value: 'auto', label: 'AI 自動判斷', desc: '完全交由 AI 判斷（可能誤判）' },
+              ] as const).map(opt => (
+                <label key={opt.value} className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                  extractTypeHint === opt.value ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40'
+                }`}>
+                  <input
+                    type="radio"
+                    name="extractTypeHint"
+                    value={opt.value}
+                    checked={extractTypeHint === opt.value}
+                    onChange={() => setExtractTypeHint(opt.value)}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <div className="font-medium text-sm">{opt.label}</div>
+                    <div className="text-xs text-muted-foreground">{opt.desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowExtractTypeDialog(false)}>取消</Button>
+            <Button
+              onClick={() => {
+                setShowExtractTypeDialog(false);
+                if (extractTypeTarget === 'single' && extractTargetSessionId !== null) {
+                  extractQuestions.mutate({ sessionId: extractTargetSessionId, questionTypeHint: extractTypeHint });
+                } else if (extractTypeTarget === 'batch') {
+                  handleBatchExtract(extractTypeHint);
+                }
+              }}
+            >
+              <Sparkles className="w-4 h-4 mr-2" />開始拆解
             </Button>
           </DialogFooter>
         </DialogContent>

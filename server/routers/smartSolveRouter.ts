@@ -887,7 +887,10 @@ export const smartSolveAdminRouter = router({
 
   /** AI 自動拆解場次題目（逐頁逐題拆解） */
   extractQuestions: adminProcedure
-    .input(z.object({ sessionId: z.number() }))
+    .input(z.object({
+      sessionId: z.number(),
+      questionTypeHint: z.enum(['auto', 'multiple_choice_only', 'essay_only', 'mixed']).optional(),
+    }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -914,8 +917,8 @@ export const smartSolveAdminRouter = router({
             chunks.push(sessionPages.slice(i, i + PAGES_PER_CHUNK));
           }
 
-          // 拆解特性提示
-          const typeHint = session.questionTypeHint ?? 'auto';
+          // 拆解特性提示（前端傳入的優先，其次用場次儲存的）
+          const typeHint = input.questionTypeHint ?? session.questionTypeHint ?? 'auto';
           const sourceHint = session.sourceCategory ?? 'unknown';
           const hasAnswerHint = session.hasAnswer ? '有答案' : '無答案';
           const hasExplHint = session.hasExplanation ? '有解析' : '無解析';
