@@ -42,6 +42,26 @@ import Navbar from "@/components/Navbar";
 // ===== 型別 =====
 type PageView = "list" | "sessions" | "practice" | "wrong-answers";
 
+// ===== 工具函式 =====
+/**
+ * 將法律申論題擬答文字整理排版：
+ * 在「一、」「（一）」「1.」「《》」等標題前自動插入空行
+ */
+function formatLegalText(text: string): string {
+  if (!text) return text;
+  // 將連續多個空行先整理成單一空行
+  let result = text.replace(/\n{3,}/g, '\n\n');
+  // 在中文大綱標題前加空行（一、二、三、四、五、六、七、八、九、十）
+  result = result.replace(/(\n)([\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341][\u3001\uff0c])/g, '\n\n$2');
+  // 在《》標題前加空行
+  result = result.replace(/(\n)(《[^》]+》)/g, '\n\n$2');
+  // 在（一）（二）等小標題前加空行
+  result = result.replace(/(\n)(\uff08[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]\uff09)/g, '\n\n$2');
+  // 去除開頭多余空行
+  result = result.replace(/^\n+/, '');
+  return result;
+}
+
 // ===== 主頁面 =====
 export default function SmartSolve() {
   const [location] = useLocation();
@@ -627,15 +647,15 @@ function QuestionCard({
           {/* 標準答案（申論題） */}
           {question.questionType === "essay" && question.modelAnswer && (
             <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">擬答（參考答案）</p>
-              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
+              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-2">擬答（參考答案）</p>
+              <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap leading-relaxed">{formatLegalText(question.modelAnswer)}</p>
             </div>
           )}
           {/* 實務怎麼說 */}
           {question.questionType === "essay" && (question as any).practicalNote && (
             <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-1">實務怎麼說</p>
-              <p className="text-sm text-amber-800 dark:text-amber-300 whitespace-pre-wrap">{(question as any).practicalNote}</p>
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-2">實務怎麼說</p>
+              <p className="text-sm text-amber-800 dark:text-amber-300 whitespace-pre-wrap leading-relaxed">{formatLegalText((question as any).practicalNote)}</p>
             </div>
           )}
         </div>

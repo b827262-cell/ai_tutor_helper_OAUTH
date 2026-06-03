@@ -1697,6 +1697,12 @@ export const smartSolveAdminRouter = router({
               content: `你是一個考試題目辨識專家。請從以下考試試卷圖片中提取所有題目。
 ${typeHint}。${sourceCategoryHint}
 ${answerHint}${explanationHint}${extraNotes}
+
+【核心原則：忠實辨識，不補充、不推斷、不創作】
+- 所有欄位只填入圖片中明確可見的文字，若圖片中沒有該內容，一律填空字串 ""
+- 嚴禁自行補充、推斷、改寫或創作任何內容
+- 若文字辨識不清楚，寧可留空也不要猜測
+
 規則：
 1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
 2. 選擇題：提取 A/B/C/D 選項內容
@@ -1708,7 +1714,30 @@ ${answerHint}${explanationHint}${extraNotes}
    - 答案必須是 A、B、C、D 其中一個大寫字母
    - 如果圖片中沒有明確標示答案，則 correctAnswer 填空字串，不要自行推斷或猜測
    - 即使解析中有說明哪項正確，也必須有明確的答案標示才能填入
-7. 只回傳 JSON，不要其他文字`,
+7. 「四段式申論題解析」識別規則（非常重要）：
+   解題書的申論題通常包含以下段落標題，請嚴格按照圖片中出現的標題來分段：
+
+   ▶ 屬於「題目」的段落（合併入 questionText）：
+     - 標題關鍵字：「爭點解析」「爭點」「解題架構」「架構」「題目解析」「考點分析」
+     - 格式：《原題》\n...題目原文...\n\n《爭點解析》\n...內容...\n\n《解題架構》\n...內容...
+     - 【重要】只填入圖片中實際出現的文字，若爭點解析段落文字辨識不清，填空字串
+
+   ▶ 屬於「擬答（標準答案）」的段落（存入 modelAnswer）：
+     - 標題關鍵字：「擬答」「參考答案」「解答」「答」「標準答案」
+     - 只存擬答內容本身，不包含「實務怎麼說」
+     - 保留原始換行和標題層次（如「一、」「（一）」「1.」等）
+     - 【重要】只填入圖片中實際出現的文字，若辨識不清，填空字串
+
+   ▶ 屬於「實務怎麼說」的段落（存入 practicalNote）：
+     - 標題關鍵字：「實務怎麼說」「實務見解」「實務上」「司法實務」「最高法院見解」「實務」
+     - 保留原始換行和標題層次
+     - 【重要】只填入圖片中實際出現的文字，若辨識不清或圖片中沒有此段落，填空字串
+     - 嚴禁將 modelAnswer 的內容複製到 practicalNote
+
+   若只有「擬答」沒有其他段落，modelAnswer 就直接存擬答內容，practicalNote 填空字串
+   若只有「爭點解析」「解題架構」沒有「擬答」，則將兩者合並入 questionText，modelAnswer 填空字串
+
+8. 只回傳 JSON，不要其他文字`,
             },
             {
               role: "user",
@@ -3219,6 +3248,72 @@ export const smartSolveStudentRouter = router({
         return { chapterId: matched.id, chapterTitle: matched.title, startPage: matched.startPage, reason: parsed.reason, matchMethod: 'llm' as const };
       } catch {
         return { chapterId: null, chapterTitle: null, startPage: null };
+      }
+    }),
+
+
+  /** 當找不到考題時，AI 根據章節標題和頁面內容生成可能考點 */
+  generateExamPoints: protectedProcedure
+    .input(z.object({
+      chapterTitle: z.string(),
+      pageContent: z.string().optional(),
+      bookTitle: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const resp = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一位考試複習專家。請根據提供的章節標題和內容，列出此章節最可能出現在考試中的考點。
+請直接回傳 JSON，不要其他文字。`,
+          },
+          {
+            role: 'user',
+            content: `書名：${input.bookTitle ?? '未知'}
+章節標題：${input.chapterTitle}
+${input.pageContent ? `
+頁面內容節錄：
+${input.pageContent.slice(0, 1500)}` : ''}
+
+請列出 5-8 個此章節最常見的考點，每個考點包含：
+- 考點名稱（簡潔，10字以內）
+- 考點說明（一句話，說明常見出題方式）
+
+回傳 JSON 格式：{"examPoints": [{"title": "考點名稱", "description": "考點說明"}, ...]}`,
+          },
+        ],
+        response_format: {
+          type: 'json_schema' as const,
+          json_schema: {
+            name: 'exam_points',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                examPoints: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      title: { type: 'string' },
+                      description: { type: 'string' },
+                    },
+                    required: ['title', 'description'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['examPoints'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      try {
+        const parsed = JSON.parse(resp.choices[0].message.content as string) as { examPoints: Array<{ title: string; description: string }> };
+        return { examPoints: parsed.examPoints ?? [] };
+      } catch {
+        return { examPoints: [] };
       }
     }),
 });

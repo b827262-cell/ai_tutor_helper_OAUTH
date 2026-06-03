@@ -81,6 +81,8 @@ interface Message {
     solveBookTitle: string | null;
     keywordSearch?: boolean;  // true = 由關鍵字搜尋觸發
     searchKeywords?: string[];  // 搜尋用的關鍵字
+    examPoints?: Array<{ title: string; description: string }>;  // 找不到考題時 AI 生成的可能考點
+    searchMode?: 'page' | 'chapter';  // 搜尋模式
   }; // 「這頁有考題嗎？」的考題資料
 }
 
@@ -2322,14 +2324,46 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         searchMode: mode,
       });
       if (countResult.totalCount === 0) {
+        // 找不到考題：先顯示資訊訊息，再後台呼叫 AI 生成考點
+        const noQuizTitle = countResult.sessionTitle
+          ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題，正在為你分析可能考點…`
+          : `這頁目前尚無關聯考題，正在為你分析可能考點…`;
         setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
           role: 'assistant',
-          content: countResult.sessionTitle
-            ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題。`
-            : `這頁目前尚無關聯考題。`,
+          content: noQuizTitle,
           quizData: { ...countResult, questions: [], searchMode: mode },
           createdAt: Date.now(),
         }));
+        // 後台呼叫 AI 生成考點
+        try {
+          const chapterTitle = selectedChapterTitle ?? countResult.sessionTitle ?? '';
+          const examPointsResult = await generateExamPointsMutation.mutateAsync({
+            chapterTitle,
+            pageContent: pageFullText ?? undefined,
+            bookTitle: selectedBook?.title ?? undefined,
+          });
+          if (examPointsResult.examPoints.length > 0) {
+            setChatMessages(prev => prev.map(m =>
+              m.content === noQuizTitle
+                ? {
+                    ...m,
+                    content: countResult.sessionTitle
+                      ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題，以下是可能的考點：`
+                      : `這頁目前尚無關聯考題，以下是可能的考點：`,
+                    quizData: { ...countResult, questions: [], searchMode: mode, examPoints: examPointsResult.examPoints },
+                  }
+                : m
+            ));
+          } else {
+            setChatMessages(prev => prev.map(m =>
+              m.content === noQuizTitle
+                ? { ...m, content: countResult.sessionTitle ? `「${countResult.sessionTitle}」這章節目前尚無關聯考題，可先學習本頁重點內容。` : `這頁目前尚無關聯考題，可先學習本頁重點內容。` }
+                : m
+            ));
+          }
+        } catch {
+          // AI 生成考點失敗，保持原訊息不變
+        }
       } else {
         const rangeLabel = mode === 'page' ? '這頁內容' : '本章內容';
         setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
@@ -4021,11 +4055,22 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                             </div>
                           </div>
                         ) : msg.quizData.questions.length === 0 ? (
-                          <div className="text-xs text-muted-foreground px-1">
-                            {msg.quizData.sessionTitle
-                              ? `「${msg.quizData.sessionTitle}」這章節目前尚無關聯考題，可先學習本頁重點內容。`
-                              : '這頁目前尚無關聯考題，可先學習本頁重點內容。'
-                            }
+                          <div className="text-xs px-1 space-y-2">
+                            <p className="text-muted-foreground">{msg.content}</p>
+                            {msg.quizData.examPoints && msg.quizData.examPoints.length > 0 && (
+                              <div className="mt-2 space-y-1.5">
+                                {msg.quizData.examPoints.map((pt, idx) => (
+                                  <div key={idx} className="flex gap-2 items-start bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+                                    <span className="shrink-0 w-5 h-5 rounded-full bg-amber-400 text-white text-[10px] font-bold flex items-center justify-center mt-0.5">{idx + 1}</span>
+                                    <div>
+                                      <p className="font-semibold text-amber-800 dark:text-amber-300">{pt.title}</p>
+                                      <p className="text-muted-foreground text-[11px] mt-0.5">{pt.description}</p>
+                                    </div>
+                                  </div>
+                                ))}
+                                <p className="text-[11px] text-muted-foreground pt-1">💡 以上為 AI 根據章節內容推測的可能考點，供複習參考。</p>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <QuizCardGroup
