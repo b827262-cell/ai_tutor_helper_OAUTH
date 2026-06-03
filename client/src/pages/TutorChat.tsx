@@ -1401,6 +1401,8 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             📚 書本練習題
           </button>
+          {/* 老師精選題按鈕暫時隱藏 */}
+          {false && (
           <button
             onClick={() => { setSourceMode('kb_exam'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1409,6 +1411,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             🎯 老師精選題
           </button>
+          )}
           <button
             onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
