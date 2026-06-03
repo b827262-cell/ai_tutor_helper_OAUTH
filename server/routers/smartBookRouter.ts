@@ -4945,92 +4945,150 @@ ${chapterText}`
         5: '解題書結構：部分（第N部分）→主題（主題N）→題型（題型N.M）',
       }[input.structureLevel ?? 2];
 
-      // 用 AI 分析提取的文字
       if (!tocText) {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法提取 PDF 文字，請確認是數位 PDF（非揃描版）' });
       }
 
-      // 限制文字長度，避免超出 token 限制（目錄頁文字可能很多，需要足夠大的限制）
-      const MAX_TEXT_LEN = 30000;
-      const truncatedText = tocText.length > MAX_TEXT_LEN ? tocText.slice(0, MAX_TEXT_LEN) + '\n...' : tocText;
+      // structureLevel=5 解題書：用正規表達式直接解析，不需要 AI
+      let parsed: { tocFound: boolean; tocPages: number[]; chapters: Array<{ title: string; pageLabel: string; partTitle: string; itemType?: string }> };
 
-      const structurePrompt = input.structureLevel === 5 ? `
-這是一本「解題書」，目錄結構為：部分（第N部分）→ 主題（主題N）→ 題型（題型N.M）
+      if (input.structureLevel === 5) {
+        // 解題書正規表達式解析：第N部分 → 主題N → 題型N.M
+        const cleanText = tocText.replace(/\f/g, '\n');
+        const rawLines = cleanText.split('\n');
 
-請提取每個「主題」和「題型」：
-- 主題格式示例：「主題1 故意的概念」、「主題2 過失與誤認」
-- 題型格式示例：「題型1.1 故意的認識」、「題型1.2 故意的內容」
-- 每個主題和題型後面會有頁碼（格式如 1-1、1-2、第1頁等）
-- partTitle 填屬於哪個「第N部分」（如「第1部分」、「第2部分」）
-- 題型的 partTitle 也要填屬於哪個主題（如「主題1」）
-- 不要跳過任何主題或題型，全部列出` : `
-請提取目錄中所有章節標題和頁碼。結構類型：${structureHint}`;
+        // 先合併跨行的題型行（標題被換行截斷）
+        const mergedLines: string[] = [];
+        for (let i = 0; i < rawLines.length; i++) {
+          const line = rawLines[i].trim();
+          if (!line) continue;
+          const isSubtypeStart = /^題型\d+\.\d+/.test(line);
+          const hasPageNum = /\d+-\d+\s*$/.test(line);
+          if (isSubtypeStart && !hasPageNum) {
+            let combined = line;
+            let j = i + 1;
+            while (j < rawLines.length) {
+              const nextLine = rawLines[j].trim();
+              if (!nextLine) { j++; continue; }
+              if (/^(主題|題型|第\d+部分)/.test(nextLine)) break;
+              combined += ' ' + nextLine;
+              i = j;
+              if (/\d+-\d+\s*$/.test(combined)) break;
+              j++;
+            }
+            mergedLines.push(combined);
+          } else {
+            mergedLines.push(line);
+          }
+        }
 
-      const aiResponse = await invokeLLM({
-        messages: [
-          {
-            role: 'system',
-            content: `你是一個專業的書本目錄分析專家。我會提供 PDF 目錄頁的文字內容，請分析并提取章節結構。
-${structurePrompt}
+        const regexChapters: Array<{ title: string; pageLabel: string; partTitle: string; itemType: string }> = [];
+        let currentPart = '';
+        let currentTopic = '';
 
-通用規則：
-1. 只提取目錄中的章節標題和對應頁碼
-2. 跳過前言、序言、廣告、版權頁等非內容項目
-3. 頁碼格式保持原樣（如 1-1、2-3、第1頁等）
-4. 只回傳 JSON，不要其他文字`,
-          },
-          {
-            role: 'user',
-            content: `以下是 PDF 目錄頁的文字內容（第 ${startPage}-${endPage} 頁），請分析並提取章節結構：
+        for (const line of mergedLines) {
+          if (!line.trim()) continue;
 
-${truncatedText}`,
-          },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'visual_toc',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                tocFound: { type: 'boolean', description: '是否找到目錄頁' },
-                tocPages: {
-                  type: 'array',
-                  items: { type: 'number' },
-                  description: '目錄在哪幾頁（圖片索引 1-based）'
-                },
-                chapters: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      title: { type: 'string', description: '章節標題（完整標題，如「主題1 故意的概念」、「題型1.1 故意的認識」）' },
-                      pageLabel: { type: 'string', description: '目錄中顯示的頁碼（如 1-1、2-3、第1頁），如果沒有頁碼就留空字串' },
-                      partTitle: { type: 'string', description: '所屬的上層組織：主題填「第N部分」，題型填「主題N」，如果沒有就留空字串' },
-                      itemType: { type: 'string', description: '項目類型：「topic」=主題，「subtype」=題型，「chapter」=一般章節' },
+          // 第N部分  標題（排除含頁碼的行）
+          const partMatch = line.match(/^第(\d+)部分\s+([^\d\-]+?)\s*$/);
+          if (partMatch) {
+            currentPart = `第${partMatch[1]}部分`;
+            continue;
+          }
+
+          // 主題N  標題
+          const topicMatch = line.match(/^主題(\d+)\s+(.+?)(?:\s+\d+-\d+)?\s*$/);
+          if (topicMatch) {
+            currentTopic = `主題${topicMatch[1]}`;
+            const title = topicMatch[2].replace(/\s+\d+-\d+\s*$/, '').trim();
+            regexChapters.push({ title: `主題${topicMatch[1]} ${title}`, pageLabel: '', partTitle: currentPart, itemType: 'topic' });
+            continue;
+          }
+
+          // 題型N.M  標題  ...  頁碼
+          const subtypeMatch = line.match(/^題型(\d+)\.(\d+)\s+(.+?)\s*(?:\.{2,}|\s{3,})\s*([\d]+-[\d]+)\s*$/);
+          if (subtypeMatch) {
+            regexChapters.push({
+              title: `題型${subtypeMatch[1]}.${subtypeMatch[2]} ${subtypeMatch[3].trim()}`,
+              pageLabel: subtypeMatch[4],
+              partTitle: currentTopic,
+              itemType: 'subtype',
+            });
+            continue;
+          }
+          // 題型N.M  標題  頁碼（空格分隔）
+          const subtypeMatch2 = line.match(/^題型(\d+)\.(\d+)\s+(.+?)\s+([\d]+-[\d]+)\s*$/);
+          if (subtypeMatch2) {
+            regexChapters.push({
+              title: `題型${subtypeMatch2[1]}.${subtypeMatch2[2]} ${subtypeMatch2[3].trim()}`,
+              pageLabel: subtypeMatch2[4],
+              partTitle: currentTopic,
+              itemType: 'subtype',
+            });
+          }
+        }
+
+        console.log(`[visualDetectOutline] 正規表達式解析完成: ${regexChapters.length} 項目`);
+        parsed = {
+          tocFound: regexChapters.length > 0,
+          tocPages: [],
+          chapters: regexChapters,
+        };
+      } else {
+        // 其他結構類型：用 AI 分析
+        const MAX_TEXT_LEN = 30000;
+        const truncatedText = tocText.length > MAX_TEXT_LEN ? tocText.slice(0, MAX_TEXT_LEN) + '\n...' : tocText;
+        const structurePrompt = `請提取目錄中所有章節標題和頁碼。結構類型：${structureHint}`;
+        const aiResponse = await invokeLLM({
+          messages: [
+            {
+              role: 'system',
+              content: `你是一個專業的書本目錄分析專家。${structurePrompt}
+規則：1.只提取目錄章節標題和頁碼 2.跳過前言序言廣告版權頁 3.頁碼保持原樣 4.只回傳JSON`,
+            },
+            {
+              role: 'user',
+              content: `PDF目錄文字（第${startPage}-${endPage}頁）：\n\n${truncatedText}`,
+            },
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'visual_toc', strict: true,
+              schema: {
+                type: 'object',
+                properties: {
+                  tocFound: { type: 'boolean' },
+                  tocPages: { type: 'array', items: { type: 'number' } },
+                  chapters: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        title: { type: 'string' },
+                        pageLabel: { type: 'string' },
+                        partTitle: { type: 'string' },
+                        itemType: { type: 'string' },
+                      },
+                      required: ['title', 'pageLabel', 'partTitle', 'itemType'],
+                      additionalProperties: false,
                     },
-                    required: ['title', 'pageLabel', 'partTitle', 'itemType'],
-                    additionalProperties: false,
                   },
                 },
+                required: ['tocFound', 'tocPages', 'chapters'],
+                additionalProperties: false,
               },
-              required: ['tocFound', 'tocPages', 'chapters'],
-              additionalProperties: false,
             },
           },
-        },
-      });
-
-      const rawContent = aiResponse.choices?.[0]?.message?.content ?? '{}';
-      let parsed: { tocFound: boolean; tocPages: number[]; chapters: Array<{ title: string; pageLabel: string; partTitle: string; itemType?: string }> };
-      try {
-        parsed = JSON.parse(rawContent);
-      } catch {
-        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 辨識結果解析失敗' });
+        });
+        const rawContent = aiResponse.choices?.[0]?.message?.content ?? '{}';
+        try {
+          parsed = JSON.parse(rawContent);
+        } catch {
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 辨識結果解析失敗' });
+        }
+        console.log(`[visualDetectOutline] AI 辨識完成: tocFound=${parsed.tocFound}, chapters=${parsed.chapters?.length ?? 0}`);
       }
-
-      console.log(`[visualDetectOutline] AI 辨識完成: tocFound=${parsed.tocFound}, chapters=${parsed.chapters?.length ?? 0}`);
 
       // 如果找到目錄，進一步將書本頁碼換算為 PDF 實際頁碼
       if (parsed.tocFound && parsed.chapters && parsed.chapters.length > 0) {
