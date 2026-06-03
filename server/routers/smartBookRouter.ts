@@ -5105,53 +5105,55 @@ ${chapterText}`
           pageLabel: string;
         }> = [];
 
+        const bodyStart = Math.max(0, (parsed.tocPages?.[parsed.tocPages.length - 1] ?? 5));
+
+        // 先建立頁碼標籤 → PDF 頁碼的對映表（只對有頁碼的項目）
+        const labelToPage = new Map<string, number>();
         for (const ch of parsed.chapters) {
           if (!ch.pageLabel) continue;
-          // 對映頁碼：在 pageIndex 中搜尋含有此頁碼標籤的頁面
           const labelClean = ch.pageLabel.trim().replace(/^第/, '').replace(/頁$/, '').trim();
-          // 對 N-M 格式（如 1-1）
           const nmMatch = labelClean.match(/^(\d+)-(\d+)$/);
-          let foundPage: number | null = null;
           if (nmMatch) {
             const partNum = parseInt(nmMatch[1]);
             const pageNum = parseInt(nmMatch[2]);
             const pattern = new RegExp(`(?<!\\d)${partNum}-\\s*${pageNum}(?!\\d)`);
-            // 從目錄頁之後開始搜尋（避免在目錄頁本身找到）
-            const bodyStart = Math.max(0, (parsed.tocPages?.[parsed.tocPages.length - 1] ?? 5));
             const bodyPages = pageIndex.filter(p => p.page > bodyStart);
             const found = bodyPages.find(p => pattern.test(p.text));
-            if (found) foundPage = found.page;
+            if (found) labelToPage.set(ch.pageLabel, found.page);
           } else {
-            // 純數字頁碼（如 "1"、"42"）
             const numPage = parseInt(labelClean);
             if (!isNaN(numPage)) {
-              // 假設目錄頁組在 PDF 前半部分，從目錄頁後第 numPage 頁開始
-              const bodyStart = Math.max(0, (parsed.tocPages?.[parsed.tocPages.length - 1] ?? 5));
-              foundPage = bodyStart + numPage;
-              if (foundPage > totalPages) foundPage = numPage; // fallback
+              const foundPage = bodyStart + numPage <= totalPages ? bodyStart + numPage : numPage;
+              labelToPage.set(ch.pageLabel, foundPage);
+            }
+          }
+        }
+
+        // 對於沒有頁碼的主題，用其第一個題型的頁碼來推算
+        let lastFoundPage = bodyStart + 1;
+        for (const ch of parsed.chapters) {
+          if (ch.pageLabel && labelToPage.has(ch.pageLabel)) {
+            lastFoundPage = labelToPage.get(ch.pageLabel)!;
+          } else if (!ch.pageLabel) {
+            // 主題沒有頁碼：找到下一個有頁碼的題型來推算
+            const nextWithPage = parsed.chapters
+              .slice(parsed.chapters.indexOf(ch) + 1)
+              .find(c => c.pageLabel && labelToPage.has(c.pageLabel));
+            if (nextWithPage && labelToPage.has(nextWithPage.pageLabel)) {
+              lastFoundPage = labelToPage.get(nextWithPage.pageLabel)!;
             }
           }
 
-          if (foundPage !== null) {
-            resolvedChapters.push({
-              title: ch.title,
-              startPage: foundPage,
-              endPage: foundPage, // 待下一步計算
-              partTitle: ch.partTitle || undefined,
-              chapterNumber: resolvedChapters.length + 1,
-              pageLabel: ch.pageLabel,
-            });
-          } else {
-            // 無法換算：保留原始頁碼標籤，讓使用者手動調整
-            resolvedChapters.push({
-              title: ch.title,
-              startPage: 0,
-              endPage: 0,
-              partTitle: ch.partTitle || undefined,
-              chapterNumber: resolvedChapters.length + 1,
-              pageLabel: ch.pageLabel,
-            });
-          }
+          const foundPage = ch.pageLabel ? (labelToPage.get(ch.pageLabel) ?? null) : lastFoundPage;
+
+          resolvedChapters.push({
+            title: ch.title,
+            startPage: foundPage ?? 0,
+            endPage: foundPage ?? 0,
+            partTitle: ch.partTitle || undefined,
+            chapterNumber: resolvedChapters.length + 1,
+            pageLabel: ch.pageLabel,
+          });
         }
 
         // 計算 endPage
