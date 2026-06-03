@@ -146,15 +146,15 @@ export default function AdminSmartSolve() {
       return next;
     });
   };
-  // 全選 / 取消全選（只選未拆解的）
+  // 全選 / 取消全選（選所有場次，包含已拆解的）
   const toggleSelectAll = () => {
     if (!bookDetail) return;
-    const unextracted = bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).map(s => s.id);
-    const allChecked = unextracted.every(id => checkedSessionIds.has(id));
+    const allIds = bookDetail.sessions.map(s => s.id);
+    const allChecked = allIds.length > 0 && allIds.every(id => checkedSessionIds.has(id));
     if (allChecked) {
       setCheckedSessionIds(new Set());
     } else {
-      setCheckedSessionIds(new Set(unextracted));
+      setCheckedSessionIds(new Set(allIds));
     }
   };
 
@@ -1404,9 +1404,9 @@ export default function AdminSmartSolve() {
                       <input
                         type="checkbox"
                         className="w-4 h-4 cursor-pointer"
-                        title="全選未拆解場次"
-                        checked={bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).length > 0 &&
-                          bookDetail.sessions.filter(s => (s.questionCount ?? 0) === 0).every(s => checkedSessionIds.has(s.id))}
+                        title="全選所有場次"
+                        checked={bookDetail.sessions.length > 0 &&
+                          bookDetail.sessions.every(s => checkedSessionIds.has(s.id))}
                         onChange={toggleSelectAll}
                       />
                       <span className="text-sm text-muted-foreground">
