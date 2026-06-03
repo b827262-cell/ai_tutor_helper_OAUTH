@@ -3461,4 +3461,234 @@ ${input.pageContent.slice(0, 1500)}` : ''}
         return { examPoints: [] };
       }
     }),
+
+  /**
+   * 全自動批次辨識：指定頁碼範圍，自動每 20 頁一批執行兩階段辨識並存入資料庫
+   * 回傳每批結果（已存題數、錯誤訊息）
+   */
+  autoBatchVisionRecognize: adminProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      sessionId: z.number(),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+      batchSize: z.number().min(5).max(20).default(20), // 每批頁數
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const [book] = await db2.select().from(smartSolveBooks).where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '解題書不存在' });
+
+      const [session] = await db2.select().from(smartSolveSessions).where(eq(smartSolveSessions.id, input.sessionId));
+      if (!session) throw new TRPCError({ code: 'NOT_FOUND', message: '場次不存在' });
+
+      // 取得場次特性
+      const sessionHints = {
+        questionTypeHint: session.questionTypeHint ?? 'auto',
+        hasAnswer: (session.hasAnswer ?? 1) === 1,
+        hasExplanation: (session.hasExplanation ?? 1) === 1,
+        sourceCategory: session.sourceCategory ?? 'unknown',
+        decomposeNotes: session.decomposeNotes ?? '',
+      };
+
+      const typeHintMap: Record<string, string> = {
+        multiple_choice_only: '請辨識選擇題（有 A/B/C/D 選項），忽略申論題',
+        essay_only: '請辨識申論題/簡答題，忽略選擇題',
+        mixed: '請辨識選擇題和申論題',
+        auto: '請辨識選擇題和申論題（自動判斷）',
+      };
+      const typeHint = typeHintMap[sessionHints.questionTypeHint] ?? typeHintMap.auto;
+      const sourceCategoryHint = sessionHints.sourceCategory === 'university_exam' ? '題目來源為大學考試（如研究所入學考試）。' :
+        sessionHints.sourceCategory === 'national_exam' ? '題目來源為國考考試（如初等、對等、高考、專技等）。' :
+        sessionHints.sourceCategory === 'mixed' ? '題目來源混合（包含大學考試和國考）。' : '';
+      const answerHint = sessionHints.hasAnswer ? '圖片中有答案，請提取。' : '圖片中可能沒有答案，若沒有答案請留空。';
+      const explanationHint = sessionHints.hasExplanation ? '圖片中有解析，請提取到 explanation 欄位。' : '圖片中可能沒有解析，若沒有請留空。';
+      const extraNotes = sessionHints.decomposeNotes ? `額外說明：${sessionHints.decomposeNotes}` : '';
+
+      // 下載 PDF
+      let tmpPath: string | null = null;
+      try {
+        tmpPath = await downloadPdf(book.pdfUrl, `auto-batch-${input.solveBookId}`);
+        const { pdf: pdfToImg } = await import('pdf-to-img');
+        const pdfDoc = await pdfToImg(tmpPath, { scale: 2 });
+
+        const batchResults: Array<{
+          batchIndex: number;
+          startPage: number;
+          endPage: number;
+          savedCount: number;
+          error?: string;
+        }> = [];
+
+        let totalSaved = 0;
+        const batchSize = input.batchSize;
+
+        // 分批處理
+        for (let batchStart = input.startPage; batchStart <= input.endPage; batchStart += batchSize) {
+          const batchEnd = Math.min(batchStart + batchSize - 1, input.endPage);
+          const batchIndex = Math.floor((batchStart - input.startPage) / batchSize);
+
+          try {
+            // 取得此批頁碼的圖片
+            const pageBuffers: Buffer[] = [];
+            for (let pageNum = batchStart; pageNum <= batchEnd; pageNum++) {
+              try {
+                const pageBuffer = await pdfDoc.getPage(pageNum);
+                if (pageBuffer) pageBuffers.push(Buffer.from(pageBuffer));
+              } catch { /* 頁碼超範圍則忽略 */ }
+            }
+
+            if (pageBuffers.length === 0) {
+              batchResults.push({ batchIndex, startPage: batchStart, endPage: batchEnd, savedCount: 0, error: '該頁碼範圍無圖片' });
+              continue;
+            }
+
+            const imageContents = pageBuffers.map(buf => ({
+              type: 'image_url' as const,
+              image_url: { url: `data:image/png;base64,${buf.toString('base64')}` },
+            }));
+
+            // 第一階段：PDF 圖片 → Markdown OCR
+            const ocrResponse = await invokeLLM({
+              messages: [
+                {
+                  role: 'system',
+                  content: `你是一個 OCR 辨識專家。請將以下考試解題書圖片中的所有文字完整辨識成 Markdown 格式。
+
+規則：
+1. 忠實辨識所有文字，不遺漏任何段落
+2. 保留原始的標題層次（如「一、」「（一）」「1.」等）
+3. 保留原始換行和段落結構
+4. 段落標題（如「◀ 擬答 ▶」「◀ 解題架構 ▶」「◀ 實務怎麼說 ▶」「◀ 爭點解析 ▶」）用 ## 標記
+5. 題號（如「第1題」「1.」）用 ### 標記
+6. 不要解釋、不要補充，只做純文字辨識
+7. 若有跨頁的段落，請完整辨識不要截斷`,
+                },
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text' as const, text: `請辨識以下第 ${batchStart} 頁到第 ${batchEnd} 頁的圖片：` },
+                    ...imageContents,
+                  ],
+                },
+              ],
+            });
+            const markdownText = ocrResponse?.choices?.[0]?.message?.content ?? '';
+
+            // 第二階段：Markdown → 結構化 JSON
+            const response = await invokeLLM({
+              messages: [
+                {
+                  role: 'system',
+                  content: `你是一個考試題目辨識專家。請從以下 OCR 辨識的 Markdown 文字中提取所有題目。
+${typeHint}。${sourceCategoryHint}
+${answerHint}${explanationHint}${extraNotes}
+
+【核心原則：忠實提取，不補充、不推斷、不創作】
+- 所有欄位只填入文字中明確出現的內容，若沒有該內容，一律填空字串 ""
+- 嚴禁自行補充、推斷、改寫或創作任何內容
+
+規則：
+1. 提取題號、題目內容、選項（選擇題）、正確答案、解析
+2. 選擇題：提取 A/B/C/D 選項內容
+3. 申論題：提取題目內容，若有參考答案也一並提取
+4. pdfPage 為該題目出現的頁碼（從第 ${batchStart} 頁開始）
+5. 正確答案提取規則：只提取文字中明確標示的答案，答案必須是 A、B、C、D 其中一個大寫字母
+6. 「四段式申論題解析」識別規則：
+   解題書的申論題通常包含以下段落標題，請嚴格按照文字中出現的標題來分段：
+   ▶ 屬於「題目」的段落（合並入 questionText）：「爭點解析」「解題架構」
+   ▶ 屬於「擬答（標準答案）」的段落（存入 modelAnswer）：「擬答」「參考答案」
+   ▶ 屬於「實務怎麼說」的段落（存入 practicalNote）：「實務怎麼說」「實務見解」
+7. 只回傳 JSON，不要其他文字`,
+                },
+                {
+                  role: 'user',
+                  content: `以下是第 ${batchStart} 頁到第 ${batchEnd} 頁的 OCR 辨識文字，請從中提取所有題目：
+
+${markdownText}`,
+                },
+              ],
+              response_format: {
+                type: 'json_schema',
+                json_schema: {
+                  name: 'auto_batch_questions',
+                  strict: true,
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      questions: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            questionNumber: { type: 'integer' },
+                            questionType: { type: 'string', description: 'multiple_choice 或 essay' },
+                            questionText: { type: 'string' },
+                            optionA: { type: 'string' },
+                            optionB: { type: 'string' },
+                            optionC: { type: 'string' },
+                            optionD: { type: 'string' },
+                            correctAnswer: { type: 'string' },
+                            explanation: { type: 'string' },
+                            modelAnswer: { type: 'string' },
+                            practicalNote: { type: 'string' },
+                            pdfPage: { type: 'integer' },
+                          },
+                          required: ['questionNumber', 'questionType', 'questionText', 'optionA', 'optionB', 'optionC', 'optionD', 'correctAnswer', 'explanation', 'modelAnswer', 'practicalNote', 'pdfPage'],
+                          additionalProperties: false,
+                        },
+                      },
+                    },
+                    required: ['questions'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            });
+
+            const rawContent = response?.choices?.[0]?.message?.content;
+            const parsed = parseLLMJson<{ questions: any[] }>(rawContent);
+            const questions = parsed?.questions ?? [];
+
+            // 存入資料庫
+            let savedCount = 0;
+            for (const q of questions) {
+              if (!q.questionText?.trim()) continue;
+              const [maxOrder] = await db2.select({ maxOrder: sql<number>`MAX(sort_order)` }).from(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.sessionId));
+              const [maxNum] = await db2.select({ maxNum: sql<number>`MAX(question_number)` }).from(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, input.sessionId));
+              await db2.insert(smartSolveQuestions).values({
+                sessionId: input.sessionId,
+                bookId: session.bookId,
+                questionNumber: (maxNum?.maxNum ?? 0) + 1,
+                questionType: (q.questionType === 'multiple_choice' || q.questionType === 'essay') ? q.questionType : 'essay',
+                questionText: q.questionText ?? '',
+                optionA: q.optionA || null,
+                optionB: q.optionB || null,
+                optionC: q.optionC || null,
+                optionD: q.optionD || null,
+                correctAnswer: q.correctAnswer || null,
+                explanation: q.explanation || null,
+                modelAnswer: q.modelAnswer || null,
+                practicalNote: q.practicalNote || null,
+                pdfPage: q.pdfPage || null,
+                sortOrder: (maxOrder?.maxOrder ?? 0) + 1,
+              });
+              savedCount++;
+            }
+
+            totalSaved += savedCount;
+            batchResults.push({ batchIndex, startPage: batchStart, endPage: batchEnd, savedCount });
+          } catch (batchErr: any) {
+            batchResults.push({ batchIndex, startPage: batchStart, endPage: batchEnd, savedCount: 0, error: batchErr?.message ?? '未知錯誤' });
+          }
+        }
+
+        await pdfDoc.destroy();
+        return { success: true, totalSaved, batchResults };
+      } finally {
+        if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
+      }
+    }),
 });

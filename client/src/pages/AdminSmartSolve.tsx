@@ -526,6 +526,26 @@ export default function AdminSmartSolve() {
   });
   // 搜尋取代 Dialog 狀態
   const [showReplaceDialog, setShowReplaceDialog] = useState(false);
+
+  // ===== 全自動批次辨識狀態 =====
+  const [showAutoBatchDialog, setShowAutoBatchDialog] = useState(false);
+  const [autoBatchStartPage, setAutoBatchStartPage] = useState(1);
+  const [autoBatchEndPage, setAutoBatchEndPage] = useState(20);
+  const [autoBatchBatchSize, setAutoBatchBatchSize] = useState(15);
+  const [autoBatchRunning, setAutoBatchRunning] = useState(false);
+  const [autoBatchResults, setAutoBatchResults] = useState<Array<{ batchIndex: number; startPage: number; endPage: number; savedCount: number; error?: string }> | null>(null);
+  const autoBatchVisionRecognize = trpc.smartSolveAdmin.autoBatchVisionRecognize.useMutation({
+    onSuccess: (data) => {
+      setAutoBatchResults(data.batchResults);
+      setAutoBatchRunning(false);
+      refetchQuestions();
+      toast.success(`全自動辨識完成！共存入 ${data.totalSaved} 題`);
+    },
+    onError: (e) => {
+      setAutoBatchRunning(false);
+      toast.error(`全自動辨識失敗: ${e.message}`);
+    },
+  });
   const [replaceSearch, setReplaceSearch] = useState('');
   const [replaceWith, setReplaceWith] = useState('');
   const [replaceFields, setReplaceFields] = useState<string[]>(['questionText', 'modelAnswer', 'practicalNote']);
@@ -984,6 +1004,18 @@ export default function AdminSmartSolve() {
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setShowReplaceDialog(true)}>
                           <span className="mr-2">🔍</span>搜尋取代
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (selectedSession) {
+                              setAutoBatchStartPage(selectedSession.startPage ?? 1);
+                              setAutoBatchEndPage(selectedSession.endPage ?? 20);
+                            }
+                            setAutoBatchResults(null);
+                            setShowAutoBatchDialog(true);
+                          }}
+                        >
+                          <span className="mr-2">🤖</span>全自動辨識
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -2089,6 +2121,109 @@ export default function AdminSmartSolve() {
               {batchReplaceText.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
               確認取代
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== 全自動批次辨識 Dialog ===== */}
+      <Dialog open={showAutoBatchDialog} onOpenChange={(v) => { if (!v && !autoBatchRunning) setShowAutoBatchDialog(false); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>🤖</span>全自動批次辨識
+            </DialogTitle>
+            <DialogDescription>
+              自動每 {autoBatchBatchSize} 頁一批，依序執行兩階段辨識並存入資料庫。預計每批 60-120 秒。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {!autoBatchRunning && !autoBatchResults && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-sm font-medium mb-1 block">起始頁碼</label>
+                    <input
+                      type="number" min={1}
+                      value={autoBatchStartPage}
+                      onChange={(e) => setAutoBatchStartPage(Number(e.target.value))}
+                      className="w-full border rounded px-3 py-2 text-sm bg-background"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium mb-1 block">結束頁碼</label>
+                    <input
+                      type="number" min={1}
+                      value={autoBatchEndPage}
+                      onChange={(e) => setAutoBatchEndPage(Number(e.target.value))}
+                      className="w-full border rounded px-3 py-2 text-sm bg-background"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">每批頁數（建議 10-15 頁）</label>
+                  <input
+                    type="number" min={5} max={20}
+                    value={autoBatchBatchSize}
+                    onChange={(e) => setAutoBatchBatchSize(Math.min(20, Math.max(5, Number(e.target.value))))}
+                    className="w-full border rounded px-3 py-2 text-sm bg-background"
+                  />
+                </div>
+                <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 text-sm text-amber-800 dark:text-amber-200">
+                  <p className="font-medium mb-1">注意事項</p>
+                  <ul className="space-y-1 text-xs list-disc list-inside">
+                    <li>辨識結果直接存入資料庫，不需人工確認</li>
+                    <li>共 {Math.ceil((autoBatchEndPage - autoBatchStartPage + 1) / autoBatchBatchSize)} 批，預計 {Math.ceil((autoBatchEndPage - autoBatchStartPage + 1) / autoBatchBatchSize) * 2} 分鐘</li>
+                    <li>辨識中請勿關閉此視窗</li>
+                  </ul>
+                </div>
+              </>
+            )}
+            {autoBatchRunning && (
+              <div className="flex flex-col items-center gap-4 py-6">
+                <Loader2 className="w-10 h-10 animate-spin text-purple-500" />
+                <div className="text-center">
+                  <p className="font-medium">辨識中，請勿關閉...</p>
+                  <p className="text-sm text-muted-foreground mt-1">第一階段 OCR 辨識文字，第二階段提取結構化題目</p>
+                </div>
+              </div>
+            )}
+            {autoBatchResults && (
+              <div className="space-y-2">
+                <p className="font-medium text-green-600">辨識完成！</p>
+                <div className="max-h-48 overflow-y-auto space-y-1">
+                  {autoBatchResults.map((r) => (
+                    <div key={r.batchIndex} className={`flex items-center justify-between text-sm px-3 py-1.5 rounded ${
+                      r.error ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300' : 'bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-300'
+                    }`}>
+                      <span>第 {r.startPage}-{r.endPage} 頁</span>
+                      <span>{r.error ? `失敗: ${r.error}` : `存入 ${r.savedCount} 題`}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAutoBatchDialog(false)} disabled={autoBatchRunning}>關閉</Button>
+            {!autoBatchResults && (
+              <Button
+                className="bg-purple-600 hover:bg-purple-700 text-white"
+                onClick={() => {
+                  if (!selectedSessionId || !selectedBookId) return;
+                  setAutoBatchRunning(true);
+                  autoBatchVisionRecognize.mutate({
+                    solveBookId: selectedBookId,
+                    sessionId: selectedSessionId,
+                    startPage: autoBatchStartPage,
+                    endPage: autoBatchEndPage,
+                    batchSize: autoBatchBatchSize,
+                  });
+                }}
+                disabled={autoBatchRunning || autoBatchEndPage < autoBatchStartPage}
+              >
+                {autoBatchRunning ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />辨識中...</> : <>🤖 開始全自動辨識</>}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
