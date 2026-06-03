@@ -627,7 +627,7 @@ function QuestionCard({
           {/* 標準答案（申論題） */}
           {question.questionType === "essay" && question.modelAnswer && (
             <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">參考答案</p>
+              <p className="text-xs font-medium text-green-700 dark:text-green-400 mb-1">擬答（參考答案）</p>
               <p className="text-sm text-green-800 dark:text-green-300 whitespace-pre-wrap">{question.modelAnswer}</p>
             </div>
           )}

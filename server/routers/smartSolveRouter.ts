@@ -943,22 +943,29 @@ export const smartSolveAdminRouter = router({
    - 若題型提示為「全部為選擇題」，則所有題目都應識別為 multiple_choice
    - questionType 欄位只能填 "essay" 或 "multiple_choice"
 3. 提取題號、題目內容、選項（選擇題才有）、正確答案（選擇題才有）、解析
-4. 申論題的解析/標準答案應填入 modelAnswer 欄位，explanation 欄位留空
+4. 申論題的擬答內容將存入 modelAnswer 欄位，explanation 欄位留空
 5. 解析標籤可能是「${explLabel}」「解析」「詳解」「參考答案」「擬答」等
 5a. 「四段式申論題解析」識別規則（非常重要）：
-   若解析內容包含「爭點解析」「解題架構」「擬答」「實務怎麼說」等標題，請將所有段落全部合併存入 modelAnswer，格式為：
-   「【爭點解析】
-   ...內容...
+   解題書的申論題通常包含四個段落：「爭點解析」「解題架構」「擬答」「實務怎麼說」
+   處理規則：
+   - 「爭點解析」和「解題架構」：屬於題目的一部分，應合併入 questionText，格式：
+     「《原題》
+     ...題目原文...
 
-   【解題架構】
-   ...內容...
+     《爭點解析》
+     ...內容...
 
-   【擬答】
-   ...內容...
+     《解題架構》
+     ...內容...」
+   - 「擬答」：才是真正的標準答案，應存入 modelAnswer
+   - 「實務怎麼說」：若存在，將其合並到 modelAnswer 中，格式：
+     「《擬答》
+     ...擬答內容...
 
-   【實務怎麼說】
-   ...內容...」
-   若只有部分段落存在，僅包含存在的段落。
+     《實務怎麼說》
+     ...內容...」
+   - 若只有「擬答」沒有其他段落，modelAnswer 就直接存擬答內容
+   - 若只有「爭點解析」「解題架構」沒有「擬答」，則將兩者合並入 questionText，modelAnswer 留空
 6. 若本段沒有題目，回傳空陣列
 7. 識別每題末尾的來源標記（格式如「(113年臺灣大學會計研究所)」「(112年政治大學財管所)」等）：
    - sourceTag：完整來源字串（去掉括號），如「113年臺灣大學會計研究所」；若無則填空字串
@@ -2303,17 +2310,17 @@ export const smartSolveStudentRouter = router({
           let userContent: string | Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }>;
           if (isImageAnswer) {
             userContent = [
-              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n請批改學生的手寫作答（圖片）：` },
+              { type: "text" as const, text: `題目：${question.questionText}\n擬答（標準答案）：${question.modelAnswer ?? "（無擬答）"}\n請批改學生的手寫作答（圖片）：` },
               { type: "image_url" as const, image_url: { url: input.userAnswer, detail: "high" as const } },
             ];
           } else if (hasHelperImage) {
             // 文字答案 + 多張輔助圖
             userContent = [
-              { type: "text" as const, text: `題目：${question.questionText}\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n學生文字作答：${input.userAnswer || "（無文字）"}\n請一併參考下方學生的輔助手寫圖（共${helperImages.length}張）來批改：` },
+              { type: "text" as const, text: `題目：${question.questionText}\n擬答（標準答案）：${question.modelAnswer ?? "（無擬答）"}\n學生文字作答：${input.userAnswer || "（無文字）"}\n請一併參考下方學生的輔助手寫圖（共${helperImages.length}張）來批改：` },
               ...helperImages.map(url => ({ type: "image_url" as const, image_url: { url, detail: "high" as const } })),
             ];
           } else {
-            userContent = `題目：${question.questionText}\n\n標準答案：${question.modelAnswer ?? "（無標準答案）"}\n\n學生答案：${input.userAnswer}`;
+            userContent = `題目：${question.questionText}\n\n擬答（標準答案）：${question.modelAnswer ?? "（無擬答）"}\n\n學生答案：${input.userAnswer}`;
           }
 
           const response = await invokeLLM({

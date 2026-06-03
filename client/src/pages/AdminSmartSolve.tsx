@@ -994,7 +994,7 @@ export default function AdminSmartSolve() {
                             {inlineEditData.questionType === "essay" && (
                               <div>
                                 <div className="flex items-center justify-between mb-1">
-                                  <p className="text-xs text-muted-foreground">標準答案 / 解題提示</p>
+                                  <p className="text-xs text-muted-foreground">擬答（標準答案）</p>
                                   <button onClick={() => setOcrModeDialog("modelAnswer")} className="text-xs text-blue-500 hover:text-blue-700 flex items-center gap-1">
                                     <Camera className="w-3 h-3" />可點此貼圖 OCR
                                   </button>
@@ -2673,7 +2673,7 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
   });
 
   // 輔助函式：將欄位名轉為提示文字
-  const fieldLabel = (f: string) => ({ questionText: "題目文字", optionA: "選項A", optionB: "選項B", optionC: "選項C", optionD: "選項D", explanation: "解析", modelAnswer: "標準答案" }[f] ?? f);
+  const fieldLabel = (f: string) => ({ questionText: "題目文字", optionA: "選項A", optionB: "選項B", optionC: "選項C", optionD: "選項D", explanation: "解析", modelAnswer: "擬答（標準答案）" }[f] ?? f);
 
   return (
     <>
@@ -2915,8 +2915,8 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
           )}
           {questionType === "essay" && (
             <div>
-              <Label>標準答案 / 解题提示</Label>
-              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" placeholder="輸入標準答案或解題提示（學生作答後可看到）" />
+              <Label>擬答（標準答案）</Label>
+              <Textarea value={modelAnswer} onChange={e => setModelAnswer(e.target.value)} rows={4} className="mt-1" placeholder="輸入擬答（標準答案），學生作答後可看到" />
             </div>
           )}
         </div>
