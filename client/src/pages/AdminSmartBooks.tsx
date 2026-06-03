@@ -2571,11 +2571,31 @@ async function fileToBase64(file: File): Promise<{ base64: string; fileName: str
     }
     const convData = await convRes.json();
     const pdfRes = await fetch(convData.pdfUrl);
-    const pdfBuf = await pdfRes.arrayBuffer();
-    return { base64: btoa(new Uint8Array(pdfBuf).reduce((d, b) => d + String.fromCharCode(b), '')), fileName: convData.pdfFileName };
+    const pdfBlob = await pdfRes.blob();
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        // dataURL format: "data:application/pdf;base64,XXXX"
+        resolve(result.split(',')[1] || '');
+      };
+      reader.onerror = () => reject(new Error('FileReader 失敗'));
+      reader.readAsDataURL(pdfBlob);
+    });
+    return { base64, fileName: convData.pdfFileName };
   }
-  const buf = await file.arrayBuffer();
-  return { base64: btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), '')), fileName: file.name };
+  // 使用 FileReader 處理大型 PDF（避免 btoa + reduce 的堆疊溢位問題）
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      // dataURL format: "data:application/pdf;base64,XXXX"
+      resolve(result.split(',')[1] || '');
+    };
+    reader.onerror = () => reject(new Error('FileReader 失敗'));
+    reader.readAsDataURL(file);
+  });
+  return { base64, fileName: file.name };
 }
 
 function UploadBookDialog({
