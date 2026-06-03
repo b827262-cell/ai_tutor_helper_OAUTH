@@ -688,15 +688,43 @@ async function detectChapters(
         // === structureLevel=5：解題書三層結構（部→主題→題型）===
         // 識別「第N部分」「主題N」「題型N.M」格式的書簽
         if (structureLevel === 5) {
-          const buPattern = /^第[零〇一二三四五六七八九十百\d]+部分/;
-          const topicPattern = /^主題\d+/;
-          const qtypePattern = /^題型\d+\.\d+/;
-          // 過濾前言書簽（書名頁、版序、目錄等），只保留第N部分、主題N、題型N.M 格式的書簽
+          // 支援兩種書簽格式：
+          // 1. 標準格式：「主題N」開頭
+          // 2. 混合格式：「XX-X~XX+X第N部分主題N」（標題內含「主題N」）
+          const buPattern = /第[零〇一二三四五六七八九十百\d]+部分/;
+          const topicPattern = /主題\d+/;  // 包含即可，不限開頭
+          const qtypePattern = /題型\d+\.\d+/;  // 包含即可
+          // 過濾前言書簽（書名頁、版序、目錄等），只保留含「第N部分」、「主題N」、「題型N.M」 的書簽
           const allItems = toc.filter(t => t.level <= 2 && !isNonChapterBookmark(t.title.trim()));
           const buItems = allItems.filter(t => buPattern.test(t.title.trim()));
           const topicItems = allItems.filter(t => topicPattern.test(t.title.trim()));
           const qtypeItems = allItems.filter(t => qtypePattern.test(t.title.trim()));
-          console.log(`[detectChapters] structureLevel=5: 部=${buItems.length}, 主題=${topicItems.length}, 題型=${qtypeItems.length}`);
+
+          // 如果主題書簽是混合格式（如 01-1~23+1第1部分主題1），則提取純標題和部分資訊
+          const normalizedTopicItems = topicItems.map(t => {
+            const title = t.title.trim();
+            // 提取「主題N」後的標題文字（如「主題1 死刑的概念」）
+            const topicMatch = title.match(/主題(\d+)\s*(.*)$/);
+            // 提取「第N部分」資訊
+            const partMatch = title.match(/第(\d+)部分/);
+            if (topicMatch) {
+              const topicNum = topicMatch[1];
+              const topicName = topicMatch[2].trim();
+              const partNum = partMatch ? partMatch[1] : '';
+              return {
+                ...t,
+                title: topicName ? `主題${topicNum} ${topicName}` : `主題${topicNum}`,
+                _partNum: partNum,
+              };
+            }
+            return { ...t, _partNum: partMatch ? partMatch[1] : '' };
+          });
+
+          // 對應的部分書簽：如果是混合格式，則從主題書簽中提取部分資訊
+          // 如果有獨立的部分書簽，則使用独立書簽；否則從主題書簽的 _partNum 推斷
+          const hasStandaloneBu = buItems.some(t => buPattern.test(t.title.trim()) && !topicPattern.test(t.title.trim()));
+
+          console.log(`[detectChapters] structureLevel=5: 部=${buItems.length}(獨立=${hasStandaloneBu}), 主題=${topicItems.length}, 題型=${qtypeItems.length}`);
           if (topicItems.length > 0) {
             const result: Array<{
               chapterNumber: number;
@@ -707,12 +735,13 @@ async function detectChapters(
               sections?: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
             }> = [];
             let chapterCount = 0;
-            if (buItems.length > 0) {
-              // 有「部」：部→主題→題型
-              for (let bi = 0; bi < buItems.length; bi++) {
-                const bu = buItems[bi];
-                const buEnd = bi + 1 < buItems.length ? buItems[bi + 1].page - 1 : totalPages;
-                const buTopics = topicItems.filter(t => t.page >= bu.page && t.page <= buEnd);
+            if (hasStandaloneBu) {
+              // 有獨立「部」書簽：部→主題→題型
+              const standaloneBuItems = buItems.filter(t => !topicPattern.test(t.title.trim()));
+              for (let bi = 0; bi < standaloneBuItems.length; bi++) {
+                const bu = standaloneBuItems[bi];
+                const buEnd = bi + 1 < standaloneBuItems.length ? standaloneBuItems[bi + 1].page - 1 : totalPages;
+                const buTopics = normalizedTopicItems.filter(t => t.page >= bu.page && t.page <= buEnd);
                 for (let ti = 0; ti < buTopics.length; ti++) {
                   const topic = buTopics[ti];
                   const topicEnd = ti + 1 < buTopics.length ? buTopics[ti + 1].page - 1 : buEnd;
@@ -736,11 +765,54 @@ async function detectChapters(
                   console.log(`[detectChapters] 部主題: ${bu.title} > ${topic.title} → PDF頁 ${topic.page}-${topicEnd}`);
                 }
               }
+            } else if (normalizedTopicItems.some(t => (t as any)._partNum)) {
+              // 混合格式：主題書簽內含部分資訊，從 _partNum 分組
+              const partGroups = new Map<string, typeof normalizedTopicItems>();
+              for (const t of normalizedTopicItems) {
+                const pn = (t as any)._partNum || '0';
+                if (!partGroups.has(pn)) partGroups.set(pn, []);
+                partGroups.get(pn)!.push(t);
+              }
+              // 按部分編號排序
+              const sortedParts = Array.from(partGroups.entries()).sort((a, b) => parseInt(a[0]) - parseInt(b[0]));
+              for (const [partNum, partTopics] of sortedParts) {
+                const partTitle = partNum !== '0' ? `第${partNum}部分` : undefined;
+                // 嘗試從 buItems 中找到完整的部分標題（如「第1部分 刑法總則」）
+                const fullBuTitle = buItems.find(b => {
+                  const bm = b.title.match(/第(\d+)部分/);
+                  return bm && bm[1] === partNum;
+                })?.title.match(/第\d+部分(.*)$/)?.[0] || partTitle;
+                for (let ti = 0; ti < partTopics.length; ti++) {
+                  const topic = partTopics[ti];
+                  const topicEnd = ti + 1 < partTopics.length ? partTopics[ti + 1].page - 1
+                    : (sortedParts.findIndex(([pn]) => pn === partNum) + 1 < sortedParts.length
+                      ? sortedParts[sortedParts.findIndex(([pn]) => pn === partNum) + 1][1][0].page - 1
+                      : totalPages);
+                  const topicQtypes = qtypeItems.filter(q => q.page >= topic.page && q.page <= topicEnd);
+                  const sectionsWithEnd = topicQtypes.map((q, qi) => ({
+                    title: q.title,
+                    startPage: q.page,
+                    endPage: qi + 1 < topicQtypes.length ? topicQtypes[qi + 1].page - 1 : topicEnd,
+                    sectionNumber: qi + 1,
+                    sortOrder: qi,
+                  }));
+                  chapterCount++;
+                  result.push({
+                    chapterNumber: chapterCount,
+                    title: topic.title,
+                    startPage: topic.page,
+                    endPage: topicEnd,
+                    partTitle: fullBuTitle,
+                    ...(sectionsWithEnd.length > 0 ? { sections: sectionsWithEnd } : {}),
+                  });
+                  console.log(`[detectChapters] 混合部主題: ${fullBuTitle} > ${topic.title} → PDF頁 ${topic.page}-${topicEnd}`);
+                }
+              }
             } else {
               // 無「部」：只有主題→題型
-              for (let ti = 0; ti < topicItems.length; ti++) {
-                const topic = topicItems[ti];
-                const topicEnd = ti + 1 < topicItems.length ? topicItems[ti + 1].page - 1 : totalPages;
+              for (let ti = 0; ti < normalizedTopicItems.length; ti++) {
+                const topic = normalizedTopicItems[ti];
+                const topicEnd = ti + 1 < normalizedTopicItems.length ? normalizedTopicItems[ti + 1].page - 1 : totalPages;
                 const topicQtypes = qtypeItems.filter(q => q.page >= topic.page && q.page <= topicEnd);
                 const sectionsWithEnd = topicQtypes.map((q, qi) => ({
                   title: q.title,
