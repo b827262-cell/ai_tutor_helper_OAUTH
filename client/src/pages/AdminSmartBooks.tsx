@@ -2118,6 +2118,29 @@ function BookSettingsDialog({
 }) {
   const utils = trpc.useUtils();
   const updateBook = trpc.smartBookAdmin.update.useMutation({
+    onMutate: async (variables) => {
+      // Optimistic update: 直接更新 tRPC cache 中的 books 列表，避免 list invalidate 後覆蓋問題
+      await utils.smartBookAdmin.list.cancel();
+      const previousBooks = utils.smartBookAdmin.list.getData();
+      utils.smartBookAdmin.list.setData(undefined, (old) => {
+        if (!old) return old;
+        return old.map(b => {
+          if (b.id !== variables.id) return b;
+          return {
+            ...b,
+            ...variables,
+            relatedBooks: variables.relatedBooks !== undefined ? variables.relatedBooks : b.relatedBooks,
+            quickButtonConfig: variables.quickButtonConfig !== undefined ? variables.quickButtonConfig : b.quickButtonConfig,
+            tabConfig: variables.tabConfig !== undefined ? variables.tabConfig : b.tabConfig,
+          };
+        });
+      });
+      return { previousBooks };
+    },
+    onError: (_err, _variables, context) => {
+      // 失敗時回滞
+      if (context?.previousBooks) utils.smartBookAdmin.list.setData(undefined, context.previousBooks);
+    },
     onSuccess: (_data, variables) => {
       utils.smartBookAdmin.list.invalidate();
       toast.success("設定已儲存");
@@ -2156,15 +2179,18 @@ function BookSettingsDialog({
   const [bookDescription, setBookDescription] = useState<string>((book as any)?.description || "");
   const [teacherBio, setTeacherBio] = useState<string>((book as any)?.teacherBio || "");
   const [mdSharedSearch, setMdSharedSearch] = useState<boolean>(!!(book as any)?.mdSharedSearch);
-  const [relatedBooks, setRelatedBooks] = useState<Array<{bookId: number; relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}>>(
-    (() => { try { return JSON.parse((book as any)?.relatedBooks || '[]') || []; } catch { return []; } })()
-  );
-  const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean}>(
-    (() => { try { return JSON.parse((book as any)?.quickButtonConfig || 'null') || {}; } catch { return {}; } })()
-  );
-  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean}>(
-    (() => { try { return JSON.parse((book as any)?.tabConfig || 'null') || {}; } catch { return {}; } })()
-  );
+  const [relatedBooks, setRelatedBooks] = useState<Array<{bookId: number; relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}>>(() => {
+    const rb = (book as any)?.relatedBooks;
+    try { return typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : []); } catch { return []; }
+  });
+  const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean}>(() => {
+    const qbc = (book as any)?.quickButtonConfig;
+    try { return typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {}); } catch { return {}; }
+  });
+  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean}>(() => {
+    const tc = (book as any)?.tabConfig;
+    try { return typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {}); } catch { return {}; }
+  });
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -2191,9 +2217,13 @@ function BookSettingsDialog({
       setBookDescription((book as any)?.description || "");
       setTeacherBio((book as any)?.teacherBio || "");
       setMdSharedSearch(!!(book as any)?.mdSharedSearch);
-      try { setRelatedBooks(JSON.parse((book as any)?.relatedBooks || '[]') || []); } catch { setRelatedBooks([]); }
-      try { setQuickButtonConfig(JSON.parse((book as any)?.quickButtonConfig || 'null') || {}); } catch { setQuickButtonConfig({}); }
-      try { setTabConfig(JSON.parse((book as any)?.tabConfig || 'null') || {}); } catch { setTabConfig({}); }
+      // 支援兩種格式：字串（從 DB）和陣列/物件（從 optimistic update）
+      const rb = (book as any)?.relatedBooks;
+      try { setRelatedBooks(typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : [])); } catch { setRelatedBooks([]); }
+      const qbc = (book as any)?.quickButtonConfig;
+      try { setQuickButtonConfig(typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {})); } catch { setQuickButtonConfig({}); }
+      const tc = (book as any)?.tabConfig;
+      try { setTabConfig(typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {})); } catch { setTabConfig({}); }
     }
   }, [book]);
 
@@ -5427,6 +5457,14 @@ export default function AdminSmartBooks() {
   const [showBatchUpload, setShowBatchUpload] = useState(false);
   const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
+  const [settingsBookId, setSettingsBookId] = useState<number | null>(null);
+  // 當 books 列表更新時，同步更新 settingsBook（但對話框開著時不覆蓋，避免覆蓋已儲存的設定）
+  useEffect(() => {
+    if (settingsBookId && books && !isSettingsOpen) {
+      const updated = books.find(b => b.id === settingsBookId);
+      if (updated) setSettingsBook(updated);
+    }
+  }, [books, settingsBookId, isSettingsOpen]);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filterCategoryId, setFilterCategoryId] = useState<number | 'all' | 'uncategorized'>('all');
@@ -5818,7 +5856,7 @@ export default function AdminSmartBooks() {
                     variant="outline"
                     size="sm"
                     className="text-xs"
-                    onClick={() => { setSettingsBook(book); setIsSettingsOpen(true); }}
+                    onClick={() => { setSettingsBook(book); setSettingsBookId(book.id); setIsSettingsOpen(true); }}
                   >
                     <Settings className="w-3.5 h-3.5" />
                   </Button>

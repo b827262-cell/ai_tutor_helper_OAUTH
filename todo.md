@@ -1117,3 +1117,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 前端：「本章有考題？」按鈕從智能練題書本練習題庫搜尋本章考題
 - [x] 前端：「關鍵字找考題」按鈕從智能練題書本練習題庫搜尋相關考題
 - [ ] 儲存 checkpoint 並交付
+
+## 🐛 書本設定對話框儲存問題修復（2026-06-04）
+
+- [x] 快捷按鈕開關和關聯書本儲存後再次打開仍顯示舊設定的問題
+- [x] 根本原因：list invalidate 後 books 列表更新，覆蓋了 onSaved 更新的 settingsBook
+- [x] 解決方案：加入 optimistic update（onMutate），儲存時直接更新 tRPC cache 中的 books 列表
+- [x] 同時修正 useState 和 useEffect 中的解析邏輯，支援陣列/物件和字串兩種格式
+- [x] 加入 settingsBookId 追蹤，對話框開著時不從 books 覆蓋 settingsBook
