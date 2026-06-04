@@ -6627,7 +6627,7 @@ print(json.dumps({"pages": len(output)}))
     bookIds: z.array(z.number()),
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).optional().default('mixed'),
     mode: z.enum(['fill', 'force']).optional().default('fill'),
-    stages: z.array(z.enum(['qa', 'quiz'])).optional().default(['qa', 'quiz']),
+    stages: z.array(z.enum(['rawText', 'markdown', 'pageCache', 'qa', 'quiz'])).optional().default(['qa', 'quiz']),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
@@ -6752,6 +6752,81 @@ print(json.dumps({"pages": len(output)}))
               } catch { failed++; }
             }
             if (isCancelled) { await saveProgress('cancelled', '已停止', '', completedChapters, total2, {}, 'cancelled'); return; }
+
+            // ── 逐頁處理：rawText / markdown / pageCache ──
+            if ((stages.includes('rawText') || stages.includes('markdown') || stages.includes('pageCache')) && pageIndex && pageIndex.length > 0) {
+              const allPages = (pageIndex as Array<{ page: number; startChar: number; endChar: number }>).map(p => p.page);
+              const PAGE_RAW_TEXT_TYPE_LOCAL = 'page_raw_text';
+              const PAGE_MARKDOWN_TYPE_LOCAL = 'page_markdown';
+              const PAGE_CACHE_TYPES = ['summary', 'exam_points', 'example'];
+              let pageDone = 0;
+              const pageTotal = allPages.length;
+              await updateProgress('逐頁處理（原文/建庫/快取）...', '');
+              for (let pi = 0; pi < allPages.length; pi += 10) {
+                if (isCancelled || await checkCancelled()) break;
+                const batch = allPages.slice(pi, pi + 10);
+                await Promise.all(batch.map(async (page) => {
+                  const pageEntry = (pageIndex as Array<{ page: number; startChar: number; endChar: number }>).find(p => p.page === page);
+                  if (!pageEntry) return;
+                  const rawText = fullText ? fullText.slice(pageEntry.startChar, pageEntry.endChar).trim() : '';
+                  if (!rawText) return;
+                  const now2 = Date.now();
+                  // rawText
+                  if (stages.includes('rawText')) {
+                    const [existingRaw] = mode === 'fill' ? await db3.select({ id: pageAiResponseCache.id }).from(pageAiResponseCache)
+                      .where(and(eq(pageAiResponseCache.bookId, bookId), eq(pageAiResponseCache.page, page), eq(pageAiResponseCache.questionType, PAGE_RAW_TEXT_TYPE_LOCAL))).limit(1) : [];
+                    if (!existingRaw) {
+                      await db3.insert(pageAiResponseCache).values({ bookId, page, questionType: PAGE_RAW_TEXT_TYPE_LOCAL, response: rawText, hitCount: 0, createdAt: now2, updatedAt: now2 })
+                        .onDuplicateKeyUpdate({ set: { response: rawText, updatedAt: now2 } });
+                    }
+                  }
+                  // markdown（AI 解析）
+                  if (stages.includes('markdown')) {
+                    const [existingMd] = mode === 'fill' ? await db3.select({ id: pageAiResponseCache.id }).from(pageAiResponseCache)
+                      .where(and(eq(pageAiResponseCache.bookId, bookId), eq(pageAiResponseCache.page, page), eq(pageAiResponseCache.questionType, PAGE_MARKDOWN_TYPE_LOCAL))).limit(1) : [];
+                    if (!existingMd) {
+                      try {
+                        const mdResp = await invokeLLMWithRetry({ messages: [
+                          { role: 'system', content: '你是一個教育內容整理專家。請將以下書本頁面的原始文字，整理成清晰的 Markdown 格式。要求：1.保留所有內容 2.識別標題、段落、題目、選項、答案、解析 3.題目用**第X題**標示 4.答案用> 答案：X格式 5.重要概念用**粗體** 6.使用繁體中文回覆' },
+                          { role: 'user', content: `書名：《${title}》第${page}頁\n\n原始文字：\n${rawText.slice(0, 3000)}` },
+                        ]});
+                        const mdContent = mdResp?.choices?.[0]?.message?.content ?? rawText;
+                        await db3.insert(pageAiResponseCache).values({ bookId, page, questionType: PAGE_MARKDOWN_TYPE_LOCAL, response: mdContent, hitCount: 0, createdAt: now2, updatedAt: now2 })
+                          .onDuplicateKeyUpdate({ set: { response: mdContent, updatedAt: now2 } });
+                      } catch { /* ignore */ }
+                    }
+                  }
+                  // pageCache（summary/exam_points/example）
+                  if (stages.includes('pageCache')) {
+                    for (const cacheType of PAGE_CACHE_TYPES) {
+                      const [existingCache] = mode === 'fill' ? await db3.select({ id: pageAiResponseCache.id }).from(pageAiResponseCache)
+                        .where(and(eq(pageAiResponseCache.bookId, bookId), eq(pageAiResponseCache.page, page), eq(pageAiResponseCache.questionType, cacheType))).limit(1) : [];
+                      if (!existingCache) {
+                        try {
+                          const questionMap: Record<string, string> = {
+                            'summary': `請幫我整理第 ${page} 頁的重點內容`,
+                            'exam_points': `第 ${page} 頁有哪些常考的考點？`,
+                            'example': `請用實際案例解釋第 ${page} 頁的內容`,
+                          };
+                          const cacheResp = await invokeLLMWithRetry({ messages: [
+                            { role: 'system', content: `你是『iBrain 智匯』AI 助教，根據書本內容精準回答學生問題。書本：${title}` },
+                            { role: 'user', content: `${questionMap[cacheType]}\n\n書本內容：\n${rawText.slice(0, 2000)}` },
+                          ]});
+                          const cacheContent = cacheResp?.choices?.[0]?.message?.content ?? '';
+                          if (cacheContent) {
+                            await db3.insert(pageAiResponseCache).values({ bookId, page, questionType: cacheType, response: cacheContent, hitCount: 0, createdAt: now2, updatedAt: now2 })
+                              .onDuplicateKeyUpdate({ set: { response: cacheContent, updatedAt: now2 } });
+                          }
+                        } catch { /* ignore */ }
+                      }
+                    }
+                  }
+                }));
+                pageDone += batch.length;
+                await updateProgress(`逐頁處理 ${pageDone}/${pageTotal} 頁`, '');
+              }
+            }
+
             const processChapters = await db3.select().from(smartBookChapters)
               .where(eq(smartBookChapters.bookId, bookId))
               .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
@@ -6775,7 +6850,7 @@ print(json.dumps({"pages": len(output)}))
                 else if (chapterText.length > 0 && stages.includes('qa')) {
                   const lessonResp = await invokeLLMWithRetry({
                     messages: [
-                      { role: 'system', content: '你是一位專業的教材編輯，請根據章節內容整理出3-5個核心知識點，每個知識點包含：title（標題）、summary（重點摘要）、example（用例子解釋）、examFocus（考試重點）。以JSON格式回覆：{"points":[...]}' },
+                      { role: 'system', content: '你是一位專業的教材編輯和出題老師。請根據章節內容生成3-5個引導式知識點，每個知識點包含：\n- explanation：家教口吻講解（100-150字，解釋此知識點）\n- question：引導式提問（測驗學生是否理解）\n- options：4個選項的陣列\n- correctIndex：正確答案索引（0-based）\n- hint：答錯時的提示（不直接給答案）\n以JSON格式回覆：{"points":[...]}' },
                       { role: 'user', content: `章節標題：${chapter.title}\n章節內容：\n${chapterText.slice(0, 4000)}` },
                     ],
                     response_format: {
@@ -6790,10 +6865,13 @@ print(json.dumps({"pages": len(output)}))
                               items: {
                                 type: 'object',
                                 properties: {
-                                  title: { type: 'string' }, summary: { type: 'string' },
-                                  example: { type: 'string' }, examFocus: { type: 'string' },
+                                  explanation: { type: 'string' },
+                                  question: { type: 'string' },
+                                  options: { type: 'array', items: { type: 'string' } },
+                                  correctIndex: { type: 'number' },
+                                  hint: { type: 'string' },
                                 },
-                                required: ['title', 'summary', 'example', 'examFocus'],
+                                required: ['explanation', 'question', 'options', 'correctIndex', 'hint'],
                                 additionalProperties: false,
                               },
                             },
@@ -6807,8 +6885,31 @@ print(json.dumps({"pages": len(output)}))
                   let points: any[] = [];
                   try { points = JSON.parse(lessonContent)?.points || []; } catch { /* ignore */ }
                   if (points.length > 0) {
+                    // 先刪除該章節已有的知識點（force 模式）
+                    if (mode === 'force') {
+                      await db3.delete(lessonPoints).where(
+                        and(eq(lessonPoints.bookId, bookId), eq(lessonPoints.chapterId, chapter.id))
+                      );
+                    }
+                    // 將知識點寫入 lesson_points 資料表
+                    for (let pi = 0; pi < points.length; pi++) {
+                      const pt = points[pi];
+                      await db3.insert(lessonPoints).values({
+                        bookId,
+                        chapterId: chapter.id,
+                        sortOrder: pi * 10,
+                        explanation: pt.explanation || '',
+                        question: pt.question || '',
+                        options: pt.options || [],
+                        correctIndex: pt.correctIndex ?? 0,
+                        hint: pt.hint || '',
+                        isPublished: 0,
+                        isEnabled: 1,
+                      });
+                    }
+                    // 更新章節狀態
                     await db3.update(smartBookChapters).set({
-                      lessonPoints: JSON.stringify(points), lessonPointsStatus: 'done',
+                      lessonPointsStatus: 'done',
                     }).where(eq(smartBookChapters.id, chapter.id));
                     successLesson++;
                   }

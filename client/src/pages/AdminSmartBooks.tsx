@@ -5408,7 +5408,7 @@ export default function AdminSmartBooks() {
   const [isAutoProcessing, setIsAutoProcessing] = useState(false);
   // 生成狀態確認對話框
   const [genStatusDialog, setGenStatusDialog] = useState<{ open: boolean; bookIds: number[]; mode: 'single' | 'batch' } | null>(null);
-  const [genStages, setGenStages] = useState<{ qa: boolean; quiz: boolean }>({ qa: true, quiz: true });
+  const [genStages, setGenStages] = useState<{ rawText: boolean; markdown: boolean; pageCache: boolean; qa: boolean; quiz: boolean }>({ rawText: false, markdown: false, pageCache: false, qa: true, quiz: true });
   const [genMode, setGenMode] = useState<'fill' | 'force'>('fill');
   const [genStatusBookId, setGenStatusBookId] = useState<number | null>(null);
   const { data: genStatusData, isLoading: genStatusLoading } = trpc.smartBookAdmin.getBookGenerationStatus.useQuery(
@@ -6068,7 +6068,28 @@ export default function AdminSmartBooks() {
           {/* 生成階段選擇 */}
           <div className="space-y-3">
             <div className="font-medium text-sm text-gray-700">✅ 選擇要生成的階段</div>
-            <div className="flex gap-4">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={genStages.rawText}
+                  onCheckedChange={(v) => setGenStages(s => ({ ...s, rawText: !!v }))}
+                />
+                <span className="text-sm">📄 一鍵提取原文</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={genStages.markdown}
+                  onCheckedChange={(v) => setGenStages(s => ({ ...s, markdown: !!v }))}
+                />
+                <span className="text-sm">📚 一鍵建庫（Markdown）</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={genStages.pageCache}
+                  onCheckedChange={(v) => setGenStages(s => ({ ...s, pageCache: !!v }))}
+                />
+                <span className="text-sm">⚡ 頁面快取（重點/考點/用例）</span>
+              </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <Checkbox
                   checked={genStages.qa}
@@ -6114,7 +6135,7 @@ export default function AdminSmartBooks() {
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => { setGenStatusDialog(null); setGenStatusBookId(null); }}>取消</Button>
             <Button
-              disabled={!genStages.qa && !genStages.quiz}
+              disabled={!genStages.rawText && !genStages.markdown && !genStages.pageCache && !genStages.qa && !genStages.quiz}
               className="bg-indigo-600 hover:bg-indigo-700"
               onClick={() => {
                 if (!genStatusDialog) return;
@@ -6123,8 +6144,7 @@ export default function AdminSmartBooks() {
                   bookIds: genStatusDialog.bookIds,
                   difficulty: 'mixed',
                   mode: genMode,
-                  // 後端期望陣列格式 ['qa', 'quiz']，將物件轉換
-                  stages: (Object.entries(genStages) as [string, boolean][]).filter(([, v]) => v).map(([k]) => k) as ('qa' | 'quiz')[],
+                  stages: (Object.entries(genStages) as [string, boolean][]).filter(([, v]) => v).map(([k]) => k) as ('rawText' | 'markdown' | 'pageCache' | 'qa' | 'quiz')[],
                 });
                 setGenStatusDialog(null);
                 setGenStatusBookId(null);
