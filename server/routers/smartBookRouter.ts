@@ -1654,7 +1654,11 @@ export const smartBookAdminRouter = router({
       if (typeof batchQaProgress === 'string') {
         try { batchQaProgress = JSON.parse(batchQaProgress); } catch { batchQaProgress = null; }
       }
-      return { ...b, batchQaProgress, hasSplitting: splittingBookIds.has(b.id) };
+      let processingStats = b.processingStats;
+      if (typeof processingStats === 'string') {
+        try { processingStats = JSON.parse(processingStats); } catch { processingStats = null; }
+      }
+      return { ...b, batchQaProgress, processingStats, hasSplitting: splittingBookIds.has(b.id) };
     });
   }),
 
@@ -6590,8 +6594,8 @@ print(json.dumps({"pages": len(output)}))
               .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
             const total2 = allChapters2.length;
             let successQA = 0, successQuiz = 0, successLesson = 0, successSplit = 0, failed = 0, skipped = 0;
-            const updateProgress = async (current: number, step: string, chapterTitle: string) => {
-              await saveProgress('processing', step, chapterTitle, current, total2, {
+            const updateProgress = async (current: number, step: string, chapterTitle: string, overrideTotal?: number) => {
+              await saveProgress('processing', step, chapterTitle, current, overrideTotal ?? total2, {
                 chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped,
               });
             };
@@ -6655,7 +6659,7 @@ print(json.dumps({"pages": len(output)}))
                 if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
                 else if (startEntry) chapterText = fullText.slice(startEntry.startChar, startEntry.startChar + 3000);
               }
-              await updateProgress(ci + 1, `生成知識點: ${chapter.title}`, chapter.title);
+              await updateProgress(ci * 2 + 1, `生成知識點: ${chapter.title}`, chapter.title, processTotal * 2);
               try {
                 if (chapterText.length > 0) {
                   const lessonResp = await invokeLLM({
@@ -6699,7 +6703,7 @@ print(json.dumps({"pages": len(output)}))
                   }
                 }
               } catch { failed++; }
-              await updateProgress(ci + 1, `生成選擇題: ${chapter.title}`, chapter.title);
+              await updateProgress(ci * 2 + 2, `生成選擇題: ${chapter.title}`, chapter.title, processTotal * 2);
               try {
                 if (chapterText.length > 0) {
                   const quizResp = await invokeLLM({
@@ -6753,9 +6757,22 @@ print(json.dumps({"pages": len(output)}))
                 }
               } catch { failed++; }
             }
-            await saveProgress('done', '全部完成！', '', processTotal, processTotal, {
-              chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped, finishedAt: Date.now(),
+            const finishedAt = Date.now();
+            const totalSecs = Math.round((finishedAt - startedAt) / 1000);
+            const stats = {
+              totalSecs,
+              counts: { chapters: processTotal, qa: successLesson, quiz: successQuiz, failed, skipped },
+              startedAt, completedAt: finishedAt,
+            };
+            await saveProgress('done', '全部完成！', '', processTotal * 2, processTotal * 2, {
+              chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped, finishedAt,
             }, 'done');
+            // 永久記錄生成統計
+            try {
+              await db3.update(smartBooks).set({
+                processingStats: JSON.stringify(stats),
+              }).where(eq(smartBooks.id, bookId));
+            } catch { /* ignore */ }
           } catch (e: any) {
             await saveProgress('failed', `處理失敗：${e?.message || '未知錯誤'}`, '', 0, 0, {}, 'failed');
           }

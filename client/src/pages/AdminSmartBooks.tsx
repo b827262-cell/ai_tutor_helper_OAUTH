@@ -5726,6 +5726,22 @@ export default function AdminSmartBooks() {
                     <span>AI 拆分章節中，請稍候...</span>
                   </div>
                 )}
+                {/* 永久統計：完成後顯示耗時 */}
+                {(() => {
+                  const stats = (book as any).processingStats as { totalSecs?: number; counts?: { chapters?: number; qa?: number; quiz?: number }; completedAt?: number } | null;
+                  if (!stats || !stats.totalSecs) return null;
+                  const mins = Math.floor(stats.totalSecs / 60);
+                  const secs = stats.totalSecs % 60;
+                  const timeStr = mins > 0 ? `${mins} 分 ${secs} 秒` : `${secs} 秒`;
+                  return (
+                    <div className="text-xs text-gray-400 mb-2 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>⏱ 耗時 {timeStr}</span>
+                      {stats.counts?.chapters ? <span>📚 {stats.counts.chapters} 章</span> : null}
+                      {stats.counts?.qa ? <span>💡 {stats.counts.qa} 知識點</span> : null}
+                      {stats.counts?.quiz ? <span>📝 {stats.counts.quiz} 章選擇題</span> : null}
+                    </div>
+                  );
+                })()}
 
                 {/* 操作按鈕 */}
                 <div className="flex gap-2 flex-wrap">
