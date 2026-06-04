@@ -273,6 +273,13 @@ function CropOverlay({ imageDataUrl, onConfirm, onCancel }: CropOverlayProps) {
 function FloatingNotepadInner() {
   const { isOpen, payload, closeNotepad, updatePayload, notepadKey } = useFloatingNotepad();
   const isTouchDevice = useIsTouchDevice();
+  // 用螢幕寬度判斷是否為電腦版（避免 maxTouchPoints 誤判觸控螢幕筆電）
+  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
+  useEffect(() => {
+    const handler = () => setIsDesktop(window.innerWidth >= 768);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, []);
 
   const [winPos, setWinPos] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 80, y: 60 };
@@ -297,7 +304,7 @@ function FloatingNotepadInner() {
   const [cropImageDataUrl, setCropImageDataUrl] = useState<string | null>(null); // 裁切前的截圖
   const appendScreenshotRef = useRef<((dataUrl: string, srtContext?: string) => void) | null>(null);
 
-  // 偵測頁面上是否有 video 元素
+  // 偵測頁面上是否有 video 元素（在 isOpen 變化時也重新偵測）
   useEffect(() => {
     const check = () => {
       const video = document.querySelector("video");
@@ -307,10 +314,12 @@ function FloatingNotepadInner() {
       }
     };
     check();
+    // 用 interval 持續偵測（處理路由切換後 video 出現的情況）
+    const interval = setInterval(check, 1000);
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
+    return () => { observer.disconnect(); clearInterval(interval); };
+  }, [isOpen]);
 
   // 倍速控制
   const handleSetPlaybackRate = useCallback((rate: number) => {
@@ -535,7 +544,7 @@ function FloatingNotepadInner() {
             ✏️ 筆記畫板 — 第 {payload.pageNumber} 頁
           </span>
           <div className="ml-auto flex items-center gap-1">
-            {!isTouchDevice && (
+            {isDesktop && (
               <button
                 className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
                 title="預設大小"
@@ -559,7 +568,7 @@ function FloatingNotepadInner() {
         </div>
 
         {/* 影片工具列（偵測到 video 元素時顯示） */}
-        {!isTouchDevice && hasVideo && (
+        {isDesktop && hasVideo && (
           <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border-b border-zinc-700 flex-shrink-0 flex-wrap">
             {/* 截圖影片按鈕 */}
             <button
