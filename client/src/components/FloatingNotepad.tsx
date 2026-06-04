@@ -12,19 +12,13 @@ import { trpc } from "@/lib/trpc";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import { ChevronsUp, ChevronsDown } from "lucide-react";
 
-// 層級 z-index 常數（對應 FloatingVideoWindow 的 9998）
-const Z_NOTEPAD_BASE = 9999;
-const Z_NOTEPAD_FRONT = 10003;
-const Z_NOTEPAD_BACK = 9995;
-
-
 // ─── 主元件 ──────────────────────────────────────────────────────────────────
 function FloatingNotepadInner() {
   const { isOpen, payload, closeNotepad, updatePayload, notepadKey } = useFloatingNotepad();
 
-  // 層級：'base' | 'front' | 'back'
+  // 層級：'base'=預設(9999) | 'front'=置前(10003) | 'back'=置後(9995)
   const [layer, setLayer] = useState<'base' | 'front' | 'back'>('base');
-  const zIndex = layer === 'front' ? Z_NOTEPAD_FRONT : layer === 'back' ? Z_NOTEPAD_BACK : Z_NOTEPAD_BASE;
+  const zIndex = layer === 'front' ? 10003 : layer === 'back' ? 9995 : 9999;
 
   const [winPos, setWinPos] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 80, y: 60 };
@@ -150,17 +144,16 @@ function FloatingNotepadInner() {
     <>
       <div
         className="fixed flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
-          style={{
-            left: winPos.x,
-            top: winPos.y,
-            width: winSize.w,
-            height: winSize.h,
-            minWidth: 400,
-            minHeight: 400,
-            maxHeight: `calc(100vh - ${winPos.y}px - 10px)`,
-            zIndex,
-          }}
-
+        style={{
+          left: winPos.x,
+          top: winPos.y,
+          width: winSize.w,
+          height: winSize.h,
+          minWidth: 400,
+          minHeight: 400,
+          maxHeight: `calc(100vh - ${winPos.y}px - 10px)`,
+          zIndex,
+        }}
       >
         {/* 標題列 */}
         <div
@@ -213,32 +206,32 @@ function FloatingNotepadInner() {
             ✏️ 筆記畫板 — 第 {payload.pageNumber} 頁
           </span>
           <div className="ml-auto flex items-center gap-1">
-              <button
-                className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
-                title="預設大小"
-                onClick={() => {
-                  const maxH = Math.max(400, window.innerHeight - winPos.y - 10);
-                  setWinSize({ w: 620, h: Math.min(880, maxH) });
-                }}
-              >
-                ↺ 預設大小
-              </button>
-              {/* 置前按鈕 */}
-              <button
-                className={`p-1 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`}
-                title={layer === 'front' ? '已置前（點擊恢復預設）' : '置前（顯示在影片視窗上方）'}
-                onClick={() => setLayer(v => v === 'front' ? 'base' : 'front')}
-              >
-                <ChevronsUp className="w-3.5 h-3.5" />
-              </button>
-              {/* 置後按鈕 */}
-              <button
-                className={`p-1 rounded transition-colors ${layer === 'back' ? 'bg-muted text-muted-foreground' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`}
-                title={layer === 'back' ? '已置後（點擊恢復預設）' : '置後（顯示在影片視窗下方）'}
-                onClick={() => setLayer(v => v === 'back' ? 'base' : 'back')}
-              >
-                <ChevronsDown className="w-3.5 h-3.5" />
-              </button>
+            {/* 置前按鈕 */}
+            <button
+              className={`p-1 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`}
+              title={layer === 'front' ? '已置前（點擊恢復預設）' : '置前（顯示在影片視窗上方）'}
+              onClick={() => setLayer(v => v === 'front' ? 'base' : 'front')}
+            >
+              <ChevronsUp className="w-3.5 h-3.5" />
+            </button>
+            {/* 置後按鈕 */}
+            <button
+              className={`p-1 rounded transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`}
+              title={layer === 'back' ? '已置後（點擊恢復預設）' : '置後（顯示在影片視窗下方）'}
+              onClick={() => setLayer(v => v === 'back' ? 'base' : 'back')}
+            >
+              <ChevronsDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
+              title="預設大小"
+              onClick={() => {
+                const maxH = Math.max(400, window.innerHeight - winPos.y - 10);
+                setWinSize({ w: 620, h: Math.min(880, maxH) });
+              }}
+            >
+              ↺ 預設大小
+            </button>
             <button
               className="w-9 h-9 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
               style={{ touchAction: "manipulation" }}
