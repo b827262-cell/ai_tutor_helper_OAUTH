@@ -1654,6 +1654,17 @@ export const smartBookAdminRouter = router({
       if (typeof batchQaProgress === 'string') {
         try { batchQaProgress = JSON.parse(batchQaProgress); } catch { batchQaProgress = null; }
       }
+      // 超時檢測：如果任務狀態為 running 且超過 3 小時，自動重置為 error（防止伺服器重啟後任務永遠卡住）
+      const TASK_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 小時
+      if (batchQaProgress && typeof batchQaProgress === 'object' && (batchQaProgress as any).status === 'running') {
+        const startedAt = (batchQaProgress as any).startedAt;
+        if (startedAt && (Date.now() - startedAt) > TASK_TIMEOUT_MS) {
+          (batchQaProgress as any).status = 'error';
+          (batchQaProgress as any).errorMessage = '任務超時或伺服器重啟，請重新觸發';
+          // 同步更新 DB（非同步，不影響回傳）
+          db2.update(smartBooks).set({ batchQaProgress: JSON.stringify(batchQaProgress) }).where(eq(smartBooks.id, b.id)).catch(() => {});
+        }
+      }
       let processingStats = b.processingStats;
       if (typeof processingStats === 'string') {
         try { processingStats = JSON.parse(processingStats); } catch { processingStats = null; }

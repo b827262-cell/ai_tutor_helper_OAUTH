@@ -5759,7 +5759,16 @@ export default function AdminSmartBooks() {
                 {(() => {
                   const prog = (book as any).batchQaProgress;
                   if (!prog || typeof prog !== 'object') return null;
-                  if (prog.type !== 'auto_full' || prog.status !== 'running') return null;
+                  if (prog.type !== 'auto_full') return null;
+                  if (prog.status === 'error') {
+                    return (
+                      <div className="flex items-center gap-1.5 text-xs text-red-600 mb-3 bg-red-50 rounded-lg px-2 py-1.5">
+                        <span className="shrink-0">⚠</span>
+                        <span className="truncate">{prog.errorMessage || '生成任務中斷，請重新觸發'}</span>
+                      </div>
+                    );
+                  }
+                  if (prog.status !== 'running') return null;
                   const phaseLabel: Record<string, string> = {
                     extracting: '提取文字中',
                     detecting: '偵測章節中',
