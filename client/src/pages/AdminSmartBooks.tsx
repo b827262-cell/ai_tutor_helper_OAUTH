@@ -5497,6 +5497,17 @@ export default function AdminSmartBooks() {
     },
     onError: (err) => toast.error('啟動失敗：' + err.message),
   });
+  const cancelAutoFull = trpc.smartBookAdmin.cancelAutoFull.useMutation({
+    onSuccess: (data) => {
+      if (data.success) {
+        toast.warning('已發送停止信號，任務將在當前章節完成後停止');
+        utils.smartBookAdmin.list.invalidate();
+      } else {
+        toast.error(data.message);
+      }
+    },
+    onError: (err) => toast.error('停止失敗：' + err.message),
+  });
   const setBookCategory = trpc.smartBookAdmin.setBookCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('分類已設定'); setSetCategoryBookId(null); },
     onError: (e) => toast.error('設定分類失敗：' + e.message),
