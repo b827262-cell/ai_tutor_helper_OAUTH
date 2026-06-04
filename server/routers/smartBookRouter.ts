@@ -6891,9 +6891,37 @@ print(json.dumps({"pages": len(output)}))
                         and(eq(lessonPoints.bookId, bookId), eq(lessonPoints.chapterId, chapter.id))
                       );
                     }
-                    // 將知識點寫入 lesson_points 資料表
+                    // 將知識點寫入 lesson_points 資料表，並同時生成 classroomQuiz
                     for (let pi = 0; pi < points.length; pi++) {
                       const pt = points[pi];
+                      // 先為此知識點生成 classroomQuiz（即時搶答選擇題）
+                      let classroomQuiz: any = null;
+                      try {
+                        const cqResp = await invokeLLMWithRetry({
+                          messages: [
+                            { role: 'system', content: '你是一位專業的出題老師，請根據知識點內容生成結構化的四選一選擇題，以 JSON 格式回傳。每個選項都必須包含解釋。' },
+                            { role: 'user', content: `章節：${chapter.title}\n知識點：${pt.explanation || ''}\n問題：${pt.question || ''}\n\n請根據以上知識點，出一道四選一選擇題，要有一個正確答案和三個合理的干擾選項。每個選項都需要附上解釋（正確選項說明為何正確並補充知識，錯誤選項說明為何錯誤）。` },
+                          ],
+                          response_format: {
+                            type: 'json_schema',
+                            json_schema: {
+                              name: 'classroom_quiz', strict: true,
+                              schema: {
+                                type: 'object',
+                                properties: {
+                                  question: { type: 'string' },
+                                  options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, text: { type: 'string' }, explanation: { type: 'string' } }, required: ['label', 'text', 'explanation'], additionalProperties: false } },
+                                  correctAnswer: { type: 'string' },
+                                },
+                                required: ['question', 'options', 'correctAnswer'],
+                                additionalProperties: false,
+                              },
+                            },
+                          },
+                        });
+                        classroomQuiz = JSON.parse(cqResp?.choices?.[0]?.message?.content ?? '{}');
+                      } catch { /* classroomQuiz 生成失敗不影響知識點寫入 */ }
+                      const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
                       await db3.insert(lessonPoints).values({
                         bookId,
                         chapterId: chapter.id,
@@ -6905,7 +6933,8 @@ print(json.dumps({"pages": len(output)}))
                         hint: pt.hint || '',
                         isPublished: 0,
                         isEnabled: 1,
-                      });
+                        ...(classroomQuiz ? { classroomQuiz, classroomQuizGeneratedAt: nowUtc } : {}),
+                      } as any);
                     }
                     // 更新章節狀態
                     await db3.update(smartBookChapters).set({
