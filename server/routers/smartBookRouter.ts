@@ -6546,9 +6546,44 @@ print(json.dumps({"pages": len(output)}))
       return { url: page.pageUrl };
     }),
   /** 對已就緒的多本書批次觸發全自動一條龍處理 */
+  getBookGenerationStatus: adminProcedure.input(z.object({ bookId: z.number() })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const chapters = await db2.select({
+      id: smartBookChapters.id,
+      title: smartBookChapters.title,
+      lessonPointsStatus: smartBookChapters.lessonPointsStatus,
+    }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+    // 查詢每個章節的選擇題數量
+    const quizCounts = await db2.select({
+      chapterId: smartBookReviewQuestions.chapterId,
+      cnt: count(smartBookReviewQuestions.id),
+    }).from(smartBookReviewQuestions)
+      .where(eq(smartBookReviewQuestions.bookId, input.bookId))
+      .groupBy(smartBookReviewQuestions.chapterId);
+    const quizCountMap = new Map(quizCounts.map(r => [r.chapterId, Number(r.cnt)]));
+    const total = chapters.length;
+    const qaDone = chapters.filter(c => c.lessonPointsStatus === 'done').length;
+    const quizDone = chapters.filter(c => (quizCountMap.get(c.id) || 0) > 0).length;
+    const chapterDetails = chapters.map(c => ({
+      id: c.id,
+      title: c.title,
+      qaStatus: c.lessonPointsStatus || 'pending',
+      quizCount: quizCountMap.get(c.id) || 0,
+    }));
+    return {
+      total, qaDone, qaRemaining: total - qaDone,
+      quizDone, quizRemaining: total - quizDone,
+      chapters: chapterDetails,
+    };
+  }),
+
   batchAutoProcess: adminProcedure.input(z.object({
     bookIds: z.array(z.number()),
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).optional().default('mixed'),
+    mode: z.enum(['fill', 'force']).optional().default('fill'),
+    stages: z.array(z.enum(['qa', 'quiz'])).optional().default(['qa', 'quiz']),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
@@ -6561,6 +6596,8 @@ print(json.dumps({"pages": len(output)}))
         const jobId = `auto-full-${bookId}-${Date.now()}`;
         const startedAt = Date.now();
         const difficulty = input.difficulty ?? 'mixed';
+        const mode = input.mode ?? 'fill';
+        const stages = input.stages ?? ['qa', 'quiz'];
         const fullText = book.extractedText || '';
         const pageIndex = (book.pageIndex as any) || [];
         const title = book.title;
@@ -6661,7 +6698,10 @@ print(json.dumps({"pages": len(output)}))
               }
               await updateProgress(ci * 2 + 1, `生成知識點: ${chapter.title}`, chapter.title, processTotal * 2);
               try {
-                if (chapterText.length > 0) {
+                // fill 模式：如果知識點已生成，跳過
+                const skipQa = stages.includes('qa') && mode === 'fill' && chapter.lessonPointsStatus === 'done';
+                if (skipQa) { skipped++; }
+                else if (chapterText.length > 0 && stages.includes('qa')) {
                   const lessonResp = await invokeLLM({
                     messages: [
                       { role: 'system', content: '你是一位專業的教材編輯，請根據章節內容整理出3-5個核心知識點，每個知識點包含：title（標題）、summary（重點摘要）、example（用例子解釋）、examFocus（考試重點）。以JSON格式回覆：{"points":[...]}' },
@@ -6705,7 +6745,14 @@ print(json.dumps({"pages": len(output)}))
               } catch { failed++; }
               await updateProgress(ci * 2 + 2, `生成選擇題: ${chapter.title}`, chapter.title, processTotal * 2);
               try {
-                if (chapterText.length > 0) {
+                // fill 模式：如果選擇題已生成，跳過
+                const existingQuizCount = await db3.select({ cnt: count(smartBookReviewQuestions.id) })
+                  .from(smartBookReviewQuestions)
+                  .where(and(eq(smartBookReviewQuestions.bookId, bookId), eq(smartBookReviewQuestions.chapterId, chapter.id)));
+                const hasQuiz = (Number(existingQuizCount[0]?.cnt) || 0) > 0;
+                const skipQuiz = stages.includes('quiz') && mode === 'fill' && hasQuiz;
+                if (skipQuiz) { skipped++; }
+                else if (chapterText.length > 0 && stages.includes('quiz')) {
                   const quizResp = await invokeLLM({
                     messages: [
                       { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、hint（解析）、difficulty（easy/medium/hard）。以JSON格式回覆：{"questions":[...]}` },
@@ -6783,6 +6830,73 @@ print(json.dumps({"pages": len(output)}))
       }
     }
     return { results, successCount: results.filter(r => r.success).length, failCount: results.filter(r => !r.success).length };
+  }),
+
+  /** 查詢某章節的選擇題（本章有考題？） */
+  getChapterQuizzes: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+    limit: z.number().optional().default(10),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const questions = await db2.select({
+      id: smartBookReviewQuestions.id,
+      question: smartBookReviewQuestions.question,
+      options: smartBookReviewQuestions.options,
+      correctIndex: smartBookReviewQuestions.correctIndex,
+      hint: smartBookReviewQuestions.hint,
+      difficulty: smartBookReviewQuestions.difficulty,
+    }).from(smartBookReviewQuestions)
+      .where(eq(smartBookReviewQuestions.chapterId, input.chapterId))
+      .orderBy(asc(smartBookReviewQuestions.id))
+      .limit(input.limit);
+    return { questions, total: questions.length };
+  }),
+
+  /** 關鍵字搜尋書本練習題 */
+  searchQuizByKeyword: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    keyword: z.string().min(1),
+    limit: z.number().optional().default(10),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const questions = await db2.select({
+      id: smartBookReviewQuestions.id,
+      question: smartBookReviewQuestions.question,
+      options: smartBookReviewQuestions.options,
+      correctIndex: smartBookReviewQuestions.correctIndex,
+      hint: smartBookReviewQuestions.hint,
+      difficulty: smartBookReviewQuestions.difficulty,
+      chapterId: smartBookReviewQuestions.chapterId,
+    }).from(smartBookReviewQuestions)
+      .where(and(
+        eq(smartBookReviewQuestions.bookId, input.bookId),
+        sql`${smartBookReviewQuestions.question} LIKE ${'%' + input.keyword + '%'}`
+      ))
+      .orderBy(asc(smartBookReviewQuestions.id))
+      .limit(input.limit);
+    return { questions, total: questions.length, keyword: input.keyword };
+  }),
+
+  /** 取得章節預生成的知識點（整理重點加考點） */
+  getChapterLessonPoints: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const points = await db2.select({
+      id: lessonPoints.id,
+      explanation: lessonPoints.explanation,
+      question: lessonPoints.question,
+      hint: lessonPoints.hint,
+      sortOrder: lessonPoints.sortOrder,
+      sourcePage: lessonPoints.sourcePage,
+    }).from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder), asc(lessonPoints.id))
+      .limit(30);
+    return { points, total: points.length };
   }),
 });
 

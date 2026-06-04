@@ -2424,6 +2424,10 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   isEnabled: tinyint("is_enabled").default(1).notNull(),
   /** 章節向量（用於語意相似度搜尋），JSON 陣列格式 */
   embedding: mediumtext("embedding"),
+  /** 一條龍生成的知識點 JSON（batchAutoProcess 快取用） */
+  lessonPoints: mediumtext("lesson_points"),
+  /** 知識點生成狀態：pending=未生成, done=已生成, error=生成失敗 */
+  lessonPointsStatus: varchar("lesson_points_status", { length: 20 }).default("pending"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

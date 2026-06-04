@@ -2306,6 +2306,89 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isLoadingChapterQuiz, setIsLoadingChapterQuiz] = React.useState(false);
   const generateExamPointsMutation = trpc.smartSolveStudent.generateExamPoints.useMutation();
 
+  // 書本練習題格式轉換（smartBookReviewQuestions → QuizCard 格式）
+  const convertBookQuizToQuizCard = (q: { id: number; question: string; options: unknown; correctIndex: number; hint: string | null; difficulty?: string | null; chapterId?: number }) => {
+    const opts = Array.isArray(q.options) ? q.options as string[] : [];
+    const letters = ['A', 'B', 'C', 'D'] as const;
+    return {
+      id: q.id,
+      sessionId: null,
+      questionText: q.question,
+      optionA: opts[0] ?? null,
+      optionB: opts[1] ?? null,
+      optionC: opts[2] ?? null,
+      optionD: opts[3] ?? null,
+      correctAnswer: letters[q.correctIndex] ?? null,
+      explanation: q.hint ?? null,
+      pdfPage: null,
+      sourceTag: '書本練習題',
+      sourceYear: null,
+      sourceSchool: null,
+      questionType: null,
+      sortOrder: null,
+    };
+  };
+
+  // 「本章有考題？」優先查書本練習題
+  const handleFetchBookChapterQuiz = async () => {
+    if (!bookId || !selectedChapterId || isLoadingChapterQuiz) return;
+    setIsLoadingChapterQuiz(true);
+    const userMsg = `本章有考題嗎？`;
+    setChatMessages(prev => [...prev,
+      { role: 'user', content: userMsg, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    try {
+      const result = await utils.smartBookAdmin.getChapterQuizzes.fetch({ chapterId: selectedChapterId, limit: 20 });
+      if (result.total > 0) {
+        const converted = result.questions.map(convertBookQuizToQuizCard);
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: `找到本章「${selectedChapterTitle || ''}」的書本練習題，共 ${result.total} 道，直接作答！`,
+          quizData: {
+            questions: converted,
+            totalCount: result.total,
+            sessionTitle: selectedChapterTitle ?? null,
+            solveBookId: null,
+            sessionId: null,
+            matchMethod: 'chapter',
+            solveBookTitle: '書本練習題',
+          },
+          createdAt: Date.now(),
+        }));
+      } else {
+        // 書本練習題沒有，fallback 到原本的解題書邏輯
+        setIsLoadingChapterQuiz(false);
+        handleFetchPageQuiz('chapter');
+        return;
+      }
+    } catch {
+      // 查詢失敗，fallback 到原本邏輯
+      setIsLoadingChapterQuiz(false);
+      handleFetchPageQuiz('chapter');
+      return;
+    } finally {
+      setIsLoadingChapterQuiz(false);
+    }
+  };
+
+  // 「關鍵字找考題」優先查書本練習題
+  const handleBookKeywordSearch = async (keywords: string[]) => {
+    if (!bookId) return;
+    try {
+      const result = await utils.smartBookAdmin.searchQuizByKeyword.fetch({
+        bookId,
+        keyword: keywords[0] ?? '',
+        limit: 20,
+      });
+      if (result.total > 0) {
+        const converted = result.questions.map(convertBookQuizToQuizCard);
+        return { found: true, questions: converted, total: result.total };
+      }
+    } catch { /* fallback */ }
+    return { found: false, questions: [], total: 0 };
+  };
+
   const handleFetchPageQuiz = async (mode: 'page' | 'chapter' = 'page') => {
     if (!bookId) return;
     if (mode === 'page' && isLoadingQuiz) return;
@@ -2457,6 +2540,28 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       { role: 'assistant', content: '__loading__', createdAt: Date.now() }
     ]);
     try {
+      // 優先查書本練習題
+      const bookResult = await handleBookKeywordSearch(keywords);
+      if (bookResult?.found && bookResult.questions.length > 0) {
+        setChatMessages(prev => prev.filter(m => m.content !== '__loading__').concat({
+          role: 'assistant',
+          content: `找到與「${keywords.join('、')}」相關的書本練習題，共 ${bookResult.total} 道，直接作答！`,
+          quizData: {
+            questions: bookResult.questions,
+            totalCount: bookResult.total,
+            sessionTitle: null,
+            solveBookId: null,
+            sessionId: null,
+            matchMethod: 'keyword',
+            solveBookTitle: '書本練習題',
+            keywordSearch: true,
+            searchKeywords: keywords,
+          },
+          createdAt: Date.now(),
+        }));
+        return;
+      }
+      // fallback 到解題書邏輯
       const countResult = await utils.smartSolveStudent.searchQuestionsByKeyword.fetch({
         keywords,
         smartBookId: bookId,
@@ -4119,14 +4224,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
-                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary' },
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容，並標注考試重點`, quickType: 'summary' },
                 { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example' },
               ].map(({ label, q, quickType }) => (
                 <button
                   key={label}
                   className="text-xs px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap font-medium"
                   disabled={isAsking}
-                  onClick={() => {
+                  onClick={async () => {
                     setChatInput("");
                     const displayContent = q;
                     setChatMessages(prev => [...prev,
@@ -4140,15 +4245,28 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     pagesToPrefetch.forEach(p => {
                       getPageFullTextMutation.mutate({ bookId, page: p });
                     });
+                    // 如果是「整理這頁重點」，同時從預生成 lessonPoints 讀取考點
+                    if (quickType === 'summary' && selectedChapterId) {
+                      try {
+                        const lpResult = await utils.smartBookAdmin.getChapterLessonPoints.fetch({ chapterId: selectedChapterId });
+                        if (lpResult.total > 0) {
+                          // 將考點附加到問題內容中，讓 AI 可以參考
+                          const examHints = lpResult.points.map((p, i) => `${i + 1}. ${p.explanation}${p.hint ? `（提示：${p.hint}）` : ''}`).join('\n');
+                          const enhancedQ = `${q}\n\n【本章預生成考點供參考】\n${examHints}`;
+                          splitAskMutation.mutate({ bookId, question: enhancedQ, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage, quickType });
+                          return;
+                        }
+                      } catch { /* 讀取失敗不影響主要功能 */ }
+                    }
                     splitAskMutation.mutate({ bookId, question: displayContent, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage, quickType });
                   }}
                 >{label}</button>
               ))}
-              {/* 本章有考題嗎？按鈕 */}
+              {/* 本章有考題？按鈕 */}
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"
                 disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
-                onClick={() => handleFetchPageQuiz('chapter')}
+                onClick={() => selectedChapterId ? handleFetchBookChapterQuiz() : handleFetchPageQuiz('chapter')}
               >
                 {isLoadingChapterQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📖 '}
                 本章有考題？

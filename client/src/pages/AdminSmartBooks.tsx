@@ -20,7 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -5369,6 +5371,15 @@ export default function AdminSmartBooks() {
   const _urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const _editBookIdFromUrl = parseInt(_urlParams.get('editBookId') || '0') || null;
   const [isAutoProcessing, setIsAutoProcessing] = useState(false);
+  // 生成狀態確認對話框
+  const [genStatusDialog, setGenStatusDialog] = useState<{ open: boolean; bookIds: number[]; mode: 'single' | 'batch' } | null>(null);
+  const [genStages, setGenStages] = useState<{ qa: boolean; quiz: boolean }>({ qa: true, quiz: true });
+  const [genMode, setGenMode] = useState<'fill' | 'force'>('fill');
+  const [genStatusBookId, setGenStatusBookId] = useState<number | null>(null);
+  const { data: genStatusData, isLoading: genStatusLoading } = trpc.smartBookAdmin.getBookGenerationStatus.useQuery(
+    { bookId: genStatusBookId! },
+    { enabled: !!genStatusBookId && !!genStatusDialog?.open }
+  );
   const { data: books, isLoading, refetch } = trpc.smartBookAdmin.list.useQuery(undefined, {
     refetchInterval: (query) => {
       // 如果有書本在處理中，或剛觸發一條龍，每 3 秒刷新一次
@@ -5549,8 +5560,11 @@ export default function AdminSmartBooks() {
               className="text-indigo-600 border-indigo-300 hover:bg-indigo-50"
               onClick={() => {
                 const readyIds = (books || []).filter(b => b.processingStatus === 'ready').map(b => b.id);
-                setIsAutoProcessing(true);
-                batchAutoProcess.mutate({ bookIds: readyIds, difficulty: 'mixed' });
+                if (readyIds.length === 0) { toast.error('沒有就緒的書本'); return; }
+                setGenStatusBookId(readyIds[0]);
+                setGenStages({ qa: true, quiz: true });
+                setGenMode('fill');
+                setGenStatusDialog({ open: true, bookIds: readyIds, mode: 'batch' });
               }}
               disabled={batchAutoProcess.isPending}
             >
@@ -5778,7 +5792,12 @@ export default function AdminSmartBooks() {
                         size="sm"
                         className={`text-xs ${isDone ? 'text-green-600 border-green-300 hover:bg-green-50' : 'text-indigo-600 border-indigo-300 hover:bg-indigo-50'}`}
                         title="全自動一條龍：拆節+知識點+選擇題"
-                        onClick={() => { setIsAutoProcessing(true); batchAutoProcess.mutate({ bookIds: [book.id], difficulty: 'mixed' }); }}
+                        onClick={() => {
+                          setGenStatusBookId(book.id);
+                          setGenStages({ qa: true, quiz: true });
+                          setGenMode('fill');
+                          setGenStatusDialog({ open: true, bookIds: [book.id], mode: 'single' });
+                        }}
                         disabled={batchAutoProcess.isPending}
                       >
                         {isDone ? <CheckCircle className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
@@ -5910,6 +5929,133 @@ export default function AdminSmartBooks() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 一條龍生成狀態確認對話框 */}
+      <Dialog open={!!genStatusDialog?.open} onOpenChange={(open) => { if (!open) { setGenStatusDialog(null); setGenStatusBookId(null); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="w-5 h-5 text-indigo-500" />
+              全自動一條龍生成確認
+            </DialogTitle>
+            <DialogDescription>
+              {genStatusDialog?.mode === 'batch'
+                ? `共 ${genStatusDialog.bookIds.length} 本書本，請確認生成設定`
+                : '請確認生成設定'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* 生成狀態摘要 */}
+          {genStatusLoading ? (
+            <div className="flex items-center justify-center py-6 text-gray-500">
+              <Loader2 className="w-5 h-5 animate-spin mr-2" />載入狀態中...
+            </div>
+          ) : genStatusData ? (
+            <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
+              <div className="font-medium text-gray-700 mb-2">📊 目前完成狀況</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white rounded-md p-3 border">
+                  <div className="text-xs text-gray-500 mb-1">📝 知識點生成</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-green-600 font-semibold">{(genStatusData as any).qaDone}</span>
+                    <span className="text-gray-400">/</span>
+                    <span className="text-gray-600">{(genStatusData as any).total} 章</span>
+                    {(genStatusData as any).qaDone === (genStatusData as any).total && (
+                      <CheckCircle className="w-4 h-4 text-green-500" />
+                    )}
+                  </div>
+                  {(genStatusData as any).qaRemaining > 0 && (
+                    <div className="text-xs text-orange-500 mt-1">尚有 {(genStatusData as any).qaRemaining} 章未完成</div>
+                  )}
+                </div>
+                <div className="bg-white rounded-md p-3 border">
+                  <div className="text-xs text-gray-500 mb-1">🎯 選擇題生成</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-green-600 font-semibold">{(genStatusData as any).quizDone}</span>
+                    <span className="text-gray-400">/</span>
+                    <span className="text-gray-600">{(genStatusData as any).total} 章</span>
+                    {(genStatusData as any).quizDone === (genStatusData as any).total && (
+                      <CheckCircle className="w-4 h-4 text-green-500" />
+                    )}
+                  </div>
+                  {(genStatusData as any).quizRemaining > 0 && (
+                    <div className="text-xs text-orange-500 mt-1">尚有 {(genStatusData as any).quizRemaining} 章未完成</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* 生成階段選擇 */}
+          <div className="space-y-3">
+            <div className="font-medium text-sm text-gray-700">✅ 選擇要生成的階段</div>
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={genStages.qa}
+                  onCheckedChange={(v) => setGenStages(s => ({ ...s, qa: !!v }))}
+                />
+                <span className="text-sm">📝 知識點（Q&A）</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={genStages.quiz}
+                  onCheckedChange={(v) => setGenStages(s => ({ ...s, quiz: !!v }))}
+                />
+                <span className="text-sm">🎯 選擇題</span>
+              </label>
+            </div>
+          </div>
+
+          {/* 生成模式選擇 */}
+          <div className="space-y-3">
+            <div className="font-medium text-sm text-gray-700">⚙️ 生成模式</div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => setGenMode('fill')}
+                className={`p-3 rounded-lg border-2 text-left transition-colors ${
+                  genMode === 'fill' ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <div className="font-medium text-sm">🔄 補齊模式</div>
+                <div className="text-xs text-gray-500 mt-1">跳過已完成的章節，只補未完成的</div>
+              </button>
+              <button
+                onClick={() => setGenMode('force')}
+                className={`p-3 rounded-lg border-2 text-left transition-colors ${
+                  genMode === 'force' ? 'border-orange-500 bg-orange-50' : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <div className="font-medium text-sm">🔁 強制重生成</div>
+                <div className="text-xs text-gray-500 mt-1">清除舊資料，全部重新生成</div>
+              </button>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setGenStatusDialog(null); setGenStatusBookId(null); }}>取消</Button>
+            <Button
+              disabled={!genStages.qa && !genStages.quiz}
+              className="bg-indigo-600 hover:bg-indigo-700"
+              onClick={() => {
+                if (!genStatusDialog) return;
+                setIsAutoProcessing(true);
+                batchAutoProcess.mutate({
+                  bookIds: genStatusDialog.bookIds,
+                  difficulty: 'mixed',
+                  mode: genMode,
+                  stages: genStages,
+                });
+                setGenStatusDialog(null);
+                setGenStatusBookId(null);
+              }}
+            >
+              <Zap className="w-4 h-4 mr-1" />
+              開始生成
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 刪除確認 */}
       <AlertDialog open={!!deleteConfirmId} onOpenChange={() => setDeleteConfirmId(null)}>

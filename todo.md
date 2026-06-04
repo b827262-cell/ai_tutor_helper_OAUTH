@@ -1100,3 +1100,20 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [ ] 前端：上傳書本 Dialog 新增「部→主題→題型」選項按鈕
 - [ ] 前端：大綱確認頁新增「部管理」區塊（類似篇管理），可手動新增/編輯「部」
 - [ ] 前端：「部管理」支援貼圖辨識（與篇管理相同的 OCR 流程）
+
+## 🆕 一條龍生成狀態確認對話框 + 書本閱讀頁按鈕升級（進行中）
+
+### 一條龍生成狀態確認對話框
+- [x] 後端：新增 getBookGenerationStatus API（查詢各章節知識點/選擇題完成狀況）
+- [x] 後端：修改 batchAutoProcess 支援 mode（fill/force）和 stages（qa/quiz）參數
+- [x] 前端：完成生成狀態確認對話框 JSX（顯示完成/未完成數量，勾選操作）
+- [ ] 儲存 checkpoint
+
+### 書本閱讀頁快速按鈕升級
+- [x] 後端：新增 getChapterQuizzes API（查詢本章考題）
+- [x] 後端：新增 searchQuizByKeyword API（關鍵字搜尋考題）
+- [x] 後端：新增 getChapterLessonPoints API（讀取預生成知識點）
+- [x] 前端：「整理這頁重點」按鈕合並考點功能（同時顯示重點+考點，從預生成 lessonPoints 讀取）
+- [x] 前端：「本章有考題？」按鈕從智能練題書本練習題庫搜尋本章考題
+- [x] 前端：「關鍵字找考題」按鈕從智能練題書本練習題庫搜尋相關考題
+- [ ] 儲存 checkpoint 並交付
