@@ -4824,7 +4824,7 @@ export default function TutorChat() {
   // TutorChat Tab 開關
   const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
     { bookId: bookIdNum || undefined },
-    { enabled: !!bookIdNum }
+    { enabled: !!bookIdNum, staleTime: 0, refetchOnMount: 'always' }
   );
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab

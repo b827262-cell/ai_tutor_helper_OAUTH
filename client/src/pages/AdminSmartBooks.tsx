@@ -2143,6 +2143,8 @@ function BookSettingsDialog({
     },
     onSuccess: (_data, variables) => {
       utils.smartBookAdmin.list.invalidate();
+      // 書本 tabConfig 更新後，同步讓前台 featureToggles 快取失效，確保前台立即反映新設定
+      utils.featureToggles.getTutorTabToggles.invalidate();
       toast.success("設定已儲存");
       // 先關閉對話框，再更新 settingsBook（避免 onClose 把 settingsBook 設為 null 覆蓋 onSaved 的更新）
       onClose();
