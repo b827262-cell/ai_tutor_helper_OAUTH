@@ -7617,12 +7617,37 @@ export const smartBookStudentRouter = router({
             .where(eq(smartBookChapters.bookId, rel.bookId))
             .orderBy(asc(smartBookChapters.sortOrder));
           const currentTitle = chapter.title || '';
-          const keywords = currentTitle.replace(/[第一二三四五六七八九十百千萬章節項]/g, '').trim().split(/[、，,：:\。.]/)[0]?.trim();
-          let matchedChapter = relChapters.find(rc => {
-            if (!keywords || keywords.length < 2) return false;
-            return rc.title?.includes(keywords);
-          });
-          if (!matchedChapter) {
+          // 判斷是否為考試年份格式的章節（如「114年初等考試」）
+          const isExamFormat = /\d{2,3}年/.test(currentTitle);
+          // 如果是考試格式，從頁面內容和用戶訊息中抽取學科關鍵字
+          let searchKeywords: string[] = [];
+          if (isExamFormat) {
+            // 從 chapterText 和 userMessage 中找對應關聯書章節的關鍵字
+            const contentToSearch = (chapterText || '') + ' ' + (input.message || '');
+            // 先找「第X章」樣式
+            const chapterMatches = contentToSearch.match(/第[一二三四五六七八九十]+章[\s\S]{0,30}/g) || [];
+            for (const m of chapterMatches) {
+              // 提取第X章後的小標題
+              const titleAfter = m.replace(/第[一二三四五六七八九十]+章/, '').replace(/[\s　\n《》：:]/g, '').trim();
+              if (titleAfter.length >= 3) searchKeywords.push(titleAfter.slice(0, 10));
+            }
+            // 從內容中找對應關聯書章節的小標題（如「財務報導之觀念架構」）
+            for (const rc of relChapters) {
+              if (rc.title && rc.title.length >= 4 && contentToSearch.includes(rc.title)) {
+                searchKeywords.push(rc.title);
+              }
+            }
+          } else {
+            const kw = currentTitle.replace(/[第一二三四五六七八九十百千萬章節項]/g, '').trim().split(/[、，,：:\。.]/)[0]?.trim();
+            if (kw && kw.length >= 2) searchKeywords.push(kw);
+          }
+          let matchedChapter: typeof relChapters[0] | undefined;
+          // 依序嘗試每個關鍵字
+          for (const kw of searchKeywords) {
+            matchedChapter = relChapters.find(rc => rc.title?.includes(kw));
+            if (matchedChapter) break;
+          }
+          if (!matchedChapter && !isExamFormat) {
             const chNumMatch = currentTitle.match(/第([一二三四五六七八九十]+|十[一二三四五六七八九]?|二十[一二三四五六七八九]?)章/);
             if (chNumMatch) {
               matchedChapter = relChapters.find(rc => rc.title?.includes(chNumMatch[0]));
