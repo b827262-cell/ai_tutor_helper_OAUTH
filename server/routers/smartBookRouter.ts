@@ -1649,7 +1649,13 @@ export const smartBookAdminRouter = router({
       .from(smartBookChapters)
       .where(eq(smartBookChapters.splitStatus, "splitting"));
     const splittingBookIds = new Set(splittingChapters.map(c => c.bookId));
-    return books.map(b => ({ ...b, hasSplitting: splittingBookIds.has(b.id) }));
+    return books.map(b => {
+      let batchQaProgress = b.batchQaProgress;
+      if (typeof batchQaProgress === 'string') {
+        try { batchQaProgress = JSON.parse(batchQaProgress); } catch { batchQaProgress = null; }
+      }
+      return { ...b, batchQaProgress, hasSplitting: splittingBookIds.has(b.id) };
+    });
   }),
 
   /** 取得單本書詳情（含章節） */
@@ -3129,7 +3135,9 @@ ${chapterText}
       .where(eq(smartBooks.id, input.bookId))
       .limit(1);
     if (!book) return null;
-    return book.batchQaProgress as { current: number; total: number; status: string; success: number; skipped: number; failed: number } | null;
+    let prog = book.batchQaProgress;
+    if (typeof prog === 'string') { try { prog = JSON.parse(prog); } catch { prog = null; } }
+    return prog as { current: number; total: number; status: string; success: number; skipped: number; failed: number } | null;
   }),
 
   /** 取得章節的所有 Q&A */
