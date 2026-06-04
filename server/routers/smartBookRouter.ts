@@ -6765,6 +6765,7 @@ print(json.dumps({"pages": len(output)}))
                 else if (startEntry) chapterText = fullText.slice(startEntry.startChar, startEntry.startChar + 3000);
               }
               // 生成知識點
+              if (isCancelled || await checkCancelled()) return;
               try {
                 const skipQa = stages.includes('qa') && mode === 'fill' && chapter.lessonPointsStatus === 'done';
                 if (skipQa) { skipped++; }
@@ -6811,6 +6812,7 @@ print(json.dumps({"pages": len(output)}))
                 }
               } catch { failed++; }
               // 生成選擇題
+              if (isCancelled || await checkCancelled()) return;
               try {
                 const existingQuizCount = await db3.select({ cnt: count(smartBookReviewQuestions.id) })
                   .from(smartBookReviewQuestions)
@@ -6874,7 +6876,7 @@ print(json.dumps({"pages": len(output)}))
             };
             // 分批並行執行
             for (let i = 0; i < processChapters.length; i += CONCURRENCY) {
-              if (isCancelled) break;
+              if (isCancelled || await checkCancelled()) break;
               const batch = processChapters.slice(i, i + CONCURRENCY);
               await updateProgress(`處理中 ${i + 1}-${Math.min(i + CONCURRENCY, processTotal)}/${processTotal}`, batch[0]?.title || '');
               await Promise.all(batch.map(ch => processChapter(ch)));
