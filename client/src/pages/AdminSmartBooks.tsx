@@ -6092,7 +6092,8 @@ export default function AdminSmartBooks() {
                   bookIds: genStatusDialog.bookIds,
                   difficulty: 'mixed',
                   mode: genMode,
-                  stages: genStages,
+                  // 後端期望陣列格式 ['qa', 'quiz']，將物件轉換
+                  stages: (Object.entries(genStages) as [string, boolean][]).filter(([, v]) => v).map(([k]) => k) as ('qa' | 'quiz')[],
                 });
                 setGenStatusDialog(null);
                 setGenStatusBookId(null);
