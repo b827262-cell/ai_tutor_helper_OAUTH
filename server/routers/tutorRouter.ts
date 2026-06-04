@@ -1193,6 +1193,84 @@ export const tutorPublicRouter = router({
 
       return { text: pageText, fromCache: false, fetchCount: 1 };
     }),
+
+  // 取得按大分類分組的書本列表（前台首頁用）
+  getBooksGroupedBySubject: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const { smartBooks } = await import('../../drizzle/schema');
+    // 取得所有啟用的分類（按 sortOrder 排序）
+    const subjects = await db
+      .select()
+      .from(tutorSubjects)
+      .where(eq(tutorSubjects.isEnabled, 1))
+      .orderBy(asc(tutorSubjects.sortOrder), asc(tutorSubjects.id));
+    // 取得所有公開書本及其分類關聯（按 sortOrder 排序）
+    const bookRows = await db
+      .select({
+        id: smartBooks.id,
+        title: smartBooks.title,
+        author: smartBooks.author,
+        coverImageUrl: smartBooks.coverImageUrl,
+        examType: smartBooks.examType,
+        pdfUrl: smartBooks.pdfUrl,
+        subjectId: tutorSubjectBooks.subjectId,
+        sortOrder: tutorSubjectBooks.sortOrder,
+      })
+      .from(tutorSubjectBooks)
+      .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+      .where(eq(smartBooks.isPublic, 1))
+      .orderBy(asc(tutorSubjectBooks.subjectId), asc(tutorSubjectBooks.sortOrder));
+    // 按分類分組
+    const subjectMap = new Map<number, typeof bookRows>();
+    for (const row of bookRows) {
+      if (!row.id || !row.subjectId) continue;
+      if (!subjectMap.has(row.subjectId)) subjectMap.set(row.subjectId, []);
+      subjectMap.get(row.subjectId)!.push(row);
+    }
+    // 組合結果（只回傳有書本的分類）
+    const result = subjects
+      .filter(s => subjectMap.has(s.id) && (subjectMap.get(s.id)?.length ?? 0) > 0)
+      .map(s => ({
+        subjectId: s.id,
+        subjectName: s.name,
+        iconEmoji: s.iconEmoji,
+        sortOrder: s.sortOrder,
+        books: (subjectMap.get(s.id) ?? []).map(b => ({
+          id: b.id!,
+          title: b.title,
+          author: b.author,
+          coverImageUrl: b.coverImageUrl,
+          examType: b.examType,
+          pdfUrl: b.pdfUrl,
+          sortOrder: b.sortOrder,
+        })),
+      }));
+    // 找出未分類的書本（不在任何分類中）
+    const classifiedIds = new Set(bookRows.filter(r => r.id).map(r => r.id!));
+    const allPublicBooks = await db
+      .select({
+        id: smartBooks.id,
+        title: smartBooks.title,
+        author: smartBooks.author,
+        coverImageUrl: smartBooks.coverImageUrl,
+        examType: smartBooks.examType,
+        pdfUrl: smartBooks.pdfUrl,
+      })
+      .from(smartBooks)
+      .where(eq(smartBooks.isPublic, 1));
+    const unclassified = allPublicBooks.filter(b => b.id && !classifiedIds.has(b.id));
+    if (unclassified.length > 0) {
+      result.push({
+        subjectId: -1,
+        subjectName: '其他書本',
+        iconEmoji: '📚',
+        sortOrder: 9999,
+        books: unclassified.map(b => ({ ...b, id: b.id!, sortOrder: 0 })),
+      });
+    }
+    return result;
+  }),
 });
 
 // ==================== 精準搜尋 + 聊天 ====================

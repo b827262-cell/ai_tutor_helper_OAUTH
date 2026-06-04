@@ -32,9 +32,9 @@ function SubjectList({
   const [showCreditRules, setShowCreditRules] = useState(false);
   const [, navigate] = useLocation();
 
-  // 直接取得所有書本（不分類科）
-  const { data: allBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getBooksBySubject.useQuery(
-    {},
+  // 取得按大分類分組的書本列表
+  const { data: groupedBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getBooksGroupedBySubject.useQuery(
+    undefined,
     { enabled: !!user }
   );
   const { data: searchResults = [], isLoading: searchLoading } = trpc.tutorPublic.searchBooks.useQuery(
@@ -156,36 +156,47 @@ function SubjectList({
                   <div key={i} className="aspect-[3/4] rounded-2xl bg-gray-100 animate-pulse" />
                 ))}
               </div>
-            ) : allBooks.length === 0 ? (
+            ) : groupedBooks.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
                 <BookImg className="w-16 h-16 mx-auto mb-3 opacity-30" />
                 <p>目前沒有可用的書本</p>
               </div>
             ) : (
-              <div className={`flex flex-wrap gap-5 ${
-                allBooks.length <= 4 ? 'justify-center' : ''
-              }`}>
-                {allBooks.map((book) => (
-                  <button
-                    key={book.id}
-                    onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                    className="group flex flex-col items-center text-left"
-                    style={{ width: 'calc(25% - 15px)', minWidth: '140px', maxWidth: '200px' }}
-                  >
-                    {/* 書本封面卡片（3:4 比例，像真實書本） */}
-                    <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
-                      {book.coverImageUrl ? (
-                        <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-2" />
-                      ) : (
-                        <BookImg className="w-16 h-16 opacity-30" />
-                      )}
+              <div className="space-y-10">
+                {groupedBooks.map((group) => (
+                  <div key={group.subjectId}>
+                    {/* 分類標題 */}
+                    <div className="flex items-center gap-2 mb-5">
+                      <span className="text-xl">{group.iconEmoji}</span>
+                      <h2 className="text-lg font-bold text-foreground">{group.subjectName}</h2>
+                      <span className="text-xs text-muted-foreground bg-gray-100 rounded-full px-2 py-0.5">{group.books.length} 本</span>
                     </div>
-                    {/* 書名 + 作者 */}
-                    <div className="mt-2 w-full">
-                      <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
-                      {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
+                    {/* 書本列表 */}
+                    <div className="flex flex-wrap gap-5">
+                      {group.books.map((book) => (
+                        <button
+                          key={book.id}
+                          onClick={() => navigate(`/tutor/chat/${book.id}`)}
+                          className="group flex flex-col items-center text-left"
+                          style={{ width: 'calc(25% - 15px)', minWidth: '140px', maxWidth: '200px' }}
+                        >
+                          {/* 書本封面卡片（3:4 比例，像真實書本） */}
+                          <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
+                            {book.coverImageUrl ? (
+                              <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-2" />
+                            ) : (
+                              <BookImg className="w-16 h-16 opacity-30" />
+                            )}
+                          </div>
+                          {/* 書名 + 作者 */}
+                          <div className="mt-2 w-full">
+                            <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
+                            {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
+                          </div>
+                        </button>
+                      ))}
                     </div>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
