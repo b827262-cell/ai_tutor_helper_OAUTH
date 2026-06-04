@@ -5332,7 +5332,7 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已更新'); setEditingId(null); },
     onError: (e) => toast.error('更新失敗：' + e.message),
   });
-  const moveCategoryMutation = trpc.smartBookAdmin.updateCategory.useMutation({
+  const reorderMutation = trpc.smartBookAdmin.reorderCategories.useMutation({
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); },
     onError: (e) => toast.error('排序失敗：' + e.message),
   });
@@ -5341,15 +5341,11 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
     const sorted = [...categories].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= sorted.length) return;
-    const a = sorted[idx];
-    const b = sorted[targetIdx];
-    const aOrder = a.sortOrder ?? idx;
-    const bOrder = b.sortOrder ?? targetIdx;
-    moveCategoryMutation.mutate({ id: a.id, sortOrder: bOrder });
-    moveCategoryMutation.mutate({ id: b.id, sortOrder: aOrder });
+    const newSorted = [...sorted];
+    [newSorted[idx], newSorted[targetIdx]] = [newSorted[targetIdx], newSorted[idx]];
+    const orders = newSorted.map((cat, i) => ({ id: cat.id, sortOrder: i * 10 }));
+    reorderMutation.mutate({ orders });
   };
-  const deleteCategory = trpc.smartBookAdmin.deleteCategory.useMutation({
-    onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已刪除'); },
     onError: (e) => toast.error('刪除失敗：' + e.message),
   });
   const [newName, setNewName] = useState('');
