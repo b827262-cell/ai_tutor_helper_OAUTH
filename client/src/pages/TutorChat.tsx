@@ -27,6 +27,7 @@ import { CalendarTab } from "@/pages/CalendarTab";
 import PdfViewer, { HighlightMark } from "@/components/PdfViewer";
 import { SmartSolveTab } from "@/components/SmartSolveTab";
 import DrawingCanvas from "@/components/DrawingCanvas";
+import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
 
 interface Source {
   bookId: number;
@@ -2712,13 +2713,36 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   });
   // 截圖並開啟畫板
   const openPdfDrawingCanvas = React.useCallback((capturedDataUrl: string) => {
-    // 若畫板已開啟且是同一頁，改用 appendScreenshot 插入新頁（不清空現有筆跡）
+    const numBid = parseInt(bookId ?? '0');
+    if (!isTouchDevice && numBid) {
+      // 電腦端：使用全域浮動筆記視窗
+      if (isNotepadOpen && notepadPayload?.bookId === numBid && notepadPayload?.pageNumber === currentPage) {
+        // 已開啟同一頁，插入新截圖到新頁
+        openNotepad({
+          bookId: numBid,
+          pageNumber: currentPage,
+          noteId: notepadPayload?.noteId ?? null,
+          drawingJson: notepadPayload?.drawingJson,
+          backgroundImageUrl: notepadPayload?.backgroundImageUrl,
+          appendScreenshot: capturedDataUrl,
+        });
+        toast.success('第二張截圖已插入新頁！');
+        return;
+      }
+      openNotepad({
+        bookId: numBid,
+        pageNumber: currentPage,
+        noteId: null,
+        initialScreenshot: capturedDataUrl,
+      });
+      return;
+    }
+    // iPad 端：保留原有本地畫板邏輯
     if (pdfDrawingOpen && pdfDrawingPage === currentPage) {
       setPdfDrawingAppendScreenshot(capturedDataUrl);
       toast.success('第二張截圖已插入新頁！');
       return;
     }
-    // 截圖不作為背景底圖，改為貼入圖片物件到 A4 空白畫板
     setPdfDrawingBg(null);
     setPdfDrawingInitialScreenshot(capturedDataUrl);
     setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
@@ -2726,7 +2750,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
     setPdfDrawingAppendScreenshot(null);
-  }, [currentPage, pdfDrawingOpen, pdfDrawingPage]);
+  }, [bookId, currentPage, isTouchDevice, isNotepadOpen, notepadPayload, openNotepad, pdfDrawingOpen, pdfDrawingPage]);
 
   // 儲存畫板內容（不關閉）
   const handlePdfDrawingSave = React.useCallback((imageDataUrl: string, pagesJson: string) => {
@@ -3460,7 +3484,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <span>截圖</span>
               </button>
             )}
-            {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」 */}
+            {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
             {!isTouchDevice && (
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
@@ -3469,30 +3493,31 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
                 onClick={async () => {
-                  // 先用 flushSync 同步清空截圖和 appendScreenshot
-                  flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
-                  if (bookId) {
-                    try {
-                      const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
-                      if (notes.length > 0) {
-                        const latest = notes[0];
-                        const bgUrl = (latest as any).backgroundImageUrl;
-                        setPdfDrawingBg(bgUrl ?? null);
-                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingNoteId(latest.id);
-                        setPdfDrawingJson(latest.drawingJson ?? undefined);
-                        return;
-                      }
-                    } catch {}
-                  }
-                  setPdfDrawingBg(null);
-                  setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                  setPdfDrawingPage(currentPage);
-                  setPdfDrawingNoteId(null);
-                  setPdfDrawingJson(undefined);
+                  const numBid = parseInt(bookId ?? '0');
+                  if (!numBid) return;
+                  // 若已開啟同一頁筆記，不重複開啟
+                  if (isNotepadOpen && notepadPayload?.bookId === numBid && notepadPayload?.pageNumber === currentPage) return;
+                  try {
+                    const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId: numBid, pageNumber: currentPage });
+                    if (notes.length > 0) {
+                      const latest = notes[0];
+                      openNotepad({
+                        bookId: numBid,
+                        pageNumber: currentPage,
+                        noteId: latest.id,
+                        drawingJson: latest.drawingJson ?? undefined,
+                        backgroundImageUrl: (latest as any).backgroundImageUrl ?? null,
+                      });
+                      return;
+                    }
+                  } catch {}
+                  openNotepad({
+                    bookId: numBid,
+                    pageNumber: currentPage,
+                    noteId: null,
+                  });
                 }}
-                title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁筆記' : '開啟筆記畫板（可貼截圖）'}
+                title={bookId && pdfNotePages.includes(currentPage) ? '查看此頁筆記（浮動視窗，可跨頁）' : '開啟筆記畫板（可貼截圖）'}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '貼圖筆記'}</span>
@@ -3842,8 +3867,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
       </div>
 
-      {/* PDF 圖片筆記浮動視窗畫板 */}
-      {pdfDrawingOpen && (
+      {/* PDF 圖片筆記浮動視窗畫板（僅 iPad 端使用，電腦端改用全域 FloatingNotepad） */}
+      {pdfDrawingOpen && isTouchDevice && (
         <div
           className="fixed z-50 flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
           style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)' }}
@@ -4006,8 +4031,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         </div>
       )}
 
-      {/* 筆記畫板關閉確認對話框 */}
-      {showDrawingCloseConfirm && (
+      {/* 筆記畫板關閉確認對話框（僅 iPad 端） */}
+      {showDrawingCloseConfirm && isTouchDevice && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40" onClick={() => setShowDrawingCloseConfirm(false)}>
           <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-5 flex flex-col gap-3 min-w-[260px] max-w-[320px]" onClick={e => e.stopPropagation()}>
             <p className="text-sm font-semibold text-center">離開前要儲存嗎？</p>
@@ -4769,6 +4794,7 @@ export default function TutorChat() {
   const [, navigate] = useLocation();
   const { user, loading: authLoading } = useAuth();
   const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
+  const { openNotepad, isOpen: isNotepadOpen, payload: notepadPayload } = useFloatingNotepad();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<number | undefined>();

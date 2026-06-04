@@ -13,6 +13,8 @@ import { useAuth } from "./_core/hooks/useAuth";
 import { AdminNavbar } from "./components/AdminNavbar";
 import Navbar from "./components/Navbar";
 import { CoinAnimation } from "./components/CoinAnimation";
+import { FloatingNotepadProvider } from "./contexts/FloatingNotepadContext";
+import { FloatingNotepad } from "./components/FloatingNotepad";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
 import { TrialUpgradeModal } from "./components/TrialUpgradeModal";
@@ -421,13 +423,17 @@ function App() {
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
-          <Toaster />
-          <LowCreditsAlert />
-          <WarningAlert />
-          <ChecklistWidget />
-          {/* 試玩轉正提示：點數剩 2 點時自動彈出 */}
-          <TrialUpgradePrompt />
-          <AppContent />
+          <FloatingNotepadProvider>
+            <Toaster />
+            <LowCreditsAlert />
+            <WarningAlert />
+            <ChecklistWidget />
+            {/* 試玩轉正提示：點數剩 2 點時自動彈出 */}
+            <TrialUpgradePrompt />
+            {/* 全域浮動筆記視窗，Portal 到 body，不受頁面切換影響 */}
+            <FloatingNotepad />
+            <AppContent />
+          </FloatingNotepadProvider>
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
