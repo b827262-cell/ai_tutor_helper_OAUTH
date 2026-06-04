@@ -5332,7 +5332,7 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已更新'); setEditingId(null); },
     onError: (e) => toast.error('更新失敗：' + e.message),
   });
-  const moveCategoryMutation = trpc.smartBookAdmin.updateCategory.useMutation({
+  const reorderMutation = trpc.smartBookAdmin.reorderCategories.useMutation({
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); },
     onError: (e) => toast.error('排序失敗：' + e.message),
   });
@@ -5341,12 +5341,10 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
     const sorted = [...categories].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= sorted.length) return;
-    const a = sorted[idx];
-    const b = sorted[targetIdx];
-    const aOrder = a.sortOrder ?? idx;
-    const bOrder = b.sortOrder ?? targetIdx;
-    moveCategoryMutation.mutate({ id: a.id, sortOrder: bOrder });
-    moveCategoryMutation.mutate({ id: b.id, sortOrder: aOrder });
+    const newSorted = [...sorted];
+    [newSorted[idx], newSorted[targetIdx]] = [newSorted[targetIdx], newSorted[idx]];
+    const orders = newSorted.map((cat, i) => ({ id: cat.id, sortOrder: i * 10 }));
+    reorderMutation.mutate({ orders });
   };
   const deleteCategory = trpc.smartBookAdmin.deleteCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已刪除'); },
@@ -5381,8 +5379,8 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                   ) : (
                     <>
                       <div className="flex flex-col gap-0.5">
-                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移"><ArrowUp className="w-3 h-3" /></Button>
-                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移"><ArrowDown className="w-3 h-3" /></Button>
+                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移">▲</button>
+                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === arr.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移">▼</button>
                       </div>
                       <span className="text-lg w-8 text-center">{cat.icon}</span>
                       <span className="flex-1 font-medium text-sm">{cat.name}</span>
