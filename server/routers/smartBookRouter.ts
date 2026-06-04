@@ -7599,17 +7599,20 @@ export const smartBookStudentRouter = router({
 
     // 【關聯教科書章節查找】若書本有關聯教科書，查找對應章節內容供 AI 解析時引用
     let relatedBookChapterInfo = "";
+    // 結構化關聯章節資訊，供前端顯示「相關章節參考」卡片
+    const relatedChapterRefs: Array<{bookId: number; bookTitle: string; chapterId: number; chapterTitle: string; startPage: number; relationType: string}> = [];
     try {
       const relatedBooksRaw = (book as any).relatedBooks;
       const relatedBooksList: Array<{bookId: number; relationType: string}> = relatedBooksRaw
         ? (typeof relatedBooksRaw === 'string' ? JSON.parse(relatedBooksRaw) : relatedBooksRaw)
         : [];
-      const textbookRelations = relatedBooksList.filter(r => r.relationType === 'textbook');
-      if (textbookRelations.length > 0 && chapter) {
-        for (const rel of textbookRelations.slice(0, 2)) {
+      // 同時處理 textbook（參考教科書）和 quiz（配套題庫）
+      const allRelations = relatedBooksList.filter(r => r.relationType === 'textbook' || r.relationType === 'quiz');
+      if (allRelations.length > 0 && chapter) {
+        for (const rel of allRelations.slice(0, 4)) {
           const [relBook] = await db2.select({ id: smartBooks.id, title: smartBooks.title, extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex })
             .from(smartBooks).where(eq(smartBooks.id, rel.bookId)).limit(1);
-          if (!relBook?.extractedText || !relBook.pageIndex) continue;
+          if (!relBook) continue;
           const relChapters = await db2.select().from(smartBookChapters)
             .where(eq(smartBookChapters.bookId, rel.bookId))
             .orderBy(asc(smartBookChapters.sortOrder));
@@ -7626,13 +7629,25 @@ export const smartBookStudentRouter = router({
             }
           }
           if (matchedChapter) {
-            const relPageIndex = relBook.pageIndex as Array<{page: number; startChar: number; endChar: number}>;
-            const relStart = relPageIndex.find(p => p.page === matchedChapter!.startPage);
-            const relEnd = relPageIndex.find(p => p.page === matchedChapter!.endPage);
-            if (relStart && relEnd) {
-              const relText = relBook.extractedText.slice(relStart.startChar, relEnd.endChar).slice(0, 3000);
-              if (relText.length > 100) {
-                relatedBookChapterInfo += `\n\n《${relBook.title}》「${matchedChapter.title}」章節內容（供參考）：\n${relText}`;
+            // 加入結構化資訊供前端使用
+            relatedChapterRefs.push({
+              bookId: relBook.id,
+              bookTitle: relBook.title,
+              chapterId: matchedChapter.id,
+              chapterTitle: matchedChapter.title,
+              startPage: matchedChapter.startPage || 1,
+              relationType: rel.relationType,
+            });
+            // 只有 textbook 類型才注入教材內容給 AI
+            if (rel.relationType === 'textbook' && relBook.extractedText && relBook.pageIndex) {
+              const relPageIndex = relBook.pageIndex as Array<{page: number; startChar: number; endChar: number}>;
+              const relStart = relPageIndex.find(p => p.page === matchedChapter!.startPage);
+              const relEnd = relPageIndex.find(p => p.page === matchedChapter!.endPage);
+              if (relStart && relEnd) {
+                const relText = relBook.extractedText.slice(relStart.startChar, relEnd.endChar).slice(0, 3000);
+                if (relText.length > 100) {
+                  relatedBookChapterInfo += `\n\n《${relBook.title}》「${matchedChapter.title}」章節內容（供參考）：\n${relText}`;
+                }
               }
             }
           }
@@ -8034,7 +8049,7 @@ ${lessonPointPrompt || modePrompt}
 
         const quickReplies = generateQuickReplies(aiContent);
         console.log(`[sendMessage] 使用預生成腳本回傳 LP#${input.lessonPointId} (${input.userAnswerCorrect === true ? 'correct' : input.userAnswerCorrect === false ? 'wrong' : 'intro'})`);
-        return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete: false, forceComplete: false };
+        return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete: false, forceComplete: false, relatedChapterRefs };
       }
     }
 
@@ -8334,7 +8349,7 @@ ${lessonPointPrompt || modePrompt}
       }
     }
 
-    return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete, forceComplete: false };
+    return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId, lessonComplete, forceComplete: false, relatedChapterRefs };
   }),
 
   /** 取得學習進度儀表板（各章節完成度） */

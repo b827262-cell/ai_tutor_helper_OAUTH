@@ -3769,6 +3769,8 @@ function ChapterLearning({
     isStreaming?: boolean;
     quickReplies?: Array<{ label: string; value: string; type: string }>;
     isCompletion?: boolean;
+    dbId?: number;
+    relatedChapterRefs?: Array<{bookId: number; bookTitle: string; chapterId: number; chapterTitle: string; startPage: number; relationType: string}>;
   }>>([])
   const [isReviewMode, setIsReviewMode] = useState(false); // 測驗完成後進入複習問答模式
   const [isGuidedMode, setIsGuidedMode] = useState(true); // 引導式學習模式（先講解再出選項題）
@@ -4268,6 +4270,7 @@ function ChapterLearning({
           content: data.content,
           quickReplies: (data as any).quickReplies || [],
           dbId: (data as any).assistantMessageId ?? undefined,
+          relatedChapterRefs: (data as any).relatedChapterRefs || [],
         });
         return clearedMsgs;
       });
@@ -6216,6 +6219,29 @@ function ChapterLearning({
                     })()
                   )}
                 </div>
+                {/* 相關章節參考卡片：只在 AI 回覆且有關聯章節時顯示 */}
+                {msg.role === "assistant" && !msg.isStreaming && msg.relatedChapterRefs && msg.relatedChapterRefs.length > 0 && (
+                  <div className="mt-2 pl-1">
+                    <div className="text-xs text-gray-400 mb-1.5 font-medium">📚 相關章節參考</div>
+                    <div className="flex flex-wrap gap-2">
+                      {msg.relatedChapterRefs.map((ref, refIdx) => (
+                        <button
+                          key={refIdx}
+                          onClick={() => {
+                            window.open(`/tutor/chat/${ref.bookId}?chapterId=${ref.chapterId}`, '_blank');
+                          }}
+                          className="flex items-center gap-1.5 text-xs rounded-lg px-3 py-1.5 border transition-colors bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 hover:border-blue-300"
+                          title={`前往《${ref.bookTitle}》${ref.chapterTitle}`}
+                        >
+                          <span>{ref.relationType === 'quiz' ? '📝' : '📖'}</span>
+                          <span className="font-medium">{ref.bookTitle}</span>
+                          <span className="text-blue-400">›</span>
+                          <span>{ref.chapterTitle}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {/* 收藏按鈕：只在 AI 回覆且不是流式狀態時顯示 */}
                 {msg.role === "assistant" && !msg.isStreaming && msg.content && (
                   <div className="flex items-center gap-2 pl-1">
