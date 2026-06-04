@@ -158,20 +158,20 @@ export default function FloatingVideoWindow({
 
         {/* 置前按鈕 */}
         <button
-          className={`p-1 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+          className={`text-xs px-2 py-0.5 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
           title={layer === 'front' ? "已置前（點擊恢復預設）" : "置前（顯示在筆記視窗上方）"}
           onClick={() => setLayer(v => v === 'front' ? 'base' : 'front')}
         >
-          <ChevronsUp className="w-3.5 h-3.5" />
+          置前
         </button>
 
         {/* 置後按鈕 */}
         <button
-          className={`p-1 rounded transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+          className={`text-xs px-2 py-0.5 rounded transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
           title={layer === 'back' ? "已置後（點擊恢復預設）" : "置後（顯示在筆記視窗下方）"}
           onClick={() => setLayer(v => v === 'back' ? 'base' : 'back')}
         >
-          <ChevronsDown className="w-3.5 h-3.5" />
+          置後
         </button>
 
         {/* 最小化/還原 */}
