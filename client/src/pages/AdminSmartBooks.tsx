@@ -5332,6 +5332,22 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已更新'); setEditingId(null); },
     onError: (e) => toast.error('更新失敗：' + e.message),
   });
+  const moveCategoryMutation = trpc.smartBookAdmin.updateCategory.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); },
+    onError: (e) => toast.error('排序失敗：' + e.message),
+  });
+  const moveCategory = (idx: number, dir: -1 | 1) => {
+    if (!categories) return;
+    const sorted = [...categories].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= sorted.length) return;
+    const a = sorted[idx];
+    const b = sorted[targetIdx];
+    const aOrder = a.sortOrder ?? idx;
+    const bOrder = b.sortOrder ?? targetIdx;
+    moveCategoryMutation.mutate({ id: a.id, sortOrder: bOrder });
+    moveCategoryMutation.mutate({ id: b.id, sortOrder: aOrder });
+  };
   const deleteCategory = trpc.smartBookAdmin.deleteCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已刪除'); },
     onError: (e) => toast.error('刪除失敗：' + e.message),
@@ -5352,7 +5368,7 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
         <div className="space-y-4 max-h-96 overflow-y-auto">
           {isLoading ? <div className="text-center py-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div> : (
             <>
-              {categories?.map(cat => (
+              {[...(categories ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((cat, idx, arr) => (
                 <div key={cat.id} className="flex items-center gap-2 p-2 rounded-lg border">
                   {editingId === cat.id ? (
                     <>
@@ -5364,6 +5380,10 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                     </>
                   ) : (
                     <>
+                      <div className="flex flex-col gap-0.5">
+                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移"><ArrowUp className="w-3 h-3" /></Button>
+                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移"><ArrowDown className="w-3 h-3" /></Button>
+                      </div>
                       <span className="text-lg w-8 text-center">{cat.icon}</span>
                       <span className="flex-1 font-medium text-sm">{cat.name}</span>
                       <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />
