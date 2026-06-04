@@ -1345,7 +1345,8 @@ export const tutorChatRouter = router({
       const { smartBooks, examSetQuestions, examSets, pageAiResponseCache } = await import("../../drizzle/schema");
 
       // 0. 如果是快捷按鈕問題，先查詢 AI 回覆快取
-      if (input.quickType && input.currentPage && input.currentPage > 0) {
+      // solve_question 每題不同，不使用快取；其他 quickType 才查快取
+      if (input.quickType && input.quickType !== 'solve_question' && input.currentPage && input.currentPage > 0) {
         try {
           const [cached] = await db
             .select({ response: pageAiResponseCache.response, hitCount: pageAiResponseCache.hitCount, id: pageAiResponseCache.id })
