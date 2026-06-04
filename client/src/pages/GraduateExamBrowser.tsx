@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,6 +57,8 @@ type PdfLink = {
 };
 
 export default function GraduateExamBrowser() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [examType, setExamType] = useState<'master' | 'transfer'>('master');
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -748,8 +751,8 @@ export default function GraduateExamBrowser() {
         showToast.success(`已解析 ${htmlLinks.length} 個 HTML 連結`);
       }
       
-      // 儲存到快取（只儲存 PDF 連結）
-      if (selectedSchool && pdfLinks.length > 0) {
+      // 儲存到快取（只儲存 PDF 連結，僅管理員可用）
+      if (isAdmin && selectedSchool && pdfLinks.length > 0) {
         savePdfLinksCacheMutation.mutate({
           schoolId: selectedSchool.id,
           links: pdfLinks,
@@ -815,17 +818,19 @@ export default function GraduateExamBrowser() {
         </CardContent>
       </Card>
 
-      {/* 批次下載按鈕 */}
-      <div className="flex justify-end">
-        <Button
-          variant="outline"
-          onClick={handleBatchDownloadAll}
-          disabled={batchDownloadMutation.isPending}
-        >
-          <Download className="mr-2 h-4 w-4" />
-          {batchDownloadMutation.isPending ? '正在爬取...' : '批次下載所有學校'}
-        </Button>
-      </div>
+      {/* 批次下載按鈕（僅管理員可見） */}
+      {isAdmin && (
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            onClick={handleBatchDownloadAll}
+            disabled={batchDownloadMutation.isPending}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            {batchDownloadMutation.isPending ? '正在爬取...' : '批次下載所有學校'}
+          </Button>
+        </div>
+      )}
 
       {/* 考試類型分頁 */}
       <Tabs value={examType} onValueChange={(value) => setExamType(value as "master" | "transfer")}>
@@ -1130,10 +1135,10 @@ export default function GraduateExamBrowser() {
           </DialogHeader>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-            {/* 自動爬取 */}
+            {/* 自動爬取（僅管理員可用） */}
             <Card 
-              className="cursor-pointer hover:border-primary transition-colors"
-              onClick={handleAutoCrawl}
+              className={`${isAdmin ? 'cursor-pointer hover:border-primary' : 'opacity-50 cursor-not-allowed'} transition-colors`}
+              onClick={isAdmin ? handleAutoCrawl : undefined}
             >
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -1150,6 +1155,7 @@ export default function GraduateExamBrowser() {
                   <li>• 可能需要等待 10-30 秒</li>
                   <li>• 部分網站可能爬取失敗</li>
                   <li className="text-orange-600 font-medium">⚠️ 檔名可能只有年度（例如：114.pdf）</li>
+                  {!isAdmin && <li className="text-red-500 font-medium">🔒 僅管理員可用</li>}
                 </ul>
               </CardContent>
             </Card>

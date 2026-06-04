@@ -8786,7 +8786,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 爬取學校考古題網站的 PDF 連結
-    fetchPdfLinks: publicProcedure
+    fetchPdfLinks: adminProcedure
       .input(
         z.object({
           url: z.string().url(),
@@ -8809,7 +8809,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 儲存 PDF 連結到快取
-    savePdfLinksCache: publicProcedure
+    savePdfLinksCache: adminProcedure
       .input(
         z.object({
           schoolId: z.number(),
@@ -8858,7 +8858,7 @@ ${pdf.extractedContent.substring(0, 3000)}
     }),
 
     // 批次爬取所有學校的 PDF 連結
-    batchFetchAllSchools: publicProcedure
+    batchFetchAllSchools: adminProcedure
       .input(
         z.object({
           examType: z.enum(["master", "transfer"]).optional(),

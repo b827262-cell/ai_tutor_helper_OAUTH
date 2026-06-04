@@ -1125,3 +1125,6 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 解決方案：加入 optimistic update（onMutate），儲存時直接更新 tRPC cache 中的 books 列表
 - [x] 同時修正 useState 和 useEffect 中的解析邏輯，支援陣列/物件和字串兩種格式
 - [x] 加入 settingsBookId 追蹤，對話框開著時不從 books 覆蓋 settingsBook
+
+- [x] 安全性強化：將 graduateExam.fetchPdfLinks、savePdfLinksCache、batchFetchAllSchools 從 publicProcedure 改為 adminProcedure（需要 admin 角色才能呼叫）
+- [x] 前端 GraduateExamBrowser.tsx 加入 admin 角色保護：批次下載按鈕、自動爬取選項、savePdfLinksCache 呼叫均加入 isAdmin 檢查
