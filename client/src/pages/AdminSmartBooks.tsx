@@ -5458,6 +5458,8 @@ export default function AdminSmartBooks() {
   const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [settingsBookId, setSettingsBookId] = useState<number | null>(null);
+  // 書本設定對話框開關（必須在 useEffect 之前宣告，避免 temporal dead zone）
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // 當 books 列表更新時，同步更新 settingsBook（但對話框開著時不覆蓋，避免覆蓋已儲存的設定）
   useEffect(() => {
     if (settingsBookId && books && !isSettingsOpen) {
@@ -5494,9 +5496,6 @@ export default function AdminSmartBooks() {
     onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('分類已設定'); setSetCategoryBookId(null); },
     onError: (e) => toast.error('設定分類失敗：' + e.message),
   });
-
-  // 書本設定對話框開關（分離 open 和 settingsBook，避免 onClose 覆蓋 onSaved）
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // 書本排序模式
   const [isSortMode, setIsSortMode] = useState(false);
