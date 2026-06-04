@@ -1658,7 +1658,20 @@ export const smartBookAdminRouter = router({
       if (typeof processingStats === 'string') {
         try { processingStats = JSON.parse(processingStats); } catch { processingStats = null; }
       }
-      return { ...b, batchQaProgress, processingStats, hasSplitting: splittingBookIds.has(b.id) };
+      // tabConfig 和 quickButtonConfig 可能因雙重序列化而存為字串，需要在此做 parse
+      let tabConfig = b.tabConfig;
+      if (typeof tabConfig === 'string') {
+        try { tabConfig = JSON.parse(tabConfig); } catch { tabConfig = null; }
+      }
+      let quickButtonConfig = b.quickButtonConfig;
+      if (typeof quickButtonConfig === 'string') {
+        try { quickButtonConfig = JSON.parse(quickButtonConfig); } catch { quickButtonConfig = null; }
+      }
+      let relatedBooks = b.relatedBooks;
+      if (typeof relatedBooks === 'string') {
+        try { relatedBooks = JSON.parse(relatedBooks); } catch { relatedBooks = null; }
+      }
+      return { ...b, batchQaProgress, processingStats, tabConfig, quickButtonConfig, relatedBooks, hasSplitting: splittingBookIds.has(b.id) };
     });
   }),
 
@@ -1892,9 +1905,9 @@ export const smartBookAdminRouter = router({
     if (updates.memberJoinUrl !== undefined) updateData.memberJoinUrl = updates.memberJoinUrl || null;
     if (updates.teacherBio !== undefined) updateData.teacherBio = updates.teacherBio || null;
     if (updates.mdSharedSearch !== undefined) updateData.mdSharedSearch = updates.mdSharedSearch ? 1 : 0;
-    if (updates.relatedBooks !== undefined) updateData.relatedBooks = JSON.stringify(updates.relatedBooks);
-    if (updates.quickButtonConfig !== undefined) updateData.quickButtonConfig = JSON.stringify(updates.quickButtonConfig);
-    if (updates.tabConfig !== undefined) updateData.tabConfig = JSON.stringify(updates.tabConfig);
+    if (updates.relatedBooks !== undefined) updateData.relatedBooks = updates.relatedBooks; // json 欄位，Drizzle 自動序列化
+    if (updates.quickButtonConfig !== undefined) updateData.quickButtonConfig = updates.quickButtonConfig; // json 欄位，Drizzle 自動序列化
+    if (updates.tabConfig !== undefined) updateData.tabConfig = updates.tabConfig; // json 欄位，Drizzle 自動序列化
 
     // 如果要清除封面
     if (input.clearCover) {
