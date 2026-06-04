@@ -4157,11 +4157,14 @@ ${chapterText}`
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
     const [book] = await db2.select({ batchQaProgress: smartBooks.batchQaProgress }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
     if (!book?.batchQaProgress) return { success: false, message: '找不到進行中的任務' };
-    const prog = book.batchQaProgress as any;
+    // 正確 parse：batchQaProgress 可能是字串（JSON.stringify 存入）或物件（Drizzle json 欄位自動 parse）
+    const rawProg = book.batchQaProgress as any;
+    const prog = typeof rawProg === 'string' ? JSON.parse(rawProg) : rawProg;
     if (prog.type !== 'auto_full' || prog.status !== 'running') {
       return { success: false, message: '目前沒有進行中的全自動任務' };
     }
     // 直接把 status 設為 cancelled，後端 checkCancelled() 會偵測到並停止
+    // 注意：必須用 JSON.stringify 存入，與 saveProgress 一致
     await db2.update(smartBooks).set({
       batchQaProgress: JSON.stringify({ ...prog, status: 'cancelled' }),
     }).where(eq(smartBooks.id, input.bookId));
