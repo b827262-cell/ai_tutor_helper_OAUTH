@@ -50,7 +50,7 @@ interface BookRow {
   createdAt: number | null;
 }
 
-function SubjectCard({ subject }: { subject: Subject }) {
+function SubjectCard({ subject, onMoveUp, onMoveDown }: { subject: Subject; onMoveUp?: () => void; onMoveDown?: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [bookSearch, setBookSearch] = useState("");
@@ -219,6 +219,17 @@ function SubjectCard({ subject }: { subject: Subject }) {
           >
             {subject.isEnabled ? "停用" : "啟用"}
           </Button>
+          {/* 大分類排序按鈕 */}
+          {onMoveUp && (
+            <Button variant="ghost" size="icon" title="上移" onClick={onMoveUp}>
+              <ChevronUp className="w-4 h-4" />
+            </Button>
+          )}
+          {onMoveDown && (
+            <Button variant="ghost" size="icon" title="下移" onClick={onMoveDown}>
+              <ChevronDown className="w-4 h-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -583,6 +594,21 @@ export default function AdminTutorSubjects() {
     },
     onError: (e) => toast.error("自動產生失敗：" + e.message),
   });
+
+  const updateSortMutation = trpc.tutorSubjectsAdmin.update.useMutation({
+    onSuccess: () => utils.tutorSubjectsAdmin.getAll.invalidate(),
+    onError: (e) => toast.error("排序失敗：" + e.message),
+  });
+
+  const handleMoveSubject = (index: number, direction: 'up' | 'down') => {
+    const a = subjects[index];
+    const b = subjects[direction === 'up' ? index - 1 : index + 1];
+    if (!a || !b) return;
+    const sortA = a.sortOrder ?? index;
+    const sortB = b.sortOrder ?? (direction === 'up' ? index - 1 : index + 1);
+    updateSortMutation.mutate({ id: a.id, sortOrder: sortB });
+    updateSortMutation.mutate({ id: b.id, sortOrder: sortA });
+  };
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
