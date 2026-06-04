@@ -4151,6 +4151,23 @@ ${chapterText}`
     return { success: true, jobId, chaptersCount: total, message: `一鍵處理已啟動，共 ${total} 個章節，請稍後查看進度。` };
   }),
   // 終止一鍵處理
+  /** 停止全自動一條龍（auto_full）任務 */
+  cancelAutoFull: adminProcedure.input(z.object({ bookId: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select({ batchQaProgress: smartBooks.batchQaProgress }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book?.batchQaProgress) return { success: false, message: '找不到進行中的任務' };
+    const prog = book.batchQaProgress as any;
+    if (prog.type !== 'auto_full' || prog.status !== 'running') {
+      return { success: false, message: '目前沒有進行中的全自動任務' };
+    }
+    // 直接把 status 設為 cancelled，後端 checkCancelled() 會偵測到並停止
+    await db2.update(smartBooks).set({
+      batchQaProgress: JSON.stringify({ ...prog, status: 'cancelled' }),
+    }).where(eq(smartBooks.id, input.bookId));
+    return { success: true, message: '已發送停止信號，任務將在當前章節完成後停止' };
+  }),
+
   cancelBatchProcess: adminProcedure.input(z.object({ bookId: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -6638,8 +6655,18 @@ print(json.dumps({"pages": len(output)}))
         setImmediate(async () => {
           const db3 = await getDb();
           if (!db3) return;
+          // ── 停止標記：每次更新進度前檢查 DB 中的 status 是否被外部設為 cancelled ──
+          let isCancelled = false;
+          const checkCancelled = async (): Promise<boolean> => {
+            try {
+              const [cur] = await db3.select({ prog: smartBooks.batchQaProgress }).from(smartBooks).where(eq(smartBooks.id, bookId)).limit(1);
+              const prog = cur?.prog ? (typeof cur.prog === 'string' ? JSON.parse(cur.prog) : cur.prog) : null;
+              if (!prog || prog.status === 'cancelled' || prog.jobId !== jobId) { isCancelled = true; return true; }
+            } catch { /* ignore */ }
+            return false;
+          };
           const saveProgress = async (phase: string, step: string, chapterTitle: string,
-            current: number, total: number, extra: Record<string, any> = {}, status: 'running' | 'done' | 'failed' = 'running') => {
+            current: number, total: number, extra: Record<string, any> = {}, status: 'running' | 'done' | 'failed' | 'cancelled' = 'running') => {
             try {
               await db3.update(smartBooks).set({
                 batchQaProgress: JSON.stringify({
@@ -6649,14 +6676,27 @@ print(json.dumps({"pages": len(output)}))
               }).where(eq(smartBooks.id, bookId));
             } catch { /* ignore */ }
           };
+          // ── LLM 呼叫加自動重試（最多 2 次） ──
+          const invokeLLMWithRetry = async (params: Parameters<typeof invokeLLM>[0], retries = 2): Promise<ReturnType<typeof invokeLLM>> => {
+            for (let attempt = 0; attempt <= retries; attempt++) {
+              try { return await invokeLLM(params); }
+              catch (e: any) {
+                if (attempt < retries) await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+                else throw e;
+              }
+            }
+            return invokeLLM(params);
+          };
           try {
             const allChapters2 = await db3.select().from(smartBookChapters)
               .where(eq(smartBookChapters.bookId, bookId))
               .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
             const total2 = allChapters2.length;
             let successQA = 0, successQuiz = 0, successLesson = 0, successSplit = 0, failed = 0, skipped = 0;
-            const updateProgress = async (current: number, step: string, chapterTitle: string, overrideTotal?: number) => {
-              await saveProgress('processing', step, chapterTitle, current, overrideTotal ?? total2, {
+            let completedChapters = 0;
+            const updateProgress = async (step: string, chapterTitle: string) => {
+              if (await checkCancelled()) return;
+              await saveProgress('processing', step, chapterTitle, completedChapters, total2, {
                 chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped,
               });
             };
@@ -6669,7 +6709,8 @@ print(json.dumps({"pages": len(output)}))
               return pages >= 8 && ch.splitStatus !== 'done';
             });
             for (const chapter of toSplit) {
-              await updateProgress(0, `拆分長章節: ${chapter.title}`, chapter.title);
+              if (isCancelled || await checkCancelled()) break;
+              await updateProgress(`拆分長章節: ${chapter.title}`, chapter.title);
               try {
                 await db3.update(smartBookChapters).set({ splitStatus: 'splitting' }).where(eq(smartBookChapters.id, chapter.id));
                 let chapterText = '';
@@ -6680,7 +6721,7 @@ print(json.dumps({"pages": len(output)}))
                 }
                 const totalPgs = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
                 const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPgs / 6)));
-                const splitResp = await invokeLLM({
+                const splitResp = await invokeLLMWithRetry({
                   messages: [
                     { role: 'system', content: '你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。請以JSON陣列格式回傳，不要有任何其他文字。' },
                     { role: 'user', content: `書名：《${title}》\n章節：${chapter.title}（第${chapter.startPage}-${chapter.endPage}頁，共${totalPgs}頁）\n建議拆分為${suggestedCount}個子主題。\n章節內容：\n${chapterText || '（無文字內容，請根據章節標題合理拆分）'}\n請回傳JSON陣列：[{"title":"子主題標題","startPage":起始頁,"endPage":結束頁,"summary":"一句話說明"},...]` },
@@ -6707,12 +6748,15 @@ print(json.dumps({"pages": len(output)}))
                 }
               } catch { failed++; }
             }
+            if (isCancelled) { await saveProgress('cancelled', '已停止', '', completedChapters, total2, {}, 'cancelled'); return; }
             const processChapters = await db3.select().from(smartBookChapters)
               .where(eq(smartBookChapters.bookId, bookId))
               .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
             const processTotal = processChapters.length;
-            for (let ci = 0; ci < processChapters.length; ci++) {
-              const chapter = processChapters[ci];
+            // ── 並行處理：每批 4 個章節同時跑 ──
+            const CONCURRENCY = 4;
+            const processChapter = async (chapter: typeof processChapters[0]) => {
+              if (isCancelled) return;
               let chapterText = '';
               if (fullText && pageIndex) {
                 const startEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.startPage);
@@ -6720,13 +6764,12 @@ print(json.dumps({"pages": len(output)}))
                 if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
                 else if (startEntry) chapterText = fullText.slice(startEntry.startChar, startEntry.startChar + 3000);
               }
-              await updateProgress(ci * 2 + 1, `生成知識點: ${chapter.title}`, chapter.title, processTotal * 2);
+              // 生成知識點
               try {
-                // fill 模式：如果知識點已生成，跳過
                 const skipQa = stages.includes('qa') && mode === 'fill' && chapter.lessonPointsStatus === 'done';
                 if (skipQa) { skipped++; }
                 else if (chapterText.length > 0 && stages.includes('qa')) {
-                  const lessonResp = await invokeLLM({
+                  const lessonResp = await invokeLLMWithRetry({
                     messages: [
                       { role: 'system', content: '你是一位專業的教材編輯，請根據章節內容整理出3-5個核心知識點，每個知識點包含：title（標題）、summary（重點摘要）、example（用例子解釋）、examFocus（考試重點）。以JSON格式回覆：{"points":[...]}' },
                       { role: 'user', content: `章節標題：${chapter.title}\n章節內容：\n${chapterText.slice(0, 4000)}` },
@@ -6767,9 +6810,8 @@ print(json.dumps({"pages": len(output)}))
                   }
                 }
               } catch { failed++; }
-              await updateProgress(ci * 2 + 2, `生成選擇題: ${chapter.title}`, chapter.title, processTotal * 2);
+              // 生成選擇題
               try {
-                // fill 模式：如果選擇題已生成，跳過
                 const existingQuizCount = await db3.select({ cnt: count(smartBookReviewQuestions.id) })
                   .from(smartBookReviewQuestions)
                   .where(and(eq(smartBookReviewQuestions.bookId, bookId), eq(smartBookReviewQuestions.chapterId, chapter.id)));
@@ -6777,7 +6819,7 @@ print(json.dumps({"pages": len(output)}))
                 const skipQuiz = stages.includes('quiz') && mode === 'fill' && hasQuiz;
                 if (skipQuiz) { skipped++; }
                 else if (chapterText.length > 0 && stages.includes('quiz')) {
-                  const quizResp = await invokeLLM({
+                  const quizResp = await invokeLLMWithRetry({
                     messages: [
                       { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、hint（解析）、difficulty（easy/medium/hard）。以JSON格式回覆：{"questions":[...]}` },
                       { role: 'user', content: `章節標題：${chapter.title}\n難度：${difficulty}\n章節內容：\n${chapterText.slice(0, 4000)}` },
@@ -6827,6 +6869,15 @@ print(json.dumps({"pages": len(output)}))
                   if (questions.length > 0) successQuiz++;
                 }
               } catch { failed++; }
+              completedChapters++;
+              await updateProgress(`已完成 ${completedChapters}/${processTotal} 章節`, chapter.title);
+            };
+            // 分批並行執行
+            for (let i = 0; i < processChapters.length; i += CONCURRENCY) {
+              if (isCancelled) break;
+              const batch = processChapters.slice(i, i + CONCURRENCY);
+              await updateProgress(`處理中 ${i + 1}-${Math.min(i + CONCURRENCY, processTotal)}/${processTotal}`, batch[0]?.title || '');
+              await Promise.all(batch.map(ch => processChapter(ch)));
             }
             const finishedAt = Date.now();
             const totalSecs = Math.round((finishedAt - startedAt) / 1000);

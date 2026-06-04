@@ -3949,6 +3949,9 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     },
     onError: (err) => toast.error('一鍵處理失敗：' + err.message),
   });
+  const cancelAutoFull = trpc.smartBookAdmin.cancelAutoFull.useMutation({
+    onError: (err) => toast.error('停止失敗：' + err.message),
+  });
   const cancelBatchProcess = trpc.smartBookAdmin.cancelBatchProcess.useMutation({
     onSuccess: (data) => {
       if (data.success) {
@@ -5768,6 +5771,14 @@ export default function AdminSmartBooks() {
                       </div>
                     );
                   }
+                  if (prog.status === 'cancelled') {
+                    return (
+                      <div className="flex items-center gap-1.5 text-xs text-orange-600 mb-3 bg-orange-50 rounded-lg px-2 py-1.5">
+                        <span className="shrink-0">⏹</span>
+                        <span className="truncate">已停止（已完成 {prog.current}/{prog.total} 章節）</span>
+                      </div>
+                    );
+                  }
                   if (prog.status !== 'running') return null;
                   const phaseLabel: Record<string, string> = {
                     extracting: '提取文字中',
@@ -5777,8 +5788,17 @@ export default function AdminSmartBooks() {
                   return (
                     <div className="flex items-center gap-1.5 text-xs text-blue-600 mb-3 bg-blue-50 rounded-lg px-2 py-1.5">
                       <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                      <span className="truncate">⚡ {phaseLabel[prog.phase] || '全自動處理中'}—{prog.currentStep}</span>
+                      <span className="truncate flex-1">⚡ {phaseLabel[prog.phase] || '全自動處理中'}—{prog.currentStep}</span>
                       {prog.total > 0 && <span className="shrink-0 text-gray-400">{prog.current}/{prog.total}</span>}
+                      <button
+                        onClick={() => cancelAutoFull.mutate({ bookId: book.id }, {
+                          onSuccess: () => { toast.warning('已發送停止信號'); utils.smartBookAdmin.list.invalidate(); }
+                        })}
+                        disabled={cancelAutoFull.isPending}
+                        className="shrink-0 ml-1 px-1.5 py-0.5 bg-red-100 text-red-600 rounded text-xs hover:bg-red-200"
+                      >
+                        {cancelAutoFull.isPending ? '...' : '⏹ 停止'}
+                      </button>
                     </div>
                   );
                 })()}
