@@ -932,6 +932,22 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const subtitles = (subtitlesEnabled && unit?.correctedSrt) ? parseSRT(unit.correctedSrt) : [];
   const currentSubtitle = subtitles.find(s => currentSec >= s.startSec && currentSec <= s.endSec);
 
+  // 暴露影片時間點與 SRT 到 window，供浮動筆記視窗截圖時取用
+  useEffect(() => {
+    (window as any).__videoCurrentSec = currentSec;
+  }, [currentSec]);
+  useEffect(() => {
+    if (unit?.correctedSrt) {
+      (window as any).__videoSrtEntries = parseSRT(unit.correctedSrt);
+    } else {
+      (window as any).__videoSrtEntries = [];
+    }
+    return () => {
+      delete (window as any).__videoCurrentSec;
+      delete (window as any).__videoSrtEntries;
+    };
+  }, [unit?.correctedSrt]);
+
   // 跳轉到知識點時間（通用，支援 YouTube / HLS / MP4）
   const seekTo = useCallback((sec: number) => {
     setVideoSeekTo({ sec, ts: Date.now() });

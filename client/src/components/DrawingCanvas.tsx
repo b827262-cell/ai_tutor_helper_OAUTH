@@ -35,6 +35,7 @@ export interface DrawingCanvasProps {
   appendScreenshot?: string | null; // 插入截圖到現有筆記的最後一頁（以截圖為背景新增一頁）
   onPasteOcr?: (imageBase64: string, onResult: (text: string) => void) => void; // 貼上截圖時選擇 OCR 辨識文字（由父層處理，完成後回傳文字插入畫板）
   saveTriggerRef?: React.MutableRefObject<(() => void) | null>; // 父層可透過此 ref 呼叫內部儲存
+  appendScreenshotTriggerRef?: React.MutableRefObject<((dataUrl: string, srtContext?: string) => void) | null>; // 父層可透過此 ref 觸發插入截圖（影片截圖用）
   isSaving?: boolean; // 父層傳入儲存中狀態，顯示 loading
 }
 
@@ -345,7 +346,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, isSaving = false }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, appendScreenshotTriggerRef, isSaving = false }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1536,6 +1537,73 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     if (saveTriggerRef) saveTriggerRef.current = () => handleSaveRef.current();
     return () => { if (saveTriggerRef) saveTriggerRef.current = null; };
   }, [saveTriggerRef]);
+
+  // 掛載 appendScreenshotTriggerRef，讓父層（FloatingNotepad）可觸發插入影片截圖（含 SRT 字幕文字）
+  const appendScreenshotFnRef = useRef<((dataUrl: string, srtContext?: string) => void) | null>(null);
+  // 定義插入影片截圖的函數（新增一頁并貼入截圖）
+  const doAppendVideoScreenshot = useCallback((dataUrl: string, srtContext?: string) => {
+    // 儲存目前頁
+    pagesRef.current[currentPage] = {
+      items: [...itemsRef.current],
+      textItems: [...textItemsRef.current],
+      imageItems: [...imageItemsRef.current],
+      stickyNotes: stickyNotes,
+    };
+    pageTemplatesRef.current[currentPage] = bgTemplateRef.current;
+    // 新增空白頁
+    const newPageIdx = pagesRef.current.length;
+    pagesRef.current.push({ items: [], textItems: [], imageItems: [], stickyNotes: [] });
+    pageTemplatesRef.current.push('blank' as BackgroundTemplate);
+    pageBgImagesRef.current[newPageIdx] = null;
+    // 切換到新頁
+    itemsRef.current = [];
+    textItemsRef.current = []; setTextItems([]);
+    imageItemsRef.current = []; setImageItems([]);
+    setStickyNotes([]);
+    bgImageRef.current = null;
+    setBgImageNaturalSize(null);
+    setBgImageLoaded(false);
+    setBgTemplate('blank');
+    bgTemplateRef.current = 'blank';
+    setCurrentPage(newPageIdx);
+    setTotalPages(pagesRef.current.length);
+    setHasContent(false);
+    setSelectedId(null); selectedIdRef.current = null;
+    redrawAll();
+    redrawBg();
+    // 延遲貼入截圖
+    setTimeout(() => {
+      if (insertImageFromDataUrlRef.current) {
+        insertImageFromDataUrlRef.current(dataUrl);
+      }
+      // 若有 SRT 字幕，在截圖下方插入文字注解
+      if (srtContext && srtContext.trim()) {
+        setTimeout(() => {
+          // 將字幕内容存入一個文字物件
+          const textItem: TextItem = {
+            id: `srt-${Date.now()}`,
+            type: 'text',
+            x: 10,
+            y: 10,
+            text: `🎥 ${srtContext}`,
+            fontSize: 13,
+            color: '#1e40af',
+          };
+          textItemsRef.current = [...textItemsRef.current, textItem];
+          setTextItems([...textItemsRef.current]);
+          redrawAll();
+        }, 300);
+      }
+    }, 200);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, stickyNotes]);
+  appendScreenshotFnRef.current = doAppendVideoScreenshot;
+  useEffect(() => {
+    if (appendScreenshotTriggerRef) {
+      appendScreenshotTriggerRef.current = (dataUrl, srtContext) => appendScreenshotFnRef.current?.(dataUrl, srtContext);
+    }
+    return () => { if (appendScreenshotTriggerRef) appendScreenshotTriggerRef.current = null; };
+  }, [appendScreenshotTriggerRef]);
 
   // ── 工具按鈕配置 ──────────────────────────────────────────────────────────
   // 主要工具（常駐）
