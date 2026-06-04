@@ -4710,6 +4710,18 @@ ${chapterText}`
     return { success: true };
   }),
 
+  /** 批次更新分類排序 */
+  reorderCategories: adminProcedure.input(z.object({
+    orders: z.array(z.object({ id: z.number(), sortOrder: z.number() })),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    for (const { id, sortOrder } of input.orders) {
+      await db2.update(smartBookCategories).set({ sortOrder }).where(eq(smartBookCategories.id, id));
+    }
+    return { success: true };
+  }),
+
   /** 設定書本的分類 */
   setBookCategory: adminProcedure.input(z.object({
     bookId: z.number(),
