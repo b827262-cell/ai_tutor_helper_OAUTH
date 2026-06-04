@@ -5383,6 +5383,8 @@ ${chapterText}`
       author: z.string().optional(),
     })),
     categoryId: z.number().nullable().optional(), // 統一設定分類
+    autoProcess: z.boolean().optional().default(false), // 是否全自動一條龍處理
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).optional().default('mixed'),
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -5457,7 +5459,262 @@ ${chapterText}`
           const bookId = (result as any).insertId;
 
           // 背景處理（不等待）
-          processBookAsync(bookId, tmpPath).catch(console.error);
+          if (input.autoProcess) {
+            // 全自動一條龍：提取文字 → 偵測章節 → 拆節 → 知識點 → 選擇題
+            const jobId = `auto-full-${bookId}-${Date.now()}`;
+            const startedAt = Date.now();
+            const difficulty = input.difficulty ?? 'mixed';
+            const bookTitle = file.title;
+            await db2.update(smartBooks).set({
+              batchQaProgress: JSON.stringify({
+                jobId, type: 'auto_full', bookId,
+                phase: 'extracting', current: 0, total: 0,
+                currentStep: '正在提取 PDF 文字...', currentChapter: '',
+                status: 'running',
+                successQA: 0, successQuiz: 0, successLesson: 0, successSplit: 0,
+                failed: 0, skipped: 0, startedAt, chaptersDetected: 0,
+              })
+            }).where(eq(smartBooks.id, bookId));
+            const autoTmpPath = path.join(os.tmpdir(), `auto-full-${bookId}-${Date.now()}.pdf`);
+            fs.writeFileSync(autoTmpPath, fileBuffer);
+            setImmediate(async () => {
+              const db3 = await getDb();
+              if (!db3) return;
+              const saveProgress = async (phase: string, step: string, chapterTitle: string,
+                current: number, total: number, extra: Record<string, any> = {}, status: 'running' | 'done' | 'failed' = 'running') => {
+                try {
+                  await db3.update(smartBooks).set({
+                    batchQaProgress: JSON.stringify({
+                      jobId, type: 'auto_full', bookId, phase, current, total,
+                      currentStep: step, currentChapter: chapterTitle, status, startedAt, ...extra,
+                    })
+                  }).where(eq(smartBooks.id, bookId));
+                } catch { /* ignore */ }
+              };
+              try {
+                await saveProgress('extracting', '正在提取 PDF 文字與書籤...', '', 0, 0);
+                const totalPages = await getPdfPageCount(autoTmpPath);
+                const { fullText, pageIndex } = await extractPdfTextWithPages(autoTmpPath, totalPages);
+                const pdfToc = await extractPdfToc(autoTmpPath);
+                await db3.update(smartBooks).set({
+                  totalPages, extractedText: fullText,
+                  pageIndex: pageIndex as any, pdfToc: pdfToc as any,
+                  processingStep: `已提取 ${totalPages} 頁文字`,
+                }).where(eq(smartBooks.id, bookId));
+                await saveProgress('detecting', '正在偵測章節大綱...', '', 0, 0);
+                const chapters = await detectChapters(fullText, totalPages, pageIndex, autoTmpPath, 0,
+                  pdfToc.length > 0 ? pdfToc : undefined);
+                if (chapters.length === 0) throw new Error('無法偵測到章節');
+                const chapterDbIds: number[] = [];
+                for (let i = 0; i < chapters.length; i++) {
+                  const ch = chapters[i];
+                  const [chResult] = await db3.insert(smartBookChapters).values({
+                    bookId, chapterNumber: ch.chapterNumber, title: ch.title,
+                    startPage: ch.startPage, endPage: ch.endPage, sortOrder: i,
+                  });
+                  chapterDbIds.push((chResult as any).insertId);
+                }
+                for (let i = 0; i < chapters.length; i++) {
+                  const ch = chapters[i];
+                  if (ch.sections && ch.sections.length > 0) {
+                    for (const sec of ch.sections) {
+                      await db3.insert(smartBookChapters).values({
+                        bookId, chapterNumber: ch.chapterNumber, title: sec.title,
+                        startPage: sec.startPage, endPage: sec.endPage, sortOrder: sec.sortOrder,
+                        parentChapterId: chapterDbIds[i],
+                      });
+                    }
+                  }
+                }
+                await db3.update(smartBooks).set({
+                  processingStatus: 'ready',
+                  processingStep: `處理完成：${totalPages} 頁，${chapters.length} 個章節`,
+                }).where(eq(smartBooks.id, bookId));
+                await saveProgress('processing', `已偵測 ${chapters.length} 個章節，開始一鍵處理...`, '', 0, chapters.length, { chaptersDetected: chapters.length });
+                const allChapters2 = await db3.select().from(smartBookChapters)
+                  .where(eq(smartBookChapters.bookId, bookId))
+                  .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+                const total2 = allChapters2.length;
+                let successQA = 0, successQuiz = 0, successLesson = 0, successSplit = 0, failed = 0, skipped = 0;
+                const updateProgress = async (current: number, step: string, chapterTitle: string) => {
+                  await saveProgress('processing', step, chapterTitle, current, total2, {
+                    chaptersDetected: chapters.length, successQA, successQuiz, successLesson, successSplit, failed, skipped,
+                  });
+                };
+                const hasExistingSections = allChapters2.some(ch => ch.parentChapterId !== null);
+                const mainChapters2 = await db3.select().from(smartBookChapters)
+                  .where(and(eq(smartBookChapters.bookId, bookId), isNull(smartBookChapters.parentChapterId)))
+                  .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+                const toSplit = hasExistingSections ? [] : mainChapters2.filter(ch => {
+                  const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
+                  return pages >= 8 && ch.splitStatus !== 'done';
+                });
+                for (const chapter of toSplit) {
+                  await updateProgress(0, `拆分長章節: ${chapter.title}`, chapter.title);
+                  try {
+                    await db3.update(smartBookChapters).set({ splitStatus: 'splitting' }).where(eq(smartBookChapters.id, chapter.id));
+                    let chapterText = '';
+                    if (fullText && pageIndex) {
+                      const startEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.startPage);
+                      const endEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.endPage);
+                      if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+                    }
+                    const totalPgs = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
+                    const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPgs / 6)));
+                    const splitResp = await invokeLLM({
+                      messages: [
+                        { role: 'system', content: '你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。請以JSON陣列格式回傳，不要有任何其他文字。' },
+                        { role: 'user', content: `書名：《${bookTitle}》\n章節：${chapter.title}（第${chapter.startPage}-${chapter.endPage}頁，共${totalPgs}頁）\n建議拆分為${suggestedCount}個子主題。\n章節內容：\n${chapterText || '（無文字內容，請根據章節標題合理拆分）'}\n請回傳JSON陣列：[{"title":"子主題標題","startPage":起始頁,"endPage":結束頁,"summary":"一句話說明"},...]` },
+                      ],
+                    });
+                    const splitContent = splitResp?.choices?.[0]?.message?.content || '';
+                    let subTopics: Array<{ title: string; startPage: number; endPage: number; summary?: string }> = [];
+                    try {
+                      const jsonMatch = splitContent.match(/\[.*\]/s);
+                      if (jsonMatch) subTopics = JSON.parse(jsonMatch[0]);
+                    } catch { /* ignore */ }
+                    if (subTopics.length >= 2) {
+                      for (let si = 0; si < subTopics.length; si++) {
+                        const st = subTopics[si];
+                        await db3.insert(smartBookChapters).values({
+                          bookId, chapterNumber: chapter.chapterNumber, title: st.title,
+                          startPage: Math.max(chapter.startPage, st.startPage || chapter.startPage),
+                          endPage: Math.min(chapter.endPage || chapter.startPage, st.endPage || chapter.endPage || chapter.startPage),
+                          sortOrder: chapter.sortOrder * 100 + si, parentChapterId: chapter.id,
+                        });
+                      }
+                      await db3.update(smartBookChapters).set({ splitStatus: 'done' }).where(eq(smartBookChapters.id, chapter.id));
+                      successSplit++;
+                    }
+                  } catch { failed++; }
+                }
+                const processChapters = await db3.select().from(smartBookChapters)
+                  .where(eq(smartBookChapters.bookId, bookId))
+                  .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+                const processTotal = processChapters.length;
+                for (let ci = 0; ci < processChapters.length; ci++) {
+                  const chapter = processChapters[ci];
+                  let chapterText = '';
+                  if (fullText && pageIndex) {
+                    const startEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.startPage);
+                    const endEntry = (pageIndex as any[]).find((p: any) => p.page === (chapter.endPage || chapter.startPage));
+                    if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
+                    else if (startEntry) chapterText = fullText.slice(startEntry.startChar, startEntry.startChar + 3000);
+                  }
+                  await updateProgress(ci + 1, `生成知識點: ${chapter.title}`, chapter.title);
+                  try {
+                    if (chapterText.length > 0) {
+                      const lessonResp = await invokeLLM({
+                        messages: [
+                          { role: 'system', content: '你是一位專業的教材編輯，請根據章節內容整理出3-5個核心知識點，每個知識點包含：title（標題）、summary（重點摘要）、example（用例子解釋）、examFocus（考試重點）。以JSON格式回覆：{"points":[...]}' },
+                          { role: 'user', content: `章節標題：${chapter.title}\n章節內容：\n${chapterText.slice(0, 4000)}` },
+                        ],
+                        response_format: {
+                          type: 'json_schema',
+                          json_schema: {
+                            name: 'lesson_points', strict: true,
+                            schema: {
+                              type: 'object',
+                              properties: {
+                                points: {
+                                  type: 'array',
+                                  items: {
+                                    type: 'object',
+                                    properties: {
+                                      title: { type: 'string' }, summary: { type: 'string' },
+                                      example: { type: 'string' }, examFocus: { type: 'string' },
+                                    },
+                                    required: ['title', 'summary', 'example', 'examFocus'],
+                                    additionalProperties: false,
+                                  },
+                                },
+                              },
+                              required: ['points'], additionalProperties: false,
+                            },
+                          },
+                        },
+                      });
+                      const lessonContent = lessonResp?.choices?.[0]?.message?.content || '';
+                      let points: any[] = [];
+                      try { points = JSON.parse(lessonContent)?.points || []; } catch { /* ignore */ }
+                      if (points.length > 0) {
+                        await db3.update(smartBookChapters).set({
+                          lessonPoints: JSON.stringify(points), lessonPointsStatus: 'done',
+                        }).where(eq(smartBookChapters.id, chapter.id));
+                        successLesson++;
+                      }
+                    }
+                  } catch { failed++; }
+                  await updateProgress(ci + 1, `生成選擇題: ${chapter.title}`, chapter.title);
+                  try {
+                    if (chapterText.length > 0) {
+                      const quizResp = await invokeLLM({
+                        messages: [
+                          { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、hint（解析）、difficulty（easy/medium/hard）。以JSON格式回覆：{"questions":[...]}` },
+                          { role: 'user', content: `章節標題：${chapter.title}\n難度：${difficulty}\n章節內容：\n${chapterText.slice(0, 4000)}` },
+                        ],
+                        response_format: {
+                          type: 'json_schema',
+                          json_schema: {
+                            name: 'quiz_questions', strict: true,
+                            schema: {
+                              type: 'object',
+                              properties: {
+                                questions: {
+                                  type: 'array',
+                                  items: {
+                                    type: 'object',
+                                    properties: {
+                                      question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } },
+                                      correctIndex: { type: 'number' }, hint: { type: 'string' }, difficulty: { type: 'string' },
+                                    },
+                                    required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
+                                    additionalProperties: false,
+                                  },
+                                },
+                              },
+                              required: ['questions'], additionalProperties: false,
+                            },
+                          },
+                        },
+                      });
+                      const quizContent = quizResp?.choices?.[0]?.message?.content || '';
+                      let questions: any[] = [];
+                      try { questions = JSON.parse(quizContent)?.questions || []; } catch { /* ignore */ }
+                      for (const q of questions) {
+                        const hash = createHash('sha256').update((q.question || '') + JSON.stringify(q.options || [])).digest('hex');
+                        const existingH = await db3.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
+                          .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
+                        if (existingH.length === 0) {
+                          const diffVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : (difficulty === 'mixed' ? 'medium' : difficulty)) as 'easy' | 'medium' | 'hard';
+                          await db3.insert(smartBookReviewQuestions).values({
+                            bookId, chapterId: chapter.id,
+                            question: q.question || '', options: q.options || [],
+                            correctIndex: q.correctIndex ?? 0, hint: q.hint || '',
+                            difficulty: diffVal, contentHash: hash,
+                          });
+                        }
+                      }
+                      if (questions.length > 0) successQuiz++;
+                    }
+                  } catch { failed++; }
+                }
+                await saveProgress('done', '全部完成！', '', processTotal, processTotal, {
+                  chaptersDetected: chapters.length, successQA, successQuiz, successLesson, successSplit, failed, skipped, finishedAt: Date.now(),
+                }, 'done');
+              } catch (e: any) {
+                await saveProgress('failed', `處理失敗：${e?.message || '未知錯誤'}`, '', 0, 0, {}, 'failed');
+                await db3.update(smartBooks).set({
+                  processingStatus: 'failed',
+                  processingStep: `自動處理失敗：${e?.message}`,
+                }).where(eq(smartBooks.id, bookId));
+              } finally {
+                try { fs.unlinkSync(autoTmpPath); } catch {}
+              }
+            });
+          } else {
+            processBookAsync(bookId, tmpPath).catch(console.error);
+          }
 
           results.push({ fileName: file.fileName, bookId, success: true });
         }
@@ -6276,7 +6533,232 @@ print(json.dumps({"pages": len(output)}))
       if (!page) return { url: null };
       return { url: page.pageUrl };
     }),
-
+  /** 對已就緒的多本書批次觸發全自動一條龍處理 */
+  batchAutoProcess: adminProcedure.input(z.object({
+    bookIds: z.array(z.number()),
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).optional().default('mixed'),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const results: Array<{ bookId: number; success: boolean; error?: string }> = [];
+    for (const bookId of input.bookIds) {
+      try {
+        const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, bookId)).limit(1);
+        if (!book) { results.push({ bookId, success: false, error: '書本不存在' }); continue; }
+        if (book.processingStatus !== 'ready') { results.push({ bookId, success: false, error: `狀態非 ready（${book.processingStatus}）` }); continue; }
+        const jobId = `auto-full-${bookId}-${Date.now()}`;
+        const startedAt = Date.now();
+        const difficulty = input.difficulty ?? 'mixed';
+        const fullText = book.extractedText || '';
+        const pageIndex = (book.pageIndex as any) || [];
+        const title = book.title;
+        await db2.update(smartBooks).set({
+          batchQaProgress: JSON.stringify({
+            jobId, type: 'auto_full', bookId,
+            phase: 'processing', current: 0, total: 0,
+            currentStep: '準備開始一鍵處理...', currentChapter: '',
+            status: 'running',
+            successQA: 0, successQuiz: 0, successLesson: 0, successSplit: 0,
+            failed: 0, skipped: 0, startedAt, chaptersDetected: 0,
+          })
+        }).where(eq(smartBooks.id, bookId));
+        setImmediate(async () => {
+          const db3 = await getDb();
+          if (!db3) return;
+          const saveProgress = async (phase: string, step: string, chapterTitle: string,
+            current: number, total: number, extra: Record<string, any> = {}, status: 'running' | 'done' | 'failed' = 'running') => {
+            try {
+              await db3.update(smartBooks).set({
+                batchQaProgress: JSON.stringify({
+                  jobId, type: 'auto_full', bookId, phase, current, total,
+                  currentStep: step, currentChapter: chapterTitle, status, startedAt, ...extra,
+                })
+              }).where(eq(smartBooks.id, bookId));
+            } catch { /* ignore */ }
+          };
+          try {
+            const allChapters2 = await db3.select().from(smartBookChapters)
+              .where(eq(smartBookChapters.bookId, bookId))
+              .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+            const total2 = allChapters2.length;
+            let successQA = 0, successQuiz = 0, successLesson = 0, successSplit = 0, failed = 0, skipped = 0;
+            const updateProgress = async (current: number, step: string, chapterTitle: string) => {
+              await saveProgress('processing', step, chapterTitle, current, total2, {
+                chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped,
+              });
+            };
+            const hasExistingSections = allChapters2.some(ch => ch.parentChapterId !== null);
+            const mainChapters2 = await db3.select().from(smartBookChapters)
+              .where(and(eq(smartBookChapters.bookId, bookId), isNull(smartBookChapters.parentChapterId)))
+              .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+            const toSplit = hasExistingSections ? [] : mainChapters2.filter(ch => {
+              const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
+              return pages >= 8 && ch.splitStatus !== 'done';
+            });
+            for (const chapter of toSplit) {
+              await updateProgress(0, `拆分長章節: ${chapter.title}`, chapter.title);
+              try {
+                await db3.update(smartBookChapters).set({ splitStatus: 'splitting' }).where(eq(smartBookChapters.id, chapter.id));
+                let chapterText = '';
+                if (fullText && pageIndex) {
+                  const startEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.startPage);
+                  const endEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.endPage);
+                  if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+                }
+                const totalPgs = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
+                const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPgs / 6)));
+                const splitResp = await invokeLLM({
+                  messages: [
+                    { role: 'system', content: '你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。請以JSON陣列格式回傳，不要有任何其他文字。' },
+                    { role: 'user', content: `書名：《${title}》\n章節：${chapter.title}（第${chapter.startPage}-${chapter.endPage}頁，共${totalPgs}頁）\n建議拆分為${suggestedCount}個子主題。\n章節內容：\n${chapterText || '（無文字內容，請根據章節標題合理拆分）'}\n請回傳JSON陣列：[{"title":"子主題標題","startPage":起始頁,"endPage":結束頁,"summary":"一句話說明"},...]` },
+                  ],
+                });
+                const splitContent = splitResp?.choices?.[0]?.message?.content || '';
+                let subTopics: Array<{ title: string; startPage: number; endPage: number; summary?: string }> = [];
+                try {
+                  const jsonMatch = splitContent.match(/\[.*\]/s);
+                  if (jsonMatch) subTopics = JSON.parse(jsonMatch[0]);
+                } catch { /* ignore */ }
+                if (subTopics.length >= 2) {
+                  for (let si = 0; si < subTopics.length; si++) {
+                    const st = subTopics[si];
+                    await db3.insert(smartBookChapters).values({
+                      bookId, chapterNumber: chapter.chapterNumber, title: st.title,
+                      startPage: Math.max(chapter.startPage, st.startPage || chapter.startPage),
+                      endPage: Math.min(chapter.endPage || chapter.startPage, st.endPage || chapter.endPage || chapter.startPage),
+                      sortOrder: chapter.sortOrder * 100 + si, parentChapterId: chapter.id,
+                    });
+                  }
+                  await db3.update(smartBookChapters).set({ splitStatus: 'done' }).where(eq(smartBookChapters.id, chapter.id));
+                  successSplit++;
+                }
+              } catch { failed++; }
+            }
+            const processChapters = await db3.select().from(smartBookChapters)
+              .where(eq(smartBookChapters.bookId, bookId))
+              .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
+            const processTotal = processChapters.length;
+            for (let ci = 0; ci < processChapters.length; ci++) {
+              const chapter = processChapters[ci];
+              let chapterText = '';
+              if (fullText && pageIndex) {
+                const startEntry = (pageIndex as any[]).find((p: any) => p.page === chapter.startPage);
+                const endEntry = (pageIndex as any[]).find((p: any) => p.page === (chapter.endPage || chapter.startPage));
+                if (startEntry && endEntry) chapterText = fullText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
+                else if (startEntry) chapterText = fullText.slice(startEntry.startChar, startEntry.startChar + 3000);
+              }
+              await updateProgress(ci + 1, `生成知識點: ${chapter.title}`, chapter.title);
+              try {
+                if (chapterText.length > 0) {
+                  const lessonResp = await invokeLLM({
+                    messages: [
+                      { role: 'system', content: '你是一位專業的教材編輯，請根據章節內容整理出3-5個核心知識點，每個知識點包含：title（標題）、summary（重點摘要）、example（用例子解釋）、examFocus（考試重點）。以JSON格式回覆：{"points":[...]}' },
+                      { role: 'user', content: `章節標題：${chapter.title}\n章節內容：\n${chapterText.slice(0, 4000)}` },
+                    ],
+                    response_format: {
+                      type: 'json_schema',
+                      json_schema: {
+                        name: 'lesson_points', strict: true,
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            points: {
+                              type: 'array',
+                              items: {
+                                type: 'object',
+                                properties: {
+                                  title: { type: 'string' }, summary: { type: 'string' },
+                                  example: { type: 'string' }, examFocus: { type: 'string' },
+                                },
+                                required: ['title', 'summary', 'example', 'examFocus'],
+                                additionalProperties: false,
+                              },
+                            },
+                          },
+                          required: ['points'], additionalProperties: false,
+                        },
+                      },
+                    },
+                  });
+                  const lessonContent = lessonResp?.choices?.[0]?.message?.content || '';
+                  let points: any[] = [];
+                  try { points = JSON.parse(lessonContent)?.points || []; } catch { /* ignore */ }
+                  if (points.length > 0) {
+                    await db3.update(smartBookChapters).set({
+                      lessonPoints: JSON.stringify(points), lessonPointsStatus: 'done',
+                    }).where(eq(smartBookChapters.id, chapter.id));
+                    successLesson++;
+                  }
+                }
+              } catch { failed++; }
+              await updateProgress(ci + 1, `生成選擇題: ${chapter.title}`, chapter.title);
+              try {
+                if (chapterText.length > 0) {
+                  const quizResp = await invokeLLM({
+                    messages: [
+                      { role: 'system', content: `你是一位專業的出題老師。請根據章節內容生成 5 道選擇題，每題包含：question（題目）、options（4個選項）、correctIndex（0-based正確答案索引）、hint（解析）、difficulty（easy/medium/hard）。以JSON格式回覆：{"questions":[...]}` },
+                      { role: 'user', content: `章節標題：${chapter.title}\n難度：${difficulty}\n章節內容：\n${chapterText.slice(0, 4000)}` },
+                    ],
+                    response_format: {
+                      type: 'json_schema',
+                      json_schema: {
+                        name: 'quiz_questions', strict: true,
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            questions: {
+                              type: 'array',
+                              items: {
+                                type: 'object',
+                                properties: {
+                                  question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } },
+                                  correctIndex: { type: 'number' }, hint: { type: 'string' }, difficulty: { type: 'string' },
+                                },
+                                required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
+                                additionalProperties: false,
+                              },
+                            },
+                          },
+                          required: ['questions'], additionalProperties: false,
+                        },
+                      },
+                    },
+                  });
+                  const quizContent = quizResp?.choices?.[0]?.message?.content || '';
+                  let questions: any[] = [];
+                  try { questions = JSON.parse(quizContent)?.questions || []; } catch { /* ignore */ }
+                  for (const q of questions) {
+                    const hash = createHash('sha256').update((q.question || '') + JSON.stringify(q.options || [])).digest('hex');
+                    const existingH = await db3.select({ id: smartBookReviewQuestions.id }).from(smartBookReviewQuestions)
+                      .where(eq(smartBookReviewQuestions.contentHash, hash)).limit(1);
+                    if (existingH.length === 0) {
+                      const diffVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : (difficulty === 'mixed' ? 'medium' : difficulty)) as 'easy' | 'medium' | 'hard';
+                      await db3.insert(smartBookReviewQuestions).values({
+                        bookId, chapterId: chapter.id,
+                        question: q.question || '', options: q.options || [],
+                        correctIndex: q.correctIndex ?? 0, hint: q.hint || '',
+                        difficulty: diffVal, contentHash: hash,
+                      });
+                    }
+                  }
+                  if (questions.length > 0) successQuiz++;
+                }
+              } catch { failed++; }
+            }
+            await saveProgress('done', '全部完成！', '', processTotal, processTotal, {
+              chaptersDetected: total2, successQA, successQuiz, successLesson, successSplit, failed, skipped, finishedAt: Date.now(),
+            }, 'done');
+          } catch (e: any) {
+            await saveProgress('failed', `處理失敗：${e?.message || '未知錯誤'}`, '', 0, 0, {}, 'failed');
+          }
+        });
+        results.push({ bookId, success: true });
+      } catch (err: any) {
+        results.push({ bookId, success: false, error: err.message });
+      }
+    }
+    return { results, successCount: results.filter(r => r.success).length, failCount: results.filter(r => !r.success).length };
+  }),
 });
 
 // ===== 學生路由 =====

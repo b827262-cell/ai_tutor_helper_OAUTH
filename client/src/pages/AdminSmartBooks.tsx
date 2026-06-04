@@ -5041,25 +5041,25 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const utils = trpc.useUtils();
   const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
-  const [files, setFiles] = useState<Array<{ file: File; title: string; id: string }>>([]);
+    const [files, setFiles] = useState<Array<{ file: File; title: string; id: string }>>([]);
   const [categoryId, setCategoryId] = useState<string>('none');
   const [uploading, setUploading] = useState(false);
   const [results, setResults] = useState<Array<{ fileName: string; success: boolean; error?: string }> | null>(null);
-
+  const [autoProcess, setAutoProcess] = useState(true);
+  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed');
   const batchUpload = trpc.smartBookAdmin.batchUpload.useMutation({
     onSuccess: (data) => {
       utils.smartBookAdmin.list.invalidate();
       setResults(data.results);
       setUploading(false);
       if (data.failCount === 0) {
-        toast.success(`批次上傳完成！共 ${data.successCount} 本書本建立中`);
+        toast.success(autoProcess ? `批次上傳完成！共 ${data.successCount} 本書本正在全自動處理中 🚀` : `批次上傳完成！共 ${data.successCount} 本書本建立中`);
       } else {
         toast.warning(`完成 ${data.successCount} 本，${data.failCount} 本失敗`);
       }
     },
     onError: (err) => { toast.error('上傳失敗：' + err.message); setUploading(false); },
   });
-
   const handleClose = () => {
     setFiles([]);
     setCategoryId('none');
@@ -5094,7 +5094,7 @@ function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => vo
         return { pdfBase64: base64, fileName: file.name, title };
       }));
       const catId = categoryId !== 'none' ? parseInt(categoryId) : null;
-      batchUpload.mutate({ files: filePayloads, categoryId: catId });
+      batchUpload.mutate({ files: filePayloads, categoryId: catId, autoProcess, difficulty });
     } catch (err: any) {
       toast.error('轉換失敗：' + err.message);
       setUploading(false);
@@ -5114,6 +5114,15 @@ function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => vo
         {results ? (
           // 上傳結果
           <div className="flex-1 overflow-y-auto space-y-2 py-2">
+            {autoProcess && results.some(r => r.success) && (
+              <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 mb-2">
+                <span className="text-base">⚡</span>
+                <div>
+                  <p className="text-sm font-medium text-indigo-700">全自動一條龍處理中...</p>
+                  <p className="text-xs text-indigo-500">後台正在自動提取文字、偵測章節、整理重點、生成選擇題，請稍候。可關閉此視窗，在書本卡片上查看進度。</p>
+                </div>
+              </div>
+            )}
             <p className="text-sm text-gray-500 mb-3">
               共 {results.filter(r => r.success).length} 本建立成功，{results.filter(r => !r.success).length} 本失敗
             </p>
@@ -5131,6 +5140,48 @@ function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto space-y-4 py-2">
+            {/* 全自動一條龍開關 */}
+            <div className="flex items-center gap-3 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl px-4 py-3 border border-indigo-200">
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">⚡</span>
+                  <span className="text-sm font-semibold text-indigo-700">全自動一條龍模式</span>
+                  <span className="text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full">推薦</span>
+                </div>
+                <p className="text-xs text-gray-500 mt-0.5">上傳後自動：提取文字 → 偵測章節 → 拆節 → 整理重點/考點/例子 → 生成選擇題</p>
+              </div>
+              <button
+                onClick={() => setAutoProcess(v => !v)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  autoProcess ? 'bg-indigo-600' : 'bg-gray-300'
+                }`}
+              >
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  autoProcess ? 'translate-x-6' : 'translate-x-1'
+                }`} />
+              </button>
+            </div>
+            {/* 難度設定（全自動模式才顯示） */}
+            {autoProcess && (
+              <div className="flex items-center gap-3">
+                <label className="text-sm font-medium text-gray-700 shrink-0">出題難度</label>
+                <div className="flex gap-2">
+                  {(['easy', 'medium', 'hard', 'mixed'] as const).map(d => (
+                    <button
+                      key={d}
+                      onClick={() => setDifficulty(d)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                        difficulty === d
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
+                      }`}
+                    >
+                      {{ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {/* 分類選擇 */}
             <div className="flex items-center gap-3">
               <label className="text-sm font-medium text-gray-700 shrink-0">統一分類</label>
@@ -5217,8 +5268,8 @@ function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => vo
                 disabled={files.length === 0 || uploading}
               >
                 {uploading
-                  ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />上傳中（{files.length} 本）...</>
-                  : <><Upload className="w-4 h-4 mr-1" />開始上傳（{files.length} 本）</>}
+                  ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />{autoProcess ? `全自動處理中（${files.length} 本）...` : `上傳中（${files.length} 本）...`}</>
+                  : <><Upload className="w-4 h-4 mr-1" />{autoProcess ? `⚡ 全自動一條龍（${files.length} 本）` : `開始上傳（${files.length} 本）`}</>}
               </Button>
             </>
           )}
@@ -5377,6 +5428,13 @@ export default function AdminSmartBooks() {
     },
   });
   const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
+  const batchAutoProcess = trpc.smartBookAdmin.batchAutoProcess.useMutation({
+    onSuccess: (data) => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success(`已啟動 ${data.successCount} 本書本的全自動一條龍處理 ⚡`);
+    },
+    onError: (err) => toast.error('啟動失敗：' + err.message),
+  });
   const setBookCategory = trpc.smartBookAdmin.setBookCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.list.invalidate(); toast.success('分類已設定'); setSetCategoryBookId(null); },
     onError: (e) => toast.error('設定分類失敗：' + e.message),
@@ -5478,6 +5536,21 @@ export default function AdminSmartBooks() {
             <Upload className="w-4 h-4 mr-1" />
             批次上傳
           </Button>
+          {/* 批次全自動一條龍按鈕：對所有就緒書本觸發全流程 */}
+          {books && books.some(b => b.processingStatus === 'ready' && !(b as any).batchQaProgress?.status?.includes('running')) && (
+            <Button
+              variant="outline"
+              className="text-indigo-600 border-indigo-300 hover:bg-indigo-50"
+              onClick={() => {
+                const readyIds = (books || []).filter(b => b.processingStatus === 'ready').map(b => b.id);
+                batchAutoProcess.mutate({ bookIds: readyIds, difficulty: 'mixed' });
+              }}
+              disabled={batchAutoProcess.isPending}
+            >
+              <Zap className="w-4 h-4 mr-1" />
+              批次全自動（{(books || []).filter(b => b.processingStatus === 'ready').length}本）
+            </Button>
+          )}
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
             上傳書本
@@ -5670,6 +5743,25 @@ export default function AdminSmartBooks() {
                       重新處理
                     </Button>
                   )}
+                  {/* 全自動一條龍按鈕：就緒且沒有在跑時顯示 */}
+                  {book.processingStatus === 'ready' && (() => {
+                    const prog = (book as any).batchQaProgress;
+                    const isRunning = prog && typeof prog === 'object' && prog.status === 'running';
+                    const isDone = prog && typeof prog === 'object' && prog.status === 'done';
+                    if (isRunning) return null;
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={`text-xs ${isDone ? 'text-green-600 border-green-300 hover:bg-green-50' : 'text-indigo-600 border-indigo-300 hover:bg-indigo-50'}`}
+                        title="全自動一條龍：拆節+知識點+選擇題"
+                        onClick={() => batchAutoProcess.mutate({ bookIds: [book.id], difficulty: 'mixed' })}
+                        disabled={batchAutoProcess.isPending}
+                      >
+                        {isDone ? <CheckCircle className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
+                      </Button>
+                    );
+                  })()}
                   <Button
                     variant="outline"
                     size="sm"
