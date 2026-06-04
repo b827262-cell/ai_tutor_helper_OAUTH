@@ -5381,8 +5381,8 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                   ) : (
                     <>
                       <div className="flex flex-col gap-0.5">
-                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移">▲</button>
-                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === arr.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移">▼</button>
+                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移"><ArrowUp className="w-3 h-3" /></Button>
+                        <Button size="sm" variant="ghost" className="h-5 w-5 p-0" disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移"><ArrowDown className="w-3 h-3" /></Button>
                       </div>
                       <span className="text-lg w-8 text-center">{cat.icon}</span>
                       <span className="flex-1 font-medium text-sm">{cat.name}</span>
