@@ -27,7 +27,7 @@ function SubjectList({
 }: {
   onSelectSubject: (subject: { id: number; name: string; iconEmoji: string | null }) => void;
 }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
   const [showCreditRules, setShowCreditRules] = useState(false);
   const [, navigate] = useLocation();
@@ -150,7 +150,7 @@ function SubjectList({
           </>
         ) : (
           <>
-            {booksLoading ? (
+            {(booksLoading || authLoading) ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
                 {[1, 2, 3, 4].map((i) => (
                   <div key={i} className="aspect-[3/4] rounded-2xl bg-gray-100 animate-pulse" />
@@ -166,32 +166,39 @@ function SubjectList({
                 {groupedBooks.map((group) => (
                   <div key={group.subjectId}>
                     {/* 分類標題 */}
-                    <div className="flex items-center gap-2 mb-5">
-                      <span className="text-xl">{group.iconEmoji}</span>
+                    <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
+                      <span className="text-2xl">{group.iconEmoji}</span>
                       <h2 className="text-lg font-bold text-foreground">{group.subjectName}</h2>
-                      <span className="text-xs text-muted-foreground bg-gray-100 rounded-full px-2 py-0.5">{group.books.length} 本</span>
+                      <span className="text-xs text-muted-foreground bg-gray-100 rounded-full px-2 py-0.5 ml-1">{group.books.length} 本</span>
                     </div>
-                    {/* 書本列表 */}
-                    <div className="flex flex-wrap gap-5">
+                    {/* 書本列表：少於等於 3 本用置中九宮格，多於 3 本用 auto-fill 自適應 */}
+                    <div
+                      className="grid gap-4"
+                      style={{
+                        gridTemplateColumns: group.books.length <= 3
+                          ? `repeat(${group.books.length}, minmax(0, 160px))`
+                          : 'repeat(auto-fill, minmax(140px, 1fr))',
+                        justifyContent: group.books.length <= 3 ? 'center' : 'start',
+                      }}
+                    >
                       {group.books.map((book) => (
                         <button
                           key={book.id}
                           onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                          className="group flex flex-col items-center text-left"
-                          style={{ width: 'calc(25% - 15px)', minWidth: '140px', maxWidth: '200px' }}
+                          className="group flex flex-col items-center text-left w-full"
                         >
                           {/* 書本封面卡片（3:4 比例，像真實書本） */}
-                          <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
+                          <div className="w-full aspect-[3/4] rounded-xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
                             {book.coverImageUrl ? (
-                              <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-2" />
+                              <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-1" />
                             ) : (
-                              <BookImg className="w-16 h-16 opacity-30" />
+                              <BookImg className="w-12 h-12 opacity-30" />
                             )}
                           </div>
                           {/* 書名 + 作者 */}
                           <div className="mt-2 w-full">
-                            <p className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">{book.title}</p>
-                            {book.author && <p className="text-xs text-muted-foreground mt-0.5">{book.author}</p>}
+                            <p className="font-semibold text-xs text-foreground line-clamp-2 leading-snug text-center">{book.title}</p>
+                            {book.author && <p className="text-xs text-muted-foreground mt-0.5 text-center">{book.author}</p>}
                           </div>
                         </button>
                       ))}
