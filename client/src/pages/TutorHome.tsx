@@ -175,17 +175,15 @@ function SubjectList({
                     <div
                       className="grid gap-4"
                       style={{
-                        gridTemplateColumns: group.books.length <= 3
-                          ? `repeat(${group.books.length}, minmax(0, 160px))`
-                          : 'repeat(auto-fill, minmax(140px, 1fr))',
-                        justifyContent: group.books.length <= 3 ? 'center' : 'start',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                        justifyContent: 'start',
                       }}
                     >
                       {group.books.map((book) => (
                         <button
                           key={book.id}
                           onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                          className="group flex flex-col items-center text-left w-full"
+                          className="group flex flex-col items-start text-left w-full"
                         >
                           {/* 書本封面卡片（3:4 比例，像真實書本） */}
                           <div className="w-full aspect-[3/4] rounded-xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
@@ -197,8 +195,8 @@ function SubjectList({
                           </div>
                           {/* 書名 + 作者 */}
                           <div className="mt-2 w-full">
-                            <p className="font-semibold text-xs text-foreground line-clamp-2 leading-snug text-center">{book.title}</p>
-                            {book.author && <p className="text-xs text-muted-foreground mt-0.5 text-center">{book.author}</p>}
+                            <p className="font-semibold text-xs text-foreground line-clamp-2 leading-snug text-left">{book.title}</p>
+                            {book.author && <p className="text-xs text-muted-foreground mt-0.5 text-left">{book.author}</p>}
                           </div>
                         </button>
                       ))}
