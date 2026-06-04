@@ -273,13 +273,8 @@ function CropOverlay({ imageDataUrl, onConfirm, onCancel }: CropOverlayProps) {
 function FloatingNotepadInner() {
   const { isOpen, payload, closeNotepad, updatePayload, notepadKey } = useFloatingNotepad();
   const isTouchDevice = useIsTouchDevice();
-  // 用螢幕寬度判斷是否為電腦版（避免 maxTouchPoints 誤判觸控螢幕筆電）
-  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
-  useEffect(() => {
-    const handler = () => setIsDesktop(window.innerWidth >= 768);
-    window.addEventListener('resize', handler);
-    return () => window.removeEventListener('resize', handler);
-  }, []);
+  // 影片工具列永遠顯示（不做裝置判斷）
+  const isDesktop = true;
 
   const [winPos, setWinPos] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 80, y: 60 };
@@ -567,8 +562,8 @@ function FloatingNotepadInner() {
           </div>
         </div>
 
-        {/* 影片工具列（偵測到 video 元素時顯示） */}
-        {isDesktop && hasVideo && (
+        {/* 影片工具列（電腦版永遠顯示） */}
+        {isDesktop && (
           <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border-b border-zinc-700 flex-shrink-0 flex-wrap">
             {/* 截圖影片按鈕 */}
             <button
