@@ -5,9 +5,15 @@
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
-import { X, Minimize2, Maximize2, Camera } from "lucide-react";
+import { X, Minimize2, Maximize2, Camera, ChevronsUp, ChevronsDown } from "lucide-react";
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
+
+// 基礎 z-index：影片視窗預設 9998，筆記視窗預設 9999
+// 置前：+2，置後：-2（讓兩個視窗可以互相切換）
+const Z_BASE = 9998;
+const Z_FRONT = 10002;
+const Z_BACK = 9994;
 
 interface FloatingVideoWindowProps {
   /** 影片 URL */
@@ -38,6 +44,10 @@ export default function FloatingVideoWindow({
     return saved ? parseFloat(saved) : 1;
   });
   const [minimized, setMinimized] = useState(false);
+  // 層級：'base' | 'front' | 'back'
+  const [layer, setLayer] = useState<'base' | 'front' | 'back'>('base');
+
+  const zIndex = layer === 'front' ? Z_FRONT : layer === 'back' ? Z_BACK : Z_BASE;
 
   // 視窗位置與大小
   const [winPos, setWinPos] = useState(() => {
@@ -116,7 +126,7 @@ export default function FloatingVideoWindow({
 
   return createPortal(
     <div
-      className="fixed z-[9998] flex flex-col shadow-2xl border border-zinc-700 rounded-lg overflow-hidden bg-zinc-900"
+      className="fixed flex flex-col shadow-2xl border border-zinc-700 rounded-lg overflow-hidden bg-zinc-900"
       style={{
         left: winPos.x,
         top: winPos.y,
@@ -124,6 +134,7 @@ export default function FloatingVideoWindow({
         height: minimized ? "auto" : winSize.h,
         minWidth: 320,
         minHeight: minimized ? "auto" : 220,
+        zIndex,
       }}
     >
       {/* 標題列 */}
@@ -143,6 +154,24 @@ export default function FloatingVideoWindow({
         >
           <Camera className="w-3 h-3" />
           截圖
+        </button>
+
+        {/* 置前按鈕 */}
+        <button
+          className={`p-1 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+          title={layer === 'front' ? "已置前（點擊恢復預設）" : "置前（顯示在筆記視窗上方）"}
+          onClick={() => setLayer(v => v === 'front' ? 'base' : 'front')}
+        >
+          <ChevronsUp className="w-3.5 h-3.5" />
+        </button>
+
+        {/* 置後按鈕 */}
+        <button
+          className={`p-1 rounded transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+          title={layer === 'back' ? "已置後（點擊恢復預設）" : "置後（顯示在筆記視窗下方）"}
+          onClick={() => setLayer(v => v === 'back' ? 'base' : 'back')}
+        >
+          <ChevronsDown className="w-3.5 h-3.5" />
         </button>
 
         {/* 最小化/還原 */}

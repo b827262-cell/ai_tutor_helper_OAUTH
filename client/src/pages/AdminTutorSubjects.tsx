@@ -653,8 +653,13 @@ export default function AdminTutorSubjects() {
         </div>
       ) : (
         <div className="space-y-3">
-          {subjects.map((subject) => (
-            <SubjectCard key={subject.id} subject={subject} />
+          {subjects.map((subject, idx) => (
+            <SubjectCard
+              key={subject.id}
+              subject={subject}
+              onMoveUp={idx > 0 ? () => handleMoveSubject(idx, 'up') : undefined}
+              onMoveDown={idx < subjects.length - 1 ? () => handleMoveSubject(idx, 'down') : undefined}
+            />
           ))}
         </div>
       )}
