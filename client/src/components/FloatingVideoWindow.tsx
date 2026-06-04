@@ -1,0 +1,212 @@
+/**
+ * FloatingVideoWindow - 自製可拖曳影片浮動視窗
+ * 取代瀏覽器原生 PiP，支援截圖裁切（含SRT字幕）和倍速控制
+ */
+import React, { useRef, useState, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
+import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
+import { X, Minimize2, Maximize2, Camera } from "lucide-react";
+
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
+
+interface FloatingVideoWindowProps {
+  /** 影片 URL */
+  videoUrl: string;
+  /** 影片標題 */
+  title?: string;
+  /** 跳轉秒數 */
+  seekTo?: { sec: number; ts: number };
+  /** 播放時間更新 */
+  onTimeUpdate?: (sec: number) => void;
+  /** 截圖後的 callback（傳回裁切前的 dataUrl） */
+  onScreenshot?: (dataUrl: string) => void;
+  /** 關閉浮動視窗 */
+  onClose: () => void;
+}
+
+export default function FloatingVideoWindow({
+  videoUrl,
+  title,
+  seekTo,
+  onTimeUpdate,
+  onScreenshot,
+  onClose,
+}: FloatingVideoWindowProps) {
+  const videoRef = useRef<VideoPlayerHandle>(null);
+  const [playbackRate, setPlaybackRate] = useState<number>(() => {
+    const saved = localStorage.getItem("videoCourse_playbackRate");
+    return saved ? parseFloat(saved) : 1;
+  });
+  const [minimized, setMinimized] = useState(false);
+
+  // 視窗位置與大小
+  const [winPos, setWinPos] = useState(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const h = typeof window !== "undefined" ? window.innerHeight : 800;
+    return { x: Math.max(20, w - 520), y: Math.max(20, h - 380) };
+  });
+  const [winSize, setWinSize] = useState({ w: 480, h: 320 });
+
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const resizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
+
+  // 截圖
+  const handleCapture = useCallback(() => {
+    // 截圖前先暫停影片
+    videoRef.current?.pause();
+    const dataUrl = videoRef.current?.captureFrame();
+    if (!dataUrl) return;
+    onScreenshot?.(dataUrl);
+  }, [onScreenshot]);
+
+  // 倍速
+  const handleSetRate = useCallback((rate: number) => {
+    setPlaybackRate(rate);
+    localStorage.setItem("videoCourse_playbackRate", String(rate));
+    videoRef.current?.setPlaybackRate(rate);
+  }, []);
+
+  // 拖曳標題列
+  const handleTitleMouseDown = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: winPos.x, origY: winPos.y };
+    const onMove = (ev: MouseEvent) => {
+      if (!dragRef.current) return;
+      const dx = ev.clientX - dragRef.current.startX;
+      const dy = ev.clientY - dragRef.current.startY;
+      setWinPos({
+        x: Math.max(0, Math.min(window.innerWidth - winSize.w, dragRef.current.origX + dx)),
+        y: Math.max(0, Math.min(window.innerHeight - 60, dragRef.current.origY + dy)),
+      });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.body.style.userSelect = "";
+    };
+    document.body.style.userSelect = "none";
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }, [winPos, winSize.w]);
+
+  // 調整大小（右下角）
+  const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    resizeRef.current = { startX: e.clientX, startY: e.clientY, origW: winSize.w, origH: winSize.h };
+    const onMove = (ev: MouseEvent) => {
+      if (!resizeRef.current) return;
+      const dw = ev.clientX - resizeRef.current.startX;
+      const dh = ev.clientY - resizeRef.current.startY;
+      setWinSize({
+        w: Math.max(320, resizeRef.current.origW + dw),
+        h: Math.max(220, Math.min(window.innerHeight - winPos.y - 10, resizeRef.current.origH + dh)),
+      });
+    };
+    const onUp = () => {
+      resizeRef.current = null;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.body.style.userSelect = "";
+    };
+    document.body.style.userSelect = "none";
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }, [winSize, winPos.y]);
+
+  return createPortal(
+    <div
+      className="fixed z-[9998] flex flex-col shadow-2xl border border-zinc-700 rounded-lg overflow-hidden bg-zinc-900"
+      style={{
+        left: winPos.x,
+        top: winPos.y,
+        width: winSize.w,
+        height: minimized ? "auto" : winSize.h,
+        minWidth: 320,
+        minHeight: minimized ? "auto" : 220,
+      }}
+    >
+      {/* 標題列 */}
+      <div
+        className="flex items-center gap-1.5 px-2 py-1.5 bg-zinc-800 border-b border-zinc-700 cursor-move select-none flex-shrink-0"
+        onMouseDown={handleTitleMouseDown}
+      >
+        {/* 影片圖示 */}
+        <span className="text-xs text-zinc-400 mr-1">🎬</span>
+        <span className="text-xs text-zinc-200 flex-1 truncate">{title || "影片"}</span>
+
+        {/* 截圖按鈕 */}
+        <button
+          className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors"
+          title="截圖目前畫面（含字幕上下文）"
+          onClick={handleCapture}
+        >
+          <Camera className="w-3 h-3" />
+          截圖
+        </button>
+
+        {/* 最小化/還原 */}
+        <button
+          className="p-1 rounded hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors"
+          title={minimized ? "還原" : "最小化"}
+          onClick={() => setMinimized(v => !v)}
+        >
+          {minimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+        </button>
+
+        {/* 關閉 */}
+        <button
+          className="p-1 rounded hover:bg-red-600 text-zinc-400 hover:text-white transition-colors"
+          title="關閉"
+          onClick={onClose}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* 倍速工具列 */}
+      {!minimized && (
+        <div className="flex items-center gap-1.5 px-2 py-1 bg-zinc-800 border-b border-zinc-700 flex-shrink-0">
+          <span className="text-xs text-zinc-400">倍速：</span>
+          {SPEED_OPTIONS.map(rate => (
+            <button
+              key={rate}
+              className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                playbackRate === rate
+                  ? "bg-orange-500 text-white"
+                  : "bg-zinc-700 hover:bg-zinc-600 text-zinc-200"
+              }`}
+              onClick={() => handleSetRate(rate)}
+            >
+              {rate}x
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* 影片播放區 */}
+      {!minimized && (
+        <div className="flex-1 relative bg-black" style={{ minHeight: 0 }}>
+          <VideoPlayer
+            ref={videoRef}
+            url={videoUrl}
+            seekTo={seekTo}
+            onTimeUpdate={onTimeUpdate}
+            playbackRate={playbackRate}
+            className="w-full h-full"
+          />
+        </div>
+      )}
+
+      {/* 右下角調整大小把手 */}
+      {!minimized && (
+        <div
+          className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
+          style={{ background: "transparent" }}
+          onMouseDown={handleResizeMouseDown}
+        />
+      )}
+    </div>,
+    document.body
+  );
+}

@@ -54,6 +54,7 @@ import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
 import ImageEditorModal from "@/components/ImageEditorModal";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
+import FloatingVideoWindow from "@/components/FloatingVideoWindow";
 
 type View = "courses" | "course-detail" | "unit-player";
 
@@ -419,6 +420,16 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     () => parseFloat(localStorage.getItem('videoCourse_playbackRate') || '1')
   );
   const [showEndDialog, setShowEndDialog] = useState(false);
+  const [showFloatingVideo, setShowFloatingVideo] = useState(false);
+  // 懸浮視窗啟動時暫停原影片，關閉時恢復
+  const openFloatingVideo = useCallback(() => {
+    videoPlayerRef.current?.pause();
+    setShowFloatingVideo(true);
+  }, []);
+  const closeFloatingVideo = useCallback(() => {
+    setShowFloatingVideo(false);
+    videoPlayerRef.current?.play();
+  }, []);
   const [showResumeDialog, setShowResumeDialog] = useState(false); // 繼續播放詢問
   const [resumePositionSec, setResumePositionSec] = useState(0); // 上次播放位置
   const [showQuiz, setShowQuiz] = useState(false);
@@ -1197,7 +1208,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             size="sm"
             variant="outline"
             className="bg-indigo-600 border-indigo-500 text-white hover:bg-indigo-500 font-medium"
-            onClick={() => videoPlayerRef.current?.requestPiP()}
+            onClick={openFloatingVideo}
             title="將影片變成懸浮小視窗（可邊看書邊看影片）"
           >
             ⧉ 懸浮視窗
@@ -1333,6 +1344,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
           }}
         >
           {unit.videoUrl ? (
+            <div style={{ width: '100%', height: '100%', visibility: showFloatingVideo ? 'hidden' : 'visible' }}>
             <VideoPlayer
               ref={videoPlayerRef}
               url={unit.videoUrl}
@@ -1342,6 +1354,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
               onEnded={() => setShowEndDialog(true)}
               className="w-full h-full"
             />
+            </div>
           ) : (
             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Video className="w-12 h-12 text-gray-500" />
@@ -2355,6 +2368,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             transform: 'none',
             translate: 'none',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+            zIndex: 10000,
           }}
           onPaste={handlePaste}
         >
@@ -2398,6 +2412,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                       onConfirm={(cropped) => {
                         setScreenshotDataUrl(cropped);
                         setCroppingImage(null);
+                        // 裁切完成後不自動播放，讓用戶繼續填寫問題
                       }}
                       onCancel={() => {
                         setCroppingImage(null);
@@ -2405,6 +2420,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         setScreenshotDataUrl(null);
                         setAnswer("");
                         setQuestion("");
+                        // 取消裁切後恢復播放
                         videoPlayerRef.current?.play();
                       }}
                     />
@@ -2969,6 +2985,27 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             }
           }}
           onCancel={() => setLectureScreenshotSrc(null)}
+        />
+      )}
+
+      {/* 自製影片浮動視窗 */}
+      {showFloatingVideo && unit?.videoUrl && (
+        <FloatingVideoWindow
+          videoUrl={unit.videoUrl}
+          title={unit.title}
+          seekTo={videoSeekTo}
+          onTimeUpdate={setCurrentSec}
+          onScreenshot={(dataUrl) => {
+            // 截圖後進入裁切流程（與「截圖發問」按鈕相同邏輯）
+            videoPlayerRef.current?.pause();
+            setQuestionMode("screenshot");
+            setShowQuestion(true);
+            setAnswer("");
+            setPastedImage(null);
+            setScreenshotDataUrl(null);
+            setCroppingImage(dataUrl);
+          }}
+          onClose={closeFloatingVideo}
         />
       )}
     </div>
