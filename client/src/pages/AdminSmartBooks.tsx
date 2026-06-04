@@ -5038,7 +5038,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 }
 
 // ===== 批次上傳對話框 =====
-function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function BatchUploadDialog({ open, onClose, onAutoProcessStarted }: { open: boolean; onClose: () => void; onAutoProcessStarted?: () => void }) {
   const utils = trpc.useUtils();
   const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
     const [files, setFiles] = useState<Array<{ file: File; title: string; id: string }>>([]);
@@ -5052,8 +5052,11 @@ function BatchUploadDialog({ open, onClose }: { open: boolean; onClose: () => vo
       utils.smartBookAdmin.list.invalidate();
       setResults(data.results);
       setUploading(false);
-      if (data.failCount === 0) {
-        toast.success(autoProcess ? `批次上傳完成！共 ${data.successCount} 本書本正在全自動處理中 🚀` : `批次上傳完成！共 ${data.successCount} 本書本建立中`);
+      if (autoProcess && data.successCount > 0) {
+        onAutoProcessStarted?.(); // 通知主元件開始輪詢
+        toast.success(`批次上傳完成！共 ${data.successCount} 本書本正在全自動處理中 🚀 書本卡片即時顯示進度`);
+      } else if (data.failCount === 0) {
+        toast.success(`批次上傳完成！共 ${data.successCount} 本書本建立中`);
       } else {
         toast.warning(`完成 ${data.successCount} 本，${data.failCount} 本失敗`);
       }
@@ -5365,16 +5368,18 @@ export default function AdminSmartBooks() {
   const [location] = typeof window !== 'undefined' ? [window.location.href] : [''];
   const _urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const _editBookIdFromUrl = parseInt(_urlParams.get('editBookId') || '0') || null;
+  const [isAutoProcessing, setIsAutoProcessing] = useState(false);
   const { data: books, isLoading, refetch } = trpc.smartBookAdmin.list.useQuery(undefined, {
     refetchInterval: (query) => {
-      // 如果有書本在處理中，每 5 秒刷新一次
-      // tRPC v11 的 refetchInterval 接收 query state 物件，需透過 .state.data 取得資料
+      // 如果有書本在處理中，或剛觸發一條龍，每 3 秒刷新一次
+      if (isAutoProcessing) return 3000;
       const data = query.state.data;
       const hasProcessing = Array.isArray(data) && data.some((b: any) =>
         b.processingStatus === "processing" || b.processingStatus === "pending" || b.hasSplitting ||
         (b.batchQaProgress && typeof b.batchQaProgress === 'object' && b.batchQaProgress.status === 'running')
       );
-      return hasProcessing ? 4000 : false;
+      if (!hasProcessing && isAutoProcessing) setIsAutoProcessing(false);
+      return hasProcessing ? 3000 : false;
     },
   });
   // 將書本列表共享給 BookSettingsDialog 使用（關聯書本選擇器）
@@ -5430,8 +5435,9 @@ export default function AdminSmartBooks() {
   const { data: categories } = trpc.smartBookAdmin.listCategories.useQuery();
   const batchAutoProcess = trpc.smartBookAdmin.batchAutoProcess.useMutation({
     onSuccess: (data) => {
+      setIsAutoProcessing(true); // 立即開始輪詢，讓進度即時顯示
       utils.smartBookAdmin.list.invalidate();
-      toast.success(`已啟動 ${data.successCount} 本書本的全自動一條龍處理 ⚡`);
+      toast.success(`已啟動 ${data.successCount} 本書本的全自動一條龍處理 ⚡，書本卡片即時顯示進度`);
     },
     onError: (err) => toast.error('啟動失敗：' + err.message),
   });
@@ -5543,6 +5549,7 @@ export default function AdminSmartBooks() {
               className="text-indigo-600 border-indigo-300 hover:bg-indigo-50"
               onClick={() => {
                 const readyIds = (books || []).filter(b => b.processingStatus === 'ready').map(b => b.id);
+                setIsAutoProcessing(true);
                 batchAutoProcess.mutate({ bookIds: readyIds, difficulty: 'mixed' });
               }}
               disabled={batchAutoProcess.isPending}
@@ -5755,7 +5762,7 @@ export default function AdminSmartBooks() {
                         size="sm"
                         className={`text-xs ${isDone ? 'text-green-600 border-green-300 hover:bg-green-50' : 'text-indigo-600 border-indigo-300 hover:bg-indigo-50'}`}
                         title="全自動一條龍：拆節+知識點+選擇題"
-                        onClick={() => batchAutoProcess.mutate({ bookIds: [book.id], difficulty: 'mixed' })}
+                        onClick={() => { setIsAutoProcessing(true); batchAutoProcess.mutate({ bookIds: [book.id], difficulty: 'mixed' }); }}
                         disabled={batchAutoProcess.isPending}
                       >
                         {isDone ? <CheckCircle className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
@@ -5807,7 +5814,7 @@ export default function AdminSmartBooks() {
       {/* 上傳對話框 */}
       <UploadBookDialog open={showUpload} onClose={() => setShowUpload(false)} />
       <MergePdfsDialog open={showMerge} onClose={() => setShowMerge(false)} />
-      <BatchUploadDialog open={showBatchUpload} onClose={() => setShowBatchUpload(false)} />
+      <BatchUploadDialog open={showBatchUpload} onClose={() => setShowBatchUpload(false)} onAutoProcessStarted={() => setIsAutoProcessing(true)} />
 
       {/* 分類管理對話框 */}
       <CategoryManagerDialog open={showCategoryManager} onClose={() => setShowCategoryManager(false)} />
