@@ -2767,6 +2767,26 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   }, [pdfDrawingOpen]);
 
+  // iPad 螢幕旋轉時自動重設畫板尺寸
+  React.useEffect(() => {
+    if (!pdfDrawingOpen) return;
+    const handleOrientationResize = () => {
+      if ('ontouchstart' in window || navigator.maxTouchPoints > 1) {
+        // 延遲 300ms 等待瀏覽器完成旋轉後再取得正確尺寸
+        setTimeout(() => {
+          setNoteWinPos({ x: 8, y: 8 });
+          setNoteWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 80 });
+        }, 300);
+      }
+    };
+    window.addEventListener('resize', handleOrientationResize);
+    window.addEventListener('orientationchange', handleOrientationResize);
+    return () => {
+      window.removeEventListener('resize', handleOrientationResize);
+      window.removeEventListener('orientationchange', handleOrientationResize);
+    };
+  }, [pdfDrawingOpen]);
+
   // 清空筆記（保留背景圖，只重置筆記 ID 為新增模式）
   const handlePdfDrawingNewNote = React.useCallback(() => {
     // 不重新截圖，保留現有背景圖，只將筆記 ID 設為 null（下次儲存會新增一筆記）
