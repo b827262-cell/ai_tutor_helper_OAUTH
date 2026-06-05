@@ -3085,6 +3085,7 @@ type OutlineChapter = {
   sortOrder: number;
   sections?: OutlineSection[];
   partTitle?: string; // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
+  chapterTitle?: string; // 中間層章名（篇→章→節 結構中，手動填入的章標題）
 };
 
 async function fileToBase64(file: File): Promise<{ base64: string; fileName: string }> {
@@ -3173,6 +3174,47 @@ function UploadBookDialog({
   const [confirmDifficulty, setConfirmDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>(() => (localStorage.getItem('batchDifficulty') as any) || 'mixed');
   const [confirmQuestionsPerChapter, setConfirmQuestionsPerChapter] = useState<number>(() => parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10));
   const [pendingAutoBookId, setPendingAutoBookId] = useState<number | null>(null);
+  // 解題書模式：父層標記 state（Set of chapter indices that are parent/主題 level）
+  const [parentMarkers, setParentMarkers] = useState<Set<number>>(new Set());
+
+  // 自動偵測同格式的標題（如「主題X」、「篇X」、「第X章」等）
+  const detectSameFormatPattern = (title: string): RegExp | null => {
+    // 主題X 格式
+    if (/^主題\s*\d+/.test(title)) return /^主題\s*\d+/;
+    // 篇X 格式
+    if (/^第[一二三四五六七八九十百\d]+篇/.test(title)) return /^第[一二三四五六七八九十百\d]+篇/;
+    // 部X 格式
+    if (/^第[一二三四五六七八九十百\d]+部/.test(title)) return /^第[一二三四五六七八九十百\d]+部/;
+    // 第X部分 格式
+    if (/^第[一二三四五六七八九十百\d]+部分/.test(title)) return /^第[一二三四五六七八九十百\d]+部分/;
+    // 第X章 格式
+    if (/^第[一二三四五六七八九十百\d]+章/.test(title)) return /^第[一二三四五六七八九十百\d]+章/;
+    // 數字.X 格式（如「1. 刑法ABC」）
+    if (/^\d+\.\s/.test(title)) return /^\d+\.\s/;
+    return null;
+  };
+
+  const toggleParentMarker = (idx: number) => {
+    const title = previewChapters[idx]?.title || '';
+    const pattern = detectSameFormatPattern(title);
+    setParentMarkers(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) {
+        // 取消勾選：只取消這一個
+        next.delete(idx);
+      } else {
+        // 勾選：自動偵測同格式的所有項目一起勾選
+        next.add(idx);
+        if (pattern) {
+          previewChapters.forEach((ch, i) => {
+            if (pattern.test(ch.title || '')) next.add(i);
+          });
+        }
+      }
+      return next;
+    });
+  };
+
   // AI 視覺辨識相關 state
   const [useVisualDetect, setUseVisualDetect] = useState(false);
   const [visualScanStart, setVisualScanStart] = useState(1);
@@ -3334,6 +3376,11 @@ function UploadBookDialog({
     onError: (err) => toast.error('建立失敗：' + err.message),
   });
 
+  // 中間層相關 state
+  const [showAddChapterLayer, setShowAddChapterLayer] = useState(false);
+  const [chapterLayerName, setChapterLayerName] = useState('章');
+  const [hasChapterLayer, setHasChapterLayer] = useState(false);
+
   const handleClose = () => {
     setStep('form');
     setTitle(''); setAuthor(''); setDescription('');
@@ -3343,6 +3390,9 @@ function UploadBookDialog({
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
     setTocImages([]); setAnalyzingToc(false); setTocAnalyzed(false);
+    setParentMarkers(new Set());
+    setHasChapterLayer(false);
+    setChapterLayerName('章');
     onClose();
   };
 
@@ -3460,6 +3510,29 @@ function UploadBookDialog({
     // converting 會在 job polling 完成後才設為 false
   };
 
+  // 自動對應篇：根據章名中的「第一章」重複出現判斷篇的範圍
+  const autoAssignParts = () => {
+    if (!existingParts.length) {
+      toast.error('請先建立篇（在上方篇管理區新增篇）');
+      return;
+    }
+    // 偵測「第一章」模式（包含中文數字和阿拉伯數字）
+    const firstChapterPattern = /^第[一1]章/;
+    let currentPartIdx = 0;
+    let partSwitchCount = -1;
+    const updated = previewChapters.map((ch) => {
+      const chTitle = ch.chapterTitle || ch.title || '';
+      if (firstChapterPattern.test(chTitle)) {
+        partSwitchCount++;
+        currentPartIdx = partSwitchCount;
+      }
+      const assignedPart = existingParts[Math.min(currentPartIdx, existingParts.length - 1)];
+      return { ...ch, partTitle: assignedPart };
+    });
+    setPreviewChapters(updated);
+    toast.success('已自動對應篇！請檢查是否正確');
+  };
+
   const handleConfirm = async () => {
     let coverBase64: string | undefined;
     let coverFileName: string | undefined;
@@ -3472,14 +3545,46 @@ function UploadBookDialog({
       toast.error('請先輸入書名');
       return;
     }
-    // 自動補全章節的所有必要欄位
-    const normalizedChapters = previewChapters.map((ch, ci) => ({
+
+    // 解題書模式：如果有 parentMarkers，將平鋪項目重組為父層（主題）+ 子層（題型）
+    let chaptersToProcess = previewChapters;
+    if (structureLevel === 5 && parentMarkers.size > 0) {
+      const restructured: OutlineChapter[] = [];
+      let currentParent: OutlineChapter | null = null;
+      previewChapters.forEach((ch, idx) => {
+        if (parentMarkers.has(idx)) {
+          // 這個是父層（主題）
+          currentParent = { ...ch, sections: [] };
+          restructured.push(currentParent);
+        } else {
+          // 這個是子層（題型）
+          if (currentParent) {
+            const sec: OutlineSection = {
+              sectionNumber: (currentParent.sections?.length ?? 0) + 1,
+              title: ch.title,
+              startPage: ch.startPage ?? 0,
+              endPage: ch.endPage ?? 0,
+              sortOrder: currentParent.sections?.length ?? 0,
+            };
+            currentParent.sections = [...(currentParent.sections || []), sec];
+          } else {
+            // 沒有父層就直接加入
+            restructured.push(ch);
+          }
+        }
+      });
+      chaptersToProcess = restructured.map((ch, ci) => ({ ...ch, chapterNumber: ci + 1, sortOrder: ci }));
+    }
+
+    // 自動証全章節的所有必要欄位
+    const normalizedChapters = chaptersToProcess.map((ch, ci) => ({
       chapterNumber: ch.chapterNumber ?? ci + 1,
       title: ch.title || `第${ci + 1}章`,
       startPage: ch.startPage ?? 0,
       endPage: ch.endPage ?? 0,
       sortOrder: ch.sortOrder ?? ci,
       ...(ch.partTitle != null ? { partTitle: ch.partTitle } : {}),
+      ...(ch.chapterTitle != null ? { chapterTitle: ch.chapterTitle } : {}),
       sections: (ch.sections || []).map((sec, si) => ({
         sectionNumber: sec.sectionNumber ?? si + 1,
         title: sec.title || `第${si + 1}節`,
@@ -3940,6 +4045,62 @@ function UploadBookDialog({
                 )}
               </div>
             )}
+            {/* 解題書模式：勾選父層說明 */}
+            {structureLevel === 5 && (
+              <div className="mb-2 p-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-700">
+                ✔ 勾選「主題」项目，系統將自動將同格式的項目全部勾選為父層（主題），未勾選的為子層（題型）
+                {parentMarkers.size > 0 && <span className="ml-2 font-bold text-orange-600">已勾選 {parentMarkers.size} 個主題</span>}
+              </div>
+            )}
+            {/* 新增中間層功能（篇→章→節 結構用） */}
+            {structureLevel >= 3 && structureLevel < 5 && (
+              <div className="mb-2 flex items-center gap-2">
+                {!hasChapterLayer ? (
+                  <Button variant="outline" size="sm" className="text-xs h-7 text-green-700 border-green-300 hover:bg-green-50"
+                    onClick={() => setShowAddChapterLayer(true)}>
+                    + 新增中間層（章）
+                  </Button>
+                ) : (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-green-700 font-medium">中間層：{chapterLayerName}</span>
+                    <Button variant="outline" size="sm" className="text-xs h-7 text-blue-600 border-blue-300 hover:bg-blue-50"
+                      onClick={autoAssignParts}>
+                      ✨ 自動對應篇
+                    </Button>
+                    <Button variant="ghost" size="sm" className="text-xs h-7 text-gray-400"
+                      onClick={() => { setHasChapterLayer(false); setPreviewChapters(prev => prev.map(ch => ({ ...ch, chapterTitle: undefined }))); }}>
+                      移除中間層
+                    </Button>
+                  </div>
+                )}
+                {showAddChapterLayer && (
+                  <div className="flex items-center gap-1 flex-1">
+                    <span className="text-xs text-gray-500 shrink-0">層名稱：</span>
+                    <input
+                      className="flex-1 border rounded px-2 py-1 text-xs h-7"
+                      placeholder="如：章、主題、大項..."
+                      value={chapterLayerName}
+                      onChange={e => setChapterLayerName(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          setHasChapterLayer(true);
+                          setShowAddChapterLayer(false);
+                          toast.success(`已新增「${chapterLayerName}」層，請在每個卡片填入${chapterLayerName}名`);
+                        }
+                        if (e.key === 'Escape') setShowAddChapterLayer(false);
+                      }}
+                      autoFocus
+                    />
+                    <Button size="sm" className="h-7 text-xs px-2" onClick={() => {
+                      setHasChapterLayer(true);
+                      setShowAddChapterLayer(false);
+                      toast.success(`已新增「${chapterLayerName}」層，請在每個卡片填入${chapterLayerName}名`);
+                    }}>OK</Button>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowAddChapterLayer(false)}>取消</Button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="max-h-96 overflow-y-auto overflow-x-hidden space-y-1 border rounded-lg p-2 bg-gray-50">
               {/* 章節列表：統一顯示，每個章節可選擇歸屬篇 */}
               {previewChapters.map((ch, i) => (
@@ -3958,6 +4119,24 @@ function UploadBookDialog({
                         </div>
                       </div>
                     ) : (
+                      <div className="space-y-1">
+                      {/* 解題書模式：勾選框 */}
+                      {structureLevel === 5 && (
+                        <div
+                          className={`flex items-center gap-2 cursor-pointer rounded px-1 py-0.5 ${parentMarkers.has(i) ? 'bg-orange-50' : 'pl-6'}`}
+                          onClick={() => toggleParentMarker(i)}
+                        >
+                          {parentMarkers.has(i) ? (
+                            <span className="shrink-0 text-orange-500 text-sm">☑</span>
+                          ) : (
+                            <span className="shrink-0 text-gray-300 text-sm">☐</span>
+                          )}
+                          <span className={`flex-1 text-sm truncate min-w-0 ${parentMarkers.has(i) ? 'font-bold text-orange-700' : 'text-gray-600 pl-2'}`}>{ch.title}</span>
+                          <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6" onClick={e => { e.stopPropagation(); setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}><Pencil className="w-3 h-3" /></Button>
+                          <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-red-400" onClick={e => { e.stopPropagation(); removeChapter(i); }}><Trash2 className="w-3 h-3" /></Button>
+                        </div>
+                      )}
+                      {structureLevel !== 5 && (
                       <div className="flex items-center gap-1 min-w-0 overflow-hidden">
                         <span className="shrink-0 text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
                         <span className="flex-1 text-sm font-semibold truncate text-blue-800 min-w-0">{ch.title}</span>
@@ -3969,6 +4148,20 @@ function UploadBookDialog({
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移"><ArrowDown className="w-3 h-3" /></Button>
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}><Pencil className="w-3 h-3" /></Button>
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-red-400" onClick={() => removeChapter(i)}><Trash2 className="w-3 h-3" /></Button>
+                      </div>
+                      )}
+                      {/* 中間層章名欄位（有 hasChapterLayer 時顯示） */}
+                      {hasChapterLayer && structureLevel !== 5 && (
+                        <div className="flex items-center gap-1 mt-1">
+                          <span className="text-xs text-green-600 shrink-0">{chapterLayerName}：</span>
+                          <input
+                            className="flex-1 border rounded px-2 py-0.5 text-xs h-6 min-w-0"
+                            placeholder={`輸入${chapterLayerName}名稱...`}
+                            value={ch.chapterTitle || ''}
+                            onChange={e => setPreviewChapters(prev => prev.map((c, ci) => ci === i ? { ...c, chapterTitle: e.target.value } : c))}
+                          />
+                        </div>
+                      )}
                       </div>
                     )}
                   </div>

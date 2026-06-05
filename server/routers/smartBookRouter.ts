@@ -2617,6 +2617,31 @@ export const smartBookAdminRouter = router({
     }
 
     console.log(`[recalcSectionPages] bookId=${input.id} 完成：${fixedCount} 個節已更新，${notFoundCount} 個未找到`);
+    console.log(`[recalcSectionPages] 詳細資訊: totalPages=${totalPages}, pageIndex.length=${pageIndex.length}, fullText.length=${fullText.length}, sections.length=${sections.length}`);
+    // 印出前 3 個未找到的節，幫助診斷
+    let debugCount = 0;
+    for (const sec of sections) {
+      const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
+      if (!parentCh || !parentCh.startPage) {
+        if (debugCount < 3) console.log(`[recalcSectionPages] skip: sec.id=${sec.id} title="${sec.title}" parentCh=${parentCh?.id} parentCh.startPage=${parentCh?.startPage}`);
+        debugCount++;
+        continue;
+      }
+      const parentStart = parentCh.startPage;
+      const parentEnd = parentCh.endPage || totalPages;
+      const pagesInRange = pageIndex.filter((pi: any) => pi.page >= parentStart && pi.page <= parentEnd);
+      if (debugCount < 3) {
+        const normalize2 = (s: string) => s.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[\u3000]/g, ' ').replace(/\s+/g, '').toLowerCase();
+        const full2 = normalize2(sec.title).slice(0, 15);
+        console.log(`[recalcSectionPages] debug sec.id=${sec.id} title="${sec.title}" parentRange=${parentStart}~${parentEnd} pagesInRange=${pagesInRange.length} candidate="${full2}"`);
+        if (pagesInRange.length > 0) {
+          const samplePi = pagesInRange[0];
+          const sampleText = fullText.slice(samplePi.startChar, samplePi.endChar).slice(0, 100);
+          console.log(`[recalcSectionPages] 第一頁樣本(page=${samplePi.page}): "${sampleText}"`);
+        }
+        debugCount++;
+      }
+    }
     return { success: true, fixedCount, notFoundCount, total: sections.length };
   }),
 
