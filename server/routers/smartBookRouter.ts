@@ -2354,6 +2354,134 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /**
+   * 分批提取 PDF 文字（每次只處理 startPage~endPage 頁，避免超時）
+   * 前端分批呼叫，每批累積文字片段，最後呼叫 finalizePageIndex 合併
+   */
+  buildPageIndexChunk: adminProcedure.input(z.object({
+    id: z.number(),
+    startPage: z.number(), // 1-based，這批從第幾頁開始
+    endPage: z.number(),   // 1-based，這批到第幾頁結束（inclusive）
+    totalPages: z.number(), // 總頁數（每批都傳，用於進度顯示）
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    if (!book.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本沒有 PDF' });
+
+    const tmpPath = path.join(os.tmpdir(), `smartbook-chunk-${input.id}-${Date.now()}.pdf`);
+    try {
+      // 下載 PDF
+      const encodedPdfUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      const response = await fetch(encodedPdfUrl);
+      if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+      const pdfBuffer = Buffer.from(await response.arrayBuffer());
+      fs.writeFileSync(tmpPath, pdfBuffer);
+
+      // 用 pdftotext 只提取指定頁範圍（-f startPage -l endPage）
+      let chunkText = '';
+      try {
+        const { stdout } = await execAsync(
+          `/usr/bin/pdftotext -layout -enc UTF-8 -f ${input.startPage} -l ${input.endPage} "${tmpPath}" -`,
+          { maxBuffer: 50 * 1024 * 1024, timeout: 150000 }
+        );
+        chunkText = stdout || '';
+      } catch (e: any) {
+        console.warn(`[buildPageIndexChunk] pdftotext 失敗，嘗試 pdf-parse fallback:`, e.message);
+        // fallback: pdf-parse 提取全文後切片
+        const pdfParse = await getPdfParse();
+        if (pdfParse) {
+          const buf = fs.readFileSync(tmpPath);
+          const data = await pdfParse(buf);
+          const totalText = data.text || '';
+          const numPages = data.numpages || input.totalPages;
+          const charsPerPage = Math.ceil(totalText.length / numPages);
+          const startChar = (input.startPage - 1) * charsPerPage;
+          const endChar = input.endPage * charsPerPage;
+          // 用 \f 分隔頁面（模擬 pdftotext 格式）
+          const pages: string[] = [];
+          for (let p = input.startPage; p <= input.endPage; p++) {
+            const s = (p - 1) * charsPerPage;
+            const e = p * charsPerPage;
+            pages.push(totalText.slice(s, e).trim());
+          }
+          chunkText = pages.join('\f');
+        }
+      }
+
+      // 解析 pdftotext 輸出（\f 分頁）
+      const pages = chunkText.split('\f');
+      const validPages = pages.filter((_, i) => i < pages.length - 1 || pages[i].trim().length > 0);
+
+      // 建立這批的 pageIndex 片段（頁碼從 startPage 開始）
+      const chunkPageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+      let chunkFullText = '';
+      for (let i = 0; i < validPages.length; i++) {
+        const bookPage = input.startPage + i;
+        if (bookPage > input.endPage) break;
+        const pageText = validPages[i].trim();
+        const startChar = chunkFullText.length;
+        chunkFullText += pageText + '\n';
+        const endChar = chunkFullText.length;
+        chunkPageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
+      }
+
+      // 更新進度
+      await db2.update(smartBooks).set({
+        processingStep: `正在提取文字：第 ${input.startPage}~${input.endPage} 頁 / 共 ${input.totalPages} 頁`,
+        processingStatus: 'processing',
+      }).where(eq(smartBooks.id, input.id));
+
+      console.log(`[buildPageIndexChunk] bookId=${input.id} 第 ${input.startPage}~${input.endPage} 頁完成，${chunkFullText.length} 字`);
+      return {
+        success: true,
+        chunkText: chunkFullText,
+        chunkPageIndex,
+        startPage: input.startPage,
+        endPage: input.endPage,
+        totalPages: input.totalPages,
+      };
+    } finally {
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  }),
+
+  /**
+   * 合併所有批次的文字片段，建立完整 pageIndex 和 extractedText
+   * 前端在所有 buildPageIndexChunk 完成後呼叫此 procedure
+   */
+  finalizePageIndex: adminProcedure.input(z.object({
+    id: z.number(),
+    fullText: z.string(),
+    pageIndex: z.array(z.object({
+      page: z.number(),
+      startChar: z.number(),
+      endChar: z.number(),
+      text: z.string(),
+    })),
+    totalPages: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+
+    // 儲存完整 extractedText 和 pageIndex（不動章節）
+    await db2.update(smartBooks).set({
+      extractedText: input.fullText,
+      pageIndex: input.pageIndex as any,
+      totalPages: input.totalPages,
+      processingStatus: 'ready',
+      processingStep: `頁面索引已建立：共 ${input.totalPages} 頁，${input.pageIndex.length} 個頁面索引`,
+    }).where(eq(smartBooks.id, input.id));
+
+    console.log(`[finalizePageIndex] bookId=${input.id} 完成，totalPages=${input.totalPages}, pageIndex=${input.pageIndex.length}`);
+    return { success: true };
+  }),
+
   /** 強制重置書本狀態（用於卡住的書本） */
   forceReady: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();

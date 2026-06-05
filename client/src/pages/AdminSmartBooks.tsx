@@ -4725,6 +4725,82 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     { enabled: !!mdPreviewPage && showMdPreview }
   );
 
+  // ===== 分批建立頁面索引 =====
+  const [pageIndexBuilding, setPageIndexBuilding] = useState(false);
+  const [pageIndexCurrent, setPageIndexCurrent] = useState(0);
+  const [pageIndexTotal, setPageIndexTotal] = useState(0);
+  const buildPageIndexChunk = trpc.smartBookAdmin.buildPageIndexChunk.useMutation();
+  const finalizePageIndex = trpc.smartBookAdmin.finalizePageIndex.useMutation();
+
+  async function startBuildPageIndex() {
+    if (!book) return;
+    // 先取得總頁數（若 book.totalPages 不存在，先用 getPdfPageCount 取得）
+    const totalPages = book.totalPages;
+    if (!totalPages || totalPages === 0) {
+      toast.error('書本尚未取得總頁數，請確認 PDF 已上傳並重新整理');
+      return;
+    }
+    const CHUNK = 50; // 每批 50 頁，約 30~60 秒
+    setPageIndexBuilding(true);
+    setPageIndexTotal(totalPages);
+    setPageIndexCurrent(0);
+    toast.info(`開始分批建立頁面索引，共 ${totalPages} 頁，每批 ${CHUNK} 頁...`);
+
+    // 累積所有批次的文字和 pageIndex
+    let accFullText = '';
+    const accPageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+
+    try {
+      for (let start = 1; start <= totalPages; start += CHUNK) {
+        const end = Math.min(start + CHUNK - 1, totalPages);
+        const result = await buildPageIndexChunk.mutateAsync({
+          id: bookId,
+          startPage: start,
+          endPage: end,
+          totalPages,
+        });
+        // 合併文字（注意 startChar/endChar 要加上前面累積的偏移量）
+        const offset = accFullText.length;
+        accFullText += result.chunkText;
+        for (const pi of result.chunkPageIndex) {
+          accPageIndex.push({
+            page: pi.page,
+            startChar: pi.startChar + offset,
+            endChar: pi.endChar + offset,
+            text: pi.text,
+          });
+        }
+        setPageIndexCurrent(end);
+      }
+
+      // 合併完成，呼叫 finalizePageIndex 儲存到 DB
+      await finalizePageIndex.mutateAsync({
+        id: bookId,
+        fullText: accFullText,
+        pageIndex: accPageIndex,
+        totalPages,
+      });
+
+      toast.success(`頁面索引建立完成！共 ${totalPages} 頁，${accPageIndex.length} 個頁面索引`);
+
+      // 自動換算節頁碼
+      try {
+        const recalcResult = await recalcSectionPages.mutateAsync({ id: bookId });
+        if (recalcResult.fixedCount > 0) {
+          toast.success(`節頁碼換算完成：${recalcResult.fixedCount} 個節已更新${recalcResult.notFoundCount > 0 ? `，${recalcResult.notFoundCount} 個未找到` : ''}`);
+        }
+      } catch (e: any) {
+        console.warn('自動換算節頁碼失敗（不影響主流程）:', e.message);
+      }
+
+      refetch();
+    } catch (e: any) {
+      toast.error('建立頁面索引失敗：' + e.message);
+    } finally {
+      setPageIndexBuilding(false);
+    }
+  }
+
   // ===== 一鍵提取原文（直接從 extractedText 切割，不呼叫 AI）=====
   const [rawBuildRunning, setRawBuildRunning] = useState(false);
   const [rawBuildCurrent, setRawBuildCurrent] = useState(0);
@@ -4739,11 +4815,17 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   async function startRawBuild() {
     if (!book) return;
     const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
-    if (!pageIndex || pageIndex.length === 0) {
-      toast.error('此書本尚未提取頁面索引，無法提取原文');
+    // 如果已有 pageIndex，用它的頁碼列表；否則用 totalPages 產生 1~N 的頁碼列表
+    let allPages: number[];
+    if (pageIndex && pageIndex.length > 0) {
+      allPages = pageIndex.map((p: any) => p.page);
+    } else if (book.totalPages && book.totalPages > 0) {
+      allPages = Array.from({ length: book.totalPages }, (_, i) => i + 1);
+      toast.info(`尚未建立頁面索引，將從第 1 頁提取到第 ${book.totalPages} 頁`);
+    } else {
+      toast.error('此書本尚未取得頁數，請先確認 PDF 已上傳');
       return;
     }
-    const allPages = pageIndex.map((p: any) => p.page);
     const progressResult = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
     const doneSet = new Set<number>(progressResult?.donePageSet ?? []);
     const pendingPages = allPages.filter((p: number) => !doneSet.has(p));
@@ -4892,12 +4974,12 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             variant="outline"
             size="sm"
             className="text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700"
-            onClick={() => buildPageIndex.mutate({ id: bookId })}
-            disabled={buildPageIndex.isPending || book.processingStatus === 'processing'}
-            title="提取 PDF 全文並建立頁面索引，不清除章節。建立後可使用「一鍵提取原文」"
+            onClick={startBuildPageIndex}
+            disabled={pageIndexBuilding}
+            title="分批提取 PDF 文字並建立頁面索引（每批 50 頁，避免超時），不清除章節。建立後自動換算節頁碼"
           >
-            {buildPageIndex.isPending || book.processingStatus === 'processing' ? (
-              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中...</>
+            {pageIndexBuilding ? (
+              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中 {pageIndexCurrent}/{pageIndexTotal}...</>
             ) : (
               <><RefreshCw className="w-4 h-4 mr-1" />建立頁面索引</>
             )}
