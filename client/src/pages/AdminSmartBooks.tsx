@@ -3501,31 +3501,24 @@ function UploadBookDialog({
             const isExerciseBookMode = structureLevel === 5;
             const isBuTitle = (t: string) => /^第\d+部分/.test(t.trim());
             const isNonContent = (t: string) => /版序|版本序|know\s*how|使用本書|前言|序言|目錄|凡例|出版|編者|作者序/i.test(t.trim());
-            // 解題書模式：合併跨行標題（孤立行合併到上一行）
-            const mergeWrappedLines = (chapters: any[]): any[] => {
-              if (!isExerciseBookMode) return chapters;
-              const isKnownFormat = (t: string) => {
-                const trimmed = t.trim();
-                return /^(第\d+部分|主題\d+|題型\d+\.\d+)/.test(trimmed);
-              };
-              const merged: any[] = [];
-              for (const ch of chapters) {
-                const t = (ch.chapterTitle || ch.title || '').trim();
-                if (!isKnownFormat(t) && merged.length > 0) {
-                  // 孤立行：合併到上一行的 chapterTitle
-                  const prev = merged[merged.length - 1];
-                  prev.chapterTitle = (prev.chapterTitle || prev.title || '') + t;
-                  prev.title = prev.chapterTitle;
-                } else {
-                  merged.push({ ...ch });
-                }
-              }
-              return merged;
+            // 解題書模式：對題型標題截掉括號內的考題來源（如「105政大轉學考第1題」）
+            const trimExamSource = (t: string): string => {
+              if (!isExerciseBookMode) return t;
+              // 題型行：截掉第N.M 標題名稱後的第一個括號（包含括號內容）
+              // 例：「題型1.1 刑法的體系架構（105政大轉學考第1題）」 → 「題型1.1 刑法的體系架構」
+              return t
+                .replace(/（.*$/, '')   // 截掉全形左括號後的所有內容
+                .replace(/\(.*$/, '')    // 截掉半形左括號後的所有內容
+                .replace(/·{3,}.*$/, '') // 截掉點點點後的頁碼
+                .trim();
             };
             const filteredChapters = isExerciseBookMode
-              ? mergeWrappedLines(result.chapters.filter((ch: any) => {
+              ? result.chapters.filter((ch: any) => {
                   const t = (ch.chapterTitle || ch.title || '').trim();
                   return !isBuTitle(t) && !isNonContent(t);
+                }).map((ch: any) => ({
+                  ...ch,
+                  chapterTitle: trimExamSource(ch.chapterTitle || ch.title || ''),
                 }))
               : result.chapters;
             setPreviewChapters(filteredChapters.map((ch: any, i: number) => ({
