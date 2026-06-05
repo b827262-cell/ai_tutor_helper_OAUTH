@@ -2747,25 +2747,16 @@ function TocImagePasteSection({
   const handleAnalyze = async () => {
     if (tocImages.length === 0) return;
     setAnalyzingToc(true);
-    setAnalyzeProgress({ current: 0, total: tocImages.length });
+    setAnalyzeProgress({ current: 1, total: 1 });
     try {
-      // 逐張辨識，結果累加
+      // 全部圖片一起送給 AI 辨識（AI 可看到完整目錄結構，辨識效果更好）
       const allChapters: any[] = [];
-      for (let i = 0; i < tocImages.length; i++) {
-        setAnalyzeProgress({ current: i + 1, total: tocImages.length });
-        const img = tocImages[i];
-        try {
-          const result = await analyzeFullOutline.mutateAsync({
-            images: [{ base64: img.dataUrl.split(',')[1] || '', mimeType: img.mimeType }],
-            structureLevel,
-          });
-          if (result.chapters && result.chapters.length > 0) {
-            allChapters.push(...result.chapters);
-          }
-        } catch (imgErr: any) {
-          console.warn(`第 ${i + 1} 張圖辨識失敗:`, imgErr?.message);
-          // 單張失敗不中斷，繼續下一張
-        }
+      const result = await analyzeFullOutline.mutateAsync({
+        images: tocImages.map(img => ({ base64: img.dataUrl.split(',')[1] || '', mimeType: img.mimeType })),
+        structureLevel,
+      });
+      if (result.chapters && result.chapters.length > 0) {
+        allChapters.push(...result.chapters);
       }
       if (allChapters.length > 0) {
         // 將 AI 辨識結果轉換為 previewChapters 格式，重新編號
