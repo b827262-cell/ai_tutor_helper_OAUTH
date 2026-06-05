@@ -2402,18 +2402,48 @@ export const smartBookAdminRouter = router({
     let fixedCount = 0;
     let notFoundCount = 0;
 
+    // 正規化函數：全形轉半形、去空白、統一符號
+    const normalize = (s: string) => s
+      .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)) // 全形→半形
+      .replace(/[\u3000]/g, ' ') // 全形空格
+      .replace(/\s+/g, '') // 去空白
+      .toLowerCase();
+
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
       if (!parentCh || !parentCh.startPage) continue;
 
-      // 取節名前 15 字（去空白），同時也嘗試只取中文部分
-      const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 15);
-      // 去除「第一節」「第二節」等前置詞，只取實質名稱
-      const secTitleCore = sec.title
-        .replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]s*/u, '')
-        .replace(/\s+/g, '')
-        .slice(0, 12);
-      if (!secTitleClean && !secTitleCore) continue;
+      const rawTitle = sec.title;
+      // 候選搜尋字串（多種策略）
+      const candidates: string[] = [];
+
+      // 1. 完整標題正規化前 15 字
+      const full = normalize(rawTitle).slice(0, 15);
+      if (full) candidates.push(full);
+
+      // 2. 去除「第X節/章/篇」前置詞後的實質名稱
+      const core = normalize(
+        rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
+      ).slice(0, 12);
+      if (core && core !== full) candidates.push(core);
+
+      // 3. 去除括號及括號內容後搜尋（如「侵害個別財產犯罪」）
+      const noBracket = normalize(
+        rawTitle
+          .replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
+          .replace(/[（(][^）)]*[）)]/g, '')
+          .replace(/[§§][\d-]+/g, '')
+      ).slice(0, 10);
+      if (noBracket && noBracket.length >= 4 && !candidates.includes(noBracket)) candidates.push(noBracket);
+
+      // 4. 取冒號後的罪名（如「窊盜罪與侵占罪」）— 最獨特、最準確
+      const colonPart = rawTitle.match(/[\uff1a:]\s*(.+)$/);
+      if (colonPart) {
+        const afterColon = normalize(colonPart[1].replace(/[§§][\d-]+/g, '')).slice(0, 10);
+        if (afterColon && afterColon.length >= 3 && !candidates.includes(afterColon)) candidates.push(afterColon);
+      }
+
+      if (candidates.length === 0) continue;
 
       const parentStart = parentCh.startPage;
       const parentEnd = parentCh.endPage || totalPages;
@@ -2423,15 +2453,16 @@ export const smartBookAdminRouter = router({
       for (const pi of pageIndex) {
         if (pi.page < parentStart || pi.page > parentEnd) continue;
         // 使用 startChar/endChar 切出這頁的文字
-        let pageText = '';
+        let rawPageText = '';
         if (fullText && pi.startChar != null && pi.endChar != null) {
-          pageText = fullText.slice(pi.startChar, pi.endChar).replace(/\s+/g, '');
+          rawPageText = fullText.slice(pi.startChar, pi.endChar);
         } else if ((pi as any).text) {
-          pageText = ((pi as any).text as string).replace(/\s+/g, '');
+          rawPageText = (pi as any).text as string;
         }
-        if (!pageText) continue;
-        // 先嘗試完整前 15 字，再嘗試去除前置詞的實質名稱
-        if (pageText.includes(secTitleClean) || (secTitleCore && pageText.includes(secTitleCore))) {
+        if (!rawPageText) continue;
+        const pageText = normalize(rawPageText);
+        // 嘗試所有候選字串
+        if (candidates.some(c => pageText.includes(c))) {
           foundPage = pi.page;
           break;
         }
