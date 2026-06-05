@@ -3501,11 +3501,32 @@ function UploadBookDialog({
             const isExerciseBookMode = structureLevel === 5;
             const isBuTitle = (t: string) => /^第\d+部分/.test(t.trim());
             const isNonContent = (t: string) => /版序|版本序|know\s*how|使用本書|前言|序言|目錄|凡例|出版|編者|作者序/i.test(t.trim());
+            // 解題書模式：合併跨行標題（孤立行合併到上一行）
+            const mergeWrappedLines = (chapters: any[]): any[] => {
+              if (!isExerciseBookMode) return chapters;
+              const isKnownFormat = (t: string) => {
+                const trimmed = t.trim();
+                return /^(第\d+部分|主題\d+|題型\d+\.\d+)/.test(trimmed);
+              };
+              const merged: any[] = [];
+              for (const ch of chapters) {
+                const t = (ch.chapterTitle || ch.title || '').trim();
+                if (!isKnownFormat(t) && merged.length > 0) {
+                  // 孤立行：合併到上一行的 chapterTitle
+                  const prev = merged[merged.length - 1];
+                  prev.chapterTitle = (prev.chapterTitle || prev.title || '') + t;
+                  prev.title = prev.chapterTitle;
+                } else {
+                  merged.push({ ...ch });
+                }
+              }
+              return merged;
+            };
             const filteredChapters = isExerciseBookMode
-              ? result.chapters.filter((ch: any) => {
+              ? mergeWrappedLines(result.chapters.filter((ch: any) => {
                   const t = (ch.chapterTitle || ch.title || '').trim();
                   return !isBuTitle(t) && !isNonContent(t);
-                })
+                }))
               : result.chapters;
             setPreviewChapters(filteredChapters.map((ch: any, i: number) => ({
               ...ch,
