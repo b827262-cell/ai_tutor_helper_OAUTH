@@ -2369,7 +2369,10 @@ export const smartBookAdminRouter = router({
    * 重新換算所有節的頁碼（使用已建立的 pageIndex 搜尋節名稱）
    * 不需要重新提取 PDF，直接利用已有的 pageIndex
    */
-  recalcSectionPages: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+  recalcSectionPages: adminProcedure.input(z.object({
+    id: z.number(),
+    chapterId: z.number().optional(), // 如果指定，只換算該章的節
+  })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
 
@@ -2389,8 +2392,11 @@ export const smartBookAdminRouter = router({
     const chapterMap = new Map<number, typeof allChapters[0]>();
     for (const ch of allChapters) chapterMap.set(ch.id, ch);
 
-    // 找出所有節（有 parentChapterId）
-    const sections = allChapters.filter(ch => ch.parentChapterId != null);
+    // 找出要換算的節：如果指定 chapterId 就只找該章的節，否則找全部
+    const sections = allChapters.filter(ch =>
+      ch.parentChapterId != null &&
+      (input.chapterId ? ch.parentChapterId === input.chapterId : true)
+    );
 
     let fixedCount = 0;
     let notFoundCount = 0;
