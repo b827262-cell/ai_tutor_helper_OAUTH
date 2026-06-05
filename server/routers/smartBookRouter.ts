@@ -125,6 +125,7 @@ const cancelledJobs = new Map<number, string>();
 async function extractPdfTextWithPages(pdfPath: string, totalPages: number, pageOffset: number = 0): Promise<{
   fullText: string;
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>;
+  detectedTotalPages?: number;
 }> {
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
@@ -171,7 +172,7 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
       }
       if (fullText.trim().length > 0) {
         console.log(`[extractPdfTextWithPages] pdf-parse 成功，${pageTexts.length} 頁，${fullText.length} 字`);
-        return { fullText, pageIndex };
+        return { fullText, pageIndex, detectedTotalPages: data.numpages || pageTexts.length };
       }
     }
   } catch (e) {
@@ -4912,24 +4913,22 @@ ${chapterText}`
         fs.writeFileSync(tmpPath, pdfBuffer);
 
         try {
-          await setPreviewJobStatus(jobId, 'running', '正在取得 PDF 頁數...');
-          const totalPages = await getPdfPageCount(tmpPath);
-          if (totalPages === 0) throw new Error('無法取得 PDF 頁數，請確認檔案格式');
-
           let result: any;
 
           if (input.useVisual) {
-            // === 視覺辨識路徑 ===
+            // === 視覺辨識路徑：先嘗試書籤，再用 pdftotext 前 N 頁，完全不需要總頁數 ===
             await setPreviewJobStatus(jobId, 'running', `AI 視覺辨識目錄（掃描第 ${input.scanStartPage}-${input.scanEndPage} 頁）...`);
             const startPage = Math.max(1, input.scanStartPage ?? 1);
-            const endPage = Math.min(totalPages, input.scanEndPage ?? 20);
+            const endPage = input.scanEndPage ?? 20;
 
-            // 優先嘗試書籤路徑
+            // 優先嘗試書籤路徑（不需要總頁數）
             try {
               const rawToc = await extractPdfToc(tmpPath);
               if (rawToc.length > 0) {
                 await setPreviewJobStatus(jobId, 'running', `發現 ${rawToc.length} 個書籤，正在解析...`);
-                const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+                // 用 pdf-parse 提取文字，同時取得總頁數
+                const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
+                const totalPages = detectedTotalPages || pageIndex.length || 1;
                 const bookmarkChapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, rawToc, input.structureLevel ?? 2);
                 if (bookmarkChapters.length > 0) {
                   result = {
@@ -4947,8 +4946,8 @@ ${chapterText}`
             }
 
             if (!result) {
-              // fallback：pdftotext + AI
-              await setPreviewJobStatus(jobId, 'running', `用 pdftotext 提取第 ${startPage}-${endPage} 頁文字...`);
+              // fallback：直接用 pdftotext 提取前 N 頁文字（不需要總頁數）
+              await setPreviewJobStatus(jobId, 'running', `用 AI 分析前 ${endPage} 頁目錄...`);
               let tocText = '';
               try {
                 const { stdout } = await execAsync(`pdftotext -f ${startPage} -l ${endPage} -layout "${tmpPath}" -`, { timeout: 30000 });
@@ -4957,9 +4956,9 @@ ${chapterText}`
               if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
 
               await setPreviewJobStatus(jobId, 'running', 'AI 分析目錄結構中...');
-              // 呼叫 visualDetectOutline 的 AI 分析邏輯（複用）
-              // 為了避免重複程式碼，這裡直接呼叫 previewOutline 的書籤+文字路徑
-              const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+              // 用 pdf-parse 提取全文（同時取得總頁數）
+              const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
+              const totalPages = detectedTotalPages || pageIndex.length || 1;
               const [chapters, tocSections] = await Promise.all([
                 detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
                 parseTocSections(tmpPath, input.structureLevel ?? 2),
@@ -4967,9 +4966,10 @@ ${chapterText}`
               result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
             }
           } else {
-            // === 一般大綱偵測路徑 ===
+            // === 一般大綱偵測路徑：用 pdf-parse 一次提取全文+頁數 ===
             await setPreviewJobStatus(jobId, 'running', '正在提取 PDF 文字...');
-            const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+            const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
+            const totalPages = detectedTotalPages || pageIndex.length || 1;
             await setPreviewJobStatus(jobId, 'running', '正在偵測章節結構...');
             const [chapters, tocSections] = await Promise.all([
               detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
