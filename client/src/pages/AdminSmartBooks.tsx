@@ -3192,6 +3192,9 @@ function UploadBookDialog({
     onError: (err) => toast.error('全自動處理失敗：' + err.message),
   });
 
+  // AI 視覺辨識：直接呼叫 analyzeFullOutlineFromImages
+  const analyzeFullOutlineForVisual = trpc.smartBookAdmin.analyzeFullOutlineFromImages.useMutation();
+
   // 非同步 Job：啟動大綱分析
   const startPreviewJobMutation = trpc.smartBookAdmin.startPreviewJob.useMutation({
     onError: (err) => {
@@ -3386,14 +3389,64 @@ function UploadBookDialog({
       setCachedPdfUrl(tempResult.pdfUrl);
       setCachedPdfBase64('');
       setCachedFileName(tempResult.fileName);
-      setUploadProgress('PDF 上傳完成，正在啟動 AI 分析...');
 
+      if (useVisualDetect) {
+        // === AI 視覺辨識模式：前端自動用 pdfjs-dist 渲染目錄頁為圖片 ===
+        setUploadProgress(`正在渲染 PDF 目錄頁（第 ${visualScanStart}-${visualScanEnd} 頁）...`);
+        try {
+          const pdfjsLib = await import('pdfjs-dist');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+          const arrayBuffer = await uploadFile.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const totalPdfPages = pdf.numPages;
+          const startP = Math.max(1, visualScanStart);
+          const endP = Math.min(totalPdfPages, visualScanEnd);
+          const renderedImages: Array<{ base64: string; mimeType: string }> = [];
+          for (let pageNum = startP; pageNum <= endP; pageNum++) {
+            setUploadProgress(`渲染目錄頁 ${pageNum}/${endP}...`);
+            const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d')!;
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            renderedImages.push({ base64: dataUrl.split(',')[1] || '', mimeType: 'image/jpeg' });
+          }
+          setUploadProgress(`AI 視覺辨識中（共 ${renderedImages.length} 頁圖）...`);
+          const result = await analyzeFullOutlineForVisual.mutateAsync({
+            images: renderedImages,
+            structureLevel,
+          });
+          setConverting(false);
+          setUploadProgress('');
+          if (result.chapters && result.chapters.length > 0) {
+            setPreviewTotalPages(result.totalPages || totalPdfPages);
+            setPreviewChapters(result.chapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i })));
+            setTocAnalyzed(true);
+            toast.success(`AI 視覺辨識完成！共辨識到 ${result.chapters.length} 個章節`);
+            setStep('preview');
+          } else {
+            toast.error('AI 視覺辨識未找到目錄，請調整描揃頁碼範圍後重試');
+          }
+          return;
+        } catch (vErr: any) {
+          console.error('[visualDetect] 視覺辨識失敗:', vErr);
+          toast.error('AI 視覺辨識失敗：' + vErr.message);
+          setConverting(false);
+          setUploadProgress('');
+          return;
+        }
+      }
+
+      setUploadProgress('PDF 上傳完成，正在啟動 AI 分析...');
       // 啟動非同步 Job（繞過 Cloud Run 180s timeout）
       const jobRes = await startPreviewJobMutation.mutateAsync({
         pdfUrl: tempResult.pdfUrl,
         fileName: tempResult.fileName,
         structureLevel,
-        useVisual: useVisualDetect,
+        useVisual: false,
         scanStartPage: visualScanStart,
         scanEndPage: visualScanEnd,
       });
