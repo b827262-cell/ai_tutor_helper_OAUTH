@@ -3979,6 +3979,7 @@ export const previewJobs = mysqlTable("preview_jobs", {
   progress: varchar("progress", { length: 255 }),  // 進度訊息
   resultJson: longtext("result_json"),              // 完成後的 JSON 結果
   errorMsg: varchar("error_msg", { length: 500 }),  // 失敗原因
+  inputJson: text("input_json"),                    // 輸入參數 JSON（pdfUrl, fileName, structureLevel 等）
   createdAt: bigint("created_at", { mode: "number" }).notNull().default(0),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull().default(0),
 });

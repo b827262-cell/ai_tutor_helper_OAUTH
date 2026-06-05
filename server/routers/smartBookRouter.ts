@@ -4953,117 +4953,24 @@ ${chapterText}`
     scanEndPage: z.number().min(1).optional().default(20),
   })).mutation(async ({ input }) => {
     const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    // 先在 DB 建立 job 記錄
+    // 在 DB 建立 job 記錄，儲存輸入參數（讓 getPreviewJobStatus 可以執行工作）
+    // 注意：Cloud Run 在 request 結束後會暫停 container，背景 async 會被殺掉
+    // 所以改為在 getPreviewJobStatus 輪詢時執行實際工作
     const db = await getDb();
-    await db.insert(previewJobs).values({ id: jobId, status: 'pending', createdAt: Date.now(), updatedAt: Date.now() });
-
-    // 背景執行（不 await，立即回傳 jobId）
-    (async () => {
-      try {
-        await setPreviewJobStatus(jobId, 'running', '正在下載 PDF...');
-        const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
-        const resp = await fetch(encodedUrl);
-        if (!resp.ok) throw new Error(`下載 PDF 失敗: ${resp.status}`);
-        const pdfBuffer = Buffer.from(await resp.arrayBuffer());
-        const tmpPath = path.join(os.tmpdir(), `preview-job-${jobId}.pdf`);
-        fs.writeFileSync(tmpPath, pdfBuffer);
-
-        try {
-          let result: any;
-
-          // === 第一步：快速取得總頁數（pdfinfo < 1s）===
-          let totalPages = 0;
-          try {
-            const { stdout: infoOut } = await execAsync(`/usr/bin/pdfinfo "${tmpPath}"`, { timeout: 10000 });
-            const m = infoOut.match(/Pages:\s*(\d+)/);
-            if (m) totalPages = parseInt(m[1], 10);
-          } catch {}
-
-          // === 第二步：優先嘗試書籤（最快，< 1s，不需提取全文）===
-          let bookmarkResult: any = null;
-          try {
-            const rawToc = await extractPdfToc(tmpPath);
-            if (rawToc.length > 0) {
-              await setPreviewJobStatus(jobId, 'running', `發現 ${rawToc.length} 個書籤，正在解析...`);
-              // 書籤路徑：直接用書籤建章節，完全不需要提取全文
-              const bookmarkChapters = await detectChapters('', totalPages || 999, [], tmpPath, 0, rawToc, input.structureLevel ?? 2);
-              if (bookmarkChapters.length > 0) {
-                bookmarkResult = {
-                  totalPages: totalPages || bookmarkChapters[bookmarkChapters.length - 1]?.endPage || 999,
-                  tocFound: true, tocPages: [],
-                  chapters: bookmarkChapters.map((ch, idx) => ({
-                    title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
-                    partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
-                  })),
-                  rawChapters: [],
-                };
-              }
-            }
-          } catch (bookmarkErr) {
-            console.warn('[startPreviewJob] 書籤路徑失敗:', bookmarkErr);
-          }
-
-          if (bookmarkResult) {
-            result = bookmarkResult;
-          } else {
-            // === 第三步：無書籤 → 只取前 30 頁文字分析目錄（< 10s）===
-            const scanEnd = input.useVisual ? (input.scanEndPage ?? 20) : 30;
-            const scanStart = input.useVisual ? Math.max(1, input.scanStartPage ?? 1) : 1;
-            await setPreviewJobStatus(jobId, 'running', `正在提取前 ${scanEnd} 頁文字...`);
-
-            let tocText = '';
-            try {
-              const { stdout } = await execAsync(
-                `/usr/bin/pdftotext -f ${scanStart} -l ${scanEnd} -layout -enc UTF-8 "${tmpPath}" -`,
-                { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }
-              );
-              tocText = stdout.trim();
-              console.log(`[startPreviewJob] pdftotext 成功，${tocText.length} 字元`);
-            } catch (e: any) {
-              console.error('[startPreviewJob] pdftotext 前N頁失敗:', e?.message || e);
-              // 嘗試 fallback：用 pdf-parse 提取前 30 頁
-              try {
-                const pdfParse = (await import('pdf-parse')).default;
-                const pdfBuffer = fs.readFileSync(tmpPath);
-                const data = await pdfParse(pdfBuffer, { max: scanEnd });
-                tocText = data.text?.trim() || '';
-                console.log(`[startPreviewJob] pdf-parse fallback 成功，${tocText.length} 字元`);
-              } catch (e2: any) {
-                console.error('[startPreviewJob] pdf-parse fallback 也失敗:', e2?.message || e2);
-              }
-            }
-
-            if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
-
-            await setPreviewJobStatus(jobId, 'running', '正在偵測章節結構...');
-
-            // 用前 N 頁文字建立簡化 pageIndex
-            const pages = tocText.split('\f');
-            const simplePageIndex = pages.map((text, i) => ({
-              page: scanStart + i, startChar: 0, endChar: text.length, text: text.slice(0, 200)
-            }));
-
-            const [chapters, tocSections] = await Promise.all([
-              detectChapters(tocText, totalPages || 999, simplePageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
-              parseTocSections(tmpPath, input.structureLevel ?? 2),
-            ]);
-            result = { totalPages: totalPages || 999, chapters, tocSections, textPreview: tocText.slice(0, 500) };
-          }
-
-          await setPreviewJobStatus(jobId, 'done', undefined, JSON.stringify(result));
-        } finally {
-          try { fs.unlinkSync(tmpPath); } catch {}
-        }
-      } catch (err: any) {
-        console.error('[startPreviewJob] 失敗:', err);
-        await setPreviewJobStatus(jobId, 'error', undefined, undefined, err?.message || '未知錯誤');
-      }
-    })();
-
+    await db.insert(previewJobs).values({
+      id: jobId,
+      status: 'pending',
+      inputJson: JSON.stringify(input),
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
     return { jobId };
   }),
 
-  /** 查詢非同步大綱預覽 Job 狀態（DB 版本） */
+  /** 查詢非同步大綱預覽 Job 狀態（DB 版本）
+   * Cloud Run 修復：如果 job 是 pending，在這個 request 裡直接執行工作
+   * （背景 async 在 request 結束後會被 Cloud Run 殺掉，所以改為在輪詢時執行）
+   */
   getPreviewJobStatus: adminProcedure
     .input(z.object({ jobId: z.string() }))
     .query(async ({ input }) => {
@@ -5076,6 +4983,146 @@ ${chapterText}`
         return { status: 'done' as const, result };
       }
       if (job.status === 'error') return { status: 'error' as const, error: job.errorMsg || '未知錯誤' };
+
+      // === Cloud Run 修復：pending 時在這個 request 裡直接執行工作 ===
+      // 這樣工作在 active HTTP request 生命週期內，Cloud Run 不會殺掉它
+      if (job.status === 'pending' && job.inputJson) {
+        let jobInput: any;
+        try { jobInput = JSON.parse(job.inputJson); } catch {}
+        if (jobInput?.pdfUrl) {
+          // 用 WHERE status='pending' 防止 race condition：只有一個 request 能成功更新
+          const updateResult = await db.update(previewJobs)
+            .set({ status: 'running', progress: '正在下載 PDF...', updatedAt: Date.now() })
+            .where(and(eq(previewJobs.id, input.jobId), eq(previewJobs.status, 'pending')));
+          // Drizzle MySQL 回傳 [ResultSetHeader, ...]，第一個元素有 affectedRows
+          const affected = (updateResult as any)?.[0]?.affectedRows ?? 1; // 預設 1 避免誤判
+          if (affected === 0) {
+            // 其他 request 已經在執行，直接回傳 running 狀態
+            return { status: 'running' as const, progress: '正在下載 PDF...' };
+          }
+
+          // 在這個 request 裡同步執行工作（await，不是背景）
+          try {
+            const encodedUrl = jobInput.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+            console.log(`[getPreviewJobStatus] 開始下載 PDF: ${encodedUrl.slice(0, 80)}...`);
+            const resp = await fetch(encodedUrl);
+            if (!resp.ok) throw new Error(`下載 PDF 失敗: ${resp.status}`);
+            const pdfBuffer = Buffer.from(await resp.arrayBuffer());
+            console.log(`[getPreviewJobStatus] PDF 下載完成，大小: ${pdfBuffer.length} bytes`);
+            const tmpPath = path.join(os.tmpdir(), `preview-job-${input.jobId}.pdf`);
+            fs.writeFileSync(tmpPath, pdfBuffer);
+
+            try {
+              let result: any;
+
+              // === 第一步：快速取得總頁數（pdfinfo < 1s）===
+              let totalPages = 0;
+              try {
+                const { stdout: infoOut } = await execAsync(`/usr/bin/pdfinfo "${tmpPath}"`, { timeout: 10000 });
+                const m = infoOut.match(/Pages:\s*(\d+)/);
+                if (m) totalPages = parseInt(m[1], 10);
+                console.log(`[getPreviewJobStatus] 總頁數: ${totalPages}`);
+              } catch (e: any) {
+                console.warn('[getPreviewJobStatus] pdfinfo 失敗:', e?.message);
+              }
+
+              // === 第二步：優先嘗試書籤（最快，< 1s）===
+              let bookmarkResult: any = null;
+              try {
+                await db.update(previewJobs)
+                  .set({ progress: '正在讀取書籤...', updatedAt: Date.now() })
+                  .where(eq(previewJobs.id, input.jobId));
+                const rawToc = await extractPdfToc(tmpPath);
+                console.log(`[getPreviewJobStatus] 書籤數: ${rawToc.length}`);
+                if (rawToc.length > 0) {
+                  await db.update(previewJobs)
+                    .set({ progress: `發現 ${rawToc.length} 個書籤，正在解析...`, updatedAt: Date.now() })
+                    .where(eq(previewJobs.id, input.jobId));
+                  const bookmarkChapters = await detectChapters('', totalPages || 999, [], tmpPath, 0, rawToc, jobInput.structureLevel ?? 2);
+                  if (bookmarkChapters.length > 0) {
+                    bookmarkResult = {
+                      totalPages: totalPages || bookmarkChapters[bookmarkChapters.length - 1]?.endPage || 999,
+                      tocFound: true, tocPages: [],
+                      chapters: bookmarkChapters.map((ch, idx) => ({
+                        title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
+                        partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
+                      })),
+                      rawChapters: [],
+                    };
+                  }
+                }
+              } catch (bookmarkErr: any) {
+                console.warn('[getPreviewJobStatus] 書籤路徑失敗:', bookmarkErr?.message);
+              }
+
+              if (bookmarkResult) {
+                result = bookmarkResult;
+              } else {
+                // === 第三步：無書籤 → 只取前 30 頁文字分析目錄（< 10s）===
+                const scanEnd = jobInput.useVisual ? (jobInput.scanEndPage ?? 20) : 30;
+                const scanStart = jobInput.useVisual ? Math.max(1, jobInput.scanStartPage ?? 1) : 1;
+                await db.update(previewJobs)
+                  .set({ progress: `正在提取前 ${scanEnd} 頁文字...`, updatedAt: Date.now() })
+                  .where(eq(previewJobs.id, input.jobId));
+
+                let tocText = '';
+                try {
+                  const { stdout } = await execAsync(
+                    `/usr/bin/pdftotext -f ${scanStart} -l ${scanEnd} -layout -enc UTF-8 "${tmpPath}" -`,
+                    { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }
+                  );
+                  tocText = stdout.trim();
+                  console.log(`[getPreviewJobStatus] pdftotext 成功，${tocText.length} 字元`);
+                } catch (e: any) {
+                  console.error('[getPreviewJobStatus] pdftotext 前N頁失敗:', e?.message || e);
+                  // fallback：pdf-parse
+                  try {
+                    const pdfParse = (await import('pdf-parse')).default;
+                    const buf = fs.readFileSync(tmpPath);
+                    const data = await pdfParse(buf, { max: scanEnd });
+                    tocText = data.text?.trim() || '';
+                    console.log(`[getPreviewJobStatus] pdf-parse fallback 成功，${tocText.length} 字元`);
+                  } catch (e2: any) {
+                    console.error('[getPreviewJobStatus] pdf-parse fallback 也失敗:', e2?.message || e2);
+                  }
+                }
+
+                if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
+
+                await db.update(previewJobs)
+                  .set({ progress: '正在偵測章節結構...', updatedAt: Date.now() })
+                  .where(eq(previewJobs.id, input.jobId));
+
+                const pages = tocText.split('\f');
+                const simplePageIndex = pages.map((text, i) => ({
+                  page: scanStart + i, startChar: 0, endChar: text.length, text: text.slice(0, 200)
+                }));
+
+                const [chapters, tocSections] = await Promise.all([
+                  detectChapters(tocText, totalPages || 999, simplePageIndex, tmpPath, 0, undefined, jobInput.structureLevel ?? 2),
+                  parseTocSections(tmpPath, jobInput.structureLevel ?? 2),
+                ]);
+                result = { totalPages: totalPages || 999, chapters, tocSections, textPreview: tocText.slice(0, 500) };
+              }
+
+              // 完成，存入 DB
+              await db.update(previewJobs)
+                .set({ status: 'done', resultJson: JSON.stringify(result), updatedAt: Date.now() })
+                .where(eq(previewJobs.id, input.jobId));
+              return { status: 'done' as const, result };
+            } finally {
+              try { fs.unlinkSync(tmpPath); } catch {}
+            }
+          } catch (err: any) {
+            console.error('[getPreviewJobStatus] 執行失敗:', err);
+            await db.update(previewJobs)
+              .set({ status: 'error', errorMsg: err?.message || '未知錯誤', updatedAt: Date.now() })
+              .where(eq(previewJobs.id, input.jobId));
+            return { status: 'error' as const, error: err?.message || '未知錯誤' };
+          }
+        }
+      }
+
       return { status: job.status as 'pending' | 'running', progress: job.progress ?? undefined };
     }),
 
