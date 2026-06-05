@@ -2336,6 +2336,80 @@ export const smartBookAdminRouter = router({
           pdfToc: pdfToc.length > 0 ? pdfToc as any : book.pdfToc,
           totalPages,
           processingStatus: 'ready',
+          processingStep: `頁面索引已建立：共 ${totalPages} 頁，正在換算節頁碼...`,
+        }).where(eq(smartBooks.id, input.id));
+
+        // ===== 換算節頁碼（startPage=0 的節）=====
+        // 取得所有節（parentChapterId != null 且 startPage = 0）
+        try {
+          const allChapters = await db2.select().from(smartBookChapters)
+            .where(eq(smartBookChapters.bookId, input.id));
+
+          // 建立章 id -> 章物件的映射
+          const chapterMap = new Map<number, typeof allChapters[0]>();
+          for (const ch of allChapters) chapterMap.set(ch.id, ch);
+
+          // 找出所有 startPage=0 的節（有 parentChapterId 的子章節）
+          const sectionsToFix = allChapters.filter(ch =>
+            ch.parentChapterId != null && (ch.startPage === 0 || ch.startPage == null)
+          );
+
+          if (sectionsToFix.length > 0 && pageIndex.length > 0) {
+            console.log(`[buildPageIndex] 需換算節頁碼：${sectionsToFix.length} 個節`);
+            await db2.update(smartBooks).set({ processingStep: `正在換算 ${sectionsToFix.length} 個節的頁碼...` }).where(eq(smartBooks.id, input.id));
+
+            // 用 pdfToc 書籤換算：找每個節在全文中的位置
+            // 策略：用節名稱在全文中搜尋，找最接近父章 startPage 的位置
+            let fixedCount = 0;
+            for (const sec of sectionsToFix) {
+              const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
+              if (!parentCh || !parentCh.startPage) continue;
+
+              // 在 pageIndex 中，從父章 startPage 開始搜尋節名稱
+              const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 10); // 取前10字去空白
+              if (!secTitleClean) continue;
+
+              // 在父章範圍內的頁面中搜尋節名
+              const parentStart = parentCh.startPage;
+              const parentEnd = parentCh.endPage || totalPages;
+              let foundPage: number | null = null;
+
+              for (const pi of pageIndex) {
+                if (pi.page < parentStart || pi.page > parentEnd) continue;
+                const pageText = (pi as any).text || '';
+                const cleanPageText = pageText.replace(/\s+/g, '');
+                if (cleanPageText.includes(secTitleClean)) {
+                  foundPage = pi.page;
+                  break;
+                }
+              }
+
+              if (foundPage != null) {
+                // 找同章的所有節（包含已有頁碼的），計算 endPage
+                const allSiblingSecs = allChapters
+                  .filter(s => s.parentChapterId === sec.parentChapterId)
+                  .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+                const myIdx = allSiblingSecs.findIndex(s => s.id === sec.id);
+                const nextSec = allSiblingSecs[myIdx + 1];
+                // endPage = 下一節 startPage - 1，或父章 endPage
+                const endPage = (nextSec?.startPage && nextSec.startPage > 0)
+                  ? nextSec.startPage - 1
+                  : parentEnd;
+
+                await db2.update(smartBookChapters)
+                  .set({ startPage: foundPage, endPage })
+                  .where(eq(smartBookChapters.id, sec.id));
+                fixedCount++;
+              }
+            }
+            console.log(`[buildPageIndex] 節頁碼換算完成：${fixedCount}/${sectionsToFix.length} 個節已更新`);
+          }
+        } catch (secErr: any) {
+          console.warn('[buildPageIndex] 節頁碼換算失敗（不影響主流程）:', secErr?.message);
+        }
+
+        await db2.update(smartBooks).set({
+          processingStatus: 'ready',
           processingStep: `頁面索引已建立：共 ${totalPages} 頁，可使用「一鍵提取原文」`,
         }).where(eq(smartBooks.id, input.id));
 
