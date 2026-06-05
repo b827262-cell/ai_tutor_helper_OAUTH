@@ -2336,80 +2336,6 @@ export const smartBookAdminRouter = router({
           pdfToc: pdfToc.length > 0 ? pdfToc as any : book.pdfToc,
           totalPages,
           processingStatus: 'ready',
-          processingStep: `頁面索引已建立：共 ${totalPages} 頁，正在換算節頁碼...`,
-        }).where(eq(smartBooks.id, input.id));
-
-        // ===== 換算節頁碼（startPage=0 的節）=====
-        // 取得所有節（parentChapterId != null 且 startPage = 0）
-        try {
-          const allChapters = await db2.select().from(smartBookChapters)
-            .where(eq(smartBookChapters.bookId, input.id));
-
-          // 建立章 id -> 章物件的映射
-          const chapterMap = new Map<number, typeof allChapters[0]>();
-          for (const ch of allChapters) chapterMap.set(ch.id, ch);
-
-          // 找出所有 startPage=0 的節（有 parentChapterId 的子章節）
-          const sectionsToFix = allChapters.filter(ch =>
-            ch.parentChapterId != null && (ch.startPage === 0 || ch.startPage == null)
-          );
-
-          if (sectionsToFix.length > 0 && pageIndex.length > 0) {
-            console.log(`[buildPageIndex] 需換算節頁碼：${sectionsToFix.length} 個節`);
-            await db2.update(smartBooks).set({ processingStep: `正在換算 ${sectionsToFix.length} 個節的頁碼...` }).where(eq(smartBooks.id, input.id));
-
-            // 用 pdfToc 書籤換算：找每個節在全文中的位置
-            // 策略：用節名稱在全文中搜尋，找最接近父章 startPage 的位置
-            let fixedCount = 0;
-            for (const sec of sectionsToFix) {
-              const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
-              if (!parentCh || !parentCh.startPage) continue;
-
-              // 在 pageIndex 中，從父章 startPage 開始搜尋節名稱
-              const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 10); // 取前10字去空白
-              if (!secTitleClean) continue;
-
-              // 在父章範圍內的頁面中搜尋節名
-              const parentStart = parentCh.startPage;
-              const parentEnd = parentCh.endPage || totalPages;
-              let foundPage: number | null = null;
-
-              for (const pi of pageIndex) {
-                if (pi.page < parentStart || pi.page > parentEnd) continue;
-                const pageText = (pi as any).text || '';
-                const cleanPageText = pageText.replace(/\s+/g, '');
-                if (cleanPageText.includes(secTitleClean)) {
-                  foundPage = pi.page;
-                  break;
-                }
-              }
-
-              if (foundPage != null) {
-                // 找同章的所有節（包含已有頁碼的），計算 endPage
-                const allSiblingSecs = allChapters
-                  .filter(s => s.parentChapterId === sec.parentChapterId)
-                  .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-                const myIdx = allSiblingSecs.findIndex(s => s.id === sec.id);
-                const nextSec = allSiblingSecs[myIdx + 1];
-                // endPage = 下一節 startPage - 1，或父章 endPage
-                const endPage = (nextSec?.startPage && nextSec.startPage > 0)
-                  ? nextSec.startPage - 1
-                  : parentEnd;
-
-                await db2.update(smartBookChapters)
-                  .set({ startPage: foundPage, endPage })
-                  .where(eq(smartBookChapters.id, sec.id));
-                fixedCount++;
-              }
-            }
-            console.log(`[buildPageIndex] 節頁碼換算完成：${fixedCount}/${sectionsToFix.length} 個節已更新`);
-          }
-        } catch (secErr: any) {
-          console.warn('[buildPageIndex] 節頁碼換算失敗（不影響主流程）:', secErr?.message);
-        }
-
-        await db2.update(smartBooks).set({
-          processingStatus: 'ready',
           processingStep: `頁面索引已建立：共 ${totalPages} 頁，可使用「一鍵提取原文」`,
         }).where(eq(smartBooks.id, input.id));
 
@@ -2437,6 +2363,82 @@ export const smartBookAdminRouter = router({
       processingStep: "已強制重置（原狀態可能卡住）",
     }).where(eq(smartBooks.id, input.id));
     return { success: true };
+  }),
+
+  /**
+   * 重新換算所有節的頁碼（使用已建立的 pageIndex 搜尋節名稱）
+   * 不需要重新提取 PDF，直接利用已有的 pageIndex
+   */
+  recalcSectionPages: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    if (!book.pageIndex || (book.pageIndex as any[]).length === 0) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '尚未建立頁面索引，請先點「建立頁面索引」' });
+    }
+
+    const pageIndex = book.pageIndex as any[];
+    const totalPages = book.totalPages || pageIndex.length;
+
+    // 取得所有章節
+    const allChapters = await db2.select().from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.id));
+
+    const chapterMap = new Map<number, typeof allChapters[0]>();
+    for (const ch of allChapters) chapterMap.set(ch.id, ch);
+
+    // 找出所有節（有 parentChapterId）
+    const sections = allChapters.filter(ch => ch.parentChapterId != null);
+
+    let fixedCount = 0;
+    let notFoundCount = 0;
+
+    for (const sec of sections) {
+      const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
+      if (!parentCh || !parentCh.startPage) continue;
+
+      // 取節名前 12 字（去空白）
+      const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 12);
+      if (!secTitleClean) continue;
+
+      const parentStart = parentCh.startPage;
+      const parentEnd = parentCh.endPage || totalPages;
+      let foundPage: number | null = null;
+
+      // 在父章頁碼範圍內搜尋節名
+      for (const pi of pageIndex) {
+        if (pi.page < parentStart || pi.page > parentEnd) continue;
+        const pageText = ((pi as any).text || '').replace(/\s+/g, '');
+        if (pageText.includes(secTitleClean)) {
+          foundPage = pi.page;
+          break;
+        }
+      }
+
+      if (foundPage != null) {
+        // 找同章所有節，計算 endPage
+        const allSiblingSecs = allChapters
+          .filter(s => s.parentChapterId === sec.parentChapterId)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        const myIdx = allSiblingSecs.findIndex(s => s.id === sec.id);
+        const nextSec = allSiblingSecs[myIdx + 1];
+        const endPage = (nextSec?.startPage && nextSec.startPage > 0)
+          ? nextSec.startPage - 1
+          : parentEnd;
+
+        await db2.update(smartBookChapters)
+          .set({ startPage: foundPage, endPage })
+          .where(eq(smartBookChapters.id, sec.id));
+        fixedCount++;
+      } else {
+        notFoundCount++;
+      }
+    }
+
+    console.log(`[recalcSectionPages] bookId=${input.id} 完成：${fixedCount} 個節已更新，${notFoundCount} 個未找到`);
+    return { success: true, fixedCount, notFoundCount, total: sections.length };
   }),
 
   /** 查詢學生驗證記錄 */

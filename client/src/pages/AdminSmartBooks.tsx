@@ -4405,6 +4405,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     },
     onError: (err) => toast.error('建立頁面索引失敗：' + err.message),
   });
+  const recalcSectionPages = trpc.smartBookAdmin.recalcSectionPages.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`節頁碼換算完成！${result.fixedCount} 個節已更新${result.notFoundCount > 0 ? `，${result.notFoundCount} 個未找到（可手動修改）` : ''}`);
+    },
+    onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
+  });
   const [batchResult, setBatchResult] = useState<{ processed: number; skipped: number; failed: number; results: any[] } | null>(null);
   const [showBatchResult, setShowBatchResult] = useState(false);
   const batchReSplit = trpc.smartBookAdmin.batchReSplitChapters.useMutation({
@@ -4798,6 +4805,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
               <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中...</>
             ) : (
               <><RefreshCw className="w-4 h-4 mr-1" />建立頁面索引</>
+            )}
+          </Button>
+        )}
+        {/* 重新換算節頁碼按鈕：有 pageIndex 才顯示 */}
+        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+            onClick={() => recalcSectionPages.mutate({ id: bookId })}
+            disabled={recalcSectionPages.isPending}
+            title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF"
+          >
+            {recalcSectionPages.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</>
+            ) : (
+              <><RefreshCw className="w-4 h-4 mr-1" />重新換算節頁碼</>
             )}
           </Button>
         )}
