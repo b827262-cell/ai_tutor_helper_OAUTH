@@ -121,7 +121,7 @@ const cancelledJobs = new Map<number, string>();
 
 // ===== 工具函數 =====
 
-/** 從 PDF 提取文字（含頁碼標記），優先用 pdf-parse（純 Node.js），fallback 到 pdftotext */
+/** 從 PDF 提取文字（含頁碼標記），優先用 pdftotext 一次提取全文（最快），fallback 到 pdf-parse */
 async function extractPdfTextWithPages(pdfPath: string, totalPages: number, pageOffset: number = 0): Promise<{
   fullText: string;
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>;
@@ -130,83 +130,71 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
-  // 第一優先：pdf-parse（純 Node.js，任何環境都能用）
+  // 第一優先：pdftotext 一次提取全文（最快，適合 Cloud Run）
+  // pdftotext -layout 保留版面，\f 分頁符號分頁
   try {
-    const pdfParse = await getPdfParse();
-    if (pdfParse) {
-      const buf = fs.readFileSync(pdfPath);
-      // 逐頁提取
-      let pageTexts: string[] = [];
-      const data = await pdfParse(buf, {
-        pagerender: (pageData: any) => {
-          return pageData.getTextContent().then((textContent: any) => {
-            let lastY: number | null = null;
-            let text = '';
-            for (const item of textContent.items) {
-              if (lastY !== null && Math.abs((item as any).transform[5] - lastY) > 5) {
-                text += '\n';
-              }
-              text += (item as any).str;
-              lastY = (item as any).transform[5];
-            }
-            pageTexts.push(text);
-            return text;
-          });
-        }
-      });
-      // 若逐頁提取失敗，用整體文字按頁數平均分配
-      if (pageTexts.length === 0) {
-        const totalText = data.text || '';
-        const charsPerPage = Math.ceil(totalText.length / totalPages);
-        for (let p = 0; p < totalPages; p++) {
-          pageTexts.push(totalText.slice(p * charsPerPage, (p + 1) * charsPerPage));
-        }
-      }
-      for (let p = 0; p < pageTexts.length; p++) {
+    // 先用 pdfinfo 取得總頁數（< 1s）
+    let detectedPages = 0;
+    try {
+      const { stdout: infoOut } = await execAsync(`pdfinfo "${pdfPath}"`, { timeout: 10000 });
+      const match = infoOut.match(/Pages:\s*(\d+)/);
+      if (match) detectedPages = parseInt(match[1], 10);
+    } catch {}
+
+    // pdftotext 一次提取全文，用 \f（form feed）分頁
+    const { stdout: allText } = await execAsync(
+      `pdftotext -layout -enc UTF-8 "${pdfPath}" -`,
+      { maxBuffer: 100 * 1024 * 1024, timeout: 120000 }
+    );
+    if (allText && allText.trim().length > 0) {
+      // 按 \f 分頁
+      const pages = allText.split('\f');
+      // 最後一個可能是空字串，過濾掉
+      const validPages = pages.filter((_, i) => i < pages.length - 1 || pages[i].trim().length > 0);
+      const actualPages = detectedPages > 0 ? detectedPages : validPages.length;
+      for (let p = 0; p < validPages.length; p++) {
         const bookPage = p + 1;
-        const pageText = pageTexts[p].trim();
+        const pageText = validPages[p].trim();
         const startChar = fullText.length;
         fullText += pageText + '\n';
         const endChar = fullText.length;
         pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
       }
       if (fullText.trim().length > 0) {
-        console.log(`[extractPdfTextWithPages] pdf-parse 成功，${pageTexts.length} 頁，${fullText.length} 字`);
-        return { fullText, pageIndex, detectedTotalPages: data.numpages || pageTexts.length };
+        console.log(`[extractPdfTextWithPages] pdftotext 成功，${validPages.length} 頁，${fullText.length} 字`);
+        return { fullText, pageIndex, detectedTotalPages: actualPages || validPages.length };
       }
     }
   } catch (e) {
-    console.warn('[extractPdfTextWithPages] pdf-parse failed, trying pdftotext:', e);
+    console.warn('[extractPdfTextWithPages] pdftotext failed, trying pdf-parse:', e);
   }
 
-  // Fallback：pdftotext（需要系統工具）
-  console.log('[extractPdfTextWithPages] 使用 pdftotext fallback');
-  const PAGES_PER_BATCH = 50;
-  const batches = Math.ceil(totalPages / PAGES_PER_BATCH);
-  fullText = '';
-  pageIndex.length = 0;
-
-  for (let batch = 0; batch < batches; batch++) {
-    const batchPdfStart = batch * PAGES_PER_BATCH + 1;
-    const batchPdfEnd = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
-    if (batchPdfStart > batchPdfEnd) continue;
-
-    for (let pdfPage = batchPdfStart; pdfPage <= batchPdfEnd; pdfPage++) {
-      const bookPage = pdfPage;
-      try {
-        const { stdout } = await execAsync(
-          `pdftotext -f ${pdfPage} -l ${pdfPage} "${pdfPath}" -`,
-          { maxBuffer: 10 * 1024 * 1024 }
-        );
-        const pageText = stdout.trim();
+  // Fallback：pdf-parse（純 Node.js，但逐頁較慢）
+  try {
+    const pdfParse = await getPdfParse();
+    if (pdfParse) {
+      const buf = fs.readFileSync(pdfPath);
+      const data = await pdfParse(buf);
+      const totalText = data.text || '';
+      const numPages = data.numpages || 1;
+      const charsPerPage = Math.ceil(totalText.length / numPages);
+      fullText = '';
+      pageIndex.length = 0;
+      for (let p = 0; p < numPages; p++) {
+        const bookPage = p + 1;
+        const pageText = totalText.slice(p * charsPerPage, (p + 1) * charsPerPage).trim();
         const startChar = fullText.length;
         fullText += pageText + '\n';
         const endChar = fullText.length;
         pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
-      } catch {
-        pageIndex.push({ page: bookPage, startChar: fullText.length, endChar: fullText.length, text: '' });
+      }
+      if (fullText.trim().length > 0) {
+        console.log(`[extractPdfTextWithPages] pdf-parse fallback 成功，${numPages} 頁，${fullText.length} 字`);
+        return { fullText, pageIndex, detectedTotalPages: numPages };
       }
     }
+  } catch (e) {
+    console.warn('[extractPdfTextWithPages] pdf-parse failed:', e);
   }
 
   return { fullText, pageIndex };
