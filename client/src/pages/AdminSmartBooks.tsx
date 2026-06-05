@@ -5198,78 +5198,22 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             )}
           </p>
         </div>
-        {/* 一鍵建庫按鈕 */}
+        {/* ① 建立頁面索引 */}
         <Button
           variant="outline"
           size="sm"
-          className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
-          onClick={() => {
-            if (mdBuildRunning) {
-              setMdBuildAbort(true);
-              toast.warning('正在終止建庫...');
-            } else {
-              startMdBuild();
-            }
-          }}
-          title={`逐頁解析全書內容成結構化 Markdown 存入資料庫，智能問答將優先讀取 MD 避免幻覺。已完成：${mdProgressData?.donePages ?? 0}/${mdProgressData?.totalPages ?? 0} 頁`}
+          className="text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+          onClick={startBuildPageIndex}
+          disabled={pageIndexBuilding}
+          title="分批提取 PDF 文字並建立頁面索引（每批 50 頁，避免超時），不清除章節。建立後自動換算節頁碼"
         >
-          {mdBuildRunning ? (
-            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建庫中 {mdBuildCurrent}/{mdBuildTotal}... (點擊停止)</>
+          {pageIndexBuilding ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中 {pageIndexCurrent}/{pageIndexTotal}...</>
           ) : (
-            <><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
+            <><span className="mr-1 font-bold text-orange-500">①</span><RefreshCw className="w-4 h-4 mr-1" />{book.pageIndex && (book.pageIndex as any[]).length > 0 ? '重建頁面索引' : '建立頁面索引'}</>
           )}
         </Button>
-        {/* 查看 MD 內容按鈕 */}
-        {(mdProgressData?.donePages ?? 0) > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-teal-700 border-teal-300 hover:bg-teal-50"
-            onClick={() => {
-              const firstDone = mdProgressData?.donePageSet?.[0];
-              setMdPreviewPage(firstDone ?? null);
-              setShowMdPreview(true);
-            }}
-            title="查看已建庫的 Markdown 內容"
-          >
-            <Eye className="w-4 h-4 mr-1" />查看 MD
-          </Button>
-        )}
-        {/* 建立頁面索引按鈕：只在 pageIndex 為空時顯示 */}
-        {(!book.pageIndex || (book.pageIndex as any[]).length === 0) && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700"
-            onClick={startBuildPageIndex}
-            disabled={pageIndexBuilding}
-            title="分批提取 PDF 文字並建立頁面索引（每批 50 頁，避免超時），不清除章節。建立後自動換算節頁碼"
-          >
-            {pageIndexBuilding ? (
-              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中 {pageIndexCurrent}/{pageIndexTotal}...</>
-            ) : (
-              <><RefreshCw className="w-4 h-4 mr-1" />建立頁面索引</>
-            )}
-          </Button>
-        )}
-        {/* 重新換算節頁碼按鈕：有 pageIndex 才顯示 */}
-        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
-            onClick={() => recalcSectionPages.mutate({ id: bookId })}
-            disabled={recalcSectionPages.isPending}
-            title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF"
-          >
-            {recalcSectionPages.isPending ? (
-              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</>
-            ) : (
-              <><RefreshCw className="w-4 h-4 mr-1" />重新換算節頁碼</>
-            )}
-          </Button>
-        )}
-        {/* 一鍵提取原文按鈕 */}
+        {/* ② 一鍵提取原文 */}
         <Button
           variant="outline"
           size="sm"
@@ -5287,103 +5231,87 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           {rawBuildRunning ? (
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />提取中 {rawBuildCurrent}/{rawBuildTotal}... (點擊停止)</>
           ) : (
-            <><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.donePages ? `(${rawProgressData.donePages}/${rawProgressData.totalPages})` : ''}</>
+            <><span className="mr-1 font-bold text-blue-500">②</span><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.donePages ? `(${rawProgressData.donePages}/${rawProgressData.totalPages})` : ''}</>
           )}
         </Button>
+        {/* ③ 一鍵建庫 */}
         <Button
           variant="outline"
           size="sm"
-          className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
-          onClick={() => batchSplit.mutate({ bookId })}
-          disabled={batchSplit.isPending}
-          title="自動對所有超過 8 頁的章節進行 AI 拆分"
+          className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+          onClick={() => {
+            if (mdBuildRunning) {
+              setMdBuildAbort(true);
+              toast.warning('正在終止建庫...');
+            } else {
+              startMdBuild();
+            }
+          }}
+          title={`逐頁解析全書內容成結構化 Markdown 存入資料庫，智能問答將優先讀取 MD 避免幻覺。已完成：${mdProgressData?.donePages ?? 0}/${mdProgressData?.totalPages ?? 0} 頁`}
         >
-          {batchSplit.isPending ? (
-            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆分中...</>
+          {mdBuildRunning ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建庫中 {mdBuildCurrent}/{mdBuildTotal}... (點擊停止)</>
           ) : (
-            <><Sparkles className="w-4 h-4 mr-1" />一鍵拆分長章節</>
+            <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
           )}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-          onClick={() => batchReSplit.mutate({ bookId })}
-          disabled={batchReSplit.isPending}
-          title="重新拆分所有已拆分的章節，使用新的標題揃描邏輯，提高頁碼準確度"
-        >
-          {batchReSplit.isPending ? (
-            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />重新拆分中...</>
-          ) : (
-            <><RefreshCw className="w-4 h-4 mr-1" />重新拆分所有章節</>
-          )}
+        {/* 以下按鈕暫時隱藏 */}
+        {false && (
+          <>
+        {/* 查看 MD 內容按鈕（隱藏） */}
+        {(mdProgressData?.donePages ?? 0) > 0 && (
+          <Button variant="outline" size="sm" className="text-teal-700 border-teal-300 hover:bg-teal-50"
+            onClick={() => { const firstDone = mdProgressData?.donePageSet?.[0]; setMdPreviewPage(firstDone ?? null); setShowMdPreview(true); }}
+            title="查看已建庫的 Markdown 內容"><Eye className="w-4 h-4 mr-1" />查看 MD</Button>
+        )}
+        {/* 重新換算節頁碼（隱藏） */}
+        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+          <Button variant="outline" size="sm" className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+            onClick={() => recalcSectionPages.mutate({ id: bookId })} disabled={recalcSectionPages.isPending}
+            title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF">
+            {recalcSectionPages.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</> : <><RefreshCw className="w-4 h-4 mr-1" />重新換算節頁碼</>}
+          </Button>
+        )}
+        {/* 一鍵拆分長章節（隱藏） */}
+        <Button variant="outline" size="sm" className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
+          onClick={() => batchSplit.mutate({ bookId })} disabled={batchSplit.isPending} title="自動對所有超過 8 頁的章節進行 AI 拆分">
+          {batchSplit.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆分中...</> : <><Sparkles className="w-4 h-4 mr-1" />一鍵拆分長章節</>}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-amber-600 border-amber-200 hover:bg-amber-50 hover:text-amber-700"
-          onClick={() => setShowBatchQADialog(true)}
-          disabled={batchGenerateQA.isPending}
-          title="批次對所有子主題生成 Q&A"
-        >
-          {batchGenerateQA.isPending ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-              {progressData ? `生成中 ${progressData.current}/${progressData.total}` : "生成中..."}
-            </>
-          ) : (
-            <><MessageSquare className="w-4 h-4 mr-1" />一鍵生成 Q&A</>
-          )}
+        {/* 重新拆分所有章節（隱藏） */}
+        <Button variant="outline" size="sm" className="text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+          onClick={() => batchReSplit.mutate({ bookId })} disabled={batchReSplit.isPending} title="重新拆分所有已拆分的章節">
+          {batchReSplit.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />重新拆分中...</> : <><RefreshCw className="w-4 h-4 mr-1" />重新拆分所有章節</>}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
-          onClick={() => navigate(`/admin/smart-books/${bookId}/qa`)}
-          title="查看和管理全書 Q&A 問答集"
-        >
-          <BookOpen className="w-4 h-4 mr-1" />
-          QA 管理
+        {/* 一鍵生成 Q&A（隱藏） */}
+        <Button variant="outline" size="sm" className="text-amber-600 border-amber-200 hover:bg-amber-50 hover:text-amber-700"
+          onClick={() => setShowBatchQADialog(true)} disabled={batchGenerateQA.isPending} title="批次對所有子主題生成 Q&A">
+          {batchGenerateQA.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />{progressData ? `生成中 ${progressData.current}/${progressData.total}` : "生成中..."}</> : <><MessageSquare className="w-4 h-4 mr-1" />一鍵生成 Q&A</>}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => reprocess.mutate({ id: bookId })}
-          disabled={reprocess.isPending || book.processingStatus === "processing"}
-        >
-          <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />
-          重新處理
+        {/* QA 管理（隱藏） */}
+        <Button variant="outline" size="sm" className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
+          onClick={() => navigate(`/admin/smart-books/${bookId}/qa`)} title="查看和管理全書 Q&A 問答集">
+          <BookOpen className="w-4 h-4 mr-1" />QA 管理
         </Button>
-        {/* 拆頁按鈕 */}
+        {/* 重新處理（隱藏） */}
+        <Button variant="outline" size="sm" onClick={() => reprocess.mutate({ id: bookId })} disabled={reprocess.isPending || book.processingStatus === "processing"}>
+          <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />重新處理
+        </Button>
+        {/* 拆頁（隱藏） */}
         {book.pdfUrl ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-blue-600 border-blue-200 hover:bg-blue-50"
-            onClick={() => splitBookPagesMutation.mutate({ bookId })}
-            disabled={splitBookPagesMutation.isPending || !!splitJobId}
-            title="將書本 PDF 拆成單頁儲存，提升安全性"
-          >
-            {splitJobId ? (
-              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</>
-            ) : (
-              <><FileText className="w-4 h-4 mr-1" />拆頁{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>
-            )}
+          <Button variant="outline" size="sm" className="text-blue-600 border-blue-200 hover:bg-blue-50"
+            onClick={() => splitBookPagesMutation.mutate({ bookId })} disabled={splitBookPagesMutation.isPending || !!splitJobId} title="將書本 PDF 拆成單頁儲存，提升安全性">
+            {splitJobId ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</> : <><FileText className="w-4 h-4 mr-1" />拆頁{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>}
           </Button>
         ) : null}
-        {/* 刪除原始 PDF 按鈕（已拆頁且原始 PDF 尚存在時顯示） */}
+        {/* 刪除原始 PDF（隱藏） */}
         {book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-red-600 border-red-200 hover:bg-red-50"
-            onClick={() => setShowDeletePdfConfirm(true)}
+          <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowDeletePdfConfirm(true)}
             title="拆頁完成後可刪除原始完整 PDF，提升資料安全"
           >
             <Trash2 className="w-4 h-4 mr-1" />刪除原始 PDF
           </Button>
         ) : null}
-        {/* 拆頁進度浮窗 */}
+        {/* 拆頁進度浮窗（隱藏區塊內） */}
         {splitJobId && splitProgress?.status === 'running' && (
           <div className="fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-3">
             <Loader2 className="w-5 h-5 animate-spin" />
@@ -5391,68 +5319,38 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
               <div className="font-medium text-sm">書本拆頁中...</div>
               <div className="text-xs opacity-80">{splitProgress.message}</div>
               <div className="w-48 bg-blue-400 rounded-full h-1.5 mt-1">
-                <div
-                  className="bg-white rounded-full h-1.5 transition-all"
-                  style={{ width: splitProgress.totalPages > 0 ? `${(splitProgress.currentPage / splitProgress.totalPages) * 100}%` : '10%' }}
-                />
+                <div className="bg-white rounded-full h-1.5 transition-all"
+                  style={{ width: splitProgress.totalPages > 0 ? `${(splitProgress.currentPage / splitProgress.totalPages) * 100}%` : '10%' }} />
               </div>
             </div>
           </div>
         )}
-        {/* 刪除原始 PDF 確認對話框 */}
+        {/* 刪除原始 PDF 確認對話框（隱藏區塊內） */}
         {showDeletePdfConfirm && (
           <Dialog open onOpenChange={() => setShowDeletePdfConfirm(false)}>
             <DialogContent className="max-w-sm">
-              <DialogHeader>
-                <DialogTitle className="text-red-600">確認刪除原始 PDF</DialogTitle>
-              </DialogHeader>
+              <DialogHeader><DialogTitle className="text-red-600">確認刪除原始 PDF</DialogTitle></DialogHeader>
               <div className="py-3 space-y-2">
                 <p className="text-sm">確定要刪除「{book.title}」的原始 PDF 檔案嗎？</p>
                 <p className="text-xs text-gray-500">刪除後系統將改用已拆存的 {bookPagesSummary?.splitPageCount} 頁單頁版本提供閱讀。此操作不可復原。</p>
               </div>
               <div className="flex gap-2 justify-end">
                 <Button variant="outline" size="sm" onClick={() => setShowDeletePdfConfirm(false)}>取消</Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => deleteOriginalPdfMutation.mutate({ bookId })}
-                  disabled={deleteOriginalPdfMutation.isPending}
-                >
-                  {deleteOriginalPdfMutation.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
-                  確定刪除
+                <Button variant="destructive" size="sm" onClick={() => deleteOriginalPdfMutation.mutate({ bookId })} disabled={deleteOriginalPdfMutation.isPending}>
+                  {deleteOriginalPdfMutation.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}確定刪除
                 </Button>
               </div>
             </DialogContent>
           </Dialog>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-orange-600 border-orange-300 hover:bg-orange-50 hover:text-orange-700 font-medium"
-          onClick={() => setShowOneClickDialog(true)}
-          disabled={batchProcessBook.isPending || oneClickProgress?.status === 'running'}
-          title="一鍵自動完成所有章節的知識點、考題、簡答生成"
-        >
-          {oneClickProgress?.status === 'running' ? (
-            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />處理中...</>
-          ) : (
-            <><Sparkles className="w-4 h-4 mr-1" />一鍵全書處理</>
-          )}
-        </Button>
+          </>
+        )}
+        {/* ④ 備課設計 */}
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
-          className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors"
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors font-medium"
         >
-          <BookOpenCheck className="w-4 h-4" />
-          備課設計
-        </a>
-        <a
-          href={`/admin/smart-book-exam-sets/${bookId}`}
-          className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-amber-200 text-amber-700 rounded-md hover:bg-amber-50 transition-colors"
-          title="管理此書本的考古題專區"
-        >
-          <FileText className="w-4 h-4" />
-          考古題
+          <span className="mr-1 font-bold text-green-500">④</span><BookOpenCheck className="w-4 h-4" />備課設計
         </a>
       </div>
       {/* 批次拆分結果 Dialog */}
