@@ -3646,6 +3646,8 @@ function UploadBookDialog({
       // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）
       ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
+      ...(cachedPdfUrl ? { tempKey: cachedPdfUrl.split('/').pop()?.split('?')[0] } : {}),
+      totalPages: previewTotalPages || undefined, // 前端已知的總頁數
       coverBase64, coverFileName,
       structureLevel: structureLevel as 2 | 3 | 4 | 5,
       chapters: normalizedChapters,

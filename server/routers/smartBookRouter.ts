@@ -6122,6 +6122,7 @@ ${chapterText}`
     pdfUrl: z.string().optional(),
     fileName: z.string(),
     tempKey: z.string().optional(), // S3 temp key（上傳後可刪除）
+    totalPages: z.number().optional(), // 前端已知的 PDF 總頁數（避免後端重新讀取）
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
@@ -6153,15 +6154,23 @@ ${chapterText}`
     let finalPdfKey: string;
 
     if (input.pdfUrl) {
-      // 新流程：PDF 已在 S3，直接使用 URL，把 temp key 移到正式路徑
-      const newKey = `smart-books/${Date.now()}-${input.fileName}`;
-      const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
-      const resp = await fetch(encodedUrl);
-      if (!resp.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `下載 PDF 失敗: ${resp.status}` });
-      pdfBuffer = Buffer.from(await resp.arrayBuffer());
-      const { url } = await storagePut(newKey, pdfBuffer, 'application/pdf');
-      finalPdfUrl = url;
-      finalPdfKey = newKey;
+      // 新流程：PDF 已在 S3，直接使用已有 URL 和 key，不需要重新下載再上傳
+      finalPdfUrl = input.pdfUrl;
+      finalPdfKey = input.tempKey || `smart-books/temp/${input.fileName}`;
+      // 嘗試下載 PDF buffer 供後續頁數讀取（如果失敗就用預設値）
+      try {
+        const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+        const resp = await fetch(encodedUrl);
+        if (resp.ok) {
+          pdfBuffer = Buffer.from(await resp.arrayBuffer());
+        } else {
+          console.warn(`[uploadWithOutline] 無法下載 PDF buffer (${resp.status})，將用空 buffer`);
+          pdfBuffer = Buffer.alloc(0);
+        }
+      } catch (e) {
+        console.warn('[uploadWithOutline] 下載 PDF buffer 失敗，將用空 buffer:', e);
+        pdfBuffer = Buffer.alloc(0);
+      }
     } else if (input.pdfBase64) {
       // 舊流程（向後相容）
       pdfBuffer = Buffer.from(input.pdfBase64, "base64");
@@ -6183,17 +6192,24 @@ ${chapterText}`
 
     // 儲存暫存 PDF 供背景提取文字
     const tmpPath = path.join(os.tmpdir(), `smartbook-outline-${Date.now()}.pdf`);
-    fs.writeFileSync(tmpPath, pdfBuffer);
 
     // 讀取 PDF 頁數（快速，不提取文字）
-    let pdfTotalPages = 0;
+    // 如果前端已傳入 totalPages，直接使用，不需要重新讀取 PDF
+    let pdfTotalPages = input.totalPages || 0;
     let pdfTocData: any[] = [];
-    try {
-      pdfTotalPages = await getPdfPageCount(tmpPath);
-      pdfTocData = await extractPdfToc(tmpPath);
-      console.log(`[uploadWithOutline] PDF 頁數: ${pdfTotalPages}, 書籤數: ${pdfTocData.length}`);
-    } catch (e) {
-      console.warn('[uploadWithOutline] 無法讀取 PDF 頁數:', e);
+    if (pdfBuffer.length > 0 && !input.totalPages) {
+      try {
+        fs.writeFileSync(tmpPath, pdfBuffer);
+        pdfTotalPages = await getPdfPageCount(tmpPath);
+        pdfTocData = await extractPdfToc(tmpPath);
+        console.log(`[uploadWithOutline] PDF 頁數: ${pdfTotalPages}, 書簽數: ${pdfTocData.length}`);
+      } catch (e) {
+        console.warn('[uploadWithOutline] 無法讀取 PDF 頁數:', e);
+      }
+    } else if (input.totalPages) {
+      console.log(`[uploadWithOutline] 使用前端傳入的 totalPages: ${input.totalPages}`);
+    } else {
+      console.log('[uploadWithOutline] pdfBuffer 為空且無 totalPages，跳過頁數讀取');
     }
 
     // 建立書本記錄（直接標記為 ready，文字提取由管理員在後台手動觸發）
@@ -8007,23 +8023,23 @@ print(json.dumps({"pages": len(output)}))
 輸出格式：JSON 物件，包含 chapters 陣列，每個元素代表目錄中的一個文字行，包含：
 - chapterTitle: 該行的完整文字（完整複製目錄中的文字，不要截斷或改寫）
 - bookPageLabel: 該行對應的頁碼（如「1-2」），若無頁碼則省略
-- partTitle: 若該行屬於某個「第N部分」，填入部分標題（如「第1部分 刑法總則」），若是部分標題本身則省略
+- partTitle: 只有當該行屬於某個「第N部分」時，才填入部分標題（如「第1部分 刑法總則」）；「第N部分」標題行本身不填 partTitle；「主題N」和「題型N.M」行的 partTitle 只填「第N部分 XXX」，不要填「主題N XXX」
 
 重要規則：
 1. 目錄中每一行文字都必須列出，不能只列大標題
-2. 「第N部分」標題行本身也要列出
-3. 主題行（如「主題1 刑法的基本概念」）也要列出
-4. 題型行（如「題型1.1 刑法的體系架構 1-2」）也要列出
+2. 「第N部分」標題行本身也要列出（不填 partTitle）
+3. 主題行（如「主題1 刑法的基本概念」）也要列出，其 partTitle 填所屬的「第N部分 XXX」
+4. 題型行（如「題型1.1 刑法的體系架構 1-2」）也要列出，其 partTitle 填所屬的「第N部分 XXX」
 5. 只輸出 JSON，不要加任何說明文字
 
 示例輸出：
 {"chapters":[
   {"chapterTitle":"第1部分 刑法總則"},
   {"chapterTitle":"主題1 刑法的基本概念","partTitle":"第1部分 刑法總則"},
-  {"chapterTitle":"題型1.1 刑法的體系架構","bookPageLabel":"1-2","partTitle":"主題1 刑法的基本概念"},
-  {"chapterTitle":"題型1.2 刑法的功能：保護法益","bookPageLabel":"1-9","partTitle":"主題1 刑法的基本概念"},
+  {"chapterTitle":"題型1.1 刑法的體系架構","bookPageLabel":"1-2","partTitle":"第1部分 刑法總則"},
+  {"chapterTitle":"題型1.2 刑法的功能：保護法益","bookPageLabel":"1-9","partTitle":"第1部分 刑法總則"},
   {"chapterTitle":"主題2 刑法的效力","partTitle":"第1部分 刑法總則"},
-  {"chapterTitle":"題型2.1 刑法的效力範圍","bookPageLabel":"2-2","partTitle":"主題2 刑法的效力"}
+  {"chapterTitle":"題型2.1 刑法的效力範圍","bookPageLabel":"2-2","partTitle":"第1部分 刑法總則"}
 ]}`;
     } else {
       // 一般教科書模式
