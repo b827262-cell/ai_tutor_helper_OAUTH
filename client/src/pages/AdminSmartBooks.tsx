@@ -3449,6 +3449,7 @@ function UploadBookDialog({
                       </Select>
                     </div>
                   )}
+                  {/* 節列表（有節時顯示） */}
                   {ch.sections && ch.sections.length > 0 && (
                     <div className="border-t bg-blue-50 px-3 py-1 space-y-0.5">
                       {ch.sections.map((sec, si) => (
@@ -3470,15 +3471,62 @@ function UploadBookDialog({
                               <span className="shrink-0 w-3" />
                               <span className="shrink-0 text-xs text-gray-400 w-5 text-right">{sec.sectionNumber}.</span>
                               <span className="flex-1 text-xs text-gray-700 truncate min-w-0">{sec.title}</span>
-                              {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}–{sec.endPage}</span>}
+                              {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}{sec.endPage ? `–${sec.endPage}` : ''}</span>}
                               <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-gray-400 hover:text-blue-500"
                                 onClick={() => { setEditingSec([i, si]); setEditSecTitle(sec.title); setEditSecStart(sec.startPage ?? 0); setEditSecEnd(sec.endPage ?? 0); }}>
                                 <Pencil className="w-2.5 h-2.5" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-red-400 hover:text-red-600"
+                                onClick={() => {
+                                  setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : {
+                                    ...c,
+                                    sections: (c.sections || []).filter((_, ssi) => ssi !== si).map((s, ni) => ({ ...s, sectionNumber: ni + 1 }))
+                                  }));
+                                }}>
+                                <Trash2 className="w-2.5 h-2.5" />
                               </Button>
                             </div>
                           )}
                         </div>
                       ))}
+                      {/* 新增節按鈕 */}
+                      <Button variant="ghost" size="sm" className="w-full h-6 text-xs text-blue-500 hover:text-blue-700 hover:bg-blue-100"
+                        onClick={() => {
+                          const newSec: OutlineSection = {
+                            sectionNumber: (ch.sections?.length ?? 0) + 1,
+                            title: `第${(ch.sections?.length ?? 0) + 1}節`,
+                            startPage: undefined, endPage: undefined, sortOrder: (ch.sections?.length ?? 0)
+                          };
+                          setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : {
+                            ...c, sections: [...(c.sections || []), newSec]
+                          }));
+                          // 自動進入編輯模式
+                          setEditingSec([i, (ch.sections?.length ?? 0)]);
+                          setEditSecTitle(`第${(ch.sections?.length ?? 0) + 1}節`);
+                          setEditSecStart(0); setEditSecEnd(0);
+                        }}>
+                        <Plus className="w-3 h-3 mr-1" />新增節
+                      </Button>
+                    </div>
+                  )}
+                  {/* 節列表為空時，顯示「新增節」按鈕 */}
+                  {(!ch.sections || ch.sections.length === 0) && (
+                    <div className="border-t px-3 py-1">
+                      <Button variant="ghost" size="sm" className="w-full h-6 text-xs text-gray-400 hover:text-blue-500 hover:bg-blue-50"
+                        onClick={() => {
+                          const newSec: OutlineSection = {
+                            sectionNumber: 1, title: '第一節',
+                            startPage: undefined, endPage: undefined, sortOrder: 0
+                          };
+                          setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : {
+                            ...c, sections: [newSec]
+                          }));
+                          setEditingSec([i, 0]);
+                          setEditSecTitle('第一節');
+                          setEditSecStart(0); setEditSecEnd(0);
+                        }}>
+                        <Plus className="w-3 h-3 mr-1" />新增節
+                      </Button>
                     </div>
                   )}
                 </div>

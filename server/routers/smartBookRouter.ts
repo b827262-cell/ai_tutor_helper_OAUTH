@@ -5076,28 +5076,82 @@ ${chapterText}`
                       console.warn('[getPreviewJobStatus] 目錄頁提取失敗:', e?.message);
                     }
 
+                    // 用 parseTocSections (LLM) 提取節資料
+                    let tocSectionsData: any[] = [];
+                    try {
+                      await db.update(previewJobs)
+                        .set({ progress: '正在提取節資料（LLM 分析目錄）...', updatedAt: Date.now() })
+                        .where(eq(previewJobs.id, input.jobId));
+                      tocSectionsData = await parseTocSections(tmpPath, jobInput.structureLevel ?? 2);
+                      console.log(`[getPreviewJobStatus] parseTocSections 取得 ${tocSectionsData.length} 章節資料`);
+                    } catch (e: any) {
+                      console.warn('[getPreviewJobStatus] parseTocSections 失敗:', e?.message);
+                    }
+
+                    // 建立章節編號到節資料的映射
+                    const chapterSectionsMap = new Map<string, any[]>();
+                    for (const tocCh of tocSectionsData) {
+                      const t = tocCh.chapterTitle || '';
+                      // 如果 chapterNameMap 沒有該章，用 LLM 的章名補充
+                      const m = t.match(/第([\u96f6\u3007\u4e00-\u4e5d\u5341\u767e\d]+)章/);
+                      if (m) {
+                        const numStr = m[1];
+                        let num: number;
+                        if (/^\d+$/.test(numStr)) {
+                          num = parseInt(numStr, 10);
+                        } else {
+                          num = cnToArabic[numStr] ?? -1;
+                        }
+                        if (num >= 0) {
+                          // 如果 regex 沒有取到章名，用 LLM 的
+                          if (!chapterNameMap.has(String(num))) {
+                            chapterNameMap.set(String(num), t);
+                          }
+                          // 儲存節資料
+                          if (tocCh.sections && tocCh.sections.length > 0) {
+                            chapterSectionsMap.set(String(num), tocCh.sections);
+                          }
+                        }
+                      }
+                    }
+                    console.log(`[getPreviewJobStatus] 章節映射:`, Object.fromEntries(chapterNameMap));
+                    console.log(`[getPreviewJobStatus] 節資料映射章數:`, chapterSectionsMap.size);
+
                     bookmarkResult = {
                       totalPages: totalPages || bookmarkChapters[bookmarkChapters.length - 1]?.endPage || 999,
                       tocFound: true, tocPages: [],
                       chapters: bookmarkChapters.map((ch, idx) => {
                         // 嘗試用目錄頁的完整名稱替換書籤的「第X章」
                         let finalTitle = ch.title;
+                        let chNum = -1;
                         const chNumMatch = ch.title.match(/第([\u96f6\u3007\u4e00-\u4e5d\u5341\u767e\d]+)章/);
                         if (chNumMatch) {
                           const numStr = chNumMatch[1];
-                          let num: number;
                           if (/^\d+$/.test(numStr)) {
-                            num = parseInt(numStr, 10);
+                            chNum = parseInt(numStr, 10);
                           } else {
-                            num = cnToArabic[numStr] ?? -1;
+                            chNum = cnToArabic[numStr] ?? -1;
                           }
-                          if (num >= 0 && chapterNameMap.has(String(num))) {
-                            finalTitle = chapterNameMap.get(String(num))!;
+                          if (chNum >= 0 && chapterNameMap.has(String(chNum))) {
+                            finalTitle = chapterNameMap.get(String(chNum))!;
                           }
+                        }
+                        // 提取節資料
+                        let sections: any[] = [];
+                        if (chNum >= 0 && chapterSectionsMap.has(String(chNum))) {
+                          const rawSecs = chapterSectionsMap.get(String(chNum))!;
+                          sections = rawSecs.map((sec: any, si: number) => ({
+                            sectionNumber: si + 1,
+                            title: sec.title || `第${si + 1}節`,
+                            startPage: sec.bookPage || undefined,
+                            endPage: undefined, // 結束頁待後續計算
+                            sortOrder: si,
+                          }));
                         }
                         return {
                           title: finalTitle, startPage: ch.startPage, endPage: ch.endPage,
                           partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
+                          sections: sections.length > 0 ? sections : undefined,
                         };
                       }),
                       rawChapters: [],
