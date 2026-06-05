@@ -3673,7 +3673,14 @@ function UploadBookDialog({
                 <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1 border-red-300" />
               </div>
             )}
-            <p className="text-sm text-gray-500 mb-2">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
+            {tocAnalyzed && !cachedPdfUrl ? (
+              <div className="text-sm mb-2 p-2 bg-blue-50 border border-blue-200 rounded">
+                <p className="text-blue-800 font-medium">✓ AI 已辨識大綱，請確認章名和節是否正確。</p>
+                <p className="text-blue-600 text-xs mt-0.5">頁碼尚未換算，返回修改後上傳 PDF 即可自動配對頁碼。</p>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500 mb-2">AI 已偵測到以下章節結構，可直接修改標題和頁碼後確認建立。</p>
+            )}
             {/* === 篇/部管理區（展開式，只在 structureLevel >= 3 時顯示） === */}
             {structureLevel >= 3 && (
               <div className={`mb-2 border rounded-lg p-2 ${structureLevel === 5 ? 'bg-orange-50 border-orange-200' : 'bg-indigo-50 border-indigo-200'}`}>
@@ -4022,9 +4029,20 @@ function UploadBookDialog({
           {step === 'form' ? (
             <>
               <Button variant="ghost" onClick={handleClose}>取消</Button>
+              {/* 如果已貼圖辨識，可直接預覽大綱（不需先上傳 PDF） */}
+              {tocAnalyzed && !pdfFile && (
+                <Button variant="outline" onClick={() => {
+                  if (!title) { toast.error('請先輸入書名'); return; }
+                  setStep('preview');
+                }} disabled={!title}>
+                  <><CheckCircle className="w-4 h-4 mr-1" />預覽辨識結果（{previewChapters.length} 章）</>
+                </Button>
+              )}
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
                   <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? (uploadProgress || 'Word 轉換中...') : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
+                ) : tocAnalyzed ? (
+                  <><Sparkles className="w-4 h-4 mr-1" />上傳 PDF 換算頁碼</>
                 ) : useVisualDetect ? (
                   <><span className="mr-1">👁️</span>AI 視覺辨識目錄→確認大綱</>
                 ) : (
