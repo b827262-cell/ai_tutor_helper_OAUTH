@@ -5039,13 +5039,67 @@ ${chapterText}`
                     .where(eq(previewJobs.id, input.jobId));
                   const bookmarkChapters = await detectChapters('', totalPages || 999, [], tmpPath, 0, rawToc, jobInput.structureLevel ?? 2);
                   if (bookmarkChapters.length > 0) {
+                    // 用 regex 從目錄頁提取完整章節名稱（不用 LLM，更快）
+                    const chapterNameMap = new Map<string, string>();
+                    const cnToArabic: Record<string, number> = {
+                      '零': 0, '〇': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5,
+                      '六': 6, '七': 7, '八': 8, '九': 9, '十': 10,
+                      '十一': 11, '十二': 12, '十三': 13, '十四': 14, '十五': 15,
+                    };
+                    try {
+                      // 提取前 15 頁目錄文字
+                      const { stdout: tocOut } = await execAsync(
+                        `/usr/bin/pdftotext -f 1 -l 15 -layout -enc UTF-8 "${tmpPath}" -`,
+                        { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+                      );
+                      const tocLines = tocOut.split('\n');
+                      for (const line of tocLines) {
+                        // 匹配「第X章 章名」格式（支援阿拉伯數字和中文數字）
+                        const m = line.match(/第([\u96f6\u3007\u4e00-\u4e5d\u5341\u767e\d]+)章\s+(.+?)(?:\s*[\.\u2026\u30fb·]{3,}|\s+\d|$)/);
+                        if (m) {
+                          const numStr = m[1];
+                          const rawName = m[2].trim().replace(/[\.\u2026\u30fb·\s]+$/, '').trim();
+                          if (!rawName) continue;
+                          let num: number;
+                          if (/^\d+$/.test(numStr)) {
+                            num = parseInt(numStr, 10);
+                          } else {
+                            num = cnToArabic[numStr] ?? -1;
+                          }
+                          if (num >= 0 && !chapterNameMap.has(String(num))) {
+                            chapterNameMap.set(String(num), `第${numStr}章 ${rawName}`);
+                          }
+                        }
+                      }
+                      console.log(`[getPreviewJobStatus] regex 提取章節名稱:`, Object.fromEntries(chapterNameMap));
+                    } catch (e: any) {
+                      console.warn('[getPreviewJobStatus] 目錄頁提取失敗:', e?.message);
+                    }
+
                     bookmarkResult = {
                       totalPages: totalPages || bookmarkChapters[bookmarkChapters.length - 1]?.endPage || 999,
                       tocFound: true, tocPages: [],
-                      chapters: bookmarkChapters.map((ch, idx) => ({
-                        title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
-                        partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
-                      })),
+                      chapters: bookmarkChapters.map((ch, idx) => {
+                        // 嘗試用目錄頁的完整名稱替換書籤的「第X章」
+                        let finalTitle = ch.title;
+                        const chNumMatch = ch.title.match(/第([\u96f6\u3007\u4e00-\u4e5d\u5341\u767e\d]+)章/);
+                        if (chNumMatch) {
+                          const numStr = chNumMatch[1];
+                          let num: number;
+                          if (/^\d+$/.test(numStr)) {
+                            num = parseInt(numStr, 10);
+                          } else {
+                            num = cnToArabic[numStr] ?? -1;
+                          }
+                          if (num >= 0 && chapterNameMap.has(String(num))) {
+                            finalTitle = chapterNameMap.get(String(num))!;
+                          }
+                        }
+                        return {
+                          title: finalTitle, startPage: ch.startPage, endPage: ch.endPage,
+                          partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
+                        };
+                      }),
                       rawChapters: [],
                     };
                   }
