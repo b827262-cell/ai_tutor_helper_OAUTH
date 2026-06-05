@@ -4906,7 +4906,7 @@ ${chapterText}`
           // === 第一步：快速取得總頁數（pdfinfo < 1s）===
           let totalPages = 0;
           try {
-            const { stdout: infoOut } = await execAsync(`pdfinfo "${tmpPath}"`, { timeout: 10000 });
+            const { stdout: infoOut } = await execAsync(`/usr/bin/pdfinfo "${tmpPath}"`, { timeout: 10000 });
             const m = infoOut.match(/Pages:\s*(\d+)/);
             if (m) totalPages = parseInt(m[1], 10);
           } catch {}
@@ -4946,12 +4946,23 @@ ${chapterText}`
             let tocText = '';
             try {
               const { stdout } = await execAsync(
-                `pdftotext -f ${scanStart} -l ${scanEnd} -layout -enc UTF-8 "${tmpPath}" -`,
+                `/usr/bin/pdftotext -f ${scanStart} -l ${scanEnd} -layout -enc UTF-8 "${tmpPath}" -`,
                 { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }
               );
               tocText = stdout.trim();
-            } catch (e) {
-              console.warn('[startPreviewJob] pdftotext 前N頁失敗:', e);
+              console.log(`[startPreviewJob] pdftotext 成功，${tocText.length} 字元`);
+            } catch (e: any) {
+              console.error('[startPreviewJob] pdftotext 前N頁失敗:', e?.message || e);
+              // 嘗試 fallback：用 pdf-parse 提取前 30 頁
+              try {
+                const pdfParse = (await import('pdf-parse')).default;
+                const pdfBuffer = fs.readFileSync(tmpPath);
+                const data = await pdfParse(pdfBuffer, { max: scanEnd });
+                tocText = data.text?.trim() || '';
+                console.log(`[startPreviewJob] pdf-parse fallback 成功，${tocText.length} 字元`);
+              } catch (e2: any) {
+                console.error('[startPreviewJob] pdf-parse fallback 也失敗:', e2?.message || e2);
+              }
             }
 
             if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
