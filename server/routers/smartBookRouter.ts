@@ -2309,10 +2309,17 @@ export const smartBookAdminRouter = router({
     setImmediate(async () => {
       const tmpPath = path.join(os.tmpdir(), `smartbook-pageindex-${input.id}-${Date.now()}.pdf`);
       try {
-        // 下載 PDF
+        // 下載 PDF（使用 storageGet 取得 presigned URL，避免 Bearer token 問題）
         await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
-        const encodedPdfUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
-        const response = await fetch(encodedPdfUrl);
+        let downloadUrl: string;
+        if (book.pdfKey) {
+          const { url } = await storageGet(book.pdfKey);
+          downloadUrl = url;
+        } else {
+          // fallback: 直接用 pdfUrl（可能失敗，但保留相容性）
+          downloadUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+        }
+        const response = await fetch(downloadUrl);
         if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
         fs.writeFileSync(tmpPath, pdfBuffer);
@@ -2335,11 +2342,132 @@ export const smartBookAdminRouter = router({
           pageIndex: pageIndex as any,
           pdfToc: pdfToc.length > 0 ? pdfToc as any : book.pdfToc,
           totalPages,
-          processingStatus: 'ready',
-          processingStep: `頁面索引已建立：共 ${totalPages} 頁，可使用「一鍵提取原文」`,
+          processingStatus: 'processing',
+          processingStep: `頁面索引已建立，正在更新章節頁碼...`,
         }).where(eq(smartBooks.id, input.id));
 
-        console.log(`[buildPageIndex] bookId=${input.id} 完成，totalPages=${totalPages}, pageIndex=${pageIndex.length}`);
+        console.log(`[buildPageIndex] bookId=${input.id} pageIndex 建立完成，totalPages=${totalPages}, pageIndex=${pageIndex.length}`);
+
+        // 自動更新章節頁碼（主题 + 題型）
+        try {
+          await db2.update(smartBooks).set({ processingStep: '正在更新章節頁碼...' }).where(eq(smartBooks.id, input.id));
+          const allChapters = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+          const chapterMap = new Map<number, typeof allChapters[0]>();
+          for (const ch of allChapters) chapterMap.set(ch.id, ch);
+
+          // 正規化函數
+          const normalize = (s: string) => s
+            .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+            .replace(/[\u3000]/g, ' ')
+            .replace(/\s+/g, '')
+            .toLowerCase();
+
+          // 先更新父章（主题）頁碼：在全書範圍搜尋
+          const parentChapters = allChapters.filter(ch => ch.parentChapterId == null);
+          let parentFixed = 0;
+          for (const parentCh of parentChapters) {
+            if (parentCh.startPage && parentCh.startPage > 0) continue; // 已有頁碼，跳過
+            const rawTitle = parentCh.title;
+            const candidates: string[] = [];
+            const full = normalize(rawTitle).slice(0, 15);
+            if (full) candidates.push(full);
+            const core = normalize(rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')).slice(0, 12);
+            if (core && core !== full) candidates.push(core);
+            if (candidates.length === 0) continue;
+
+            let foundPage: number | null = null;
+            for (const pi of pageIndex) {
+              let rawPageText = '';
+              if (fullText && pi.startChar != null && pi.endChar != null) {
+                rawPageText = fullText.slice(pi.startChar, pi.endChar);
+              } else if ((pi as any).text) {
+                rawPageText = (pi as any).text as string;
+              }
+              if (!rawPageText) continue;
+              const pageText = normalize(rawPageText);
+              if (candidates.some(c => pageText.includes(c))) {
+                foundPage = pi.page;
+                break;
+              }
+            }
+
+            if (foundPage != null) {
+              const allSiblings = parentChapters.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+              const myIdx = allSiblings.findIndex(s => s.id === parentCh.id);
+              const nextCh = allSiblings[myIdx + 1];
+              const endPage = (nextCh?.startPage && nextCh.startPage > 0) ? nextCh.startPage - 1 : totalPages;
+              await db2.update(smartBookChapters).set({ startPage: foundPage, endPage }).where(eq(smartBookChapters.id, parentCh.id));
+              chapterMap.set(parentCh.id, { ...parentCh, startPage: foundPage, endPage });
+              parentFixed++;
+            }
+          }
+          console.log(`[buildPageIndex] 父章頁碼更新：${parentFixed} 個`);
+
+          // 再更新子節（題型）頁碼
+          const sections = allChapters.filter(ch => ch.parentChapterId != null);
+          let sectionFixed = 0;
+          let sectionNotFound = 0;
+          for (const sec of sections) {
+            const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
+            if (!parentCh) continue;
+            // 修復點：當 startPage=0 時不跳過，改為全書範圍搜尋
+            const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+            const parentEnd = parentCh.endPage || totalPages;
+
+            const rawTitle = sec.title;
+            const candidates: string[] = [];
+            const full = normalize(rawTitle).slice(0, 15);
+            if (full) candidates.push(full);
+            const core = normalize(rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')).slice(0, 12);
+            if (core && core !== full) candidates.push(core);
+            const noBracket = normalize(rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '').replace(/[（(][^）)]*[）)]/g, '').replace(/[\u00a7\u00a7][\d-]+/g, '')).slice(0, 10);
+            if (noBracket && noBracket.length >= 4 && !candidates.includes(noBracket)) candidates.push(noBracket);
+            const colonPart = rawTitle.match(/[\uff1a:]\s*(.+)$/);
+            if (colonPart) {
+              const afterColon = normalize(colonPart[1].replace(/[\u00a7\u00a7][\d-]+/g, '')).slice(0, 10);
+              if (afterColon && afterColon.length >= 3 && !candidates.includes(afterColon)) candidates.push(afterColon);
+            }
+            if (candidates.length === 0) continue;
+
+            let foundPage: number | null = null;
+            for (const pi of pageIndex) {
+              if (pi.page < parentStart || pi.page > parentEnd) continue;
+              let rawPageText = '';
+              if (fullText && pi.startChar != null && pi.endChar != null) {
+                rawPageText = fullText.slice(pi.startChar, pi.endChar);
+              } else if ((pi as any).text) {
+                rawPageText = (pi as any).text as string;
+              }
+              if (!rawPageText) continue;
+              const pageText = normalize(rawPageText);
+              if (candidates.some(c => pageText.includes(c))) {
+                foundPage = pi.page;
+                break;
+              }
+            }
+
+            if (foundPage != null) {
+              const allSiblingSecs = allChapters
+                .filter(s => s.parentChapterId === sec.parentChapterId)
+                .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+              const myIdx = allSiblingSecs.findIndex(s => s.id === sec.id);
+              const nextSec = allSiblingSecs[myIdx + 1];
+              const endPage = (nextSec?.startPage && nextSec.startPage > 0) ? nextSec.startPage - 1 : parentEnd;
+              await db2.update(smartBookChapters).set({ startPage: foundPage, endPage }).where(eq(smartBookChapters.id, sec.id));
+              sectionFixed++;
+            } else {
+              sectionNotFound++;
+            }
+          }
+          console.log(`[buildPageIndex] 子節頁碼更新：${sectionFixed} 個成功，${sectionNotFound} 個未找到`);
+        } catch (calcError: any) {
+          console.error(`[buildPageIndex] 更新章節頁碼失敗（不影響 pageIndex 建立）:`, calcError);
+        }
+
+        await db2.update(smartBooks).set({
+          processingStatus: 'ready',
+          processingStep: `頁面索引已建立：共 ${totalPages} 頁，章節頁碼已更新`,
+        }).where(eq(smartBooks.id, input.id));
       } catch (error: any) {
         console.error(`[buildPageIndex] bookId=${input.id} 失敗:`, error);
         await db2.update(smartBooks).set({
@@ -2539,7 +2667,10 @@ export const smartBookAdminRouter = router({
 
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
-      if (!parentCh || !parentCh.startPage) continue;
+      if (!parentCh) continue;
+      // 修復點：當 parentCh.startPage=0 時不跳過，改為在全書範圍搜尋
+      const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+      const parentEnd = parentCh.endPage || totalPages;
 
       const rawTitle = sec.title;
       // 候選搜尋字串（多種策略）
@@ -2551,30 +2682,27 @@ export const smartBookAdminRouter = router({
 
       // 2. 去除「第X節/章/篇」前置詞後的實質名稱
       const core = normalize(
-        rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
+        rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
       ).slice(0, 12);
       if (core && core !== full) candidates.push(core);
 
       // 3. 去除括號及括號內容後搜尋（如「侵害個別財產犯罪」）
       const noBracket = normalize(
         rawTitle
-          .replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
+          .replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')
           .replace(/[（(][^）)]*[）)]/g, '')
           .replace(/[§§][\d-]+/g, '')
       ).slice(0, 10);
       if (noBracket && noBracket.length >= 4 && !candidates.includes(noBracket)) candidates.push(noBracket);
 
-      // 4. 取冒號後的罪名（如「窊盜罪與侵占罪」）— 最獨特、最準確
+      // 4. 取冒號後的罪名（如「窠盜罪與侵占罪」）— 最獨特、最準確
       const colonPart = rawTitle.match(/[\uff1a:]\s*(.+)$/);
       if (colonPart) {
-        const afterColon = normalize(colonPart[1].replace(/[§§][\d-]+/g, '')).slice(0, 10);
+        const afterColon = normalize(colonPart[1].replace(/[\u00a7\u00a7][\d-]+/g, '')).slice(0, 10);
         if (afterColon && afterColon.length >= 3 && !candidates.includes(afterColon)) candidates.push(afterColon);
       }
 
       if (candidates.length === 0) continue;
-
-      const parentStart = parentCh.startPage;
-      const parentEnd = parentCh.endPage || totalPages;
       let foundPage: number | null = null;
 
       // 在父章頁碼範圍內搜尋節名（使用 extractedText + pageIndex 切分頁面）
@@ -2622,12 +2750,13 @@ export const smartBookAdminRouter = router({
     let debugCount = 0;
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
-      if (!parentCh || !parentCh.startPage) {
-        if (debugCount < 3) console.log(`[recalcSectionPages] skip: sec.id=${sec.id} title="${sec.title}" parentCh=${parentCh?.id} parentCh.startPage=${parentCh?.startPage}`);
+      if (!parentCh) {
+        if (debugCount < 3) console.log(`[recalcSectionPages] skip: sec.id=${sec.id} title="${sec.title}" parentCh=null`);
         debugCount++;
         continue;
       }
-      const parentStart = parentCh.startPage;
+      // 修復點：當 startPage=0 時不跳過，改為全書範圍
+      const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
       const parentEnd = parentCh.endPage || totalPages;
       const pagesInRange = pageIndex.filter((pi: any) => pi.page >= parentStart && pi.page <= parentEnd);
       if (debugCount < 3) {
