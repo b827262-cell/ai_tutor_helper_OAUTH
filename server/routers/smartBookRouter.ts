@@ -5147,16 +5147,33 @@ ${chapterText}`
                             finalTitle = chapterNameMap.get(String(chNum))!;
                           }
                         }
-                        // 提取節資料
+                        // 提取節資料，並換算為 PDF 物理頁碼
                         let sections: any[] = [];
                         if (chNum >= 0 && chapterSectionsMap.has(String(chNum))) {
                           const rawSecs = chapterSectionsMap.get(String(chNum))!;
-                          sections = rawSecs.map((sec: any, si: number) => ({
-                            sectionNumber: si + 1,
-                            title: sec.title || `第${si + 1}節`,
-                            startPage: sec.bookPage || undefined,
-                            endPage: undefined, // 結束頁待後續計算
-                            sortOrder: si,
+                          // 找到該章對應的 tocSectionsData 取得 chapterBookPage
+                          const tocChData = tocSectionsData.find((t: any) => {
+                            const tm = (t.chapterTitle || '').match(/第([零〇一-九十百\d]+)章/);
+                            if (!tm) return false;
+                            const tn = /^\d+$/.test(tm[1]) ? parseInt(tm[1], 10) : (cnToArabic[tm[1]] ?? -1);
+                            return tn === chNum;
+                          });
+                          const chapterBookPage = tocChData?.chapterBookPage ?? 1;
+                          // 換算公式：節的 PDF 物理頁碼 = 章的 startPage + (節的 bookPage - 章的 chapterBookPage)
+                          const sectionWithPages = rawSecs.map((sec: any, si: number) => {
+                            const sectionPhysPage = ch.startPage + ((sec.bookPage || 1) - chapterBookPage);
+                            return {
+                              sectionNumber: si + 1,
+                              title: sec.title || `第${si + 1}節`,
+                              startPage: Math.max(ch.startPage, sectionPhysPage),
+                              sortOrder: si,
+                            };
+                          });
+                          sections = sectionWithPages.map((sec: any, si: number) => ({
+                            ...sec,
+                            endPage: si + 1 < sectionWithPages.length
+                              ? sectionWithPages[si + 1].startPage - 1
+                              : ch.endPage,
                           }));
                         }
                         return {
