@@ -3297,9 +3297,9 @@ function UploadBookDialog({
       if (confirmAndAutoProcess && data.bookId) {
         // 建立書本後，記錄 bookId，等待文字提取完成再觸發全自動處理
         setPendingAutoBookId(data.bookId);
-        toast.success('書本建立成功！正在提取文字，提取完成後將自動開始全自動處理...');
+        toast.success('書本建立成功！章節已建立，可在後台點「重新處理」提取全文後開始全自動處理...');
       } else {
-        toast.success('書本建立成功！正在背景提取文字...');
+        toast.success('書本建立成功！可在後台點「重新處理」提取全文。');
       }
       handleClose();
     },
@@ -3595,15 +3595,40 @@ function UploadBookDialog({
               setTocAnalyzed={setTocAnalyzed}
               structureLevel={structureLevel}
               onOutlineReady={(chapters) => {
-                setPreviewChapters(chapters);
                 // 自動從 chapters 的 partTitle 建立篇列表
                 const detectedParts: string[] = [];
                 for (const ch of chapters) {
                   const pt = (ch as any).partTitle;
                   if (pt && !detectedParts.includes(pt)) detectedParts.push(pt);
                 }
-                if (detectedParts.length > 0) {
-                  setParts(detectedParts);
+                if (detectedParts.length > 0) setParts(detectedParts);
+
+                // 如果 PDF 已上傳（cachedPdfUrl 有值），只更新章名，保留書籤頁碼
+                setPreviewChapters(prev => {
+                  if (cachedPdfUrl && prev.length > 0) {
+                    // PDF 已上傳：只更新章名和節名，保留書籤頁碼
+                    return prev.map((ch, i) => {
+                      const toc = chapters[i];
+                      if (!toc) return ch;
+                      return {
+                        ...ch,
+                        title: toc.title || ch.title,
+                        sections: ch.sections && ch.sections.length > 0
+                          ? ch.sections.map((sec, si) => {
+                              const tocSec = toc.sections?.[si];
+                              return tocSec ? { ...sec, title: tocSec.title || sec.title } : sec;
+                            })
+                          : toc.sections || ch.sections,
+                      };
+                    });
+                  }
+                  // PDF 尚未上傳：直接用辨識結果
+                  return chapters;
+                });
+
+                if (cachedPdfUrl) {
+                  toast.success(`✓ 已用貼圖辨識更新章名！共 ${chapters.length} 章`);
+                } else if (detectedParts.length > 0) {
                   toast.success(`AI 已辨識 ${chapters.length} 章、${detectedParts.length} 篇，上傳 PDF 後將自動配合書籤換算頁碼`);
                 } else {
                   toast.success(`AI 已辨識 ${chapters.length} 個章節大綱，上傳 PDF 後將自動配合書籤換算頁碼`);
@@ -3998,52 +4023,7 @@ function UploadBookDialog({
                 }}
               />
             )}
-            {/* 確認大綱後自動處理選項 */}
-            <div className="mt-3 border rounded-lg p-3 bg-orange-50 border-orange-200">
-              <div className="flex items-center justify-between mb-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={confirmAndAutoProcess}
-                    onChange={e => setConfirmAndAutoProcess(e.target.checked)}
-                    className="w-4 h-4 accent-orange-500"
-                  />
-                  <span className="text-sm font-medium text-orange-800">⚔️ 確認後自動執行全自動處理</span>
-                </label>
-              </div>
-              {confirmAndAutoProcess && (
-                <div className="space-y-2">
-                  <div>
-                    <p className="text-xs text-orange-700 mb-1">每章題數</p>
-                    <div className="flex gap-1">
-                      {[3, 5, 8, 10].map(n => (
-                        <button key={n} type="button"
-                          onClick={() => { setConfirmQuestionsPerChapter(n); localStorage.setItem('batchQuestionsPerChapter', String(n)); }}
-                          className={`flex-1 py-1 rounded border text-xs font-bold transition-all ${
-                            confirmQuestionsPerChapter === n
-                              ? 'bg-orange-500 text-white border-orange-500'
-                              : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-100'
-                          }`}>{n}題</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-xs text-orange-700 mb-1">難度</p>
-                    <div className="flex gap-1">
-                      {(['easy', 'medium', 'hard', 'mixed'] as const).map(d => (
-                        <button key={d} type="button"
-                          onClick={() => { setConfirmDifficulty(d); localStorage.setItem('batchDifficulty', d); }}
-                          className={`flex-1 py-1 rounded border text-xs font-bold transition-all ${
-                            confirmDifficulty === d
-                              ? 'bg-orange-500 text-white border-orange-500'
-                              : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-100'
-                          }`}>{d === 'easy' ? '簡單' : d === 'medium' ? '中等' : d === 'hard' ? '困難' : '混合'}</button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* 確認大綱後自動處理選項（已移至後台操作） */}
           </div>
         )}
 
@@ -4095,13 +4075,10 @@ function UploadBookDialog({
               <Button
                 onClick={handleConfirm}
                 disabled={previewChapters.length === 0 || uploadWithOutline.isPending || !title.trim()}
-                className={confirmAndAutoProcess ? 'bg-orange-500 hover:bg-orange-600 text-white' : ''}
               >
                 {uploadWithOutline.isPending
                   ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />建立中...</>
-                  : confirmAndAutoProcess
-                    ? <><Sparkles className="w-4 h-4 mr-1" />確認並全自動處理（{previewChapters.length} 章）</>
-                    : <><CheckCircle className="w-4 h-4 mr-1" />確認建立（{previewChapters.length} 個章節）</>}
+                  : <><CheckCircle className="w-4 h-4 mr-1" />確認建立（{previewChapters.length} 個章節）</>}
               </Button>
             </>
           )}

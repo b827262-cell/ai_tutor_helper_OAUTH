@@ -2287,6 +2287,17 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 強制重置書本狀態（用於卡住的書本） */
+  forceReady: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(smartBooks).set({
+      processingStatus: "failed",
+      processingStep: "已強制重置（原狀態可能卡住）",
+    }).where(eq(smartBooks.id, input.id));
+    return { success: true };
+  }),
+
   /** 查詢學生驗證記錄 */
   getVerificationRecords: adminProcedure.input(z.object({
     bookId: z.number().optional(),
@@ -5806,7 +5817,7 @@ ${chapterText}`
     const tmpPath = path.join(os.tmpdir(), `smartbook-outline-${Date.now()}.pdf`);
     fs.writeFileSync(tmpPath, pdfBuffer);
 
-    // 建立書本記錄（直接標記為 processing，背景只提取文字不重新偵測章節）
+    // 建立書本記錄（直接標記為 ready，文字提取由管理員在後台手動觸發）
     const [result] = await db2.insert(smartBooks).values({
       title: input.title,
       author: input.author,
@@ -5814,8 +5825,8 @@ ${chapterText}`
       pdfUrl: finalPdfUrl,
       pdfKey: finalPdfKey,
       coverImageUrl,
-      processingStatus: "processing",
-      processingStep: "正在提取文字...",
+      processingStatus: "ready",
+      processingStep: "章節已建立（文字尚未提取，可在後台重新處理）",
       createdBy: ctx.user.id,
     });
     const bookId = (result as any).insertId;
@@ -5888,29 +5899,8 @@ ${chapterText}`
       }
     }
 
-    // 背景只提取文字（不重新偵測章節）
-    (async () => {
-      try {
-        const totalPages = await getPdfPageCount(tmpPath);
-        const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
-        const pdfToc = await extractPdfToc(tmpPath);
-        await db2.update(smartBooks).set({
-          totalPages,
-          extractedText: fullText,
-          pageIndex: pageIndex as any,
-          pdfToc: pdfToc as any,
-          processingStatus: "ready",
-          processingStep: `處理完成：${totalPages} 頁，${input.chapters.length} 個章節（管理員確認）`,
-        }).where(eq(smartBooks.id, bookId));
-      } catch (err: any) {
-        await db2.update(smartBooks).set({
-          processingStatus: "failed",
-          processingStep: `文字提取失敗：${err.message}`,
-        }).where(eq(smartBooks.id, bookId));
-      } finally {
-        try { fs.unlinkSync(tmpPath); } catch {}
-      }
-    })().catch(console.error);
+    // 文字提取由管理員在後台手動觸發（避免大 PDF 卡住）
+    try { fs.unlinkSync(tmpPath); } catch {}
 
     return { success: true, bookId };
   }),
