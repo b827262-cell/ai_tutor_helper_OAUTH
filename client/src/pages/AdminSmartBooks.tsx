@@ -3497,7 +3497,17 @@ function UploadBookDialog({
           setUploadProgress('');
           if (result.chapters && result.chapters.length > 0) {
             setPreviewTotalPages(result.totalPages || totalPdfPages);
-            setPreviewChapters(result.chapters.map((ch: any, i: number) => ({
+            // structureLevel=5：過濾掉「第N部分」標題行和前言類文字（版序、know how 等）
+            const isExerciseBookMode = structureLevel === 5;
+            const isBuTitle = (t: string) => /^第\d+部分/.test(t.trim());
+            const isNonContent = (t: string) => /版序|版本序|know\s*how|使用本書|前言|序言|目錄|凡例|出版|編者|作者序/i.test(t.trim());
+            const filteredChapters = isExerciseBookMode
+              ? result.chapters.filter((ch: any) => {
+                  const t = (ch.chapterTitle || ch.title || '').trim();
+                  return !isBuTitle(t) && !isNonContent(t);
+                })
+              : result.chapters;
+            setPreviewChapters(filteredChapters.map((ch: any, i: number) => ({
               ...ch,
               // 正規化：AI 辨識回傳 chapterTitle，需轉換為 title
               title: ch.title || ch.chapterTitle || `第${i + 1}章`,
@@ -3512,7 +3522,7 @@ function UploadBookDialog({
               })),
             })));
             setTocAnalyzed(true);
-            toast.success(`AI 視覺辨識完成！共辨識到 ${result.chapters.length} 個章節`);
+            toast.success(`AI 視覺辨識完成！共辨識到 ${filteredChapters.length} 個章節`);
             setStep('preview');
           } else {
             toast.error('AI 視覺辨識未找到目錄，請調整描揃頁碼範圍後重試');
