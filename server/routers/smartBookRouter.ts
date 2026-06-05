@@ -5834,6 +5834,17 @@ ${chapterText}`
     const tmpPath = path.join(os.tmpdir(), `smartbook-outline-${Date.now()}.pdf`);
     fs.writeFileSync(tmpPath, pdfBuffer);
 
+    // 讀取 PDF 頁數（快速，不提取文字）
+    let pdfTotalPages = 0;
+    let pdfTocData: any[] = [];
+    try {
+      pdfTotalPages = await getPdfPageCount(tmpPath);
+      pdfTocData = await extractPdfToc(tmpPath);
+      console.log(`[uploadWithOutline] PDF 頁數: ${pdfTotalPages}, 書籤數: ${pdfTocData.length}`);
+    } catch (e) {
+      console.warn('[uploadWithOutline] 無法讀取 PDF 頁數:', e);
+    }
+
     // 建立書本記錄（直接標記為 ready，文字提取由管理員在後台手動觸發）
     const [result] = await db2.insert(smartBooks).values({
       title: input.title,
@@ -5842,8 +5853,10 @@ ${chapterText}`
       pdfUrl: finalPdfUrl,
       pdfKey: finalPdfKey,
       coverImageUrl,
+      totalPages: pdfTotalPages || 0,
+      pdfToc: pdfTocData.length > 0 ? pdfTocData as any : undefined,
       processingStatus: "ready",
-      processingStep: "章節已建立（文字尚未提取，可在後台重新處理）",
+      processingStep: pdfTotalPages > 0 ? `章節已建立（共 ${pdfTotalPages} 頁，文字尚未提取，可在後台重新處理）` : "章節已建立（文字尚未提取，可在後台重新處理）",
       createdBy: ctx.user.id,
     });
     const bookId = (result as any).insertId;
