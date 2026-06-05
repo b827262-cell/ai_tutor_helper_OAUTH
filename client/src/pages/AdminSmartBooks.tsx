@@ -2700,6 +2700,161 @@ function BookSettingsDialog({
   );
 }
 
+// ===== 上傳新書本：多圖貼上辨識目錄大綱元件 =====
+function TocImagePasteSection({
+  tocImages, setTocImages, analyzingToc, setAnalyzingToc,
+  tocAnalyzed, setTocAnalyzed, structureLevel, onOutlineReady
+}: {
+  tocImages: Array<{ dataUrl: string; mimeType: string }>;
+  setTocImages: React.Dispatch<React.SetStateAction<Array<{ dataUrl: string; mimeType: string }>>>;
+  analyzingToc: boolean;
+  setAnalyzingToc: React.Dispatch<React.SetStateAction<boolean>>;
+  tocAnalyzed: boolean;
+  setTocAnalyzed: React.Dispatch<React.SetStateAction<boolean>>;
+  structureLevel: 2 | 3 | 4 | 5;
+  onOutlineReady: (chapters: any[]) => void;
+}) {
+  const analyzeFullOutline = trpc.smartBookAdmin.analyzeFullOutlineFromImages.useMutation();
+  const [expanded, setExpanded] = React.useState(false);
+
+  // 監聽 Ctrl+V 貼圖（只在展開時有效）
+  React.useEffect(() => {
+    if (!expanded) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          const mimeType = item.type;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target?.result as string;
+            setTocImages(prev => [...prev, { dataUrl, mimeType }]);
+            setTocAnalyzed(false);
+          };
+          reader.readAsDataURL(blob);
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [expanded, setTocImages, setTocAnalyzed]);
+
+  const handleAnalyze = async () => {
+    if (tocImages.length === 0) return;
+    setAnalyzingToc(true);
+    try {
+      const images = tocImages.map(img => ({
+        base64: img.dataUrl.split(',')[1] || '',
+        mimeType: img.mimeType,
+      }));
+      const result = await analyzeFullOutline.mutateAsync({ images, structureLevel });
+      if (result.chapters && result.chapters.length > 0) {
+        // 將 AI 辨識結果轉換為 previewChapters 格式
+        const chapters = result.chapters.map((ch: any, i: number) => ({
+          chapterNumber: i + 1,
+          title: ch.chapterTitle || `第${i + 1}章`,
+          startPage: 0, // 待 PDF 書籤換算
+          endPage: 0,   // 待 PDF 書籤換算
+          sortOrder: i,
+          bookPageLabel: ch.bookPageLabel || '',
+          sections: (ch.sections || []).map((sec: any, si: number) => ({
+            sectionNumber: si + 1,
+            title: sec.title || `第${si + 1}節`,
+            startPage: 0, // 待換算
+            sortOrder: si,
+            bookPageLabel: sec.bookPageLabel || '',
+          })),
+        }));
+        setTocAnalyzed(true);
+        onOutlineReady(chapters);
+      } else {
+        toast.error('未辨識到章節資料，請確認截圖內容包含目錄資訊');
+      }
+    } catch (e: any) {
+      toast.error('辨識失敗：' + (e?.message || '未知錯誤'));
+    } finally {
+      setAnalyzingToc(false);
+    }
+  };
+
+  return (
+    <div className="border rounded-lg overflow-hidden">
+      <button
+        type="button"
+        className="w-full flex items-center justify-between px-3 py-2 bg-purple-50 hover:bg-purple-100 transition-colors text-left"
+        onClick={() => setExpanded(v => !v)}
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-purple-700 font-medium text-sm">📷 貼上目錄截圖（可選）</span>
+          {tocImages.length > 0 && (
+            <span className="text-xs bg-purple-200 text-purple-800 px-1.5 py-0.5 rounded-full">{tocImages.length} 張</span>
+          )}
+          {tocAnalyzed && (
+            <span className="text-xs bg-green-200 text-green-800 px-1.5 py-0.5 rounded-full">✓ 已辨識</span>
+          )}
+        </div>
+        <span className="text-purple-500 text-xs">{expanded ? '▲ 收起' : '▼ 展開'}</span>
+      </button>
+      {expanded && (
+        <div className="p-3 space-y-2 bg-white">
+          <p className="text-xs text-gray-500">截圖目錄頁後按 <kbd className="bg-gray-100 px-1 rounded">Ctrl+V</kbd> 貼上，可貼多張。AI 辨識章節名稱和節，上傳 PDF 後自動換算實際頁碼。</p>
+          {/* 截圖縮圖列表 */}
+          {tocImages.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {tocImages.map((img, i) => (
+                <div key={i} className="relative group">
+                  <img src={img.dataUrl} alt={`目錄截圖 ${i + 1}`}
+                    className="h-20 w-auto rounded border object-contain bg-gray-50" />
+                  <button
+                    onClick={() => { setTocImages(prev => prev.filter((_, j) => j !== i)); setTocAnalyzed(false); }}
+                    className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  >✕</button>
+                  <span className="absolute bottom-0 left-0 right-0 text-center text-xs bg-black/50 text-white rounded-b">{i + 1}</span>
+                </div>
+              ))}
+              <div
+                className="h-20 w-16 border-2 border-dashed border-purple-300 rounded flex items-center justify-center text-purple-400 text-xs cursor-pointer hover:border-purple-500 hover:text-purple-600 transition-colors"
+                title="繼續貼圖（Ctrl+V）"
+              >
+                +貼圖
+              </div>
+            </div>
+          )}
+          {tocImages.length === 0 && (
+            <div className="border-2 border-dashed border-purple-200 rounded-lg py-6 text-center text-xs text-purple-400">
+              截圖目錄頁後按 Ctrl+V 貼上
+            </div>
+          )}
+          {tocImages.length > 0 && (
+            <div className="flex gap-2">
+              <Button
+                size="sm" className="flex-1 bg-purple-600 hover:bg-purple-700 text-white"
+                onClick={handleAnalyze} disabled={analyzingToc}
+              >
+                {analyzingToc
+                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />AI 辨識中（{tocImages.length} 張）...</>
+                  : `✨ AI 辨識大綱（${tocImages.length} 張圖）`
+                }
+              </Button>
+              <Button variant="ghost" size="sm" className="text-xs"
+                onClick={() => { setTocImages([]); setTocAnalyzed(false); }}>
+                清除
+              </Button>
+            </div>
+          )}
+          {tocAnalyzed && (
+            <p className="text-xs text-green-600">✓ 大綱已辨識，上傳 PDF 後系統將自動配合書籤換算實際頁碼</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 貼圖辨識章元件 =====
 function ChapterImagePasteZone({
   onClose, onChapters
@@ -2989,6 +3144,10 @@ function UploadBookDialog({
   const [useVisualDetect, setUseVisualDetect] = useState(false);
   const [visualScanStart, setVisualScanStart] = useState(1);
   const [visualScanEnd, setVisualScanEnd] = useState(20);
+  // 目錄截圖（多張）：用戶 Ctrl+V 貼上，AI 辨識完整大綱
+  const [tocImages, setTocImages] = React.useState<Array<{ dataUrl: string; mimeType: string }>>([]);
+  const [analyzingToc, setAnalyzingToc] = React.useState(false);
+  const [tocAnalyzed, setTocAnalyzed] = React.useState(false);
 
   const uploadAndAutoProcess = trpc.smartBookAdmin.uploadAndAutoProcess.useMutation({
     onSuccess: (data) => {
@@ -3106,6 +3265,7 @@ function UploadBookDialog({
     setCachedPdfUrl(''); setUploadProgress('');
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
+    setTocImages([]); setAnalyzingToc(false); setTocAnalyzed(false);
     onClose();
   };
 
@@ -3376,6 +3536,20 @@ function UploadBookDialog({
               <input id="pdf-upload-single" type="file" accept=".pdf,.doc,.docx" className="hidden"
                 onChange={e => setPdfFile(e.target.files?.[0] || null)} />
             </div>
+            {/* 目錄截圖貼上區域 */}
+            <TocImagePasteSection
+              tocImages={tocImages}
+              setTocImages={setTocImages}
+              analyzingToc={analyzingToc}
+              setAnalyzingToc={setAnalyzingToc}
+              tocAnalyzed={tocAnalyzed}
+              setTocAnalyzed={setTocAnalyzed}
+              structureLevel={structureLevel}
+              onOutlineReady={(chapters) => {
+                setPreviewChapters(chapters);
+                toast.success(`AI 已辨識 ${chapters.length} 個章節大綱，上傳 PDF 後將自動配合書籤換算頁碼`);
+              }}
+            />
             <div>
               <Label className="text-sm">封面圖片（選填）</Label>
               <div className="mt-1 flex items-center gap-2">

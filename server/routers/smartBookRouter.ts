@@ -7598,6 +7598,58 @@ print(json.dumps({"pages": len(output)}))
   }),
 
   /** 辨識目錄截圖中的節資料（LLM Vision） */
+  /** 多圖辨識完整大綱（章+節+書本內部頁碼），配合書籤換算 PDF 實際頁碼 */
+  analyzeFullOutlineFromImages: adminProcedure.input(z.object({
+    images: z.array(z.object({
+      base64: z.string(),
+      mimeType: z.string().default('image/png'),
+    })),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
+  })).mutation(async ({ input }) => {
+    const { invokeLLM } = await import('../_core/llm');
+    const imageContents: any[] = [
+      { type: 'text', text: `請辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含章和節）。` },
+      ...input.images.map((img) => ({
+        type: 'image_url',
+        image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'high' },
+      })),
+    ];
+    const systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張教科書目錄頁截圖，請辨識所有章節大綱。
+
+輸出格式：JSON 陣列，每個元素代表一個章，包含：
+- chapterTitle: 章名稱（如「第一章 財務報導之觀念架構」）
+- bookPageLabel: 書本內部頁碼（如「1-1」，即目錄上顯示的頁碼）
+- sections: 節的陣列，每個節包含：
+  - title: 節名稱（如「第一節 會計定義」）
+  - bookPageLabel: 書本內部頁碼（如「1-2」）
+
+重要：
+1. 書本內部頁碼格式通常是「章-頁」（如 1-2 代表第1章第2頁）
+2. 如果頁碼是純數字（如 25），直接記錄
+3. 請辨識所有圖片中的章節，合併成一個完整陣列
+4. 只輸出 JSON 陣列，不要加任何說明文字
+
+示例輸出：
+[{"chapterTitle":"第一章 財務報導之觀念架構","bookPageLabel":"1-1","sections":[{"title":"第一節 會計定義","bookPageLabel":"1-2"},{"title":"第二節 財務報導之觀念架構","bookPageLabel":"1-3"}]}]`;
+    const response = await invokeLLM({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: imageContents },
+      ],
+    });
+    const content = response?.choices?.[0]?.message?.content ?? '[]';
+    let chapters: any[] = [];
+    try {
+      const jsonMatch = content.match(/\[.*\]/s);
+      if (jsonMatch) {
+        chapters = JSON.parse(jsonMatch[0]);
+      }
+    } catch (e) {
+      console.warn('[analyzeFullOutlineFromImages] JSON 解析失敗:', content);
+    }
+    return { chapters };
+  }),
+
   analyzeOutlineImage: protectedProcedure.input(z.object({
     imageBase64: z.string(), // base64 圖片（不含 data:image/... prefix）
     mimeType: z.string().default('image/png'), // 圖片類型
