@@ -3472,13 +3472,25 @@ function UploadBookDialog({
       toast.error('請先輸入書名');
       return;
     }
+    // 自動補全章節的 chapterNumber/sortOrder 和節的 sectionNumber/sortOrder
+    const normalizedChapters = previewChapters.map((ch, ci) => ({
+      ...ch,
+      chapterNumber: ch.chapterNumber ?? ci + 1,
+      sortOrder: ch.sortOrder ?? ci,
+      sections: (ch.sections || []).map((sec, si) => ({
+        ...sec,
+        sectionNumber: sec.sectionNumber ?? si + 1,
+        sortOrder: sec.sortOrder ?? si,
+        startPage: sec.startPage ?? 0,
+      })),
+    }));
     uploadWithOutline.mutate({
       title: title.trim(), author, description,
       // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）
       ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
       coverBase64, coverFileName,
-      chapters: previewChapters,
+      chapters: normalizedChapters,
     });
   };
 
