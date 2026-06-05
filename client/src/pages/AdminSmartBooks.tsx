@@ -1001,7 +1001,7 @@ function ChapterEditor({
                             <Plus className="w-3.5 h-3.5" />
                           </Button>
                           {/* 重新搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
-                          {hasSubs && book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+                          {hasSubs && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
                             <Button
                               variant="ghost"
                               size="icon"
