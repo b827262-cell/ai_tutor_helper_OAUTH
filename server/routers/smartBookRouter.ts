@@ -6132,12 +6132,15 @@ ${chapterText}`
       endPage: z.number(),
       sortOrder: z.number(),
       partTitle: z.string().optional(), // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
+      chapterTitle: z.string().optional(), // AI 辨識原始標題（保留供參考）
+      bookPageLabel: z.string().optional(), // 書本內部頁碼標籤（如 "1-1"）
       sections: z.array(z.object({
         sectionNumber: z.number(),
         title: z.string(),
         startPage: z.number().optional(),
         endPage: z.number().optional(),
         sortOrder: z.number(),
+        bookPageLabel: z.string().optional(), // 書本內部頁碼標籤
       })).optional(),
     })),
   })).mutation(async ({ input, ctx }) => {
