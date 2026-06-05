@@ -136,14 +136,14 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
     // 先用 pdfinfo 取得總頁數（< 1s）
     let detectedPages = 0;
     try {
-      const { stdout: infoOut } = await execAsync(`pdfinfo "${pdfPath}"`, { timeout: 10000 });
+      const { stdout: infoOut } = await execAsync(`/usr/bin/pdfinfo "${pdfPath}"`, { timeout: 10000 });
       const match = infoOut.match(/Pages:\s*(\d+)/);
       if (match) detectedPages = parseInt(match[1], 10);
     } catch {}
 
     // pdftotext 一次提取全文，用 \f（form feed）分頁
     const { stdout: allText } = await execAsync(
-      `pdftotext -layout -enc UTF-8 "${pdfPath}" -`,
+      `/usr/bin/pdftotext -layout -enc UTF-8 "${pdfPath}" -`,
       { maxBuffer: 100 * 1024 * 1024, timeout: 120000 }
     );
     if (allText && allText.trim().length > 0) {
@@ -213,25 +213,15 @@ async function getPdfPageCount(pdfPath: string): Promise<number> {
   } catch (e) {
     console.warn('[getPdfPageCount] pdf-parse failed, trying PyMuPDF:', e);
   }
-  // 第二優先：PyMuPDF（支援中文路徑）
+  // 第二優先：pdfinfo（純 CLI，不需要 Python）
   try {
-    const script = `import fitz, sys; doc = fitz.open(sys.argv[1]); print(doc.page_count)`;
-    const tmpScript = path.join(os.tmpdir(), `pagecount_${Date.now()}.py`);
-    fs.writeFileSync(tmpScript, script);
-    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { timeout: 30000 });
-    fs.unlinkSync(tmpScript);
-    const count = parseInt(stdout.trim());
-    if (count > 0) return count;
+    const { stdout } = await execAsync(`/usr/bin/pdfinfo "${pdfPath}"`, { timeout: 15000 });
+    const m = stdout.match(/Pages:\s*(\d+)/);
+    if (m) return parseInt(m[1]);
   } catch (e) {
-    console.warn('[getPdfPageCount] PyMuPDF failed, trying pdfinfo:', e);
+    console.warn('[getPdfPageCount] pdfinfo failed:', e);
   }
-  // 第三優先：pdfinfo
-  try {
-    const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep "Pages:" | awk '{print $2}'`, { timeout: 15000 });
-    return parseInt(stdout.trim()) || 0;
-  } catch {
-    return 0;
-  }
+  return 0;
 }
 
 /**
@@ -278,43 +268,121 @@ print(json.dumps(results))
 /** 從 PDF 提取書籤目錄（TOC），使用 PyMuPDF */
 async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; title: string; page: number }>> {
   try {
-    const script = `
-import fitz, json, sys
-doc = fitz.open(sys.argv[1])
-toc = doc.get_toc()
-print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
-`;
-    const tmpScript = path.join(os.tmpdir(), `extract_toc_${Date.now()}.py`);
-    fs.writeFileSync(tmpScript, script);
-    const { stdout, stderr } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 5 * 1024 * 1024 });
-    try { fs.unlinkSync(tmpScript); } catch {}
-    if (stderr) console.warn('[extractPdfToc] stderr:', stderr.slice(0, 500));
-    const trimmed = stdout.trim();
-    if (!trimmed) {
-      console.warn('[extractPdfToc] stdout 為空，書籤可能為空');
+    // 純 Node.js 方案：用 pdfjs-dist 讀取 PDF 書籤（不需要 Python）
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdfBuffer = fs.readFileSync(pdfPath);
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfBuffer) });
+    const pdfDoc = await loadingTask.promise;
+    const outline = await pdfDoc.getOutline();
+    if (!outline || outline.length === 0) {
+      console.warn('[extractPdfToc] PDF 無書籤');
       return [];
     }
-    // 只取第一行 JSON（避免 stdout 包含其他警告訊息）
-    const jsonLine = trimmed.split('\n').find(l => l.trim().startsWith('['));
-    if (!jsonLine) {
-      console.warn('[extractPdfToc] 找不到 JSON 行, stdout:', trimmed.slice(0, 200));
-      return [];
+    // 遞迴展開書籤樹
+    const result: Array<{ level: number; title: string; page: number }> = [];
+    async function flattenOutline(items: any[], level: number) {
+      for (const item of items) {
+        let pageNum = 1;
+        try {
+          if (item.dest) {
+            const dest = typeof item.dest === 'string'
+              ? await pdfDoc.getDestination(item.dest)
+              : item.dest;
+            if (dest && dest[0]) {
+              const pageIndex = await pdfDoc.getPageIndex(dest[0]);
+              pageNum = pageIndex + 1;
+            }
+          }
+        } catch {}
+        result.push({ level, title: item.title || '', page: pageNum });
+        if (item.items && item.items.length > 0) {
+          await flattenOutline(item.items, level + 1);
+        }
+      }
     }
-    const result = JSON.parse(jsonLine);
-    console.log(`[extractPdfToc] 成功提取 ${result.length} 個書籤`);
+    await flattenOutline(outline, 1);
+    console.log(`[extractPdfToc] pdfjs-dist 成功提取 ${result.length} 個書籤`);
     return result;
   } catch (e) {
-    console.error('[extractPdfToc] 失敗:', e);
+    console.error('[extractPdfToc] pdfjs-dist 失敗:', e);
     return [];
   }
 }
 
 /**
  * 從 PDF 前幾頁的目錄文字解析出章→節兩層結構
- * 掃描前 10 頁，找到含有「第X章」和「第X節」的目錄頁
- * 回傳：[{ chapterTitle, sections: [sectionTitle, ...] }, ...]
+ * 用 pdftotext 提取前 20 頁文字，再用 LLM 分析目錄結構（純 Node.js，不需要 Python）
  */
 async function parseTocSections(
+  pdfPath: string,
+  structureLevel: 2 | 3 | 4 | 5 = 2
+): Promise<Array<{ chapterTitle: string; chapterBookPage: number; partTitle?: string; sections: Array<{ title: string; bookPage: number }> }>> {
+  try {
+    // 用 pdftotext 提取前 20 頁文字
+    let tocText = '';
+    try {
+      const { stdout } = await execAsync(
+        `/usr/bin/pdftotext -f 1 -l 20 -layout -enc UTF-8 "${pdfPath}" -`,
+        { timeout: 30000, maxBuffer: 5 * 1024 * 1024 }
+      );
+      tocText = stdout.trim();
+    } catch (e) {
+      console.warn('[parseTocSections] pdftotext 失敗:', e);
+      return [];
+    }
+    if (!tocText) return [];
+
+    // 用 LLM 分析目錄結構
+    const structureDesc = structureLevel === 5
+      ? '解題書三層：部分（第N部分）→主題（主題N）→題型（題型N.M）'
+      : structureLevel === 4
+      ? '四層：篇→章→節→小節'
+      : structureLevel === 3
+      ? '三層：篇→章→節'
+      : '兩層：章→節';
+
+    const prompt = `以下是一本教科書 PDF 的前 20 頁文字，其中包含目錄頁。
+請從中找出目錄結構（${structureDesc}）並輸出 JSON。
+
+要求：
+1. 只輸出 JSON，不要其他文字
+2. 格式：[{"chapterTitle": "第一章 章名", "chapterBookPage": 1, "partTitle": "篇名(如有)", "sections": [{"title": "節名", "bookPage": 5}]}]
+3. chapterBookPage 和 bookPage 是書本頁碼（如 1-1 格式則取第二個數字，如 1-1 則為 1）
+4. 如果找不到目錄，回傳 []
+5. partTitle 只在有篇級結構時才加入
+
+PDF 文字：
+${tocText.slice(0, 8000)}`;
+
+    const llmResponse = await invokeLLM({
+      messages: [
+        { role: 'system', content: '你是一個 PDF 目錄解析專家。請從提供的文字中準確提取目錄結構並輸出 JSON。' },
+        { role: 'user', content: prompt }
+      ],
+      response_format: { type: 'json_object' }
+    });
+
+    const content = llmResponse?.choices?.[0]?.message?.content || '';
+    let parsed: any;
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      // 嘗試找 JSON 陣列
+      const match = content.match(/\[.*\]/s);
+      if (match) parsed = JSON.parse(match[0]);
+      else return [];
+    }
+    const result = Array.isArray(parsed) ? parsed : (parsed.chapters || parsed.toc || []);
+    console.log(`[parseTocSections] LLM 解析到 ${result.length} 章`);
+    return result;
+  } catch (e) {
+    console.error('[parseTocSections] 失敗:', e);
+    return [];
+  }
+}
+
+// === 舊版 Python 實作備份（已改為 LLM 方案）===
+async function _parseTocSectionsPythonLegacy(
   pdfPath: string,
   structureLevel: 2 | 3 | 4 | 5 = 2
 ): Promise<Array<{ chapterTitle: string; chapterBookPage: number; partTitle?: string; sections: Array<{ title: string; bookPage: number }> }>> {
