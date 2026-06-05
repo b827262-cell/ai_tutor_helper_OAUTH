@@ -34,6 +34,7 @@ import {
   examQuestions,
   bookSuggestionCache,
   pageAiResponseCache,
+  previewJobs,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull, isNotNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -1636,24 +1637,15 @@ const splitPagesProgressMap = new Map<string, {
   message: string;
 }>();
 
-// ===== previewOutline / visualDetectOutline 非同步 Job Map =====
-// 用於繞過 Cloud Run 180s request timeout。前端呼叫 startPreviewJob 得到 jobId，再輪詢 getPreviewJobStatus。
-type PreviewJobStatus =
-  | { status: 'pending' }
-  | { status: 'running'; progress: string }
-  | { status: 'done'; result: any }
-  | { status: 'error'; error: string };
-
-const previewJobMap = new Map<string, PreviewJobStatus>();
-
-// 自動清除 1 小時以上的舊 job
-setInterval(() => {
+// ===== previewOutline / visualDetectOutline 非同步 Job（DB 版本） =====
+// 改用資料庫存 Job 狀態，解決 Cloud Run 多 instance 記憶體不共享問題。
+async function setPreviewJobStatus(jobId: string, status: string, progress?: string, resultJson?: string, errorMsg?: string) {
+  const db = getDb();
   const now = Date.now();
-  for (const [jobId] of previewJobMap) {
-    const ts = parseInt(jobId.split('-')[0] || '0', 10);
-    if (now - ts > 60 * 60 * 1000) previewJobMap.delete(jobId);
-  }
-}, 10 * 60 * 1000).unref();
+  await db.update(previewJobs)
+    .set({ status: status as any, progress: progress ?? null, resultJson: resultJson ?? null, errorMsg: errorMsg ?? null, updatedAt: now })
+    .where(eq(previewJobs.id, jobId));
+}
 
 // ===== 管理員路由 =====
 export const smartBookAdminRouter = router({
@@ -4904,12 +4896,14 @@ ${chapterText}`
     scanEndPage: z.number().min(1).optional().default(20),
   })).mutation(async ({ input }) => {
     const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    previewJobMap.set(jobId, { status: 'pending' });
+    // 先在 DB 建立 job 記錄
+    const db = getDb();
+    await db.insert(previewJobs).values({ id: jobId, status: 'pending', createdAt: Date.now(), updatedAt: Date.now() });
 
     // 背景執行（不 await，立即回傳 jobId）
     (async () => {
       try {
-        previewJobMap.set(jobId, { status: 'running', progress: '正在下載 PDF...' });
+        await setPreviewJobStatus(jobId, 'running', '正在下載 PDF...');
         const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
         const resp = await fetch(encodedUrl);
         if (!resp.ok) throw new Error(`下載 PDF 失敗: ${resp.status}`);
@@ -4918,7 +4912,7 @@ ${chapterText}`
         fs.writeFileSync(tmpPath, pdfBuffer);
 
         try {
-          previewJobMap.set(jobId, { status: 'running', progress: '正在取得 PDF 頁數...' });
+          await setPreviewJobStatus(jobId, 'running', '正在取得 PDF 頁數...');
           const totalPages = await getPdfPageCount(tmpPath);
           if (totalPages === 0) throw new Error('無法取得 PDF 頁數，請確認檔案格式');
 
@@ -4926,7 +4920,7 @@ ${chapterText}`
 
           if (input.useVisual) {
             // === 視覺辨識路徑 ===
-            previewJobMap.set(jobId, { status: 'running', progress: `AI 視覺辨識目錄（掃描第 ${input.scanStartPage}-${input.scanEndPage} 頁）...` });
+            await setPreviewJobStatus(jobId, 'running', `AI 視覺辨識目錄（掃描第 ${input.scanStartPage}-${input.scanEndPage} 頁）...`);
             const startPage = Math.max(1, input.scanStartPage ?? 1);
             const endPage = Math.min(totalPages, input.scanEndPage ?? 20);
 
@@ -4934,7 +4928,7 @@ ${chapterText}`
             try {
               const rawToc = await extractPdfToc(tmpPath);
               if (rawToc.length > 0) {
-                previewJobMap.set(jobId, { status: 'running', progress: `發現 ${rawToc.length} 個書籤，正在解析...` });
+                await setPreviewJobStatus(jobId, 'running', `發現 ${rawToc.length} 個書籤，正在解析...`);
                 const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
                 const bookmarkChapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, rawToc, input.structureLevel ?? 2);
                 if (bookmarkChapters.length > 0) {
@@ -4954,7 +4948,7 @@ ${chapterText}`
 
             if (!result) {
               // fallback：pdftotext + AI
-              previewJobMap.set(jobId, { status: 'running', progress: `用 pdftotext 提取第 ${startPage}-${endPage} 頁文字...` });
+              await setPreviewJobStatus(jobId, 'running', `用 pdftotext 提取第 ${startPage}-${endPage} 頁文字...`);
               let tocText = '';
               try {
                 const { stdout } = await execAsync(`pdftotext -f ${startPage} -l ${endPage} -layout "${tmpPath}" -`, { timeout: 30000 });
@@ -4962,7 +4956,7 @@ ${chapterText}`
               } catch {}
               if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
 
-              previewJobMap.set(jobId, { status: 'running', progress: 'AI 分析目錄結構中...' });
+              await setPreviewJobStatus(jobId, 'running', 'AI 分析目錄結構中...');
               // 呼叫 visualDetectOutline 的 AI 分析邏輯（複用）
               // 為了避免重複程式碼，這裡直接呼叫 previewOutline 的書籤+文字路徑
               const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
@@ -4974,9 +4968,9 @@ ${chapterText}`
             }
           } else {
             // === 一般大綱偵測路徑 ===
-            previewJobMap.set(jobId, { status: 'running', progress: '正在提取 PDF 文字...' });
+            await setPreviewJobStatus(jobId, 'running', '正在提取 PDF 文字...');
             const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
-            previewJobMap.set(jobId, { status: 'running', progress: '正在偵測章節結構...' });
+            await setPreviewJobStatus(jobId, 'running', '正在偵測章節結構...');
             const [chapters, tocSections] = await Promise.all([
               detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
               parseTocSections(tmpPath, input.structureLevel ?? 2),
@@ -4984,26 +4978,33 @@ ${chapterText}`
             result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
           }
 
-          previewJobMap.set(jobId, { status: 'done', result });
+          await setPreviewJobStatus(jobId, 'done', undefined, JSON.stringify(result));
         } finally {
           try { fs.unlinkSync(tmpPath); } catch {}
         }
       } catch (err: any) {
         console.error('[startPreviewJob] 失敗:', err);
-        previewJobMap.set(jobId, { status: 'error', error: err?.message || '未知錯誤' });
+        await setPreviewJobStatus(jobId, 'error', undefined, undefined, err?.message || '未知錯誤');
       }
     })();
 
     return { jobId };
   }),
 
-  /** 查詢非同步大綱預覽 Job 狀態 */
+  /** 查詢非同步大綱預覽 Job 狀態（DB 版本） */
   getPreviewJobStatus: adminProcedure
     .input(z.object({ jobId: z.string() }))
-    .query(({ input }) => {
-      const job = previewJobMap.get(input.jobId);
+    .query(async ({ input }) => {
+      const db = getDb();
+      const rows = await db.select().from(previewJobs).where(eq(previewJobs.id, input.jobId)).limit(1);
+      const job = rows[0];
       if (!job) return { status: 'error' as const, error: '找不到任務（可能已過期）' };
-      return job;
+      if (job.status === 'done') {
+        const result = job.resultJson ? JSON.parse(job.resultJson) : null;
+        return { status: 'done' as const, result };
+      }
+      if (job.status === 'error') return { status: 'error' as const, error: job.errorMsg || '未知錯誤' };
+      return { status: job.status as 'pending' | 'running', progress: job.progress ?? undefined };
     }),
 
   /**

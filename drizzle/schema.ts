@@ -3971,3 +3971,16 @@ export const personaSettings = mysqlTable("persona_settings", {
 });
 export type PersonaSetting = typeof personaSettings.$inferSelect;
 export type InsertPersonaSetting = typeof personaSettings.$inferInsert;
+
+// AI 大綱偵測非同步 Job（解決 Cloud Run 多 instance 記憶體不共享問題）
+export const previewJobs = mysqlTable("preview_jobs", {
+  id: varchar("id", { length: 64 }).primaryKey(), // UUID jobId
+  status: mysqlEnum("status", ["pending", "running", "done", "error"]).notNull().default("pending"),
+  progress: varchar("progress", { length: 255 }),  // 進度訊息
+  resultJson: longtext("result_json"),              // 完成後的 JSON 結果
+  errorMsg: varchar("error_msg", { length: 500 }),  // 失敗原因
+  createdAt: bigint("created_at", { mode: "number" }).notNull().default(0),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull().default(0),
+});
+export type PreviewJob = typeof previewJobs.$inferSelect;
+export type InsertPreviewJob = typeof previewJobs.$inferInsert;
