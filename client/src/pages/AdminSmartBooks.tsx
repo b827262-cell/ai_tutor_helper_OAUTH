@@ -4102,8 +4102,34 @@ function UploadBookDialog({
               </div>
             )}
             <div className="max-h-96 overflow-y-auto overflow-x-hidden space-y-1 border rounded-lg p-2 bg-gray-50">
+              {/* 解題書模式（structureLevel===5）：單一平鋪列表，每行都有勾選框 */}
+              {structureLevel === 5 && (
+                <div className="space-y-0.5">
+                  {previewChapters.map((ch, i) => (
+                    <div key={i}
+                      className={`flex items-center gap-1.5 rounded px-2 py-1 cursor-pointer select-none ${
+                        parentMarkers.has(i)
+                          ? 'bg-orange-50 border border-orange-200'
+                          : 'bg-white border border-transparent hover:bg-gray-50 pl-7'
+                      }`}
+                      onClick={() => toggleParentMarker(i)}
+                    >
+                      {parentMarkers.has(i) ? (
+                        <span className="shrink-0 text-orange-500 text-base leading-none">☑</span>
+                      ) : (
+                        <span className="shrink-0 text-gray-300 text-base leading-none">☐</span>
+                      )}
+                      <span className={`flex-1 text-sm truncate min-w-0 ${
+                        parentMarkers.has(i) ? 'font-bold text-orange-700' : 'text-gray-600'
+                      }`}>{ch.title}</span>
+                      <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-gray-400" onClick={e => { e.stopPropagation(); setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}><Pencil className="w-2.5 h-2.5" /></Button>
+                      <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-red-300" onClick={e => { e.stopPropagation(); removeChapter(i); }}><Trash2 className="w-2.5 h-2.5" /></Button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {/* 章節列表：統一顯示，每個章節可選擇歸屬篇 */}
-              {previewChapters.map((ch, i) => (
+              {structureLevel !== 5 && previewChapters.map((ch, i) => (
                 <div key={i} className="bg-white rounded border">
                   <div className="px-3 py-2">
                     {editingIdx === i ? (
@@ -4120,22 +4146,6 @@ function UploadBookDialog({
                       </div>
                     ) : (
                       <div className="space-y-1">
-                      {/* 解題書模式：勾選框 */}
-                      {structureLevel === 5 && (
-                        <div
-                          className={`flex items-center gap-2 cursor-pointer rounded px-1 py-0.5 ${parentMarkers.has(i) ? 'bg-orange-50' : 'pl-6'}`}
-                          onClick={() => toggleParentMarker(i)}
-                        >
-                          {parentMarkers.has(i) ? (
-                            <span className="shrink-0 text-orange-500 text-sm">☑</span>
-                          ) : (
-                            <span className="shrink-0 text-gray-300 text-sm">☐</span>
-                          )}
-                          <span className={`flex-1 text-sm truncate min-w-0 ${parentMarkers.has(i) ? 'font-bold text-orange-700' : 'text-gray-600 pl-2'}`}>{ch.title}</span>
-                          <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6" onClick={e => { e.stopPropagation(); setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}><Pencil className="w-3 h-3" /></Button>
-                          <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-red-400" onClick={e => { e.stopPropagation(); removeChapter(i); }}><Trash2 className="w-3 h-3" /></Button>
-                        </div>
-                      )}
                       {structureLevel !== 5 && (
                       <div className="flex items-center gap-1 min-w-0 overflow-hidden">
                         <span className="shrink-0 text-xs text-blue-600 font-bold w-5">{ch.chapterNumber}.</span>
