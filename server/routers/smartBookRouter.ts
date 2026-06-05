@@ -7608,7 +7608,7 @@ print(json.dumps({"pages": len(output)}))
   })).mutation(async ({ input }) => {
     const { invokeLLM } = await import('../_core/llm');
     const imageContents: any[] = [
-      { type: 'text', text: `請辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含章和節）。` },
+      { type: 'text', text: `請仔細辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含章和節）。\n\n【重要】chapterTitle 必須包含完整章名，例如「第一章 刑法的基本概念」，不能只寫「第一章」。` },
       ...input.images.map((img) => ({
         type: 'image_url',
         image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'high' },
@@ -7616,37 +7616,52 @@ print(json.dumps({"pages": len(output)}))
     ];
     const systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張教科書目錄頁截圖，請辨識所有章節大綱。
 
-輸出格式：JSON 陣列，每個元素代表一個章，包含：
-- chapterTitle: 章名稱（如「第一章 財務報導之觀念架構」）
+輸出格式：JSON 物件，包含 chapters 陣列，每個元素代表一個章，包含：
+- chapterTitle: 章的完整名稱，必須包含章號和章名（如「第一章 刑法的基本概念」、「第二章 刑法的效力與解釋」），絕對不能只寫「第一章」
 - bookPageLabel: 書本內部頁碼（如「1-1」，即目錄上顯示的頁碼）
 - sections: 節的陣列，每個節包含：
-  - title: 節名稱（如「第一節 會計定義」）
+  - title: 節的完整名稱（如「第一節 刑法的體系架構」）
   - bookPageLabel: 書本內部頁碼（如「1-2」）
 
-重要：
-1. 書本內部頁碼格式通常是「章-頁」（如 1-2 代表第1章第2頁）
-2. 如果頁碼是純數字（如 25），直接記錄
+重要規則：
+1. chapterTitle 必須完整，包含章號（第X章）和章名（如「刑法的基本概念」），兩者之間用空格分隔
+2. 書本內部頁碼格式通常是「章-頁」（如 1-2 代表第1章第2頁）
 3. 請辨識所有圖片中的章節，合併成一個完整陣列
-4. 只輸出 JSON 陣列，不要加任何說明文字
+4. 只輸出 JSON，不要加任何說明文字
 
-示例輸出：
-[{"chapterTitle":"第一章 財務報導之觀念架構","bookPageLabel":"1-1","sections":[{"title":"第一節 會計定義","bookPageLabel":"1-2"},{"title":"第二節 財務報導之觀念架構","bookPageLabel":"1-3"}]}]`;
+示例輸出（注意 chapterTitle 必須有完整章名）：
+{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`;
     const response = await invokeLLM({
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: imageContents },
       ],
+      response_format: { type: 'json_object' },
     });
-    const content = response?.choices?.[0]?.message?.content ?? '[]';
+    const content = response?.choices?.[0]?.message?.content ?? '{}';
+    console.log('[analyzeFullOutlineFromImages] LLM 原始回應:', content.slice(0, 500));
     let chapters: any[] = [];
     try {
-      const jsonMatch = content.match(/\[.*\]/s);
-      if (jsonMatch) {
-        chapters = JSON.parse(jsonMatch[0]);
+      const parsed = JSON.parse(content);
+      // 支援兩種格式：直接陣列 或 { chapters: [...] }
+      if (Array.isArray(parsed)) {
+        chapters = parsed;
+      } else if (parsed.chapters && Array.isArray(parsed.chapters)) {
+        chapters = parsed.chapters;
+      } else {
+        // 嘗試找第一個陣列值
+        const firstArr = Object.values(parsed).find(v => Array.isArray(v));
+        if (firstArr) chapters = firstArr as any[];
       }
     } catch (e) {
       console.warn('[analyzeFullOutlineFromImages] JSON 解析失敗:', content);
+      // fallback: 嘗試找 JSON 陣列
+      try {
+        const jsonMatch = content.match(/\[.*\]/s);
+        if (jsonMatch) chapters = JSON.parse(jsonMatch[0]);
+      } catch {}
     }
+    console.log(`[analyzeFullOutlineFromImages] 解析到 ${chapters.length} 章，前3章:`, chapters.slice(0, 3).map((c: any) => c.chapterTitle));
     return { chapters };
   }),
 
