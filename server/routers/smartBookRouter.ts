@@ -7978,19 +7978,58 @@ print(json.dumps({"pages": len(output)}))
     const { invokeLLM } = await import('../_core/llm');
     const structLv = input.structureLevel ?? 2;
     const hasPart = structLv >= 3;
+    const isExerciseBook = structLv === 5;
+
     const imageContents: any[] = [
-      { type: 'text', text: `請仔細辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含${hasPart ? '篇、' : ''}章和節）。\n\n【重要】chapterTitle 必須包含完整章名，例如「第一章 刑法的基本概念」，不能只寫「第一章」。` },
+      { type: 'text', text: `請仔細辨識以下 ${input.images.length} 張教科書目錄截圖，把目錄中所有可見的文字行都忠實列出，不要遺漏任何一行。` },
       ...input.images.map((img) => ({
         type: 'image_url',
         image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'high' },
       })),
     ];
-    const partInstruction = hasPart ? `- partTitle: 所屬篇名（如「第一篇 刑法ABC」），若目錄有篇級結構必須填入，沒有篇則省略此欄位\n` : '';
-    const partRule = hasPart ? `5. 若目錄有「第X篇」等篇級標題，每個章必須填入 partTitle 欄位（如「第一篇 刑法ABC」）\n` : '';
-    const partExample = hasPart
-      ? `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`
-      : `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`;
-    const systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張教科書目錄頁截圖，請辨識所有章節大綱。
+
+    let systemPrompt: string;
+
+    if (isExerciseBook) {
+      // 解題書模式（structureLevel=5）：忠實辨識所有目錄文字行，不限格式
+      systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張解題書目錄頁截圖，請把目錄中所有可見的文字行都忠實列出，一行都不能漏掉。
+
+解題書目錄通常包含三層結構：
+- 第一層：「第N部分 標題」（如「第1部分 刑法總則」）
+- 第二層：「主題N 標題」（如「主題1 刑法的基本概念」）
+- 第三層：「題型N.M 標題 ... 頁碼」（如「題型1.1 刑法的體系架構 ... 1-2」）
+
+但請不要假設一定有這三層——目錄裡有什麼就辨識什麼，忠實呈現所有文字行。
+
+輸出格式：JSON 物件，包含 chapters 陣列，每個元素代表目錄中的一個文字行，包含：
+- chapterTitle: 該行的完整文字（完整複製目錄中的文字，不要截斷或改寫）
+- bookPageLabel: 該行對應的頁碼（如「1-2」），若無頁碼則省略
+- partTitle: 若該行屬於某個「第N部分」，填入部分標題（如「第1部分 刑法總則」），若是部分標題本身則省略
+
+重要規則：
+1. 目錄中每一行文字都必須列出，不能只列大標題
+2. 「第N部分」標題行本身也要列出
+3. 主題行（如「主題1 刑法的基本概念」）也要列出
+4. 題型行（如「題型1.1 刑法的體系架構 1-2」）也要列出
+5. 只輸出 JSON，不要加任何說明文字
+
+示例輸出：
+{"chapters":[
+  {"chapterTitle":"第1部分 刑法總則"},
+  {"chapterTitle":"主題1 刑法的基本概念","partTitle":"第1部分 刑法總則"},
+  {"chapterTitle":"題型1.1 刑法的體系架構","bookPageLabel":"1-2","partTitle":"主題1 刑法的基本概念"},
+  {"chapterTitle":"題型1.2 刑法的功能：保護法益","bookPageLabel":"1-9","partTitle":"主題1 刑法的基本概念"},
+  {"chapterTitle":"主題2 刑法的效力","partTitle":"第1部分 刑法總則"},
+  {"chapterTitle":"題型2.1 刑法的效力範圍","bookPageLabel":"2-2","partTitle":"主題2 刑法的效力"}
+]}`;
+    } else {
+      // 一般教科書模式
+      const partInstruction = hasPart ? `- partTitle: 所屬篇名（如「第一篇 刑法ABC」），若目錄有篇級結構必須填入，沒有篇則省略此欄位\n` : '';
+      const partRule = hasPart ? `5. 若目錄有「第X篇」等篇級標題，每個章必須填入 partTitle 欄位（如「第一篇 刑法ABC」）\n` : '';
+      const partExample = hasPart
+        ? `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`
+        : `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`;
+      systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張教科書目錄頁截圖，請辨識所有章節大綱。
 
 輸出格式：JSON 物件，包含 chapters 陣列，每個元素代表一個章，包含：
 - chapterTitle: 章的完整名稱，必須包含章號和章名（如「第一章 刑法的基本概念」、「第二章 刑法的效力與解釋」），絕對不能只寫「第一章」
@@ -8007,12 +8046,14 @@ ${partInstruction}- sections: 節的陣列，每個節包含：
 ${partRule}
 示例輸出（注意 chapterTitle 必須有完整章名）：
 ${partExample}`;
+    }
     const response = await invokeLLM({
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: imageContents },
       ],
       response_format: { type: 'json_object' },
+      thinkingBudget: 4096, // 圖片辨識需要更多思考空間，確保不遺漏任何一行
     });
     const content = response?.choices?.[0]?.message?.content ?? '{}';
     console.log('[analyzeFullOutlineFromImages] LLM 原始回應:', content.slice(0, 500));

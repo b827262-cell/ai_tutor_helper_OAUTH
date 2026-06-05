@@ -66,6 +66,7 @@ export type InvokeParams = {
   output_schema?: OutputSchema;
   responseFormat?: ResponseFormat;
   response_format?: ResponseFormat;
+  thinkingBudget?: number; // 自訂 thinking budget tokens（預設 128，圖片辨識建議用 2048+）
 };
 
 export type ToolCall = {
@@ -289,6 +290,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     output_schema,
     responseFormat,
     response_format,
+    thinkingBudget,
   } = params;
 
   const normalizedMsgs = messages.map(normalizeMessage);
@@ -322,7 +324,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   payload.max_tokens = 32768
   payload.thinking = {
-    "budget_tokens": 128
+    "budget_tokens": thinkingBudget ?? 128
   }
 
   const normalizedResponseFormat = normalizeResponseFormat({
