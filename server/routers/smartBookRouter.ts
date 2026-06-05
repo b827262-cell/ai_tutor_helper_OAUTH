@@ -1640,7 +1640,7 @@ const splitPagesProgressMap = new Map<string, {
 // ===== previewOutline / visualDetectOutline 非同步 Job（DB 版本） =====
 // 改用資料庫存 Job 狀態，解決 Cloud Run 多 instance 記憶體不共享問題。
 async function setPreviewJobStatus(jobId: string, status: string, progress?: string, resultJson?: string, errorMsg?: string) {
-  const db = getDb();
+  const db = await getDb();
   const now = Date.now();
   await db.update(previewJobs)
     .set({ status: status as any, progress: progress ?? null, resultJson: resultJson ?? null, errorMsg: errorMsg ?? null, updatedAt: now })
@@ -4897,7 +4897,7 @@ ${chapterText}`
   })).mutation(async ({ input }) => {
     const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     // 先在 DB 建立 job 記錄
-    const db = getDb();
+    const db = await getDb();
     await db.insert(previewJobs).values({ id: jobId, status: 'pending', createdAt: Date.now(), updatedAt: Date.now() });
 
     // 背景執行（不 await，立即回傳 jobId）
@@ -4995,7 +4995,7 @@ ${chapterText}`
   getPreviewJobStatus: adminProcedure
     .input(z.object({ jobId: z.string() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const rows = await db.select().from(previewJobs).where(eq(previewJobs.id, input.jobId)).limit(1);
       const job = rows[0];
       if (!job) return { status: 'error' as const, error: '找不到任務（可能已過期）' };
