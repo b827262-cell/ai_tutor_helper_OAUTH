@@ -3206,14 +3206,35 @@ function UploadBookDialog({
           setPreviewChapters(prev => {
             const bookmarkChapters = result.chapters as any[];
             if (tocAnalyzed && prev.length > 0) {
-              // 已有貼圖辨識結果：將書籤頁碼對映到貼圖辨識的章（依章號順序對映）
+              // 已有貼圖辨識結果：將書籤頁碼對戠到貼圖辨識的章（依章號順序對戠）
               return prev.map((ch, i) => {
                 const bm = bookmarkChapters[i];
                 if (bm) {
+                  // 如果書籤結果有節頁碼，用書籤節頁碼更新貼圖辨識的節名稱
+                  let mergedSections = ch.sections;
+                  if (bm.sections && bm.sections.length > 0 && ch.sections && ch.sections.length > 0) {
+                    // 依節號順序對戠：保留貼圖辨識的節名，用書籤的頁碼
+                    mergedSections = ch.sections.map((sec, si) => {
+                      const bmSec = bm.sections[si];
+                      if (bmSec) {
+                        return {
+                          ...sec,
+                          startPage: bmSec.startPage ?? sec.startPage,
+                          endPage: bmSec.endPage ?? sec.endPage,
+                          // 保留貼圖辨識的節名，不覆蓋
+                        };
+                      }
+                      return sec;
+                    });
+                  } else if (bm.sections && bm.sections.length > 0 && (!ch.sections || ch.sections.length === 0)) {
+                    // 貼圖辨識沒有節，用書籤的節
+                    mergedSections = bm.sections;
+                  }
                   return {
                     ...ch,
                     startPage: bm.startPage ?? ch.startPage,
                     endPage: bm.endPage ?? ch.endPage,
+                    sections: mergedSections,
                     // 保留貼圖辨識的完整章名，不覆蓋
                   };
                 }
@@ -4040,8 +4061,8 @@ function UploadBookDialog({
           {step === 'form' ? (
             <>
               <Button variant="ghost" onClick={handleClose}>取消</Button>
-              {/* 如果已貼圖辨識，可直接預覽大綱（不需先上傳 PDF） */}
-              {tocAnalyzed && !pdfFile && (
+              {/* 如果已貼圖辨識，可直接預覽大綱（不需先上傳 PDF，有無 PDF 都可預覽） */}
+              {tocAnalyzed && (
                 <Button variant="outline" onClick={() => {
                   if (!title) { toast.error('請先輸入書名'); return; }
                   setStep('preview');
@@ -4064,6 +4085,13 @@ function UploadBookDialog({
           ) : (
             <>
               <Button variant="ghost" onClick={() => setStep('form')}>返回修改</Button>
+              {/* 貼圖辨識且尚未上傳PDF時，顯示「返回上傳PDF」按鈕 */}
+              {tocAnalyzed && !cachedPdfUrl && (
+                <Button variant="outline" className="text-blue-600 border-blue-300 hover:bg-blue-50"
+                  onClick={() => setStep('form')}>
+                  <><Sparkles className="w-4 h-4 mr-1" />返回上傳 PDF 換算頁碼</>
+                </Button>
+              )}
               <Button
                 onClick={handleConfirm}
                 disabled={previewChapters.length === 0 || uploadWithOutline.isPending || !title.trim()}
