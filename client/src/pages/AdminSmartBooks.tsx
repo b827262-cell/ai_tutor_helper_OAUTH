@@ -2871,30 +2871,61 @@ function UploadBookDialog({
     if (!pdfFile || !title) return;
     setConverting(true);
     try {
-      const { base64, fileName } = await fileToBase64(pdfFile);
-      setCachedFileName(fileName);
-
-      // 分階段確認流程：先上傳 PDF 到 S3，再呼叫分析端點
-      // 這樣可以避免 Cloud Run 180s timeout 問題（大型 base64 傳輸 + AI 分析）
+      // 分階段確認流程：先用 multipart/form-data 上傳 PDF 到 S3
+      // 繞過 Cloud Run 32MB JSON body 限制（base64 會膨脹33%，16MB PDF = 22MB JSON）
       setUploadProgress('正在上傳 PDF...');
-      const tempResult = await uploadTempPdf.mutateAsync({ pdfBase64: base64, fileName });
+
+      // 如果是 Word 檔，先轉換為 PDF
+      let uploadFile: File = pdfFile;
+      let fileName = pdfFile.name;
+      const isWordFile = pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx');
+      if (isWordFile) {
+        setConverting(true);
+        const wordFormData = new FormData();
+        wordFormData.append('file', pdfFile);
+        const convRes = await fetch('/api/convert/word-to-pdf', { method: 'POST', body: wordFormData, credentials: 'include' });
+        if (!convRes.ok) {
+          const err = await convRes.json().catch(() => ({ error: 'Word 轉換失敗' }));
+          throw new Error(err.error || 'Word 轉 PDF 失敗');
+        }
+        const convData = await convRes.json();
+        const pdfRes = await fetch(convData.pdfUrl);
+        const pdfBlob = await pdfRes.blob();
+        uploadFile = new File([pdfBlob], convData.pdfFileName, { type: 'application/pdf' });
+        fileName = convData.pdfFileName;
+      }
+
+      // 用 multipart/form-data 上傳 PDF（不需要 base64 編碼）
+      const formData = new FormData();
+      formData.append('file', uploadFile, fileName);
+      const uploadRes = await fetch('/api/upload-smart-book-pdf', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include',
+      });
+      if (!uploadRes.ok) {
+        const errData = await uploadRes.json().catch(() => ({ error: '上傳失敗' }));
+        throw new Error(errData.error || '上傳 PDF 失敗');
+      }
+      const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string };
       setCachedPdfUrl(tempResult.pdfUrl);
-      setCachedPdfBase64(''); // 清除 base64，改用 URL
+      setCachedPdfBase64('');
+      setCachedFileName(tempResult.fileName);
       setUploadProgress('PDF 上傳完成，正在分析大綱...');
 
       if (useVisualDetect) {
         visualDetectOutline.mutate({
           pdfUrl: tempResult.pdfUrl,
-          fileName,
+          fileName: tempResult.fileName,
           structureLevel,
           scanStartPage: visualScanStart,
           scanEndPage: visualScanEnd,
         });
       } else {
-        previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName, structureLevel });
+        previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName: tempResult.fileName, structureLevel });
       }
     } catch (err: any) {
-      toast.error('轉換失敗：' + err.message);
+      toast.error('上傳失敗：' + err.message);
       setUploadProgress('');
     } finally {
       setConverting(false);
@@ -3031,7 +3062,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || uploadTempPdf.isPending;
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
@@ -3464,7 +3495,7 @@ function UploadBookDialog({
               <Button variant="ghost" onClick={handleClose}>取消</Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : uploadTempPdf.isPending ? '上傳 PDF 到雲端...' : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? (uploadProgress || 'Word 轉換中...') : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
                 ) : useVisualDetect ? (
                   <><span className="mr-1">👁️</span>AI 視覺辨識目錄→確認大綱</>
                 ) : (

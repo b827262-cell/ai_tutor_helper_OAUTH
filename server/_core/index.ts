@@ -224,6 +224,46 @@ async function startServer() {
     });
   });
 
+  // 智能書本 PDF 上傳 API（multipart/form-data，繞過 Cloud Run 32MB JSON body 限制）
+  const smartBookPdfUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 200 * 1024 * 1024 }, // 200MB
+    fileFilter: (_req, file, cb) => {
+      const name = file.originalname.toLowerCase();
+      if (file.mimetype === 'application/pdf' || name.endsWith('.pdf')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 PDF 檔案'));
+      }
+    }
+  });
+  app.post('/api/upload-smart-book-pdf', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    smartBookPdfUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const fixedFilename = fixMulterFilename(req.file.originalname);
+        const tempKey = `smart-books/temp/${Date.now()}-${fixedFilename}`;
+        const { url: pdfUrl } = await storagePut(tempKey, req.file.buffer, 'application/pdf');
+        console.log(`[upload-smart-book-pdf] 上傳完成: ${tempKey}, size=${req.file.buffer.length}`);
+        res.json({ pdfUrl, tempKey, fileName: fixedFilename });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
   // 解題書封面圖上傳 API
   const coverImageUpload = multer({
     storage: multer.memoryStorage(),
