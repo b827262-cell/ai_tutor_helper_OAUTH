@@ -2790,7 +2790,7 @@ function UploadBookDialog({
   const [editSecStart, setEditSecStart] = useState(0);
   const [editSecEnd, setEditSecEnd] = useState(0);
 
-  const [autoProcess, setAutoProcess] = useState(true);
+  const [autoProcess, setAutoProcess] = useState(false); // 固定為分階段確認流程，不再使用全自動跳過確認
   const [structureLevel, setStructureLevel] = useState<2|3|4|5>(2); // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
@@ -2874,41 +2874,24 @@ function UploadBookDialog({
       const { base64, fileName } = await fileToBase64(pdfFile);
       setCachedFileName(fileName);
 
-      if (autoProcess) {
-        // 全自動模式：直接上傳並處理，不需審核大綱（保留舊流程，因為這個端點本身就是背景處理）
-        let coverBase64: string | undefined;
-        let coverFileName: string | undefined;
-        if (coverFile) {
-          const buf = await coverFile.arrayBuffer();
-          coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
-          coverFileName = coverFile.name;
-        }
-        uploadAndAutoProcess.mutate({
-          title, author, description,
-          pdfBase64: base64, fileName,
-          coverBase64, coverFileName,
-          difficulty: autoDifficulty,
+      // 分階段確認流程：先上傳 PDF 到 S3，再呼叫分析端點
+      // 這樣可以避免 Cloud Run 180s timeout 問題（大型 base64 傳輸 + AI 分析）
+      setUploadProgress('正在上傳 PDF...');
+      const tempResult = await uploadTempPdf.mutateAsync({ pdfBase64: base64, fileName });
+      setCachedPdfUrl(tempResult.pdfUrl);
+      setCachedPdfBase64(''); // 清除 base64，改用 URL
+      setUploadProgress('PDF 上傳完成，正在分析大綱...');
+
+      if (useVisualDetect) {
+        visualDetectOutline.mutate({
+          pdfUrl: tempResult.pdfUrl,
+          fileName,
+          structureLevel,
+          scanStartPage: visualScanStart,
+          scanEndPage: visualScanEnd,
         });
       } else {
-        // 新兩段式流程：先上傳 PDF 到 S3，再呼叫分析端點
-        // 這樣可以避免 Cloud Run 180s timeout 問題（大型 base64 傳輸 + AI 分析）
-        setUploadProgress('正在上傳 PDF...');
-        const tempResult = await uploadTempPdf.mutateAsync({ pdfBase64: base64, fileName });
-        setCachedPdfUrl(tempResult.pdfUrl);
-        setCachedPdfBase64(''); // 清除 base64，改用 URL
-        setUploadProgress('PDF 上傳完成，正在分析大綱...');
-
-        if (useVisualDetect) {
-          visualDetectOutline.mutate({
-            pdfUrl: tempResult.pdfUrl,
-            fileName,
-            structureLevel,
-            scanStartPage: visualScanStart,
-            scanEndPage: visualScanEnd,
-          });
-        } else {
-          previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName, structureLevel });
-        }
+        previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName, structureLevel });
       }
     } catch (err: any) {
       toast.error('轉換失敗：' + err.message);
@@ -3133,114 +3116,76 @@ function UploadBookDialog({
                 onChange={e => setCoverFile(e.target.files?.[0] || null)} />
             </div>
 
-            {/* 全自動處理模式切換 */}
+            {/* 分階段確認流程設定 */}
             <div className="border rounded-lg p-3 bg-blue-50 border-blue-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-blue-800">⚡ 全自動處理模式</p>
-                  <p className="text-xs text-blue-600 mt-0.5">上傳後自動偵測章節→拆節→生成知識點→生成選擇題，不需人工審核</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAutoProcess(v => !v)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    autoProcess ? 'bg-blue-600' : 'bg-gray-300'
-                  }`}
-                >
-                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    autoProcess ? 'translate-x-6' : 'translate-x-1'
-                  }`} />
-                </button>
+              <div className="mb-2">
+                <p className="text-sm font-medium text-blue-800">📚 書本章節結構層級</p>
+                <p className="text-xs text-blue-600 mt-0.5">AI 會自動偵測大綱，請先選擇結構層級供 AI 參考</p>
               </div>
-              {/* 書本結構層級選擇 */}
+              <div className="flex gap-2">
+                {([2, 3, 4, 5] as const).map(level => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => setStructureLevel(level)}
+                    className={`flex-1 text-xs px-2 py-1.5 rounded border transition-colors text-left ${
+                      structureLevel === level
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
+                    }`}
+                  >
+                    <div className="font-bold">{level === 5 ? '解題書' : `${level} 層`}</div>
+                    <div className="opacity-80 mt-0.5">
+                      {level === 2 ? '章 → 節' : level === 3 ? '篇 → 章 → 節' : level === 4 ? '部 → 篇 → 章 → 節' : '部 → 主題 → 題型'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {/* AI 視覺辨識目錄選項 */}
               <div className="mt-3 border-t border-blue-200 pt-3">
-                <p className="text-xs font-medium text-blue-800 mb-1.5">📚 書本章節結構層級</p>
-                <div className="flex gap-2">
-                  {([2, 3, 4, 5] as const).map(level => (
-                    <button
-                      key={level}
-                      type="button"
-                      onClick={() => setStructureLevel(level)}
-                      className={`flex-1 text-xs px-2 py-1.5 rounded border transition-colors text-left ${
-                        structureLevel === level
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
-                      }`}
-                    >
-                      <div className="font-bold">{level === 5 ? '解題書' : `${level} 層`}</div>
-                      <div className="opacity-80 mt-0.5">
-                        {level === 2 ? '章 → 節' : level === 3 ? '篇 → 章 → 節' : level === 4 ? '部 → 篇 → 章 → 節' : '部 → 主題 → 題型'}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* AI 視覺辨識目錄選項（只在手動審核模式下顯示） */}
-              {!autoProcess && (
-                <div className="mt-3 border-t border-blue-200 pt-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-blue-800">👁️ AI 視覺辨識目錄</p>
-                      <p className="text-xs text-blue-600 mt-0.5">截圖目錄頁讓 AI 直接「看」，不受書籤格式限制</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setUseVisualDetect(v => !v)}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                        useVisualDetect ? 'bg-blue-600' : 'bg-gray-300'
-                      }`}
-                    >
-                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        useVisualDetect ? 'translate-x-6' : 'translate-x-1'
-                      }`} />
-                    </button>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-blue-800">👁️ AI 視覺辨識目錄</p>
+                    <p className="text-xs text-blue-600 mt-0.5">截圖目錄頁讓 AI 直接「看」，不受書籤格式限制</p>
                   </div>
-                  {useVisualDetect && (
-                    <div className="mt-2 flex items-center gap-2 flex-wrap">
-                      <span className="text-xs text-blue-700">掃描頁碼範圍：</span>
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs text-gray-500">第</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={visualScanStart}
-                          onChange={e => setVisualScanStart(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
-                        />
-                        <span className="text-xs text-gray-500">頁 到 第</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={visualScanEnd}
-                          onChange={e => setVisualScanEnd(Math.max(1, parseInt(e.target.value) || 20))}
-                          className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
-                        />
-                        <span className="text-xs text-gray-500">頁</span>
-                      </div>
-                      <span className="text-xs text-gray-400">（預設前 20 頁，可依目錄位置調整）</span>
+                  <button
+                    type="button"
+                    onClick={() => setUseVisualDetect(v => !v)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      useVisualDetect ? 'bg-blue-600' : 'bg-gray-300'
+                    }`}
+                  >
+                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      useVisualDetect ? 'translate-x-6' : 'translate-x-1'
+                    }`} />
+                  </button>
+                </div>
+                {useVisualDetect && (
+                  <div className="mt-2 flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-blue-700">掃描頁碼範圍：</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-gray-500">第</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={visualScanStart}
+                        onChange={e => setVisualScanStart(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
+                      />
+                      <span className="text-xs text-gray-500">頁 到 第</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={visualScanEnd}
+                        onChange={e => setVisualScanEnd(Math.max(1, parseInt(e.target.value) || 20))}
+                        className="w-14 text-xs border rounded px-1.5 py-0.5 text-center"
+                      />
+                      <span className="text-xs text-gray-500">頁</span>
                     </div>
-                  )}
-                </div>
-              )}
-              {autoProcess && (
-                <div className="mt-2 flex items-center gap-2">
-                  <span className="text-xs text-blue-700">選擇題難度：</span>
-                  {(['easy','medium','hard','mixed'] as const).map(d => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setAutoDifficulty(d)}
-                      className={`text-xs px-2 py-0.5 rounded border transition-colors ${
-                        autoDifficulty === d
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
-                      }`}
-                    >
-                      {d === 'easy' ? '簡單' : d === 'medium' ? '中等' : d === 'hard' ? '難' : '混合'}
-                    </button>
-                  ))}
-                </div>
-              )}
+                    <span className="text-xs text-gray-400">（預設前 20 頁，可依目錄位置調整）</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -3519,13 +3464,11 @@ function UploadBookDialog({
               <Button variant="ghost" onClick={handleClose}>取消</Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : uploadTempPdf.isPending ? '上傳 PDF 到雲端...' : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
-                ) : autoProcess ? (
-                  <><Sparkles className="w-4 h-4 mr-1" />一鍵全自動處理</>
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : uploadTempPdf.isPending ? '上傳 PDF 到雲端...' : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
                 ) : useVisualDetect ? (
-                  <><span className="mr-1">👁️</span>AI 視覺辨識目錄</>
+                  <><span className="mr-1">👁️</span>AI 視覺辨識目錄→確認大綱</>
                 ) : (
-                  <><Sparkles className="w-4 h-4 mr-1" />AI 偵測大綱（手動審核）</>
+                  <><Sparkles className="w-4 h-4 mr-1" />下一步：AI 偵測大綱</>
                 )}
               </Button>
             </>

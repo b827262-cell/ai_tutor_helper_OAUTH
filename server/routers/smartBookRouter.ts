@@ -5095,6 +5095,39 @@ ${chapterText}`
         5: '解題書結構：部分（第N部分）→主題（主題N）→題型（題型N.M）',
       }[input.structureLevel ?? 2];
 
+      // ===【優先路徑】嘗試用 PDF 書籤提取章節===
+      // 書籤比 AI 分析更準確，優先使用
+      try {
+        const rawToc = await extractPdfToc(tmpPath);
+        if (rawToc.length > 0) {
+          console.log(`[visualDetectOutline] 發現 ${rawToc.length} 個書籤，優先使用書籤路徑`);
+          // 使用 detectChapters 的書籤邏輯（只傳書籤，不傳文字，讓它走書籤路徑）
+          const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+          const bookmarkChapters = await detectChapters(
+            fullText, totalPages, pageIndex, tmpPath, 0, rawToc, input.structureLevel ?? 2
+          );
+          if (bookmarkChapters.length > 0) {
+            console.log(`[visualDetectOutline] 書籤路徑成功: ${bookmarkChapters.length} 章`);
+            return {
+              totalPages,
+              tocFound: true,
+              tocPages: [],
+              chapters: bookmarkChapters.map((ch, idx) => ({
+                title: ch.title,
+                startPage: ch.startPage,
+                endPage: ch.endPage,
+                partTitle: (ch as any).partTitle || undefined,
+                chapterNumber: idx + 1,
+                pageLabel: '',
+              })),
+              rawChapters: [],
+            };
+          }
+        }
+      } catch (bookmarkErr) {
+        console.warn('[visualDetectOutline] 書籤路徑失敗，fallback 到 AI:', bookmarkErr);
+      }
+
       if (!tocText) {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法提取 PDF 文字，請確認是數位 PDF（非揃描版）' });
       }
@@ -5188,13 +5221,20 @@ ${chapterText}`
         // 其他結構類型：用 AI 分析
         const MAX_TEXT_LEN = 30000;
         const truncatedText = tocText.length > MAX_TEXT_LEN ? tocText.slice(0, MAX_TEXT_LEN) + '\n...' : tocText;
-        const structurePrompt = `請提取目錄中所有章節標題和頁碼。結構類型：${structureHint}`;
+        // 根據結構層級，明確告訴 AI 只提取哪一層
+        const topLevelName = {
+          2: '章（第X章）',
+          3: '篇（第X篇）',
+          4: '部（第X部）',
+          5: '部分（第N部分）',
+        }[input.structureLevel ?? 2];
+        const structurePrompt = `請只提取目錄中最頂層的「${topLevelName}」標題和頁碼，不要提取下一層（節、章等）。書本結構：${structureHint}`;
         const aiResponse = await invokeLLM({
           messages: [
             {
               role: 'system',
               content: `你是一個專業的書本目錄分析專家。${structurePrompt}
-規則：1.只提取目錄章節標題和頁碼 2.跳過前言序言廣告版權頁 3.頁碼保持原樣 4.只回傳JSON`,
+規則：1.只提取最頂層章節標題（如「第X章」），不提取節（如「第X節」）2.跳過前言序言廣告版權頁 3.頁碼保持原樣（如「1-1」「2-3」等格式）4.只回傳JSON`,
             },
             {
               role: 'user',
