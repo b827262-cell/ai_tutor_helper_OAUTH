@@ -4858,15 +4858,43 @@ ${chapterText}`
   }),
 
   /**
-   * 預覽大綱：接收單一 PDF base64，提取文字+書籤，回傳章節大綱預覽（不寫入DB）
+   * 上傳 PDF 到 S3 臨時路徑，回傳 S3 URL（供後續 previewOutline/visualDetectOutline 使用）
+   * 解決 Cloud Run 180s timeout 問題：前端先上傳 PDF，再呼叫分析端點
+   */
+  uploadTempPdf: adminProcedure.input(z.object({
+    pdfBase64: z.string(),
+    fileName: z.string(),
+  })).mutation(async ({ input }) => {
+    const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+    const tempKey = `smart-books/temp/${Date.now()}-${input.fileName}`;
+    const { url: pdfUrl } = await storagePut(tempKey, pdfBuffer, 'application/pdf');
+    console.log(`[uploadTempPdf] 上傳完成: ${tempKey}, size=${pdfBuffer.length}`);
+    return { pdfUrl, tempKey, fileName: input.fileName };
+  }),
+
+  /**
+   * 預覽大綱：接收 PDF URL（推薦）或 base64（向後相容），提取文字+書籤，回傳章節大綱預覽（不寫入DB）
    * 用於上傳前讓管理員確認章節結構
    */
   previewOutline: adminProcedure.input(z.object({
-    pdfBase64: z.string(),
+    pdfBase64: z.string().optional(),
+    pdfUrl: z.string().optional(),
     fileName: z.string(),
     structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
   })).mutation(async ({ input }) => {
-    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+    let pdfBuffer: Buffer;
+    if (input.pdfUrl) {
+      // 新流程：從 S3 URL 下載 PDF
+      const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      const resp = await fetch(encodedUrl);
+      if (!resp.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `下載 PDF 失敗: ${resp.status}` });
+      pdfBuffer = Buffer.from(await resp.arrayBuffer());
+    } else if (input.pdfBase64) {
+      // 舊流程（向後相容）
+      pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+    } else {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '請提供 pdfUrl 或 pdfBase64' });
+    }
     const tmpPath = path.join(os.tmpdir(), `preview-outline-${Date.now()}.pdf`);
     fs.writeFileSync(tmpPath, pdfBuffer);
     try {
@@ -5011,17 +5039,30 @@ ${chapterText}`
   }),
 
   /**
-   * AI 視覺辨識目錄：把 PDF 頁面轉成圖片，讓 AI 直接看目錄圖片提取章節結構
-   * 支援自訂掃描頁碼範圍，預設前 20 頁
+   * AI 視覺辨識目錄：用 pdftotext 提取文字後讓 AI 分析目錄結構
+   * 接收 PDF URL（推薦）或 base64（向後相容），支援自訂掃描頁碼範圍，預設前 20 頁
    */
   visualDetectOutline: adminProcedure.input(z.object({
-    pdfBase64: z.string(),
+    pdfBase64: z.string().optional(),
+    pdfUrl: z.string().optional(),
     fileName: z.string(),
     structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
     scanStartPage: z.number().min(1).optional().default(1),   // 掃描起始頁（1-based）
     scanEndPage: z.number().min(1).optional().default(20),    // 掃描結束頁（1-based）
   })).mutation(async ({ input }) => {
-    const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+    let pdfBuffer: Buffer;
+    if (input.pdfUrl) {
+      // 新流程：從 S3 URL 下載 PDF
+      const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      const resp = await fetch(encodedUrl);
+      if (!resp.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `下載 PDF 失敗: ${resp.status}` });
+      pdfBuffer = Buffer.from(await resp.arrayBuffer());
+    } else if (input.pdfBase64) {
+      // 舊流程（向後相容）
+      pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+    } else {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '請提供 pdfUrl 或 pdfBase64' });
+    }
     const tmpPath = path.join(os.tmpdir(), `visual-outline-${Date.now()}.pdf`);
     fs.writeFileSync(tmpPath, pdfBuffer);
     try {
@@ -5301,8 +5342,10 @@ ${chapterText}`
     title: z.string().min(1),
     author: z.string().optional(),
     description: z.string().optional(),
-    pdfBase64: z.string(),
+    pdfBase64: z.string().optional(),
+    pdfUrl: z.string().optional(),
     fileName: z.string(),
+    tempKey: z.string().optional(), // S3 temp key（上傳後可刪除）
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     chapters: z.array(z.object({
@@ -5324,10 +5367,30 @@ ${chapterText}`
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    // 上傳 PDF 到 S3
-    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
-    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
-    const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
+    // 取得 PDF buffer（支援 pdfUrl 和 pdfBase64 兩種方式）
+    let pdfBuffer: Buffer;
+    let finalPdfUrl: string;
+    let finalPdfKey: string;
+
+    if (input.pdfUrl) {
+      // 新流程：PDF 已在 S3，直接使用 URL，把 temp key 移到正式路徑
+      const newKey = `smart-books/${Date.now()}-${input.fileName}`;
+      const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      const resp = await fetch(encodedUrl);
+      if (!resp.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `下載 PDF 失敗: ${resp.status}` });
+      pdfBuffer = Buffer.from(await resp.arrayBuffer());
+      const { url } = await storagePut(newKey, pdfBuffer, 'application/pdf');
+      finalPdfUrl = url;
+      finalPdfKey = newKey;
+    } else if (input.pdfBase64) {
+      // 舊流程（向後相容）
+      pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+      finalPdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+      const { url } = await storagePut(finalPdfKey, pdfBuffer, "application/pdf");
+      finalPdfUrl = url;
+    } else {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '請提供 pdfUrl 或 pdfBase64' });
+    }
 
     // 上傳封面（如果有）
     let coverImageUrl: string | undefined;
@@ -5347,8 +5410,8 @@ ${chapterText}`
       title: input.title,
       author: input.author,
       description: input.description,
-      pdfUrl,
-      pdfKey,
+      pdfUrl: finalPdfUrl,
+      pdfKey: finalPdfKey,
       coverImageUrl,
       processingStatus: "processing",
       processingStep: "正在提取文字...",

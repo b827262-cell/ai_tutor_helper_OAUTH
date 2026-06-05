@@ -1128,3 +1128,5 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 
 - [x] 安全性強化：將 graduateExam.fetchPdfLinks、savePdfLinksCache、batchFetchAllSchools 從 publicProcedure 改為 adminProcedure（需要 admin 角色才能呼叫）
 - [x] 前端 GraduateExamBrowser.tsx 加入 admin 角色保護：批次下載按鈕、自動爬取選項、savePdfLinksCache 呼叫均加入 isAdmin 檢查
+
+- [x] 修復 AI 視覺辨識目錄在 production 環境失敗：改用 S3 兩段式上傳流程（uploadTempPdf + pdfUrl）

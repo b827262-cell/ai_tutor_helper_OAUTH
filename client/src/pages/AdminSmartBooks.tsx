@@ -2775,6 +2775,9 @@ function UploadBookDialog({
   const [converting, setConverting] = useState(false);
   const [cachedPdfBase64, setCachedPdfBase64] = useState('');
   const [cachedFileName, setCachedFileName] = useState('');
+  // 新流程：S3 URL 快取（取代 base64 傳輸，解決 Cloud Run 超時問題）
+  const [cachedPdfUrl, setCachedPdfUrl] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<string>('');
   const [previewChapters, setPreviewChapters] = useState<OutlineChapter[]>([]);
   const [previewTotalPages, setPreviewTotalPages] = useState(0);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -2836,6 +2839,8 @@ function UploadBookDialog({
     onSuccess: () => toast.info('已開始全自動處理！請進入書本詳情頁查看進度'),
     onError: (err) => toast.error('自動處理啟動失敗：' + err.message),
   });
+  const uploadTempPdf = trpc.smartBookAdmin.uploadTempPdf.useMutation();
+
   const uploadWithOutline = trpc.smartBookAdmin.uploadWithOutline.useMutation({
     onSuccess: (data) => {
       utils.smartBookAdmin.list.invalidate();
@@ -2856,6 +2861,7 @@ function UploadBookDialog({
     setTitle(''); setAuthor(''); setDescription('');
     setPdfFile(null); setCoverFile(null);
     setCachedPdfBase64(''); setCachedFileName('');
+    setCachedPdfUrl(''); setUploadProgress('');
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
     onClose();
@@ -2866,10 +2872,10 @@ function UploadBookDialog({
     setConverting(true);
     try {
       const { base64, fileName } = await fileToBase64(pdfFile);
-      setCachedPdfBase64(base64);
       setCachedFileName(fileName);
+
       if (autoProcess) {
-        // 全自動模式：直接上傳並處理，不需審核大綱
+        // 全自動模式：直接上傳並處理，不需審核大綱（保留舊流程，因為這個端點本身就是背景處理）
         let coverBase64: string | undefined;
         let coverFileName: string | undefined;
         if (coverFile) {
@@ -2883,19 +2889,30 @@ function UploadBookDialog({
           coverBase64, coverFileName,
           difficulty: autoDifficulty,
         });
-      } else if (useVisualDetect) {
-        visualDetectOutline.mutate({
-          pdfBase64: base64,
-          fileName,
-          structureLevel,
-          scanStartPage: visualScanStart,
-          scanEndPage: visualScanEnd,
-        });
       } else {
-        previewOutline.mutate({ pdfBase64: base64, fileName, structureLevel });
+        // 新兩段式流程：先上傳 PDF 到 S3，再呼叫分析端點
+        // 這樣可以避免 Cloud Run 180s timeout 問題（大型 base64 傳輸 + AI 分析）
+        setUploadProgress('正在上傳 PDF...');
+        const tempResult = await uploadTempPdf.mutateAsync({ pdfBase64: base64, fileName });
+        setCachedPdfUrl(tempResult.pdfUrl);
+        setCachedPdfBase64(''); // 清除 base64，改用 URL
+        setUploadProgress('PDF 上傳完成，正在分析大綱...');
+
+        if (useVisualDetect) {
+          visualDetectOutline.mutate({
+            pdfUrl: tempResult.pdfUrl,
+            fileName,
+            structureLevel,
+            scanStartPage: visualScanStart,
+            scanEndPage: visualScanEnd,
+          });
+        } else {
+          previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName, structureLevel });
+        }
       }
     } catch (err: any) {
       toast.error('轉換失敗：' + err.message);
+      setUploadProgress('');
     } finally {
       setConverting(false);
     }
@@ -2915,7 +2932,8 @@ function UploadBookDialog({
     }
     uploadWithOutline.mutate({
       title: title.trim(), author, description,
-      pdfBase64: cachedPdfBase64,
+      // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）
+      ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
       coverBase64, coverFileName,
       chapters: previewChapters,
@@ -3030,7 +3048,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending;
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || uploadTempPdf.isPending;
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
@@ -3501,7 +3519,7 @@ function UploadBookDialog({
               <Button variant="ghost" onClick={handleClose}>取消</Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...'}</>
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? 'Word 轉換中...' : autoProcess ? '上傳中...' : uploadTempPdf.isPending ? '上傳 PDF 到雲端...' : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
                 ) : autoProcess ? (
                   <><Sparkles className="w-4 h-4 mr-1" />一鍵全自動處理</>
                 ) : useVisualDetect ? (
