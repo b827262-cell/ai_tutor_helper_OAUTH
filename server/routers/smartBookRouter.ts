@@ -2384,6 +2384,7 @@ export const smartBookAdminRouter = router({
 
     const pageIndex = book.pageIndex as any[];
     const totalPages = book.totalPages || pageIndex.length;
+    const fullText: string = (book.extractedText as string) || '';
 
     // 取得所有章節
     const allChapters = await db2.select().from(smartBookChapters)
@@ -2405,19 +2406,32 @@ export const smartBookAdminRouter = router({
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
       if (!parentCh || !parentCh.startPage) continue;
 
-      // 取節名前 12 字（去空白）
-      const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 12);
-      if (!secTitleClean) continue;
+      // 取節名前 15 字（去空白），同時也嘗試只取中文部分
+      const secTitleClean = sec.title.replace(/\s+/g, '').slice(0, 15);
+      // 去除「第一節」「第二節」等前置詞，只取實質名稱
+      const secTitleCore = sec.title
+        .replace(/^[第一二三四五六七八九十百零〇壹貳參肆伍陸柒捌玖\d]+[節章篇項]s*/u, '')
+        .replace(/\s+/g, '')
+        .slice(0, 12);
+      if (!secTitleClean && !secTitleCore) continue;
 
       const parentStart = parentCh.startPage;
       const parentEnd = parentCh.endPage || totalPages;
       let foundPage: number | null = null;
 
-      // 在父章頁碼範圍內搜尋節名
+      // 在父章頁碼範圍內搜尋節名（使用 extractedText + pageIndex 切分頁面）
       for (const pi of pageIndex) {
         if (pi.page < parentStart || pi.page > parentEnd) continue;
-        const pageText = ((pi as any).text || '').replace(/\s+/g, '');
-        if (pageText.includes(secTitleClean)) {
+        // 使用 startChar/endChar 切出這頁的文字
+        let pageText = '';
+        if (fullText && pi.startChar != null && pi.endChar != null) {
+          pageText = fullText.slice(pi.startChar, pi.endChar).replace(/\s+/g, '');
+        } else if ((pi as any).text) {
+          pageText = ((pi as any).text as string).replace(/\s+/g, '');
+        }
+        if (!pageText) continue;
+        // 先嘗試完整前 15 字，再嘗試去除前置詞的實質名稱
+        if (pageText.includes(secTitleClean) || (secTitleCore && pageText.includes(secTitleCore))) {
           foundPage = pi.page;
           break;
         }
