@@ -2700,6 +2700,96 @@ function BookSettingsDialog({
   );
 }
 
+// ===== 貼圖辨識節元件 =====
+function OutlineImagePasteZone({
+  chapterTitle, chapterIdx, onClose, onSections
+}: {
+  chapterTitle: string;
+  chapterIdx: number;
+  onClose: () => void;
+  onSections: (secs: any[]) => void;
+}) {
+  const [pastedImage, setPastedImage] = React.useState<string | null>(null);
+  const [mimeType, setMimeType] = React.useState('image/png');
+  const [analyzing, setAnalyzing] = React.useState(false);
+  const zoneRef = React.useRef<HTMLDivElement>(null);
+  const analyzeImage = trpc.smartBookAdmin.analyzeOutlineImage.useMutation();
+
+  // 監聽貼上事件
+  React.useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          setMimeType(item.type);
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const result = ev.target?.result as string;
+            // result 格式：data:image/png;base64,XXXX
+            setPastedImage(result);
+          };
+          reader.readAsDataURL(blob);
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
+
+  const handleAnalyze = async () => {
+    if (!pastedImage) return;
+    setAnalyzing(true);
+    try {
+      // 取得 base64 部分（去掉 data:image/...;base64, 前置）
+      const base64 = pastedImage.split(',')[1] || '';
+      const result = await analyzeImage.mutateAsync({
+        imageBase64: base64,
+        mimeType,
+        chapterTitle,
+      });
+      if (result.sections && result.sections.length > 0) {
+        onSections(result.sections);
+        toast.success(`辨識到 ${result.sections.length} 個節`);
+      } else {
+        toast.error('未辨識到節資料，請確認截圖內容包含目錄節資訊');
+      }
+    } catch (e: any) {
+      toast.error('辨識失敗：' + (e?.message || '未知錯誤'));
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  return (
+    <div ref={zoneRef} className="border-t border-purple-200 bg-purple-50 px-3 py-2">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-xs text-purple-700 font-medium">📷 貼上目錄截圖（Ctrl+V）自動辨識節</span>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xs">✕</button>
+      </div>
+      {!pastedImage ? (
+        <div className="border-2 border-dashed border-purple-300 rounded text-center py-3 text-xs text-purple-400">
+          請截圖目錄頁，然後按 Ctrl+V 貼上
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <img src={pastedImage} alt="目錄截圖" className="max-h-32 rounded border object-contain w-full" />
+          <div className="flex gap-1">
+            <Button size="sm" className="flex-1 h-6 text-xs bg-purple-600 hover:bg-purple-700 text-white"
+              onClick={handleAnalyze} disabled={analyzing}>
+              {analyzing ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />辨識中...</> : '✨ AI 辨識節'}
+            </Button>
+            <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setPastedImage(null)}>重貼</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 上傳書本對話框（含大綱預覽步驟）=====
 type OutlineSection = {
   sectionNumber: number;
@@ -2789,6 +2879,8 @@ function UploadBookDialog({
   const [editSecTitle, setEditSecTitle] = useState('');
   const [editSecStart, setEditSecStart] = useState(0);
   const [editSecEnd, setEditSecEnd] = useState(0);
+  // 快速產生節：每個章節的輸入數字 Map
+  const [quickSecCount, setQuickSecCount] = useState<Record<number, string>>({});
 
   const [autoProcess, setAutoProcess] = useState(false); // 固定為分階段確認流程，不再使用全自動跳過確認
   // 非同步 Job 模式（繞過 Cloud Run 180s timeout）
@@ -3489,30 +3581,35 @@ function UploadBookDialog({
                           )}
                         </div>
                       ))}
-                      {/* 新增節按鈕 */}
-                      <Button variant="ghost" size="sm" className="w-full h-6 text-xs text-blue-500 hover:text-blue-700 hover:bg-blue-100"
-                        onClick={() => {
-                          const newSec: OutlineSection = {
-                            sectionNumber: (ch.sections?.length ?? 0) + 1,
-                            title: `第${(ch.sections?.length ?? 0) + 1}節`,
-                            startPage: undefined, endPage: undefined, sortOrder: (ch.sections?.length ?? 0)
-                          };
-                          setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : {
-                            ...c, sections: [...(c.sections || []), newSec]
-                          }));
-                          // 自動進入編輯模式
-                          setEditingSec([i, (ch.sections?.length ?? 0)]);
-                          setEditSecTitle(`第${(ch.sections?.length ?? 0) + 1}節`);
-                          setEditSecStart(0); setEditSecEnd(0);
-                        }}>
-                        <Plus className="w-3 h-3 mr-1" />新增節
-                      </Button>
+                      {/* 新增節 + 貼圖辨識按鈕 */}
+                      <div className="flex gap-1">
+                        <Button variant="ghost" size="sm" className="flex-1 h-6 text-xs text-blue-500 hover:text-blue-700 hover:bg-blue-100"
+                          onClick={() => {
+                            const newSec: OutlineSection = {
+                              sectionNumber: (ch.sections?.length ?? 0) + 1,
+                              title: `第${(ch.sections?.length ?? 0) + 1}節`,
+                              startPage: undefined, endPage: undefined, sortOrder: (ch.sections?.length ?? 0)
+                            };
+                            setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : {
+                              ...c, sections: [...(c.sections || []), newSec]
+                            }));
+                            setEditingSec([i, (ch.sections?.length ?? 0)]);
+                            setEditSecTitle(`第${(ch.sections?.length ?? 0) + 1}節`);
+                            setEditSecStart(0); setEditSecEnd(0);
+                          }}>
+                          <Plus className="w-3 h-3 mr-1" />新增節
+                        </Button>
+                        <Button variant="ghost" size="sm" className="flex-1 h-6 text-xs text-purple-500 hover:text-purple-700 hover:bg-purple-50"
+                          onClick={() => setQuickSecCount(prev => ({ ...prev, [i]: 'paste' }))}>
+                          📷 貼圖辨識
+                        </Button>
+                      </div>
                     </div>
                   )}
-                  {/* 節列表為空時，顯示「新增節」按鈕 */}
+                  {/* 節列表為空時，顯示「新增節 + 貼圖辨識」按鈕 */}
                   {(!ch.sections || ch.sections.length === 0) && (
-                    <div className="border-t px-3 py-1">
-                      <Button variant="ghost" size="sm" className="w-full h-6 text-xs text-gray-400 hover:text-blue-500 hover:bg-blue-50"
+                    <div className="border-t px-3 py-1 flex gap-1">
+                      <Button variant="ghost" size="sm" className="flex-1 h-6 text-xs text-gray-400 hover:text-blue-500 hover:bg-blue-50"
                         onClick={() => {
                           const newSec: OutlineSection = {
                             sectionNumber: 1, title: '第一節',
@@ -3527,7 +3624,23 @@ function UploadBookDialog({
                         }}>
                         <Plus className="w-3 h-3 mr-1" />新增節
                       </Button>
+                      <Button variant="ghost" size="sm" className="flex-1 h-6 text-xs text-purple-500 hover:text-purple-700 hover:bg-purple-50"
+                        onClick={() => setQuickSecCount(prev => ({ ...prev, [i]: 'paste' }))}>
+                        📷 貼圖辨識
+                      </Button>
                     </div>
+                  )}
+                  {/* 貼圖辨識區塊 */}
+                  {quickSecCount[i] === 'paste' && (
+                    <OutlineImagePasteZone
+                      chapterTitle={ch.title}
+                      chapterIdx={i}
+                      onClose={() => setQuickSecCount(prev => { const n = {...prev}; delete n[i]; return n; })}
+                      onSections={(secs) => {
+                        setPreviewChapters(prev => prev.map((c, ci) => ci !== i ? c : { ...c, sections: secs }));
+                        setQuickSecCount(prev => { const n = {...prev}; delete n[i]; return n; });
+                      }}
+                    />
                   )}
                 </div>
               ))}

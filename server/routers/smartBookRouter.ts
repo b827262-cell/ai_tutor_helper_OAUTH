@@ -7596,6 +7596,51 @@ print(json.dumps({"pages": len(output)}))
       .limit(30);
     return { points, total: points.length };
   }),
+
+  /** 辨識目錄截圖中的節資料（LLM Vision） */
+  analyzeOutlineImage: protectedProcedure.input(z.object({
+    imageBase64: z.string(), // base64 圖片（不含 data:image/... prefix）
+    mimeType: z.string().default('image/png'), // 圖片類型
+    chapterTitle: z.string().optional(), // 章節標題（提供給 LLM 作為參考）
+  })).mutation(async ({ input }) => {
+    const { invokeLLM } = await import('../_core/llm');
+    const imageUrl = `data:${input.mimeType};base64,${input.imageBase64}`;
+    const systemPrompt = `你是一個教科書目錄辨識專家。用戶會提供一張教科書目錄頁的截圖，請辨識圖片中的「節」資訊。
+
+輸出格式：JSON 陣列，每個元素包含：
+- title: 節名稱（如「第一節 會計定義」）
+- startPage: 起始頁碼（如「1-2」格式則取第二個數字，即 2）
+
+請只輸出 JSON 陣列，不要加任何說明文字。示例：
+[{"title":"第一節 會計定義","startPage":2},{"title":"第二節 財務報導之觀念架構","startPage":3}]`;
+    const response = await invokeLLM({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: [
+          { type: 'text', text: input.chapterTitle ? `請辨識以下「${input.chapterTitle}」的目錄截圖中的節資料：` : '請辨識圖片中的節資料：' },
+          { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
+        ] as any },
+      ],
+    });
+    const content = response?.choices?.[0]?.message?.content ?? '[]';
+    // 解析 JSON
+    let sections: Array<{ title: string; startPage?: number }> = [];
+    try {
+      const jsonMatch = content.match(/\[.*\]/s);
+      if (jsonMatch) {
+        const raw = JSON.parse(jsonMatch[0]);
+        sections = raw.map((s: any, i: number) => ({
+          sectionNumber: i + 1,
+          title: s.title || `第${i + 1}節`,
+          startPage: typeof s.startPage === 'number' ? s.startPage : undefined,
+          sortOrder: i,
+        }));
+      }
+    } catch (e) {
+      console.warn('[analyzeOutlineImage] JSON 解析失敗:', content);
+    }
+    return { sections };
+  }),
 });
 
 // ===== 學生路由 =====
