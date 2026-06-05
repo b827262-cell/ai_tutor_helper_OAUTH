@@ -266,17 +266,20 @@ print(json.dumps(results))
 }
 
 /** 從 PDF 提取書籤目錄（TOC），使用 PyMuPDF */
-async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; title: string; page: number }>> {
+async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; title: string; page: number }> & { totalPages?: number }> {
   try {
     // 純 Node.js 方案：用 pdfjs-dist 讀取 PDF 書籤（不需要 Python）
     const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const pdfBuffer = fs.readFileSync(pdfPath);
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfBuffer) });
     const pdfDoc = await loadingTask.promise;
+    const numPages = pdfDoc.numPages; // 用 pdfjs 取得總頁數（比 pdfinfo 更可靠）
     const outline = await pdfDoc.getOutline();
     if (!outline || outline.length === 0) {
       console.warn('[extractPdfToc] PDF 無書籤');
-      return [];
+      const emptyResult: Array<{ level: number; title: string; page: number }> & { totalPages?: number } = [];
+      emptyResult.totalPages = numPages;
+      return emptyResult;
     }
     // 遞迴展開書籤樹
     const result: Array<{ level: number; title: string; page: number }> = [];
@@ -301,8 +304,10 @@ async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; ti
       }
     }
     await flattenOutline(outline, 1);
-    console.log(`[extractPdfToc] pdfjs-dist 成功提取 ${result.length} 個書籤`);
-    return result;
+    console.log(`[extractPdfToc] pdfjs-dist 成功提取 ${result.length} 個書籤，總頁數: ${numPages}`);
+    const resultWithPages: Array<{ level: number; title: string; page: number }> & { totalPages?: number } = result;
+    resultWithPages.totalPages = numPages;
+    return resultWithPages;
   } catch (e) {
     console.error('[extractPdfToc] pdfjs-dist 失敗:', e);
     return [];
@@ -5015,16 +5020,8 @@ ${chapterText}`
             try {
               let result: any;
 
-              // === 第一步：快速取得總頁數（pdfinfo < 1s）===
+              // === 第一步：讀取書籤（pdfjs 同時取得總頁數，比 pdfinfo 更可靠）===
               let totalPages = 0;
-              try {
-                const { stdout: infoOut } = await execAsync(`/usr/bin/pdfinfo "${tmpPath}"`, { timeout: 10000 });
-                const m = infoOut.match(/Pages:\s*(\d+)/);
-                if (m) totalPages = parseInt(m[1], 10);
-                console.log(`[getPreviewJobStatus] 總頁數: ${totalPages}`);
-              } catch (e: any) {
-                console.warn('[getPreviewJobStatus] pdfinfo 失敗:', e?.message);
-              }
 
               // === 第二步：優先嘗試書籤（最快，< 1s）===
               let bookmarkResult: any = null;
@@ -5033,7 +5030,9 @@ ${chapterText}`
                   .set({ progress: '正在讀取書籤...', updatedAt: Date.now() })
                   .where(eq(previewJobs.id, input.jobId));
                 const rawToc = await extractPdfToc(tmpPath);
-                console.log(`[getPreviewJobStatus] 書籤數: ${rawToc.length}`);
+                // pdfjs 已經讀取 PDF，順便取得總頁數
+                if ((rawToc as any).totalPages) totalPages = (rawToc as any).totalPages;
+                console.log(`[getPreviewJobStatus] 書籤數: ${rawToc.length}，總頁數: ${totalPages}`);
                 if (rawToc.length > 0) {
                   await db.update(previewJobs)
                     .set({ progress: `發現 ${rawToc.length} 個書籤，正在解析...`, updatedAt: Date.now() })
