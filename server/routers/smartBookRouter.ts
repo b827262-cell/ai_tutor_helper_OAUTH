@@ -7607,19 +7607,26 @@ print(json.dumps({"pages": len(output)}))
     structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
   })).mutation(async ({ input }) => {
     const { invokeLLM } = await import('../_core/llm');
+    const structLv = input.structureLevel ?? 2;
+    const hasPart = structLv >= 3;
     const imageContents: any[] = [
-      { type: 'text', text: `請仔細辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含章和節）。\n\n【重要】chapterTitle 必須包含完整章名，例如「第一章 刑法的基本概念」，不能只寫「第一章」。` },
+      { type: 'text', text: `請仔細辨識以下 ${input.images.length} 張教科書目錄截圖，提取完整的章節大綱（含${hasPart ? '篇、' : ''}章和節）。\n\n【重要】chapterTitle 必須包含完整章名，例如「第一章 刑法的基本概念」，不能只寫「第一章」。` },
       ...input.images.map((img) => ({
         type: 'image_url',
         image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'high' },
       })),
     ];
+    const partInstruction = hasPart ? `- partTitle: 所屬篇名（如「第一篇 刑法ABC」），若目錄有篇級結構必須填入，沒有篇則省略此欄位\n` : '';
+    const partRule = hasPart ? `5. 若目錄有「第X篇」等篇級標題，每個章必須填入 partTitle 欄位（如「第一篇 刑法ABC」）\n` : '';
+    const partExample = hasPart
+      ? `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","partTitle":"第一篇 刑法ABC","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`
+      : `{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`;
     const systemPrompt = `你是一個教科書目錄辨識專家。用戶提供多張教科書目錄頁截圖，請辨識所有章節大綱。
 
 輸出格式：JSON 物件，包含 chapters 陣列，每個元素代表一個章，包含：
 - chapterTitle: 章的完整名稱，必須包含章號和章名（如「第一章 刑法的基本概念」、「第二章 刑法的效力與解釋」），絕對不能只寫「第一章」
 - bookPageLabel: 書本內部頁碼（如「1-1」，即目錄上顯示的頁碼）
-- sections: 節的陣列，每個節包含：
+${partInstruction}- sections: 節的陣列，每個節包含：
   - title: 節的完整名稱（如「第一節 刑法的體系架構」）
   - bookPageLabel: 書本內部頁碼（如「1-2」）
 
@@ -7628,9 +7635,9 @@ print(json.dumps({"pages": len(output)}))
 2. 書本內部頁碼格式通常是「章-頁」（如 1-2 代表第1章第2頁）
 3. 請辨識所有圖片中的章節，合併成一個完整陣列
 4. 只輸出 JSON，不要加任何說明文字
-
+${partRule}
 示例輸出（注意 chapterTitle 必須有完整章名）：
-{"chapters":[{"chapterTitle":"第一章 刑法的基本概念","bookPageLabel":"1-1","sections":[{"title":"第一節 刑法的體系架構","bookPageLabel":"1-2"},{"title":"第二節 刑法的功能：保護法益","bookPageLabel":"1-9"}]},{"chapterTitle":"第二章 刑法的效力與解釋","bookPageLabel":"2-1","sections":[{"title":"第一節 刑法的效力","bookPageLabel":"2-2"}]}]}`;
+${partExample}`;
     const response = await invokeLLM({
       messages: [
         { role: 'system', content: systemPrompt },

@@ -3575,7 +3575,18 @@ function UploadBookDialog({
               structureLevel={structureLevel}
               onOutlineReady={(chapters) => {
                 setPreviewChapters(chapters);
-                toast.success(`AI 已辨識 ${chapters.length} 個章節大綱，上傳 PDF 後將自動配合書籤換算頁碼`);
+                // 自動從 chapters 的 partTitle 建立篇列表
+                const detectedParts: string[] = [];
+                for (const ch of chapters) {
+                  const pt = (ch as any).partTitle;
+                  if (pt && !detectedParts.includes(pt)) detectedParts.push(pt);
+                }
+                if (detectedParts.length > 0) {
+                  setParts(detectedParts);
+                  toast.success(`AI 已辨識 ${chapters.length} 章、${detectedParts.length} 篇，上傳 PDF 後將自動配合書籤換算頁碼`);
+                } else {
+                  toast.success(`AI 已辨識 ${chapters.length} 個章節大綱，上傳 PDF 後將自動配合書籤換算頁碼`);
+                }
               }}
             />
             <div>
