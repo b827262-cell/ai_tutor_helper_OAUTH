@@ -4398,6 +4398,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       setTimeout(() => refetch(), 5000);
     },
   });
+  const buildPageIndex = trpc.smartBookAdmin.buildPageIndex.useMutation({
+    onSuccess: () => {
+      toast.success('已開始建立頁面索引，PDF 較大時需幾分鐘，完成後可使用「一鍵提取原文」');
+      setTimeout(() => refetch(), 3000);
+    },
+    onError: (err) => toast.error('建立頁面索引失敗：' + err.message),
+  });
   const [batchResult, setBatchResult] = useState<{ processed: number; skipped: number; failed: number; results: any[] } | null>(null);
   const [showBatchResult, setShowBatchResult] = useState(false);
   const batchReSplit = trpc.smartBookAdmin.batchReSplitChapters.useMutation({
@@ -4775,6 +4782,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             title="查看已建庫的 Markdown 內容"
           >
             <Eye className="w-4 h-4 mr-1" />查看 MD
+          </Button>
+        )}
+        {/* 建立頁面索引按鈕：只在 pageIndex 為空時顯示 */}
+        {(!book.pageIndex || (book.pageIndex as any[]).length === 0) && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+            onClick={() => buildPageIndex.mutate({ id: bookId })}
+            disabled={buildPageIndex.isPending || book.processingStatus === 'processing'}
+            title="提取 PDF 全文並建立頁面索引，不清除章節。建立後可使用「一鍵提取原文」"
+          >
+            {buildPageIndex.isPending || book.processingStatus === 'processing' ? (
+              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建立索引中...</>
+            ) : (
+              <><RefreshCw className="w-4 h-4 mr-1" />建立頁面索引</>
+            )}
           </Button>
         )}
         {/* 一鍵提取原文按鈕 */}

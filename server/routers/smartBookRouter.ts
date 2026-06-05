@@ -2287,6 +2287,73 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /**
+   * 建立頁面索引：只提取 PDF 全文 + 建立 pageIndex，不清除章節
+   * 用於 uploadWithOutline 建立書本後，讓「一鍵提取原文」可以正常運作
+   */
+  buildPageIndex: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    if (!book.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本沒有 PDF' });
+
+    // 標記為處理中（不清除章節）
+    await db2.update(smartBooks).set({
+      processingStatus: 'processing',
+      processingStep: '正在建立頁面索引...',
+    }).where(eq(smartBooks.id, input.id));
+
+    // 非同步執行，避免 Cloud Run 超時
+    setImmediate(async () => {
+      const tmpPath = path.join(os.tmpdir(), `smartbook-pageindex-${input.id}-${Date.now()}.pdf`);
+      try {
+        // 下載 PDF
+        await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
+        const encodedPdfUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+        const response = await fetch(encodedPdfUrl);
+        if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+        const pdfBuffer = Buffer.from(await response.arrayBuffer());
+        fs.writeFileSync(tmpPath, pdfBuffer);
+
+        // 取得頁數
+        await db2.update(smartBooks).set({ processingStep: '正在取得頁數...' }).where(eq(smartBooks.id, input.id));
+        const totalPages = await getPdfPageCount(tmpPath);
+        if (totalPages === 0) throw new Error('無法取得 PDF 頁數');
+
+        // 提取全文 + 建立 pageIndex
+        await db2.update(smartBooks).set({ processingStep: `共 ${totalPages} 頁，正在提取文字...`, totalPages }).where(eq(smartBooks.id, input.id));
+        const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+
+        // 提取書籤
+        const pdfToc = await extractPdfToc(tmpPath);
+
+        // 儲存（不動章節）
+        await db2.update(smartBooks).set({
+          extractedText: fullText,
+          pageIndex: pageIndex as any,
+          pdfToc: pdfToc.length > 0 ? pdfToc as any : book.pdfToc,
+          totalPages,
+          processingStatus: 'ready',
+          processingStep: `頁面索引已建立：共 ${totalPages} 頁，可使用「一鍵提取原文」`,
+        }).where(eq(smartBooks.id, input.id));
+
+        console.log(`[buildPageIndex] bookId=${input.id} 完成，totalPages=${totalPages}, pageIndex=${pageIndex.length}`);
+      } catch (error: any) {
+        console.error(`[buildPageIndex] bookId=${input.id} 失敗:`, error);
+        await db2.update(smartBooks).set({
+          processingStatus: 'failed',
+          processingStep: `建立頁面索引失敗：${error.message}`,
+        }).where(eq(smartBooks.id, input.id));
+      } finally {
+        try { fs.unlinkSync(tmpPath); } catch {}
+      }
+    });
+
+    return { success: true };
+  }),
+
   /** 強制重置書本狀態（用於卡住的書本） */
   forceReady: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();
