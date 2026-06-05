@@ -350,6 +350,14 @@ function ChapterEditor({
     onError: (err) => toast.error('更新順序失敗：' + err.message),
   });
 
+  const recalcSectionPages = trpc.smartBookAdmin.recalcSectionPages.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`節頁碼換算完成！${result.fixedCount} 個節已更新${result.notFoundCount > 0 ? `，${result.notFoundCount} 個未找到（可手動修改）` : ''}`);
+    },
+    onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
+  });
+
   const autoSplitChapter = trpc.smartBookAdmin.autoSplitChapter.useMutation({
     onSuccess: (result, vars) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
