@@ -2791,6 +2791,8 @@ function UploadBookDialog({
   const [editSecEnd, setEditSecEnd] = useState(0);
 
   const [autoProcess, setAutoProcess] = useState(false); // 固定為分階段確認流程，不再使用全自動跳過確認
+  // 非同步 Job 模式（繞過 Cloud Run 180s timeout）
+  const [previewJobId, setPreviewJobId] = useState<string | null>(null);
   const [structureLevel, setStructureLevel] = useState<2|3|4|5>(2); // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
@@ -2813,6 +2815,62 @@ function UploadBookDialog({
     },
     onError: (err) => toast.error('全自動處理失敗：' + err.message),
   });
+
+  // 非同步 Job：啟動大綱分析
+  const startPreviewJobMutation = trpc.smartBookAdmin.startPreviewJob.useMutation({
+    onError: (err) => {
+      toast.error('啟動分析失敗：' + err.message);
+      setConverting(false);
+      setUploadProgress('');
+    },
+  });
+  // 非同步 Job：輪詢狀態（每 3 秒，直到完成或失敗）
+  const previewJobStatus = trpc.smartBookAdmin.getPreviewJobStatus.useQuery(
+    { jobId: previewJobId ?? '' },
+    {
+      enabled: !!previewJobId,
+      refetchInterval: (query) => {
+        const d = query.state.data;
+        if (!d) return 3000;
+        if (d.status === 'done' || d.status === 'error') return false;
+        return 3000;
+      },
+    }
+  );
+  // 監聽 job 狀態變化
+  React.useEffect(() => {
+    if (!previewJobStatus.data) return;
+    const d = previewJobStatus.data;
+    if (d.status === 'running') {
+      setUploadProgress((d as any).progress || 'AI 分析中...');
+    } else if (d.status === 'done') {
+      const result = (d as any).result;
+      setPreviewJobId(null);
+      setConverting(false);
+      setUploadProgress('');
+      if (result) {
+        setPreviewTotalPages(result.totalPages);
+        if (result.chapters && result.chapters.length > 0) {
+          setPreviewChapters(result.chapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i })));
+          if (result.tocFound === false && result.chapters.length === 0) {
+            toast.error('AI 視覺辨識未找到目錄，請調整掃描頁碼範圍後重試');
+            return;
+          }
+          if (result.tocFound !== undefined) {
+            toast.success(`AI 視覺辨識完成！共辨識到 ${result.chapters.length} 個章節`);
+          }
+          setStep('preview');
+        } else {
+          toast.error('未偵測到章節結構，請嘗試調整層級設定');
+        }
+      }
+    } else if (d.status === 'error') {
+      setPreviewJobId(null);
+      setConverting(false);
+      setUploadProgress('');
+      toast.error('大綱偵測失敗：' + ((d as any).error || '未知錯誤'));
+    }
+  }, [previewJobStatus.data]);
 
   const previewOutline = trpc.smartBookAdmin.previewOutline.useMutation({
     onSuccess: (data) => {
@@ -2880,7 +2938,6 @@ function UploadBookDialog({
       let fileName = pdfFile.name;
       const isWordFile = pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx');
       if (isWordFile) {
-        setConverting(true);
         const wordFormData = new FormData();
         wordFormData.append('file', pdfFile);
         const convRes = await fetch('/api/convert/word-to-pdf', { method: 'POST', body: wordFormData, credentials: 'include' });
@@ -2911,25 +2968,25 @@ function UploadBookDialog({
       setCachedPdfUrl(tempResult.pdfUrl);
       setCachedPdfBase64('');
       setCachedFileName(tempResult.fileName);
-      setUploadProgress('PDF 上傳完成，正在分析大綱...');
+      setUploadProgress('PDF 上傳完成，正在啟動 AI 分析...');
 
-      if (useVisualDetect) {
-        visualDetectOutline.mutate({
-          pdfUrl: tempResult.pdfUrl,
-          fileName: tempResult.fileName,
-          structureLevel,
-          scanStartPage: visualScanStart,
-          scanEndPage: visualScanEnd,
-        });
-      } else {
-        previewOutline.mutate({ pdfUrl: tempResult.pdfUrl, fileName: tempResult.fileName, structureLevel });
-      }
+      // 啟動非同步 Job（繞過 Cloud Run 180s timeout）
+      const jobRes = await startPreviewJobMutation.mutateAsync({
+        pdfUrl: tempResult.pdfUrl,
+        fileName: tempResult.fileName,
+        structureLevel,
+        useVisual: useVisualDetect,
+        scanStartPage: visualScanStart,
+        scanEndPage: visualScanEnd,
+      });
+      setPreviewJobId(jobRes.jobId);
+      setUploadProgress('AI 分析中，請稍候...');
     } catch (err: any) {
       toast.error('上傳失敗：' + err.message);
       setUploadProgress('');
-    } finally {
       setConverting(false);
     }
+    // converting 會在 job polling 完成後才設為 false
   };
 
   const handleConfirm = async () => {
@@ -3062,7 +3119,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || startPreviewJobMutation.isPending || !!previewJobId; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint；previewJobId 表示非同步 job 進行中
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(

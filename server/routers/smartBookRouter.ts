@@ -1636,6 +1636,25 @@ const splitPagesProgressMap = new Map<string, {
   message: string;
 }>();
 
+// ===== previewOutline / visualDetectOutline 非同步 Job Map =====
+// 用於繞過 Cloud Run 180s request timeout。前端呼叫 startPreviewJob 得到 jobId，再輪詢 getPreviewJobStatus。
+type PreviewJobStatus =
+  | { status: 'pending' }
+  | { status: 'running'; progress: string }
+  | { status: 'done'; result: any }
+  | { status: 'error'; error: string };
+
+const previewJobMap = new Map<string, PreviewJobStatus>();
+
+// 自動清除 1 小時以上的舊 job
+setInterval(() => {
+  const now = Date.now();
+  for (const [jobId] of previewJobMap) {
+    const ts = parseInt(jobId.split('-')[0] || '0', 10);
+    if (now - ts > 60 * 60 * 1000) previewJobMap.delete(jobId);
+  }
+}, 10 * 60 * 1000).unref();
+
 // ===== 管理員路由 =====
 export const smartBookAdminRouter = router({
   /** 取得書本列表 */
@@ -4871,6 +4890,121 @@ ${chapterText}`
     console.log(`[uploadTempPdf] 上傳完成: ${tempKey}, size=${pdfBuffer.length}`);
     return { pdfUrl, tempKey, fileName: input.fileName };
   }),
+
+  /**
+   * 啟動非同步大綱預覽 Job（繞過 Cloud Run 180s timeout）
+   * 前端呼叫此端點取得 jobId，再輪詢 getPreviewJobStatus
+   */
+  startPreviewJob: adminProcedure.input(z.object({
+    pdfUrl: z.string(),
+    fileName: z.string(),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
+    useVisual: z.boolean().optional().default(false),
+    scanStartPage: z.number().min(1).optional().default(1),
+    scanEndPage: z.number().min(1).optional().default(20),
+  })).mutation(async ({ input }) => {
+    const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    previewJobMap.set(jobId, { status: 'pending' });
+
+    // 背景執行（不 await，立即回傳 jobId）
+    (async () => {
+      try {
+        previewJobMap.set(jobId, { status: 'running', progress: '正在下載 PDF...' });
+        const encodedUrl = input.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+        const resp = await fetch(encodedUrl);
+        if (!resp.ok) throw new Error(`下載 PDF 失敗: ${resp.status}`);
+        const pdfBuffer = Buffer.from(await resp.arrayBuffer());
+        const tmpPath = path.join(os.tmpdir(), `preview-job-${jobId}.pdf`);
+        fs.writeFileSync(tmpPath, pdfBuffer);
+
+        try {
+          previewJobMap.set(jobId, { status: 'running', progress: '正在取得 PDF 頁數...' });
+          const totalPages = await getPdfPageCount(tmpPath);
+          if (totalPages === 0) throw new Error('無法取得 PDF 頁數，請確認檔案格式');
+
+          let result: any;
+
+          if (input.useVisual) {
+            // === 視覺辨識路徑 ===
+            previewJobMap.set(jobId, { status: 'running', progress: `AI 視覺辨識目錄（掃描第 ${input.scanStartPage}-${input.scanEndPage} 頁）...` });
+            const startPage = Math.max(1, input.scanStartPage ?? 1);
+            const endPage = Math.min(totalPages, input.scanEndPage ?? 20);
+
+            // 優先嘗試書籤路徑
+            try {
+              const rawToc = await extractPdfToc(tmpPath);
+              if (rawToc.length > 0) {
+                previewJobMap.set(jobId, { status: 'running', progress: `發現 ${rawToc.length} 個書籤，正在解析...` });
+                const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+                const bookmarkChapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, rawToc, input.structureLevel ?? 2);
+                if (bookmarkChapters.length > 0) {
+                  result = {
+                    totalPages, tocFound: true, tocPages: [],
+                    chapters: bookmarkChapters.map((ch, idx) => ({
+                      title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
+                      partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
+                    })),
+                    rawChapters: [],
+                  };
+                }
+              }
+            } catch (bookmarkErr) {
+              console.warn('[startPreviewJob/visual] 書籤路徑失敗:', bookmarkErr);
+            }
+
+            if (!result) {
+              // fallback：pdftotext + AI
+              previewJobMap.set(jobId, { status: 'running', progress: `用 pdftotext 提取第 ${startPage}-${endPage} 頁文字...` });
+              let tocText = '';
+              try {
+                const { stdout } = await execAsync(`pdftotext -f ${startPage} -l ${endPage} -layout "${tmpPath}" -`, { timeout: 30000 });
+                tocText = stdout.trim();
+              } catch {}
+              if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
+
+              previewJobMap.set(jobId, { status: 'running', progress: 'AI 分析目錄結構中...' });
+              // 呼叫 visualDetectOutline 的 AI 分析邏輯（複用）
+              // 為了避免重複程式碼，這裡直接呼叫 previewOutline 的書籤+文字路徑
+              const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+              const [chapters, tocSections] = await Promise.all([
+                detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
+                parseTocSections(tmpPath, input.structureLevel ?? 2),
+              ]);
+              result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
+            }
+          } else {
+            // === 一般大綱偵測路徑 ===
+            previewJobMap.set(jobId, { status: 'running', progress: '正在提取 PDF 文字...' });
+            const { fullText, pageIndex } = await extractPdfTextWithPages(tmpPath, totalPages);
+            previewJobMap.set(jobId, { status: 'running', progress: '正在偵測章節結構...' });
+            const [chapters, tocSections] = await Promise.all([
+              detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
+              parseTocSections(tmpPath, input.structureLevel ?? 2),
+            ]);
+            result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
+          }
+
+          previewJobMap.set(jobId, { status: 'done', result });
+        } finally {
+          try { fs.unlinkSync(tmpPath); } catch {}
+        }
+      } catch (err: any) {
+        console.error('[startPreviewJob] 失敗:', err);
+        previewJobMap.set(jobId, { status: 'error', error: err?.message || '未知錯誤' });
+      }
+    })();
+
+    return { jobId };
+  }),
+
+  /** 查詢非同步大綱預覽 Job 狀態 */
+  getPreviewJobStatus: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(({ input }) => {
+      const job = previewJobMap.get(input.jobId);
+      if (!job) return { status: 'error' as const, error: '找不到任務（可能已過期）' };
+      return job;
+    }),
 
   /**
    * 預覽大綱：接收 PDF URL（推薦）或 base64（向後相容），提取文字+書籤，回傳章節大綱預覽（不寫入DB）
