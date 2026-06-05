@@ -3169,7 +3169,7 @@ function UploadBookDialog({
   const [autoDifficulty, setAutoDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>('mixed');
   const [autoBookId, setAutoBookId] = useState<number | null>(null);
   // 確認大綱後自動處理選項
-  const [confirmAndAutoProcess, setConfirmAndAutoProcess] = useState(true);
+  const [confirmAndAutoProcess, setConfirmAndAutoProcess] = useState(false);
   const [confirmDifficulty, setConfirmDifficulty] = useState<'easy'|'medium'|'hard'|'mixed'>(() => (localStorage.getItem('batchDifficulty') as any) || 'mixed');
   const [confirmQuestionsPerChapter, setConfirmQuestionsPerChapter] = useState<number>(() => parseInt(localStorage.getItem('batchQuestionsPerChapter') || '5', 10));
   const [pendingAutoBookId, setPendingAutoBookId] = useState<number | null>(null);
