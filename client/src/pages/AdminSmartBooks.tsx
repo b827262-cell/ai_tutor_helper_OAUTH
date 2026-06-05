@@ -557,6 +557,16 @@ function ChapterEditor({
   // 取得某章節的子節
   const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
 
+  // structureLevel 感知標籤（解題書模式 level=5 使用「主題/題型」，其他使用「章/節」）
+  const bookStructureLevel = (data?.book as any)?.structureLevel ?? 2;
+  const isQuizBook = bookStructureLevel === 5;
+  const chapterLabel = isQuizBook ? '主題' : '章';
+  const sectionLabel = isQuizBook ? '題型' : '節';
+  const addChapterLabel = isQuizBook ? '新增主題' : '新增章節';
+  const addSectionLabel = isQuizBook ? '新增題型' : '新增子節';
+  const chapterPlaceholder = isQuizBook ? '主題標題（如：主題1 死刑的概念）' : '章節標題';
+  const sectionPlaceholder = isQuizBook ? '題型標題（如：題型1.1 死刑的定義）' : '節標題';
+
   // 資料載入後，自動展開第一個有節的章節
   useEffect(() => {
     if (chapters.length > 0 && expandedId === null) {
@@ -883,7 +893,7 @@ function ChapterEditor({
                             )}
                             {hasSubs && (
                               <Badge variant="secondary" className="text-xs h-4 px-1">
-                                {subTopics.length} 節
+                                {subTopics.length} {sectionLabel}
                               </Badge>
                             )}
                             {ch.splitStatus === 'splitting' && (
@@ -914,7 +924,7 @@ function ChapterEditor({
                               size="icon"
                               className="h-7 w-7 text-blue-500"
                               onClick={() => setExpandedId(isExpanded ? null : ch.id)}
-                              title={isExpanded ? "收起節" : "展開節"}
+                              title={isExpanded ? `收起${sectionLabel}` : `展開${sectionLabel}`}
                             >
                               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                             </Button>
@@ -997,7 +1007,7 @@ function ChapterEditor({
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 text-purple-500 hover:text-purple-700"
-                            title="新增子節"
+                            title={addSectionLabel}
                             onClick={() => {
                               setAddSubForChapterId(addSubForChapterId === ch.id ? null : ch.id);
                               setNewSubTitle('');
@@ -1044,31 +1054,31 @@ function ChapterEditor({
                         title="全選/取消全選"
                       />
                       <span className="text-xs text-gray-400">
-                        {selectedSubIds.size > 0 && batchDeleteChapterId === ch.id ? `已選 ${selectedSubIds.size} 節` : '全選'}
+                        {selectedSubIds.size > 0 && batchDeleteChapterId === ch.id ? `已選 ${selectedSubIds.size} ${sectionLabel}` : '全選'}
                       </span>
                       {selectedSubIds.size > 0 && batchDeleteChapterId === ch.id && (
                         <button
                           className="text-xs text-red-500 hover:text-red-700 font-medium px-2 py-0.5 border border-red-300 rounded hover:bg-red-50"
                           onClick={() => {
-                            if (confirm(`確定要刪除選取的 ${selectedSubIds.size} 個節嗎？此操作無法復原。`)) {
+                            if (confirm(`確定要刪除選取的 ${selectedSubIds.size} 個${sectionLabel}嗎？此操作無法復原。`)) {
                               batchDeleteChapters.mutate({ ids: Array.from(selectedSubIds) });
                             }
                           }}
                           disabled={batchDeleteChapters.isPending}
                         >
-                          {batchDeleteChapters.isPending ? '刪除中...' : `刪除 ${selectedSubIds.size} 節`}
+                          {batchDeleteChapters.isPending ? '刪除中...' : `刪除 ${selectedSubIds.size} ${sectionLabel}`}
                         </button>
                       )}
                     </div>
                     {/* 新增子節 inline 表單 */}
                     {addSubForChapterId === ch.id && (
                       <div className="border border-purple-300 rounded-lg p-2 bg-purple-50 space-y-1.5 mb-1">
-                        <p className="text-xs font-medium text-purple-700">新增子節</p>
+                        <p className="text-xs font-medium text-purple-700">{addSectionLabel}</p>
                         <Input
                           autoFocus
                           value={newSubTitle}
                           onChange={e => setNewSubTitle(e.target.value)}
-                          placeholder="節標題"
+                          placeholder={sectionPlaceholder}
                           className="h-7 text-xs"
                           onKeyDown={e => { if (e.key === 'Enter') handleAddSubSection(ch.id); else if (e.key === 'Escape') setAddSubForChapterId(null); }}
                         />
@@ -1172,6 +1182,8 @@ function ChapterEditor({
                                 title="點擊跳到此節 | 雙擊編輯標題"
                               >
                                 {(() => {
+                                  // 解題書模式：直接顯示標題（不加章號前綴）
+                                  if (isQuizBook) return st.title;
                                   if (/第[零〇一二三四五六七八九十百\d]+章/.test(st.title)) return st.title;
                                   const cnNums = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','二十一','二十二','二十三','二十四','二十五','二十六','二十七','二十八','二十九','三十'];
                                   const cn = cnNums[st.chapterNumber] ?? st.chapterNumber;
@@ -1383,19 +1395,19 @@ function ChapterEditor({
       {/* 新增章節表單 */}
       {showAddForm && (
         <div className="border-t p-3 bg-gray-50 space-y-2">
-          <p className="text-sm font-medium text-gray-700">新增章節</p>
+          <p className="text-sm font-medium text-gray-700">{addChapterLabel}</p>
           <div className="flex gap-2">
             <Input
               type="number"
               value={newChapterNum}
               onChange={e => setNewChapterNum(parseInt(e.target.value) || 1)}
-              placeholder="章號"
+              placeholder={isQuizBook ? '主題號' : '章號'}
               className="h-8 w-16 text-sm"
             />
             <Input
               value={newTitle}
               onChange={e => setNewTitle(e.target.value)}
-              placeholder="章節標題"
+              placeholder={chapterPlaceholder}
               className="h-8 text-sm flex-1"
             />
           </div>
@@ -1423,7 +1435,7 @@ function ChapterEditor({
           onClick={() => setShowAddForm(true)}
         >
           <Plus className="w-3.5 h-3.5 mr-1" />
-          新增章節
+          {addChapterLabel}
         </Button>
         <Button
           variant="outline"
@@ -3311,8 +3323,20 @@ function UploadBookDialog({
                 return ch;
               });
             }
-            // 沒有貼圖辨識，直接用書籤結果
-            return bookmarkChapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i }));
+            // 沒有貼圖辨識，直接用書籤結果（正規化 chapterTitle → title）
+            return bookmarkChapters.map((ch: any, i: number) => ({
+              ...ch,
+              title: ch.title || ch.chapterTitle || `第${i + 1}章`,
+              sortOrder: i,
+              sections: (ch.sections || []).map((sec: any, si: number) => ({
+                ...sec,
+                sectionNumber: sec.sectionNumber ?? si + 1,
+                title: sec.title || `第${si + 1}節`,
+                startPage: sec.startPage ?? 0,
+                endPage: sec.endPage ?? 0,
+                sortOrder: sec.sortOrder ?? si,
+              })),
+            }));
           });
           if (result.tocFound === false && result.chapters.length === 0) {
             toast.error('AI 視覺辨識未找到目錄，請調整揃描頁碼範圍後重試');
@@ -3473,7 +3497,20 @@ function UploadBookDialog({
           setUploadProgress('');
           if (result.chapters && result.chapters.length > 0) {
             setPreviewTotalPages(result.totalPages || totalPdfPages);
-            setPreviewChapters(result.chapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i })));
+            setPreviewChapters(result.chapters.map((ch: any, i: number) => ({
+              ...ch,
+              // 正規化：AI 辨識回傳 chapterTitle，需轉換為 title
+              title: ch.title || ch.chapterTitle || `第${i + 1}章`,
+              sortOrder: i,
+              sections: (ch.sections || []).map((sec: any, si: number) => ({
+                ...sec,
+                sectionNumber: sec.sectionNumber ?? si + 1,
+                title: sec.title || `第${si + 1}節`,
+                startPage: sec.startPage ?? 0,
+                endPage: sec.endPage ?? 0,
+                sortOrder: sec.sortOrder ?? si,
+              })),
+            })));
             setTocAnalyzed(true);
             toast.success(`AI 視覺辨識完成！共辨識到 ${result.chapters.length} 個章節`);
             setStep('preview');
@@ -3600,6 +3637,7 @@ function UploadBookDialog({
       ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
       coverBase64, coverFileName,
+      structureLevel: structureLevel as 2 | 3 | 4 | 5,
       chapters: normalizedChapters,
     });
   };

@@ -2391,6 +2391,7 @@ export const smartBooks = mysqlTable("smart_books", {
   quickButtonConfig: json("quick_button_config"), // 快捷按鈕開關設定 {showSummary, showExample, showChapterQuiz, showKeywordSearch, showSolveQuestion}
   tabConfig: json("tab_config"), // 功能頁籤開關設定 {showBook, showVideo, showQuiz, showNote, showHandwriting}
   sortOrder: int("sort_order").default(0).notNull(), // 書本排序（類科內排序用）
+  structureLevel: int("structure_level").default(2).notNull(), // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型（解題書）
   processingStats: json("processing_stats"), // 永久記錄生成統計 {totalSecs, phases:{extract,detect,split,qa,quiz}, counts:{chapters,qa,quiz}, completedAt, startedAt}
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),

@@ -6124,6 +6124,7 @@ ${chapterText}`
     tempKey: z.string().optional(), // S3 temp key（上傳後可刪除）
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
+    structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
     chapters: z.array(z.object({
       chapterNumber: z.number(),
       title: z.string(),
@@ -6204,6 +6205,7 @@ ${chapterText}`
       pdfToc: pdfTocData.length > 0 ? pdfTocData as any : undefined,
       processingStatus: "ready",
       processingStep: pdfTotalPages > 0 ? `章節已建立（共 ${pdfTotalPages} 頁，文字尚未提取，可在後台重新處理）` : "章節已建立（文字尚未提取，可在後台重新處理）",
+      structureLevel: input.structureLevel ?? 2,
       createdBy: ctx.user.id,
     });
     const bookId = (result as any).insertId;
