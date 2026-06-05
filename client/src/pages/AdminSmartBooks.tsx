@@ -2716,6 +2716,7 @@ function TocImagePasteSection({
 }) {
   const analyzeFullOutline = trpc.smartBookAdmin.analyzeFullOutlineFromImages.useMutation();
   const [expanded, setExpanded] = React.useState(false);
+  const [analyzeProgress, setAnalyzeProgress] = React.useState<{ current: number; total: number } | null>(null);
 
   // 監聽 Ctrl+V 貼圖（只在展開時有效）
   React.useEffect(() => {
@@ -2746,15 +2747,29 @@ function TocImagePasteSection({
   const handleAnalyze = async () => {
     if (tocImages.length === 0) return;
     setAnalyzingToc(true);
+    setAnalyzeProgress({ current: 0, total: tocImages.length });
     try {
-      const images = tocImages.map(img => ({
-        base64: img.dataUrl.split(',')[1] || '',
-        mimeType: img.mimeType,
-      }));
-      const result = await analyzeFullOutline.mutateAsync({ images, structureLevel });
-      if (result.chapters && result.chapters.length > 0) {
-        // 將 AI 辨識結果轉換為 previewChapters 格式
-        const chapters = result.chapters.map((ch: any, i: number) => ({
+      // 逐張辨識，結果累加
+      const allChapters: any[] = [];
+      for (let i = 0; i < tocImages.length; i++) {
+        setAnalyzeProgress({ current: i + 1, total: tocImages.length });
+        const img = tocImages[i];
+        try {
+          const result = await analyzeFullOutline.mutateAsync({
+            images: [{ base64: img.dataUrl.split(',')[1] || '', mimeType: img.mimeType }],
+            structureLevel,
+          });
+          if (result.chapters && result.chapters.length > 0) {
+            allChapters.push(...result.chapters);
+          }
+        } catch (imgErr: any) {
+          console.warn(`第 ${i + 1} 張圖辨識失敗:`, imgErr?.message);
+          // 單張失敗不中斷，繼續下一張
+        }
+      }
+      if (allChapters.length > 0) {
+        // 將 AI 辨識結果轉換為 previewChapters 格式，重新編號
+        const chapters = allChapters.map((ch: any, i: number) => ({
           chapterNumber: i + 1,
           title: ch.chapterTitle || `第${i + 1}章`,
           startPage: 0, // 待 PDF 書籤換算
@@ -2771,6 +2786,7 @@ function TocImagePasteSection({
         }));
         setTocAnalyzed(true);
         onOutlineReady(chapters);
+        toast.success(`✓ 辨識完成！共 ${chapters.length} 章，${chapters.reduce((acc: number, ch: any) => acc + (ch.sections?.length || 0), 0)} 節`);
       } else {
         toast.error('未辨識到章節資料，請確認截圖內容包含目錄資訊');
       }
@@ -2778,6 +2794,7 @@ function TocImagePasteSection({
       toast.error('辨識失敗：' + (e?.message || '未知錯誤'));
     } finally {
       setAnalyzingToc(false);
+      setAnalyzeProgress(null);
     }
   };
 
@@ -2836,7 +2853,7 @@ function TocImagePasteSection({
                 onClick={handleAnalyze} disabled={analyzingToc}
               >
                 {analyzingToc
-                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />AI 辨識中（{tocImages.length} 張）...</>
+                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />{analyzeProgress ? `辨識第 ${analyzeProgress.current}/${analyzeProgress.total} 張...` : 'AI 辨識中...'}</>
                   : `✨ AI 辨識大綱（${tocImages.length} 張圖）`
                 }
               </Button>
