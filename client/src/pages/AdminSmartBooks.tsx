@@ -3202,9 +3202,29 @@ function UploadBookDialog({
       if (result) {
         setPreviewTotalPages(result.totalPages);
         if (result.chapters && result.chapters.length > 0) {
-          setPreviewChapters(result.chapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i })));
+          // 如果已有貼圖辨識的大綱（tocAnalyzed=true），用書籤頁碼更新貼圖辨識的章名，保留貼圖辨識的完整章名
+          setPreviewChapters(prev => {
+            const bookmarkChapters = result.chapters as any[];
+            if (tocAnalyzed && prev.length > 0) {
+              // 已有貼圖辨識結果：將書籤頁碼對映到貼圖辨識的章（依章號順序對映）
+              return prev.map((ch, i) => {
+                const bm = bookmarkChapters[i];
+                if (bm) {
+                  return {
+                    ...ch,
+                    startPage: bm.startPage ?? ch.startPage,
+                    endPage: bm.endPage ?? ch.endPage,
+                    // 保留貼圖辨識的完整章名，不覆蓋
+                  };
+                }
+                return ch;
+              });
+            }
+            // 沒有貼圖辨識，直接用書籤結果
+            return bookmarkChapters.map((ch: any, i: number) => ({ ...ch, sortOrder: i }));
+          });
           if (result.tocFound === false && result.chapters.length === 0) {
-            toast.error('AI 視覺辨識未找到目錄，請調整掃描頁碼範圍後重試');
+            toast.error('AI 視覺辨識未找到目錄，請調整揃描頁碼範圍後重試');
             return;
           }
           if (result.tocFound !== undefined) {
@@ -3221,7 +3241,7 @@ function UploadBookDialog({
       setUploadProgress('');
       toast.error('大綱偵測失敗：' + ((d as any).error || '未知錯誤'));
     }
-  }, [previewJobStatus.data]);
+  }, [previewJobStatus.data, tocAnalyzed]);
 
   const previewOutline = trpc.smartBookAdmin.previewOutline.useMutation({
     onSuccess: (data) => {
