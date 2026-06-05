@@ -1008,21 +1008,7 @@ function ChapterEditor({
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </Button>
-                          {/* 重新搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
-                          {hasSubs && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-teal-500 hover:text-teal-700"
-                              onClick={() => recalcSectionPages.mutate({ id: bookId, chapterId: ch.id })}
-                              disabled={recalcSectionPages.isPending}
-                              title={`在第 ${ch.startPage}-${ch.endPage} 頁範圍內搜尋節頁碼`}
-                            >
-                              {recalcSectionPages.isPending
-                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : <Search className="w-3.5 h-3.5" />}
-                            </Button>
-                          )}
+
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1306,6 +1292,21 @@ function ChapterEditor({
                         >
                           <ArrowDown className="w-3 h-3" />
                         </Button>
+                        {/* 搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
+                        {stSubSections.length > 0 && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-teal-500 hover:text-teal-700 shrink-0"
+                            onClick={() => recalcSectionPages.mutate({ id: bookId, chapterId: st.id })}
+                            disabled={recalcSectionPages.isPending}
+                            title={`在第 ${st.startPage}-${st.endPage} 頁範圍內搜尋節頁碼`}
+                          >
+                            {recalcSectionPages.isPending
+                              ? <Loader2 className="w-3 h-3 animate-spin" />
+                              : <Search className="w-3 h-3" />}
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
