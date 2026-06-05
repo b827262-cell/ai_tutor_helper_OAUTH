@@ -2700,6 +2700,96 @@ function BookSettingsDialog({
   );
 }
 
+// ===== 貼圖辨識章元件 =====
+function ChapterImagePasteZone({
+  onClose, onChapters
+}: {
+  onClose: () => void;
+  onChapters: (chapters: any[]) => void;
+}) {
+  const [pastedImage, setPastedImage] = React.useState<string | null>(null);
+  const [mimeType, setMimeType] = React.useState('image/png');
+  const [analyzing, setAnalyzing] = React.useState(false);
+  const analyzeImage = trpc.smartBookAdmin.analyzeOutlineImage.useMutation();
+
+  React.useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          setMimeType(item.type);
+          const reader = new FileReader();
+          reader.onload = (ev) => setPastedImage(ev.target?.result as string);
+          reader.readAsDataURL(blob);
+          break;
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
+
+  const handleAnalyze = async () => {
+    if (!pastedImage) return;
+    setAnalyzing(true);
+    try {
+      const base64 = pastedImage.split(',')[1] || '';
+      // 用特別 prompt 辨識章
+      const result = await analyzeImage.mutateAsync({
+        imageBase64: base64,
+        mimeType,
+        chapterTitle: '__CHAPTERS__', // 特殊標記，讓後端知道要辨識章
+      });
+      if (result.sections && result.sections.length > 0) {
+        // 將節資料轉換為章資料
+        const chapters = result.sections.map((s: any, i: number) => ({
+          chapterNumber: i + 1,
+          title: s.title || `第${i + 1}章`,
+          startPage: typeof s.startPage === 'number' ? s.startPage : 1,
+          endPage: typeof s.startPage === 'number' ? s.startPage : 1,
+          sortOrder: i,
+          sections: [],
+        }));
+        onChapters(chapters);
+      } else {
+        toast.error('未辨識到章資料，請確認截圖內容包含目錄章資訊');
+      }
+    } catch (e: any) {
+      toast.error('辨識失敗：' + (e?.message || '未知錯誤'));
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 border border-purple-200 bg-purple-50 rounded-lg px-3 py-2">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-xs text-purple-700 font-medium">📷 貼上目錄截圖（Ctrl+V）自動辨識章</span>
+        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xs">✕</button>
+      </div>
+      {!pastedImage ? (
+        <div className="border-2 border-dashed border-purple-300 rounded text-center py-3 text-xs text-purple-400">
+          請截圖目錄頁（章的部分），然後按 Ctrl+V 貼上
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <img src={pastedImage} alt="目錄截圖" className="max-h-32 rounded border object-contain w-full" />
+          <div className="flex gap-1">
+            <Button size="sm" className="flex-1 h-6 text-xs bg-purple-600 hover:bg-purple-700 text-white"
+              onClick={handleAnalyze} disabled={analyzing}>
+              {analyzing ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />辨識中...</> : '✨ AI 辨識章'}
+            </Button>
+            <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setPastedImage(null)}>重貼</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 貼圖辨識節元件 =====
 function OutlineImagePasteZone({
   chapterTitle, chapterIdx, onClose, onSections
@@ -2881,6 +2971,8 @@ function UploadBookDialog({
   const [editSecEnd, setEditSecEnd] = useState(0);
   // 快速產生節：每個章節的輸入數字 Map
   const [quickSecCount, setQuickSecCount] = useState<Record<number, string>>({});
+  // 貼圖辨識章的顯示狀態
+  const [showChapterPaste, setShowChapterPaste] = useState(false);
 
   const [autoProcess, setAutoProcess] = useState(false); // 固定為分階段確認流程，不再使用全自動跳過確認
   // 非同步 Job 模式（繞過 Cloud Run 180s timeout）
@@ -3645,9 +3737,26 @@ function UploadBookDialog({
                 </div>
               ))}
             </div>
-            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={addChapter}>
-              <Plus className="w-3 h-3 mr-1" />新增章節
-            </Button>
+            <div className="mt-2 flex gap-2">
+              <Button variant="outline" size="sm" className="flex-1" onClick={addChapter}>
+                <Plus className="w-3 h-3 mr-1" />新增章節
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1 text-purple-600 border-purple-300 hover:bg-purple-50"
+                onClick={() => setShowChapterPaste(v => !v)}>
+                📷 貼圖辨識章
+              </Button>
+            </div>
+            {/* 貼圖辨識章區塊 */}
+            {showChapterPaste && (
+              <ChapterImagePasteZone
+                onClose={() => setShowChapterPaste(false)}
+                onChapters={(chapters) => {
+                  setPreviewChapters(chapters);
+                  setShowChapterPaste(false);
+                  toast.success(`辨識到 ${chapters.length} 個章節`);
+                }}
+              />
+            )}
             {/* 確認大綱後自動處理選項 */}
             <div className="mt-3 border rounded-lg p-3 bg-orange-50 border-orange-200">
               <div className="flex items-center justify-between mb-2">
