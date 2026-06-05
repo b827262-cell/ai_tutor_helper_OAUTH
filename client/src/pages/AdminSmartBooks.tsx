@@ -3472,16 +3472,21 @@ function UploadBookDialog({
       toast.error('請先輸入書名');
       return;
     }
-    // 自動補全章節的 chapterNumber/sortOrder 和節的 sectionNumber/sortOrder
+    // 自動補全章節的所有必要欄位
     const normalizedChapters = previewChapters.map((ch, ci) => ({
-      ...ch,
       chapterNumber: ch.chapterNumber ?? ci + 1,
+      title: ch.title || `第${ci + 1}章`,
+      startPage: ch.startPage ?? 0,
+      endPage: ch.endPage ?? 0,
       sortOrder: ch.sortOrder ?? ci,
+      ...(ch.partTitle != null ? { partTitle: ch.partTitle } : {}),
       sections: (ch.sections || []).map((sec, si) => ({
-        ...sec,
         sectionNumber: sec.sectionNumber ?? si + 1,
-        sortOrder: sec.sortOrder ?? si,
+        title: sec.title || `第${si + 1}節`,
         startPage: sec.startPage ?? 0,
+        endPage: sec.endPage ?? 0,
+        sortOrder: sec.sortOrder ?? si,
+        ...(sec.bookPageLabel != null ? { bookPageLabel: sec.bookPageLabel } : {}),
       })),
     }));
     uploadWithOutline.mutate({
