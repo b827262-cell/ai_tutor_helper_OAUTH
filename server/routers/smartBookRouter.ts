@@ -4903,67 +4903,72 @@ ${chapterText}`
         try {
           let result: any;
 
-          if (input.useVisual) {
-            // === 視覺辨識路徑：先嘗試書籤，再用 pdftotext 前 N 頁，完全不需要總頁數 ===
-            await setPreviewJobStatus(jobId, 'running', `AI 視覺辨識目錄（掃描第 ${input.scanStartPage}-${input.scanEndPage} 頁）...`);
-            const startPage = Math.max(1, input.scanStartPage ?? 1);
-            const endPage = input.scanEndPage ?? 20;
+          // === 第一步：快速取得總頁數（pdfinfo < 1s）===
+          let totalPages = 0;
+          try {
+            const { stdout: infoOut } = await execAsync(`pdfinfo "${tmpPath}"`, { timeout: 10000 });
+            const m = infoOut.match(/Pages:\s*(\d+)/);
+            if (m) totalPages = parseInt(m[1], 10);
+          } catch {}
 
-            // 優先嘗試書籤路徑（不需要總頁數）
-            try {
-              const rawToc = await extractPdfToc(tmpPath);
-              if (rawToc.length > 0) {
-                await setPreviewJobStatus(jobId, 'running', `發現 ${rawToc.length} 個書籤，正在解析...`);
-                // 用 pdf-parse 提取文字，同時取得總頁數
-                const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
-                const totalPages = detectedTotalPages || pageIndex.length || 1;
-                const bookmarkChapters = await detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, rawToc, input.structureLevel ?? 2);
-                if (bookmarkChapters.length > 0) {
-                  result = {
-                    totalPages, tocFound: true, tocPages: [],
-                    chapters: bookmarkChapters.map((ch, idx) => ({
-                      title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
-                      partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
-                    })),
-                    rawChapters: [],
-                  };
-                }
+          // === 第二步：優先嘗試書籤（最快，< 1s，不需提取全文）===
+          let bookmarkResult: any = null;
+          try {
+            const rawToc = await extractPdfToc(tmpPath);
+            if (rawToc.length > 0) {
+              await setPreviewJobStatus(jobId, 'running', `發現 ${rawToc.length} 個書籤，正在解析...`);
+              // 書籤路徑：直接用書籤建章節，完全不需要提取全文
+              const bookmarkChapters = await detectChapters('', totalPages || 999, [], tmpPath, 0, rawToc, input.structureLevel ?? 2);
+              if (bookmarkChapters.length > 0) {
+                bookmarkResult = {
+                  totalPages: totalPages || bookmarkChapters[bookmarkChapters.length - 1]?.endPage || 999,
+                  tocFound: true, tocPages: [],
+                  chapters: bookmarkChapters.map((ch, idx) => ({
+                    title: ch.title, startPage: ch.startPage, endPage: ch.endPage,
+                    partTitle: (ch as any).partTitle || undefined, chapterNumber: idx + 1, pageLabel: '',
+                  })),
+                  rawChapters: [],
+                };
               }
-            } catch (bookmarkErr) {
-              console.warn('[startPreviewJob/visual] 書籤路徑失敗:', bookmarkErr);
             }
+          } catch (bookmarkErr) {
+            console.warn('[startPreviewJob] 書籤路徑失敗:', bookmarkErr);
+          }
 
-            if (!result) {
-              // fallback：直接用 pdftotext 提取前 N 頁文字（不需要總頁數）
-              await setPreviewJobStatus(jobId, 'running', `用 AI 分析前 ${endPage} 頁目錄...`);
-              let tocText = '';
-              try {
-                const { stdout } = await execAsync(`pdftotext -f ${startPage} -l ${endPage} -layout "${tmpPath}" -`, { timeout: 30000 });
-                tocText = stdout.trim();
-              } catch {}
-              if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
-
-              await setPreviewJobStatus(jobId, 'running', 'AI 分析目錄結構中...');
-              // 用 pdf-parse 提取全文（同時取得總頁數）
-              const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
-              const totalPages = detectedTotalPages || pageIndex.length || 1;
-              const [chapters, tocSections] = await Promise.all([
-                detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
-                parseTocSections(tmpPath, input.structureLevel ?? 2),
-              ]);
-              result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
-            }
+          if (bookmarkResult) {
+            result = bookmarkResult;
           } else {
-            // === 一般大綱偵測路徑：用 pdf-parse 一次提取全文+頁數 ===
-            await setPreviewJobStatus(jobId, 'running', '正在提取 PDF 文字...');
-            const { fullText, pageIndex, detectedTotalPages } = await extractPdfTextWithPages(tmpPath, 9999);
-            const totalPages = detectedTotalPages || pageIndex.length || 1;
+            // === 第三步：無書籤 → 只取前 30 頁文字分析目錄（< 10s）===
+            const scanEnd = input.useVisual ? (input.scanEndPage ?? 20) : 30;
+            const scanStart = input.useVisual ? Math.max(1, input.scanStartPage ?? 1) : 1;
+            await setPreviewJobStatus(jobId, 'running', `正在提取前 ${scanEnd} 頁文字...`);
+
+            let tocText = '';
+            try {
+              const { stdout } = await execAsync(
+                `pdftotext -f ${scanStart} -l ${scanEnd} -layout -enc UTF-8 "${tmpPath}" -`,
+                { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }
+              );
+              tocText = stdout.trim();
+            } catch (e) {
+              console.warn('[startPreviewJob] pdftotext 前N頁失敗:', e);
+            }
+
+            if (!tocText) throw new Error('無法提取 PDF 文字，請確認是數位 PDF（非掃描版）');
+
             await setPreviewJobStatus(jobId, 'running', '正在偵測章節結構...');
+
+            // 用前 N 頁文字建立簡化 pageIndex
+            const pages = tocText.split('\f');
+            const simplePageIndex = pages.map((text, i) => ({
+              page: scanStart + i, startChar: 0, endChar: text.length, text: text.slice(0, 200)
+            }));
+
             const [chapters, tocSections] = await Promise.all([
-              detectChapters(fullText, totalPages, pageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
+              detectChapters(tocText, totalPages || 999, simplePageIndex, tmpPath, 0, undefined, input.structureLevel ?? 2),
               parseTocSections(tmpPath, input.structureLevel ?? 2),
             ]);
-            result = { totalPages, chapters, tocSections, textPreview: fullText.slice(0, 500) };
+            result = { totalPages: totalPages || 999, chapters, tocSections, textPreview: tocText.slice(0, 500) };
           }
 
           await setPreviewJobStatus(jobId, 'done', undefined, JSON.stringify(result));
