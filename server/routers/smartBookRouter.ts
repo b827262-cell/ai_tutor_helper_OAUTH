@@ -1773,15 +1773,12 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBookChapters.bookId, input.id))
       .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
 
-    // 如果書本有 pdfKey，用 storageGet 取得 Signed URL，避免 CloudFront 直接存取時的 403 問題
-    let resolvedPdfUrl = book.pdfUrl;
-    if (book.pdfKey) {
-      try {
-        const { url } = await storageGet(book.pdfKey);
-        resolvedPdfUrl = url;
-      } catch (e) {
-        console.warn('[getById] storageGet failed, using original pdfUrl:', e);
-      }
+    // 對 pdfUrl 中的中文字元做 URL 編碼，避免 CloudFront 403
+    let resolvedPdfUrl = book.pdfUrl || '';
+    if (resolvedPdfUrl) {
+      resolvedPdfUrl = resolvedPdfUrl.split('?')[0].split('/').map((seg: string) => {
+        try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+      }).join('/') + (book.pdfUrl.includes('?') ? '?' + book.pdfUrl.split('?')[1] : '');
     }
 
     // 為子節加入文字預覽（第一頁前60字）
@@ -2207,19 +2204,13 @@ export const smartBookAdminRouter = router({
             processingStep: "從 S3 下載 PDF 中...",
           }).where(eq(smartBooks.id, input.id));
 
-          // 下載 PDF（優先使用 storageGet 取得 presigned URL）
-          let reprocessDownloadUrl = freshBook.pdfUrl || '';
-          if (freshBook.pdfKey) {
-            try {
-              const { url } = await storageGet(freshBook.pdfKey);
-              reprocessDownloadUrl = url;
-            } catch (e) {
-              console.warn('[reprocess] storageGet 失敗，使用原始 pdfUrl:', e);
-            }
-          }
-          const encodedPdfUrl = reprocessDownloadUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+          // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
+          const pdfUrlToUse = freshBook.pdfUrl || '';
+          const encodedPdfUrl = pdfUrlToUse.split('?')[0].split('/').map((seg: string) => {
+            try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+          }).join('/') + (pdfUrlToUse.includes('?') ? '?' + pdfUrlToUse.split('?')[1] : '');
           const response = await fetch(encodedPdfUrl);
-          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(-50)})`);
+          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(0, 100)})`);
           const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
           // 儲存到暫存路徑（用安全的 ASCII 檔名）
@@ -2317,16 +2308,12 @@ export const smartBookAdminRouter = router({
     setImmediate(async () => {
       const tmpPath = path.join(os.tmpdir(), `smartbook-pageindex-${input.id}-${Date.now()}.pdf`);
       try {
-        // 下載 PDF（使用 storageGet 取得 presigned URL，避免 Bearer token 問題）
+        // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
         await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
-        let downloadUrl: string;
-        if (book.pdfKey) {
-          const { url } = await storageGet(book.pdfKey);
-          downloadUrl = url;
-        } else {
-          // fallback: 直接用 pdfUrl（可能失敗，但保留相容性）
-          downloadUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
-        }
+        const rawPdfUrl = book.pdfUrl;
+        const downloadUrl = rawPdfUrl.split('?')[0].split('/').map((seg: string) => {
+          try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+        }).join('/') + (rawPdfUrl.includes('?') ? '?' + rawPdfUrl.split('?')[1] : '');
         const response = await fetch(downloadUrl);
         if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -2509,19 +2496,16 @@ export const smartBookAdminRouter = router({
 
     const tmpPath = path.join(os.tmpdir(), `smartbook-chunk-${input.id}-${Date.now()}.pdf`);
     try {
-      // 下載 PDF（優先使用 storageGet 取得 presigned URL，避免直接存取 S3 URL 失敗）
-      let downloadUrl = book.pdfUrl;
-      if (book.pdfKey) {
-        try {
-          const { url } = await storageGet(book.pdfKey);
-          downloadUrl = url;
-        } catch (e) {
-          console.warn('[buildPageIndexChunk] storageGet 失敗，使用原始 pdfUrl:', e);
-        }
-      }
-      const encodedPdfUrl = downloadUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
+      const encodedPdfUrl = book.pdfUrl
+        .split('?')[0] // 移除舊的 query string
+        .split('/').map((seg: string) => {
+          // 對每個路徑片段做編碼（保留已編碼的字元）
+          try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+        }).join('/') + (book.pdfUrl.includes('?') ? '?' + book.pdfUrl.split('?')[1] : '');
+      console.log('[buildPageIndexChunk] 下載 PDF:', encodedPdfUrl.slice(0, 100));
       const response = await fetch(encodedPdfUrl);
-      if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText}`);
+      if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText} (url: ${encodedPdfUrl.slice(0, 100)})`);
       const pdfBuffer = Buffer.from(await response.arrayBuffer());
       fs.writeFileSync(tmpPath, pdfBuffer);
 
@@ -7179,18 +7163,13 @@ print(json.dumps({"pages": len(output)}))
       // 背景執行拆頁任務
       (async () => {
         try {
-          // 下載原始 PDF（優先使用 storageGet 取得 presigned URL）
+          // 下載原始 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
           splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages: 0, message: '正在下載 PDF...' });
-          let splitDownloadUrl = book.pdfUrl;
-          if (book.pdfKey) {
-            try {
-              const { url } = await storageGet(book.pdfKey);
-              splitDownloadUrl = url;
-            } catch (e) {
-              console.warn('[splitBookPages] storageGet 失敗，使用原始 pdfUrl:', e);
-            }
-          }
-          const pdfResp = await fetch(splitDownloadUrl);
+          const splitPdfUrl = book.pdfUrl;
+          const splitEncodedUrl = splitPdfUrl.split('?')[0].split('/').map((seg: string) => {
+            try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+          }).join('/') + (splitPdfUrl.includes('?') ? '?' + splitPdfUrl.split('?')[1] : '');
+          const pdfResp = await fetch(splitEncodedUrl);
           if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
           const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());
 
