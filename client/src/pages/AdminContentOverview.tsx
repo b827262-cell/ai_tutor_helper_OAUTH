@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -699,6 +699,16 @@ function AskTeacherTab() {
     { enabled: !!selectedQ }
   );
 
+  // 選取問題時，自動填入已有的回覆內容
+  const prevDetailId = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (detail && detail.id !== prevDetailId.current) {
+      prevDetailId.current = detail.id;
+      setReplyText(detail.replyText ?? "");
+      setReplyImageUrl(detail.replyImageUrl ?? null);
+    }
+  }, [detail]);
+
   const replyMutation = trpc.askTeacherAdmin.reply.useMutation({
     onSuccess: () => {
       utils.askTeacherAdmin.list.invalidate();
@@ -856,7 +866,6 @@ function AskTeacherTab() {
                   onChange={e => setReplyText(e.target.value)}
                   placeholder="輸入回覆內容..."
                   className="w-full h-32 text-sm px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none"
-                  defaultValue={detail.replyText ?? ""}
                 />
                 {/* 截圖上傳 */}
                 <div className="flex items-center gap-2">
