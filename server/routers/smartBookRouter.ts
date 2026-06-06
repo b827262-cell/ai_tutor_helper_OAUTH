@@ -2382,7 +2382,9 @@ export const smartBookAdminRouter = router({
           console.log(`[buildPageIndex] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
 
           // 先更新父章（主题）頁碼：從目錄結束頁之後搜尋
-          const parentChapters = allChapters.filter(ch => ch.parentChapterId == null);
+          const parentChapters = allChapters
+            .filter(ch => ch.parentChapterId == null)
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
           let parentFixed = 0;
           for (const parentCh of parentChapters) {
             if (parentCh.startPage && parentCh.startPage > 0) continue; // 已有頁碼，跳過
@@ -2433,7 +2435,16 @@ export const smartBookAdminRouter = router({
             const parentStart = (parentCh.startPage && parentCh.startPage >= contentStartPage)
               ? parentCh.startPage
               : contentStartPage;
-            const parentEnd = parentCh.endPage || totalPages;
+            // 搜尋結束頁：找下一個有效 startPage(>0) 的主題，用其 startPage-1；找不到就用 totalPages
+            const myParentIdx2 = parentChapters.findIndex(p => p.id === parentCh.id);
+            let parentEnd = totalPages;
+            for (let ni = myParentIdx2 + 1; ni < parentChapters.length; ni++) {
+              const nextParent = parentChapters[ni];
+              if (nextParent.startPage && nextParent.startPage > 0) {
+                parentEnd = nextParent.startPage - 1;
+                break;
+              }
+            }
 
             const rawTitle = sec.title;
             const candidates: string[] = [];
@@ -2706,14 +2717,27 @@ export const smartBookAdminRouter = router({
     const contentStartPage = tocEndPage > 0 ? tocEndPage + 1 : 1;
     console.log(`[recalcSectionPages] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
 
+    // 取得所有父章（主題），依 sortOrder 排序，用於即時計算各主題的實際結束頁
+    const parentChaptersSorted = allChapters
+      .filter(ch => ch.parentChapterId == null)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
       if (!parentCh) continue;
-      // 修復點：搜尋範圍從目錄結束頁之後開始，避免找到目錄頁的頁碼
+      // 搜尋起始頁：父章 startPage（需 >= contentStartPage，否則用 contentStartPage）
       const parentStart = (parentCh.startPage && parentCh.startPage >= contentStartPage)
         ? parentCh.startPage
         : contentStartPage;
-      const parentEnd = parentCh.endPage || totalPages;
+      // 搜尋結束頁：找下一個有效 startPage(>0) 的主題，用其 startPage-1；找不到就用 totalPages
+      const myParentIdx = parentChaptersSorted.findIndex(p => p.id === parentCh.id);
+      let parentEnd = totalPages;
+      for (let ni = myParentIdx + 1; ni < parentChaptersSorted.length; ni++) {
+        const nextParent = parentChaptersSorted[ni];
+        if (nextParent.startPage && nextParent.startPage > 0) {
+          parentEnd = nextParent.startPage - 1;
+          break;
+        }
+      }
 
       const rawTitle = sec.title;
       // 候選搜尋字串（多種策略）
