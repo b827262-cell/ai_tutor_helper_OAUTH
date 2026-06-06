@@ -2,9 +2,24 @@ import { Router } from "express";
 
 const router = Router();
 
+// 允許的 PDF 來源域名
+const ALLOWED_HOSTS = [
+  "cloudfront.net",
+  "forge.manus.im",
+  "manus.im",
+  "amazonaws.com",
+  "s3.",
+  "storage.",
+];
+
+function isAllowedHost(hostname: string): boolean {
+  return ALLOWED_HOSTS.some(h => hostname.includes(h));
+}
+
 /**
  * PDF 代理端點
- * 用於繞過 CORS 限制，從 CloudFront 載入 PDF 檔案
+ * 用於繞過 CORS 限制，從 S3/CloudFront 載入 PDF 檔案
+ * 支援 Manus S3 presigned URL 和 CloudFront URL
  */
 router.get("/pdf-proxy", async (req, res) => {
   try {
@@ -22,14 +37,19 @@ router.get("/pdf-proxy", async (req, res) => {
       return res.status(400).json({ error: "Invalid URL format" });
     }
 
-    // 只允許從 CloudFront 載入 PDF
-    if (!targetUrl.hostname.includes("cloudfront.net")) {
-      return res.status(403).json({ error: "Only CloudFront URLs are allowed" });
+    // 只允許 HTTPS
+    if (targetUrl.protocol !== "https:") {
+      return res.status(403).json({ error: "Only HTTPS URLs are allowed" });
+    }
+
+    // 允許已知的 PDF 來源域名
+    if (!isAllowedHost(targetUrl.hostname)) {
+      console.warn(`[pdf-proxy] Blocked host: ${targetUrl.hostname}`);
+      return res.status(403).json({ error: `Host not allowed: ${targetUrl.hostname}` });
     }
 
     // 對 URL 路徑進行 URL 編碼，支援中文檔名
     const encodedUrl = targetUrl.origin + targetUrl.pathname.split('/').map(segment => {
-      // 如果已經編碼則不重複編碼
       try {
         const decoded = decodeURIComponent(segment);
         return encodeURIComponent(decoded);
@@ -37,11 +57,12 @@ router.get("/pdf-proxy", async (req, res) => {
         return encodeURIComponent(segment);
       }
     }).join('/') + targetUrl.search;
-    
-    // 從 CloudFront 獲取 PDF
+
+    // 從來源取得 PDF
     const response = await fetch(encodedUrl);
 
     if (!response.ok) {
+      console.error(`[pdf-proxy] Fetch failed: ${response.status} ${response.statusText} for ${targetUrl.hostname}`);
       return res.status(response.status).json({
         error: `Failed to fetch PDF: ${response.statusText}`,
       });
@@ -56,8 +77,12 @@ router.get("/pdf-proxy", async (req, res) => {
     const contentType = response.headers.get("content-type") || "application/pdf";
     res.setHeader("Content-Type", contentType);
 
-    // 設置緩存頭（PDF 通常不會變動）
-    res.setHeader("Cache-Control", "public, max-age=31536000");
+    // presigned URL 有時效性，不要長時間快取
+    if (targetUrl.search.includes("X-Amz-Signature") || targetUrl.search.includes("Signature")) {
+      res.setHeader("Cache-Control", "private, max-age=300"); // 5 分鐘
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=31536000");
+    }
 
     // 串流 PDF 內容
     const buffer = await response.arrayBuffer();
