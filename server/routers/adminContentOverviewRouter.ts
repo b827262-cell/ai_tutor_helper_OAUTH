@@ -7,14 +7,15 @@ import { z } from "zod";
 import { adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import {
-  smartBookConversations,
   smartBookWrongAnswers,
+  practiceWrongBook,
   smartBookSavedMessages,
   pdfImageNotes,
   smartBooks,
   smartBookChapters,
   users,
-  smartBookProgress,
+  tutorChatMessages,
+  tutorChatSessions,
 } from "../../drizzle/schema";
 import { eq, desc, like, or, and, sql, count, asc } from "drizzle-orm";
 
@@ -22,7 +23,7 @@ const PAGE_SIZE = 20;
 
 // ==================== 對話紀錄 ====================
 export const adminContentConversationsRouter = {
-  /** 取得所有書本對話紀錄（含學生姓名、書名、章節） */
+  /** 取得所有書本對話紀錄（來自 tutor_chat_messages + tutor_chat_sessions） */
   list: adminProcedure
     .input(
       z.object({
@@ -30,7 +31,6 @@ export const adminContentConversationsRouter = {
         search: z.string().optional(),    // 關鍵字（對話內容）
         userSearch: z.string().optional(), // 學生姓名/email
         bookId: z.number().optional(),
-        chapterId: z.number().optional(),
       })
     )
     .query(async ({ input }) => {
@@ -41,7 +41,7 @@ export const adminContentConversationsRouter = {
 
       const conditions = [];
       if (input.search) {
-        conditions.push(like(smartBookConversations.content, `%${input.search}%`));
+        conditions.push(like(tutorChatMessages.content, `%${input.search}%`));
       }
       if (input.userSearch) {
         conditions.push(
@@ -53,10 +53,7 @@ export const adminContentConversationsRouter = {
         );
       }
       if (input.bookId) {
-        conditions.push(eq(smartBookConversations.bookId, input.bookId));
-      }
-      if (input.chapterId) {
-        conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
+        conditions.push(eq(tutorChatSessions.smartBookId, input.bookId));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -64,33 +61,33 @@ export const adminContentConversationsRouter = {
       const [rows, totalRows] = await Promise.all([
         db
           .select({
-            id: smartBookConversations.id,
-            role: smartBookConversations.role,
-            content: smartBookConversations.content,
-            createdAt: smartBookConversations.createdAt,
-            userId: smartBookConversations.userId,
-            bookId: smartBookConversations.bookId,
-            chapterId: smartBookConversations.chapterId,
+            id: tutorChatMessages.id,
+            role: tutorChatMessages.role,
+            content: tutorChatMessages.content,
+            createdAt: tutorChatMessages.createdAt,
+            sessionId: tutorChatMessages.sessionId,
+            userId: tutorChatMessages.userId,
+            sessionTitle: tutorChatSessions.title,
+            bookId: tutorChatSessions.smartBookId,
             userName: users.name,
             userNickname: users.nickname,
             userEmail: users.email,
             bookTitle: smartBooks.title,
-            chapterTitle: smartBookChapters.title,
           })
-          .from(smartBookConversations)
-          .leftJoin(users, eq(users.id, smartBookConversations.userId))
-          .leftJoin(smartBooks, eq(smartBooks.id, smartBookConversations.bookId))
-          .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookConversations.chapterId))
+          .from(tutorChatMessages)
+          .innerJoin(tutorChatSessions, eq(tutorChatSessions.id, tutorChatMessages.sessionId))
+          .leftJoin(users, eq(users.id, tutorChatMessages.userId))
+          .leftJoin(smartBooks, eq(smartBooks.id, tutorChatSessions.smartBookId))
           .where(whereClause)
-          .orderBy(desc(smartBookConversations.createdAt))
+          .orderBy(desc(tutorChatMessages.createdAt))
           .limit(PAGE_SIZE)
           .offset(offset),
         db
           .select({ cnt: count() })
-          .from(smartBookConversations)
-          .leftJoin(users, eq(users.id, smartBookConversations.userId))
-          .leftJoin(smartBooks, eq(smartBooks.id, smartBookConversations.bookId))
-          .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookConversations.chapterId))
+          .from(tutorChatMessages)
+          .innerJoin(tutorChatSessions, eq(tutorChatSessions.id, tutorChatMessages.sessionId))
+          .leftJoin(users, eq(users.id, tutorChatMessages.userId))
+          .leftJoin(smartBooks, eq(smartBooks.id, tutorChatSessions.smartBookId))
           .where(whereClause),
       ]);
 
@@ -105,7 +102,7 @@ export const adminContentConversationsRouter = {
 
 // ==================== 錯題本 ====================
 export const adminContentWrongAnswersRouter = {
-  /** 取得所有學生錯題本 */
+  /** 取得所有學生錯題本（來自 practice_wrong_book） */
   list: adminProcedure
     .input(
       z.object({
@@ -113,8 +110,7 @@ export const adminContentWrongAnswersRouter = {
         search: z.string().optional(),    // 關鍵字（題目內容）
         userSearch: z.string().optional(), // 學生姓名/email
         bookId: z.number().optional(),
-        chapterId: z.number().optional(),
-        isLearned: z.boolean().optional(), // 是否已學會
+        isResolved: z.boolean().optional(), // 是否已掌握
       })
     )
     .query(async ({ input }) => {
@@ -125,7 +121,7 @@ export const adminContentWrongAnswersRouter = {
 
       const conditions = [];
       if (input.search) {
-        conditions.push(like(smartBookWrongAnswers.question, `%${input.search}%`));
+        conditions.push(like(practiceWrongBook.questionText, `%${input.search}%`));
       }
       if (input.userSearch) {
         conditions.push(
@@ -137,13 +133,10 @@ export const adminContentWrongAnswersRouter = {
         );
       }
       if (input.bookId) {
-        conditions.push(eq(smartBookWrongAnswers.bookId, input.bookId));
+        conditions.push(eq(practiceWrongBook.bookId, input.bookId));
       }
-      if (input.chapterId) {
-        conditions.push(eq(smartBookWrongAnswers.chapterId, input.chapterId));
-      }
-      if (input.isLearned !== undefined) {
-        conditions.push(eq(smartBookWrongAnswers.isLearned, input.isLearned ? 1 : 0));
+      if (input.isResolved !== undefined) {
+        conditions.push(eq(practiceWrongBook.isResolved, input.isResolved ? 1 : 0));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -151,38 +144,37 @@ export const adminContentWrongAnswersRouter = {
       const [rows, totalRows] = await Promise.all([
         db
           .select({
-            id: smartBookWrongAnswers.id,
-            question: smartBookWrongAnswers.question,
-            options: smartBookWrongAnswers.options,
-            correctIndex: smartBookWrongAnswers.correctIndex,
-            userAnswer: smartBookWrongAnswers.userAnswer,
-            hint: smartBookWrongAnswers.hint,
-            isLearned: smartBookWrongAnswers.isLearned,
-            learnedAt: smartBookWrongAnswers.learnedAt,
-            createdAt: smartBookWrongAnswers.createdAt,
-            userId: smartBookWrongAnswers.userId,
-            bookId: smartBookWrongAnswers.bookId,
-            chapterId: smartBookWrongAnswers.chapterId,
+            id: practiceWrongBook.id,
+            question: practiceWrongBook.questionText,
+            options: practiceWrongBook.options,
+            correctAnswer: practiceWrongBook.correctAnswer,
+            userAnswer: practiceWrongBook.userAnswer,
+            chapterName: practiceWrongBook.chapterName,
+            sourceType: practiceWrongBook.sourceType,
+            wrongCount: practiceWrongBook.wrongCount,
+            note: practiceWrongBook.note,
+            isResolved: practiceWrongBook.isResolved,
+            resolvedAt: practiceWrongBook.resolvedAt,
+            createdAt: practiceWrongBook.createdAt,
+            userId: practiceWrongBook.userId,
+            bookId: practiceWrongBook.bookId,
             userName: users.name,
             userNickname: users.nickname,
             userEmail: users.email,
             bookTitle: smartBooks.title,
-            chapterTitle: smartBookChapters.title,
           })
-          .from(smartBookWrongAnswers)
-          .leftJoin(users, eq(users.id, smartBookWrongAnswers.userId))
-          .leftJoin(smartBooks, eq(smartBooks.id, smartBookWrongAnswers.bookId))
-          .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookWrongAnswers.chapterId))
+          .from(practiceWrongBook)
+          .leftJoin(users, eq(users.id, practiceWrongBook.userId))
+          .leftJoin(smartBooks, eq(smartBooks.id, practiceWrongBook.bookId))
           .where(whereClause)
-          .orderBy(desc(smartBookWrongAnswers.createdAt))
+          .orderBy(desc(practiceWrongBook.createdAt))
           .limit(PAGE_SIZE)
           .offset(offset),
         db
           .select({ cnt: count() })
-          .from(smartBookWrongAnswers)
-          .leftJoin(users, eq(users.id, smartBookWrongAnswers.userId))
-          .leftJoin(smartBooks, eq(smartBooks.id, smartBookWrongAnswers.bookId))
-          .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookWrongAnswers.chapterId))
+          .from(practiceWrongBook)
+          .leftJoin(users, eq(users.id, practiceWrongBook.userId))
+          .leftJoin(smartBooks, eq(smartBooks.id, practiceWrongBook.bookId))
           .where(whereClause),
       ]);
 
@@ -377,8 +369,8 @@ export const adminContentStatsRouter = {
     if (!db) throw new Error("資料庫連接失敗");
 
     const [convCount, wrongCount, noteCount, handscriptCount] = await Promise.all([
-      db.select({ cnt: count() }).from(smartBookConversations),
-      db.select({ cnt: count() }).from(smartBookWrongAnswers),
+      db.select({ cnt: count() }).from(tutorChatMessages),
+      db.select({ cnt: count() }).from(practiceWrongBook),
       db
         .select({ cnt: count() })
         .from(smartBookSavedMessages)
@@ -394,33 +386,30 @@ export const adminContentStatsRouter = {
     };
   }),
 
-  /** 被閱讀最多的章節 Top 10（依對話紀錄數量） */
+  /** 被閱讀最多的書本 Top 10（依對話訊息數量） */
   topChapters: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new Error("資料庫連接失敗");
 
     const rows = await db
       .select({
-        chapterId: smartBookConversations.chapterId,
-        chapterTitle: smartBookChapters.title,
-        bookId: smartBookConversations.bookId,
+        bookId: tutorChatSessions.smartBookId,
         bookTitle: smartBooks.title,
+        chapterTitle: sql<string>`NULL`.as("chapterTitle"),
         msgCount: count(),
       })
-      .from(smartBookConversations)
-      .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookConversations.chapterId))
-      .leftJoin(smartBooks, eq(smartBooks.id, smartBookConversations.bookId))
-      .where(sql`${smartBookConversations.chapterId} IS NOT NULL`)
-      .groupBy(
-        smartBookConversations.chapterId,
-        smartBookConversations.bookId,
-        smartBookChapters.title,
-        smartBooks.title
-      )
+      .from(tutorChatMessages)
+      .innerJoin(tutorChatSessions, eq(tutorChatSessions.id, tutorChatMessages.sessionId))
+      .leftJoin(smartBooks, eq(smartBooks.id, tutorChatSessions.smartBookId))
+      .where(sql`${tutorChatSessions.smartBookId} IS NOT NULL`)
+      .groupBy(tutorChatSessions.smartBookId, smartBooks.title)
       .orderBy(desc(count()))
       .limit(10);
 
-    return rows;
+    return rows.map(r => ({
+      ...r,
+      chapterTitle: r.bookTitle,
+    }));
   }),
 
   /** 近期熱門書本 Top 10（依最近 30 天對話數） */
@@ -428,21 +417,24 @@ export const adminContentStatsRouter = {
     const db = await getDb();
     if (!db) throw new Error("資料庫連接失敗");
 
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000)
-      .toISOString()
-      .slice(0, 19)
-      .replace("T", " ");
+    const thirtyDaysAgo = Date.now() - 30 * 86400000;
 
     const rows = await db
       .select({
-        bookId: smartBookConversations.bookId,
+        bookId: tutorChatSessions.smartBookId,
         bookTitle: smartBooks.title,
         msgCount: count(),
       })
-      .from(smartBookConversations)
-      .leftJoin(smartBooks, eq(smartBooks.id, smartBookConversations.bookId))
-      .where(sql`${smartBookConversations.createdAt} >= ${thirtyDaysAgo}`)
-      .groupBy(smartBookConversations.bookId, smartBooks.title)
+      .from(tutorChatMessages)
+      .innerJoin(tutorChatSessions, eq(tutorChatSessions.id, tutorChatMessages.sessionId))
+      .leftJoin(smartBooks, eq(smartBooks.id, tutorChatSessions.smartBookId))
+      .where(
+        and(
+          sql`${tutorChatSessions.smartBookId} IS NOT NULL`,
+          sql`${tutorChatMessages.createdAt} >= ${thirtyDaysAgo}`
+        )
+      )
+      .groupBy(tutorChatSessions.smartBookId, smartBooks.title)
       .orderBy(desc(count()))
       .limit(10);
 

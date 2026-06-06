@@ -223,33 +223,45 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
           <div className="text-xs text-slate-500 mb-2">共 {data?.total ?? 0} 筆錯題</div>
           <div className="space-y-2">
             {data?.items.map(item => {
-              const options = Array.isArray(item.options) ? item.options as string[] : [];
+              type OptionItem = { label?: string; text?: string } | string;
+              const rawOptions = Array.isArray(item.options) ? item.options as OptionItem[] : [];
+              const correctAns = item.correctAnswer ?? "";
+              const userAns = item.userAnswer ?? "";
               return (
                 <div key={item.id} className="border rounded-lg p-3 bg-white hover:bg-slate-50 transition-colors">
                   <div className="flex items-start gap-2 flex-wrap">
-                    <Badge variant={item.isLearned ? "default" : "destructive"} className="text-xs shrink-0">
-                      {item.isLearned ? "已學會" : "未學會"}
+                    <Badge variant={item.isResolved ? "default" : "destructive"} className="text-xs shrink-0">
+                      {item.isResolved ? "已掌握" : "待複習"}
                     </Badge>
+                    {item.wrongCount > 1 && (
+                      <span className="text-xs bg-orange-50 text-orange-600 rounded px-1.5 py-0.5">錯 {item.wrongCount} 次</span>
+                    )}
                     <UserBadge name={item.userName} nickname={item.userNickname} email={item.userEmail} />
-                    <BookChapterBadge bookTitle={item.bookTitle} chapterTitle={item.chapterTitle} />
+                    <BookChapterBadge bookTitle={item.bookTitle} chapterTitle={item.chapterName ?? undefined} />
                     <span className="text-xs text-slate-400 ml-auto">{formatDate(item.createdAt)}</span>
                   </div>
                   <div className="mt-2 text-sm font-medium text-slate-800">{item.question}</div>
                   {expandedId === item.id && (
                     <div className="mt-2 space-y-1">
-                      {options.map((opt, i) => (
-                        <div key={i} className={`text-xs px-2 py-1 rounded ${
-                          i === item.correctIndex ? "bg-green-50 text-green-700 font-medium" :
-                          i === item.userAnswer ? "bg-red-50 text-red-600" : "text-slate-600"
-                        }`}>
-                          {String.fromCharCode(65 + i)}. {opt}
-                          {i === item.correctIndex && " ✓ 正確答案"}
-                          {i === item.userAnswer && i !== item.correctIndex && " ✗ 學生作答"}
-                        </div>
-                      ))}
-                      {item.hint && (
-                        <div className="text-xs text-slate-500 mt-1 p-2 bg-slate-50 rounded">
-                          💡 解析：{item.hint}
+                      {rawOptions.map((opt, i) => {
+                        const label = typeof opt === "string" ? String.fromCharCode(65 + i) : (opt.label ?? String.fromCharCode(65 + i));
+                        const text = typeof opt === "string" ? opt : (opt.text ?? "");
+                        const isCorrect = label === correctAns || correctAns === String(i);
+                        const isUser = label === userAns || userAns === String(i);
+                        return (
+                          <div key={i} className={`text-xs px-2 py-1 rounded ${
+                            isCorrect ? "bg-green-50 text-green-700 font-medium" :
+                            isUser && !isCorrect ? "bg-red-50 text-red-600" : "text-slate-600"
+                          }`}>
+                            {label}. {text}
+                            {isCorrect && " ✓ 正確答案"}
+                            {isUser && !isCorrect && " ✗ 學生作答"}
+                          </div>
+                        );
+                      })}
+                      {item.note && (
+                        <div className="text-xs text-slate-500 mt-1 p-2 bg-yellow-50 rounded">
+                          ✏️ 學生筆記：{item.note}
                         </div>
                       )}
                     </div>
