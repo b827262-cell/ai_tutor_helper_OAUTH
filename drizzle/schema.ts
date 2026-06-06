@@ -3987,3 +3987,22 @@ export const previewJobs = mysqlTable("preview_jobs", {
 });
 export type PreviewJob = typeof previewJobs.$inferSelect;
 export type InsertPreviewJob = typeof previewJobs.$inferInsert;
+
+// ── 問老師功能 ──
+export const askTeacherQuestions = mysqlTable("ask_teacher_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  studentId: int("student_id").notNull(),          // 提問學生 ID
+  teacherId: int("teacher_id"),                    // 所屬老師 ID（可為 null 表示尚未指派）
+  noteId: int("note_id"),                          // 關聯的筆記 ID（saved_notes）
+  noteType: varchar("note_type", { length: 20 }).default("note"), // 'note' | 'video_qa'
+  noteContent: text("note_content"),               // 筆記內容快照（方便老師查看）
+  questionText: text("question_text").notNull(),   // 學生提問文字
+  status: mysqlEnum("status", ["pending", "replied"]).notNull().default("pending"),
+  replyText: text("reply_text"),                   // 老師回覆文字
+  replyImageUrl: varchar("reply_image_url", { length: 1000 }), // 老師回覆截圖 URL
+  repliedAt: bigint("replied_at", { mode: "number" }), // 回覆時間
+  createdAt: bigint("created_at", { mode: "number" }).notNull().default(0),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull().default(0),
+});
+export type AskTeacherQuestion = typeof askTeacherQuestions.$inferSelect;
+export type InsertAskTeacherQuestion = typeof askTeacherQuestions.$inferInsert;

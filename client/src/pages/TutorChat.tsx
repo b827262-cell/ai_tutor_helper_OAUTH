@@ -17,6 +17,7 @@ import {
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
+  HelpCircle, MessageCircleQuestion, Bell,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -6975,6 +6976,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   // 手寫筆記
   const [showDrawingNotes, setShowDrawingNotes] = useState(false);
   const [drawingLightboxUrl, setDrawingLightboxUrl] = useState<string | null>(null);
+  // 問老師
+  const [showAskTeacherDialog, setShowAskTeacherDialog] = useState(false);
+  const [askTeacherText, setAskTeacherText] = useState("");
+  const [askTeacherDone, setAskTeacherDone] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -7109,6 +7114,12 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
   );
+  // 問老師標記：查詢筆記列表中哪些有提問/已回覆
+  const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
+  const { data: noteAskStatus = {} } = trpc.askTeacher.getNoteStatus.useQuery(
+    { noteIds },
+    { enabled: noteIds.length > 0 }
+  );
 
   useEffect(() => {
     if (selectedNote?.highlights) {
@@ -7182,6 +7193,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const askAiMutation = trpc.savedNotes.askAI.useMutation({
     onSuccess: (data) => { setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]); setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100); },
     onError: (err) => toast.error("失敗：" + err.message),
+  });
+  const askTeacherMutation = trpc.askTeacher.ask.useMutation({
+    onSuccess: () => { setAskTeacherDone(true); setAskTeacherText(""); },
+    onError: (err) => toast.error("提問失敗：" + err.message),
   });
 
   // ── Handlers ──
@@ -7635,9 +7650,19 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   {note.subjectName && <span className="text-xs text-primary/70">{note.subjectName}</span>}
                   {(note as { folderName?: string | null }).folderName && <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400"><Folder className="w-2.5 h-2.5" />{(note as { folderName?: string | null }).folderName}</span>}
                 </div>
-                <div className="flex items-center gap-1 mt-0.5">
+                <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                   <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />
                   <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+                  {(noteAskStatus as Record<number, string>)[note.id] === 'replied' && (
+                    <span className="flex items-center gap-0.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded-full">
+                      <Bell className="w-2.5 h-2.5" />老師已回覆
+                    </span>
+                  )}
+                  {(noteAskStatus as Record<number, string>)[note.id] === 'pending' && (
+                    <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">
+                      <HelpCircle className="w-2.5 h-2.5" />問老師中
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -8007,6 +8032,79 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
               )}
             </div>
+
+            {/* 問老師按鈕 */}
+            <div className="border-t border-border pt-4">
+              <button
+                onClick={() => { setShowAskTeacherDialog(true); setAskTeacherDone(false); }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-dashed border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 hover:bg-amber-100/60 dark:hover:bg-amber-900/30 transition-colors text-sm font-medium"
+              >
+                <HelpCircle className="w-4 h-4" />
+                還是想問老師？
+              </button>
+            </div>
+
+            {/* 問老師對話框 */}
+            {showAskTeacherDialog && (
+              <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50" onClick={() => setShowAskTeacherDialog(false)}>
+                <div className="bg-background rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-4" onClick={e => e.stopPropagation()}>
+                  <div className="flex items-center gap-2">
+                    <HelpCircle className="w-5 h-5 text-amber-500" />
+                    <h3 className="text-base font-semibold">問老師</h3>
+                    <button onClick={() => setShowAskTeacherDialog(false)} className="ml-auto text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+                  </div>
+                  {askTeacherDone ? (
+                    <div className="text-center space-y-3 py-4">
+                      <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mx-auto">
+                        <Check className="w-6 h-6 text-green-600" />
+                      </div>
+                      <p className="text-sm text-foreground font-medium">謝謝同學提問！</p>
+                      <p className="text-xs text-muted-foreground leading-relaxed">系統會將此問題轉交給老師，因詢問的問題眾多，老師須一一回覆，請您耐心等候。</p>
+                      <button onClick={() => setShowAskTeacherDialog(false)} className="mt-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm">確認</button>
+                    </div>
+                  ) : (
+                    <>
+                      {selectedNote && (
+                        <div className="bg-muted/50 rounded-lg p-3 text-xs text-muted-foreground">
+                          <p className="font-medium text-foreground mb-1">📌 筆記內容（老師可看到）</p>
+                          <p className="line-clamp-3">{selectedNote.content?.slice(0, 150)}{(selectedNote.content?.length ?? 0) > 150 ? '...' : ''}</p>
+                        </div>
+                      )}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">請輸入您想問老師的問題</label>
+                        <textarea
+                          value={askTeacherText}
+                          onChange={e => setAskTeacherText(e.target.value)}
+                          placeholder="請詳細描述您的問題，讓老師能更快理解..."
+                          className="w-full h-28 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                          maxLength={2000}
+                        />
+                        <p className="text-xs text-muted-foreground text-right">{askTeacherText.length}/2000</p>
+                      </div>
+                      <div className="flex gap-2 justify-end">
+                        <button onClick={() => setShowAskTeacherDialog(false)} className="px-4 py-2 rounded-lg border border-border text-sm hover:bg-muted">取消</button>
+                        <button
+                          onClick={() => {
+                            if (!askTeacherText.trim()) return;
+                            askTeacherMutation.mutate({
+                              noteId: selectedNote?.id,
+                              noteType: 'note',
+                              noteContent: selectedNote?.content?.slice(0, 500),
+                              questionText: askTeacherText.trim(),
+                            });
+                          }}
+                          disabled={!askTeacherText.trim() || askTeacherMutation.isPending}
+                          className="px-4 py-2 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 disabled:opacity-50 flex items-center gap-1.5"
+                        >
+                          {askTeacherMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                          送出問題
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* AI 問答區 */}
             <div className="border-t border-border pt-4 space-y-3">
