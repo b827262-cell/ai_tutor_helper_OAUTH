@@ -1113,6 +1113,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     setLastImageUrl(questionMode === "screenshot" ? screenshotDataUrl ?? undefined : imageUrl);
     setLastQuestion(questionText);
     setQuestion("");
+    // 追問後重置收藏狀態，讓使用者可以再次收藏新的問答
+    setIsSaved(false);
     // 截圖模式不清除 screenshotDataUrl，讓截圖保留在上方
     if (questionMode === "text") setPastedImage(null);
   };
