@@ -20,7 +20,7 @@ import {
   realExamQuestions,
   examSetQuestions,
 } from "../../drizzle/schema";
-import { eq, desc, like, or, and, sql, count, asc } from "drizzle-orm";
+import { eq, desc, like, or, and, sql, count, asc, inArray } from "drizzle-orm";
 
 const PAGE_SIZE = 20;
 
@@ -190,17 +190,17 @@ export const adminContentWrongAnswersRouter = {
         aiExamIds.length > 0
           ? db.select({ id: aiGeneratedQuestions.id, explanation: aiGeneratedQuestions.explanation })
               .from(aiGeneratedQuestions)
-              .where(sql`${aiGeneratedQuestions.id} IN (${sql.join(aiExamIds.map(id => sql`${id}`), sql`, `)})`)
+              .where(inArray(aiGeneratedQuestions.id, aiExamIds))
           : Promise.resolve([]),
         realExamIds.length > 0
           ? db.select({ id: realExamQuestions.id, explanation: realExamQuestions.explanation })
               .from(realExamQuestions)
-              .where(sql`${realExamQuestions.id} IN (${sql.join(realExamIds.map(id => sql`${id}`), sql`, `)})`)
+              .where(inArray(realExamQuestions.id, realExamIds))
           : Promise.resolve([]),
         examSetIds.length > 0
           ? db.select({ id: examSetQuestions.id, explanation: examSetQuestions.explanation })
               .from(examSetQuestions)
-              .where(sql`${examSetQuestions.id} IN (${sql.join(examSetIds.map(id => sql`${id}`), sql`, `)})`)
+              .where(inArray(examSetQuestions.id, examSetIds))
           : Promise.resolve([]),
       ]);
 
