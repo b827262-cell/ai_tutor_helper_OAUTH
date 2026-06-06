@@ -7468,7 +7468,14 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             if (style === 'h1') return <h2 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
             if (style === 'h2') return <h3 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
             if (style === 'h3') return <h4 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
-            if (style === 'list') return <div key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4, cursor: isTouchDevice ? 'pointer' : 'text' }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}>•</span><span>{children}</span></div>;
+            if (style === 'list') {
+              // 若文字本身已以 • 開頭（parseMarkdownToLines 已加），不再重複加前綴
+              const hasBullet = text.startsWith('• ');
+              return <div key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ paddingLeft: hasBullet ? 4 : 12, marginBottom: 2, display: 'flex', alignItems: 'flex-start', gap: 4, cursor: isTouchDevice ? 'pointer' : 'text', width: '100%' }}>
+                {!hasBullet && <span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}>•</span>}
+                <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+              </div>;
+            }
             if (!text.trim()) return <div key={li} data-line-start={startOffset} style={{ height: 8 }} />; // 空行
             return <p key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ marginBottom: 4, cursor: isTouchDevice ? 'pointer' : 'text' }}>{children}</p>;
           })}
