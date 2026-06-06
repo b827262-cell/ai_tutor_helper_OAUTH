@@ -7,6 +7,7 @@ import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
+import "pdfjs-dist/web/pdf_viewer.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {
