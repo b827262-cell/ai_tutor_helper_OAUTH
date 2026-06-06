@@ -1791,8 +1791,11 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBookChapters.bookId, input.id))
       .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
 
-    // 對 pdfUrl 中的中文字元做 URL 編碼，避免 CloudFront 403
-    const resolvedPdfUrl = book.pdfUrl ? encodePdfUrl(book.pdfUrl) : '';
+    // 用 storageGet 取得完整 CloudFront URL（pdfUrl 資料庫存的是截斷的 base URL）
+    let resolvedPdfUrl = '';
+    if (book.pdfKey) {
+      try { const { url } = await storageGet(book.pdfKey); resolvedPdfUrl = url; } catch { resolvedPdfUrl = book.pdfUrl ? encodePdfUrl(book.pdfUrl) : ''; }
+    } else if (book.pdfUrl) { resolvedPdfUrl = encodePdfUrl(book.pdfUrl); }
 
     // 為子節加入文字預覽（第一頁前60字）
     const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
@@ -2217,8 +2220,11 @@ export const smartBookAdminRouter = router({
             processingStep: "從 S3 下載 PDF 中...",
           }).where(eq(smartBooks.id, input.id));
 
-          // 下載 PDF（對中文檔名做 URL 編碼）
-          const encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || '');
+          // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
+          let encodedPdfUrl = '';
+          if (freshBook.pdfKey) {
+            try { const { url } = await storageGet(freshBook.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
+          } else { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
           const response = await fetch(encodedPdfUrl);
           if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(0, 120)})`);
           const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -2318,9 +2324,12 @@ export const smartBookAdminRouter = router({
     setImmediate(async () => {
       const tmpPath = path.join(os.tmpdir(), `smartbook-pageindex-${input.id}-${Date.now()}.pdf`);
       try {
-        // 下載 PDF（對中文檔名做 URL 編碼）
+        // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
         await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
-        const downloadUrl = encodePdfUrl(book.pdfUrl);
+        let downloadUrl = '';
+        if (book.pdfKey) {
+          try { const { url } = await storageGet(book.pdfKey); downloadUrl = url; } catch { downloadUrl = encodePdfUrl(book.pdfUrl); }
+        } else { downloadUrl = encodePdfUrl(book.pdfUrl); }
         const response = await fetch(downloadUrl);
         if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${downloadUrl.slice(0, 120)})`);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -2533,8 +2542,11 @@ export const smartBookAdminRouter = router({
 
     const tmpPath = path.join(os.tmpdir(), `smartbook-chunk-${input.id}-${Date.now()}.pdf`);
     try {
-      // 下載 PDF（對中文檔名做 URL 編碼，保留協定和域名）
-      const encodedPdfUrl = encodePdfUrl(book.pdfUrl);
+      // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
+      let encodedPdfUrl = '';
+      if (book.pdfKey) {
+        try { const { url } = await storageGet(book.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(book.pdfUrl); }
+      } else { encodedPdfUrl = encodePdfUrl(book.pdfUrl); }
       console.log('[buildPageIndexChunk] 下載 PDF:', encodedPdfUrl.slice(0, 120));
       const response = await fetch(encodedPdfUrl);
       if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText} (url: ${encodedPdfUrl.slice(0, 120)})`);
@@ -2661,6 +2673,8 @@ export const smartBookAdminRouter = router({
   recalcSectionPages: adminProcedure.input(z.object({
     id: z.number(),
     chapterId: z.number().optional(), // 如果指定，只換算該章的節
+    overrideStart: z.number().optional(), // 手動指定搜尋起始頁（覆蓋自動計算）
+    overrideEnd: z.number().optional(),   // 手動指定搜尋結束頁（覆蓋自動計算）
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
@@ -2731,14 +2745,16 @@ export const smartBookAdminRouter = router({
       // 搜尋結束頁：找下一個有效 startPage(>0) 的主題，用其 startPage-1；找不到就用 totalPages
       const myParentIdx = parentChaptersSorted.findIndex(p => p.id === parentCh.id);
       let parentEnd = totalPages;
-      for (let ni = myParentIdx + 1; ni < parentChaptersSorted.length; ni++) {
+            for (let ni = myParentIdx + 1; ni < parentChaptersSorted.length; ni++) {
         const nextParent = parentChaptersSorted[ni];
         if (nextParent.startPage && nextParent.startPage > 0) {
           parentEnd = nextParent.startPage - 1;
           break;
         }
       }
-
+      // 若使用者手動指定搜尋範圍，覆蓋自動計算的 parentStart/parentEnd
+      const effectiveStart = (input.overrideStart !== undefined) ? input.overrideStart : parentStart;
+      const effectiveEnd = (input.overrideEnd !== undefined) ? input.overrideEnd : parentEnd;
       const rawTitle = sec.title;
       // 候選搜尋字串（多種策略）
       const candidates: string[] = [];
@@ -2774,7 +2790,7 @@ export const smartBookAdminRouter = router({
 
       // 在父章頁碼範圍內搜尋節名（使用 extractedText + pageIndex 切分頁面）
       for (const pi of pageIndex) {
-        if (pi.page < parentStart || pi.page > parentEnd) continue;
+        if (pi.page < effectiveStart || pi.page > effectiveEnd) continue;
         // 使用 startChar/endChar 切出這頁的文字
         let rawPageText = '';
         if (fullText && pi.startChar != null && pi.endChar != null) {
@@ -2791,6 +2807,15 @@ export const smartBookAdminRouter = router({
         }
       }
 
+      if (foundPage == null) {
+        console.log(`[recalcSectionPages] 找不到: "${rawTitle}" (id=${sec.id}) parentRange=${effectiveStart}~${effectiveEnd} candidates=${JSON.stringify(candidates)}`);
+        // 印出範圍內第一頁的文字樣本
+        const firstPi = pageIndex.find((pi: any) => pi.page >= effectiveStart && pi.page <= effectiveEnd);
+        if (firstPi) {
+          const sampleText = fullText ? fullText.slice(firstPi.startChar, firstPi.endChar).slice(0, 200) : '';
+          console.log(`[recalcSectionPages] 第${firstPi.page}頁樣本: "${normalize(sampleText).slice(0, 100)}"`);
+        }
+      }
       if (foundPage != null) {
         // 找同章所有節，計算 endPage
         const allSiblingSecs = allChapters
@@ -2800,7 +2825,7 @@ export const smartBookAdminRouter = router({
         const nextSec = allSiblingSecs[myIdx + 1];
         const endPage = (nextSec?.startPage && nextSec.startPage > 0)
           ? nextSec.startPage - 1
-          : parentEnd;
+          : effectiveEnd;
 
         await db2.update(smartBookChapters)
           .set({ startPage: foundPage, endPage })
@@ -7229,9 +7254,12 @@ print(json.dumps({"pages": len(output)}))
       // 背景執行拆頁任務
       (async () => {
         try {
-          // 下載原始 PDF（對中文檔名做 URL 編碼）
+          // 下載原始 PDF（用 storageGet 取得完整 CloudFront URL）
           splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages: 0, message: '正在下載 PDF...' });
-          const splitEncodedUrl = encodePdfUrl(book.pdfUrl);
+          let splitEncodedUrl = '';
+          if (book.pdfKey) {
+            try { const { url } = await storageGet(book.pdfKey); splitEncodedUrl = url; } catch { splitEncodedUrl = encodePdfUrl(book.pdfUrl); }
+          } else { splitEncodedUrl = encodePdfUrl(book.pdfUrl); }
           const pdfResp = await fetch(splitEncodedUrl);
           if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
           const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());

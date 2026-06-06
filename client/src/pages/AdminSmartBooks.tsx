@@ -357,6 +357,15 @@ function ChapterEditor({
     },
     onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
   });
+  // 搜尋節頁碼對話框 state
+  const [searchRangeDialog, setSearchRangeDialog] = useState<{
+    open: boolean;
+    chapterId?: number;
+    defaultStart?: number;
+    defaultEnd?: number;
+  }>({ open: false });
+  const [searchRangeStart, setSearchRangeStart] = useState<string>('');
+  const [searchRangeEnd, setSearchRangeEnd] = useState<string>('');
 
   const autoSplitChapter = trpc.smartBookAdmin.autoSplitChapter.useMutation({
     onSuccess: (result, vars) => {
@@ -1310,9 +1319,18 @@ function ChapterEditor({
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6 text-teal-500 hover:text-teal-700 shrink-0"
-                            onClick={() => recalcSectionPages.mutate({ id: bookId, chapterId: st.id })}
+                            onClick={() => {
+                              setSearchRangeDialog({
+                                open: true,
+                                chapterId: st.id,
+                                defaultStart: st.startPage || undefined,
+                                defaultEnd: st.endPage || undefined,
+                              });
+                              setSearchRangeStart(st.startPage ? String(st.startPage) : '');
+                              setSearchRangeEnd(st.endPage ? String(st.endPage) : '');
+                            }}
                             disabled={recalcSectionPages.isPending}
-                            title={`在第 ${st.startPage}-${st.endPage} 頁範圍內搜尋節頁碼`}
+                            title={`手動指定搜尋範圍，搜尋節頁碼`}
                           >
                             {recalcSectionPages.isPending
                               ? <Loader2 className="w-3 h-3 animate-spin" />
@@ -2134,13 +2152,77 @@ function ChapterEditor({
                 </div>
               </div>
             )}
-          </DialogContent>
+                    </DialogContent>
         </Dialog>
       )}
+
+      {/* 搜尋節頁碼對話框 */}
+      <Dialog open={searchRangeDialog.open} onOpenChange={(open) => setSearchRangeDialog(prev => ({ ...prev, open }))}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Search className="w-4 h-4 text-teal-500" />
+              搜尋節頁碼
+            </DialogTitle>
+            <DialogDescription>
+              輸入搜尋範圍，系統將在此範圍內搜尋各節的頁碼。若留空則自動使用父章範圍。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="search-start" className="text-sm">起始頁</Label>
+                <Input
+                  id="search-start"
+                  type="number"
+                  placeholder="自動"
+                  value={searchRangeStart}
+                  onChange={(e) => setSearchRangeStart(e.target.value)}
+                  min={1}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="search-end" className="text-sm">結束頁</Label>
+                <Input
+                  id="search-end"
+                  type="number"
+                  placeholder="自動"
+                  value={searchRangeEnd}
+                  onChange={(e) => setSearchRangeEnd(e.target.value)}
+                  min={1}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-gray-500">
+              目前節範圍：{searchRangeDialog.defaultStart ?? '?'} – {searchRangeDialog.defaultEnd ?? '?'} 頁
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSearchRangeDialog({ open: false })}>取消</Button>
+            <Button
+              className="bg-teal-600 hover:bg-teal-700 text-white"
+              disabled={recalcSectionPages.isPending}
+              onClick={() => {
+                const startVal = searchRangeStart ? parseInt(searchRangeStart) : undefined;
+                const endVal = searchRangeEnd ? parseInt(searchRangeEnd) : undefined;
+                recalcSectionPages.mutate({
+                  id: bookId,
+                  chapterId: searchRangeDialog.chapterId,
+                  overrideStart: startVal,
+                  overrideEnd: endVal,
+                });
+                setSearchRangeDialog({ open: false });
+              }}
+            >
+              {recalcSectionPages.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+              開始搜尋
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
 // ===== 書本設定對話框 =====
 function BookSettingsDialog({
   book,
