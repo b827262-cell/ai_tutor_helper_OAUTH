@@ -1447,7 +1447,7 @@ export default function PdfViewer({
                     pageNumber={1}
                     width={renderWidth}
                     loading={null}
-                    renderTextLayer={false}
+                    renderTextLayer={true}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
@@ -1518,7 +1518,7 @@ export default function PdfViewer({
                     pageNumber={pageNumber}
                     width={renderWidth}
                     loading={null}
-                    renderTextLayer={false}
+                    renderTextLayer={true}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
