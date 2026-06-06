@@ -7120,6 +7120,11 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     { noteIds },
     { enabled: noteIds.length > 0 }
   );
+  // 查詢當前選取筆記的提問和老師回覆
+  const { data: noteQuestions = [], refetch: refetchNoteQuestions } = trpc.askTeacher.listMine.useQuery(
+    { noteId: selectedId! },
+    { enabled: !!selectedId }
+  );
 
   useEffect(() => {
     if (selectedNote?.highlights) {
@@ -8032,6 +8037,41 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
               )}
             </div>
+
+            {/* 老師回覆顯示區塊 */}
+            {(noteQuestions as any[]).length > 0 && (
+              <div className="border-t border-border pt-4 space-y-3">
+                {(noteQuestions as any[]).map((q: any) => (
+                  <div key={q.id} className="rounded-xl overflow-hidden border">
+                    {/* 學生問題 */}
+                    <div className="bg-amber-50/70 dark:bg-amber-950/20 px-3 py-2.5">
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-1">
+                        <HelpCircle className="w-3 h-3" />我的提問
+                        <span className="ml-auto text-xs text-muted-foreground/60">{new Date(q.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                      </p>
+                      <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{q.questionText}</p>
+                    </div>
+                    {/* 老師回覆 */}
+                    {q.replyText ? (
+                      <div className="bg-green-50/70 dark:bg-green-950/20 px-3 py-2.5">
+                        <p className="text-xs font-medium text-green-700 dark:text-green-400 flex items-center gap-1 mb-1">
+                          <Bell className="w-3 h-3" />老師回覆
+                          <span className="ml-auto text-xs text-muted-foreground/60">{q.repliedAt ? new Date(q.repliedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+                        </p>
+                        <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap">{q.replyText}</p>
+                        {q.replyImageUrl && (
+                          <img src={q.replyImageUrl} alt="老師回覆截圖" className="mt-2 max-w-full rounded-lg border" />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex items-center gap-1">
+                        <Loader2 className="w-3 h-3" />老師尚未回覆，請耐心等候…
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* 問老師按鈕 */}
             <div className="border-t border-border pt-4">
