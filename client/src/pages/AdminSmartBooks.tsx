@@ -101,6 +101,7 @@ function PdfViewer({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [scale, setScale] = useState(1.2);
@@ -207,6 +208,22 @@ function PdfViewer({
       } catch (e: any) {
         if (e?.name !== "RenderingCancelledException") console.error(e);
       }
+
+      // 渲染文字層（讓使用者可以框選文字）
+      if (textLayerRef.current && !cancelled) {
+        const textLayerDiv = textLayerRef.current;
+        textLayerDiv.innerHTML = '';
+        const textContent = await page.getTextContent();
+        if (!cancelled) {
+          const { TextLayer } = await import('pdfjs-dist');
+          const textLayer = new TextLayer({
+            textContentSource: textContent,
+            container: textLayerDiv,
+            viewport,
+          });
+          await textLayer.render();
+        }
+      }
     };
 
     renderPage();
@@ -275,7 +292,25 @@ function PdfViewer({
             </div>
           )}
           {/* canvas 始終存在於 DOM，避免條件渲染導致 ref 在 useEffect 後才 mount */}
-          <canvas ref={canvasRef} className="shadow-lg" style={{ display: loading ? 'none' : 'block' }} />
+          <div style={{ position: 'relative', display: loading ? 'none' : 'inline-block' }}>
+            <canvas ref={canvasRef} className="shadow-lg" />
+            {/* 文字層：疊加在 canvas 上方，透明但可選取 */}
+            <div
+              ref={textLayerRef}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                overflow: 'hidden',
+                opacity: 0.2,
+                lineHeight: 1,
+                userSelect: 'text',
+                WebkitUserSelect: 'text',
+                cursor: 'text',
+              }}
+              className="textLayer"
+            />
+          </div>
         </div>
       </div>
     </div>
