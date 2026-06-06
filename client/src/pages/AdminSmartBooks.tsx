@@ -70,6 +70,7 @@ import {
   Camera,
   X,
   Search,
+  MapPin,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -1503,6 +1504,19 @@ function ChapterEditor({
                                   >
                                     <Pencil className="w-2.5 h-2.5" />
                                   </button>
+                                  {displayPage > 0 && (
+                                    <button
+                                      className="text-xs text-gray-300 hover:text-blue-600 shrink-0 px-0.5"
+                                      title={`套用目前頁碼（第 ${displayPage} 頁）到此節`}
+                                      onClick={() => {
+                                        updateChapter.mutate({ id: sec.id, startPage: displayPage, endPage: displayPage }, {
+                                          onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${sec.title}」設為第 ${displayPage} 頁`); }
+                                        });
+                                      }}
+                                    >
+                                      <MapPin className="w-2.5 h-2.5" />
+                                    </button>
+                                  )}
                                 </div>
                               )}
                               {editingSubPageId === sec.id ? (
