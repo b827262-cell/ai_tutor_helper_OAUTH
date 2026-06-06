@@ -1,7 +1,7 @@
 /**
  * 管理後台左側欄組件
  * 支援完全收合/展開功能，以及拖曳手動排序
- * 排序結果存入 localStorage
+ * 排序結果存入資料庫；隱藏設定也存入資料庫
  */
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
   Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network, CalendarDays, Layers, Ticket,
+  Eye, EyeOff,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -31,7 +32,6 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-const STORAGE_KEY = "admin_sidebar_order";
 const SIDEBAR_OPEN_KEY = "admin_sidebar_open";
 
 const ALL_NAV_ITEMS = [
@@ -98,11 +98,15 @@ function SortableNavItem({
   isActive,
   onNavigate,
   isDragMode,
+  isHidden,
+  onToggleHide,
 }: {
   item: (typeof ALL_NAV_ITEMS)[0];
   isActive: boolean;
   onNavigate: (path: string) => void;
   isDragMode: boolean;
+  isHidden: boolean;
+  onToggleHide: (path: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.path,
@@ -120,15 +124,18 @@ function SortableNavItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm cursor-pointer select-none mb-0.5
-        ${isActive
+      className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm cursor-pointer select-none mb-0.5
+        ${isActive && !isDragMode
           ? "bg-primary text-primary-foreground font-medium"
+          : isHidden && isDragMode
+          ? "text-muted-foreground/40 line-through bg-muted/20"
           : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         }
         ${isDragging ? "z-50 shadow-lg bg-card" : ""}
       `}
       onClick={() => !isDragMode && onNavigate(item.path)}
     >
+      {/* 拖曳手柄 */}
       {isDragMode && (
         <span
           {...attributes}
@@ -139,12 +146,38 @@ function SortableNavItem({
           <GripVertical className="w-3.5 h-3.5" />
         </span>
       )}
+
+      {/* 圖示 */}
       {Icon ? (
         <Icon className="w-3.5 h-3.5 shrink-0" />
       ) : (
         <span className="w-3.5 h-3.5 shrink-0" />
       )}
-      <span className="truncate text-xs">{item.label}</span>
+
+      {/* 標籤 */}
+      <span className="truncate text-xs flex-1">{item.label}</span>
+
+      {/* 隱藏切換按鈕（排序模式下顯示） */}
+      {isDragMode && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleHide(item.path);
+          }}
+          className={`shrink-0 p-0.5 rounded transition-colors ${
+            isHidden
+              ? "text-red-400 hover:text-red-500"
+              : "text-muted-foreground/50 hover:text-muted-foreground"
+          }`}
+          title={isHidden ? "目前已隱藏，點擊顯示" : "點擊隱藏此項目"}
+        >
+          {isHidden ? (
+            <EyeOff className="w-3.5 h-3.5" />
+          ) : (
+            <Eye className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
     </div>
   );
 }
@@ -160,18 +193,24 @@ export function AdminNavbar() {
   });
   const [isDragMode, setIsDragMode] = useState(false);
   const [itemOrder, setItemOrder] = useState<string[]>([]);
+  const [hiddenItems, setHiddenItems] = useState<string[]>([]);
 
   const { data: permissionsData } = trpc.auth.getPermissions.useQuery();
   const permissions = permissionsData?.permissions || {};
 
-  // 從資料庫讀取側欄排序
+  // 從資料庫讀取側欄排序 + 隱藏設定
   const { data: sidebarOrderData } = trpc.auth.getSidebarOrder.useQuery();
   const saveSidebarOrderMutation = trpc.auth.saveSidebarOrder.useMutation();
 
-  // 資料庫排序載入後同步到 state
+  // 資料庫資料載入後同步到 state
   useEffect(() => {
-    if (sidebarOrderData?.order && sidebarOrderData.order.length > 0) {
-      setItemOrder(sidebarOrderData.order);
+    if (sidebarOrderData) {
+      if (sidebarOrderData.order && sidebarOrderData.order.length > 0) {
+        setItemOrder(sidebarOrderData.order);
+      }
+      if (sidebarOrderData.hidden && sidebarOrderData.hidden.length > 0) {
+        setHiddenItems(sidebarOrderData.hidden);
+      }
     }
   }, [sidebarOrderData]);
 
@@ -192,6 +231,11 @@ export function AdminNavbar() {
     });
   })();
 
+  // 正常模式下過濾隱藏項目（排序模式下全部顯示）
+  const visibleItems = isDragMode
+    ? sortedItems
+    : sortedItems.filter((item) => !hiddenItems.includes(item.path));
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
@@ -203,9 +247,18 @@ export function AdminNavbar() {
       const newIndex = sortedItems.findIndex((i) => i.path === over.id);
       const newOrder = arrayMove(sortedItems, oldIndex, newIndex).map((i) => i.path);
       setItemOrder(newOrder);
-      // 儲存到資料庫
-      saveSidebarOrderMutation.mutate({ order: newOrder });
+      // 儲存到資料庫（排序 + 隱藏）
+      saveSidebarOrderMutation.mutate({ order: newOrder, hidden: hiddenItems });
     }
+  };
+
+  const handleToggleHide = (path: string) => {
+    const newHidden = hiddenItems.includes(path)
+      ? hiddenItems.filter((p) => p !== path)
+      : [...hiddenItems, path];
+    setHiddenItems(newHidden);
+    // 立即儲存到資料庫
+    saveSidebarOrderMutation.mutate({ order: itemOrder.length > 0 ? itemOrder : sortedItems.map(i => i.path), hidden: newHidden });
   };
 
   const openSidebar = () => {
@@ -217,6 +270,15 @@ export function AdminNavbar() {
     setIsOpen(false);
     setIsDragMode(false);
     try { localStorage.setItem(SIDEBAR_OPEN_KEY, "false"); } catch {}
+  };
+
+  const handleExitDragMode = () => {
+    setIsDragMode(false);
+    // 退出排序模式時儲存一次
+    saveSidebarOrderMutation.mutate({
+      order: itemOrder.length > 0 ? itemOrder : sortedItems.map(i => i.path),
+      hidden: hiddenItems,
+    });
   };
 
   // 監聽來自 Navbar 的展開事件
@@ -261,13 +323,13 @@ export function AdminNavbar() {
           <span className="text-sm font-semibold text-foreground">管理後台</span>
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setIsDragMode((v) => !v)}
+              onClick={() => isDragMode ? handleExitDragMode() : setIsDragMode(true)}
               className={`text-xs px-2 py-1 rounded-md transition-colors border ${
                 isDragMode
                   ? "bg-primary text-primary-foreground border-primary"
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground border-border"
               }`}
-              title={isDragMode ? "完成排序" : "拖曳排序"}
+              title={isDragMode ? "完成排序/隱藏" : "排序 / 隱藏選單項目"}
             >
               {isDragMode ? "完成" : "排序"}
             </button>
@@ -292,7 +354,7 @@ export function AdminNavbar() {
               items={sortedItems.map((i) => i.path)}
               strategy={verticalListSortingStrategy}
             >
-              {sortedItems.map((item) => {
+              {visibleItems.map((item) => {
                 const isActive =
                   location === item.path ||
                   (item.path !== "/admin" && location.startsWith(item.path));
@@ -306,6 +368,8 @@ export function AdminNavbar() {
                       closeSidebar();
                     }}
                     isDragMode={isDragMode}
+                    isHidden={hiddenItems.includes(item.path)}
+                    onToggleHide={handleToggleHide}
                   />
                 );
               })}
@@ -317,7 +381,10 @@ export function AdminNavbar() {
         {isDragMode && (
           <div className="px-3 py-2 border-t border-border shrink-0 bg-muted/30">
             <p className="text-xs text-muted-foreground">
-              {saveSidebarOrderMutation.isPending ? '儲存中...' : '拖曳左側圖示調整順序，已自動儲存到雲端'}
+              {saveSidebarOrderMutation.isPending
+                ? '儲存中...'
+                : `拖曳排序；點 👁 隱藏/顯示項目（已隱藏 ${hiddenItems.length} 個）`
+              }
             </p>
           </div>
         )}

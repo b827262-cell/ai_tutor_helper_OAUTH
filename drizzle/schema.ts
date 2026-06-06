@@ -2918,6 +2918,7 @@ export const userPreferences = mysqlTable("user_preferences", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("user_id").notNull().unique(),
   sidebarOrder: text("sidebar_order"), // JSON 字串，儲存側欄選單路徑順序陣列
+  sidebarHidden: text("sidebar_hidden"), // JSON 字串，儲存被隱藏的側欄選單路徑陣列
   updatedAt: bigint("updated_at", { mode: "number" }),
 });
 export type UserPreferences = typeof userPreferences.$inferSelect;
