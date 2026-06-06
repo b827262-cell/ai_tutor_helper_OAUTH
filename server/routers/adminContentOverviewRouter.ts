@@ -148,6 +148,7 @@ export const adminContentWrongAnswersRouter = {
         db
           .select({
             id: practiceWrongBook.id,
+            questionId: practiceWrongBook.questionId,
             question: practiceWrongBook.questionText,
             options: practiceWrongBook.options,
             correctAnswer: practiceWrongBook.correctAnswer,
@@ -477,32 +478,36 @@ export const adminContentStatsRouter = {
     return rows;
   }),
 
-  /** 錯題最多的章節 Top 10 */
+  /** 錯題最多的章節 Top 10（來自 practice_wrong_book） */
   topWrongChapters: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new Error("資料庫連接失敗");
 
     const rows = await db
       .select({
-        chapterId: smartBookWrongAnswers.chapterId,
-        chapterTitle: smartBookChapters.title,
-        bookId: smartBookWrongAnswers.bookId,
+        chapterTitle: practiceWrongBook.chapterName,
+        bookId: practiceWrongBook.bookId,
         bookTitle: smartBooks.title,
         wrongCount: count(),
       })
-      .from(smartBookWrongAnswers)
-      .leftJoin(smartBookChapters, eq(smartBookChapters.id, smartBookWrongAnswers.chapterId))
-      .leftJoin(smartBooks, eq(smartBooks.id, smartBookWrongAnswers.bookId))
+      .from(practiceWrongBook)
+      .leftJoin(smartBooks, eq(smartBooks.id, practiceWrongBook.bookId))
+      .where(sql`${practiceWrongBook.chapterName} IS NOT NULL`)
       .groupBy(
-        smartBookWrongAnswers.chapterId,
-        smartBookWrongAnswers.bookId,
-        smartBookChapters.title,
+        practiceWrongBook.chapterName,
+        practiceWrongBook.bookId,
         smartBooks.title
       )
       .orderBy(desc(count()))
       .limit(10);
 
-    return rows;
+    return rows.map(r => ({
+      chapterId: null,
+      chapterTitle: r.chapterTitle,
+      bookId: r.bookId,
+      bookTitle: r.bookTitle,
+      wrongCount: r.wrongCount,
+    }));
   }),
 
   /** 取得所有書本清單（供篩選用） */
