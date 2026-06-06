@@ -10,6 +10,13 @@ import { getDb } from "../db";
 import { pageAiResponseCache, smartBooks } from "../../drizzle/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
+import * as OpenCC from "opencc-js";
+
+const _s2twConverter = OpenCC.Converter({ from: 'cn', to: 'tw' });
+function toTraditional(text: string): string {
+  if (!text) return text;
+  try { return _s2twConverter(text); } catch { return text; }
+}
 
 export const PAGE_MARKDOWN_TYPE = "page_markdown";
 
@@ -164,8 +171,8 @@ export const ocrImageText = adminProcedure
         },
       ],
     });
-    const text = response?.choices?.[0]?.message?.content ?? "";
-    return { text: text.trim() };
+    const raw = response?.choices?.[0]?.message?.content ?? "";
+    return { text: toTraditional(raw.trim()) };
   });
 
 export const PAGE_RAW_TEXT_TYPE = "page_raw_text";
@@ -255,7 +262,7 @@ export const ocrPageNumber = adminProcedure
       const parsed = JSON.parse(text);
       return {
         pageNumber: typeof parsed.pageNumber === 'number' ? parsed.pageNumber : parseInt(String(parsed.pageNumber || '0'), 10),
-        sectionTitle: parsed.sectionTitle || '',
+        sectionTitle: toTraditional(parsed.sectionTitle || ''),
         match: parsed.match ?? null,
       };
     } catch {
@@ -302,7 +309,7 @@ export const ocrSectionTitles = adminProcedure
     const text = (response?.choices?.[0]?.message?.content ?? "").trim();
     try {
       const parsed = JSON.parse(text);
-      const titles: Array<{ index: number; title: string }> = parsed.titles || [];
+      const titles: Array<{ index: number; title: string }> = (parsed.titles || []).map((t: { index: number; title: string }) => ({ ...t, title: toTraditional(t.title) }));
       return { titles, raw: text };
     } catch {
       return { titles: [], raw: text };

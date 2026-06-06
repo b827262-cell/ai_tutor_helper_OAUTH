@@ -48,8 +48,17 @@ import * as path from "path";
 import * as os from "os";
 import { createHash } from "crypto";
 import { createRequire } from "module";
+import * as OpenCC from "opencc-js";
 
 const execAsync = promisify(exec);
+
+// 簡體→繁體轉換器（s2twp：簡體→台灣繁體，含詞彙對應）
+const _s2twConverter = OpenCC.Converter({ from: 'cn', to: 'tw' });
+/** 將文字中的簡體字轉為繁體中文（台灣用字） */
+function toTraditional(text: string): string {
+  if (!text) return text;
+  try { return _s2twConverter(text); } catch { return text; }
+}
 
 /**
  * 對 PDF URL 中的中文檔名做 URL 編碼
@@ -172,7 +181,7 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
       const actualPages = detectedPages > 0 ? detectedPages : validPages.length;
       for (let p = 0; p < validPages.length; p++) {
         const bookPage = p + 1;
-        const pageText = validPages[p].trim();
+        const pageText = toTraditional(validPages[p].trim());
         const startChar = fullText.length;
         fullText += pageText + '\n';
         const endChar = fullText.length;
@@ -200,7 +209,7 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
       pageIndex.length = 0;
       for (let p = 0; p < numPages; p++) {
         const bookPage = p + 1;
-        const pageText = totalText.slice(p * charsPerPage, (p + 1) * charsPerPage).trim();
+        const pageText = toTraditional(totalText.slice(p * charsPerPage, (p + 1) * charsPerPage).trim());
         const startChar = fullText.length;
         fullText += pageText + '\n';
         const endChar = fullText.length;
