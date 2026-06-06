@@ -947,31 +947,7 @@ export default function AdminSmartBookUnitQA() {
                 );
               })()}
               <div className="ml-auto flex gap-2">
-                <Button
-                  variant="outline" size="sm"
-                  onClick={() => { setReformatResult(null); setReformatDryRun(true); setShowReformatDialog(true); }}
-                  className="border-amber-300 text-amber-700 hover:bg-amber-50"
-                  disabled={reformatMutation.isPending}
-                  title="將口語化的知識點問題批次改寫為正式學術格式"
-                >
-                  {reformatMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />整理中...</>
-                  ) : (
-                    <>✏️ 重新整理格式</>
-                  )}
-                </Button>
-                <Button
-                  variant="outline" size="sm"
-                  onClick={() => { setBatchGenResult(null); setShowBatchGenDialog(true); }}
-                  className="border-purple-300 text-purple-700 hover:bg-purple-50"
-                  disabled={batchGenerateMutation.isPending}
-                >
-                  {batchGenerateMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />批次生成中...</>
-                  ) : (
-                    <><Sparkles className="w-4 h-4 mr-1" />全書批次生成</>
-                  )}
-                </Button>
+                {/* 隱藏：重新整理格式、全書批次生成、預生成對話腳本、清空我的進度、全部清除 */}
                 <Button
                   variant="outline" size="sm"
                   onClick={() => setShowLessonGenDialog(true)}
@@ -979,21 +955,9 @@ export default function AdminSmartBookUnitQA() {
                   disabled={generateLessonsMutation.isPending}
                 >
                   {generateLessonsMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
                   ) : (
-                    <><Sparkles className="w-4 h-4 mr-1" />AI 一鍵生成知識點</>
-                  )}
-                </Button>
-                <Button
-                  variant="outline" size="sm"
-                  onClick={() => setShowScriptGenDialog(true)}
-                  className="border-teal-300 text-teal-700 hover:bg-teal-50"
-                  disabled={generateScriptsMutation.isPending || scriptGenPolling}
-                >
-                  {(generateScriptsMutation.isPending || scriptGenPolling) ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成腳本中... {scriptGenProgress ? `${scriptGenProgress.current}/${scriptGenProgress.total}` : ''}</>
-                  ) : (
-                    <><Sparkles className="w-4 h-4 mr-1" />預生成對話腳本</>
+                    <><Sparkles className="w-4 h-4 mr-1" />一鍵生成知識點</>
                   )}
                 </Button>
                 <Button
@@ -1043,15 +1007,8 @@ export default function AdminSmartBookUnitQA() {
                   ) : isBatchGeneratingQuiz ? (
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
                   ) : (
-                    <>🎯 批次生成選擇題</>
+                    <>🎯 一鍵生成選擇題</>
                   )}
-                </Button>
-                <Button size="sm" onClick={() => {
-                  setScreenshotBase64("");
-                  setScreenshotHint("");
-                  setShowScreenshotDialog(true);
-                }}>
-                  <Plus className="w-4 h-4 mr-1" />手動新增
                 </Button>
                 <Button
                   variant="outline" size="sm"
@@ -1069,52 +1026,6 @@ export default function AdminSmartBookUnitQA() {
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />發布中...</>
                   ) : (
                     <><CheckCircle className="w-4 h-4 mr-1" />一鍵全部發布</>
-                  )}
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-orange-300 text-orange-600 hover:bg-orange-50 text-xs"
-                  title="清空管理員自己的學習進度，方便測試學生視角"
-                  onClick={() => {
-                    const scope = lessonSelectedChapterId ? '此章節' : '整本書';
-                    if (confirm(`確定清空「${scope}」的學習進度？（只清空管理員自己的進度，不影響學生）`))
-                      resetMyProgressMutation.mutate({
-                        bookId,
-                        chapterId: lessonSelectedChapterId,
-                      });
-                  }}
-                  disabled={resetMyProgressMutation.isPending}
-                >
-                  {resetMyProgressMutation.isPending ? (
-                    <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清空中...</>
-                  ) : (
-                    <>🔄 清空我的進度</>
-                  )}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-red-300 text-red-600 hover:bg-red-50 text-xs"
-                  title="刪除所有知識點，方便重新生成"
-                  onClick={() => {
-                    const scope = lessonSelectedChapterId === -1 ? '孤兒知識點（已失效章節）' : lessonSelectedChapterId ? '此章節' : '整本書';
-                    const count = lessonPointsList.length;
-                    if (count === 0) { toast.info('目前沒有知識點可以清除'); return; }
-                    if (confirm(`確定要刪除「${scope}」的全部 ${count} 個知識點？此操作無法復原。`)) {
-                      clearAllLessonsMutation.mutate({
-                        bookId,
-                        chapterId: lessonSelectedChapterId,
-                      });
-                    }
-                  }}
-                  disabled={clearAllLessonsMutation.isPending}
-                >
-                  {clearAllLessonsMutation.isPending ? (
-                    <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清除中...</>
-                  ) : (
-                    <>🗑️ 全部清除</>
                   )}
                 </Button>
               </div>
