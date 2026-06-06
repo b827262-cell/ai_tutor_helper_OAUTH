@@ -1,11 +1,12 @@
 /**
  * FloatingVideoWindow - 自製可拖曳影片浮動視窗
  * 取代瀏覽器原生 PiP，支援截圖裁切（含SRT字幕）和倍速控制
+ * 支援 Mouse 和 Touch（iPad/手機）拖曳
  */
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
-import { X, Minimize2, Maximize2, Camera, ChevronsUp, ChevronsDown } from "lucide-react";
+import { X, Minimize2, Maximize2, Camera } from "lucide-react";
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -84,7 +85,7 @@ export default function FloatingVideoWindow({
     videoRef.current?.setPlaybackRate(rate);
   }, []);
 
-  // 拖曳標題列
+  // ── 拖曳標題列（Mouse） ──
   const handleTitleMouseDown = useCallback((e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button")) return;
     dragRef.current = { startX: e.clientX, startY: e.clientY, origX: winPos.x, origY: winPos.y };
@@ -108,7 +109,32 @@ export default function FloatingVideoWindow({
     document.addEventListener("mouseup", onUp);
   }, [winPos, winSize.w]);
 
-  // 調整大小（右下角）
+  // ── 拖曳標題列（Touch，iPad 支援） ──
+  const handleTitleTouchStart = useCallback((e: React.TouchEvent) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const touch = e.touches[0];
+    dragRef.current = { startX: touch.clientX, startY: touch.clientY, origX: winPos.x, origY: winPos.y };
+    const onMove = (ev: TouchEvent) => {
+      if (!dragRef.current) return;
+      ev.preventDefault(); // 防止頁面滾動
+      const t = ev.touches[0];
+      const dx = t.clientX - dragRef.current.startX;
+      const dy = t.clientY - dragRef.current.startY;
+      setWinPos({
+        x: Math.max(0, Math.min(window.innerWidth - winSize.w, dragRef.current.origX + dx)),
+        y: Math.max(0, Math.min(window.innerHeight - 60, dragRef.current.origY + dy)),
+      });
+    };
+    const onEnd = () => {
+      dragRef.current = null;
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onEnd);
+    };
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("touchend", onEnd);
+  }, [winPos, winSize.w]);
+
+  // ── 調整大小（Mouse） ──
   const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     resizeRef.current = { startX: e.clientX, startY: e.clientY, origW: winSize.w, origH: winSize.h };
@@ -132,6 +158,31 @@ export default function FloatingVideoWindow({
     document.addEventListener("mouseup", onUp);
   }, [winSize, winPos.y]);
 
+  // ── 調整大小（Touch，iPad 支援） ──
+  const handleResizeTouchStart = useCallback((e: React.TouchEvent) => {
+    e.stopPropagation();
+    const touch = e.touches[0];
+    resizeRef.current = { startX: touch.clientX, startY: touch.clientY, origW: winSize.w, origH: winSize.h };
+    const onMove = (ev: TouchEvent) => {
+      if (!resizeRef.current) return;
+      ev.preventDefault();
+      const t = ev.touches[0];
+      const dw = t.clientX - resizeRef.current.startX;
+      const dh = t.clientY - resizeRef.current.startY;
+      setWinSize({
+        w: Math.max(320, resizeRef.current.origW + dw),
+        h: Math.max(220, Math.min(window.innerHeight - winPos.y - 10, resizeRef.current.origH + dh)),
+      });
+    };
+    const onEnd = () => {
+      resizeRef.current = null;
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onEnd);
+    };
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("touchend", onEnd);
+  }, [winSize, winPos.y]);
+
   return createPortal(
     <div
       className="fixed flex flex-col shadow-2xl border border-zinc-700 rounded-lg overflow-hidden bg-zinc-900"
@@ -145,10 +196,11 @@ export default function FloatingVideoWindow({
         zIndex,
       }}
     >
-      {/* 標題列 */}
+      {/* 標題列（可拖曳，支援 Mouse + Touch） */}
       <div
         className="flex items-center gap-1.5 px-2 py-1.5 bg-zinc-800 border-b border-zinc-700 cursor-move select-none flex-shrink-0"
         onMouseDown={handleTitleMouseDown}
+        onTouchStart={handleTitleTouchStart}
       >
         {/* 影片圖示 */}
         <span className="text-xs text-zinc-400 mr-1">🎬</span>
@@ -235,13 +287,19 @@ export default function FloatingVideoWindow({
         </div>
       )}
 
-      {/* 右下角調整大小把手 */}
+      {/* 右下角調整大小把手（支援 Mouse + Touch） */}
       {!minimized && (
         <div
-          className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
+          className="absolute bottom-0 right-0 w-6 h-6 cursor-se-resize z-10 flex items-end justify-end pb-0.5 pr-0.5"
           style={{ background: "transparent" }}
           onMouseDown={handleResizeMouseDown}
-        />
+          onTouchStart={handleResizeTouchStart}
+        >
+          {/* 視覺提示：右下角三角形 */}
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M10 0 L10 10 L0 10 Z" fill="rgba(255,255,255,0.2)" />
+          </svg>
+        </div>
       )}
     </div>,
     document.body
