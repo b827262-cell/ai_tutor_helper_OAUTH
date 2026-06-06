@@ -1102,21 +1102,24 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
 
     const questionText = question.trim() || (questionMode === "screenshot" ? "請看這張截圖，幫我解釋圖中的內容" : "");
 
-    const resp = await askQuestion.mutateAsync({
-      unitId,
-      currentSec,
-      question: questionText,
-      imageUrl,
-    });
-    setAnswer(typeof resp.answer === 'string' ? resp.answer : String(resp.answer));
-    // 截圖模式：lastImageUrl 存 screenshotDataUrl（不存 S3 url，縮圖用 dataUrl）
-    setLastImageUrl(questionMode === "screenshot" ? screenshotDataUrl ?? undefined : imageUrl);
-    setLastQuestion(questionText);
-    setQuestion("");
-    // 追問後重置收藏狀態，讓使用者可以再次收藏新的問答
-    setIsSaved(false);
-    // 截圖模式不清除 screenshotDataUrl，讓截圖保留在上方
-    if (questionMode === "text") setPastedImage(null);
+    try {
+      const resp = await askQuestion.mutateAsync({
+        unitId,
+        currentSec,
+        question: questionText,
+        imageUrl,
+      });
+      setAnswer(typeof resp.answer === 'string' ? resp.answer : String(resp.answer));
+      // 截圖模式：lastImageUrl 存 screenshotDataUrl（不存 S3 url，縮圖用 dataUrl）
+      setLastImageUrl(questionMode === "screenshot" ? screenshotDataUrl ?? undefined : imageUrl);
+      setLastQuestion(questionText);
+      setQuestion("");
+      // 截圖模式不清除 screenshotDataUrl，讓截圖保留在上方
+      if (questionMode === "text") setPastedImage(null);
+    } finally {
+      // 追問後無論成功或失敗，都重置收藏狀態，讓使用者可以再次收藏新的問答
+      setIsSaved(false);
+    }
   };
 
   if (!unit) {
@@ -2355,8 +2358,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
           setLastImageUrl(undefined);
           setLastQuestion("");
           setQuestion("");
-          // 關閉 Dialog 後自動恢復影片播放
-          videoPlayerRef.current?.play();
+          // 關閉 Dialog 後：若懸浮視窗仍開著，不恢復主播放器
+          if (!showFloatingVideo) videoPlayerRef.current?.play();
         }
       }}>
         <DialogContent
@@ -2397,8 +2400,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 color: '#6b7280', touchAction: 'manipulation'
               }}
-              onPointerDown={(e) => { e.preventDefault(); setShowQuestion(false); videoPlayerRef.current?.play(); }}
-              onClick={() => { setShowQuestion(false); videoPlayerRef.current?.play(); }}
+              onPointerDown={(e) => { e.preventDefault(); setShowQuestion(false); if (!showFloatingVideo) videoPlayerRef.current?.play(); }}
+              onClick={() => { setShowQuestion(false); if (!showFloatingVideo) videoPlayerRef.current?.play(); }}
               aria-label="關閉"
             >
               <X className="w-5 h-5" />
