@@ -2661,6 +2661,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   }); // A4 比例（約 1:1.414）
   const noteWinDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const noteWinResizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
+  // 筆記視窗層級：'base'(9999) | 'front'(10003) | 'back'(9995)
+  const [noteLayer, setNoteLayer] = useState<'base' | 'front' | 'back'>('base');
+  const [showNoteLayerMenu, setShowNoteLayerMenu] = useState(false);
+  const noteLayerZ = noteLayer === 'front' ? 10003 : noteLayer === 'back' ? 9995 : 9999;
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
   const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
   // 頁數已滿對話框狀態
@@ -3871,8 +3875,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {/* PDF 圖片筆記浮動視窗畫板（僅 iPad 端使用，電腦端改用全域 FloatingNotepad） */}
       {pdfDrawingOpen && isTouchDevice && (
         <div
-          className="fixed z-50 flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
-          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)' }}
+          className="fixed flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
+          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)', zIndex: noteLayerZ }}
         >
           {/* 浮動視窗標題列（拖曳手柄） */}
           <div
@@ -3927,15 +3931,66 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {!isTouchDevice && (
               <button
                 className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
-                title="最小化"
+                title="預設大小"
                 onClick={() => { const maxH = Math.max(400, window.innerHeight - noteWinPos.y - 10); setNoteWinSize({ w: 620, h: Math.min(880, maxH) }); }}
               >↺ 預設大小</button>
               )}
+
+              {/* 置前/置後層級選單 */}
+              <div className="relative">
+                <button
+                  className={`p-1.5 rounded transition-colors text-xs ${
+                    noteLayer !== 'base' ? 'bg-blue-600 text-white' : 'hover:bg-muted text-muted-foreground'
+                  }`}
+                  title="層級設定（置前/置後）"
+                  onClick={(e) => { e.stopPropagation(); setShowNoteLayerMenu(v => !v); }}
+                  onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setShowNoteLayerMenu(v => !v); }}
+                >
+                  ≡
+                </button>
+                {showNoteLayerMenu && (
+                  <div
+                    className="absolute right-0 top-full mt-1 bg-background border border-border rounded shadow-lg z-[10010] min-w-[90px]"
+                    data-note-layer-menu
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      className={`w-full text-left px-3 py-2 text-sm transition-colors ${
+                        noteLayer === 'front' ? 'bg-blue-600 text-white' : 'text-foreground hover:bg-muted'
+                      }`}
+                      onClick={() => { setNoteLayer(v => v === 'front' ? 'base' : 'front'); setShowNoteLayerMenu(false); }}
+                      onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setNoteLayer(v => v === 'front' ? 'base' : 'front'); setShowNoteLayerMenu(false); }}
+                    >
+                      {noteLayer === 'front' ? '✓ 置前' : '置前'}
+                    </button>
+                    <button
+                      className={`w-full text-left px-3 py-2 text-sm transition-colors ${
+                        noteLayer === 'back' ? 'bg-zinc-500 text-white' : 'text-foreground hover:bg-muted'
+                      }`}
+                      onClick={() => { setNoteLayer(v => v === 'back' ? 'base' : 'back'); setShowNoteLayerMenu(false); }}
+                      onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setNoteLayer(v => v === 'back' ? 'base' : 'back'); setShowNoteLayerMenu(false); }}
+                    >
+                      {noteLayer === 'back' ? '✓ 置後' : '置後'}
+                    </button>
+                    {noteLayer !== 'base' && (
+                      <button
+                        className="w-full text-left px-3 py-2 text-sm text-muted-foreground hover:bg-muted transition-colors border-t border-border"
+                        onClick={() => { setNoteLayer('base'); setShowNoteLayerMenu(false); }}
+                        onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setNoteLayer('base'); setShowNoteLayerMenu(false); }}
+                      >
+                        恢復預設
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button
                 className="w-9 h-9 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                 style={{ touchAction: 'manipulation' }}
                 title="關閉"
                 onClick={() => setShowDrawingCloseConfirm(true)}
+                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setShowDrawingCloseConfirm(true); }}
               >×</button>
             </div>
           </div>
