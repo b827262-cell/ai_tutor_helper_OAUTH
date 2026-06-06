@@ -947,7 +947,7 @@ export default function AdminSmartBookUnitQA() {
                 );
               })()}
               <div className="ml-auto flex gap-2">
-                {/* 隱藏：重新整理格式、全書批次生成、預生成對話腳本、清空我的進度、全部清除 */}
+                {/* 隱藏：重新整理格式、預生成對話腳本、清空我的進度、全部清除 */}
                 <Button
                   variant="outline" size="sm"
                   onClick={() => setShowLessonGenDialog(true)}
@@ -958,6 +958,18 @@ export default function AdminSmartBookUnitQA() {
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 mr-1" />一鍵生成知識點</>
+                  )}
+                </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => { setBatchGenResult(null); setShowBatchGenDialog(true); }}
+                  className="border-purple-300 text-purple-700 hover:bg-purple-50"
+                  disabled={batchGenerateMutation.isPending}
+                >
+                  {batchGenerateMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />批次生成中...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-1" />一鍵全書批次生成</>
                   )}
                 </Button>
                 <Button
