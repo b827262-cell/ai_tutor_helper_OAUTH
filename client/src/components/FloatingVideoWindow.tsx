@@ -6,7 +6,7 @@
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
-import { X, Minimize2, Maximize2, Camera } from "lucide-react";
+import { X, Minimize2, Maximize2, Camera, MoreVertical, Layers } from "lucide-react";
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -47,6 +47,8 @@ export default function FloatingVideoWindow({
   const [minimized, setMinimized] = useState(false);
   // 層級：'base' | 'front' | 'back'
   const [layer, setLayer] = useState<'base' | 'front' | 'back'>('base');
+  // 更多選單（置前/置後）
+  const [showLayerMenu, setShowLayerMenu] = useState(false);
 
   const zIndex = layer === 'front' ? Z_FRONT : layer === 'back' ? Z_BACK : Z_BASE;
 
@@ -77,6 +79,18 @@ export default function FloatingVideoWindow({
       videoRef.current?.pause();
     };
   }, []);
+
+  // 點擊外部關閉層級選單
+  useEffect(() => {
+    if (!showLayerMenu) return;
+    const handler = () => setShowLayerMenu(false);
+    document.addEventListener('mousedown', handler);
+    document.addEventListener('touchstart', handler);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('touchstart', handler);
+    };
+  }, [showLayerMenu]);
 
   // 倍速
   const handleSetRate = useCallback((rate: number) => {
@@ -208,31 +222,51 @@ export default function FloatingVideoWindow({
 
         {/* 截圖按鈕 */}
         <button
-          className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors"
+          className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors flex-shrink-0"
           title="截圖目前畫面（含字幕上下文）"
           onClick={handleCapture}
         >
           <Camera className="w-3 h-3" />
-          截圖
+          <span className="hidden sm:inline">截圖</span>
         </button>
 
-        {/* 置前按鈕 */}
-        <button
-          className={`text-xs px-2 py-0.5 rounded transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
-          title={layer === 'front' ? "已置前（點擊恢復預設）" : "置前（顯示在筆記視窗上方）"}
-          onClick={() => setLayer(v => v === 'front' ? 'base' : 'front')}
-        >
-          置前
-        </button>
-
-        {/* 置後按鈕 */}
-        <button
-          className={`text-xs px-2 py-0.5 rounded transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
-          title={layer === 'back' ? "已置後（點擊恢復預設）" : "置後（顯示在筆記視窗下方）"}
-          onClick={() => setLayer(v => v === 'back' ? 'base' : 'back')}
-        >
-          置後
-        </button>
+        {/* 置前/置後：合併為下拉選單，節省空間 */}
+        <div className="relative flex-shrink-0">
+          <button
+            className={`p-1 rounded transition-colors ${layer !== 'base' ? 'bg-blue-600 text-white' : 'hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+            title="層級設定（置前/置後）"
+            onClick={(e) => { e.stopPropagation(); setShowLayerMenu(v => !v); }}
+          >
+            <Layers className="w-3.5 h-3.5" />
+          </button>
+          {showLayerMenu && (
+            <div
+              className="absolute right-0 top-full mt-1 bg-zinc-800 border border-zinc-600 rounded shadow-lg z-50 min-w-[80px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
+                onClick={() => { setLayer(v => v === 'front' ? 'base' : 'front'); setShowLayerMenu(false); }}
+              >
+                {layer === 'front' ? '✓ 置前' : '置前'}
+              </button>
+              <button
+                className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
+                onClick={() => { setLayer(v => v === 'back' ? 'base' : 'back'); setShowLayerMenu(false); }}
+              >
+                {layer === 'back' ? '✓ 置後' : '置後'}
+              </button>
+              {layer !== 'base' && (
+                <button
+                  className="w-full text-left px-3 py-1.5 text-xs text-zinc-400 hover:bg-zinc-700 transition-colors border-t border-zinc-600"
+                  onClick={() => { setLayer('base'); setShowLayerMenu(false); }}
+                >
+                  恢復預設
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* 最小化/還原 */}
         <button
