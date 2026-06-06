@@ -6973,10 +6973,10 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     onSuccess: () => { toast.success('已刪除'); utils.pdfImageNotes.listByBook.invalidate(); },
     onError: (e) => toast.error('刪除失敗：' + e.message),
   });
-  const videoQAInput = useMemo(() => subjectId ? { subjectId } : undefined, [subjectId]);
+  const videoQAInput = useMemo(() => subjectId ? { subjectId } : (bookId ? { bookId } : undefined), [subjectId, bookId]);
   const { data: videoSavedQAList = [], isLoading: videoQALoading, refetch: refetchVideoQA } = trpc.videoCourseStudent.listSavedQA.useQuery(
-    videoQAInput ?? {} as { subjectId?: number },
-    { enabled: !!subjectId }
+    videoQAInput ?? {} as { subjectId?: number; bookId?: number },
+    { enabled: !!subjectId || !!bookId }
   );
   const deleteVideoQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation({
     onSuccess: () => { toast.success('已刪除'); utils.videoCourseStudent.listSavedQA.invalidate(); },
@@ -7247,13 +7247,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     // 先把 \r\n 統一成 \n
     const normalized = raw.replace(/\r\n/g, '\n');
     const rawLines = normalized.split('\n');
-    const lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[] }[] = [];
+    const lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[]; imageUrl?: string }[] = [];
     let offset = 0;
     for (const rawLine of rawLines) {
       let text = rawLine;
       let style = 'normal';
+      let imageUrl: string | undefined;
+      // 圖片語法 ![alt](url)
+      const imgMatch = text.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgMatch) { imageUrl = imgMatch[2]; style = 'image'; text = ''; }
       // 標題
-      if (/^###\s+/.test(text)) { text = text.replace(/^###\s+/, ''); style = 'h3'; }
+      else if (/^###\s+/.test(text)) { text = text.replace(/^###\s+/, ''); style = 'h3'; }
       else if (/^##\s+/.test(text)) { text = text.replace(/^##\s+/, ''); style = 'h2'; }
       else if (/^#\s+/.test(text)) { text = text.replace(/^#\s+/, ''); style = 'h1'; }
       // 列表符號（保留文字，移除 * / - 前綴）
@@ -7283,7 +7287,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       plainText = text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
       // 移除行內 code backtick
       plainText = plainText.replace(/`([^`]+)`/g, '$1');
-      lines.push({ text: plainText, style, startOffset: offset, inlineBolds });
+      lines.push({ text: plainText, style, startOffset: offset, inlineBolds, imageUrl });
       offset += plainText.length + 1; // +1 for \n
     }
     const plainText = lines.map(l => l.text).join('\n');
@@ -7406,13 +7410,14 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       return (
         <div style={{ lineHeight: 1.9 }}>
           {parsed.lines.map((line, li) => {
-            const { text, style, startOffset, inlineBolds } = line;
+            const { text, style, startOffset, inlineBolds, imageUrl } = line as typeof line & { imageUrl?: string };
             const children = applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
             // data-line-start 用於精確計算 offset
+            if (style === 'image' && imageUrl) return <div key={li} style={{ margin: '8px 0', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}><img src={imageUrl} alt="截圖" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', display: 'block' }} /></div>;
             if (style === 'h1') return <h2 key={li} data-line-start={startOffset} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
             if (style === 'h2') return <h3 key={li} data-line-start={startOffset} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
             if (style === 'h3') return <h4 key={li} data-line-start={startOffset} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
-            if (style === 'list') return <div key={li} data-line-start={startOffset} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}></span><span>{children}</span></div>;
+            if (style === 'list') return <div key={li} data-line-start={startOffset} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}>•</span><span>{children}</span></div>;
             if (!text.trim()) return <div key={li} data-line-start={startOffset} style={{ height: 8 }} />; // 空行
             return <p key={li} data-line-start={startOffset} style={{ marginBottom: 4 }}>{children}</p>;
           })}

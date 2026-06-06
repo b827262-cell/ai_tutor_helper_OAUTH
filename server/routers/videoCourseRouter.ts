@@ -1477,14 +1477,23 @@ export const videoCourseStudentRouter = router({
 
   listSavedQA: protectedProcedure
     .input((input: unknown) => {
-      const i = input as { unitId?: number; subjectId?: number } | undefined;
+      const i = input as { unitId?: number; subjectId?: number; bookId?: number } | undefined;
       return i ?? {};
     })
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      const typedInput = input as { unitId?: number; subjectId?: number };
-      const { videoUnits, tutorSubjectVideoCourses } = await import('../../drizzle/schema');
-      if (typedInput.subjectId) {
+      const typedInput = input as { unitId?: number; subjectId?: number; bookId?: number };
+      const { videoUnits, tutorSubjectVideoCourses, tutorSubjectBooks } = await import('../../drizzle/schema');
+      // 若有 bookId，先查出對應的 subjectId
+      let resolvedSubjectId = typedInput.subjectId;
+      if (!resolvedSubjectId && typedInput.bookId) {
+        const bookRow = await db.select({ subjectId: tutorSubjectBooks.subjectId })
+          .from(tutorSubjectBooks)
+          .where(eq(tutorSubjectBooks.smartBookId, typedInput.bookId))
+          .limit(1);
+        if (bookRow.length > 0) resolvedSubjectId = bookRow[0].subjectId ?? undefined;
+      }
+      if (resolvedSubjectId) {
         // 有 subjectId：透過 tutor_subject_video_courses 中間表找到對應的 video_course_id，再 JOIN video_units
         const rows = await db
           .select({ savedQa })
@@ -1492,7 +1501,7 @@ export const videoCourseStudentRouter = router({
           .innerJoin(videoUnits, eq(savedQa.unitId, videoUnits.id))
           .innerJoin(tutorSubjectVideoCourses, and(
             eq(videoUnits.courseId, tutorSubjectVideoCourses.videoCourseId),
-            eq(tutorSubjectVideoCourses.subjectId, typedInput.subjectId)
+            eq(tutorSubjectVideoCourses.subjectId, resolvedSubjectId)
           ))
           .where(eq(savedQa.userId, ctx.user.id))
           .orderBy(desc(savedQa.createdAt));
