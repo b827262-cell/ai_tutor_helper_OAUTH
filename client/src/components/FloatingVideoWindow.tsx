@@ -80,22 +80,13 @@ export default function FloatingVideoWindow({
     };
   }, []);
 
-  // 點擊外部關閉層級選單（用 setTimeout 延遲綁定，避免開啟當下的 touchstart 立即觸發關閉）
+  // 點擊外部關閉層級選單
   useEffect(() => {
     if (!showLayerMenu) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const handler = (e: Event) => {
-      // 若點擊的是選單內部，不關閉
-      const target = e.target as HTMLElement;
-      if (target.closest('[data-layer-menu]')) return;
-      setShowLayerMenu(false);
-    };
-    timer = setTimeout(() => {
-      document.addEventListener('mousedown', handler);
-      document.addEventListener('touchstart', handler);
-    }, 100);
+    const handler = () => setShowLayerMenu(false);
+    document.addEventListener('mousedown', handler);
+    document.addEventListener('touchstart', handler);
     return () => {
-      clearTimeout(timer);
       document.removeEventListener('mousedown', handler);
       document.removeEventListener('touchstart', handler);
     };
@@ -236,6 +227,7 @@ export default function FloatingVideoWindow({
           onClick={handleCapture}
         >
           <Camera className="w-3 h-3" />
+          <span className="hidden sm:inline">截圖</span>
         </button>
 
         {/* 置前/置後：合併為下拉選單，節省空間 */}
@@ -250,28 +242,24 @@ export default function FloatingVideoWindow({
           {showLayerMenu && (
             <div
               className="absolute right-0 top-full mt-1 bg-zinc-800 border border-zinc-600 rounded shadow-lg z-50 min-w-[80px]"
-              data-layer-menu
               onClick={(e) => e.stopPropagation()}
             >
               <button
-                className={`w-full text-left px-3 py-2 text-sm transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
+                className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${layer === 'front' ? 'bg-blue-600 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
                 onClick={() => { setLayer(v => v === 'front' ? 'base' : 'front'); setShowLayerMenu(false); }}
-                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setLayer(v => v === 'front' ? 'base' : 'front'); setShowLayerMenu(false); }}
               >
                 {layer === 'front' ? '✓ 置前' : '置前'}
               </button>
               <button
-                className={`w-full text-left px-3 py-2 text-sm transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
+                className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${layer === 'back' ? 'bg-zinc-500 text-white' : 'text-zinc-200 hover:bg-zinc-700'}`}
                 onClick={() => { setLayer(v => v === 'back' ? 'base' : 'back'); setShowLayerMenu(false); }}
-                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setLayer(v => v === 'back' ? 'base' : 'back'); setShowLayerMenu(false); }}
               >
                 {layer === 'back' ? '✓ 置後' : '置後'}
               </button>
               {layer !== 'base' && (
                 <button
-                  className="w-full text-left px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-700 transition-colors border-t border-zinc-600"
+                  className="w-full text-left px-3 py-1.5 text-xs text-zinc-400 hover:bg-zinc-700 transition-colors border-t border-zinc-600"
                   onClick={() => { setLayer('base'); setShowLayerMenu(false); }}
-                  onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setLayer('base'); setShowLayerMenu(false); }}
                 >
                   恢復預設
                 </button>
