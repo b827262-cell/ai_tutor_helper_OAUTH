@@ -294,21 +294,11 @@ function PdfViewer({
           {/* canvas 始終存在於 DOM，避免條件渲染導致 ref 在 useEffect 後才 mount */}
           <div style={{ position: 'relative', display: loading ? 'none' : 'inline-block' }}>
             <canvas ref={canvasRef} className="shadow-lg" />
-            {/* 文字層：疊加在 canvas 上方，透明但可選取 */}
+            {/* 文字層：疊加在 canvas 上方，透明但可選取（使用 pdfjs 官方 CSS） */}
             <div
               ref={textLayerRef}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                overflow: 'hidden',
-                opacity: 0.2,
-                lineHeight: 1,
-                userSelect: 'text',
-                WebkitUserSelect: 'text',
-                cursor: 'text',
-              }}
               className="textLayer"
+              style={{ position: 'absolute', top: 0, left: 0 }}
             />
           </div>
         </div>
