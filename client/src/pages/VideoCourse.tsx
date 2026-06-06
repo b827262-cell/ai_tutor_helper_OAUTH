@@ -427,8 +427,12 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     setShowFloatingVideo(true);
   }, []);
   const closeFloatingVideo = useCallback(() => {
+    // 先關閉懸浮視窗（unmount 會自動暫停影片），稍後再恢復主播放器
     setShowFloatingVideo(false);
-    videoPlayerRef.current?.play();
+    // 延遲 100ms 等待 FloatingVideoWindow unmount 完成後再播放主播放器
+    setTimeout(() => {
+      videoPlayerRef.current?.play();
+    }, 100);
   }, []);
   const [showResumeDialog, setShowResumeDialog] = useState(false); // 繼續播放詢問
   const [resumePositionSec, setResumePositionSec] = useState(0); // 上次播放位置
@@ -2996,8 +3000,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
           seekTo={videoSeekTo}
           onTimeUpdate={setCurrentSec}
           onScreenshot={(dataUrl) => {
-            // 截圖後進入裁切流程（與「截圖發問」按鈕相同邏輯）
-            videoPlayerRef.current?.pause();
+            // 截圖後進入裁切流程（懸浮視窗已暫停，不需再暫停主播放器）
             setQuestionMode("screenshot");
             setShowQuestion(true);
             setAnswer("");

@@ -60,14 +60,22 @@ export default function FloatingVideoWindow({
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const resizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
 
-  // 截圖
+  // 截圖（截圖後保持暫停，不自動恢復）
   const handleCapture = useCallback(() => {
-    // 截圖前先暫停影片
     videoRef.current?.pause();
     const dataUrl = videoRef.current?.captureFrame();
     if (!dataUrl) return;
     onScreenshot?.(dataUrl);
+    // 截圖後確保影片維持暫停（避免 VideoPlayer 內部自動恢復）
+    setTimeout(() => videoRef.current?.pause(), 50);
   }, [onScreenshot]);
+
+  // unmount 時停止懸浮視窗影片，避免關閉後聲音殘留
+  useEffect(() => {
+    return () => {
+      videoRef.current?.pause();
+    };
+  }, []);
 
   // 倍速
   const handleSetRate = useCallback((rate: number) => {
