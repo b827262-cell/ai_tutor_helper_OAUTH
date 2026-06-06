@@ -914,6 +914,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         questionText: entry.q,
         aiAnswer: entry.a,
         screenshotUrl: entry.imageUrl,
+        bookId: selectedBookId ?? undefined,
       });
       setInlineHistory(prev => prev.map((e, i) => i === idx ? { ...e, savedId: (result as any)?.id ?? -1 } : e));
       toast.success("已收藏到筆記");
@@ -2533,6 +2534,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                                   questionText: lastQuestion || "截圖問答",
                                   aiAnswer: answer,
                                   screenshotUrl: finalScreenshotUrl,
+                                  bookId: selectedBookId ?? undefined,
                                 });
                                 setIsSaved(true);
                                 refetchSavedQA();
@@ -2613,6 +2615,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                             questionText: lastQuestion || question || "問答記錄",
                             aiAnswer: answer,
                             screenshotUrl: finalScreenshotUrl2,
+                            bookId: selectedBookId ?? undefined,
                           });
                           setIsSaved(true);
                           refetchSavedQA();

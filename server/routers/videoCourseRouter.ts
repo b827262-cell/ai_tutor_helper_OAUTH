@@ -1390,7 +1390,7 @@ export const videoCourseStudentRouter = router({
   // ==================== 收藏問答 ====================
   saveQA: protectedProcedure
     .input((input: unknown) => {
-      const i = input as { unitId: number; unitTitle?: string; videoTimeSec: number; questionText: string; aiAnswer: string; screenshotUrl?: string };
+      const i = input as { unitId: number; unitTitle?: string; videoTimeSec: number; questionText: string; aiAnswer: string; screenshotUrl?: string; bookId?: number };
       if (!i.unitId || !i.questionText || !i.aiAnswer) throw new Error("缺少必要欄位");
       return i;
     })
@@ -1421,6 +1421,57 @@ export const videoCourseStudentRouter = router({
         aiAnswer: input.aiAnswer,
         screenshotUrl: finalScreenshotUrl,
       });
+
+      // 同步寫入智能筆記「智能影音」資料夾
+      if (input.bookId) {
+        try {
+          const { smartBookSavedMessages } = await import('../../drizzle/schema');
+          const FOLDER = '智能影音';
+          // 確保資料夾佔位記錄存在
+          const [existing] = await db.select({ id: smartBookSavedMessages.id })
+            .from(smartBookSavedMessages)
+            .where(and(
+              eq(smartBookSavedMessages.userId, ctx.user.id),
+              eq(smartBookSavedMessages.folderName, FOLDER),
+              eq(smartBookSavedMessages.content, '__folder_placeholder__'),
+            ))
+            .limit(1);
+          if (!existing) {
+            await db.insert(smartBookSavedMessages).values({
+              bookId: input.bookId,
+              userId: ctx.user.id,
+              title: `「${FOLDER}」資料夾`,
+              question: null,
+              content: '__folder_placeholder__',
+              subjectName: null,
+              folderName: FOLDER,
+            } as any);
+          }
+          // 寫入筆記本體
+          const timeSec = input.videoTimeSec;
+          const mm = String(Math.floor(timeSec / 60)).padStart(2, '0');
+          const ss = String(timeSec % 60).padStart(2, '0');
+          const timeLabel = `${mm}:${ss}`;
+          const noteTitle = `[${timeLabel}] ${(input.unitTitle ?? '影片問答').slice(0, 40)}`;
+          // 若有截圖，附在內容前面（Markdown 圖片語法）
+          const screenshotMd = finalScreenshotUrl ? `![截圖](${finalScreenshotUrl})\n\n` : '';
+          const noteContent = `${screenshotMd}**問：** ${input.questionText}\n\n**答：** ${input.aiAnswer}`;
+          await db.insert(smartBookSavedMessages).values({
+            userId: ctx.user.id,
+            bookId: input.bookId,
+            chapterId: null,
+            title: noteTitle,
+            question: input.questionText,
+            content: noteContent,
+            subjectName: null,
+            folderName: FOLDER,
+          } as any);
+        } catch (e) {
+          // 同步筆記失敗不影響主要收藏功能
+          console.error('[saveQA] 同步智能筆記失敗:', e);
+        }
+      }
+
       return { success: true };
     }),
 
