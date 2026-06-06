@@ -7318,6 +7318,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   function NoteHighlightedContent({ content, noteHighlights, onAddH }: { content: string; noteHighlights: NoteHighlight[]; onAddH: (h: NoteHighlight) => void }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [toolbar, setToolbar] = useState<{ x: number; y: number; selectedText: string; startOffset: number; endOffset: number } | null>(null);
+    // iPad 點擊整行標記：記錄觸控開始位置，避免滾動誤觸
+    const touchStartRef = useRef<{ x: number; y: number } | null>(null);
     const toolbarRef = useRef<HTMLDivElement>(null);
     const [annotationInput, setAnnotationInput] = useState("");
     const [showAnnotation, setShowAnnotation] = useState(false);
@@ -7426,20 +7428,49 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       return result;
     };
 
+    // iPad：點擊整行觸發標記工具列
+    const handleLineTap = useCallback((e: React.TouchEvent, text: string, startOffset: number) => {
+      if (!text.trim()) return;
+      // 確認是點擊而非滾動（移動距離 < 8px）
+      const touch = e.changedTouches[0];
+      const start = touchStartRef.current;
+      if (!start) return;
+      const dx = Math.abs(touch.clientX - start.x);
+      const dy = Math.abs(touch.clientY - start.y);
+      if (dx > 8 || dy > 8) return; // 滾動，忽略
+      e.preventDefault();
+      e.stopPropagation();
+      const endOffset = startOffset + text.length;
+      // 計算工具列位置（行的下方）
+      const target = e.currentTarget as HTMLElement;
+      const rect = target.getBoundingClientRect();
+      const toolbarX = Math.min(Math.max(rect.left, 8), window.innerWidth - 260);
+      const toolbarY = Math.min(rect.bottom + 8, window.innerHeight - 120);
+      setToolbar({ x: toolbarX, y: toolbarY, selectedText: text, startOffset, endOffset });
+      setAnnotationInput(""); setShowAnnotation(false);
+    }, []);
+
     const renderSegments = () => {
+      const touchProps = isTouchDevice ? {
+        onTouchStart: (e: React.TouchEvent) => {
+          const t = e.touches[0];
+          touchStartRef.current = { x: t.clientX, y: t.clientY };
+        },
+      } : {};
       return (
         <div style={{ lineHeight: 1.9 }}>
           {parsed.lines.map((line, li) => {
             const { text, style, startOffset, inlineBolds, imageUrl } = line as typeof line & { imageUrl?: string };
             const children = applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
+            const tapHandler = isTouchDevice && text.trim() ? { onTouchEnd: (e: React.TouchEvent) => handleLineTap(e, text, startOffset) } : {};
             // data-line-start 用於精確計算 offset
             if (style === 'image' && imageUrl) return <div key={li} style={{ margin: '8px 0', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}><img src={imageUrl} alt="截圖" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', display: 'block' }} /></div>;
-            if (style === 'h1') return <h2 key={li} data-line-start={startOffset} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
-            if (style === 'h2') return <h3 key={li} data-line-start={startOffset} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
-            if (style === 'h3') return <h4 key={li} data-line-start={startOffset} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
-            if (style === 'list') return <div key={li} data-line-start={startOffset} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4 }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}>•</span><span>{children}</span></div>;
+            if (style === 'h1') return <h2 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
+            if (style === 'h2') return <h3 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
+            if (style === 'h3') return <h4 key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'hsl(var(--primary))' }}>{children}</h4>;
+            if (style === 'list') return <div key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ paddingLeft: 12, marginBottom: 2, display: 'flex', gap: 4, cursor: isTouchDevice ? 'pointer' : 'text' }}><span style={{ flexShrink: 0, color: 'hsl(var(--primary))' }}>•</span><span>{children}</span></div>;
             if (!text.trim()) return <div key={li} data-line-start={startOffset} style={{ height: 8 }} />; // 空行
-            return <p key={li} data-line-start={startOffset} style={{ marginBottom: 4 }}>{children}</p>;
+            return <p key={li} data-line-start={startOffset} {...touchProps} {...tapHandler} style={{ marginBottom: 4, cursor: isTouchDevice ? 'pointer' : 'text' }}>{children}</p>;
           })}
         </div>
       );
@@ -7470,7 +7501,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             )}
           </div>
         )}
-        <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
+        <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ lineHeight: 1.8, userSelect: isTouchDevice ? "none" : "text", cursor: "text" }}>
           {renderSegments()}
         </div>
       </div>
