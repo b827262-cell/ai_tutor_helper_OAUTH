@@ -2661,6 +2661,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   }); // A4 比例（約 1:1.414）
   const noteWinDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const noteWinResizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
+  // iPad 筆記視窗層級：'base'=預設(9999) | 'front'=置前(10003) | 'back'=置後(9995)
+  const [noteLayer, setNoteLayer] = useState<'base' | 'front' | 'back'>('base');
+  const noteLayerZ = noteLayer === 'front' ? 10003 : noteLayer === 'back' ? 9995 : 9999;
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
   const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
   // 頁數已滿對話框狀態
@@ -3871,8 +3874,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {/* PDF 圖片筆記浮動視窗畫板（僅 iPad 端使用，電腦端改用全域 FloatingNotepad） */}
       {pdfDrawingOpen && isTouchDevice && (
         <div
-          className="fixed z-50 flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
-          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)' }}
+          className="fixed flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
+          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)', zIndex: noteLayerZ }}
         >
           {/* 浮動視窗標題列（拖曳手柄） */}
           <div
@@ -3896,8 +3899,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               document.addEventListener('mouseup', onUp);
             }}
             onTouchStart={(e) => {
-              // iPad 觸控拖曳：阻止事件穿透到下方視窗
-              e.stopPropagation();
+              // iPad 觸控拖曳：只在標題列上處理，不 stopPropagation 避免干擾畫板 pointer capture
               const touch = e.touches[0];
               noteWinDragRef.current = { startX: touch.clientX, startY: touch.clientY, origX: noteWinPos.x, origY: noteWinPos.y };
               const onTouchMove = (ev: TouchEvent) => {
@@ -3924,10 +3926,27 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           >
             <span className="text-xs font-semibold text-foreground">✏️ 筆記畫板 — 第 {pdfDrawingPage} 頁</span>
             <div className="ml-auto flex items-center gap-1">
+              {/* 置前/置後按鈕 */}
+              <button
+                className={`text-xs px-2 py-0.5 rounded transition-colors ${
+                  noteLayer === 'front' ? 'bg-blue-600 text-white' : 'hover:bg-muted text-muted-foreground hover:text-foreground'
+                }`}
+                title={noteLayer === 'front' ? '已置前（點擊恢復預設）' : '置前（顯示在影片視窗上方）'}
+                onClick={() => setNoteLayer(v => v === 'front' ? 'base' : 'front')}
+                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setNoteLayer(v => v === 'front' ? 'base' : 'front'); }}
+              >置前</button>
+              <button
+                className={`text-xs px-2 py-0.5 rounded transition-colors ${
+                  noteLayer === 'back' ? 'bg-zinc-500 text-white' : 'hover:bg-muted text-muted-foreground hover:text-foreground'
+                }`}
+                title={noteLayer === 'back' ? '已置後（點擊恢復預設）' : '置後（顯示在影片視窗下方）'}
+                onClick={() => setNoteLayer(v => v === 'back' ? 'base' : 'back')}
+                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setNoteLayer(v => v === 'back' ? 'base' : 'back'); }}
+              >置後</button>
               {!isTouchDevice && (
               <button
                 className="text-xs px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
-                title="最小化"
+                title="預設大小"
                 onClick={() => { const maxH = Math.max(400, window.innerHeight - noteWinPos.y - 10); setNoteWinSize({ w: 620, h: Math.min(880, maxH) }); }}
               >↺ 預設大小</button>
               )}
@@ -3936,6 +3955,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 style={{ touchAction: 'manipulation' }}
                 title="關閉"
                 onClick={() => setShowDrawingCloseConfirm(true)}
+                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setShowDrawingCloseConfirm(true); }}
               >×</button>
             </div>
           </div>
