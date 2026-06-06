@@ -250,8 +250,16 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
                       {rawOptions.map((opt, i) => {
                         const label = typeof opt === "string" ? String.fromCharCode(65 + i) : (opt.label ?? String.fromCharCode(65 + i));
                         const text = typeof opt === "string" ? opt : (opt.text ?? "");
-                        const isCorrect = label === correctAns || correctAns === String(i);
-                        const isUser = label === userAns || userAns === String(i);
+                        // correctAnswer 可能是 "A" 或 "0"（index），userAnswer 可能是 "A" 或完整文字 "A. 國際會計準則..."
+                        const isCorrect = correctAns.toUpperCase() === label ||
+                          correctAns === String(i) ||
+                          correctAns.toUpperCase().startsWith(label + ".") ||
+                          correctAns.toUpperCase().startsWith(label + " ");
+                        const isUser = userAns.toUpperCase() === label ||
+                          userAns === String(i) ||
+                          userAns.toUpperCase().startsWith(label + ".") ||
+                          userAns.toUpperCase().startsWith(label + " ") ||
+                          (userAns.length > 1 && userAns.toUpperCase().charAt(0) === label);
                         const explanation = typeof opt !== 'string' ? opt.explanation : undefined;
                         return (
                           <div key={i} className={`text-xs px-2 py-1 rounded ${
