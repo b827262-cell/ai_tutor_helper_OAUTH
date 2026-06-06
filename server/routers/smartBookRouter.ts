@@ -51,6 +51,24 @@ import { createRequire } from "module";
 
 const execAsync = promisify(exec);
 
+/**
+ * 對 PDF URL 中的中文檔名做 URL 編碼
+ * 保留協定（https://）和域名不動，只對 pathname 的每個片段做編碼
+ */
+function encodePdfUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    // 對 pathname 的每個片段做編碼（先 decode 再 encode，避免重複編碼）
+    u.pathname = u.pathname.split('/').map(seg => {
+      try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
+    }).join('/');
+    return u.toString();
+  } catch {
+    // fallback: 直接回傳原始 URL
+    return rawUrl;
+  }
+}
+
 // ===== Tavily 網路搜尋 helper =====
 async function searchWeb(query: string): Promise<{ answer: string; sources: Array<{ title: string; url: string; content: string }> } | null> {
   const tavilyKey = process.env.TAVILY_API_KEY;
@@ -1774,12 +1792,7 @@ export const smartBookAdminRouter = router({
       .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
 
     // 對 pdfUrl 中的中文字元做 URL 編碼，避免 CloudFront 403
-    let resolvedPdfUrl = book.pdfUrl || '';
-    if (resolvedPdfUrl) {
-      resolvedPdfUrl = resolvedPdfUrl.split('?')[0].split('/').map((seg: string) => {
-        try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
-      }).join('/') + (book.pdfUrl.includes('?') ? '?' + book.pdfUrl.split('?')[1] : '');
-    }
+    const resolvedPdfUrl = book.pdfUrl ? encodePdfUrl(book.pdfUrl) : '';
 
     // 為子節加入文字預覽（第一頁前60字）
     const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
@@ -2204,13 +2217,10 @@ export const smartBookAdminRouter = router({
             processingStep: "從 S3 下載 PDF 中...",
           }).where(eq(smartBooks.id, input.id));
 
-          // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
-          const pdfUrlToUse = freshBook.pdfUrl || '';
-          const encodedPdfUrl = pdfUrlToUse.split('?')[0].split('/').map((seg: string) => {
-            try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
-          }).join('/') + (pdfUrlToUse.includes('?') ? '?' + pdfUrlToUse.split('?')[1] : '');
+          // 下載 PDF（對中文檔名做 URL 編碼）
+          const encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || '');
           const response = await fetch(encodedPdfUrl);
-          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(0, 100)})`);
+          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(0, 120)})`);
           const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
           // 儲存到暫存路徑（用安全的 ASCII 檔名）
@@ -2308,14 +2318,11 @@ export const smartBookAdminRouter = router({
     setImmediate(async () => {
       const tmpPath = path.join(os.tmpdir(), `smartbook-pageindex-${input.id}-${Date.now()}.pdf`);
       try {
-        // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
+        // 下載 PDF（對中文檔名做 URL 編碼）
         await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
-        const rawPdfUrl = book.pdfUrl;
-        const downloadUrl = rawPdfUrl.split('?')[0].split('/').map((seg: string) => {
-          try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
-        }).join('/') + (rawPdfUrl.includes('?') ? '?' + rawPdfUrl.split('?')[1] : '');
+        const downloadUrl = encodePdfUrl(book.pdfUrl);
         const response = await fetch(downloadUrl);
-        if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+        if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${downloadUrl.slice(0, 120)})`);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
         fs.writeFileSync(tmpPath, pdfBuffer);
 
@@ -2496,16 +2503,11 @@ export const smartBookAdminRouter = router({
 
     const tmpPath = path.join(os.tmpdir(), `smartbook-chunk-${input.id}-${Date.now()}.pdf`);
     try {
-      // 下載 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
-      const encodedPdfUrl = book.pdfUrl
-        .split('?')[0] // 移除舊的 query string
-        .split('/').map((seg: string) => {
-          // 對每個路徑片段做編碼（保留已編碼的字元）
-          try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
-        }).join('/') + (book.pdfUrl.includes('?') ? '?' + book.pdfUrl.split('?')[1] : '');
-      console.log('[buildPageIndexChunk] 下載 PDF:', encodedPdfUrl.slice(0, 100));
+      // 下載 PDF（對中文檔名做 URL 編碼，保留協定和域名）
+      const encodedPdfUrl = encodePdfUrl(book.pdfUrl);
+      console.log('[buildPageIndexChunk] 下載 PDF:', encodedPdfUrl.slice(0, 120));
       const response = await fetch(encodedPdfUrl);
-      if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText} (url: ${encodedPdfUrl.slice(0, 100)})`);
+      if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText} (url: ${encodedPdfUrl.slice(0, 120)})`);
       const pdfBuffer = Buffer.from(await response.arrayBuffer());
       fs.writeFileSync(tmpPath, pdfBuffer);
 
@@ -7163,12 +7165,9 @@ print(json.dumps({"pages": len(output)}))
       // 背景執行拆頁任務
       (async () => {
         try {
-          // 下載原始 PDF（直接使用 pdfUrl，對中文字元做 URL 編碼）
+          // 下載原始 PDF（對中文檔名做 URL 編碼）
           splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages: 0, message: '正在下載 PDF...' });
-          const splitPdfUrl = book.pdfUrl;
-          const splitEncodedUrl = splitPdfUrl.split('?')[0].split('/').map((seg: string) => {
-            try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); }
-          }).join('/') + (splitPdfUrl.includes('?') ? '?' + splitPdfUrl.split('?')[1] : '');
+          const splitEncodedUrl = encodePdfUrl(book.pdfUrl);
           const pdfResp = await fetch(splitEncodedUrl);
           if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
           const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());
