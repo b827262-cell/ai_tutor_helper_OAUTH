@@ -223,8 +223,12 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
           <div className="text-xs text-slate-500 mb-2">共 {data?.total ?? 0} 筆錯題</div>
           <div className="space-y-2">
             {data?.items.map(item => {
-              type OptionItem = { label?: string; text?: string } | string;
-              const rawOptions = Array.isArray(item.options) ? item.options as OptionItem[] : [];
+              type OptionItem = { label?: string; text?: string; explanation?: string } | string;
+              let rawOptions: OptionItem[] = [];
+              try {
+                const parsed = typeof item.options === 'string' ? JSON.parse(item.options) : item.options;
+                rawOptions = Array.isArray(parsed) ? parsed as OptionItem[] : [];
+              } catch { rawOptions = []; }
               const correctAns = item.correctAnswer ?? "";
               const userAns = item.userAnswer ?? "";
               return (
@@ -248,6 +252,7 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
                         const text = typeof opt === "string" ? opt : (opt.text ?? "");
                         const isCorrect = label === correctAns || correctAns === String(i);
                         const isUser = label === userAns || userAns === String(i);
+                        const explanation = typeof opt !== 'string' ? opt.explanation : undefined;
                         return (
                           <div key={i} className={`text-xs px-2 py-1 rounded ${
                             isCorrect ? "bg-green-50 text-green-700 font-medium" :
@@ -256,6 +261,9 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
                             {label}. {text}
                             {isCorrect && " ✓ 正確答案"}
                             {isUser && !isCorrect && " ✗ 學生作答"}
+                            {isCorrect && explanation && (
+                              <div className="mt-0.5 text-green-600 text-xs">💡 {explanation}</div>
+                            )}
                           </div>
                         );
                       })}
