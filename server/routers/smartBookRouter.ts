@@ -1793,7 +1793,8 @@ export const smartBookAdminRouter = router({
 
     // 用 storageGet 取得完整 CloudFront URL（pdfUrl 資料庫存的是截斷的 base URL）
     let resolvedPdfUrl = '';
-    if (book.pdfKey) {
+    // 如果 pdfKey 包含 '/'（有路徑前綴），才用 storageGet；否則直接用 pdfUrl（舊格式的 temp key 沒有路徑）
+    if (book.pdfKey && book.pdfKey.includes('/')) {
       try { const { url } = await storageGet(book.pdfKey); resolvedPdfUrl = url; } catch { resolvedPdfUrl = book.pdfUrl ? encodePdfUrl(book.pdfUrl) : ''; }
     } else if (book.pdfUrl) { resolvedPdfUrl = encodePdfUrl(book.pdfUrl); }
 
@@ -2373,7 +2374,9 @@ export const smartBookAdminRouter = router({
             .replace(/\s+/g, '')
             .toLowerCase();
 
-          // 先偵測目錄結束頁（前 30 頁中最後一頁「题型」出現 3 次以上的頁面）
+          // 先偵測目錄結束頁：前 30 頁中最後一頁同時滿足：
+          // 1. 「題型」或「主題」出現 3 次以上
+          // 2. 有目錄頁碼格式（如 1-1, 2-3）出現 3 次以上（內容頁不會有這種格式）
           let tocEndPage = 0;
           for (const pi of pageIndex.filter((p: any) => p.page <= 30)) {
             let rawTocText = '';
@@ -2383,9 +2386,10 @@ export const smartBookAdminRouter = router({
               rawTocText = (pi as any).text as string;
             }
             if (!rawTocText) continue;
-            const tocMatches = (rawTocText.match(/題型[\d.]+/g) || []).length
+            const titleMatches2 = (rawTocText.match(/題型[\d.]+/g) || []).length
               + (rawTocText.match(/主題[\d]+/g) || []).length;
-            if (tocMatches >= 3) tocEndPage = pi.page;
+            const tocPageNumMatches2 = (rawTocText.match(/(?:^|\s)\d{1,2}-\d{1,3}(?:\s|$)/gm) || []).length;
+            if (titleMatches2 >= 3 && tocPageNumMatches2 >= 3) tocEndPage = pi.page;
           }
           const contentStartPage = tocEndPage > 0 ? tocEndPage + 1 : 1;
           console.log(`[buildPageIndex] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
@@ -2712,7 +2716,9 @@ export const smartBookAdminRouter = router({
       .replace(/\s+/g, '') // 去空白
       .toLowerCase();
 
-    // 自動偵測「目錄結束頁」：找出前 30 頁中最後一頁「題型」出現 3 次以上的頁面
+    // 自動偵測「目錄結束頁」：找出前 30 頁中最後一頁同時滿足：
+    // 1. 「題型」或「主題」出現 3 次以上
+    // 2. 有目錄頁碼格式（如 1-1, 2-3）出現 3 次以上（內容頁不會有這種格式）
     let tocEndPage = 0;
     for (const pi of pageIndex.filter((p: any) => p.page <= 30)) {
       let rawPageText = '';
@@ -2722,9 +2728,12 @@ export const smartBookAdminRouter = router({
         rawPageText = (pi as any).text as string;
       }
       if (!rawPageText) continue;
-      const tocMatches = (rawPageText.match(/題型[\d.]+/g) || []).length
+      const titleMatches = (rawPageText.match(/題型[\d.]+/g) || []).length
         + (rawPageText.match(/主題[\d]+/g) || []).length;
-      if (tocMatches >= 3) {
+      // 目錄頁碼格式：「1-1」「1-4」「2-10」等（數字-數字，不超過3位）且前後有空白或行首
+      const tocPageNumMatches = (rawPageText.match(/(?:^|\s)\d{1,2}-\d{1,3}(?:\s|$)/gm) || []).length;
+      // 必須同時有「標題 >= 3」且「目錄頁碼格式 >= 3」才算目錄頁（避免誤判內容頁）
+      if (titleMatches >= 3 && tocPageNumMatches >= 3) {
         tocEndPage = pi.page;
       }
     }
@@ -2755,6 +2764,7 @@ export const smartBookAdminRouter = router({
       // 若使用者手動指定搜尋範圍，覆蓋自動計算的 parentStart/parentEnd
       const effectiveStart = (input.overrideStart !== undefined) ? input.overrideStart : parentStart;
       const effectiveEnd = (input.overrideEnd !== undefined) ? input.overrideEnd : parentEnd;
+      console.log(`[recalcSectionPages] 處理節: "${sec.title}" (id=${sec.id}) parentCh.startPage=${parentCh.startPage} contentStartPage=${contentStartPage} parentStart=${parentStart} parentEnd=${parentEnd} effectiveStart=${effectiveStart} effectiveEnd=${effectiveEnd} overrideStart=${input.overrideStart} overrideEnd=${input.overrideEnd}`);
       const rawTitle = sec.title;
       // 候選搜尋字串（多種策略）
       const candidates: string[] = [];

@@ -218,12 +218,105 @@ export const buildPageRawText = adminProcedure
     return { success: true, page: input.page };
   });
 
+/** 辨識圖片中的頁碼數字和節標題文字 */
+export const ocrPageNumber = adminProcedure
+  .input(z.object({
+    base64Image: z.string(), // data:image/...;base64,...
+    sectionTitle: z.string().optional(), // 目前節的標題，用於比對驗證
+  }))
+  .mutation(async ({ input }) => {
+    const response = await invokeLLM({
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image_url",
+              image_url: { url: input.base64Image, detail: "high" },
+            },
+            {
+              type: "text",
+              text: `這是一本書的某一頁截圖。請分析這頁內容，回傳 JSON 格式：
+{
+  "pageNumber": <頁碼數字，找不到則為 0>,
+  "sectionTitle": "<這頁的節標題或大標題，通常在頁面頂部或內文開頭>",
+  "match": <如果提供了節標題則判斷是否符合，true/false，未提供則為 null>
+}${input.sectionTitle ? `
+目前節的標題為：「${input.sectionTitle}」，請判斷這頁內容是否屬於這個節。` : ''}
+只回傳 JSON，不要加任何其他文字。`,
+            },
+          ],
+        },
+      ],
+      response_format: { type: "json_object" },
+    });
+    const text = (response?.choices?.[0]?.message?.content ?? "").trim();
+    try {
+      const parsed = JSON.parse(text);
+      return {
+        pageNumber: typeof parsed.pageNumber === 'number' ? parsed.pageNumber : parseInt(String(parsed.pageNumber || '0'), 10),
+        sectionTitle: parsed.sectionTitle || '',
+        match: parsed.match ?? null,
+      };
+    } catch {
+      const num = parseInt(text.replace(/[^0-9]/g, ''), 10);
+      return { pageNumber: isNaN(num) ? 0 : num, sectionTitle: '', match: null };
+    }
+  });
+
+/** 辨識目錄截圖中的多個節標題（批次更新用） */
+export const ocrSectionTitles = adminProcedure
+  .input(z.object({
+    base64Image: z.string(), // data:image/...;base64,...
+    existingTitles: z.array(z.string()).optional(), // 現有節標題，用於比對對應
+  }))
+  .mutation(async ({ input }) => {
+    const existingHint = input.existingTitles && input.existingTitles.length > 0
+      ? `\n目前已有的節標題（依序）：\n${input.existingTitles.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n請將辨識到的標題與現有標題按順序對應，回傳相同數量的 titles。`
+      : '';
+    const response = await invokeLLM({
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image_url",
+              image_url: { url: input.base64Image, detail: "high" },
+            },
+            {
+              type: "text",
+              text: `這是一本解題書的目錄截圖。請辨識圖片中所有的節標題（如「題型1.1 罪刑法定原則」、「題型1.2 刑法上公務員」等），回傳 JSON 格式：
+{
+  "titles": [
+    { "index": 1, "title": "<完整節標題，包含題型編號和名稱>" },
+    { "index": 2, "title": "<完整節標題>" }
+  ]
+}
+請忠實辨識所有可見的節標題，包含題型編號和完整名稱。只回傳 JSON，不要加任何其他文字。${existingHint}`,
+            },
+          ],
+        },
+      ],
+      response_format: { type: "json_object" },
+    });
+    const text = (response?.choices?.[0]?.message?.content ?? "").trim();
+    try {
+      const parsed = JSON.parse(text);
+      const titles: Array<{ index: number; title: string }> = parsed.titles || [];
+      return { titles, raw: text };
+    } catch {
+      return { titles: [], raw: text };
+    }
+  });
+
 /** 一鍵建庫 Router */
 export const smartBookMarkdownRouter = router({
   getProgress: getMarkdownBuildProgress,
   buildPage: buildPageMarkdown,
   getPageMarkdown: getPageMarkdown,
   ocrImage: ocrImageText,
+  ocrPageNumber: ocrPageNumber,
+  ocrSectionTitles: ocrSectionTitles,
   getRawTextProgress: getRawTextProgress,
   buildPageRawText: buildPageRawText,
 });

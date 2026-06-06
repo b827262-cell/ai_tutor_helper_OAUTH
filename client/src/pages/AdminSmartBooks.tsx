@@ -546,6 +546,19 @@ function ChapterEditor({
   const [batchDeleteChapterId, setBatchDeleteChapterId] = useState<number | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const ocrImageMutation = trpc.smartBookMarkdown.ocrImage.useMutation();
+  const [ocrPageLoading, setOcrPageLoading] = useState(false);
+  const [ocrPageResult, setOcrPageResult] = useState<{ pageNumber: number; sectionTitle: string; match: boolean | null } | null>(null);
+  const ocrPageNumberMutation = trpc.smartBookMarkdown.ocrPageNumber.useMutation();
+  const ocrSectionTitlesMutation = trpc.smartBookMarkdown.ocrSectionTitles.useMutation();
+  // 批次貼圖辨識節標題對話框
+  const [batchOcrDialog, setBatchOcrDialog] = useState<{ open: boolean; stId: number; stTitle: string; sections: any[] } | null>(null);
+  const [batchOcrLoading, setBatchOcrLoading] = useState(false);
+  const [batchOcrResult, setBatchOcrResult] = useState<Array<{ index: number; title: string }>>([]);
+  const [batchOcrEdits, setBatchOcrEdits] = useState<Record<number, string>>({});
+  // 第三層節標題 inline 編輯
+  const [editingSecTitleId, setEditingSecTitleId] = useState<number | null>(null);
+  const [editingSecTitleValue, setEditingSecTitleValue] = useState('');
+  const [ocrSecTitleLoading, setOcrSecTitleLoading] = useState(false);
   // 新增子節：記錄哪個章節正在顯示「新增子節」表單
   const [addSubForChapterId, setAddSubForChapterId] = useState<number | null>(null);
   const [newSubTitle, setNewSubTitle] = useState('');
@@ -1216,31 +1229,78 @@ function ChapterEditor({
                           </div>
                           {/* 頁碼顯示（可 inline 編輯） */}
                           {editingSubPageId === st.id ? (
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <span className="text-xs text-gray-400">第</span>
-                              <input
-                                type="number"
-                                className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
-                                value={editingSubStart}
-                                onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') {
+                            <div className="flex flex-col gap-0.5 mt-0.5">
+                              <div className="flex items-center gap-1">
+                                <span className="text-xs text-gray-400">第</span>
+                                <input
+                                  type="number"
+                                  className="w-14 h-5 text-xs border border-purple-300 rounded px-1 text-center"
+                                  value={ocrPageLoading ? '' : editingSubStart}
+                                  disabled={ocrPageLoading}
+                                  placeholder={ocrPageLoading ? '辨識...' : ''}
+                                  onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') {
+                                      updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                        onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                      });
+                                    } else if (e.key === 'Escape') setEditingSubPageId(null);
+                                  }}
+                                  onPaste={async (e) => {
+                                    const items = e.clipboardData?.items;
+                                    if (!items) return;
+                                    for (const item of Array.from(items)) {
+                                      if (item.type.startsWith('image/')) {
+                                        e.preventDefault();
+                                        const file = item.getAsFile();
+                                        if (!file) continue;
+                                        const reader = new FileReader();
+                                        reader.onload = async (ev) => {
+                                          const base64 = ev.target?.result as string;
+                                          setOcrPageLoading(true);
+                                          setOcrPageResult(null);
+                                          try {
+                                            const result = await ocrPageNumberMutation.mutateAsync({ base64Image: base64, sectionTitle: st.title });
+                                            if (result.pageNumber > 0) {
+                                              setEditingSubStart(result.pageNumber);
+                                              toast.success(`辨識到頁碼: 第 ${result.pageNumber} 頁`);
+                                            } else {
+                                              toast.error('找不到頁碼，請手動輸入');
+                                            }
+                                            setOcrPageResult(result);
+                                          } catch {
+                                            toast.error('辨識失敗，請重試');
+                                          } finally {
+                                            setOcrPageLoading(false);
+                                          }
+                                        };
+                                        reader.readAsDataURL(file);
+                                        break;
+                                      }
+                                    }
+                                  }}
+                                  title="輸入頁碼，或貼上 PDF 截圖自動辨識頁碼"
+                                />
+                                <span className="text-xs text-gray-400">頁</span>
+                                {ocrPageLoading && <span className="text-xs text-purple-500 animate-pulse">辨識中...</span>}
+                                <button
+                                  className="text-xs text-green-600 hover:text-green-800 px-1"
+                                  onClick={() => {
                                     updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
-                                      onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                      onSuccess: () => { setEditingSubPageId(null); setOcrPageResult(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                     });
-                                  } else if (e.key === 'Escape') setEditingSubPageId(null);
-                                }}
-                              />
-                              <span className="text-xs text-gray-400">頁</span>
-                              <button
-                                className="text-xs text-green-600 hover:text-green-800 px-1"
-                                onClick={() => {
-                                  updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
-                                    onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
-                                  });
-                                }}
-                              >✓</button>
-                              <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => setEditingSubPageId(null)}>×</button>
+                                  }}
+                                >✓</button>
+                                <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => { setEditingSubPageId(null); setOcrPageResult(null); }}>×</button>
+                              </div>
+                              {ocrPageResult && (
+                                <div className="text-xs text-gray-500 bg-gray-50 rounded px-1.5 py-0.5 max-w-[220px]">
+                                  {ocrPageResult.sectionTitle && <div className="truncate" title={ocrPageResult.sectionTitle}>📌 {ocrPageResult.sectionTitle}</div>}
+                                  {ocrPageResult.match === true && <div className="text-green-600">✅ 內容符合此節</div>}
+                                  {ocrPageResult.match === false && <div className="text-red-500">⚠️ 內容不符，請確認頁碼</div>}
+                                </div>
+                              )}
+                              {!ocrPageLoading && !ocrPageResult && <div className="text-xs text-gray-400">📸 可貼上 PDF 截圖自動辨識頁碼</div>}
                             </div>
                           ) : (
                             <button
@@ -1330,11 +1390,27 @@ function ChapterEditor({
                               setSearchRangeEnd(st.endPage ? String(st.endPage) : '');
                             }}
                             disabled={recalcSectionPages.isPending}
-                            title={`手動指定搜尋範圍，搜尋節頁碼`}
+                            title={`手動指定搜尋節圍，搜尋節頁碼`}
                           >
                             {recalcSectionPages.isPending
                               ? <Loader2 className="w-3 h-3 animate-spin" />
                               : <Search className="w-3 h-3" />}
+                          </Button>
+                        )}
+                        {/* 批次貼圖辨識節標題：有子節才顯示 */}
+                        {stSubSections.length > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-orange-400 hover:text-orange-600 shrink-0"
+                            onClick={() => {
+                              setBatchOcrDialog({ open: true, stId: st.id, stTitle: st.title, sections: stSubSections });
+                              setBatchOcrResult([]);
+                              setBatchOcrEdits({});
+                            }}
+                            title="貼圖辨識所有節標題（批次更新）"
+                          >
+                            <Camera className="w-3 h-3" />
                           </Button>
                         )}
                         <Button
@@ -1351,13 +1427,84 @@ function ChapterEditor({
                         <div className="ml-4 space-y-0.5">
                           {stSubSections.map((sec: any) => (
                             <div key={sec.id} className="border border-dashed rounded px-2 py-1 flex items-center justify-between gap-2 border-green-200 bg-green-50">
-                              <button
-                                className="text-xs text-green-800 font-medium text-left hover:text-green-600 flex-1 truncate"
-                                onClick={() => onJumpToPage(sec.startPage)}
-                                title="點擊跳到此節"
-                              >
-                                {sec.title}
-                              </button>
+                              {/* 標題：可點擊編輯，支援貼圖辨識 */}
+                              {editingSecTitleId === sec.id ? (
+                                <div className="flex items-center gap-1 flex-1 min-w-0">
+                                  <input
+                                    autoFocus
+                                    className={`flex-1 min-w-0 h-5 text-xs border border-green-400 rounded px-1 ${ocrSecTitleLoading ? 'bg-gray-100 text-gray-400' : 'bg-white'}`}
+                                    value={ocrSecTitleLoading ? '辨識中...' : editingSecTitleValue}
+                                    disabled={ocrSecTitleLoading}
+                                    onChange={e => setEditingSecTitleValue(e.target.value)}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter' && editingSecTitleValue.trim()) {
+                                        updateChapter.mutate({ id: sec.id, title: editingSecTitleValue.trim() }, {
+                                          onSuccess: () => { setEditingSecTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                        });
+                                      } else if (e.key === 'Escape') setEditingSecTitleId(null);
+                                    }}
+                                    onPaste={async (e) => {
+                                      const items = e.clipboardData?.items;
+                                      if (!items) return;
+                                      for (const item of Array.from(items)) {
+                                        if (item.type.startsWith('image/')) {
+                                          e.preventDefault();
+                                          const file = item.getAsFile();
+                                          if (!file) continue;
+                                          const reader = new FileReader();
+                                          reader.onload = async (ev) => {
+                                            const base64 = ev.target?.result as string;
+                                            setOcrSecTitleLoading(true);
+                                            try {
+                                              const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                              if (result.text) {
+                                                setEditingSecTitleValue(result.text.trim());
+                                                toast.success('辨識完成，請確認後按 Enter 儲存');
+                                              } else {
+                                                toast.error('辨識不到文字');
+                                              }
+                                            } catch {
+                                              toast.error('辨識失敗');
+                                            } finally {
+                                              setOcrSecTitleLoading(false);
+                                            }
+                                          };
+                                          reader.readAsDataURL(file);
+                                          break;
+                                        }
+                                      }
+                                    }}
+                                    placeholder="輸入標題或貼圖辨識..."
+                                    title="輸入標題或 Ctrl+V 貼圖自動辨識"
+                                  />
+                                  {ocrSecTitleLoading && <Loader2 className="w-3 h-3 animate-spin text-green-500 shrink-0" />}
+                                  <button className="text-xs text-green-600 hover:text-green-800 px-1 shrink-0" onClick={() => {
+                                    if (editingSecTitleValue.trim()) {
+                                      updateChapter.mutate({ id: sec.id, title: editingSecTitleValue.trim() }, {
+                                        onSuccess: () => { setEditingSecTitleId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
+                                      });
+                                    }
+                                  }}>✓</button>
+                                  <button className="text-xs text-gray-400 hover:text-gray-600 shrink-0" onClick={() => setEditingSecTitleId(null)}>×</button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1 flex-1 min-w-0">
+                                  <button
+                                    className="text-xs text-green-800 font-medium text-left hover:text-green-600 flex-1 truncate"
+                                    onClick={() => onJumpToPage(sec.startPage)}
+                                    title="點擊跳到此節"
+                                  >
+                                    {sec.title}
+                                  </button>
+                                  <button
+                                    className="text-xs text-gray-300 hover:text-green-600 shrink-0 px-0.5"
+                                    title="點擊編輯標題（支援貼圖辨識）"
+                                    onClick={() => { setEditingSecTitleId(sec.id); setEditingSecTitleValue(sec.title); }}
+                                  >
+                                    <Pencil className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              )}
                               {editingSubPageId === sec.id ? (
                                 <div className="flex items-center gap-1 shrink-0">
                                   <span className="text-xs text-gray-400">第</span>
@@ -2220,6 +2367,134 @@ function ChapterEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 批次貼圖辨識節標題對話框 */}
+      {batchOcrDialog?.open && (
+        <Dialog open={true} onOpenChange={(open) => { if (!open) setBatchOcrDialog(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>📷 貼圖辨識節標題</DialogTitle>
+              <DialogDescription>
+                貼上「{batchOcrDialog.stTitle}」的目錄截圖，AI 將自動辨識所有節標題並一次更新。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              {/* 貼圖區域 */}
+              {batchOcrResult.length === 0 && !batchOcrLoading && (
+                <div
+                  className="border-2 border-dashed border-orange-300 rounded-lg p-6 text-center bg-orange-50 cursor-pointer hover:bg-orange-100 transition-colors"
+                  onPaste={async (e) => {
+                    const items = e.clipboardData?.items;
+                    if (!items) return;
+                    for (const item of Array.from(items)) {
+                      if (item.type.startsWith('image/')) {
+                        e.preventDefault();
+                        const file = item.getAsFile();
+                        if (!file) continue;
+                        const reader = new FileReader();
+                        reader.onload = async (ev) => {
+                          const base64 = ev.target?.result as string;
+                          setBatchOcrLoading(true);
+                          try {
+                            const result = await ocrSectionTitlesMutation.mutateAsync({
+                              base64Image: base64,
+                              existingTitles: batchOcrDialog.sections.map((s: any) => s.title),
+                            });
+                            setBatchOcrResult(result.titles);
+                            // 初始化編輯內容：用辨識結果填入，按順序對應現有節
+                            const edits: Record<number, string> = {};
+                            result.titles.forEach((t, i) => {
+                              const sec = batchOcrDialog.sections[i];
+                              if (sec) edits[sec.id] = t.title;
+                            });
+                            setBatchOcrEdits(edits);
+                            if (result.titles.length === 0) toast.error('辨識不到任何節標題，請重試');
+                            else toast.success(`辨識到 ${result.titles.length} 個節標題`);
+                          } catch {
+                            toast.error('辨識失敗，請重試');
+                          } finally {
+                            setBatchOcrLoading(false);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        break;
+                      }
+                    }
+                  }}
+                  tabIndex={0}
+                  onFocus={e => e.currentTarget.focus()}
+                >
+                  {batchOcrLoading ? (
+                    <div className="flex items-center justify-center gap-2 text-orange-600">
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>辨識中...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <Camera className="w-8 h-8 text-orange-400 mx-auto mb-2" />
+                      <p className="text-sm text-orange-700 font-medium">點擊此處後按 Ctrl+V 貼上目錄截圖</p>
+                      <p className="text-xs text-orange-500 mt-1">支援 PNG、JPG 等圖片格式</p>
+                    </>
+                  )}
+                </div>
+              )}
+              {batchOcrLoading && batchOcrResult.length === 0 && (
+                <div className="flex items-center justify-center gap-2 py-4 text-orange-600">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>辨識中...</span>
+                </div>
+              )}
+              {/* 辨識結果預覽與編輯 */}
+              {batchOcrResult.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-gray-500">辨識到 {batchOcrResult.length} 個節標題，可手動修改後再按「確認更新」：</p>
+                  <div className="max-h-64 overflow-y-auto space-y-1">
+                    {batchOcrDialog.sections.map((sec: any, i: number) => (
+                      <div key={sec.id} className="flex items-center gap-2">
+                        <span className="text-xs text-gray-400 w-5 shrink-0">{i + 1}.</span>
+                        <input
+                          className="flex-1 h-6 text-xs border border-green-300 rounded px-1.5 bg-white"
+                          value={batchOcrEdits[sec.id] ?? ''}
+                          onChange={e => setBatchOcrEdits(prev => ({ ...prev, [sec.id]: e.target.value }))}
+                          placeholder={`節 ${i + 1} 標題`}
+                        />
+                        <span className="text-xs text-gray-300 shrink-0 truncate max-w-[80px]" title={sec.title}>{sec.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    className="text-xs text-orange-500 hover:text-orange-700 underline"
+                    onClick={() => { setBatchOcrResult([]); setBatchOcrEdits({}); }}
+                  >重新貼圖</button>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setBatchOcrDialog(null)}>取消</Button>
+              <Button
+                className="bg-orange-500 hover:bg-orange-600 text-white"
+                disabled={Object.keys(batchOcrEdits).length === 0 || batchOcrLoading}
+                onClick={async () => {
+                  const entries = Object.entries(batchOcrEdits).filter(([, v]) => v.trim());
+                  if (entries.length === 0) return;
+                  try {
+                    await Promise.all(entries.map(([id, title]) =>
+                      updateChapter.mutateAsync({ id: parseInt(id), title: title.trim() })
+                    ));
+                    utils.smartBookAdmin.getById.invalidate({ id: bookId });
+                    toast.success(`已更新 ${entries.length} 個節標題`);
+                    setBatchOcrDialog(null);
+                  } catch {
+                    toast.error('更新失敗，請重試');
+                  }
+                }}
+              >
+                確認更新 {Object.keys(batchOcrEdits).length > 0 ? `(${Object.keys(batchOcrEdits).length}個)` : ''}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
