@@ -2264,11 +2264,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   // 右側 AI 問答區字體大小（12-16px，預設 14px）
   const [localFontSize, setLocalFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("bookChatFontSize");
-    return saved ? Math.min(16, Math.max(12, parseInt(saved))) : 14;
+    return saved ? Math.min(18, Math.max(12, parseInt(saved))) : 14;
   });
   const handleFontSizeChange = (delta: number) => {
     setLocalFontSize(prev => {
-      const next = Math.min(16, Math.max(12, prev + delta));
+      const next = Math.min(18, Math.max(12, prev + delta));
       localStorage.setItem("bookChatFontSize", String(next));
       return next;
     });
@@ -4086,7 +4086,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   <span className="text-[10px] text-muted-foreground w-4 text-center">{localFontSize}</span>
                   <button
                     onClick={() => handleFontSizeChange(1)}
-                    disabled={localFontSize >= 16}
+                    disabled={localFontSize >= 18}
                     className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground"
                     title="放大字體"
                   >A+</button>
@@ -4848,11 +4848,11 @@ export default function TutorChat() {
   // 字體大小（14~22px，預設16，從 localStorage 讀取）
   const [chatFontSize, setChatFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("tutorChatFontSize");
-    return saved ? Math.min(22, Math.max(14, parseInt(saved))) : 16;
+    return saved ? Math.min(18, Math.max(14, parseInt(saved))) : 16;
   });
   const handleFontSizeChange = (delta: number) => {
     setChatFontSize(prev => {
-      const next = Math.min(22, Math.max(14, prev + delta));
+      const next = Math.min(18, Math.max(14, prev + delta));
       localStorage.setItem("tutorChatFontSize", String(next));
       return next;
     });
@@ -8106,7 +8106,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
     }, {});
     const pages = Object.keys(grouped).map(Number).sort((a, b) => a - b);
     return (
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
         {pages.map(pg => {
           const pageNotes = grouped[pg];
           return (
@@ -8307,35 +8307,8 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-          {/* 智能影音 大卡片 */}
-          {lectureNotes.length > 0 && (
-            <div className="border-2 border-amber-200 rounded-xl overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border-b border-amber-200">
-                <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
-                <span className="text-sm font-semibold text-amber-800">智能影音</span>
-                <span className="text-xs text-amber-600">共 {lectureNotes.length} 則</span>
-              </div>
-              <div className="p-3">
-                {renderNoteGroup(lectureNotes)}
-              </div>
-            </div>
-          )}
-
-          {/* 智能書本 大卡片 */}
-          {bookNotes.length > 0 && (
-            <div className="border-2 border-blue-200 rounded-xl overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 border-b border-blue-200">
-                <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" /></svg>
-                <span className="text-sm font-semibold text-blue-800">智能書本</span>
-                <span className="text-xs text-blue-600">共 {bookNotes.length} 則</span>
-              </div>
-              <div className="p-3">
-                {renderNoteGroup(bookNotes)}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* 智能手稿：所有筆記（不分影音/書本），兩欄排列 */}
+        {renderNoteGroup(notes)}
       </div>
 
       {/* 放大燈箱 */}

@@ -144,11 +144,8 @@ export default function Navbar() {
   const togglesLoaded = featureTogglesQuery.isFetched;
   const studentPortalEnabled = (() => {
     if (!togglesLoaded) return false;
-    if (isAdmin && adminTogglesQuery.isFetched) {
-      const ext = adminTogglesQuery.data?.external?.student_portal === true;
-      const int = adminTogglesQuery.data?.internal?.student_portal === true;
-      return ext || int;
-    }
+    // 管理者不顯示智能專區按鈕（管理者從後台管理，不需要導覽列入口）
+    if (isAdmin) return false;
     return featureToggles?.student_portal === true;
   })();
 
