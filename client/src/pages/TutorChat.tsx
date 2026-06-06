@@ -7319,6 +7319,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     const containerRef = useRef<HTMLDivElement>(null);
     const [toolbar, setToolbar] = useState<{ x: number; y: number; selectedText: string; startOffset: number; endOffset: number } | null>(null);
     // iPad 點擊整行標記：記錄觸控開始位置，避免滾動誤觸
+    const isTouchDevice = useIsTouchDevice();
     const touchStartRef = useRef<{ x: number; y: number } | null>(null);
     const toolbarRef = useRef<HTMLDivElement>(null);
     const [annotationInput, setAnnotationInput] = useState("");
