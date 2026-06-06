@@ -3875,8 +3875,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       {/* PDF 圖片筆記浮動視窗畫板（僅 iPad 端使用，電腦端改用全域 FloatingNotepad） */}
       {pdfDrawingOpen && isTouchDevice && (
         <div
-          className="fixed flex flex-col shadow-2xl border border-border rounded-lg overflow-hidden bg-background"
-          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)', zIndex: noteLayerZ }}
+          className="fixed flex flex-col shadow-2xl border border-border rounded-lg bg-background"
+          style={{ left: noteWinPos.x, top: noteWinPos.y, width: noteWinSize.w, height: noteWinSize.h, minWidth: 400, minHeight: 400, maxHeight: 'calc(100vh - ' + noteWinPos.y + 'px - 10px)', zIndex: noteLayerZ, overflow: 'clip', borderRadius: 8 }}
         >
           {/* 浮動視窗標題列（拖曳手柄） */}
           <div
