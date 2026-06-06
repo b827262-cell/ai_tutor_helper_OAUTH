@@ -2424,8 +2424,10 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         setScreenshotDataUrl(null);
                         setAnswer("");
                         setQuestion("");
-                        // 取消裁切後恢復播放
-                        videoPlayerRef.current?.play();
+                        // 取消裁切後：若懸浮視窗仍開啟，不恢復主播放器（由關閉懸浮視窗時恢復）
+                        if (!showFloatingVideo) {
+                          videoPlayerRef.current?.play();
+                        }
                       }}
                     />
                   </div>
