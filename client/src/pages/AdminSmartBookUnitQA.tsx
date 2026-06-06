@@ -947,19 +947,7 @@ export default function AdminSmartBookUnitQA() {
                 );
               })()}
               <div className="ml-auto flex gap-2">
-                {/* 隱藏：重新整理格式、預生成對話腳本、清空我的進度、全部清除 */}
-                <Button
-                  variant="outline" size="sm"
-                  onClick={() => setShowLessonGenDialog(true)}
-                  className="border-indigo-300 text-indigo-700 hover:bg-indigo-50"
-                  disabled={generateLessonsMutation.isPending}
-                >
-                  {generateLessonsMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
-                  ) : (
-                    <><Sparkles className="w-4 h-4 mr-1" />一鍵生成知識點</>
-                  )}
-                </Button>
+                {/* 隱藏：重新整理格式、一鍵生成知識點、預生成對話腳本、清空我的進度、全部清除 */}
                 <Button
                   variant="outline" size="sm"
                   onClick={() => { setBatchGenResult(null); setShowBatchGenDialog(true); }}
@@ -969,7 +957,7 @@ export default function AdminSmartBookUnitQA() {
                   {batchGenerateMutation.isPending ? (
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />批次生成中...</>
                   ) : (
-                    <><Sparkles className="w-4 h-4 mr-1" />一鍵全書批次生成</>
+                    <><Sparkles className="w-4 h-4 mr-1" />一鍵全書生成知識點</>
                   )}
                 </Button>
                 <Button
