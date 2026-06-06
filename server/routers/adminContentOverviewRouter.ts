@@ -16,6 +16,9 @@ import {
   users,
   tutorChatMessages,
   tutorChatSessions,
+  aiGeneratedQuestions,
+  realExamQuestions,
+  examSetQuestions,
 } from "../../drizzle/schema";
 import { eq, desc, like, or, and, sql, count, asc } from "drizzle-orm";
 
@@ -178,8 +181,41 @@ export const adminContentWrongAnswersRouter = {
           .where(whereClause),
       ]);
 
+      // 批次撈各來源的解析
+      const aiExamIds = rows.filter(r => r.sourceType === 'ai_exam').map(r => r.questionId as number);
+      const realExamIds = rows.filter(r => r.sourceType === 'real_exam').map(r => r.questionId as number);
+      const examSetIds = rows.filter(r => r.sourceType === 'exam_set').map(r => r.questionId as number);
+
+      const [aiExplanations, realExplanations, examSetExplanations] = await Promise.all([
+        aiExamIds.length > 0
+          ? db.select({ id: aiGeneratedQuestions.id, explanation: aiGeneratedQuestions.explanation })
+              .from(aiGeneratedQuestions)
+              .where(sql`${aiGeneratedQuestions.id} IN (${sql.join(aiExamIds.map(id => sql`${id}`), sql`, `)})`)
+          : Promise.resolve([]),
+        realExamIds.length > 0
+          ? db.select({ id: realExamQuestions.id, explanation: realExamQuestions.explanation })
+              .from(realExamQuestions)
+              .where(sql`${realExamQuestions.id} IN (${sql.join(realExamIds.map(id => sql`${id}`), sql`, `)})`)
+          : Promise.resolve([]),
+        examSetIds.length > 0
+          ? db.select({ id: examSetQuestions.id, explanation: examSetQuestions.explanation })
+              .from(examSetQuestions)
+              .where(sql`${examSetQuestions.id} IN (${sql.join(examSetIds.map(id => sql`${id}`), sql`, `)})`)
+          : Promise.resolve([]),
+      ]);
+
+      const explanationMap = new Map<string, string | null>();
+      for (const r of aiExplanations) explanationMap.set(`ai_exam_${r.id}`, r.explanation ?? null);
+      for (const r of realExplanations) explanationMap.set(`real_exam_${r.id}`, r.explanation ?? null);
+      for (const r of examSetExplanations) explanationMap.set(`exam_set_${r.id}`, r.explanation ?? null);
+
+      const itemsWithExplanation = rows.map(r => ({
+        ...r,
+        explanation: explanationMap.get(`${r.sourceType}_${r.questionId}`) ?? null,
+      }));
+
       return {
-        items: rows,
+        items: itemsWithExplanation,
         total: totalRows[0]?.cnt ?? 0,
         page: input.page,
         pageSize: PAGE_SIZE,

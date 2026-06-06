@@ -267,6 +267,12 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
                           </div>
                         );
                       })}
+                      {(item as any).explanation && (
+                        <div className="text-xs mt-2 p-2 bg-blue-50 rounded border-l-2 border-blue-300">
+                          <span className="font-medium text-blue-700">📖 解析：</span>
+                          <span className="text-blue-600">{(item as any).explanation}</span>
+                        </div>
+                      )}
                       {item.note && (
                         <div className="text-xs text-slate-500 mt-1 p-2 bg-yellow-50 rounded">
                           ✏️ 學生筆記：{item.note}
