@@ -140,7 +140,7 @@ export default function PdfViewer({
   splitTotalPages,
   onCapture,
   captureTs,
-  allowTextSelection = false,
+  allowTextSelection = true,
   highlightMode = false,
   highlightColor = "#FFFF00",
   highlightLineWidth = 18,
