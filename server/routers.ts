@@ -78,6 +78,7 @@ import { pdfHighlightsRouter } from "./routers/pdfHighlightsRouter";
 import { aiMsgHighlightsRouter } from "./routers/aiMsgHighlightsRouter";
 import { pdfImageNotesRouter } from "./routers/pdfImageNotesRouter";
 import { personaBookBindingRouter } from "./routers/personaBookBindingRouter";
+import { adminContentConversationsRouter, adminContentWrongAnswersRouter, adminContentNotesRouter, adminContentHandscriptRouter, adminContentStatsRouter } from "./routers/adminContentOverviewRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -278,6 +279,13 @@ export const appRouter = router({
   pdfImageNotes: pdfImageNotesRouter,
   // ==================== AI 助教書本綁定 ====================
   personaBookBinding: personaBookBindingRouter,
+
+  // ==================== 後台學生內容總覽 ====================
+  adminContentConversations: router(adminContentConversationsRouter),
+  adminContentWrongAnswers: router(adminContentWrongAnswersRouter),
+  adminContentNotes: router(adminContentNotesRouter),
+  adminContentHandscripts: router(adminContentHandscriptRouter),
+  adminContentStats: router(adminContentStatsRouter),
 
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,

@@ -149,6 +149,7 @@ const MyNotes = lazy(() => import("./pages/MyNotes"));
 const AdminWatermarkSettings = lazy(() => import("./pages/AdminWatermarkSettings"));
 const AdminVoucherRecords = lazy(() => import("./pages/AdminVoucherRecords"));
 const AdminMemberIdentity = lazy(() => import("./pages/AdminMemberIdentity"));
+const AdminContentOverview = lazy(() => import("./pages/AdminContentOverview"));
 
 
 function Router() {
@@ -290,6 +291,7 @@ function Router() {
       <Route path="/admin/watermark-settings" component={AdminWatermarkSettings} />
       <Route path="/admin/voucher-records" component={AdminVoucherRecords} />
       <Route path="/admin/member-identity" component={AdminMemberIdentity} />
+      <Route path="/admin/content-overview" component={AdminContentOverview} />
       <Route path="/my-notes" component={MyNotes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

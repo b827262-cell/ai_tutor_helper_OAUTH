@@ -90,6 +90,8 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/persona-books", label: "AI助教書本綁定", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/smart-book-unit-qa", label: "AI課堂知識點管理", icon: GraduationCap, permission: "view_dashboard" },
   { path: "/admin/suggestion-questions", label: "建議問題快取管理", icon: Database, permission: "view_dashboard" },
+  // ==================== 學生內容總覽 ====================
+  { path: "/admin/content-overview", label: "學生內容總覽", icon: BarChart3, permission: "view_dashboard" },
 ];
 
 // 單一可排序的側欄項目
