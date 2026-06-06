@@ -7199,8 +7199,15 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     onSuccess: (data) => { setAiHistory(prev => [...prev, { role: "ai", content: data.answer }]); setTimeout(() => aiBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100); },
     onError: (err) => toast.error("失敗：" + err.message),
   });
+  const askTeacherUtils = trpc.useUtils();
   const askTeacherMutation = trpc.askTeacher.ask.useMutation({
-    onSuccess: () => { setAskTeacherDone(true); setAskTeacherText(""); },
+    onSuccess: () => {
+      setAskTeacherDone(true);
+      setAskTeacherText("");
+      // 刷新提問列表和筆記標記
+      askTeacherUtils.askTeacher.listMine.invalidate({ noteId: selectedId! });
+      askTeacherUtils.askTeacher.getNoteStatus.invalidate({ noteIds: noteIds });
+    },
     onError: (err) => toast.error("提問失敗：" + err.message),
   });
 
@@ -7658,16 +7665,20 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                   <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />
                   <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
-                  {(noteAskStatus as Record<number, string>)[note.id] === 'replied' && (
-                    <span className="flex items-center gap-0.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded-full">
-                      <Bell className="w-2.5 h-2.5" />老師已回覆
-                    </span>
-                  )}
-                  {(noteAskStatus as Record<number, string>)[note.id] === 'pending' && (
-                    <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">
-                      <HelpCircle className="w-2.5 h-2.5" />問老師中
-                    </span>
-                  )}
+                  {(() => {
+                    const ns = (noteAskStatus as Record<number, { status: string; repliedCount: number; pendingCount: number }>)[note.id];
+                    if (!ns) return null;
+                    if (ns.status === 'replied') return (
+                      <span className="flex items-center gap-0.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded-full">
+                        <Bell className="w-2.5 h-2.5" />老師已回覆{ns.repliedCount > 1 ? ` ${ns.repliedCount}` : ''}
+                      </span>
+                    );
+                    return (
+                      <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">
+                        <HelpCircle className="w-2.5 h-2.5" />問老師中{ns.pendingCount > 1 ? ` ${ns.pendingCount}` : ''}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
 

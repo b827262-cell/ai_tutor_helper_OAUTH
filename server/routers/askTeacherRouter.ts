@@ -60,7 +60,7 @@ export const askTeacherStudentRouter = router({
   getNoteStatus: protectedProcedure
     .input(z.object({ noteIds: z.array(z.number()) }))
     .query(async ({ ctx, input }) => {
-      if (!input.noteIds.length) return {} as Record<number, string>;
+      if (!input.noteIds.length) return {} as Record<number, { status: string; repliedCount: number; pendingCount: number }>;
       const db = await getDb();
       const rows = await db
         .select({
@@ -74,11 +74,16 @@ export const askTeacherStudentRouter = router({
             inArray(askTeacherQuestions.noteId, input.noteIds)
           )
         );
-      const result: Record<number, string> = {};
+      const result: Record<number, { status: string; repliedCount: number; pendingCount: number }> = {};
       for (const row of rows) {
         if (row.noteId !== null && row.noteId !== undefined) {
-          if (result[row.noteId] !== "replied") {
-            result[row.noteId] = row.status;
+          if (!result[row.noteId]) result[row.noteId] = { status: row.status, repliedCount: 0, pendingCount: 0 };
+          if (row.status === 'replied') {
+            result[row.noteId].repliedCount++;
+            result[row.noteId].status = 'replied';
+          } else {
+            result[row.noteId].pendingCount++;
+            if (result[row.noteId].status !== 'replied') result[row.noteId].status = 'pending';
           }
         }
       }
