@@ -2364,7 +2364,24 @@ export const smartBookAdminRouter = router({
             .replace(/\s+/g, '')
             .toLowerCase();
 
-          // 先更新父章（主题）頁碼：在全書範圍搜尋
+          // 先偵測目錄結束頁（前 30 頁中最後一頁「题型」出現 3 次以上的頁面）
+          let tocEndPage = 0;
+          for (const pi of pageIndex.filter((p: any) => p.page <= 30)) {
+            let rawTocText = '';
+            if (fullText && pi.startChar != null && pi.endChar != null) {
+              rawTocText = fullText.slice(pi.startChar, pi.endChar);
+            } else if ((pi as any).text) {
+              rawTocText = (pi as any).text as string;
+            }
+            if (!rawTocText) continue;
+            const tocMatches = (rawTocText.match(/題型[\d.]+/g) || []).length
+              + (rawTocText.match(/主題[\d]+/g) || []).length;
+            if (tocMatches >= 3) tocEndPage = pi.page;
+          }
+          const contentStartPage = tocEndPage > 0 ? tocEndPage + 1 : 1;
+          console.log(`[buildPageIndex] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
+
+          // 先更新父章（主题）頁碼：從目錄結束頁之後搜尋
           const parentChapters = allChapters.filter(ch => ch.parentChapterId == null);
           let parentFixed = 0;
           for (const parentCh of parentChapters) {
@@ -2379,6 +2396,7 @@ export const smartBookAdminRouter = router({
 
             let foundPage: number | null = null;
             for (const pi of pageIndex) {
+              if (pi.page < contentStartPage) continue; // 跳過目錄頁
               let rawPageText = '';
               if (fullText && pi.startChar != null && pi.endChar != null) {
                 rawPageText = fullText.slice(pi.startChar, pi.endChar);
@@ -2392,7 +2410,6 @@ export const smartBookAdminRouter = router({
                 break;
               }
             }
-
             if (foundPage != null) {
               const allSiblings = parentChapters.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
               const myIdx = allSiblings.findIndex(s => s.id === parentCh.id);
@@ -2412,8 +2429,10 @@ export const smartBookAdminRouter = router({
           for (const sec of sections) {
             const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
             if (!parentCh) continue;
-            // 修復點：當 startPage=0 時不跳過，改為全書範圍搜尋
-            const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+            // 修復點：當 startPage=0 時不跳過，改為從目錄結束頁之後搜尋
+            const parentStart = (parentCh.startPage && parentCh.startPage >= contentStartPage)
+              ? parentCh.startPage
+              : contentStartPage;
             const parentEnd = parentCh.endPage || totalPages;
 
             const rawTitle = sec.title;
@@ -2668,11 +2687,32 @@ export const smartBookAdminRouter = router({
       .replace(/\s+/g, '') // 去空白
       .toLowerCase();
 
+    // 自動偵測「目錄結束頁」：找出前 30 頁中最後一頁「題型」出現 3 次以上的頁面
+    let tocEndPage = 0;
+    for (const pi of pageIndex.filter((p: any) => p.page <= 30)) {
+      let rawPageText = '';
+      if (fullText && pi.startChar != null && pi.endChar != null) {
+        rawPageText = fullText.slice(pi.startChar, pi.endChar);
+      } else if ((pi as any).text) {
+        rawPageText = (pi as any).text as string;
+      }
+      if (!rawPageText) continue;
+      const tocMatches = (rawPageText.match(/題型[\d.]+/g) || []).length
+        + (rawPageText.match(/主題[\d]+/g) || []).length;
+      if (tocMatches >= 3) {
+        tocEndPage = pi.page;
+      }
+    }
+    const contentStartPage = tocEndPage > 0 ? tocEndPage + 1 : 1;
+    console.log(`[recalcSectionPages] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
+
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
       if (!parentCh) continue;
-      // 修復點：當 parentCh.startPage=0 時不跳過，改為在全書範圍搜尋
-      const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+      // 修復點：搜尋範圍從目錄結束頁之後開始，避免找到目錄頁的頁碼
+      const parentStart = (parentCh.startPage && parentCh.startPage >= contentStartPage)
+        ? parentCh.startPage
+        : contentStartPage;
       const parentEnd = parentCh.endPage || totalPages;
 
       const rawTitle = sec.title;
