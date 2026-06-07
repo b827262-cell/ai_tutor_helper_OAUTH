@@ -661,6 +661,30 @@ function ChapterEditor({
     ch => displayPage >= ch.startPage && displayPage <= ch.endPage
   );
 
+  // ===== 共用：計算標題最終顯示格式（與節顯示邏輯保持一致）=====
+  /**
+   * 計算標題最終顯示格式
+   * @param title 輸入的標題文字
+   * @param chapterNumber 章號（主章節用）
+   * @param isSection 是否為節（子章節）
+   */
+  const getDisplayTitle = (title: string, chapterNumber?: number, isSection = false): string => {
+    if (!title.trim()) return '';
+    // 解題書模式：直接顯示
+    if (isQuizBook) return title;
+    if (isSection) {
+      // 節：如果已有章/節/部/篇/編等前綴，直接顯示
+      if (/第[零〇一二三四五六七八九十百\d]+[章節部篇編]/.test(title)) return title;
+      // 如果以「附錄」、「附件」開頭，直接顯示
+      if (/^附[錄件]/.test(title)) return title;
+      // 否則原樣顯示（節名稱不自動加章號）
+      return title;
+    } else {
+      // 主章節：直接顯示原始標題（章號由 chapterNumber 欄位決定，不在 title 中合成）
+      return title;
+    }
+  };
+
   const startEdit = (ch: any) => {
     setEditingId(ch.id);
     setEditTitle(ch.title);
@@ -913,6 +937,12 @@ function ChapterEditor({
                         placeholder="章節標題"
                         className="text-sm h-8"
                       />
+                      {editTitle.trim() && (
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 border border-blue-200 rounded text-xs">
+                          <span className="text-blue-400 shrink-0">預覽：</span>
+                          <span className="text-blue-700 font-medium truncate">{getDisplayTitle(editTitle, ch.chapterNumber, false)}</span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-2 text-sm">
                         <span className="text-gray-500 whitespace-nowrap">起始頁</span>
                         <Input
@@ -1160,6 +1190,12 @@ function ChapterEditor({
                           className="h-7 text-xs"
                           onKeyDown={e => { if (e.key === 'Enter') handleAddSubSection(ch.id); else if (e.key === 'Escape') setAddSubForChapterId(null); }}
                         />
+                        {newSubTitle.trim() && (
+                          <div className="flex items-center gap-1.5 px-2 py-0.5 bg-white border border-purple-200 rounded text-xs">
+                            <span className="text-purple-400 shrink-0">預覽：</span>
+                            <span className="text-purple-700 font-medium truncate">{getDisplayTitle(newSubTitle, undefined, true)}</span>
+                          </div>
+                        )}
                         <div className="flex gap-1 items-center text-xs">
                           <span className="text-gray-500">起</span>
                           <Input type="number" value={newSubStart} onChange={e => setNewSubStart(parseInt(e.target.value) || 1)} className="h-6 w-16 text-xs" />
@@ -1198,6 +1234,7 @@ function ChapterEditor({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1">
                             {editingSubTitleId === st.id ? (
+                              <div className="flex flex-col gap-1 w-full min-w-0">
                               <div className="flex items-center gap-1 w-full min-w-0">
                                 <input
                                   autoFocus
@@ -1260,6 +1297,13 @@ function ChapterEditor({
                                   <Loader2 className="w-3 h-3 animate-spin text-purple-500 shrink-0" />
                                 )}
                               </div>
+                              {!ocrLoading && editingSubTitleValue.trim() && (
+                                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-purple-50 border border-purple-200 rounded text-xs">
+                                  <span className="text-purple-400 shrink-0">預覽：</span>
+                                  <span className="text-purple-700 font-medium truncate">{getDisplayTitle(editingSubTitleValue, undefined, true)}</span>
+                                </div>
+                              )}
+                              </div>
                             ) : (
                               <button
                                 className="text-xs font-medium text-left hover:text-purple-700 text-purple-800 truncate"
@@ -1267,17 +1311,7 @@ function ChapterEditor({
                                 onDoubleClick={() => { setEditingSubTitleId(st.id); setEditingSubTitleValue(st.title); }}
                                 title="點擊跳到此節 | 雙擊編輯標題"
                               >
-                                {(() => {
-                                  // 解題書模式：直接顯示標題（不加章號前綴）
-                                  if (isQuizBook) return st.title;
-                                  // 如果標題已有章/節/部/篇/編等前綴，直接顯示原始標題
-                                  if (/第[零〇一二三四五六七八九十百\d]+[章節部篇編]/.test(st.title)) return st.title;
-                                  // 如果標題以「附錄」、「附件」開頭，直接顯示
-                                  if (/^附[錄件]/.test(st.title)) return st.title;
-                                  const cnNums = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','二十一','二十二','二十三','二十四','二十五','二十六','二十七','二十八','二十九','三十'];
-                                  const cn = cnNums[st.chapterNumber] ?? st.chapterNumber;
-                                  return `第${cn}章 ${st.title}`;
-                                })()}
+{getDisplayTitle(st.title, st.chapterNumber, true)}
                               </button>
                             )}
                             {reviewQuizCountsData?.counts[st.id] != null && reviewQuizCountsData.counts[st.id] > 0 && (
@@ -1650,6 +1684,12 @@ function ChapterEditor({
               className="h-8 text-sm flex-1"
             />
           </div>
+          {newTitle.trim() && (
+            <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 border border-blue-200 rounded text-xs">
+              <span className="text-blue-400 shrink-0">預覽：</span>
+              <span className="text-blue-700 font-medium truncate">{getDisplayTitle(newTitle, newChapterNum, false)}</span>
+            </div>
+          )}
           <div className="flex gap-2 text-sm items-center">
             <span className="text-gray-500 text-xs">起始</span>
             <Input type="number" value={newStart} onChange={e => setNewStart(parseInt(e.target.value) || 1)} className="h-7 w-20 text-sm" />
