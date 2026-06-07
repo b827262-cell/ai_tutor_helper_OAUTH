@@ -3569,6 +3569,7 @@ function UploadBookDialog({
   const [cachedFileName, setCachedFileName] = useState('');
   // 新流程：S3 URL 快取（取代 base64 傳輸，解決 Cloud Run 超時問題）
   const [cachedPdfUrl, setCachedPdfUrl] = useState('');
+  const [cachedTempKey, setCachedTempKey] = useState(''); // S3 key（包含完整路徑，如 smart-books/temp/xxx.pdf）
   const [uploadProgress, setUploadProgress] = useState<string>('');
   const [previewChapters, setPreviewChapters] = useState<OutlineChapter[]>([]);
   const [previewTotalPages, setPreviewTotalPages] = useState(0);
@@ -3821,7 +3822,7 @@ function UploadBookDialog({
     setTitle(''); setAuthor(''); setDescription('');
     setPdfFile(null); setCoverFile(null);
     setCachedPdfBase64(''); setCachedFileName('');
-    setCachedPdfUrl(''); setUploadProgress('');
+    setCachedPdfUrl(''); setCachedTempKey(''); setUploadProgress('');
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
     setTocImages([]); setAnalyzingToc(false); setTocAnalyzed(false);
@@ -3872,6 +3873,7 @@ function UploadBookDialog({
       }
       const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string };
       setCachedPdfUrl(tempResult.pdfUrl);
+      setCachedTempKey(tempResult.tempKey); // 保存完整 S3 key（包含 smart-books/temp/ 前綴）
       setCachedPdfBase64('');
       setCachedFileName(tempResult.fileName);
 
@@ -4071,7 +4073,8 @@ function UploadBookDialog({
       // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）
       ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
-      ...(cachedPdfUrl ? { tempKey: cachedPdfUrl.split('/').pop()?.split('?')[0] } : {}),
+      // 使用完整的 S3 key（包含 smart-books/temp/ 前綴），避免只取檔名導致 storageGet 找不到檔案
+      ...(cachedPdfUrl ? { tempKey: cachedTempKey || cachedPdfUrl.split('/').pop()?.split('?')[0] } : {}),
       totalPages: previewTotalPages || undefined, // 前端已知的總頁數
       coverBase64, coverFileName,
       structureLevel: structureLevel as 2 | 3 | 4 | 5,

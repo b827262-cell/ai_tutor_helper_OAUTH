@@ -2241,9 +2241,9 @@ export const smartBookAdminRouter = router({
             processingStep: "從 S3 下載 PDF 中...",
           }).where(eq(smartBooks.id, input.id));
 
-          // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
+          // 下載 PDF（pdfKey 包含 '/' 表示是完整 S3 key，才用 storageGet；否則直接用 pdfUrl）
           let encodedPdfUrl = '';
-          if (freshBook.pdfKey) {
+          if (freshBook.pdfKey && freshBook.pdfKey.includes('/')) {
             try { const { url } = await storageGet(freshBook.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
           } else { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
           const response = await fetch(encodedPdfUrl);
@@ -2348,7 +2348,7 @@ export const smartBookAdminRouter = router({
         // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
         await db2.update(smartBooks).set({ processingStep: '從 S3 下載 PDF 中...' }).where(eq(smartBooks.id, input.id));
         let downloadUrl = '';
-        if (book.pdfKey) {
+        if (book.pdfKey && book.pdfKey.includes('/')) {
           try { const { url } = await storageGet(book.pdfKey); downloadUrl = url; } catch { downloadUrl = encodePdfUrl(book.pdfUrl); }
         } else { downloadUrl = encodePdfUrl(book.pdfUrl); }
         const response = await fetch(downloadUrl);
@@ -2566,12 +2566,27 @@ export const smartBookAdminRouter = router({
 
     const tmpPath = path.join(os.tmpdir(), `smartbook-chunk-${input.id}-${Date.now()}.pdf`);
     try {
-      // 下載 PDF（用 storageGet 取得完整 CloudFront URL）
+      // 下載 PDF：將候選項按優先順序嘗試
+      // 1. 用 storageGet 取得 presigned URL（需要完整的 pdfKey）
+      // 2. 直接用 pdfUrl（已儲存的 CloudFront URL，對中文做編碼）
       let encodedPdfUrl = '';
-      if (book.pdfKey) {
-        try { const { url } = await storageGet(book.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(book.pdfUrl); }
-      } else { encodedPdfUrl = encodePdfUrl(book.pdfUrl); }
-      console.log('[buildPageIndexChunk] 下載 PDF:', encodedPdfUrl.slice(0, 120));
+      let downloadSuccess = false;
+      if (book.pdfKey && book.pdfKey.includes('/')) {
+        // pdfKey 包含路徑分隔符，表示是完整的 S3 key（如 smart-books/temp/xxx.pdf）
+        try {
+          const { url } = await storageGet(book.pdfKey);
+          encodedPdfUrl = url;
+          downloadSuccess = true;
+          console.log('[buildPageIndexChunk] 用 storageGet 取得 URL:', encodedPdfUrl.slice(0, 120));
+        } catch (e) {
+          console.warn('[buildPageIndexChunk] storageGet 失敗，改用 pdfUrl:', e);
+        }
+      }
+      if (!downloadSuccess) {
+        // Fallback: 直接用 pdfUrl（對中文字符做 URL 編碼）
+        encodedPdfUrl = encodePdfUrl(book.pdfUrl);
+        console.log('[buildPageIndexChunk] 用 pdfUrl 下載:', encodedPdfUrl.slice(0, 120));
+      }
       const response = await fetch(encodedPdfUrl);
       if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} ${response.statusText} (url: ${encodedPdfUrl.slice(0, 120)})`);
       const pdfBuffer = Buffer.from(await response.arrayBuffer());
@@ -7288,7 +7303,7 @@ print(json.dumps({"pages": len(output)}))
           // 下載原始 PDF（用 storageGet 取得完整 CloudFront URL）
           splitPagesProgressMap.set(jobId, { bookId: input.bookId, status: 'running', currentPage: 0, totalPages: 0, message: '正在下載 PDF...' });
           let splitEncodedUrl = '';
-          if (book.pdfKey) {
+          if (book.pdfKey && book.pdfKey.includes('/')) {
             try { const { url } = await storageGet(book.pdfKey); splitEncodedUrl = url; } catch { splitEncodedUrl = encodePdfUrl(book.pdfUrl); }
           } else { splitEncodedUrl = encodePdfUrl(book.pdfUrl); }
           const pdfResp = await fetch(splitEncodedUrl);
