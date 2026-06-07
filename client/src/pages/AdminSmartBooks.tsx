@@ -1121,6 +1121,30 @@ function ChapterEditor({
                           >
                             {ch.isEnabled !== 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                           </Button>
+                          {/* 搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
+                          {subTopics.length > 0 && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-teal-500 hover:text-teal-700 shrink-0"
+                              onClick={() => {
+                                setSearchRangeDialog({
+                                  open: true,
+                                  chapterId: ch.id,
+                                  defaultStart: ch.startPage || undefined,
+                                  defaultEnd: ch.endPage || undefined,
+                                });
+                                setSearchRangeStart(ch.startPage ? String(ch.startPage) : '');
+                                setSearchRangeEnd(ch.endPage ? String(ch.endPage) : '');
+                              }}
+                              disabled={recalcSectionPages.isPending}
+                              title={`搜尋「${ch.title}」底下各節的頁碼`}
+                            >
+                              {recalcSectionPages.isPending
+                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                : <Search className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(ch)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
