@@ -3146,13 +3146,31 @@ export const smartBookAdminRouter = router({
 
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
     if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
-    if (!book.pageIndex || (book.pageIndex as any[]).length === 0) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '尚未建立頁面索引，請先點「建立頁面索引」' });
-    }
 
-    const pageIndex = book.pageIndex as any[];
-    const totalPages = book.totalPages || pageIndex.length;
-    const fullText: string = (book.extractedText as string) || '';
+    let pageIndex = book.pageIndex as any[] | null;
+    let fullText: string = (book.extractedText as string) || '';
+    let totalPages = book.totalPages || 0;
+
+    // 如果沒有頁面索引，就從 PDF 下載並提取
+    if (!pageIndex || pageIndex.length === 0) {
+      if (!book.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本尚未上傳 PDF' });
+      const encodedUrl = book.pdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+      const resp = await fetch(encodedUrl);
+      if (!resp.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'PDF 下載失敗' });
+      const buf = Buffer.from(await resp.arrayBuffer());
+      const tmpPath = path.join(os.tmpdir(), `recalc-${input.id}-${Date.now()}.pdf`);
+      fs.writeFileSync(tmpPath, buf);
+      try {
+        totalPages = await getPdfPageCount(tmpPath);
+        const extracted = await extractPdfTextWithPages(tmpPath, totalPages);
+        pageIndex = extracted.pageIndex;
+        fullText = extracted.fullText;
+      } finally {
+        try { fs.unlinkSync(tmpPath); } catch {}
+      }
+    } else {
+      totalPages = book.totalPages || pageIndex.length;
+    }
 
     // 取得所有章節
     const allChapters = await db2.select().from(smartBookChapters)

@@ -5666,7 +5666,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       allPages = pageIndex.map((p: any) => p.page);
     } else if (book.totalPages && book.totalPages > 0) {
       allPages = Array.from({ length: book.totalPages }, (_, i) => i + 1);
-      toast.info(`尚未建立頁面索引，將從第 1 頁提取到第 ${book.totalPages} 頁`);
+      // 尚未建立頁面索引，直接提取全部頁面（不需要索引）
     } else {
       toast.error('此書本尚未取得頁數，請先確認 PDF 已上傳');
       return;
@@ -5776,7 +5776,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             )}
           </p>
         </div>
-        {/* ① 建立頁面索引 */}
+        {/* ① 建立頁面索引（已隱藏，tocCode 換算不需要索引）*/}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -5791,6 +5792,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><span className="mr-1 font-bold text-orange-500">①</span><RefreshCw className="w-4 h-4 mr-1" />{book.pageIndex && (book.pageIndex as any[]).length > 0 ? '重建頁面索引' : '建立頁面索引'}</>
           )}
         </Button>
+        )}
         {/* ② 一鍵提取原文 */}
         <Button
           variant="outline"
@@ -5833,7 +5835,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
           )}
         </Button>
-        {/* 一鍵清除章號前綴 */}
+        {/* 一鍵清除章號前綴（已隱藏）*/}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -5848,8 +5851,9 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><Eraser className="w-4 h-4 mr-1" />清除章號前綴</>
           )}
         </Button>
-        {/* ④ 換算節頁碼（獨立按鈕，只需有 pdfUrl 就能執行）*/}
-        {book.pdfUrl && (
+        )}
+        {/* ④ 換算節頁碼（已隱藏，tocCode 換算不需要此按鈕）*/}
+        {false && book.pdfUrl && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
             onClick={() => {
               setRecalcContentStartPage('');
