@@ -377,13 +377,41 @@ function ChapterEditor({
     onError: (err) => toast.error('更新順序失敗：' + err.message),
   });
 
-  const recalcSectionPages = trpc.smartBookAdmin.recalcSectionPages.useMutation({
-    onSuccess: (result) => {
-      utils.smartBookAdmin.getById.invalidate({ id: bookId });
-      toast.success(`節頁碼換算完成！${result.fixedCount} 個節已更新${result.notFoundCount > 0 ? `，${result.notFoundCount} 個未找到（可手動修改）` : ''}`);
-    },
+  const startRecalcJobMutation = trpc.smartBookAdmin.startRecalcJob.useMutation({
     onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
   });
+  const [recalcJobRunning, setRecalcJobRunning] = useState(false);
+  const recalcJobStatus = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
+    { id: bookId },
+    { enabled: recalcJobRunning, refetchInterval: recalcJobRunning ? 3000 : false }
+  );
+  useEffect(() => {
+    if (!recalcJobRunning || !recalcJobStatus.data) return;
+    const { isDone, isFailed, message } = recalcJobStatus.data;
+    if (isDone || isFailed) {
+      setRecalcJobRunning(false);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      if (isDone) toast.success(`節頁碼換算完成！${message}`);
+      else toast.error(`換算節頁碼失敗：${message}`);
+    }
+  }, [recalcJobStatus.data, recalcJobRunning]);
+  // 相容舊版呼叫方式（保留同名以減少其他地方的修改）
+  const recalcSectionPages = {
+    isPending: recalcJobRunning || startRecalcJobMutation.isPending,
+    mutate: (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+      startRecalcJobMutation.mutate(input, {
+        onSuccess: () => {
+          setRecalcJobRunning(true);
+          toast.info('已開始換算節頁碼（背景執行），請稍候...');
+        },
+      });
+    },
+    mutateAsync: async (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+      await startRecalcJobMutation.mutateAsync(input);
+      setRecalcJobRunning(true);
+      return { fixedCount: 0, notFoundCount: 0, total: 0 }; // 非同步，結果由輪詢處理
+    },
+  };
   // 搜尋節頁碼對話框 state
   const [searchRangeDialog, setSearchRangeDialog] = useState<{
     open: boolean;
@@ -5185,13 +5213,37 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     },
     onError: (err) => toast.error('建立頁面索引失敗：' + err.message),
   });
-  const recalcSectionPages = trpc.smartBookAdmin.recalcSectionPages.useMutation({
-    onSuccess: (result) => {
-      utils.smartBookAdmin.getById.invalidate({ id: bookId });
-      toast.success(`節頁碼換算完成！${result.fixedCount} 個節已更新${result.notFoundCount > 0 ? `，${result.notFoundCount} 個未找到（可手動修改）` : ''}`);
-    },
+  const startRecalcJobMutation2 = trpc.smartBookAdmin.startRecalcJob.useMutation({
     onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
   });
+  const [recalcJobRunning2, setRecalcJobRunning2] = useState(false);
+  const recalcJobStatus2 = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
+    { id: bookId },
+    { enabled: recalcJobRunning2, refetchInterval: recalcJobRunning2 ? 3000 : false }
+  );
+  useEffect(() => {
+    if (!recalcJobRunning2 || !recalcJobStatus2.data) return;
+    const { isDone, isFailed, message } = recalcJobStatus2.data;
+    if (isDone || isFailed) {
+      setRecalcJobRunning2(false);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      if (isDone) toast.success(`節頁碼換算完成！${message}`);
+      else toast.error(`換算節頁碼失敗：${message}`);
+    }
+  }, [recalcJobStatus2.data, recalcJobRunning2]);
+  const recalcSectionPages = {
+    isPending: recalcJobRunning2 || startRecalcJobMutation2.isPending,
+    mutate: (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+      startRecalcJobMutation2.mutate(input, {
+        onSuccess: () => { setRecalcJobRunning2(true); toast.info('已開始換算節頁碼（背景執行），請稍候...'); },
+      });
+    },
+    mutateAsync: async (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+      await startRecalcJobMutation2.mutateAsync(input);
+      setRecalcJobRunning2(true);
+      return { fixedCount: 0, notFoundCount: 0, total: 0 };
+    },
+  };
   const [batchResult, setBatchResult] = useState<{ processed: number; skipped: number; failed: number; results: any[] } | null>(null);
   const [showBatchResult, setShowBatchResult] = useState(false);
   const batchReSplit = trpc.smartBookAdmin.batchReSplitChapters.useMutation({

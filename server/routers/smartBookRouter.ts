@@ -3066,6 +3066,129 @@ export const smartBookAdminRouter = router({
     return { success: true, fixedCount, notFoundCount, total: sections.length };
   }),
 
+  /**
+   * 非同步換算節頁碼 Job（解決 Cloud Run 180s timeout）
+   * 前端呼叫後立即回傳，後端在背景執行 recalcSectionPages 邏輯
+   */
+  startRecalcJob: adminProcedure.input(z.object({
+    id: z.number(),
+    chapterId: z.number().optional(),
+    overrideStart: z.number().optional(),
+    overrideEnd: z.number().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    if (!book.pageIndex || (book.pageIndex as any[]).length === 0) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '尚未建立頁面索引，請先點「建立頁面索引」' });
+    }
+
+    const jobId = `recalc-${input.id}-${Date.now()}`;
+    await db2.update(smartBooks).set({
+      processingStatus: 'processing',
+      processingStep: `正在換算節頁碼（Job: ${jobId}）...`,
+    }).where(eq(smartBooks.id, input.id));
+
+    setImmediate(async () => {
+      const db3 = await getDb();
+      if (!db3) return;
+      try {
+        const [freshBook] = await db3.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+        if (!freshBook) return;
+        const pageIndex = freshBook.pageIndex as any[];
+        const totalPages = freshBook.totalPages || pageIndex.length;
+        const fullText: string = (freshBook.extractedText as string) || '';
+        const allChapters = await db3.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+        const chapterMap = new Map<number, typeof allChapters[0]>();
+        for (const ch of allChapters) chapterMap.set(ch.id, ch);
+        const sections = allChapters.filter(ch =>
+          ch.parentChapterId != null &&
+          (input.chapterId ? ch.parentChapterId === input.chapterId : true)
+        );
+
+        let fixedCount = 0;
+        let notFoundCount = 0;
+
+        // 偵測目錄結束頁
+        let tocEndPage = 0;
+        let contentStartPage = 1;
+        const tocKeywords = ['目錄', '目次', 'CONTENTS', 'Table of Contents'];
+        for (let i = 0; i < Math.min(pageIndex.length, 30); i++) {
+          const pi = pageIndex[i];
+          const text = fullText.slice(pi.startChar, pi.endChar);
+          const isToc = tocKeywords.some(kw => text.includes(kw));
+          if (isToc && pi.page > tocEndPage) tocEndPage = pi.page;
+        }
+        if (tocEndPage > 0) contentStartPage = tocEndPage + 1;
+
+        const normalize = (s: string) => s
+          .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+          .replace(/[\u3000]/g, ' ')
+          .replace(/\s+/g, '')
+          .toLowerCase();
+
+        for (const sec of sections) {
+          const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
+          if (!parentCh) { notFoundCount++; continue; }
+          const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+          const parentEnd = parentCh.endPage || totalPages;
+          const effectiveStart = input.overrideStart ?? Math.max(parentStart, contentStartPage);
+          const effectiveEnd = input.overrideEnd ?? parentEnd;
+          const pagesInRange = pageIndex.filter((pi: any) => pi.page >= effectiveStart && pi.page <= effectiveEnd);
+          const rawTitle = sec.title || '';
+          const normalizedTitle = normalize(rawTitle).slice(0, 20);
+          if (!normalizedTitle) { notFoundCount++; continue; }
+          let foundPage: number | null = null;
+          for (const pi of pagesInRange) {
+            const pageText = fullText.slice(pi.startChar, pi.endChar);
+            const normalizedPage = normalize(pageText);
+            if (normalizedPage.includes(normalizedTitle)) { foundPage = pi.page; break; }
+          }
+          if (foundPage !== null) {
+            await db3.update(smartBookChapters).set({ startPage: foundPage }).where(eq(smartBookChapters.id, sec.id));
+            fixedCount++;
+          } else { notFoundCount++; }
+        }
+
+        await db3.update(smartBooks).set({
+          processingStatus: 'ready',
+          processingStep: `節頁碼換算完成：${fixedCount} 個節已更新，${notFoundCount} 個未找到`,
+        }).where(eq(smartBooks.id, input.id));
+        console.log(`[startRecalcJob] ${jobId} 完成：${fixedCount} 個節已更新`);
+      } catch (e: any) {
+        console.error(`[startRecalcJob] ${jobId} 失敗:`, e.message);
+        await db3.update(smartBooks).set({
+          processingStatus: 'ready', // 不要讓書本卡在 processing
+          processingStep: `節頁碼換算失敗：${e.message?.slice(0, 200)}`,
+        }).where(eq(smartBooks.id, input.id)).catch(() => {});
+      }
+    });
+
+    return { jobId, message: '已開始換算節頁碼（背景執行）' };
+  }),
+
+  /**
+   * 輪詢換算節頁碼 Job 狀態
+   */
+  getRecalcJobStatus: adminProcedure.input(z.object({
+    id: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select({
+      processingStatus: smartBooks.processingStatus,
+      processingStep: smartBooks.processingStep,
+    }).from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    return {
+      status: book.processingStatus,
+      message: book.processingStep || '',
+      isDone: book.processingStatus === 'ready',
+      isFailed: book.processingStatus === 'failed',
+    };
+  }),
+
   /** 查詢學生驗證記錄 */
   getVerificationRecords: adminProcedure.input(z.object({
     bookId: z.number().optional(),
