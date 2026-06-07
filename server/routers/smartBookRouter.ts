@@ -3449,14 +3449,11 @@ export const smartBookAdminRouter = router({
           }
         }
 
-        // 把詳細結果存到 processingStep（只存摘要統計，避免超過欄位長度）
-        // 前 20 個成功節和前 10 個失敗節即可，不存全部
+        // 把統計數字存到 processingStep（只存數字，避免節清單過長導致 SQL 失敗）
         const summaryPayload = JSON.stringify({
           fixedCount,
           notFoundCount,
           total: totalSections,
-          fixedSections: fixedSectionsJob.slice(0, 20),
-          notFoundSections: notFoundSectionsJob.slice(0, 10),
         });
         await db3.update(smartBooks).set({
           processingStatus: 'ready',

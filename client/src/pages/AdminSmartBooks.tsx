@@ -5311,7 +5311,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => toast.error('清除失敗：' + err.message),
   });
   const [recalcJobRunning2, setRecalcJobRunning2] = useState(false);
-  const [recalcResult, setRecalcResult] = useState<{ fixedCount: number; notFoundCount: number; total: number; fixedSections: { id: number; title: string; page: number; parentTitle: string }[]; notFoundSections: { id: number; title: string; parentTitle: string; searchRange: string }[] } | null>(null);
+  const [recalcResult, setRecalcResult] = useState<{ fixedCount: number; notFoundCount: number; total: number } | null>(null);
   const [showRecalcResult, setShowRecalcResult] = useState(false);
   const recalcJobStatus2 = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
     { id: bookId },
@@ -6013,35 +6013,12 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                   <p className="text-xs text-red-600 mt-1">未找到頁碼</p>
                 </div>
               </div>
-              {recalcResult.fixedSections.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium text-green-700 mb-1">✅ 成功換算（{recalcResult.fixedSections.length} 個）</p>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {recalcResult.fixedSections.map((s) => (
-                      <div key={s.id} className="flex items-center justify-between text-xs px-3 py-1.5 rounded bg-green-50">
-                        <span className="truncate flex-1 mr-2 text-gray-700">{s.title}</span>
-                        <span className="text-green-600 shrink-0 font-medium">第 {s.page} 頁</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {recalcResult.notFoundSections.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium text-red-600 mb-1">❌ 未找到頁碼（{recalcResult.notFoundSections.length} 個）—可手動設定</p>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {recalcResult.notFoundSections.map((s) => (
-                      <div key={s.id} className="flex items-center justify-between text-xs px-3 py-1.5 rounded bg-red-50">
-                        <span className="truncate flex-1 mr-2 text-gray-700">{s.title}</span>
-                        <span className="text-red-400 shrink-0">搜尋範圍 {s.searchRange}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              {recalcResult.fixedCount > 0 && (
+                <p className="text-sm text-green-700 bg-green-50 rounded p-2">✅ 已成功換算 {recalcResult.fixedCount} 個節的頁碼，請刷新頁面查看結果。</p>
               )}
               {recalcResult.notFoundCount > 0 && (
                 <p className="text-xs text-gray-500 bg-amber-50 border border-amber-200 rounded p-2">
-                  ⚠️ 未找到頁碼的節，可在左側章節列表中點擊節名稱旁的頁碼數字手動輸入。
+                  ⚠️ {recalcResult.notFoundCount} 個節未找到頁碼，可點擊章旁的放大鏡按鈕指定搜尋範圍，或在節頁碼數字上手動輸入。
                 </p>
               )}
             </div>
