@@ -73,6 +73,7 @@ import {
   Search,
   MapPin,
   Eraser,
+  ArrowUpDown,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -1173,6 +1174,25 @@ function ChapterEditor({
                             <Plus className="w-3.5 h-3.5" />
                           </Button>
 
+                          {/* 按頁數排序子節按鈕 */}
+                          {subTopics.length > 1 && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-indigo-500 hover:text-indigo-700"
+                              title="按頁數排序（小→大）"
+                              disabled={reorderChapters.isPending}
+                              onClick={() => {
+                                const sorted = [...subTopics].sort((a: any, b: any) => (a.startPage || 0) - (b.startPage || 0));
+                                const orders = sorted.map((s: any, i: number) => ({ id: s.id, sortOrder: i, chapterNumber: i + 1 }));
+                                reorderChapters.mutate({ bookId, orders }, {
+                                  onSuccess: () => toast.success('已按頁數排序完成'),
+                                });
+                              }}
+                            >
+                              <ArrowUpDown className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
