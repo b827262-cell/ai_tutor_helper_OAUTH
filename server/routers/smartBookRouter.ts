@@ -2914,6 +2914,35 @@ export const smartBookAdminRouter = router({
                 .filter(ch => ch.parentChapterId == null)
                 .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
+              // 第一階段：先換算主章節的 startPage
+              for (const parentCh of parentChaptersSorted2) {
+                if (parentCh.startPage && parentCh.startPage > 0) continue;
+                const rawTitle2 = parentCh.title;
+                if (!rawTitle2) continue;
+                const cands: string[] = [];
+                const full2 = normalize2(rawTitle2).slice(0, 15);
+                if (full2) cands.push(full2);
+                const core2 = normalize2(
+                  rawTitle2.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, '')
+                ).slice(0, 12);
+                if (core2 && core2 !== full2) cands.push(core2);
+                if (cands.length === 0) continue;
+                let fp: number | null = null;
+                for (const pi of freshPageIndex) {
+                  if (pi.page < contentStartPage2) continue;
+                  let rpt = '';
+                  if (freshFullText && pi.startChar != null && pi.endChar != null) {
+                    rpt = freshFullText.slice(pi.startChar, pi.endChar);
+                  } else if ((pi as any).text) { rpt = (pi as any).text as string; }
+                  if (!rpt) continue;
+                  if (cands.some(c => normalize2(rpt).includes(c))) { fp = pi.page; break; }
+                }
+                if (fp != null) {
+                  await db3.update(smartBookChapters).set({ startPage: fp }).where(eq(smartBookChapters.id, parentCh.id));
+                  chapterMap2.set(parentCh.id, { ...parentCh, startPage: fp });
+                }
+              }
+
               let fixedCount2 = 0;
               for (const sec of sections2) {
                 const parentCh = sec.parentChapterId ? chapterMap2.get(sec.parentChapterId) : null;
@@ -3096,10 +3125,53 @@ export const smartBookAdminRouter = router({
     const contentStartPage = tocEndPage > 0 ? tocEndPage + 1 : 1;
     console.log(`[recalcSectionPages] 偵測到目錄結束頁: ${tocEndPage}, 內容起始頁: ${contentStartPage}`);
 
-    // 取得所有父章（主題），依 sortOrder 排序，用於即時計算各主題的實際結束頁
+    // ===== 第一階段：先換算主章節的 startPage（父章頁碼沒有設定時）=====
     const parentChaptersSorted = allChapters
       .filter(ch => ch.parentChapterId == null)
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+    // 對所有 startPage=0 或 null 的主章，嘗試在全書範圍內搜尋章名
+    for (const parentCh of parentChaptersSorted) {
+      if (parentCh.startPage && parentCh.startPage > 0) continue; // 已有頁碼，跳過
+      const rawTitle = parentCh.title;
+      if (!rawTitle) continue;
+      const candidates: string[] = [];
+      const full = normalize(rawTitle).slice(0, 15);
+      if (full) candidates.push(full);
+      const core = normalize(
+        rawTitle.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, '')
+      ).slice(0, 12);
+      if (core && core !== full) candidates.push(core);
+      if (candidates.length === 0) continue;
+
+      let foundPage: number | null = null;
+      for (const pi of pageIndex) {
+        if (pi.page < contentStartPage) continue;
+        let rawPageText = '';
+        if (fullText && pi.startChar != null && pi.endChar != null) {
+          rawPageText = fullText.slice(pi.startChar, pi.endChar);
+        } else if ((pi as any).text) {
+          rawPageText = (pi as any).text as string;
+        }
+        if (!rawPageText) continue;
+        const pageText = normalize(rawPageText);
+        if (candidates.some(c => pageText.includes(c))) {
+          foundPage = pi.page;
+          break;
+        }
+      }
+      if (foundPage != null) {
+        await db2.update(smartBookChapters)
+          .set({ startPage: foundPage })
+          .where(eq(smartBookChapters.id, parentCh.id));
+        chapterMap.set(parentCh.id, { ...parentCh, startPage: foundPage });
+        console.log(`[recalcSectionPages] 主章頁碼換算: "${rawTitle}" → 第 ${foundPage} 頁`);
+      } else {
+        console.log(`[recalcSectionPages] 主章找不到: "${rawTitle}" candidates=${JSON.stringify(candidates)}`);
+      }
+    }
+
+    // 第二階段：換算節頁碼
     for (const sec of sections) {
       const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
       if (!parentCh) continue;
