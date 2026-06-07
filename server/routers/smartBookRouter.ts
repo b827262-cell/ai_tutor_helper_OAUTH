@@ -2694,6 +2694,161 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /**
+   * 非同步建立頁面索引 Job（解決 Cloud Run 180s timeout 問題）
+   * 前端呼叫後立即回傳 jobId，後端在背景執行所有批次，前端輪詢 getPageIndexJobStatus
+   */
+  startPageIndexJob: adminProcedure.input(z.object({
+    id: z.number(),
+    totalPages: z.number(),
+    chunkSize: z.number().optional(), // 每批頁數，預設 30
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    if (!book.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本沒有 PDF' });
+
+    const jobId = `pageindex-${input.id}-${Date.now()}`;
+    const CHUNK = input.chunkSize ?? 30;
+    const totalPages = input.totalPages;
+
+    // 立即更新狀態
+    await db2.update(smartBooks).set({
+      processingStatus: 'processing',
+      processingStep: `正在建立頁面索引（Job: ${jobId}）：0 / ${totalPages} 頁`,
+    }).where(eq(smartBooks.id, input.id));
+
+    // 背景執行（不 await，立即回傳）
+    setImmediate(async () => {
+      const db3 = await getDb();
+      if (!db3) return;
+      let accFullText = '';
+      const accPageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+      try {
+        // 取得 PDF URL
+        let encodedPdfUrl = '';
+        if (book.pdfKey && book.pdfKey.includes('/')) {
+          try { const { url } = await storageGet(book.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(book.pdfUrl!); }
+        } else { encodedPdfUrl = encodePdfUrl(book.pdfUrl!); }
+
+        // 下載 PDF 一次（所有批次共用）
+        const tmpPath = path.join(os.tmpdir(), `smartbook-job-${input.id}-${Date.now()}.pdf`);
+        try {
+          const response = await fetch(encodedPdfUrl);
+          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status} (url: ${encodedPdfUrl.slice(0, 100)})`);
+          const pdfBuffer = Buffer.from(await response.arrayBuffer());
+          fs.writeFileSync(tmpPath, pdfBuffer);
+          console.log(`[startPageIndexJob] ${jobId} PDF 下載完成，${pdfBuffer.length} bytes`);
+
+          // 分批提取文字
+          for (let start = 1; start <= totalPages; start += CHUNK) {
+            const end = Math.min(start + CHUNK - 1, totalPages);
+            let chunkText = '';
+            try {
+              const { stdout } = await execAsync(
+                `/usr/bin/pdftotext -layout -enc UTF-8 -f ${start} -l ${end} "${tmpPath}" -`,
+                { maxBuffer: 50 * 1024 * 1024, timeout: 120000 }
+              );
+              chunkText = stdout || '';
+            } catch (e: any) {
+              console.warn(`[startPageIndexJob] pdftotext 失敗 ${start}-${end}:`, e.message);
+              // fallback: pdf-parse
+              const pdfParse = await getPdfParse();
+              if (pdfParse) {
+                const buf = fs.readFileSync(tmpPath);
+                const data = await pdfParse(buf);
+                const totalText = data.text || '';
+                const numPages = data.numpages || totalPages;
+                const charsPerPage = Math.ceil(totalText.length / numPages);
+                const pages: string[] = [];
+                for (let p = start; p <= end; p++) {
+                  pages.push(totalText.slice((p - 1) * charsPerPage, p * charsPerPage).trim());
+                }
+                chunkText = pages.join('\f');
+              }
+            }
+
+            // 解析分頁
+            const pages = chunkText.split('\f');
+            const validPages = pages.filter((_, i) => i < pages.length - 1 || pages[i].trim().length > 0);
+            const offset = accFullText.length;
+            for (let i = 0; i < validPages.length; i++) {
+              const bookPage = start + i;
+              if (bookPage > end) break;
+              const pageText = validPages[i].trim();
+              const startChar = accFullText.length;
+              accFullText += pageText + '\n';
+              const endChar = accFullText.length;
+              accPageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
+            }
+
+            // 更新進度到 DB
+            await db3.update(smartBooks).set({
+              processingStep: `正在提取文字：第 ${end} / ${totalPages} 頁`,
+              processingStatus: 'processing',
+            }).where(eq(smartBooks.id, input.id));
+            console.log(`[startPageIndexJob] ${jobId} 第 ${start}-${end} 頁完成`);
+          }
+
+          // 完成：儲存 pageIndex 和 extractedText
+          await db3.update(smartBooks).set({
+            extractedText: accFullText,
+            pageIndex: accPageIndex as any,
+            totalPages,
+            processingStatus: 'ready',
+            processingStep: `頁面索引已建立：共 ${totalPages} 頁，${accPageIndex.length} 個頁面索引`,
+          }).where(eq(smartBooks.id, input.id));
+          console.log(`[startPageIndexJob] ${jobId} 完成，${accPageIndex.length} 頁`);
+
+          // 自動換算節頁碼
+          try {
+            const freshBook = (await db3.select().from(smartBooks).where(eq(smartBooks.id, input.id)))[0];
+            if (freshBook?.pageIndex && (freshBook.pageIndex as any[]).length > 0) {
+              // 簡化：只更新 processingStep
+              await db3.update(smartBooks).set({
+                processingStep: `頁面索引已建立：共 ${totalPages} 頁（節頁碼換算請手動執行）`,
+              }).where(eq(smartBooks.id, input.id));
+            }
+          } catch (e) { console.warn('[startPageIndexJob] 節頁碼換算失敗:', e); }
+
+        } finally {
+          try { fs.unlinkSync(tmpPath); } catch {}
+        }
+      } catch (e: any) {
+        console.error(`[startPageIndexJob] ${jobId} 失敗:`, e.message);
+        await db3.update(smartBooks).set({
+          processingStatus: 'failed',
+          processingStep: `頁面索引建立失敗：${e.message?.slice(0, 200)}`,
+        }).where(eq(smartBooks.id, input.id)).catch(() => {});
+      }
+    });
+
+    return { jobId, message: `已開始建立頁面索引，共 ${totalPages} 頁，每批 ${CHUNK} 頁` };
+  }),
+
+  /**
+   * 輪詢頁面索引 Job 狀態（前端每 3 秒呼叫一次）
+   */
+  getPageIndexJobStatus: adminProcedure.input(z.object({
+    id: z.number(), // bookId
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select({
+      processingStatus: smartBooks.processingStatus,
+      processingStep: smartBooks.processingStep,
+      pageIndexCount: smartBooks.totalPages,
+    }).from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    return {
+      status: book.processingStatus,
+      message: book.processingStep || '',
+      isDone: book.processingStatus === 'ready',
+      isFailed: book.processingStatus === 'failed',
+    };
+  }),
+
   /** 強制重置書本狀態（用於卡住的書本） */
   forceReady: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();

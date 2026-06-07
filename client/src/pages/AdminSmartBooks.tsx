@@ -5414,75 +5414,56 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [pageIndexBuilding, setPageIndexBuilding] = useState(false);
   const [pageIndexCurrent, setPageIndexCurrent] = useState(0);
   const [pageIndexTotal, setPageIndexTotal] = useState(0);
-  const buildPageIndexChunk = trpc.smartBookAdmin.buildPageIndexChunk.useMutation();
-  const finalizePageIndex = trpc.smartBookAdmin.finalizePageIndex.useMutation();
+  const [pageIndexJobId, setPageIndexJobId] = useState<string | null>(null);
+  const startPageIndexJob = trpc.smartBookAdmin.startPageIndexJob.useMutation();
+  const getPageIndexJobStatus = trpc.smartBookAdmin.getPageIndexJobStatus.useQuery(
+    { id: bookId },
+    { enabled: pageIndexBuilding, refetchInterval: pageIndexBuilding ? 3000 : false }
+  );
+
+  // 輪詢進度更新
+  useEffect(() => {
+    if (!pageIndexBuilding || !getPageIndexJobStatus.data) return;
+    const { isDone, isFailed, message } = getPageIndexJobStatus.data;
+    // 從 processingStep 解析進度（格式：「正在提取文字：第 X / Y 頁」）
+    const match = message?.match(/(\d+)\s*\/\s*(\d+)/);
+    if (match) {
+      setPageIndexCurrent(parseInt(match[1]));
+      setPageIndexTotal(parseInt(match[2]));
+    }
+    if (isDone) {
+      setPageIndexBuilding(false);
+      setPageIndexJobId(null);
+      toast.success(`頁面索引建立完成！${message}`);
+      // 自動換算節頁碼
+      recalcSectionPages.mutateAsync({ id: bookId }).then(r => {
+        if (r.fixedCount > 0) toast.success(`節頁碼換算完成：${r.fixedCount} 個節已更新`);
+      }).catch(() => {});
+      refetch();
+    } else if (isFailed) {
+      setPageIndexBuilding(false);
+      setPageIndexJobId(null);
+      toast.error(`建立頁面索引失敗：${message}`);
+    }
+  }, [getPageIndexJobStatus.data, pageIndexBuilding]);
 
   async function startBuildPageIndex() {
     if (!book) return;
-    // 先取得總頁數（若 book.totalPages 不存在，先用 getPdfPageCount 取得）
     const totalPages = book.totalPages;
     if (!totalPages || totalPages === 0) {
       toast.error('書本尚未取得總頁數，請確認 PDF 已上傳並重新整理');
       return;
     }
-    const CHUNK = 50; // 每批 50 頁，約 30~60 秒
-    setPageIndexBuilding(true);
-    setPageIndexTotal(totalPages);
-    setPageIndexCurrent(0);
-    toast.info(`開始分批建立頁面索引，共 ${totalPages} 頁，每批 ${CHUNK} 頁...`);
-
-    // 累積所有批次的文字和 pageIndex
-    let accFullText = '';
-    const accPageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
-
     try {
-      for (let start = 1; start <= totalPages; start += CHUNK) {
-        const end = Math.min(start + CHUNK - 1, totalPages);
-        const result = await buildPageIndexChunk.mutateAsync({
-          id: bookId,
-          startPage: start,
-          endPage: end,
-          totalPages,
-        });
-        // 合併文字（注意 startChar/endChar 要加上前面累積的偏移量）
-        const offset = accFullText.length;
-        accFullText += result.chunkText;
-        for (const pi of result.chunkPageIndex) {
-          accPageIndex.push({
-            page: pi.page,
-            startChar: pi.startChar + offset,
-            endChar: pi.endChar + offset,
-            text: pi.text,
-          });
-        }
-        setPageIndexCurrent(end);
-      }
-
-      // 合併完成，呼叫 finalizePageIndex 儲存到 DB
-      await finalizePageIndex.mutateAsync({
-        id: bookId,
-        fullText: accFullText,
-        pageIndex: accPageIndex,
-        totalPages,
-      });
-
-      toast.success(`頁面索引建立完成！共 ${totalPages} 頁，${accPageIndex.length} 個頁面索引`);
-
-      // 自動換算節頁碼
-      try {
-        const recalcResult = await recalcSectionPages.mutateAsync({ id: bookId });
-        if (recalcResult.fixedCount > 0) {
-          toast.success(`節頁碼換算完成：${recalcResult.fixedCount} 個節已更新${recalcResult.notFoundCount > 0 ? `，${recalcResult.notFoundCount} 個未找到` : ''}`);
-        }
-      } catch (e: any) {
-        console.warn('自動換算節頁碼失敗（不影響主流程）:', e.message);
-      }
-
-      refetch();
+      setPageIndexBuilding(true);
+      setPageIndexTotal(totalPages);
+      setPageIndexCurrent(0);
+      const result = await startPageIndexJob.mutateAsync({ id: bookId, totalPages, chunkSize: 30 });
+      setPageIndexJobId(result.jobId);
+      toast.info(`已開始建立頁面索引（背景執行），共 ${totalPages} 頁，每批 30 頁。請稍候，進度將自動更新...`);
     } catch (e: any) {
-      toast.error('建立頁面索引失敗：' + e.message);
-    } finally {
       setPageIndexBuilding(false);
+      toast.error('建立頁面索引失敗：' + e.message);
     }
   }
 
