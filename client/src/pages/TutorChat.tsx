@@ -7138,12 +7138,12 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
   const { data: noteAskStatus = {} } = trpc.askTeacher.getNoteStatus.useQuery(
     { noteIds },
-    { enabled: noteIds.length > 0 }
+    { enabled: noteIds.length > 0, refetchInterval: 30000 }
   );
   // 查詢當前選取筆記的提問和老師回覆
   const { data: noteQuestions = [], refetch: refetchNoteQuestions } = trpc.askTeacher.listMine.useQuery(
     { noteId: selectedId! },
-    { enabled: !!selectedId }
+    { enabled: !!selectedId, refetchInterval: 30000 }
   );
 
   useEffect(() => {
