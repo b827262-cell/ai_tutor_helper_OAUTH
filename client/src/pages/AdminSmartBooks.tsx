@@ -3666,6 +3666,8 @@ type OutlineSection = {
   startPage?: number;
   endPage?: number;
   sortOrder: number;
+  bookPageLabel?: string;
+  tocCode?: string;
 };
 
 type OutlineChapter = {
@@ -3677,6 +3679,8 @@ type OutlineChapter = {
   sections?: OutlineSection[];
   partTitle?: string; // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
   chapterTitle?: string; // 中間層章名（篇→章→節 結構中，手動填入的章標題）
+  bookPageLabel?: string;
+  tocCode?: string;
 };
 
 async function fileToBase64(file: File): Promise<{ base64: string; fileName: string }> {
@@ -4808,7 +4812,13 @@ function UploadBookDialog({
                         {ch.sections && ch.sections.length > 0 && (
                           <span className="shrink-0 text-xs text-blue-400">{ch.sections.length}{structureLevel === 5 ? '題型' : '節'}</span>
                         )}
-                        <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                        {ch.bookPageLabel ? (
+                          <span className="shrink-0 text-xs bg-blue-100 text-blue-700 px-1 rounded whitespace-nowrap" title="目錄章節碼">{ch.bookPageLabel}</span>
+                        ) : ch.startPage > 0 ? (
+                          <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                        ) : (
+                          <span className="shrink-0 text-xs text-amber-500 whitespace-nowrap">待換算</span>
+                        )}
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === 0} onClick={() => moveChapter(i, -1)} title="上移"><ArrowUp className="w-3 h-3" /></Button>
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6 text-gray-400" disabled={i === previewChapters.length - 1} onClick={() => moveChapter(i, 1)} title="下移"><ArrowDown className="w-3 h-3" /></Button>
                         <Button variant="ghost" size="icon" className="shrink-0 w-6 h-6" onClick={() => { setEditingIdx(i); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}><Pencil className="w-3 h-3" /></Button>
