@@ -1042,17 +1042,25 @@ export default function PdfViewer({
   }, [highlights, pdfCanvasRect, redrawHighlights]);
 
   // 取得 canvas 相對座標（比例 0-1）
-  // 直接用 overlay canvas（highlightCanvasRef）自身的 getBoundingClientRect
-  // 這樣書寫座標和繪製座標（drawStrokeGroup 用 size.w/h 還原）完全一致
-  // 不再用 PDF.js canvas，避免兩者尺寸不同導致的偏移
+  // 關鍵：除數必須使用 pdfCanvasRect.w/h（與 drawStrokeGroup 的 size.w/h 完全相同的基準）
+  // 偏移量（left/top）用 overlay canvas 自身的 getBoundingClientRect（確保 pointer 事件座標正確）
+  // 這樣書寫座標和繪製座標使用完全一致的尺寸基準，避免 iPad 上 CSS 像素不一致導致的偏移
   const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = highlightCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
+    // 優先用 pdfCanvasRect 的 w/h 作為除數（與 drawStrokeGroup 使用同一基準）
+    // 若 pdfCanvasRect 尚未初始化，fallback 到 rect.width/height
+    const sizeW = (pdfCanvasRectRef.current && pdfCanvasRectRef.current.w > 0)
+      ? pdfCanvasRectRef.current.w
+      : (rect.width > 0 ? rect.width : null);
+    const sizeH = (pdfCanvasRectRef.current && pdfCanvasRectRef.current.h > 0)
+      ? pdfCanvasRectRef.current.h
+      : (rect.height > 0 ? rect.height : null);
+    if (!sizeW || !sizeH) return null;
     return {
-      x: (e.clientX - rect.left) / rect.width,
-      y: (e.clientY - rect.top) / rect.height,
+      x: (e.clientX - rect.left) / sizeW,
+      y: (e.clientY - rect.top) / sizeH,
     };
   };
 

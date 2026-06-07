@@ -7403,6 +7403,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     const [showAnnotation, setShowAnnotation] = useState(false);
     const [activeAnnotation, setActiveAnnotation] = useState<NoteHighlight | null>(null);
     const [boldToggle, setBoldToggle] = useState(false);
+    // 用於追蹤最近一次 selectionchange 的處理狀態，避免重複觸發
+    const selectionHandledRef = useRef(false);
 
     // 從 DOM 節點往上找到帶有 data-line-start 屬性的行容器，取得行的起始 offset
     const getLineStartOffset = (node: Node): number => {
@@ -7415,6 +7417,58 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       }
       return 0;
     };
+
+    // iPad/Apple Pencil 精確框選：監聽 selectionchange 事件
+    // 這比 onTouchEnd 更可靠，因為 iOS 的 selection 在 touchend 後可能還沒穩定
+    useEffect(() => {
+      if (!isTouchDevice) return;
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+      const handleSelectionChange = () => {
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          const sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !containerRef.current) return;
+          const selText = sel.toString();
+          if (!selText.trim()) return;
+          // 確認選取範圍在我們的容器內
+          const range = sel.getRangeAt(0);
+          if (!containerRef.current.contains(range.commonAncestorContainer)) return;
+          // 計算 start offset
+          const startLineOffset = getLineStartOffset(range.startContainer);
+          const startPreRange = range.cloneRange();
+          let startLineEl: HTMLElement | null = range.startContainer instanceof HTMLElement ? range.startContainer : range.startContainer.parentElement;
+          while (startLineEl && startLineEl !== containerRef.current && !startLineEl.dataset.lineStart) {
+            startLineEl = startLineEl.parentElement;
+          }
+          let startOff: number;
+          if (startLineEl && startLineEl.dataset.lineStart !== undefined) {
+            startPreRange.selectNodeContents(startLineEl);
+            startPreRange.setEnd(range.startContainer, range.startOffset);
+            startOff = startLineOffset + startPreRange.toString().length;
+          } else {
+            const preRange = range.cloneRange();
+            preRange.selectNodeContents(containerRef.current);
+            preRange.setEnd(range.startContainer, range.startOffset);
+            startOff = preRange.toString().length;
+          }
+          const endOff = startOff + selText.length;
+          if (endOff <= startOff) return;
+          const rect = range.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) return; // 選取範圍無效
+          const toolbarX = Math.min(Math.max(rect.left + rect.width / 2 - 120, 8), window.innerWidth - 260);
+          const toolbarY = Math.min(rect.bottom + 8, window.innerHeight - 120);
+          selectionHandledRef.current = true;
+          setToolbar({ x: toolbarX, y: toolbarY, selectedText: selText, startOffset: startOff, endOffset: endOff });
+          setAnnotationInput(""); setShowAnnotation(false);
+        }, 100); // 100ms debounce 等 iOS selection 穩定
+      };
+      document.addEventListener('selectionchange', handleSelectionChange);
+      return () => {
+        document.removeEventListener('selectionchange', handleSelectionChange);
+        if (debounceTimer) clearTimeout(debounceTimer);
+      };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isTouchDevice]);
 
     const handleMouseUp = useCallback(() => {
       const sel = window.getSelection();
@@ -7516,6 +7570,14 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       const dx = Math.abs(touch.clientX - start.x);
       const dy = Math.abs(touch.clientY - start.y);
       if (dx > 8 || dy > 8) return; // 滾動，忽略
+      // 如果有精確框選（Apple Pencil 或手指框選），不觸發整行標記
+      // 注意：不要呼叫 stopPropagation，讓事件繼續冒泡到 containerRef 的 onTouchEnd（精確框選處理）
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+        // 有精確框選：阻止預設行為（防止 iOS 原生選取選單出現），不觸發整行標記，不阻止冒泡
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const endOffset = startOffset + text.length;
@@ -7586,7 +7648,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             )}
           </div>
         )}
-        <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ lineHeight: 1.8, userSelect: isTouchDevice ? "none" : "text", cursor: "text" }}>
+        <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ lineHeight: 1.8, userSelect: "text", WebkitUserSelect: "text", cursor: "text" }}>
           {renderSegments()}
         </div>
       </div>
