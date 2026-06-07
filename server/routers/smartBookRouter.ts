@@ -6779,11 +6779,17 @@ ${chapterText}`
 
           if (sections.length > 0) {
             // 有目錄節：用 tocCode 搜尋頁眉找到物理頁碼
+            console.log(`[previewOutline] 章「${ch.title}」有 ${sections.length} 個節，sections[0].tocCode=${sections[0]?.tocCode}, ch.startPage=${ch.startPage}`);
             const sectionWithPages = sections.map((sec: any, si: number) => {
               let physPage = 0;
               if (sec.tocCode) {
-                const found = findPageByTocCode(sec.tocCode, pageIndex, fullText, ch.startPage);
+                // 從正文起始頁搜尋（至少從第 5 頁開始，跳過目錄頁）
+                const searchFrom = Math.max(ch.startPage > 0 ? ch.startPage : 1, 5);
+                const found = findPageByTocCode(sec.tocCode, pageIndex, fullText, searchFrom);
+                console.log(`[previewOutline] 節「${sec.title}」tocCode=${sec.tocCode} searchFrom=${searchFrom} found=${found}`);
                 physPage = found ?? 0;
+              } else {
+                console.log(`[previewOutline] 節「${sec.title}」沒有 tocCode！sec=`, JSON.stringify(sec));
               }
               return {
                 sectionNumber: si + 1,
@@ -7361,17 +7367,61 @@ ${chapterText}`
     try { fs.unlinkSync(tmpPath); } catch {}
 
     // 自動觸發換算節頁碼（背景執行，不阻塞回應）
-    setImmediate(async () => {
-      try {
-        // 動態 import 避免循環依賴
-        const { default: axios } = await import('axios');
-        console.log(`[uploadWithOutline] 自動觸發換算節頁碼，bookId=${bookId}`);
-        // 直接呼叫 startRecalcJob 的核心邏輯（避免 HTTP 呼叫）
-        // 這裡只記錄 log，實際換算由管理員在後台觸發或透過 startRecalcJob
-      } catch (e) {
-        console.warn('[uploadWithOutline] 自動觸發換算失敗:', e);
+    // 收集有 tocCode 的節資料（供背景換算用）
+    const sectionsWithTocCode: Array<{ bookId: number; chapterTitle: string; sectionTitle: string; tocCode: string }> = [];
+    for (const ch of input.chapters) {
+      for (const sec of (ch.sections || [])) {
+        if (sec.tocCode) {
+          sectionsWithTocCode.push({ bookId, chapterTitle: ch.title, sectionTitle: sec.title, tocCode: sec.tocCode });
+        }
       }
-    });
+    }
+    if (sectionsWithTocCode.length > 0 && finalPdfUrl) {
+      setImmediate(async () => {
+        try {
+          console.log(`[uploadWithOutline] 開始背景換算節頁碼，bookId=${bookId}，有 tocCode 的節=${sectionsWithTocCode.length} 個`);
+          // 下載 PDF
+          const encodedUrl = finalPdfUrl.replace(/[^\x20-\x7E]/g, (c: string) => encodeURIComponent(c)).replace(/ /g, '%20');
+          const resp = await fetch(encodedUrl);
+          if (!resp.ok) { console.warn(`[uploadWithOutline] 下載 PDF 失敗 ${resp.status}`); return; }
+          const buf = Buffer.from(await resp.arrayBuffer());
+          const bgTmpPath = path.join(os.tmpdir(), `smartbook-bg-recalc-${bookId}-${Date.now()}.pdf`);
+          fs.writeFileSync(bgTmpPath, buf);
+          try {
+            const totalPg = await getPdfPageCount(bgTmpPath);
+            const { fullText, pageIndex } = await extractPdfTextWithPages(bgTmpPath, totalPg);
+            const db3 = await getDb();
+            if (!db3) return;
+            // 查出剛建立的節（有 tocCode 的）
+            const allSecs = await db3.select().from(smartBookChapters)
+              .where(and(eq(smartBookChapters.bookId, bookId), isNotNull(smartBookChapters.tocCode)));
+            let fixedCount = 0;
+            for (const sec of allSecs) {
+              const code = sec.tocCode as string;
+              // 搜尋範圍：至少從第 5 頁開始（跳過目錄頁）
+              const found = findPageByTocCode(code, pageIndex, fullText, 5);
+              if (found != null) {
+                await db3.update(smartBookChapters).set({ startPage: found, endPage: found })
+                  .where(eq(smartBookChapters.id, sec.id));
+                fixedCount++;
+                console.log(`[uploadWithOutline] 節「${sec.title}」tocCode=${code} → 第 ${found} 頁`);
+              } else {
+                console.log(`[uploadWithOutline] 節「${sec.title}」tocCode=${code} 未找到頁碼`);
+              }
+            }
+            // 更新書本狀態
+            await db3.update(smartBooks).set({
+              processingStep: `章節已建立，節頁碼換算完成（${fixedCount}/${allSecs.length} 個節）`
+            }).where(eq(smartBooks.id, bookId));
+            console.log(`[uploadWithOutline] 背景換算完成，bookId=${bookId}，換算 ${fixedCount}/${allSecs.length} 個節`);
+          } finally {
+            try { fs.unlinkSync(bgTmpPath); } catch {}
+          }
+        } catch (e) {
+          console.warn('[uploadWithOutline] 背景換算節頁碼失敗:', e);
+        }
+      });
+    }
 
     return { success: true, bookId };
   }),

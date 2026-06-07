@@ -4185,7 +4185,8 @@ function UploadBookDialog({
         endPage: sec.endPage ?? 0,
         sortOrder: sec.sortOrder ?? si,
         ...(sec.bookPageLabel != null ? { bookPageLabel: sec.bookPageLabel } : {}),
-        ...(sec.tocCode != null ? { tocCode: sec.tocCode } : {}),
+        // bookPageLabel（如 10-2）即是 tocCode，若 tocCode 未設定則用 bookPageLabel
+        ...(sec.tocCode != null ? { tocCode: sec.tocCode } : (sec.bookPageLabel ? { tocCode: sec.bookPageLabel } : {})),
       })),
     }));
 
@@ -4822,7 +4823,8 @@ function UploadBookDialog({
                               <span className="shrink-0 w-3" />
                               <span className="shrink-0 text-xs text-gray-400 w-5 text-right">{sec.sectionNumber}.</span>
                               <span className="flex-1 text-xs text-gray-700 truncate min-w-0">{sec.title}</span>
-                              {sec.startPage && <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}{sec.endPage ? `–${sec.endPage}` : ''}</span>}
+                              {(sec as any).bookPageLabel && <span className="shrink-0 text-xs bg-blue-100 text-blue-700 px-1 rounded whitespace-nowrap" title="目錄章節碼">{(sec as any).bookPageLabel}</span>}
+                              {sec.startPage ? <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">p.{sec.startPage}{sec.endPage ? `–${sec.endPage}` : ''}</span> : <span className="shrink-0 text-xs text-amber-500 whitespace-nowrap">待換算</span>}
                               <Button variant="ghost" size="icon" className="shrink-0 w-5 h-5 text-gray-400 hover:text-blue-500"
                                 onClick={() => { setEditingSec([i, si]); setEditSecTitle(sec.title); setEditSecStart(sec.startPage ?? 0); setEditSecEnd(sec.endPage ?? 0); }}>
                                 <Pencil className="w-2.5 h-2.5" />
