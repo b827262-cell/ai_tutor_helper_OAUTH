@@ -72,8 +72,13 @@ export const buildPageMarkdown = adminProcedure
       .from(smartBooks)
       .where(eq(smartBooks.id, input.bookId));
 
-    if (!book || !book.extractedText) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未提取文字，請先執行一鍵提取原文" });
+    if (!book) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    }
+
+    // 如果沒有提取文字，直接跳過該頁
+    if (!book.extractedText) {
+      return { skipped: true, reason: "書本尚未提取文字" };
     }
 
     let rawText: string;
@@ -219,8 +224,11 @@ export const buildPageRawText = adminProcedure
       .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, totalPages: smartBooks.totalPages, title: smartBooks.title })
       .from(smartBooks)
       .where(eq(smartBooks.id, input.bookId));
-    if (!book || !book.extractedText) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未提取文字" });
+    if (!book) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    }
+    if (!book.extractedText) {
+      return { skipped: true, reason: "尚未提取文字" };
     }
     let rawText: string;
     const pageIndexArr2 = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
