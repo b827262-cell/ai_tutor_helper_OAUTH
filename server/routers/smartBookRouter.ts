@@ -2113,6 +2113,33 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 一鍵清除節名稱中多餘的章號前綴（如「第一章 第一節 XXX」→「第一節 XXX」）*/
+  fixSectionTitlePrefixes: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    // 取得所有節（有 parentChapterId 的章節）
+    const sections = await db2.select().from(smartBookChapters)
+      .where(and(
+        eq(smartBookChapters.bookId, input.bookId),
+        isNotNull(smartBookChapters.parentChapterId)
+      ));
+    let fixedCount = 0;
+    for (const sec of sections) {
+      if (!sec.title) continue;
+      // 移除「第X章/部/篇/編 」前綴（中文數字或阿拉伯數字）
+      const fixed = sec.title.replace(/^第[零〇一二三四五六七八九十百\d]+[章部篇編]\s*/, '').trim();
+      if (fixed !== sec.title) {
+        await db2.update(smartBookChapters)
+          .set({ title: fixed })
+          .where(eq(smartBookChapters.id, sec.id));
+        fixedCount++;
+      }
+    }
+    return { success: true, fixedCount };
+  }),
+
   /** 批次更新章節順序 */
   reorderChapters: adminProcedure.input(z.object({
     bookId: z.number(),

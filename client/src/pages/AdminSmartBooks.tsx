@@ -72,6 +72,7 @@ import {
   X,
   Search,
   MapPin,
+  Eraser,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -5261,6 +5262,17 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const startRecalcJobMutation2 = trpc.smartBookAdmin.startRecalcJob.useMutation({
     onError: (err) => toast.error('換算節頁碼失敗：' + err.message),
   });
+  const fixSectionTitlePrefixes = trpc.smartBookAdmin.fixSectionTitlePrefixes.useMutation({
+    onSuccess: (r) => {
+      if (r.fixedCount > 0) {
+        toast.success(`清除完成：${r.fixedCount} 個節名稱已移除章號前綴`);
+        refetch();
+      } else {
+        toast.info('沒有發現需要清除的章號前綴');
+      }
+    },
+    onError: (err) => toast.error('清除失敗：' + err.message),
+  });
   const [recalcJobRunning2, setRecalcJobRunning2] = useState(false);
   const recalcJobStatus2 = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
     { id: bookId },
@@ -5533,11 +5545,12 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       setPageIndexBuilding(false);
       setPageIndexJobId(null);
       toast.success(`頁面索引建立完成！${message}`);
-      // 自動換算節頁碼
-      recalcSectionPages.mutateAsync({ id: bookId }).then(r => {
-        if (r.fixedCount > 0) toast.success(`節頁碼換算完成：${r.fixedCount} 個節已更新`);
-      }).catch(() => {});
-      refetch();
+      // 先 refetch 確保 book.pageIndex 已更新，再換算節頁碼（避免 race condition）
+      refetch().then(() => {
+        recalcSectionPages.mutateAsync({ id: bookId }).then(r => {
+          if (r.fixedCount > 0) toast.success(`節頁碼換算完成：${r.fixedCount} 個節已更新`);
+        }).catch(() => {});
+      });
     } else if (isFailed) {
       setPageIndexBuilding(false);
       setPageIndexJobId(null);
@@ -5750,6 +5763,21 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建庫中 {mdBuildCurrent}/{mdBuildTotal}... (點擊停止)</>
           ) : (
             <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
+          )}
+        </Button>
+        {/* 一鍵清除章號前綴 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+          onClick={() => fixSectionTitlePrefixes.mutate({ bookId })}
+          disabled={fixSectionTitlePrefixes.isPending}
+          title="自動溃描所有節名稱，移除多餘的章號前綴（如「第一章 第一節 XXX」→「第一節 XXX」）"
+        >
+          {fixSectionTitlePrefixes.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />清除中...</>
+          ) : (
+            <><Eraser className="w-4 h-4 mr-1" />清除章號前綴</>
           )}
         </Button>
         {/* 以下按鈕暫時隱藏 */}
