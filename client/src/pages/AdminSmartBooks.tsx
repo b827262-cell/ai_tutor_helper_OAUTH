@@ -5642,6 +5642,166 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
 
+  // ===== 一鍵全書流程（提取 → 建庫 → 出題）=====
+  const [showPipelineDialog, setShowPipelineDialog] = useState(false);
+  const [pipelineRunning, setPipelineRunning] = useState(false);
+  const [pipelineAbort, setPipelineAbort] = useState(false);
+  const pipelineAbortRef = React.useRef(false);
+  // 三個步驟的計時
+  const [pipelineStepTimes, setPipelineStepTimes] = useState<{ raw: number | null; md: number | null; quiz: number | null }>({ raw: null, md: null, quiz: null });
+  const [pipelineTotalTime, setPipelineTotalTime] = useState<number | null>(null);
+  // 各步驟進度
+  const [pipelineStep, setPipelineStep] = useState<'idle' | 'raw' | 'md' | 'quiz' | 'done'>('idle');
+  const [pipelineRawCurrent, setPipelineRawCurrent] = useState(0);
+  const [pipelineRawTotal, setPipelineRawTotal] = useState(0);
+  const [pipelineMdCurrent, setPipelineMdCurrent] = useState(0);
+  const [pipelineMdTotal, setPipelineMdTotal] = useState(0);
+  const [pipelineQuizCurrent, setPipelineQuizCurrent] = useState(0);
+  const [pipelineQuizTotal, setPipelineQuizTotal] = useState(0);
+  const [pipelineQuizChapter, setPipelineQuizChapter] = useState('');
+  const [pipelineQuizGenerated, setPipelineQuizGenerated] = useState(0);
+  // 即時計時器（秒）
+  const [pipelineElapsed, setPipelineElapsed] = useState(0);
+  const [pipelineStepElapsed, setPipelineStepElapsed] = useState(0);
+  const pipelineStartRef = React.useRef<number>(0);
+  const pipelineStepStartRef = React.useRef<number>(0);
+  const pipelineTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 啟動計時器
+  function startPipelineTimer(stepStart = true) {
+    const now = Date.now();
+    if (stepStart) pipelineStepStartRef.current = now;
+    if (pipelineTimerRef.current) clearInterval(pipelineTimerRef.current);
+    pipelineTimerRef.current = setInterval(() => {
+      setPipelineElapsed(Math.floor((Date.now() - pipelineStartRef.current) / 1000));
+      setPipelineStepElapsed(Math.floor((Date.now() - pipelineStepStartRef.current) / 1000));
+    }, 1000);
+  }
+  function stopPipelineTimer() {
+    if (pipelineTimerRef.current) { clearInterval(pipelineTimerRef.current); pipelineTimerRef.current = null; }
+  }
+  function formatSec(s: number) {
+    const m = Math.floor(s / 60); const sec = s % 60;
+    return m > 0 ? `${m}分${sec}秒` : `${sec}秒`;
+  }
+
+  const autoGenerateQuizFromMarkdown = trpc.smartBookLearningAdmin.autoGenerateQuizFromMarkdown.useMutation();
+  const { data: quizMdProgress, refetch: refetchQuizMdProgress } = trpc.smartBookLearningAdmin.getQuizGenFromMarkdownProgress.useQuery(
+    { bookId },
+    { enabled: pipelineStep === 'quiz', refetchInterval: pipelineStep === 'quiz' ? 2000 : false }
+  );
+
+  // 監聽出題進度
+  useEffect(() => {
+    if (pipelineStep !== 'quiz' || !quizMdProgress) return;
+    setPipelineQuizCurrent(quizMdProgress.current ?? 0);
+    setPipelineQuizTotal(quizMdProgress.total ?? 0);
+    setPipelineQuizChapter((quizMdProgress as any).currentChapterTitle ?? '');
+    setPipelineQuizGenerated((quizMdProgress as any).totalGenerated ?? 0);
+    if (quizMdProgress.status === 'done') {
+      const stepSec = Math.round((Date.now() - pipelineStepStartRef.current) / 1000);
+      setPipelineStepTimes(prev => ({ ...prev, quiz: stepSec }));
+      const totalSec = Math.round((Date.now() - pipelineStartRef.current) / 1000);
+      setPipelineTotalTime(totalSec);
+      stopPipelineTimer();
+      setPipelineStep('done');
+      setPipelineRunning(false);
+      utils.smartBookLearningAdmin.getChapterReviewQuizCounts.invalidate({ bookId });
+    }
+  }, [quizMdProgress, pipelineStep]);
+
+  async function startFullPipeline() {
+    const bookData = data?.book;
+    if (!bookData) return;
+    const pageIndex = bookData.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    let allPages: number[];
+    if (pageIndex && pageIndex.length > 0) {
+      allPages = pageIndex.map((p: any) => p.page);
+    } else if (bookData.totalPages && bookData.totalPages > 0) {
+      allPages = Array.from({ length: bookData.totalPages }, (_, i) => i + 1);
+    } else {
+      toast.error('此書本尚未取得頁數，請先確認 PDF 已上傳');
+      return;
+    }
+
+    pipelineAbortRef.current = false;
+    setPipelineAbort(false);
+    setPipelineRunning(true);
+    setPipelineStep('raw');
+    setPipelineStepTimes({ raw: null, md: null, quiz: null });
+    setPipelineTotalTime(null);
+    setPipelineElapsed(0);
+    setPipelineStepElapsed(0);
+    pipelineStartRef.current = Date.now();
+    pipelineStepStartRef.current = Date.now();
+    startPipelineTimer();
+
+    // ===== 步驟1：提取原文 =====
+    try {
+      const rawResult = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
+      const rawDoneSet = new Set<number>(rawResult?.donePageSet ?? []);
+      const rawPending = allPages.filter(p => !rawDoneSet.has(p));
+      const rawAlreadyDone = rawDoneSet.size;
+      setPipelineRawTotal(allPages.length);
+      setPipelineRawCurrent(rawAlreadyDone);
+      let rawDone = rawAlreadyDone;
+      const RAW_BATCH = 20;
+      for (let i = 0; i < rawPending.length; i += RAW_BATCH) {
+        if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+        const batch = rawPending.slice(i, i + RAW_BATCH);
+        await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
+        rawDone += batch.length;
+        setPipelineRawCurrent(rawDone);
+      }
+      const rawStepSec = Math.round((Date.now() - pipelineStepStartRef.current) / 1000);
+      setPipelineStepTimes(prev => ({ ...prev, raw: rawStepSec }));
+    } catch (e) {
+      toast.error('提取原文失敗，流程中止');
+      stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return;
+    }
+
+    if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+
+    // ===== 步驟2：建庫 Markdown =====
+    setPipelineStep('md');
+    pipelineStepStartRef.current = Date.now();
+    setPipelineStepElapsed(0);
+    try {
+      const mdResult = await utils.smartBookMarkdown.getProgress.fetch({ bookId });
+      const mdDoneSet = new Set<number>(mdResult?.donePageSet ?? []);
+      const mdPending = allPages.filter(p => !mdDoneSet.has(p));
+      const mdAlreadyDone = mdDoneSet.size;
+      setPipelineMdTotal(allPages.length);
+      setPipelineMdCurrent(mdAlreadyDone);
+      let mdDone = mdAlreadyDone;
+      for (const page of mdPending) {
+        if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+        try { await buildPageMd.mutateAsync({ bookId, page }); } catch { /* 單頁失敗不中斷 */ }
+        mdDone++;
+        setPipelineMdCurrent(mdDone);
+      }
+      const mdStepSec = Math.round((Date.now() - pipelineStepStartRef.current) / 1000);
+      setPipelineStepTimes(prev => ({ ...prev, md: mdStepSec }));
+    } catch (e) {
+      toast.error('建庫失敗，流程中止');
+      stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return;
+    }
+
+    if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+
+    // ===== 步驟3：出題（後端背景執行，前端輪詢）=====
+    setPipelineStep('quiz');
+    pipelineStepStartRef.current = Date.now();
+    setPipelineStepElapsed(0);
+    try {
+      await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: 5, replaceExisting: false });
+      // 進度由 useEffect 監聽 quizMdProgress 完成
+    } catch (e: any) {
+      toast.error('出題失敗：' + e.message);
+      stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle');
+    }
+  }
+
   // ===== 一鍵建庫（逐頁解析成 MD）=====
   const [mdBuildRunning, setMdBuildRunning] = useState(false);
   const [mdBuildCurrent, setMdBuildCurrent] = useState(0);
@@ -5870,6 +6030,21 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           )}
         </Button>
         )}
+        {/* ⚡ 一鍵全書流程（提取→建庫→出題） */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-purple-700 border-purple-300 bg-purple-50 hover:bg-purple-100 hover:text-purple-800 font-semibold"
+          onClick={() => { setShowPipelineDialog(true); }}
+          disabled={pipelineRunning}
+          title="自動依序執行：提取原文 → 建庫 Markdown → AI 出題，全程自動完成"
+        >
+          {pipelineRunning ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />流程執行中...</>
+          ) : (
+            <><Zap className="w-4 h-4 mr-1" />⚡ 一鍵全書流程</>
+          )}
+        </Button>
         {/* ② 一鍵提取原文 */}
         <Button
           variant="outline"
@@ -6031,14 +6206,217 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         )}
           </>
         )}
-        {/* ④ 備課設計 */}
+        {/* ④ 備課設計（已隱藏） */}
+        {false && (
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors font-medium"
         >
           <span className="mr-1 font-bold text-green-500">④</span><BookOpenCheck className="w-4 h-4" />備課設計
         </a>
+        )}
       </div>
+      {/* 一鍵全書流程 Dialog */}
+      {showPipelineDialog && (
+        <Dialog open onOpenChange={(open) => {
+          if (!open && !pipelineRunning) setShowPipelineDialog(false);
+        }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Zap className="w-5 h-5 text-purple-600" />
+                一鍵全書流程
+                {pipelineRunning && (
+                  <span className="ml-auto text-sm font-normal text-gray-500">總計時：{formatSec(pipelineElapsed)}</span>
+                )}
+                {pipelineStep === 'done' && pipelineTotalTime !== null && (
+                  <span className="ml-auto text-sm font-normal text-green-600">總耗時：{formatSec(pipelineTotalTime)}</span>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              {pipelineStep === 'idle' && !pipelineRunning && pipelineStep !== 'done' ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-gray-600">
+                    自動依序執行以下三個步驟，全程不需手動介入：
+                  </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg">
+                      <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-bold flex-shrink-0">1</span>
+                      <div>
+                        <p className="text-sm font-medium text-blue-800">提取原文</p>
+                        <p className="text-xs text-blue-600">從 PDF 提取每頁原始文字（已完成頁面自動跳過）</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 bg-teal-50 rounded-lg">
+                      <span className="w-7 h-7 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-sm font-bold flex-shrink-0">2</span>
+                      <div>
+                        <p className="text-sm font-medium text-teal-800">建庫 Markdown</p>
+                        <p className="text-xs text-teal-600">AI 將原文整理成結構化 Markdown（已建庫頁面自動跳過）</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 bg-amber-50 rounded-lg">
+                      <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-sm font-bold flex-shrink-0">3</span>
+                      <div>
+                        <p className="text-sm font-medium text-amber-800">AI 出題</p>
+                        <p className="text-xs text-amber-600">依據 Markdown 內容對每個章節自動出題（不依賴知識點）</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" size="sm" onClick={() => setShowPipelineDialog(false)}>取消</Button>
+                    <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => startFullPipeline()}>
+                      <Zap className="w-4 h-4 mr-1" />開始執行
+                    </Button>
+                  </div>
+                </div>
+              ) : pipelineStep === 'done' ? (
+                /* 完成畫面 */
+                <div className="space-y-4">
+                  <div className="text-center py-3">
+                    <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
+                      <CheckCircle className="w-8 h-8 text-green-600" />
+                    </div>
+                    <p className="text-lg font-bold text-green-700">全書流程完成！</p>
+                    {pipelineTotalTime !== null && (
+                      <p className="text-sm text-gray-500 mt-1">總耗時：<span className="font-semibold text-gray-700">{formatSec(pipelineTotalTime)}</span></p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-blue-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-blue-600 font-medium mb-1">提取原文</p>
+                      <p className="text-lg font-bold text-blue-700">{pipelineStepTimes.raw !== null ? formatSec(pipelineStepTimes.raw) : '-'}</p>
+                    </div>
+                    <div className="bg-teal-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-teal-600 font-medium mb-1">建庫 Markdown</p>
+                      <p className="text-lg font-bold text-teal-700">{pipelineStepTimes.md !== null ? formatSec(pipelineStepTimes.md) : '-'}</p>
+                    </div>
+                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-amber-600 font-medium mb-1">AI 出題</p>
+                      <p className="text-lg font-bold text-amber-700">{pipelineStepTimes.quiz !== null ? formatSec(pipelineStepTimes.quiz) : '-'}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500 text-center">共生成 {pipelineQuizGenerated} 題選擇題</p>
+                  <div className="flex justify-end">
+                    <Button size="sm" onClick={() => { setShowPipelineDialog(false); setPipelineStep('idle'); }}>關閉</Button>
+                  </div>
+                </div>
+              ) : (
+                /* 執行中畫面 */
+                <div className="space-y-4">
+                  {/* 步驟1：提取原文 */}
+                  <div className={`p-3 rounded-lg border transition-all ${
+                    pipelineStep === 'raw' ? 'border-blue-300 bg-blue-50' :
+                    pipelineStepTimes.raw !== null ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      {pipelineStepTimes.raw !== null ? (
+                        <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+                      ) : pipelineStep === 'raw' ? (
+                        <Loader2 className="w-5 h-5 text-blue-600 animate-spin flex-shrink-0" />
+                      ) : (
+                        <span className="w-5 h-5 rounded-full border-2 border-gray-300 flex-shrink-0" />
+                      )}
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">步驟 1：提取原文</p>
+                          {pipelineStep === 'raw' && <span className="text-xs text-blue-600">{formatSec(pipelineStepElapsed)}</span>}
+                          {pipelineStepTimes.raw !== null && <span className="text-xs text-green-600">{formatSec(pipelineStepTimes.raw)}</span>}
+                        </div>
+                        {pipelineStep === 'raw' && (
+                          <>
+                            <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
+                              <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: pipelineRawTotal > 0 ? `${Math.round((pipelineRawCurrent / pipelineRawTotal) * 100)}%` : '0%' }} />
+                            </div>
+                            <p className="text-xs text-blue-600 mt-1">{pipelineRawCurrent}/{pipelineRawTotal} 頁</p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {/* 步驟2：建庫 */}
+                  <div className={`p-3 rounded-lg border transition-all ${
+                    pipelineStep === 'md' ? 'border-teal-300 bg-teal-50' :
+                    pipelineStepTimes.md !== null ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      {pipelineStepTimes.md !== null ? (
+                        <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+                      ) : pipelineStep === 'md' ? (
+                        <Loader2 className="w-5 h-5 text-teal-600 animate-spin flex-shrink-0" />
+                      ) : (
+                        <span className="w-5 h-5 rounded-full border-2 border-gray-300 flex-shrink-0" />
+                      )}
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">步驟 2：建庫 Markdown</p>
+                          {pipelineStep === 'md' && <span className="text-xs text-teal-600">{formatSec(pipelineStepElapsed)}</span>}
+                          {pipelineStepTimes.md !== null && <span className="text-xs text-green-600">{formatSec(pipelineStepTimes.md)}</span>}
+                        </div>
+                        {pipelineStep === 'md' && (
+                          <>
+                            <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
+                              <div className="h-full bg-teal-500 rounded-full transition-all" style={{ width: pipelineMdTotal > 0 ? `${Math.round((pipelineMdCurrent / pipelineMdTotal) * 100)}%` : '0%' }} />
+                            </div>
+                            <p className="text-xs text-teal-600 mt-1">{pipelineMdCurrent}/{pipelineMdTotal} 頁</p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {/* 步驟3：出題 */}
+                  <div className={`p-3 rounded-lg border transition-all ${
+                    pipelineStep === 'quiz' ? 'border-amber-300 bg-amber-50' :
+                    pipelineStepTimes.quiz !== null ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      {pipelineStepTimes.quiz !== null ? (
+                        <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+                      ) : pipelineStep === 'quiz' ? (
+                        <Loader2 className="w-5 h-5 text-amber-600 animate-spin flex-shrink-0" />
+                      ) : (
+                        <span className="w-5 h-5 rounded-full border-2 border-gray-300 flex-shrink-0" />
+                      )}
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">步驟 3：AI 出題</p>
+                          {pipelineStep === 'quiz' && <span className="text-xs text-amber-600">{formatSec(pipelineStepElapsed)}</span>}
+                          {pipelineStepTimes.quiz !== null && <span className="text-xs text-green-600">{formatSec(pipelineStepTimes.quiz)}</span>}
+                        </div>
+                        {pipelineStep === 'quiz' && (
+                          <>
+                            <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
+                              <div className="h-full bg-amber-500 rounded-full transition-all" style={{ width: pipelineQuizTotal > 0 ? `${Math.round((pipelineQuizCurrent / pipelineQuizTotal) * 100)}%` : '5%' }} />
+                            </div>
+                            <p className="text-xs text-amber-600 mt-1">
+                              {pipelineQuizTotal > 0 ? `${pipelineQuizCurrent}/${pipelineQuizTotal} 章節` : '準備中...'}
+                              {pipelineQuizChapter && <span className="ml-1 text-gray-500 truncate">— {pipelineQuizChapter}</span>}
+                            </p>
+                            {pipelineQuizGenerated > 0 && <p className="text-xs text-amber-700">已生成 {pipelineQuizGenerated} 題</p>}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {/* 總計時 */}
+                  <div className="flex items-center justify-between text-xs text-gray-500 pt-1">
+                    <span>總計時：<span className="font-semibold text-gray-700">{formatSec(pipelineElapsed)}</span></span>
+                    <button
+                      className="text-red-500 hover:text-red-700 underline text-xs"
+                      onClick={() => {
+                        pipelineAbortRef.current = true;
+                        setPipelineAbort(true);
+                        toast.warning('正在中止流程...');
+                      }}
+                    >中止流程</button>
+                  </div>
+                  <p className="text-xs text-amber-600 text-center">請勿關閉此視窗，否則流程會中斷</p>
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {/* 批次拆分結果 Dialog */}
       {showBatchResult && batchResult && (
         <Dialog open onOpenChange={() => setShowBatchResult(false)}>

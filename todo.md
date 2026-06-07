@@ -1130,3 +1130,12 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 前端 GraduateExamBrowser.tsx 加入 admin 角色保護：批次下載按鈕、自動爬取選項、savePdfLinksCache 呼叫均加入 isAdmin 檢查
 
 - [x] 修復 AI 視覺辨識目錄在 production 環境失敗：改用 S3 兩段式上傳流程（uploadTempPdf + pdfUrl）
+
+## 一鍵全書流程（提取→建庫→出題）
+
+- [ ] 後端：新增 autoGenerateQuizFromMarkdown procedure（從 page_ai_response_cache 的 markdown 內容出題，不依賴知識點）
+- [ ] 後端：新增 getQuizGenFromMarkdownProgress procedure（查詢出題進度）
+- [ ] 前端：隱藏「④ 備課設計」按鈕
+- [ ] 前端：新增「⚡ 一鍵全書流程」按鈕，點擊後開啟進度對話框
+- [ ] 前端：進度對話框顯示三步驟（提取/建庫/出題）的即時進度，全部完成後顯示「完成！」
+- [ ] 前端：三步驟依序自動執行（提取完→建庫→建庫完→出題），不需要手動觸發下一步

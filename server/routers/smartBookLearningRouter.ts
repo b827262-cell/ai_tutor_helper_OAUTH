@@ -21,12 +21,26 @@ import {
   smartBookSavedMessages,
   smartBookChapterCompletions,
   smartBookReviewQuestions,
+  pageAiResponseCache,
   users,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import { getSystemSetting } from "../db";
 import { getClientIp, resolveOllamaRegionByIp } from "../ipRegionResolver";
+
+// ===========================
+// 一鍵全書出題進度追蹤（模組層級 in-memory Map）
+// ===========================
+const quizGenProgressMap = new Map<number, {
+  jobId: string;
+  status: 'running' | 'done' | 'error';
+  current: number;
+  total: number;
+  currentChapterTitle: string;
+  totalGenerated: number;
+  startedAt: number;
+}>();
 
 // ===========================
 // 點數輔助函數
@@ -1986,6 +2000,234 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         counts[r.chapterId] = { total: Number(r.total), questions: Number(r.questions || 0) };
       }
       return { counts };
+    }),
+
+  // ===========================
+  // 一鍵全書出題（從 Markdown 直接出題，不依賴知識點）
+  // ===========================
+
+  // in-memory 進度追蹤（bookId → 進度）
+  // 注意：這是模組層級的 Map，重啟後會清空
+
+  autoGenerateQuizFromMarkdown: adminProcedure
+    .input(z.object({
+      bookId: z.number(),
+      questionsPerChapter: z.number().min(1).max(30).default(5),
+      replaceExisting: z.boolean().default(false),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const [book] = await db.select({ title: smartBooks.title, totalPages: smartBooks.totalPages })
+        .from(smartBooks).where(eq(smartBooks.id, input.bookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+      const allChapters = await db.select()
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(asc(smartBookChapters.sortOrder));
+
+      if (allChapters.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
+      }
+
+      const jobId = `quiz-md-${input.bookId}-${Date.now()}`;
+      const qCount = input.questionsPerChapter;
+
+      // 初始化進度
+      quizGenProgressMap.set(input.bookId, {
+        jobId,
+        status: 'running',
+        current: 0,
+        total: allChapters.length,
+        currentChapterTitle: '',
+        totalGenerated: 0,
+        startedAt: Date.now(),
+      });
+
+      // 背景執行
+      setImmediate(async () => {
+        let totalGenerated = 0;
+        for (let i = 0; i < allChapters.length; i++) {
+          const chapter = allChapters[i];
+          try {
+            quizGenProgressMap.set(input.bookId, {
+              jobId,
+              status: 'running',
+              current: i,
+              total: allChapters.length,
+              currentChapterTitle: chapter.title,
+              totalGenerated,
+              startedAt: quizGenProgressMap.get(input.bookId)?.startedAt ?? Date.now(),
+            });
+
+            // 若要替換，先刪除現有題目
+            if (input.replaceExisting) {
+              await db.delete(smartBookReviewQuestions)
+                .where(and(
+                  eq(smartBookReviewQuestions.bookId, input.bookId),
+                  eq(smartBookReviewQuestions.chapterId, chapter.id),
+                ));
+            }
+
+            // 取得該章節頁碼範圍的 Markdown 內容
+            const mdRows = await db
+              .select({ response: pageAiResponseCache.response, page: pageAiResponseCache.page })
+              .from(pageAiResponseCache)
+              .where(and(
+                eq(pageAiResponseCache.bookId, input.bookId),
+                eq(pageAiResponseCache.questionType, 'page_markdown'),
+                sql`${pageAiResponseCache.page} >= ${chapter.startPage} AND ${pageAiResponseCache.page} <= ${chapter.endPage}`,
+              ))
+              .orderBy(asc(pageAiResponseCache.page));
+
+            // 合併 Markdown 內容（最多取前 8000 字避免 token 過長）
+            let markdownContent = mdRows.map(r => r.response).join('\n\n');
+            if (markdownContent.length > 8000) markdownContent = markdownContent.slice(0, 8000);
+
+            // 若沒有 Markdown 內容，跳過此章節
+            if (!markdownContent.trim()) {
+              console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) 無 Markdown 內容，跳過`);
+              continue;
+            }
+
+            // 取得現有題目（去重用）
+            const existingQs = await db
+              .select({ question: smartBookReviewQuestions.question })
+              .from(smartBookReviewQuestions)
+              .where(and(
+                eq(smartBookReviewQuestions.bookId, input.bookId),
+                eq(smartBookReviewQuestions.chapterId, chapter.id),
+              ))
+              .limit(50);
+            const existingQTexts = existingQs.map(q => q.question).join('\n');
+
+            const prompt = `你是一位出題老師，請根據以下書本章節的內容出 ${qCount} 道選擇題（四選一）作為複習測驗。
+
+書名：${book.title}
+章節：${chapter.title}
+
+章節內容（Markdown 格式）：
+${markdownContent}
+
+${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
+要求：
+1. 題目必須完全根據上方章節內容出題，不得超出範圍
+2. 四個選項中只有一個正確答案
+3. 提供簡短的解析說明（hint），說明正確答案的依據
+4. 難度適中，適合學生複習
+
+請以 JSON 格式回傳：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
+      "correctIndex": 0,
+      "hint": "解析說明"
+    }
+  ]
+}`;
+
+            const llmResponse = await invokeLLM({
+              messages: [
+                { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
+                { role: 'user', content: prompt },
+              ],
+              response_format: {
+                type: 'json_schema',
+                json_schema: {
+                  name: 'review_quiz',
+                  strict: true,
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      questions: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            question: { type: 'string' },
+                            options: { type: 'array', items: { type: 'string' } },
+                            correctIndex: { type: 'integer' },
+                            hint: { type: 'string' },
+                          },
+                          required: ['question', 'options', 'correctIndex', 'hint'],
+                          additionalProperties: false,
+                        },
+                      },
+                    },
+                    required: ['questions'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            });
+
+            let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string }> = [];
+            try {
+              const raw = llmResponse.choices?.[0]?.message?.content || '{}';
+              const parsed = JSON.parse(raw);
+              aiQuestions = parsed.questions || [];
+            } catch {
+              console.error(`[QuizMdGen] 章節 ${chapter.id} AI 回傳解析失敗`);
+              continue;
+            }
+
+            // 去重後存入題庫
+            for (const q of aiQuestions) {
+              const hashInput = q.question + JSON.stringify(q.options);
+              const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
+              const [existing] = await db
+                .select({ id: smartBookReviewQuestions.id })
+                .from(smartBookReviewQuestions)
+                .where(and(
+                  eq(smartBookReviewQuestions.bookId, input.bookId),
+                  eq(smartBookReviewQuestions.chapterId, chapter.id),
+                  eq(smartBookReviewQuestions.contentHash, contentHash),
+                ))
+                .limit(1);
+              if (existing) continue;
+              await db.insert(smartBookReviewQuestions).values({
+                bookId: input.bookId,
+                chapterId: chapter.id,
+                question: q.question,
+                options: q.options,
+                correctIndex: q.correctIndex,
+                hint: q.hint,
+                contentHash,
+              });
+              totalGenerated++;
+            }
+            console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) 生成 ${aiQuestions.length} 題`);
+          } catch (err) {
+            console.error(`[QuizMdGen] 章節 ${chapter.id} 失敗:`, err);
+          }
+        }
+
+        // 完成
+        quizGenProgressMap.set(input.bookId, {
+          jobId,
+          status: 'done',
+          current: allChapters.length,
+          total: allChapters.length,
+          currentChapterTitle: '',
+          totalGenerated,
+          startedAt: quizGenProgressMap.get(input.bookId)?.startedAt ?? Date.now(),
+        });
+        console.log(`[QuizMdGen] 完成 bookId=${input.bookId}, 共生成 ${totalGenerated} 題`);
+      });
+
+      return { success: true, jobId, chaptersCount: allChapters.length };
+    }),
+
+  getQuizGenFromMarkdownProgress: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const progress = quizGenProgressMap.get(input.bookId);
+      if (!progress) return { status: 'idle' as const, current: 0, total: 0, currentChapterTitle: '', totalGenerated: 0 };
+      return progress;
     }),
 
   // 查詢選擇題題庫數量（含子章節累計），與學生端顯示一致
