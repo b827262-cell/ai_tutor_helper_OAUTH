@@ -4177,7 +4177,8 @@ function UploadBookDialog({
       sortOrder: ch.sortOrder ?? ci,
       ...(ch.partTitle != null ? { partTitle: ch.partTitle } : {}),
       ...(ch.chapterTitle != null ? { chapterTitle: ch.chapterTitle } : {}),
-      ...(ch.tocCode != null ? { tocCode: ch.tocCode } : {}),
+      // bookPageLabel（如 10-1）即是章的 tocCode，若 tocCode 未設定則用 bookPageLabel
+      ...(ch.tocCode != null ? { tocCode: ch.tocCode } : (ch.bookPageLabel ? { tocCode: ch.bookPageLabel } : {})),
       sections: (ch.sections || []).map((sec, si) => ({
         sectionNumber: sec.sectionNumber ?? si + 1,
         title: sec.title || `第${si + 1}節`,

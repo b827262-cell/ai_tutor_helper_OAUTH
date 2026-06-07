@@ -7392,28 +7392,48 @@ ${chapterText}`
             const { fullText, pageIndex } = await extractPdfTextWithPages(bgTmpPath, totalPg);
             const db3 = await getDb();
             if (!db3) return;
-            // 查出剛建立的節（有 tocCode 的）
-            const allSecs = await db3.select().from(smartBookChapters)
+            // 查出所有有 tocCode 的章和節
+            const allEntries = await db3.select().from(smartBookChapters)
               .where(and(eq(smartBookChapters.bookId, bookId), isNotNull(smartBookChapters.tocCode)));
             let fixedCount = 0;
-            for (const sec of allSecs) {
-              const code = sec.tocCode as string;
+            for (const entry of allEntries) {
+              const code = entry.tocCode as string;
               // 搜尋範圍：至少從第 5 頁開始（跳過目錄頁）
               const found = findPageByTocCode(code, pageIndex, fullText, 5);
               if (found != null) {
                 await db3.update(smartBookChapters).set({ startPage: found, endPage: found })
-                  .where(eq(smartBookChapters.id, sec.id));
+                  .where(eq(smartBookChapters.id, entry.id));
                 fixedCount++;
-                console.log(`[uploadWithOutline] 節「${sec.title}」tocCode=${code} → 第 ${found} 頁`);
+                const label = entry.parentChapterId ? '節' : '章';
+                console.log(`[uploadWithOutline] ${label}「${entry.title}」tocCode=${code} → 第 ${found} 頁`);
               } else {
-                console.log(`[uploadWithOutline] 節「${sec.title}」tocCode=${code} 未找到頁碼`);
+                const label = entry.parentChapterId ? '節' : '章';
+                console.log(`[uploadWithOutline] ${label}「${entry.title}」tocCode=${code} 未找到頁碼`);
+              }
+            }
+            // 對於章的 tocCode 未找到頁碼的，用第一個節的 startPage 作為 fallback
+            const allChapters = await db3.select().from(smartBookChapters)
+              .where(and(eq(smartBookChapters.bookId, bookId), isNull(smartBookChapters.parentChapterId)));
+            for (const ch of allChapters) {
+              if (ch.startPage && ch.startPage > 0) continue; // 已有頁碼，跳過
+              const childSecs = await db3.select().from(smartBookChapters)
+                .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.parentChapterId, ch.id)))
+                .orderBy(smartBookChapters.sortOrder);
+              const validSecs = childSecs.filter(s => s.startPage && s.startPage > 0);
+              if (validSecs.length > 0) {
+                // 章的起始頁 = 第一個節的 startPage - 1（章標題頁在節內容頁的前一頁）
+                const chStartPage = Math.max(1, (validSecs[0].startPage ?? 1) - 1);
+                const chEndPage = validSecs[validSecs.length - 1].startPage!;
+                await db3.update(smartBookChapters).set({ startPage: chStartPage, endPage: chEndPage })
+                  .where(eq(smartBookChapters.id, ch.id));
+                console.log(`[uploadWithOutline] 章「${ch.title}」（fallback）startPage=${chStartPage} endPage=${chEndPage}`);
               }
             }
             // 更新書本狀態
             await db3.update(smartBooks).set({
-              processingStep: `章節已建立，節頁碼換算完成（${fixedCount}/${allSecs.length} 個節）`
+              processingStep: `章節已建立，頁碼換算完成（${fixedCount}/${allEntries.length} 個）`
             }).where(eq(smartBooks.id, bookId));
-            console.log(`[uploadWithOutline] 背景換算完成，bookId=${bookId}，換算 ${fixedCount}/${allSecs.length} 個節`);
+            console.log(`[uploadWithOutline] 背景換算完成，bookId=${bookId}，換算 ${fixedCount}/${allEntries.length} 個`);
           } finally {
             try { fs.unlinkSync(bgTmpPath); } catch {}
           }
