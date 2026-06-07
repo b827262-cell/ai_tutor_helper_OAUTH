@@ -1017,6 +1017,18 @@ function ChapterEditor({
                                 第 {ch.startPage || '?'}-{ch.endPage} 頁 ({chPages}頁)
                               </button>
                             )}
+                            {editingStartPageId !== ch.id && displayPage > 0 && (
+                              <button
+                                type="button"
+                                title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此章節`}
+                                className="text-gray-300 hover:text-violet-500 transition-colors"
+                                onClick={() => updateChapter.mutate({ id: ch.id, title: ch.title, startPage: displayPage, endPage: ch.endPage }, {
+                                  onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${ch.title}」設為第 ${displayPage} 頁`); }
+                                })}
+                              >
+                                <MapPin className="w-3 h-3" />
+                              </button>
+                            )}
                             {ch.isEnabled === 0 && (
                               <Badge variant="outline" className="text-xs h-4 px-1 text-gray-400 border-gray-300">
                                 已關閉
