@@ -5747,52 +5747,69 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       const hasExtractedText = !!(book2 as any)?.extractedText;
       if (rawAlreadyDone < allPages.length) {
         if (!hasExtractedText) {
-          // 沒有 extractedText：用批次提取（一次下載 PDF，背景執行）
-          setPipelineRawCurrent(0);
-          let batchFailed = false;
-          try {
-            await batchExtractRawText.mutateAsync({ bookId });
-          } catch {
-            batchFailed = true;
-          }
-          if (!batchFailed) {
-            // 輪詢進度直到完成
-            let idleCount = 0;
-            while (true) {
-              if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
-              await new Promise(r => setTimeout(r, 2000));
-              const prog = await utils.smartBookMarkdown.getBatchExtractProgress.fetch({ bookId });
-              setPipelineRawCurrent(prog.processed ?? 0); // -1 表示解析中
-              if (prog.status === 'done') { setPipelineRawCurrent(allPages.length); break; }
-              if (prog.status === 'error') {
-                // 批次提取失敗，降級到逐頁提取
-                console.warn('[pipeline] 批次提取失敗，降級到逐頁提取模式');
-                batchFailed = true;
-                break;
-              }
-              if (prog.status === 'idle') {
-                // 伺服器重啟導致 map 被清空，等待幾次後視為完成
-                idleCount++;
-                if (idleCount >= 3) { setPipelineRawCurrent(allPages.length); break; }
+          // 沒有 extractedText：根據剩餘頁數決定提取方式
+          const rawPendingPages = allPages.filter(p => !rawDoneSet.has(p));
+          const BATCH_THRESHOLD = 20; // 剩餘頁數超過此閾値才用批次提取，否則逐頁提取
+
+          if (rawPendingPages.length > BATCH_THRESHOLD) {
+            // 剩餘頁數多：用批次提取（一次下載 PDF，背景執行）
+            setPipelineRawCurrent(rawAlreadyDone);
+            let batchFailed = false;
+            try {
+              await batchExtractRawText.mutateAsync({ bookId });
+            } catch {
+              batchFailed = true;
+            }
+            if (!batchFailed) {
+              // 輪詢進度直到完成
+              let idleCount = 0;
+              while (true) {
+                if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+                await new Promise(r => setTimeout(r, 2000));
+                const prog = await utils.smartBookMarkdown.getBatchExtractProgress.fetch({ bookId });
+                const displayProgress = prog.processed && prog.processed > 0 ? rawAlreadyDone + prog.processed : rawAlreadyDone;
+                setPipelineRawCurrent(displayProgress);
+                if (prog.status === 'done') { setPipelineRawCurrent(allPages.length); break; }
+                if (prog.status === 'error') {
+                  console.warn('[pipeline] 批次提取失敗，降級到逐頁提取模式');
+                  batchFailed = true;
+                  break;
+                }
+                if (prog.status === 'idle') {
+                  idleCount++;
+                  if (idleCount >= 3) { setPipelineRawCurrent(allPages.length); break; }
+                }
               }
             }
-          }
-          if (batchFailed) {
-            // 降級到逐頁提取（使用 buildPageRaw）
-            console.warn('[pipeline] 使用逐頁提取作為 fallback');
-            const rawResult2 = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
-            const rawDoneSet2 = new Set<number>(rawResult2?.donePageSet ?? []);
-            const rawPending2 = allPages.filter(p => !rawDoneSet2.has(p));
-            let rawDone2 = rawDoneSet2.size;
-            setPipelineRawTotal(allPages.length);
-            setPipelineRawCurrent(rawDone2);
-            const RAW_BATCH2 = 10;
-            for (let i = 0; i < rawPending2.length; i += RAW_BATCH2) {
-              if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
-              const batch = rawPending2.slice(i, i + RAW_BATCH2);
-              await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
-              rawDone2 += batch.length;
+            if (batchFailed) {
+              // 降級到逐頁提取
+              console.warn('[pipeline] 批次失敗，逐頁 fallback');
+              const rawResult2 = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
+              const rawDoneSet2 = new Set<number>(rawResult2?.donePageSet ?? []);
+              const rawPending2 = allPages.filter(p => !rawDoneSet2.has(p));
+              let rawDone2 = rawDoneSet2.size;
               setPipelineRawCurrent(rawDone2);
+              const RAW_BATCH2 = 10;
+              for (let i = 0; i < rawPending2.length; i += RAW_BATCH2) {
+                if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+                const batch = rawPending2.slice(i, i + RAW_BATCH2);
+                await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
+                rawDone2 += batch.length;
+                setPipelineRawCurrent(rawDone2);
+              }
+            }
+          } else {
+            // 剩餘頁數少（≤ 20 頁）：直接逐頁提取，避免重新解析整個 PDF
+            console.log(`[pipeline] 剩餘 ${rawPendingPages.length} 頁，直接逐頁提取`);
+            let rawDone3 = rawAlreadyDone;
+            setPipelineRawCurrent(rawDone3);
+            const RAW_BATCH3 = 5;
+            for (let i = 0; i < rawPendingPages.length; i += RAW_BATCH3) {
+              if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+              const batch = rawPendingPages.slice(i, i + RAW_BATCH3);
+              await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
+              rawDone3 += batch.length;
+              setPipelineRawCurrent(rawDone3);
             }
           }
         } else {
