@@ -2743,6 +2743,13 @@ export const smartBookAdminRouter = router({
 
           // 分批提取文字
           for (let start = 1; start <= totalPages; start += CHUNK) {
+            // 每批前檢查是否已被強制停止
+            const [freshStatus] = await db3.select({ processingStatus: smartBooks.processingStatus })
+              .from(smartBooks).where(eq(smartBooks.id, input.id));
+            if (!freshStatus || freshStatus.processingStatus !== 'processing') {
+              console.log(`[startPageIndexJob] ${jobId} 已被強制停止，中止執行`);
+              return;
+            }
             const end = Math.min(start + CHUNK - 1, totalPages);
             let chunkText = '';
             try {
@@ -3128,9 +3135,18 @@ export const smartBookAdminRouter = router({
           .replace(/\s+/g, '')
           .toLowerCase();
 
-        const totalSections = sections.length;
+          const totalSections = sections.length;
         let processedCount = 0;
         for (const sec of sections) {
+          // 每 20 個節檢查一次是否已被強制停止
+          if (processedCount > 0 && processedCount % 20 === 0) {
+            const [freshStatus] = await db3.select({ processingStatus: smartBooks.processingStatus })
+              .from(smartBooks).where(eq(smartBooks.id, input.id));
+            if (!freshStatus || freshStatus.processingStatus !== 'processing') {
+              console.log(`[startRecalcJob] ${jobId} 已被強制停止，中止執行`);
+              return;
+            }
+          }
           const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
           if (!parentCh) { notFoundCount++; processedCount++; continue; }
           const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;

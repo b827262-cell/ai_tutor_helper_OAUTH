@@ -7183,7 +7183,27 @@ export default function AdminSmartBooks() {
 
                 </div>
                 {book.processingStatus === "processing" && book.processingStep && (
-                  <p className="text-xs text-blue-600 mb-3 truncate">{book.processingStep}</p>
+                  <div className="flex items-center gap-2 mb-3">
+                    <p className="text-xs text-blue-600 truncate flex-1">{book.processingStep}</p>
+                    <button
+                      className="text-xs text-red-500 hover:text-red-700 border border-red-200 hover:bg-red-50 rounded px-1.5 py-0.5 shrink-0"
+                      title="強制停止正在執行的 Job"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await fetch('/api/trpc/smartBookAdmin.forceReady', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ json: { id: book.id } }),
+                          });
+                          utils.smartBookAdmin.list.invalidate();
+                          toast.warning('已強制停止，Job 將在下一批次前中止');
+                        } catch (err) {
+                          toast.error('停止失敗');
+                        }
+                      }}
+                    >⏹ 停止</button>
+                  </div>
                 )}
                 {/* 全自動處理進度顯示 */}
                 {(() => {
@@ -7304,7 +7324,6 @@ export default function AdminSmartBooks() {
                     size="sm"
                     className="flex-1 text-xs"
                     onClick={() => setEditingBookId(book.id)}
-                    disabled={book.processingStatus !== "ready"}
                   >
                     <Edit2 className="w-3.5 h-3.5 mr-1" />
                     編輯章節
