@@ -2728,9 +2728,29 @@ export const smartBookAdminRouter = router({
       try {
         // 取得 PDF URL
         let encodedPdfUrl = '';
-        if (book.pdfKey && book.pdfKey.includes('/')) {
-          try { const { url } = await storageGet(book.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(book.pdfUrl!); }
-        } else { encodedPdfUrl = encodePdfUrl(book.pdfUrl!); }
+        // 嘗試用 storageGet 取得有授權的 presigned URL（可繞過 CloudFront 直接 URL 的 403）
+        const pdfKeyVariants: string[] = [];
+        if (book.pdfKey) {
+          pdfKeyVariants.push(book.pdfKey); // 原始 key
+          if (!book.pdfKey.includes('/')) {
+            // 舊版沒有路徑前綴，嘗試常見路徑
+            pdfKeyVariants.push(`smart-books/temp/${book.pdfKey}`);
+            pdfKeyVariants.push(`smart-books/${book.pdfKey}`);
+          }
+        }
+        let presignedOk = false;
+        for (const keyVariant of pdfKeyVariants) {
+          try {
+            const { url } = await storageGet(keyVariant);
+            // 驗證 presigned URL 可以存取
+            const testResp = await fetch(url, { method: 'HEAD' });
+            if (testResp.ok) { encodedPdfUrl = url; presignedOk = true; break; }
+          } catch {}
+        }
+        if (!presignedOk) {
+          // fallback: 用 pdfUrl 加 User-Agent（有些 CloudFront 設定允許）
+          encodedPdfUrl = encodePdfUrl(book.pdfUrl!);
+        }
 
         // 下載 PDF 一次（所有批次共用）
         const tmpPath = path.join(os.tmpdir(), `smartbook-job-${input.id}-${Date.now()}.pdf`);
