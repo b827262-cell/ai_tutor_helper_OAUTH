@@ -5755,7 +5755,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
             await new Promise(r => setTimeout(r, 2000));
             const prog = await utils.smartBookMarkdown.getBatchExtractProgress.fetch({ bookId });
-            if (prog.total > 0) setPipelineRawCurrent(prog.processed);
+            setPipelineRawCurrent(prog.processed ?? 0); // -1 表示解析中
             if (prog.status === 'done') { setPipelineRawCurrent(allPages.length); break; }
             if (prog.status === 'error') { throw new Error(prog.error || '提取失敗'); }
           }
@@ -6380,9 +6380,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                         {pipelineStep === 'raw' && (
                           <>
                             <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
-                              <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: pipelineRawTotal > 0 ? `${Math.round((pipelineRawCurrent / pipelineRawTotal) * 100)}%` : '0%' }} />
+                              <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: pipelineRawCurrent < 0 ? '5%' : pipelineRawTotal > 0 ? `${Math.round((pipelineRawCurrent / pipelineRawTotal) * 100)}%` : '0%' }} />
                             </div>
-                            <p className="text-xs text-blue-600 mt-1">{pipelineRawCurrent}/{pipelineRawTotal} 頁</p>
+                            <p className="text-xs text-blue-600 mt-1">
+                              {pipelineRawCurrent < 0 ? '解析 PDF 中...' : `${pipelineRawCurrent}/${pipelineRawTotal} 頁`}
+                            </p>
                           </>
                         )}
                       </div>

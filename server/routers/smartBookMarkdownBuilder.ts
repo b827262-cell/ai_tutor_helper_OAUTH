@@ -445,13 +445,17 @@ export const batchExtractRawText = adminProcedure
     setImmediate(async () => {
       let tmpFile: string | null = null;
       try {
+        console.log(`[batchExtract] bookId=${input.bookId} 開始下載 PDF: ${book.pdfUrl!.substring(0, 60)}...`);
         tmpFile = await downloadPdfToTemp(book.pdfUrl!);
+        console.log(`[batchExtract] bookId=${input.bookId} PDF 下載完成: ${tmpFile}`);
+        batchExtractProgressMap.set(input.bookId, { status: 'running', processed: -1, total: pendingPages.length }); // -1 表示解析中
         const { stdout } = await execFileAsync(
           '/usr/bin/pdftotext',
           ['-layout', '-enc', 'UTF-8', tmpFile, '-'],
           { maxBuffer: 200 * 1024 * 1024 }
         );
         const pages = stdout.split('\f');
+        console.log(`[batchExtract] bookId=${input.bookId} pdftotext 完成，共 ${pages.length} 頁，待處理 ${pendingPages.length} 頁`);
         const now = Date.now();
         let processed = 0;
         const BATCH = 50;
@@ -475,6 +479,7 @@ export const batchExtractRawText = adminProcedure
         }
         batchExtractProgressMap.set(input.bookId, { status: 'done', processed, total: pendingPages.length });
       } catch (e) {
+        console.error(`[batchExtract] bookId=${input.bookId} 失敗:`, e);
         batchExtractProgressMap.set(input.bookId, { status: 'error', processed: 0, total: pendingPages.length, error: (e as Error).message });
       } finally {
         if (tmpFile) fs.unlink(tmpFile, () => {});
