@@ -4177,6 +4177,7 @@ function UploadBookDialog({
       sortOrder: ch.sortOrder ?? ci,
       ...(ch.partTitle != null ? { partTitle: ch.partTitle } : {}),
       ...(ch.chapterTitle != null ? { chapterTitle: ch.chapterTitle } : {}),
+      ...(ch.tocCode != null ? { tocCode: ch.tocCode } : {}),
       sections: (ch.sections || []).map((sec, si) => ({
         sectionNumber: sec.sectionNumber ?? si + 1,
         title: sec.title || `第${si + 1}節`,
@@ -4184,6 +4185,7 @@ function UploadBookDialog({
         endPage: sec.endPage ?? 0,
         sortOrder: sec.sortOrder ?? si,
         ...(sec.bookPageLabel != null ? { bookPageLabel: sec.bookPageLabel } : {}),
+        ...(sec.tocCode != null ? { tocCode: sec.tocCode } : {}),
       })),
     }));
 

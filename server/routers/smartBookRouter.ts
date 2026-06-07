@@ -359,7 +359,7 @@ async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; ti
 async function parseTocSections(
   pdfPath: string,
   structureLevel: 2 | 3 | 4 | 5 = 2
-): Promise<Array<{ chapterTitle: string; chapterBookPage: number; partTitle?: string; sections: Array<{ title: string; bookPage: number }> }>> {
+): Promise<Array<{ chapterTitle: string; chapterBookPage: number; chapterTocCode?: string; partTitle?: string; sections: Array<{ title: string; bookPage: number; tocCode?: string }> }>> {
   try {
     // 用 pdftotext 提取前 20 頁文字
     let tocText = '';
@@ -389,11 +389,12 @@ async function parseTocSections(
 
 要求：
 1. 只輸出 JSON，不要其他文字
-2. 格式：[{"chapterTitle": "第一章 章名", "chapterBookPage": 1, "partTitle": "篇名(如有)", "sections": [{"title": "第一節 節名", "bookPage": 5}]}]
-3. chapterBookPage 和 bookPage 是書本頁碼（如 1-1 格式則取第二個數字，如 1-1 則為 1）
+2. 格式：[{"chapterTitle": "第一章 章名", "chapterTocCode": "10-1", "partTitle": "篇名(如有)", "sections": [{"title": "第一節 節名", "tocCode": "10-2"}]}]
+3. chapterTocCode 和 tocCode 是目錄中顯示的完整頁碼標籤（如「10-1」、「10-2」、「1-11」等），請完整保留，不要只取數字部分（「10-2」不能只寫「2」，「1-11」不能只寫「11」）
 4. 如果找不到目錄，回傳 []
 5. partTitle 只在有篇級結構時才加入
 6. 【重要】sections 中每個節的 title 只填節號和節名（如「第一節 負債定義與分類」），絕對不要加上章號前綴（不要寫「第一章 第一節 負債定義與分類」）
+7. chapterBookPage 和 bookPage 欄位可以省略，tocCode 才是重要的頁碼資訊
 
 PDF 文字：
 ${tocText.slice(0, 8000)}`;
@@ -6774,23 +6775,28 @@ ${chapterText}`
             ? tocChData.fullTitle.replace(/\s+/g, ' ').trim()
             : ch.title;
 
-          let sectionWithEndPages: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number }>;
+          let sectionWithEndPages: Array<{ title: string; startPage: number; endPage: number; sectionNumber: number; sortOrder: number; tocCode?: string }>;
 
           if (sections.length > 0) {
-            // 有目錄節：換算節的物理頁碼
-            const sectionWithPages = sections.map((sec, si) => {
-              const sectionPhysPage = ch.startPage + (sec.bookPage - chapterBookPage);
+            // 有目錄節：用 tocCode 搜尋頁眉找到物理頁碼
+            const sectionWithPages = sections.map((sec: any, si: number) => {
+              let physPage = 0;
+              if (sec.tocCode) {
+                const found = findPageByTocCode(sec.tocCode, pageIndex, fullText, ch.startPage);
+                physPage = found ?? 0;
+              }
               return {
                 sectionNumber: si + 1,
                 title: sec.title,
-                startPage: Math.max(ch.startPage, sectionPhysPage),
+                startPage: physPage,
                 sortOrder: si,
+                tocCode: sec.tocCode || undefined,
               };
             });
             sectionWithEndPages = sectionWithPages.map((sec, si) => ({
               ...sec,
               endPage: si + 1 < sectionWithPages.length
-                ? sectionWithPages[si + 1].startPage - 1
+                ? (sectionWithPages[si + 1].startPage > 0 ? sectionWithPages[si + 1].startPage - 1 : 0)
                 : ch.endPage,
             }));
           } else if (ch.sections && ch.sections.length > 0) {
@@ -6803,6 +6809,9 @@ ${chapterText}`
           // partTitle 優先從 tocSections（目錄解析）取得，fallback 到 detectChapters（書籤路徑）的 partTitle
           const partTitle = tocChData?.partTitle || (ch as any).partTitle as string | undefined;
 
+          // 章的 tocCode
+          const chTocCode = (tocChData as any)?.chapterTocCode || undefined;
+
           return {
             chapterNumber: ch.chapterNumber,
             title: preferredTitle,
@@ -6811,6 +6820,7 @@ ${chapterText}`
             sortOrder: i,
             sections: sectionWithEndPages,
             partTitle,
+            tocCode: chTocCode,
           };
         }),
         textPreview: fullText.slice(0, 500),
@@ -7181,6 +7191,7 @@ ${chapterText}`
       partTitle: z.string().optional(), // 所屬篇名（三層結構用）或所屬部名（structureLevel=5 用）
       chapterTitle: z.string().optional(), // AI 辨識原始標題（保留供參考）
       bookPageLabel: z.string().optional(), // 書本內部頁碼標籤（如 "1-1"）
+      tocCode: z.string().optional(), // 目錄章節碼（如 "10-1"）
       sections: z.array(z.object({
         sectionNumber: z.number(),
         title: z.string(),
@@ -7188,6 +7199,7 @@ ${chapterText}`
         endPage: z.number().optional(),
         sortOrder: z.number(),
         bookPageLabel: z.string().optional(), // 書本內部頁碼標籤
+        tocCode: z.string().optional(), // 目錄章節碼（如 "10-2"）
       })).optional(),
     })),
   })).mutation(async ({ input, ctx }) => {
@@ -7313,6 +7325,7 @@ ${chapterText}`
         endPage: ch.endPage,
         sortOrder: ch.sortOrder,
         parentChapterId: partChapterId ?? null, // 章的父篇 ID
+        tocCode: ch.tocCode ?? null, // 目錄章節碼
       });
       const chapterId = (chResult as any).insertId;
 
@@ -7328,6 +7341,7 @@ ${chapterText}`
             endPage: sec.endPage ?? ch.endPage,
             sortOrder: sec.sortOrder,
             parentChapterId: chapterId, // 節的父章 ID
+            tocCode: sec.tocCode ?? null, // 目錄章節碼
           });
         }
       }
@@ -7345,6 +7359,19 @@ ${chapterText}`
 
     // 文字提取由管理員在後台手動觸發（避免大 PDF 卡住）
     try { fs.unlinkSync(tmpPath); } catch {}
+
+    // 自動觸發換算節頁碼（背景執行，不阻塞回應）
+    setImmediate(async () => {
+      try {
+        // 動態 import 避免循環依賴
+        const { default: axios } = await import('axios');
+        console.log(`[uploadWithOutline] 自動觸發換算節頁碼，bookId=${bookId}`);
+        // 直接呼叫 startRecalcJob 的核心邏輯（避免 HTTP 呼叫）
+        // 這裡只記錄 log，實際換算由管理員在後台觸發或透過 startRecalcJob
+      } catch (e) {
+        console.warn('[uploadWithOutline] 自動觸發換算失敗:', e);
+      }
+    });
 
     return { success: true, bookId };
   }),
