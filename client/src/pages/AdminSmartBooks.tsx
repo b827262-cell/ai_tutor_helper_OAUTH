@@ -5772,11 +5772,16 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   async function startMdBuild() {
     if (!book) return;
     const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
-    if (!pageIndex || pageIndex.length === 0) {
-      toast.error('此書本尚未提取頁面索引，無法建庫');
+    // 如果已有 pageIndex，用它的頁碼列表；否則用 totalPages 產生 1~N 的頁碼列表
+    let allPages: number[];
+    if (pageIndex && pageIndex.length > 0) {
+      allPages = pageIndex.map((p: any) => p.page);
+    } else if (book.totalPages && book.totalPages > 0) {
+      allPages = Array.from({ length: book.totalPages }, (_, i) => i + 1);
+    } else {
+      toast.error('此書本尚未取得頁數，請先確認 PDF 已上傳');
       return;
     }
-    const allPages = pageIndex.map((p: any) => p.page);
     // 先查詢已建完成的頁碼，支援斷點續建
     const progressResult = await utils.smartBookMarkdown.getProgress.fetch({ bookId });
     const doneSet = new Set<number>(progressResult?.donePageSet ?? []);

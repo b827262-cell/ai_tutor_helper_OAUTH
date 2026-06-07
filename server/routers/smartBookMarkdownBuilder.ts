@@ -66,22 +66,32 @@ export const buildPageMarkdown = adminProcedure
       .select({
         extractedText: smartBooks.extractedText,
         pageIndex: smartBooks.pageIndex,
+        totalPages: smartBooks.totalPages,
         title: smartBooks.title,
       })
       .from(smartBooks)
       .where(eq(smartBooks.id, input.bookId));
 
-    if (!book || !book.extractedText || !book.pageIndex) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未建立頁面索引" });
+    if (!book || !book.extractedText) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未提取文字，請先執行一鍵提取原文" });
     }
 
-    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-    const pageEntry = pageIndex.find((p) => p.page === input.page);
-    if (!pageEntry) {
-      return { skipped: true, reason: "頁碼不存在" };
+    let rawText: string;
+    const pageIndexArr = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    if (pageIndexArr && pageIndexArr.length > 0) {
+      // 有頁面索引：精確切割
+      const pageEntry = pageIndexArr.find((p) => p.page === input.page);
+      if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
+      rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    } else {
+      // 無頁面索引：按頁數均分估算
+      const totalPages = book.totalPages || 1;
+      const fullText = book.extractedText as string;
+      const charsPerPage = Math.ceil(fullText.length / totalPages);
+      const startChar = (input.page - 1) * charsPerPage;
+      const endChar = Math.min(startChar + charsPerPage, fullText.length);
+      rawText = fullText.slice(startChar, endChar);
     }
-
-    const rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
     if (!rawText.trim()) {
       return { skipped: true, reason: "空白頁" };
     }
@@ -206,16 +216,26 @@ export const buildPageRawText = adminProcedure
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     const [book] = await db2
-      .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, title: smartBooks.title })
+      .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, totalPages: smartBooks.totalPages, title: smartBooks.title })
       .from(smartBooks)
       .where(eq(smartBooks.id, input.bookId));
-    if (!book || !book.extractedText || !book.pageIndex) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未建立頁面索引" });
+    if (!book || !book.extractedText) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未提取文字" });
     }
-    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-    const pageEntry = pageIndex.find((p) => p.page === input.page);
-    if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
-    const rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    let rawText: string;
+    const pageIndexArr2 = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+    if (pageIndexArr2 && pageIndexArr2.length > 0) {
+      const pageEntry = pageIndexArr2.find((p) => p.page === input.page);
+      if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
+      rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    } else {
+      const totalPages2 = book.totalPages || 1;
+      const fullText2 = book.extractedText as string;
+      const charsPerPage2 = Math.ceil(fullText2.length / totalPages2);
+      const startChar2 = (input.page - 1) * charsPerPage2;
+      const endChar2 = Math.min(startChar2 + charsPerPage2, fullText2.length);
+      rawText = fullText2.slice(startChar2, endChar2);
+    }
     if (!rawText.trim()) return { skipped: true, reason: "空白頁" };
     const now = Date.now();
     await db2
