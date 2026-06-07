@@ -3093,6 +3093,8 @@ export const smartBookAdminRouter = router({
 
     let fixedCount = 0;
     let notFoundCount = 0;
+    const fixedSections: { id: number; title: string; page: number; parentTitle: string }[] = [];
+    const notFoundSections: { id: number; title: string; parentTitle: string; searchRange: string }[] = [];
 
     // 正規化函數：全形轉半形、去空白、統一符號
     const normalize = (s: string) => s
@@ -3269,8 +3271,10 @@ export const smartBookAdminRouter = router({
           .set({ startPage: foundPage, endPage })
           .where(eq(smartBookChapters.id, sec.id));
         fixedCount++;
+        fixedSections.push({ id: sec.id, title: sec.title, page: foundPage, parentTitle: parentCh.title || '' });
       } else {
         notFoundCount++;
+        notFoundSections.push({ id: sec.id, title: sec.title, parentTitle: parentCh.title || '', searchRange: `第${effectiveStart}~${effectiveEnd}頁` });
       }
     }
 
@@ -3301,7 +3305,7 @@ export const smartBookAdminRouter = router({
         debugCount++;
       }
     }
-    return { success: true, fixedCount, notFoundCount, total: sections.length };
+    return { success: true, fixedCount, notFoundCount, total: sections.length, fixedSections, notFoundSections };
   }),
 
   /**
@@ -3347,6 +3351,8 @@ export const smartBookAdminRouter = router({
 
         let fixedCount = 0;
         let notFoundCount = 0;
+        const fixedSectionsJob: { id: number; title: string; page: number; parentTitle: string }[] = [];
+        const notFoundSectionsJob: { id: number; title: string; parentTitle: string; searchRange: string }[] = [];
 
         // 偵測目錄結束頁
         let tocEndPage = 0;
@@ -3366,7 +3372,36 @@ export const smartBookAdminRouter = router({
           .replace(/\s+/g, '')
           .toLowerCase();
 
-          const totalSections = sections.length;
+        // 第一階段：先換算主章節 startPage
+        const parentChsSorted = allChapters
+          .filter(ch => ch.parentChapterId == null)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        for (const parentCh of parentChsSorted) {
+          if (parentCh.startPage && parentCh.startPage > 0) continue;
+          const rawTitle2 = parentCh.title || '';
+          if (!rawTitle2) continue;
+          const cands: string[] = [];
+          const full2 = normalize(rawTitle2).slice(0, 15);
+          if (full2) cands.push(full2);
+          const core2 = normalize(
+            rawTitle2.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, '')
+          ).slice(0, 12);
+          if (core2 && core2 !== full2) cands.push(core2);
+          if (cands.length === 0) continue;
+          let fp: number | null = null;
+          for (const pi of pageIndex) {
+            if (pi.page < contentStartPage) continue;
+            const pageText = fullText.slice(pi.startChar, pi.endChar);
+            if (cands.some(c => normalize(pageText).includes(c))) { fp = pi.page; break; }
+          }
+          if (fp != null) {
+            await db3.update(smartBookChapters).set({ startPage: fp }).where(eq(smartBookChapters.id, parentCh.id));
+            chapterMap.set(parentCh.id, { ...parentCh, startPage: fp });
+          }
+        }
+
+        // 第二階段：換算節頁碼
+        const totalSections = sections.length;
         let processedCount = 0;
         for (const sec of sections) {
           // 每 20 個節檢查一次是否已被強制停止
@@ -3379,25 +3414,32 @@ export const smartBookAdminRouter = router({
             }
           }
           const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
-          if (!parentCh) { notFoundCount++; processedCount++; continue; }
-          const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
+          if (!parentCh) { notFoundCount++; processedCount++; notFoundSectionsJob.push({ id: sec.id, title: sec.title || '', parentTitle: '', searchRange: '無父章' }); continue; }
+          const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : contentStartPage;
           const parentEnd = parentCh.endPage || totalPages;
-          const effectiveStart = input.overrideStart ?? Math.max(parentStart, contentStartPage);
+          const effectiveStart = input.overrideStart ?? parentStart;
           const effectiveEnd = input.overrideEnd ?? parentEnd;
           const pagesInRange = pageIndex.filter((pi: any) => pi.page >= effectiveStart && pi.page <= effectiveEnd);
           const rawTitle = sec.title || '';
-          const normalizedTitle = normalize(rawTitle).slice(0, 20);
-          if (!normalizedTitle) { notFoundCount++; processedCount++; continue; }
+          const cands2: string[] = [];
+          const full3 = normalize(rawTitle).slice(0, 15);
+          if (full3) cands2.push(full3);
+          const core3 = normalize(rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')).slice(0, 12);
+          if (core3 && core3 !== full3) cands2.push(core3);
+          if (cands2.length === 0) { notFoundCount++; processedCount++; continue; }
           let foundPage: number | null = null;
           for (const pi of pagesInRange) {
             const pageText = fullText.slice(pi.startChar, pi.endChar);
-            const normalizedPage = normalize(pageText);
-            if (normalizedPage.includes(normalizedTitle)) { foundPage = pi.page; break; }
+            if (cands2.some(c => normalize(pageText).includes(c))) { foundPage = pi.page; break; }
           }
           if (foundPage !== null) {
             await db3.update(smartBookChapters).set({ startPage: foundPage }).where(eq(smartBookChapters.id, sec.id));
             fixedCount++;
-          } else { notFoundCount++; }
+            fixedSectionsJob.push({ id: sec.id, title: rawTitle, page: foundPage, parentTitle: parentCh.title || '' });
+          } else {
+            notFoundCount++;
+            notFoundSectionsJob.push({ id: sec.id, title: rawTitle, parentTitle: parentCh.title || '', searchRange: `第${effectiveStart}~${effectiveEnd}頁` });
+          }
           processedCount++;
           // 每 10 個節更新一次進度
           if (processedCount % 10 === 0) {
@@ -3407,9 +3449,11 @@ export const smartBookAdminRouter = router({
           }
         }
 
+        // 把詳細結果存到 processingStep（JSON 格式，前端輪詢後解析）
+        const resultPayload = JSON.stringify({ fixedCount, notFoundCount, total: totalSections, fixedSections: fixedSectionsJob, notFoundSections: notFoundSectionsJob });
         await db3.update(smartBooks).set({
           processingStatus: 'ready',
-          processingStep: `節頁碼換算完成：${fixedCount} 個節已更新，${notFoundCount} 個未找到`,
+          processingStep: `RECALC_DONE:${resultPayload}`,
         }).where(eq(smartBooks.id, input.id));
         console.log(`[startRecalcJob] ${jobId} 完成：${fixedCount} 個節已更新`);
       } catch (e: any) {

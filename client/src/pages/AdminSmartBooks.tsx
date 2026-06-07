@@ -582,6 +582,9 @@ function ChapterEditor({
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState(1);
   const [editEnd, setEditEnd] = useState(1);
+  // 主章節起始頁快速編輯
+  const [editingStartPageId, setEditingStartPageId] = useState<number | null>(null);
+  const [editingStartPageValue, setEditingStartPageValue] = useState(1);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newStart, setNewStart] = useState(1);
@@ -994,7 +997,17 @@ function ChapterEditor({
                             </div>
                           )}
                           <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs text-gray-400">第 {ch.startPage}-{ch.endPage} 頁 ({chPages}頁)</span>
+                            {editingStartPageId === ch.id ? (
+                              <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue, endPage: ch.endPage }); setEditingStartPageId(null); }}>
+                                <span className="text-xs text-gray-400">第</span>
+                                <input autoFocus type="number" min={1} value={editingStartPageValue} onChange={e => setEditingStartPageValue(Number(e.target.value))} onBlur={() => { updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue, endPage: ch.endPage }); setEditingStartPageId(null); }} onKeyDown={e => e.key === 'Escape' && setEditingStartPageId(null)} className="w-14 text-xs border border-violet-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-violet-400" />
+                                <span className="text-xs text-gray-400">-{ch.endPage} 頁 ({chPages}頁)</span>
+                              </form>
+                            ) : (
+                              <button type="button" className="text-xs text-gray-400 hover:text-violet-600 hover:underline cursor-pointer transition-colors" title="點擊手動設定起始頁" onClick={() => { setEditingStartPageId(ch.id); setEditingStartPageValue(ch.startPage || 1); }}>
+                                第 {ch.startPage || '?'}-{ch.endPage} 頁 ({chPages}頁)
+                              </button>
+                            )}
                             {ch.isEnabled === 0 && (
                               <Badge variant="outline" className="text-xs h-4 px-1 text-gray-400 border-gray-300">
                                 已關閉
@@ -5274,6 +5287,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: (err) => toast.error('清除失敗：' + err.message),
   });
   const [recalcJobRunning2, setRecalcJobRunning2] = useState(false);
+  const [recalcResult, setRecalcResult] = useState<{ fixedCount: number; notFoundCount: number; total: number; fixedSections: { id: number; title: string; page: number; parentTitle: string }[]; notFoundSections: { id: number; title: string; parentTitle: string; searchRange: string }[] } | null>(null);
+  const [showRecalcResult, setShowRecalcResult] = useState(false);
   const recalcJobStatus2 = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
     { id: bookId },
     { enabled: recalcJobRunning2, refetchInterval: recalcJobRunning2 ? 3000 : false }
@@ -5281,12 +5296,26 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   useEffect(() => {
     if (!recalcJobRunning2 || !recalcJobStatus2.data) return;
     const { isDone, isFailed, message } = recalcJobStatus2.data;
-    // 每次輪詢都更新書本詳情（顯示進度）
     utils.smartBookAdmin.getById.invalidate({ id: bookId });
     if (isDone || isFailed) {
       setRecalcJobRunning2(false);
-      if (isDone) toast.success(`節頁碼換算完成！${message}`);
-      else toast.error(`換算節頁碼失敗：${message}`);
+      if (isDone) {
+        // 解析 RECALC_DONE: 結果
+        if (message.startsWith('RECALC_DONE:')) {
+          try {
+            const parsed = JSON.parse(message.slice('RECALC_DONE:'.length));
+            setRecalcResult(parsed);
+            setShowRecalcResult(true);
+            toast.success(`節頁碼換算完成！成功 ${parsed.fixedCount} 個，未找到 ${parsed.notFoundCount} 個`);
+          } catch {
+            toast.success('節頁碼換算完成！');
+          }
+        } else {
+          toast.success(`節頁碼換算完成！${message}`);
+        }
+      } else {
+        toast.error(`換算節頁碼失敗：${message}`);
+      }
     }
   }, [recalcJobStatus2.data, recalcJobRunning2]);
   const recalcSectionPages = {
@@ -5780,6 +5809,14 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><Eraser className="w-4 h-4 mr-1" />清除章號前綴</>
           )}
         </Button>
+        {/* ④ 換算節頁碼（獨立按鈕，不需重建索引）*/}
+        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+          <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+            onClick={() => recalcSectionPages.mutate({ id: bookId })} disabled={recalcSectionPages.isPending}
+            title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF。修改節名稱後可單獨執行此步驟">
+            {recalcSectionPages.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</> : <><RefreshCw className="w-4 h-4 mr-1" /><span className="mr-1 font-bold text-violet-500">④</span>換算節頁碼</>}
+          </Button>
+        )}
         {/* 以下按鈕暫時隱藏 */}
         {false && (
           <>
@@ -5789,8 +5826,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             onClick={() => { const firstDone = mdProgressData?.donePageSet?.[0]; setMdPreviewPage(firstDone ?? null); setShowMdPreview(true); }}
             title="查看已建庫的 Markdown 內容"><Eye className="w-4 h-4 mr-1" />查看 MD</Button>
         )}
-        {/* 重新換算節頁碼（隱藏） */}
-        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+        {/* 舊版重新換算節頁碼（隱藏，已移至上方獨立按鈕）*/}
+        {false && (
           <Button variant="outline" size="sm" className="text-teal-600 border-teal-200 hover:bg-teal-50 hover:text-teal-700"
             onClick={() => recalcSectionPages.mutate({ id: bookId })} disabled={recalcSectionPages.isPending}
             title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF">
@@ -5922,6 +5959,70 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             </div>
             <DialogFooter>
               <Button onClick={() => setShowBatchResult(false)}>確認</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 換算節頁碼詳細結果對話框 */}
+      {showRecalcResult && recalcResult && (
+        <Dialog open onOpenChange={() => setShowRecalcResult(false)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-violet-600" />
+                節頁碼換算結果
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-violet-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-violet-600">{recalcResult.total}</p>
+                  <p className="text-xs text-violet-700 mt-1">總節數</p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-green-600">{recalcResult.fixedCount}</p>
+                  <p className="text-xs text-green-700 mt-1">成功換算</p>
+                </div>
+                <div className="bg-red-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-red-500">{recalcResult.notFoundCount}</p>
+                  <p className="text-xs text-red-600 mt-1">未找到頁碼</p>
+                </div>
+              </div>
+              {recalcResult.fixedSections.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-green-700 mb-1">✅ 成功換算（{recalcResult.fixedSections.length} 個）</p>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {recalcResult.fixedSections.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between text-xs px-3 py-1.5 rounded bg-green-50">
+                        <span className="truncate flex-1 mr-2 text-gray-700">{s.title}</span>
+                        <span className="text-green-600 shrink-0 font-medium">第 {s.page} 頁</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {recalcResult.notFoundSections.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-red-600 mb-1">❌ 未找到頁碼（{recalcResult.notFoundSections.length} 個）—可手動設定</p>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {recalcResult.notFoundSections.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between text-xs px-3 py-1.5 rounded bg-red-50">
+                        <span className="truncate flex-1 mr-2 text-gray-700">{s.title}</span>
+                        <span className="text-red-400 shrink-0">搜尋範圍 {s.searchRange}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {recalcResult.notFoundCount > 0 && (
+                <p className="text-xs text-gray-500 bg-amber-50 border border-amber-200 rounded p-2">
+                  ⚠️ 未找到頁碼的節，可在左側章節列表中點擊節名稱旁的頁碼數字手動輸入。
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button onClick={() => setShowRecalcResult(false)}>確認</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
