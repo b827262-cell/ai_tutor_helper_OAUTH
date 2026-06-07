@@ -449,35 +449,90 @@ export const batchExtractRawText = adminProcedure
         tmpFile = await downloadPdfToTemp(book.pdfUrl!);
         console.log(`[batchExtract] bookId=${input.bookId} PDF 下載完成: ${tmpFile}`);
         batchExtractProgressMap.set(input.bookId, { status: 'running', processed: -1, total: pendingPages.length }); // -1 表示解析中
-        const { stdout } = await execFileAsync(
-          '/usr/bin/pdftotext',
-          ['-layout', '-enc', 'UTF-8', tmpFile, '-'],
-          { maxBuffer: 200 * 1024 * 1024 }
-        );
-        const pages = stdout.split('\f');
-        console.log(`[batchExtract] bookId=${input.bookId} pdftotext 完成，共 ${pages.length} 頁，待處理 ${pendingPages.length} 頁`);
-        const now = Date.now();
-        let processed = 0;
-        const BATCH = 50;
-        for (let i = 0; i < pendingPages.length; i += BATCH) {
-          const batch = pendingPages.slice(i, i + BATCH);
-          const db3 = await getDb();
-          if (!db3) break;
-          const values = batch
-            .map(pageNum => {
-              const pageText = (pages[pageNum - 1] || '').trim();
-              if (!pageText) return null;
-              return { bookId: input.bookId, page: pageNum, questionType: PAGE_RAW_TEXT_TYPE, response: toTraditional(pageText), hitCount: 0, createdAt: now, updatedAt: now };
-            })
-            .filter(Boolean) as any[];
-          if (values.length > 0) {
-            await db3.insert(pageAiResponseCache).values(values)
-              .onDuplicateKeyUpdate({ set: { response: sql`VALUES(response)`, updatedAt: now } });
-            processed += values.length;
+
+        let pages: string[] = [];
+        let usedFallback = false;
+        try {
+          const { stdout } = await execFileAsync(
+            '/usr/bin/pdftotext',
+            ['-layout', '-enc', 'UTF-8', tmpFile, '-'],
+            { maxBuffer: 500 * 1024 * 1024 } // 增加到 500MB
+          );
+          pages = stdout.split('\f');
+          console.log(`[batchExtract] bookId=${input.bookId} pdftotext 完成，共 ${pages.length} 頁，待處理 ${pendingPages.length} 頁`);
+        } catch (pdftotextErr) {
+          // pdftotext 失敗（可能是 maxBuffer 超出或 PDF 格式問題）
+          // 降級策略：逐頁提取
+          console.warn(`[batchExtract] bookId=${input.bookId} pdftotext 整體失敗，改用逐頁提取: ${(pdftotextErr as Error).message}`);
+          usedFallback = true;
+          // 逐頁提取模式：直接在此處理，不需要 pages 陣列
+          const now2 = Date.now();
+          let processed2 = 0;
+          const PAGE_BATCH = 5; // 逐頁模式每次並行 5 頁
+          for (let i = 0; i < pendingPages.length; i += PAGE_BATCH) {
+            const batch = pendingPages.slice(i, i + PAGE_BATCH);
+            const results = await Promise.allSettled(
+              batch.map(async (pageNum) => {
+                try {
+                  const { stdout: pageStdout } = await execFileAsync(
+                    '/usr/bin/pdftotext',
+                    ['-f', String(pageNum), '-l', String(pageNum), '-layout', '-enc', 'UTF-8', tmpFile!, '-'],
+                    { maxBuffer: 10 * 1024 * 1024 }
+                  );
+                  return { pageNum, text: pageStdout.trim() };
+                } catch {
+                  return { pageNum, text: '' };
+                }
+              })
+            );
+            const db3 = await getDb();
+            if (!db3) break;
+            const values = results
+              .filter(r => r.status === 'fulfilled' && r.value.text)
+              .map(r => {
+                const { pageNum, text } = (r as PromiseFulfilledResult<{ pageNum: number; text: string }>).value;
+                return { bookId: input.bookId, page: pageNum, questionType: PAGE_RAW_TEXT_TYPE, response: toTraditional(text), hitCount: 0, createdAt: now2, updatedAt: now2 };
+              });
+            if (values.length > 0) {
+              await db3.insert(pageAiResponseCache).values(values)
+                .onDuplicateKeyUpdate({ set: { response: sql`VALUES(response)`, updatedAt: now2 } });
+              processed2 += values.length;
+            } else {
+              processed2 += batch.length; // 空白頁也算處理完
+            }
+            batchExtractProgressMap.set(input.bookId, { status: 'running', processed: processed2, total: pendingPages.length });
           }
-          batchExtractProgressMap.set(input.bookId, { status: 'running', processed, total: pendingPages.length });
+          batchExtractProgressMap.set(input.bookId, { status: 'done', processed: processed2, total: pendingPages.length });
+          console.log(`[batchExtract] bookId=${input.bookId} 逐頁降級提取完成，processed=${processed2}`);
         }
-        batchExtractProgressMap.set(input.bookId, { status: 'done', processed, total: pendingPages.length });
+
+        if (!usedFallback) {
+          // 正常批次模式：從 pages 陣列插入
+          const now = Date.now();
+          let processed = 0;
+          const BATCH = 50;
+          for (let i = 0; i < pendingPages.length; i += BATCH) {
+            const batch = pendingPages.slice(i, i + BATCH);
+            const db3 = await getDb();
+            if (!db3) break;
+            const values = batch
+              .map(pageNum => {
+                const pageText = (pages[pageNum - 1] || '').trim();
+                if (!pageText) return null;
+                return { bookId: input.bookId, page: pageNum, questionType: PAGE_RAW_TEXT_TYPE, response: toTraditional(pageText), hitCount: 0, createdAt: now, updatedAt: now };
+              })
+              .filter(Boolean) as any[];
+            if (values.length > 0) {
+              await db3.insert(pageAiResponseCache).values(values)
+                .onDuplicateKeyUpdate({ set: { response: sql`VALUES(response)`, updatedAt: now } });
+              processed += values.length;
+            } else {
+              processed += batch.length; // 空白頁也算處理完
+            }
+            batchExtractProgressMap.set(input.bookId, { status: 'running', processed, total: pendingPages.length });
+          }
+          batchExtractProgressMap.set(input.bookId, { status: 'done', processed, total: pendingPages.length });
+        }
       } catch (e) {
         console.error(`[batchExtract] bookId=${input.bookId} 失敗:`, e);
         batchExtractProgressMap.set(input.bookId, { status: 'error', processed: 0, total: pendingPages.length, error: (e as Error).message });

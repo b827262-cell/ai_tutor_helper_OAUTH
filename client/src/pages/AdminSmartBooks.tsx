@@ -5749,15 +5749,51 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         if (!hasExtractedText) {
           // 沒有 extractedText：用批次提取（一次下載 PDF，背景執行）
           setPipelineRawCurrent(0);
-          await batchExtractRawText.mutateAsync({ bookId });
-          // 輪詢進度直到完成
-          while (true) {
-            if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
-            await new Promise(r => setTimeout(r, 2000));
-            const prog = await utils.smartBookMarkdown.getBatchExtractProgress.fetch({ bookId });
-            setPipelineRawCurrent(prog.processed ?? 0); // -1 表示解析中
-            if (prog.status === 'done') { setPipelineRawCurrent(allPages.length); break; }
-            if (prog.status === 'error') { throw new Error(prog.error || '提取失敗'); }
+          let batchFailed = false;
+          try {
+            await batchExtractRawText.mutateAsync({ bookId });
+          } catch {
+            batchFailed = true;
+          }
+          if (!batchFailed) {
+            // 輪詢進度直到完成
+            let idleCount = 0;
+            while (true) {
+              if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+              await new Promise(r => setTimeout(r, 2000));
+              const prog = await utils.smartBookMarkdown.getBatchExtractProgress.fetch({ bookId });
+              setPipelineRawCurrent(prog.processed ?? 0); // -1 表示解析中
+              if (prog.status === 'done') { setPipelineRawCurrent(allPages.length); break; }
+              if (prog.status === 'error') {
+                // 批次提取失敗，降級到逐頁提取
+                console.warn('[pipeline] 批次提取失敗，降級到逐頁提取模式');
+                batchFailed = true;
+                break;
+              }
+              if (prog.status === 'idle') {
+                // 伺服器重啟導致 map 被清空，等待幾次後視為完成
+                idleCount++;
+                if (idleCount >= 3) { setPipelineRawCurrent(allPages.length); break; }
+              }
+            }
+          }
+          if (batchFailed) {
+            // 降級到逐頁提取（使用 buildPageRaw）
+            console.warn('[pipeline] 使用逐頁提取作為 fallback');
+            const rawResult2 = await utils.smartBookMarkdown.getRawTextProgress.fetch({ bookId });
+            const rawDoneSet2 = new Set<number>(rawResult2?.donePageSet ?? []);
+            const rawPending2 = allPages.filter(p => !rawDoneSet2.has(p));
+            let rawDone2 = rawDoneSet2.size;
+            setPipelineRawTotal(allPages.length);
+            setPipelineRawCurrent(rawDone2);
+            const RAW_BATCH2 = 10;
+            for (let i = 0; i < rawPending2.length; i += RAW_BATCH2) {
+              if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
+              const batch = rawPending2.slice(i, i + RAW_BATCH2);
+              await Promise.all(batch.map(page => buildPageRaw.mutateAsync({ bookId, page }).catch(() => {})));
+              rawDone2 += batch.length;
+              setPipelineRawCurrent(rawDone2);
+            }
           }
         } else {
           // 有 extractedText：逐頁切割（速度快）
