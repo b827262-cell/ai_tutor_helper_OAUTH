@@ -388,9 +388,10 @@ function ChapterEditor({
   useEffect(() => {
     if (!recalcJobRunning || !recalcJobStatus.data) return;
     const { isDone, isFailed, message } = recalcJobStatus.data;
+    // 每次輪詢都更新書本詳情（顯示進度）
+    utils.smartBookAdmin.getById.invalidate({ id: bookId });
     if (isDone || isFailed) {
       setRecalcJobRunning(false);
-      utils.smartBookAdmin.getById.invalidate({ id: bookId });
       if (isDone) toast.success(`節頁碼換算完成！${message}`);
       else toast.error(`換算節頁碼失敗：${message}`);
     }
@@ -5224,9 +5225,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   useEffect(() => {
     if (!recalcJobRunning2 || !recalcJobStatus2.data) return;
     const { isDone, isFailed, message } = recalcJobStatus2.data;
+    // 每次輪詢都更新書本詳情（顯示進度）
+    utils.smartBookAdmin.getById.invalidate({ id: bookId });
     if (isDone || isFailed) {
       setRecalcJobRunning2(false);
-      utils.smartBookAdmin.getById.invalidate({ id: bookId });
       if (isDone) toast.success(`節頁碼換算完成！${message}`);
       else toast.error(`換算節頁碼失敗：${message}`);
     }

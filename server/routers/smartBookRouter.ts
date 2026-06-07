@@ -3128,9 +3128,11 @@ export const smartBookAdminRouter = router({
           .replace(/\s+/g, '')
           .toLowerCase();
 
+        const totalSections = sections.length;
+        let processedCount = 0;
         for (const sec of sections) {
           const parentCh = sec.parentChapterId ? chapterMap.get(sec.parentChapterId) : null;
-          if (!parentCh) { notFoundCount++; continue; }
+          if (!parentCh) { notFoundCount++; processedCount++; continue; }
           const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : 1;
           const parentEnd = parentCh.endPage || totalPages;
           const effectiveStart = input.overrideStart ?? Math.max(parentStart, contentStartPage);
@@ -3138,7 +3140,7 @@ export const smartBookAdminRouter = router({
           const pagesInRange = pageIndex.filter((pi: any) => pi.page >= effectiveStart && pi.page <= effectiveEnd);
           const rawTitle = sec.title || '';
           const normalizedTitle = normalize(rawTitle).slice(0, 20);
-          if (!normalizedTitle) { notFoundCount++; continue; }
+          if (!normalizedTitle) { notFoundCount++; processedCount++; continue; }
           let foundPage: number | null = null;
           for (const pi of pagesInRange) {
             const pageText = fullText.slice(pi.startChar, pi.endChar);
@@ -3149,6 +3151,13 @@ export const smartBookAdminRouter = router({
             await db3.update(smartBookChapters).set({ startPage: foundPage }).where(eq(smartBookChapters.id, sec.id));
             fixedCount++;
           } else { notFoundCount++; }
+          processedCount++;
+          // 每 10 個節更新一次進度
+          if (processedCount % 10 === 0) {
+            await db3.update(smartBooks).set({
+              processingStep: `正在換算節頁碼：${processedCount} / ${totalSections} 個節（已找到 ${fixedCount} 個）`,
+            }).where(eq(smartBooks.id, input.id));
+          }
         }
 
         await db3.update(smartBooks).set({
