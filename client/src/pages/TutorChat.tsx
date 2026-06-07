@@ -89,6 +89,28 @@ interface Message {
   }; // 「這頁有考題嗎？」的考題資料
 }
 
+// 影片時間格式化（支援超過 60 分鐘顯示小時）
+function formatVideoTime(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h}小時${m}分${s}秒`;
+  }
+  return `${m}分${s}秒`;
+}
+
+// 影片時間格式化（冒號格式，如 1:33:31）
+function formatVideoTimeColon(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 // 可展開的題目卡片
 function ExpandableSourceCard({ source }: { source: Source }) {
   const [expanded, setExpanded] = React.useState(false);
@@ -7796,11 +7818,11 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                             className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0 hover:bg-blue-200 dark:hover:bg-blue-800/50 transition-colors cursor-pointer"
                             title="點擊跳轉到函授影片此時間點"
                             onClick={() => { if (qa.unitId && onSwitchToLecture) onSwitchToLecture(qa.unitId, qa.videoTimeSec); }}
-                          >▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒</button>
+                          >▶ {formatVideoTime(qa.videoTimeSec)}</button>
                         )}
                         {qaManageMode && (
                           <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium flex-shrink-0">
-                            ▶ {Math.floor(qa.videoTimeSec / 60)}分{qa.videoTimeSec % 60}秒
+                            ▶ {formatVideoTime(qa.videoTimeSec)}
                           </span>
                         )}
                         {qa.unitTitle && <span className="text-xs text-muted-foreground truncate">{qa.unitTitle}</span>}
@@ -8459,14 +8481,12 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                             } else if (noteUnitId) {
                               navigate(`/video-course?unitId=${noteUnitId}&t=${sec}`);
                             } else {
-                              const m = Math.floor(sec / 60);
-                              const s = sec % 60;
-                              toast.info(`截圖時間點：${m}:${String(s).padStart(2, '0')}，請手動找到對應影片`);
+                              toast.info(`截圖時間點：${formatVideoTimeColon(sec)}，請手動找到對應影片`);
                             }
                           }}
                         >
                           <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm12.553 1.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" /></svg>
-                          <span className="truncate">{(() => { const sec = note.videoTimeSec as number; const m = Math.floor(sec / 60); const s = sec % 60; return `影片 ${m}:${String(s).padStart(2, '0')}`; })()}</span>
+                          <span className="truncate">影片 {formatVideoTimeColon(note.videoTimeSec as number)}</span>
                         </button>
                       </div>
                     )}
