@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from "react";
+import { compressImage } from "@/lib/compressImage";
 import { trpc } from "@/lib/trpc";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -878,13 +879,15 @@ function AskTeacherTab() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          const base64 = (ev.target?.result as string).split(",")[1];
-                          // 將 base64 儲存到 state
-                          setReplyImageUrl("data:" + file.type + ";base64," + base64);
-                        };
-                        reader.readAsDataURL(file);
+                        try {
+                          const compressed = await compressImage(file, 1920, 0.8);
+                          setReplyImageUrl(compressed);
+                        } catch {
+                          // fallback: 直接讀取原圖
+                          const reader = new FileReader();
+                          reader.onload = (ev) => setReplyImageUrl(ev.target?.result as string);
+                          reader.readAsDataURL(file);
+                        }
                       }}
                     />
                   </label>

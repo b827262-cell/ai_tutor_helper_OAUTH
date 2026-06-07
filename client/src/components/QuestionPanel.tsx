@@ -18,6 +18,7 @@ import ImageCropDialog from "@/components/ImageCropDialog";
 import { trpc } from "@/lib/trpc";
 import { Streamdown } from "streamdown";
 import { useTTS } from "@/hooks/useTTS";
+import { compressImage } from "@/lib/compressImage";
 
 export interface ExtractedQuestion {
   index: number;
@@ -141,36 +142,51 @@ export default function QuestionPanel({
     answerFileInputRef.current?.click();
   }
 
-  function handleAnswerFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleAnswerFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || answerUploadingForQuestion === null) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = ev.target?.result as string;
-      if (base64) {
-        setCropImageUrl(base64);
-        setCropTargetQuestion(answerUploadingForQuestion);
-        setCropDialogOpen(true);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      setCropImageUrl(compressed);
+      setCropTargetQuestion(answerUploadingForQuestion);
+      setCropDialogOpen(true);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const base64 = ev.target?.result as string;
+        if (base64) {
+          setCropImageUrl(base64);
+          setCropTargetQuestion(answerUploadingForQuestion);
+          setCropDialogOpen(true);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
     e.target.value = '';
     setAnswerUploadingForQuestion(null);
   }
 
   // 處理裁切後的圖片
-  function handleCropConfirm(blob: Blob) {
+  async function handleCropConfirm(blob: Blob) {
     if (cropTargetQuestion === null) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = ev.target?.result as string;
-      if (base64) {
-        const existing = states[cropTargetQuestion]?.answerImages || [];
-        updateState(cropTargetQuestion, { answerImages: [...existing, base64] });
-        toast.success('圖片已加入作答');
-      }
-    };
-    reader.readAsDataURL(blob);
+    try {
+      const file = new File([blob], 'crop.jpg', { type: blob.type || 'image/jpeg' });
+      const compressed = await compressImage(file, 1920, 0.8);
+      const existing = states[cropTargetQuestion]?.answerImages || [];
+      updateState(cropTargetQuestion, { answerImages: [...existing, compressed] });
+      toast.success('圖片已加入作答');
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const base64 = ev.target?.result as string;
+        if (base64) {
+          const existing = states[cropTargetQuestion!]?.answerImages || [];
+          updateState(cropTargetQuestion!, { answerImages: [...existing, base64] });
+          toast.success('圖片已加入作答');
+        }
+      };
+      reader.readAsDataURL(blob);
+    }
     setCropDialogOpen(false);
     setCropImageUrl('');
     setCropTargetQuestion(null);
@@ -390,21 +406,28 @@ export default function QuestionPanel({
     fileInputRef.current?.click();
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || uploadingForQuestion === null) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = ev.target?.result as string;
-      if (base64) {
-        // 支援多張：用 || 分隔多個 base64/URL
-        const existing = states[uploadingForQuestion]?.drawingImage;
-        const combined = existing ? `${existing}||${base64}` : base64;
-        updateState(uploadingForQuestion, { drawingImage: combined });
-        toast.success("圖片已上傳，可以送出作答");
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      const existing = states[uploadingForQuestion]?.drawingImage;
+      const combined = existing ? `${existing}||${compressed}` : compressed;
+      updateState(uploadingForQuestion, { drawingImage: combined });
+      toast.success("圖片已上傳，可以送出作答");
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const base64 = ev.target?.result as string;
+        if (base64) {
+          const existing = states[uploadingForQuestion!]?.drawingImage;
+          const combined = existing ? `${existing}||${base64}` : base64;
+          updateState(uploadingForQuestion!, { drawingImage: combined });
+          toast.success("圖片已上傳，可以送出作答");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
     e.target.value = "";
     setUploadingForQuestion(null);
   }
@@ -685,19 +708,26 @@ export default function QuestionPanel({
                             input.type = 'file';
                             input.accept = 'image/*';
                             input.setAttribute('capture', 'environment');
-                            input.onchange = (e) => {
+                            input.onchange = async (e) => {
                               const file = (e.target as HTMLInputElement).files?.[0];
                               if (!file) return;
-                              const reader = new FileReader();
-                              reader.onload = (ev) => {
-                                const base64 = ev.target?.result as string;
-                                if (base64) {
-                                  setCropImageUrl(base64);
-                                  setCropTargetQuestion(q.index);
-                                  setCropDialogOpen(true);
-                                }
-                              };
-                              reader.readAsDataURL(file);
+                              try {
+                                const compressed = await compressImage(file, 1920, 0.8);
+                                setCropImageUrl(compressed);
+                                setCropTargetQuestion(q.index);
+                                setCropDialogOpen(true);
+                              } catch {
+                                const reader = new FileReader();
+                                reader.onload = (ev) => {
+                                  const base64 = ev.target?.result as string;
+                                  if (base64) {
+                                    setCropImageUrl(base64);
+                                    setCropTargetQuestion(q.index);
+                                    setCropDialogOpen(true);
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }
                             };
                             input.click();
                           }}

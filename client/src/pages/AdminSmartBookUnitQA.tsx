@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { compressImage } from "@/lib/compressImage";
 import * as pdfjsLib from "pdfjs-dist";
 // 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -498,15 +499,22 @@ export default function AdminSmartBookUnitQA() {
       if (item.type.startsWith("image/")) {
         const file = item.getAsFile();
         if (!file) continue;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = ev.target?.result as string;
+        compressImage(file, 1920, 0.8).then((dataUrl) => {
           setScreenshotBase64(dataUrl);
-          setScreenshotMimeType(item.type);
+          setScreenshotMimeType('image/jpeg');
           setScreenshotHint("");
           setShowScreenshotDialog(true);
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target?.result as string;
+            setScreenshotBase64(dataUrl);
+            setScreenshotMimeType(item.type);
+            setScreenshotHint("");
+            setShowScreenshotDialog(true);
+          };
+          reader.readAsDataURL(file);
+        });
         e.preventDefault();
         break;
       }
@@ -602,20 +610,25 @@ export default function AdminSmartBookUnitQA() {
     onError: (e) => toast.error("清空進度失敗：" + e.message),
   });
 
-  const handleLessonImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLessonImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => setLessonImagePreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
-    // 上傳圖片
     setIsUploadingLessonImage(true);
-    const reader2 = new FileReader();
-    reader2.onload = (ev) => {
-      const base64 = (ev.target?.result as string).split(",")[1];
-      uploadLessonImageMutation.mutate({ base64, mimeType: file.type });
-    };
-    reader2.readAsDataURL(file);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      setLessonImagePreview(compressed);
+      const base64 = compressed.split(',')[1];
+      uploadLessonImageMutation.mutate({ base64, mimeType: 'image/jpeg' });
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target?.result as string;
+        setLessonImagePreview(dataUrl);
+        const base64 = dataUrl.split(',')[1];
+        uploadLessonImageMutation.mutate({ base64, mimeType: file.type });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const openCreateLesson = (chapterId?: number) => {

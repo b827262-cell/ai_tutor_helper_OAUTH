@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1198,20 +1199,28 @@ function ChapterEditor({
                                         e.preventDefault();
                                         const file = item.getAsFile();
                                         if (!file) continue;
-                                        const reader = new FileReader();
-                                        reader.onload = async (ev) => {
-                                          const base64 = ev.target?.result as string;
+                                        compressImage(file, 1920, 0.8).then(async (compressed) => {
                                           setOcrLoading(true);
                                           try {
-                                            const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                            const result = await ocrImageMutation.mutateAsync({ base64Image: compressed });
                                             setEditingSubTitleValue(result.text);
                                           } catch (err) {
                                             toast.error('OCR 辨識失敗，請重試');
                                           } finally {
                                             setOcrLoading(false);
                                           }
-                                        };
-                                        reader.readAsDataURL(file);
+                                        }).catch(() => {
+                                          const reader = new FileReader();
+                                          reader.onload = async (ev) => {
+                                            const base64 = ev.target?.result as string;
+                                            setOcrLoading(true);
+                                            try {
+                                              const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                            } catch {}
+                                            finally { setOcrLoading(false); }
+                                          };
+                                          reader.readAsDataURL(file);
+                                        });
                                         break;
                                       }
                                     }
@@ -1280,13 +1289,11 @@ function ChapterEditor({
                                         e.preventDefault();
                                         const file = item.getAsFile();
                                         if (!file) continue;
-                                        const reader = new FileReader();
-                                        reader.onload = async (ev) => {
-                                          const base64 = ev.target?.result as string;
+                                        compressImage(file, 1920, 0.8).then(async (compressed) => {
                                           setOcrPageLoading(true);
                                           setOcrPageResult(null);
                                           try {
-                                            const result = await ocrPageNumberMutation.mutateAsync({ base64Image: base64, sectionTitle: st.title });
+                                            const result = await ocrPageNumberMutation.mutateAsync({ base64Image: compressed, sectionTitle: st.title });
                                             if (result.pageNumber > 0) {
                                               setEditingSubStart(result.pageNumber);
                                               toast.success(`辨識到頁碼: 第 ${result.pageNumber} 頁`);
@@ -1299,8 +1306,7 @@ function ChapterEditor({
                                           } finally {
                                             setOcrPageLoading(false);
                                           }
-                                        };
-                                        reader.readAsDataURL(file);
+                                        }).catch(() => { toast.error('圖片處理失敗'); });
                                         break;
                                       }
                                     }
@@ -1477,12 +1483,10 @@ function ChapterEditor({
                                           e.preventDefault();
                                           const file = item.getAsFile();
                                           if (!file) continue;
-                                          const reader = new FileReader();
-                                          reader.onload = async (ev) => {
-                                            const base64 = ev.target?.result as string;
+                                          compressImage(file, 1920, 0.8).then(async (compressed) => {
                                             setOcrSecTitleLoading(true);
                                             try {
-                                              const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                              const result = await ocrImageMutation.mutateAsync({ base64Image: compressed });
                                               if (result.text) {
                                                 setEditingSecTitleValue(result.text.trim());
                                                 toast.success('辨識完成，請確認後按 Enter 儲存');
@@ -1494,8 +1498,7 @@ function ChapterEditor({
                                             } finally {
                                               setOcrSecTitleLoading(false);
                                             }
-                                          };
-                                          reader.readAsDataURL(file);
+                                          }).catch(() => { toast.error('圖片處理失敗'); });
                                           break;
                                         }
                                       }
@@ -2430,32 +2433,28 @@ function ChapterEditor({
                         e.preventDefault();
                         const file = item.getAsFile();
                         if (!file) continue;
-                        const reader = new FileReader();
-                        reader.onload = async (ev) => {
-                          const base64 = ev.target?.result as string;
-                          setBatchOcrLoading(true);
-                          try {
-                            const result = await ocrSectionTitlesMutation.mutateAsync({
-                              base64Image: base64,
-                              existingTitles: batchOcrDialog.sections.map((s: any) => s.title),
-                            });
-                            setBatchOcrResult(result.titles);
-                            // 初始化編輯內容：用辨識結果填入，按順序對應現有節
-                            const edits: Record<number, string> = {};
-                            result.titles.forEach((t, i) => {
-                              const sec = batchOcrDialog.sections[i];
-                              if (sec) edits[sec.id] = t.title;
-                            });
-                            setBatchOcrEdits(edits);
-                            if (result.titles.length === 0) toast.error('辨識不到任何節標題，請重試');
-                            else toast.success(`辨識到 ${result.titles.length} 個節標題`);
-                          } catch {
-                            toast.error('辨識失敗，請重試');
-                          } finally {
-                            setBatchOcrLoading(false);
-                          }
-                        };
-                        reader.readAsDataURL(file);
+                                        compressImage(file, 1920, 0.8).then(async (compressed) => {
+                                          setBatchOcrLoading(true);
+                                          try {
+                                            const result = await ocrSectionTitlesMutation.mutateAsync({
+                                              base64Image: compressed,
+                                              existingTitles: batchOcrDialog.sections.map((s: any) => s.title),
+                                            });
+                                            setBatchOcrResult(result.titles);
+                                            const edits: Record<number, string> = {};
+                                            result.titles.forEach((t, i) => {
+                                              const sec = batchOcrDialog.sections[i];
+                                              if (sec) edits[sec.id] = t.title;
+                                            });
+                                            setBatchOcrEdits(edits);
+                                            if (result.titles.length === 0) toast.error('辨識不到任何節標題，請重試');
+                                            else toast.success(`辨識到 ${result.titles.length} 個節標題`);
+                                          } catch {
+                                            toast.error('辨識失敗，請重試');
+                                          } finally {
+                                            setBatchOcrLoading(false);
+                                          }
+                                        }).catch(() => { toast.error('圖片處理失敗'); });
                         break;
                       }
                     }
@@ -2671,13 +2670,18 @@ function BookSettingsDialog({
     }
   }, [settingsQuery.data]);
 
-  const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setCoverFile(file);
-    const reader = new FileReader();
-    reader.onload = (ev) => setCoverPreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      setCoverPreview(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => setCoverPreview(ev.target?.result as string);
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSave = async () => {
@@ -3162,13 +3166,18 @@ function TocImagePasteSection({
           const blob = item.getAsFile();
           if (!blob) continue;
           const mimeType = item.type;
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const dataUrl = ev.target?.result as string;
+          compressImage(blob, 1920, 0.8).then((dataUrl) => {
             setTocImages(prev => [...prev, { dataUrl, mimeType }]);
             setTocAnalyzed(false);
-          };
-          reader.readAsDataURL(blob);
+          }).catch(() => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const dataUrl = ev.target?.result as string;
+              setTocImages(prev => [...prev, { dataUrl, mimeType }]);
+              setTocAnalyzed(false);
+            };
+            reader.readAsDataURL(blob);
+          });
           break;
         }
       }
@@ -3317,9 +3326,14 @@ function ChapterImagePasteZone({
           const blob = item.getAsFile();
           if (!blob) continue;
           setMimeType(item.type);
-          const reader = new FileReader();
-          reader.onload = (ev) => setPastedImage(ev.target?.result as string);
-          reader.readAsDataURL(blob);
+          compressImage(blob, 1920, 0.8).then((dataUrl) => {
+            setPastedImage(dataUrl);
+            setMimeType('image/jpeg');
+          }).catch(() => {
+            const reader = new FileReader();
+            reader.onload = (ev) => setPastedImage(ev.target?.result as string);
+            reader.readAsDataURL(blob);
+          });
           break;
         }
       }
@@ -3411,13 +3425,14 @@ function OutlineImagePasteZone({
           const blob = item.getAsFile();
           if (!blob) continue;
           setMimeType(item.type);
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const result = ev.target?.result as string;
-            // result 格式：data:image/png;base64,XXXX
-            setPastedImage(result);
-          };
-          reader.readAsDataURL(blob);
+          compressImage(blob, 1920, 0.8).then((dataUrl) => {
+            setPastedImage(dataUrl);
+            setMimeType('image/jpeg');
+          }).catch(() => {
+            const reader = new FileReader();
+            reader.onload = (ev) => setPastedImage(ev.target?.result as string);
+            reader.readAsDataURL(blob);
+          });
           break;
         }
       }
@@ -4124,13 +4139,17 @@ function UploadBookDialog({
         e.preventDefault();
         const blob = items[i].getAsFile();
         if (!blob) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = ev.target?.result as string;
+        compressImage(blob, 1920, 0.8).then((dataUrl) => {
           setOcrEditImage(dataUrl);
           setOcrTargetField(targetField);
-        };
-        reader.readAsDataURL(blob);
+        }).catch(() => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            setOcrEditImage(ev.target?.result as string);
+            setOcrTargetField(targetField);
+          };
+          reader.readAsDataURL(blob);
+        });
         return;
       }
     }

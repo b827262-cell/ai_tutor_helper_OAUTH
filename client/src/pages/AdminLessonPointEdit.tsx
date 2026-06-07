@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -100,12 +101,18 @@ export default function AdminLessonPointEdit() {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsUploadingImage(true);
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const base64 = (ev.target?.result as string).split(",")[1];
-      uploadImageMutation.mutate({ lessonPointId: lessonPointId || 0, imageBase64: base64, mimeType: file.type });
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      const base64 = compressed.split(',')[1];
+      uploadImageMutation.mutate({ lessonPointId: lessonPointId || 0, imageBase64: base64, mimeType: 'image/jpeg' });
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const base64 = (ev.target?.result as string).split(',')[1];
+        uploadImageMutation.mutate({ lessonPointId: lessonPointId || 0, imageBase64: base64, mimeType: file.type });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSave = () => {

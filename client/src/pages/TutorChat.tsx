@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { flushSync } from 'react-dom';
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -2506,16 +2507,24 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       if (item.type.startsWith('image/')) {
         const file = item.getAsFile();
         if (!file) continue;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = ev.target?.result as string;
+        compressImage(file, 1920, 0.8).then((dataUrl) => {
           const base64 = dataUrl.split(',')[1];
           setKeywordImage(dataUrl);
-          setKeywordImageMime(item.type);
+          setKeywordImageMime('image/jpeg');
           setIsExtractingKeywords(true);
-          extractKeywordsFromImageMutation.mutate({ imageBase64: base64, mimeType: item.type });
-        };
-        reader.readAsDataURL(file);
+          extractKeywordsFromImageMutation.mutate({ imageBase64: base64, mimeType: 'image/jpeg' });
+        }).catch(() => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target?.result as string;
+            const base64 = dataUrl.split(',')[1];
+            setKeywordImage(dataUrl);
+            setKeywordImageMime(item.type);
+            setIsExtractingKeywords(true);
+            extractKeywordsFromImageMutation.mutate({ imageBase64: base64, mimeType: item.type });
+          };
+          reader.readAsDataURL(file);
+        });
         e.preventDefault();
         return;
       }
@@ -3105,19 +3114,23 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   };
 
 
-  const readFileAsBase64Split = (file: File, cb: (b64: string) => void) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result) {
-        let dataUrl = e.target.result as string;
-        // 修復空 MIME type（例如 data:;base64,... → data:image/png;base64,...）
-        if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
-          dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+  const readFileAsBase64Split = async (file: File, cb: (b64: string) => void) => {
+    try {
+      const dataUrl = await compressImage(file, 1920, 0.8);
+      cb(dataUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (e.target?.result) {
+          let dataUrl = e.target.result as string;
+          if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
+            dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+          }
+          cb(dataUrl);
         }
-        cb(dataUrl);
-      }
-    };
-    reader.readAsDataURL(file);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSplitFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -4638,12 +4651,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               if (imgItem) {
                 const file = imgItem.getAsFile();
                 if (file) {
-                  const reader = new FileReader();
-                  reader.onload = ev => {
-                    const dataUrl = ev.target?.result as string;
-                    if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
-                  };
-                  reader.readAsDataURL(file);
+                  compressImage(file, 1920, 0.8).then((dataUrl) => {
+                    setPasteNoteImages(prev => [...prev, dataUrl]);
+                  }).catch(() => {
+                    const reader = new FileReader();
+                    reader.onload = ev => {
+                      const dataUrl = ev.target?.result as string;
+                      if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
+                    };
+                    reader.readAsDataURL(file);
+                  });
                 }
               }
             }}
@@ -4681,12 +4698,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     if (imgItem) {
                       const file = imgItem.getAsFile();
                       if (file) {
-                        const reader = new FileReader();
-                        reader.onload = ev => {
-                          const dataUrl = ev.target?.result as string;
-                          if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
-                        };
-                        reader.readAsDataURL(file);
+                        compressImage(file, 1920, 0.8).then((dataUrl) => {
+                          setPasteNoteImages(prev => [...prev, dataUrl]);
+                        }).catch(() => {
+                          const reader = new FileReader();
+                          reader.onload = ev => {
+                            const dataUrl = ev.target?.result as string;
+                            if (dataUrl) setPasteNoteImages(prev => [...prev, dataUrl]);
+                          };
+                          reader.readAsDataURL(file);
+                        });
                       }
                     }
                   }}
@@ -5049,19 +5070,23 @@ export default function TutorChat() {
     return () => window.removeEventListener("paste", handlePaste);
   }, [pendingImages]);
 
-  const readFileAsBase64 = (file: File, cb: (base64: string) => void) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result) {
-        let dataUrl = e.target.result as string;
-        // 修復空 MIME type（例如 data:;base64,... → data:image/png;base64,...）
-        if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
-          dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+  const readFileAsBase64 = async (file: File, cb: (base64: string) => void) => {
+    try {
+      const dataUrl = await compressImage(file, 1920, 0.8);
+      cb(dataUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (e.target?.result) {
+          let dataUrl = e.target.result as string;
+          if (dataUrl.startsWith('data:') && !dataUrl.startsWith('data:image/')) {
+            dataUrl = dataUrl.replace(/^data:[^;]*;base64,/, 'data:image/png;base64,');
+          }
+          cb(dataUrl);
         }
-        cb(dataUrl);
-      }
-    };
-    reader.readAsDataURL(file);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const openEditor = (src: string, index: number) => {
@@ -7085,13 +7110,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   });
   const handleQaImageUpload = async (qaId: number, file: File) => {
     try {
-      const reader = new FileReader();
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        reader.onload = (e) => resolve(e.target?.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const result = await uploadQAImageMutation.mutateAsync({ filename: file.name, contentType: file.type, base64Data });
+      const base64Data = await compressImage(file, 1920, 0.8);
+      const result = await uploadQAImageMutation.mutateAsync({ filename: file.name, contentType: 'image/jpeg', base64Data });
       const qa = (videoSavedQAList as any[]).find((q: any) => q.id === qaId);
       const existing = qa?.extraImages ? JSON.parse(qa.extraImages) : [];
       const newImages = [...existing, result.url];
@@ -7251,18 +7271,26 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     e.preventDefault();
     const blob = imgItem.getAsFile();
     if (!blob) return;
-    const reader = new FileReader();
-    reader.onload = () => uploadImageBase64(reader.result as string, imgItem.type, true);
-    reader.readAsDataURL(blob);
+    compressImage(blob, 1920, 0.8).then((dataUrl) => {
+      uploadImageBase64(dataUrl, 'image/jpeg', true);
+    }).catch(() => {
+      const reader = new FileReader();
+      reader.onload = () => uploadImageBase64(reader.result as string, imgItem.type, true);
+      reader.readAsDataURL(blob);
+    });
     toast.info("截圖上傳中，AI 辨識文字...");
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     files.forEach((f) => {
-      const reader = new FileReader();
-      reader.onload = () => uploadImageBase64(reader.result as string, f.type);
-      reader.readAsDataURL(f);
+      compressImage(f, 1920, 0.8).then((dataUrl) => {
+        uploadImageBase64(dataUrl, 'image/jpeg');
+      }).catch(() => {
+        const reader = new FileReader();
+        reader.onload = () => uploadImageBase64(reader.result as string, f.type);
+        reader.readAsDataURL(f);
+      });
     });
     e.target.value = "";
   };

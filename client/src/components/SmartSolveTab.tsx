@@ -6,6 +6,7 @@
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -874,10 +875,13 @@ function QuestionCard({
           if (file) {
             e.preventDefault();
             const reader = new FileReader();
-            reader.onload = ev => {
-              if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); // will be added via addImage
-            };
-            reader.readAsDataURL(file);
+            compressImage(file, 1920, 0.8).then(compressed => {
+              setPasteEditorSrc(compressed);
+            }).catch(() => {
+              const reader = new FileReader();
+              reader.onload = ev => { if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); };
+              reader.readAsDataURL(file);
+            });
             return;
           }
         }
@@ -1042,9 +1046,14 @@ function QuestionCard({
                         const imageType = item.types.find(t => t.startsWith('image/'));
                         if (imageType) {
                           const blob = await item.getType(imageType);
-                          const reader = new FileReader();
-                          reader.onload = ev => { if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); };
-                          reader.readAsDataURL(blob);
+                          const f = new File([blob], 'paste.jpg', { type: blob.type || 'image/jpeg' });
+                          compressImage(f, 1920, 0.8).then(compressed => {
+                            setPasteEditorSrc(compressed);
+                          }).catch(() => {
+                            const reader = new FileReader();
+                            reader.onload = ev => { if (ev.target?.result) setPasteEditorSrc(ev.target.result as string); };
+                            reader.readAsDataURL(blob);
+                          });
                           return;
                         }
                       }
@@ -1098,12 +1107,17 @@ function QuestionCard({
             accept="image/*"
             capture="environment"
             className="hidden"
-            onChange={e => {
+            onChange={async e => {
               const file = e.target.files?.[0];
               if (!file) return;
-              const reader = new FileReader();
-              reader.onload = ev => { if (ev.target?.result) addImage(ev.target.result as string); };
-              reader.readAsDataURL(file);
+              try {
+                const compressed = await compressImage(file, 1920, 0.8);
+                addImage(compressed);
+              } catch {
+                const reader = new FileReader();
+                reader.onload = ev => { if (ev.target?.result) addImage(ev.target.result as string); };
+                reader.readAsDataURL(file);
+              }
               e.target.value = "";
             }}
           />

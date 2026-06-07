@@ -6,6 +6,7 @@
  */
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -92,23 +93,14 @@ function ThumbnailUploader({ value, onChange, youtubePlaylistUrl, uploadToS3 }: 
       toast.error("請選擇圖片檔案");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("圖片大小不能超過 5MB");
-      return;
-    }
     setIsUploading(true);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const ext = file.name.split(".").pop() || "jpg";
+      const compressed = await compressImage(file, 1920, 0.8);
+      const base64 = compressed.split(',')[1];
       const { url } = await uploadToS3({
         fileData: base64,
-        fileName: `thumbnail-${Date.now()}.${ext}`,
-        mimeType: file.type,
+        fileName: `thumbnail-${Date.now()}.jpg`,
+        mimeType: 'image/jpeg',
       });
       onChange(url);
       toast.success("縮圖已上傳");

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Upload, Link as LinkIcon, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { compressImage } from "@/lib/compressImage";
 
 interface ImageUploaderProps {
   onImageUploaded: (imageUrl: string) => void;
@@ -61,19 +62,25 @@ export function ImageUploader({ onImageUploaded, currentImageUrl }: ImageUploade
     return () => document.removeEventListener("paste", handlePaste);
   }, [isDialogOpen]);
 
-  const handleFileSelect = (file: File) => {
+  const handleFileSelect = async (file: File) => {
     if (!file.type.startsWith("image/")) {
       toast.error("請選擇圖片檔案");
       return;
     }
 
     setSelectedFile(file);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setPreviewImage(e.target?.result as string);
+    try {
+      const compressed = await compressImage(file, 1920, 0.8);
+      setPreviewImage(compressed);
       setRotation(0);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setPreviewImage(e.target?.result as string);
+        setRotation(0);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -123,27 +130,21 @@ export function ImageUploader({ onImageUploaded, currentImageUrl }: ImageUploade
       // 如果有旋轉，需要先處理圖片
       if (rotation !== 0) {
         const rotatedFile = await rotateImage(selectedFile, rotation);
-        const reader = new FileReader();
-        reader.onload = () => {
-          const base64 = (reader.result as string).split(",")[1];
-          uploadImageMutation.mutate({
-            filename: selectedFile.name,
-            contentType: selectedFile.type,
-            base64Data: base64,
-          });
-        };
-        reader.readAsDataURL(rotatedFile);
+        const compressed = await compressImage(rotatedFile, 1920, 0.8);
+        const base64 = compressed.split(",")[1];
+        uploadImageMutation.mutate({
+          filename: selectedFile.name,
+          contentType: "image/jpeg",
+          base64Data: base64,
+        });
       } else {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const base64 = (reader.result as string).split(",")[1];
-          uploadImageMutation.mutate({
-            filename: selectedFile.name,
-            contentType: selectedFile.type,
-            base64Data: base64,
-          });
-        };
-        reader.readAsDataURL(selectedFile);
+        const compressed = await compressImage(selectedFile, 1920, 0.8);
+        const base64 = compressed.split(",")[1];
+        uploadImageMutation.mutate({
+          filename: selectedFile.name,
+          contentType: "image/jpeg",
+          base64Data: base64,
+        });
       }
     }
   };
