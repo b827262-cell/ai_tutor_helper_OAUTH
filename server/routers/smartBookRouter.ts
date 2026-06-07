@@ -61,6 +61,17 @@ function toTraditional(text: string): string {
 }
 
 /**
+ * 將檔名轉換為 S3/CloudFront 安全的 ASCII 格式
+ * 移除中文等非 ASCII 字元，避免 CloudFront URL 包含中文字符回傳 403
+ */
+function sanitizeFilenameForS3(name: string): string {
+  const ext = name.includes('.') ? '.' + name.split('.').pop()! : '';
+  const base = name.slice(0, name.length - ext.length);
+  const safe = base.replace(/[^\x20-\x7E]/g, '').replace(/[^a-zA-Z0-9._\-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'file';
+  return safe + ext;
+}
+
+/**
  * 對 PDF URL 中的中文檔名做 URL 編碼
  * 保留協定（https://）和域名不動，只對 pathname 的每個片段做編碼
  */
@@ -1854,8 +1865,8 @@ export const smartBookAdminRouter = router({
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `Word 文字提取失敗: ${wordErr.message}` });
       }
 
-      // 上傳 Word 檔到 S3
-      const wordKey = `smart-books/${Date.now()}-${input.fileName}`;
+      // 上傳 Word 檔到 S3（將檔名轉換為 ASCII 安全格式）
+      const wordKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(input.fileName)}`;
       const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       const { url: wordUrl } = await storagePut(wordKey, fileBuffer, wordMime);
 
@@ -1910,8 +1921,8 @@ export const smartBookAdminRouter = router({
 
     // PDF 檔案：原有流程
     const pdfBuffer = fileBuffer;
-    // 直接使用原始檔名（不做 encodeURIComponent），確保 S3 key 與 CloudFront URL 一致
-    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+    // 將檔名轉換為 ASCII 安全格式（避免 CloudFront URL 包含中文字符回傳 403）
+    const pdfKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(input.fileName)}`;
     const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
 
     // 上傳封面（如果有）
@@ -4898,7 +4909,7 @@ ${chapterText}`
 
     // 1. 上傳 PDF 到 S3
     const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
-    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+    const pdfKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(input.fileName)}`;
     const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
 
     // 2. 上傳封面（如果有）
@@ -5537,9 +5548,9 @@ ${chapterText}`
     fileName: z.string(),
   })).mutation(async ({ input }) => {
     const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
-    const tempKey = `smart-books/temp/${Date.now()}-${input.fileName}`;
+    const tempKey = `smart-books/temp/${Date.now()}-${sanitizeFilenameForS3(input.fileName)}`;
     const { url: pdfUrl } = await storagePut(tempKey, pdfBuffer, 'application/pdf');
-    console.log(`[uploadTempPdf] 上傳完成: ${tempKey}, size=${pdfBuffer.length}`);
+    console.log(`[uploadTempPdf] 上傳完成: ${tempKey} (原始檔名: ${input.fileName}), size=${pdfBuffer.length}`);
     return { pdfUrl, tempKey, fileName: input.fileName };
   }),
 
@@ -6414,7 +6425,7 @@ ${chapterText}`
     } else if (input.pdfBase64) {
       // 舊流程（向後相容）
       pdfBuffer = Buffer.from(input.pdfBase64, "base64");
-      finalPdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+      finalPdfKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(input.fileName)}`;
       const { url } = await storagePut(finalPdfKey, pdfBuffer, "application/pdf");
       finalPdfUrl = url;
     } else {
@@ -6580,7 +6591,7 @@ ${chapterText}`
             continue;
           }
 
-          const wordKey = `smart-books/${Date.now()}-${file.fileName}`;
+          const wordKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(file.fileName)}`;
           const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
           const { url: wordUrl } = await storagePut(wordKey, fileBuffer, wordMime);
           const estimatedPages = Math.max(1, Math.ceil(extractedText.length / 2000));
@@ -6612,7 +6623,7 @@ ${chapterText}`
           results.push({ fileName: file.fileName, bookId, success: true });
         } else {
           // PDF 檔案：上傳到 S3，背景處理
-          const pdfKey = `smart-books/${Date.now()}-${file.fileName}`;
+          const pdfKey = `smart-books/${Date.now()}-${sanitizeFilenameForS3(file.fileName)}`;
           const { url: pdfUrl } = await storagePut(pdfKey, fileBuffer, "application/pdf");
 
           const tmpPath = path.join(os.tmpdir(), `smartbook-batch-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
@@ -7022,7 +7033,8 @@ print(json.dumps({"pages": len(output)}))
 
       // 4. 上傳合併後的 PDF 到 S3
       const mergedBuffer = fs.readFileSync(mergedTmpPath);
-      const pdfKey = `smart-books/${Date.now()}-merged-${input.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff]/g, '_')}.pdf`;
+      // 移除標題中的中文字符，避免 CloudFront URL 包含中文回傳 403
+      const pdfKey = `smart-books/${Date.now()}-merged-${sanitizeFilenameForS3(input.title + '.pdf')}`;
       const { url: pdfUrl } = await storagePut(pdfKey, mergedBuffer, "application/pdf");
 
       // 5. 上傳封面（如果有）

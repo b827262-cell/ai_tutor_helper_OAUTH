@@ -185,6 +185,16 @@ async function startServer() {
     }
   }
 
+  // 將檔名轉換為 S3/CloudFront 安全的 ASCII 格式（移除中文等非 ASCII 字元）
+  // 保留副檔名，避免 CloudFront 因 URL 包含中文字符回傳 403
+  function sanitizeFilenameForS3(name: string): string {
+    const ext = name.includes('.') ? '.' + name.split('.').pop()! : '';
+    const base = name.slice(0, name.length - ext.length);
+    // 移除非 ASCII 字元（保留英數字、連字符、底線、點）
+    const safe = base.replace(/[^\x20-\x7E]/g, '').replace(/[^a-zA-Z0-9._\-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'file';
+    return safe + ext;
+  }
+
   // 考古題 PDF 上傳 API（上傳到 S3，供 AI 解析使用）
   const examPdfUpload = multer({
     storage: multer.memoryStorage(),
@@ -254,10 +264,12 @@ async function startServer() {
       }
       try {
         const fixedFilename = fixMulterFilename(req.file.originalname);
-        const tempKey = `smart-books/temp/${Date.now()}-${fixedFilename}`;
+        // 將檔名轉換為 ASCII 安全格式（避免 CloudFront URL 包含中文字符導致 403）
+        const safeFilename = sanitizeFilenameForS3(fixedFilename);
+        const tempKey = `smart-books/temp/${Date.now()}-${safeFilename}`;
         const { url: pdfUrl } = await storagePut(tempKey, req.file.buffer, 'application/pdf');
-        console.log(`[upload-smart-book-pdf] 上傳完成: ${tempKey}, size=${req.file.buffer.length}`);
-        res.json({ pdfUrl, tempKey, fileName: fixedFilename });
+        console.log(`[upload-smart-book-pdf] 上傳完成: ${tempKey} (原始檔名: ${fixedFilename}), size=${req.file.buffer.length}`);
+        res.json({ pdfUrl, tempKey, fileName: fixedFilename }); // fileName 回傳原始中文檔名（供書名顯示）
       } catch (e: any) {
         res.status(500).json({ error: e.message });
       }
