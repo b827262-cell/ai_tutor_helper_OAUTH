@@ -11,6 +11,50 @@ import { pageAiResponseCache, smartBooks } from "../../drizzle/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
 import * as OpenCC from "opencc-js";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import * as http from "http";
+
+const execFileAsync = promisify(execFile);
+
+/** 從 URL 下載 PDF 到暫存檔，回傳暫存路徑 */
+async function downloadPdfToTemp(pdfUrl: string): Promise<string> {
+  const tmpDir = '/tmp';
+  const tmpFile = path.join(tmpDir, `smartbook_${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`);
+  return new Promise((resolve, reject) => {
+    const protocol = pdfUrl.startsWith('https') ? https : http;
+    const file = fs.createWriteStream(tmpFile);
+    protocol.get(pdfUrl, (res) => {
+      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        file.close();
+        fs.unlink(tmpFile, () => {});
+        downloadPdfToTemp(res.headers.location).then(resolve).catch(reject);
+        return;
+      }
+      res.pipe(file);
+      file.on('finish', () => { file.close(); resolve(tmpFile); });
+    }).on('error', (e) => { fs.unlink(tmpFile, () => {}); reject(e); });
+  });
+}
+
+/** 用 pdftotext 提取 PDF 指定頁的文字 */
+async function extractPageFromPdf(pdfUrl: string, page: number): Promise<string> {
+  let tmpFile: string | null = null;
+  try {
+    tmpFile = await downloadPdfToTemp(pdfUrl);
+    const { stdout } = await execFileAsync(
+      '/usr/bin/pdftotext',
+      ['-f', String(page), '-l', String(page), '-layout', '-enc', 'UTF-8', tmpFile, '-'],
+      { maxBuffer: 10 * 1024 * 1024 }
+    );
+    return stdout.trim();
+  } finally {
+    if (tmpFile) fs.unlink(tmpFile, () => {});
+  }
+}
 
 const _s2twConverter = OpenCC.Converter({ from: 'cn', to: 'tw' });
 function toTraditional(text: string): string {
@@ -19,6 +63,7 @@ function toTraditional(text: string): string {
 }
 
 export const PAGE_MARKDOWN_TYPE = "page_markdown";
+export const PAGE_RAW_TEXT_TYPE_EARLY = "page_raw_text";
 
 /** 查詢一鍵建庫進度 */
 export const getMarkdownBuildProgress = adminProcedure
@@ -76,27 +121,40 @@ export const buildPageMarkdown = adminProcedure
       throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
     }
 
-    // 如果沒有提取文字，直接跳過該頁
-    if (!book.extractedText) {
-      return { skipped: true, reason: "書本尚未提取文字" };
-    }
+    // 從 page_raw_text cache 讀取原始文字（這是逐頁提取後存入的）
+    const [rawCacheRow] = await db2
+      .select({ response: pageAiResponseCache.response })
+      .from(pageAiResponseCache)
+      .where(and(
+        eq(pageAiResponseCache.bookId, input.bookId),
+        eq(pageAiResponseCache.page, input.page),
+        eq(pageAiResponseCache.questionType, PAGE_RAW_TEXT_TYPE_EARLY),
+      ))
+      .limit(1);
 
     let rawText: string;
-    const pageIndexArr = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
-    if (pageIndexArr && pageIndexArr.length > 0) {
-      // 有頁面索引：精確切割
-      const pageEntry = pageIndexArr.find((p) => p.page === input.page);
-      if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
-      rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    if (rawCacheRow?.response?.trim()) {
+      // 優先用 page_raw_text cache
+      rawText = rawCacheRow.response;
+    } else if (book.extractedText) {
+      // fallback: 從 extractedText 切割
+      const pageIndexArr = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+      if (pageIndexArr && pageIndexArr.length > 0) {
+        const pageEntry = pageIndexArr.find((p) => p.page === input.page);
+        if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
+        rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+      } else {
+        const totalPages = book.totalPages || 1;
+        const fullText = book.extractedText as string;
+        const charsPerPage = Math.ceil(fullText.length / totalPages);
+        const startChar = (input.page - 1) * charsPerPage;
+        const endChar = Math.min(startChar + charsPerPage, fullText.length);
+        rawText = fullText.slice(startChar, endChar);
+      }
     } else {
-      // 無頁面索引：按頁數均分估算
-      const totalPages = book.totalPages || 1;
-      const fullText = book.extractedText as string;
-      const charsPerPage = Math.ceil(fullText.length / totalPages);
-      const startChar = (input.page - 1) * charsPerPage;
-      const endChar = Math.min(startChar + charsPerPage, fullText.length);
-      rawText = fullText.slice(startChar, endChar);
+      return { skipped: true, reason: "頁面尚未提取原文" };
     }
+
     if (!rawText.trim()) {
       return { skipped: true, reason: "空白頁" };
     }
@@ -221,28 +279,37 @@ export const buildPageRawText = adminProcedure
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     const [book] = await db2
-      .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, totalPages: smartBooks.totalPages, title: smartBooks.title })
+      .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, totalPages: smartBooks.totalPages, title: smartBooks.title, pdfUrl: smartBooks.pdfUrl })
       .from(smartBooks)
       .where(eq(smartBooks.id, input.bookId));
     if (!book) {
       throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
     }
-    if (!book.extractedText) {
-      return { skipped: true, reason: "尚未提取文字" };
-    }
     let rawText: string;
-    const pageIndexArr2 = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
-    if (pageIndexArr2 && pageIndexArr2.length > 0) {
-      const pageEntry = pageIndexArr2.find((p) => p.page === input.page);
-      if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
-      rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+    if (book.extractedText) {
+      // 有 extractedText：從整本書文字切割指定頁
+      const pageIndexArr2 = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+      if (pageIndexArr2 && pageIndexArr2.length > 0) {
+        const pageEntry = pageIndexArr2.find((p) => p.page === input.page);
+        if (!pageEntry) return { skipped: true, reason: "頁碼不存在" };
+        rawText = (book.extractedText as string).slice(pageEntry.startChar, pageEntry.endChar);
+      } else {
+        const totalPages2 = book.totalPages || 1;
+        const fullText2 = book.extractedText as string;
+        const charsPerPage2 = Math.ceil(fullText2.length / totalPages2);
+        const startChar2 = (input.page - 1) * charsPerPage2;
+        const endChar2 = Math.min(startChar2 + charsPerPage2, fullText2.length);
+        rawText = fullText2.slice(startChar2, endChar2);
+      }
+    } else if (book.pdfUrl) {
+      // 沒有 extractedText：直接從 PDF 用 pdftotext 提取指定頁
+      try {
+        rawText = await extractPageFromPdf(book.pdfUrl, input.page);
+      } catch (e) {
+        return { skipped: true, reason: `PDF 提取失敗: ${(e as Error).message}` };
+      }
     } else {
-      const totalPages2 = book.totalPages || 1;
-      const fullText2 = book.extractedText as string;
-      const charsPerPage2 = Math.ceil(fullText2.length / totalPages2);
-      const startChar2 = (input.page - 1) * charsPerPage2;
-      const endChar2 = Math.min(startChar2 + charsPerPage2, fullText2.length);
-      rawText = fullText2.slice(startChar2, endChar2);
+      return { skipped: true, reason: "無文字來源（extractedText 和 pdfUrl 均為空）" };
     }
     if (!rawText.trim()) return { skipped: true, reason: "空白頁" };
     const now = Date.now();
@@ -344,6 +411,88 @@ export const ocrSectionTitles = adminProcedure
     }
   });
 
+// 全書原文批次提取進度記錄（in-memory）
+const batchExtractProgressMap = new Map<number, { status: 'running' | 'done' | 'error'; processed: number; total: number; error?: string }>();
+
+/** 批次提取全書原文（背景執行，一次下載 PDF 提取所有頁） */
+export const batchExtractRawText = adminProcedure
+  .input(z.object({ bookId: z.number() }))
+  .mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2
+      .select({ extractedText: smartBooks.extractedText, totalPages: smartBooks.totalPages, pdfUrl: smartBooks.pdfUrl })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    if (!book.pdfUrl) throw new TRPCError({ code: "BAD_REQUEST", message: "書本無 PDF URL" });
+
+    const doneRows = await db2
+      .select({ page: pageAiResponseCache.page })
+      .from(pageAiResponseCache)
+      .where(and(eq(pageAiResponseCache.bookId, input.bookId), eq(pageAiResponseCache.questionType, PAGE_RAW_TEXT_TYPE)));
+    const doneSet = new Set(doneRows.map(r => r.page));
+    const totalPages = book.totalPages || 0;
+    const pendingPages = Array.from({ length: totalPages }, (_, i) => i + 1).filter(p => !doneSet.has(p));
+    if (pendingPages.length === 0) {
+      batchExtractProgressMap.set(input.bookId, { status: 'done', processed: 0, total: totalPages });
+      return { started: true, alreadyDone: true };
+    }
+
+    batchExtractProgressMap.set(input.bookId, { status: 'running', processed: 0, total: pendingPages.length });
+
+    // 背景執行
+    setImmediate(async () => {
+      let tmpFile: string | null = null;
+      try {
+        tmpFile = await downloadPdfToTemp(book.pdfUrl!);
+        const { stdout } = await execFileAsync(
+          '/usr/bin/pdftotext',
+          ['-layout', '-enc', 'UTF-8', tmpFile, '-'],
+          { maxBuffer: 200 * 1024 * 1024 }
+        );
+        const pages = stdout.split('\f');
+        const now = Date.now();
+        let processed = 0;
+        const BATCH = 50;
+        for (let i = 0; i < pendingPages.length; i += BATCH) {
+          const batch = pendingPages.slice(i, i + BATCH);
+          const db3 = await getDb();
+          if (!db3) break;
+          const values = batch
+            .map(pageNum => {
+              const pageText = (pages[pageNum - 1] || '').trim();
+              if (!pageText) return null;
+              return { bookId: input.bookId, page: pageNum, questionType: PAGE_RAW_TEXT_TYPE, response: toTraditional(pageText), hitCount: 0, createdAt: now, updatedAt: now };
+            })
+            .filter(Boolean) as any[];
+          if (values.length > 0) {
+            await db3.insert(pageAiResponseCache).values(values)
+              .onDuplicateKeyUpdate({ set: { response: sql`VALUES(response)`, updatedAt: now } });
+            processed += values.length;
+          }
+          batchExtractProgressMap.set(input.bookId, { status: 'running', processed, total: pendingPages.length });
+        }
+        batchExtractProgressMap.set(input.bookId, { status: 'done', processed, total: pendingPages.length });
+      } catch (e) {
+        batchExtractProgressMap.set(input.bookId, { status: 'error', processed: 0, total: pendingPages.length, error: (e as Error).message });
+      } finally {
+        if (tmpFile) fs.unlink(tmpFile, () => {});
+      }
+    });
+
+    return { started: true, alreadyDone: false };
+  });
+
+/** 查詢全書原文批次提取進度 */
+export const getBatchExtractProgress = adminProcedure
+  .input(z.object({ bookId: z.number() }))
+  .query(({ input }) => {
+    const progress = batchExtractProgressMap.get(input.bookId);
+    if (!progress) return { status: 'idle' as const, processed: 0, total: 0 };
+    return progress;
+  });
+
 /** 一鍵建庫 Router */
 export const smartBookMarkdownRouter = router({
   getProgress: getMarkdownBuildProgress,
@@ -354,4 +503,6 @@ export const smartBookMarkdownRouter = router({
   ocrSectionTitles: ocrSectionTitles,
   getRawTextProgress: getRawTextProgress,
   buildPageRawText: buildPageRawText,
+  batchExtractRawText: batchExtractRawText,
+  getBatchExtractProgress: getBatchExtractProgress,
 });

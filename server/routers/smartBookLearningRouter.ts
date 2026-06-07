@@ -2032,6 +2032,16 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節" });
       }
 
+      // 修正 endPage=0 的章節：用下一章節的 startPage-1 或書本 totalPages 作為 fallback
+      const totalPages = book.totalPages ?? 9999;
+      for (let i = 0; i < allChapters.length; i++) {
+        if (!allChapters[i].endPage || allChapters[i].endPage <= 0) {
+          // 找下一個同層或父層章節的 startPage
+          const nextChapter = allChapters.slice(i + 1).find(c => c.parentChapterId === allChapters[i].parentChapterId || c.parentChapterId === null);
+          allChapters[i] = { ...allChapters[i], endPage: nextChapter ? nextChapter.startPage - 1 : totalPages };
+        }
+      }
+
       const jobId = `quiz-md-${input.bookId}-${Date.now()}`;
       const qCount = input.questionsPerChapter;
 
@@ -2086,10 +2096,29 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
             let markdownContent = mdRows.map(r => r.response).join('\n\n');
             if (markdownContent.length > 8000) markdownContent = markdownContent.slice(0, 8000);
 
-            // 若沒有 Markdown 內容，跳過此章節
+            console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) startPage=${chapter.startPage} endPage=${chapter.endPage} mdRows=${mdRows.length} mdLen=${markdownContent.length}`);
+
+            // 若沒有 Markdown 內容，改用原始文字備用
             if (!markdownContent.trim()) {
-              console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) 無 Markdown 內容，跳過`);
-              continue;
+              console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) 無 Markdown，改用原始文字`);
+              // 嘗試用 page_raw_text 備用
+              const rawRows = await db
+                .select({ response: pageAiResponseCache.response, page: pageAiResponseCache.page })
+                .from(pageAiResponseCache)
+                .where(and(
+                  eq(pageAiResponseCache.bookId, input.bookId),
+                  eq(pageAiResponseCache.questionType, 'page_raw_text'),
+                  sql`${pageAiResponseCache.page} >= ${chapter.startPage} AND ${pageAiResponseCache.page} <= ${chapter.endPage}`,
+                ))
+                .orderBy(asc(pageAiResponseCache.page));
+              markdownContent = rawRows.map(r => r.response).join('\n\n');
+              if (markdownContent.length > 8000) markdownContent = markdownContent.slice(0, 8000);
+              console.log(`[QuizMdGen] 章節 ${chapter.id} 原始文字 rawRows=${rawRows.length} rawLen=${markdownContent.length}`);
+              // 如果連原始文字也沒有，跳過
+              if (!markdownContent.trim()) {
+                console.log(`[QuizMdGen] 章節 ${chapter.id}(${chapter.title}) 連原始文字也無，跳過`);
+                continue;
+              }
             }
 
             // 取得現有題目（去重用）
@@ -2260,6 +2289,33 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         }
       }
       return { counts };
+    }),
+
+  // 臨時 debug：查詢章節頁碼與 cache 對應關係
+  debugChapterPages: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { bookId: input.bookId, chapters: [], cachePages: [], allMdBookIds: [] };
+      const chapters = await db
+        .select({ id: smartBookChapters.id, title: smartBookChapters.title, startPage: smartBookChapters.startPage, endPage: smartBookChapters.endPage })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(asc(smartBookChapters.sortOrder))
+        .limit(20);
+      const cachePages = await db
+        .select({ page: pageAiResponseCache.page, questionType: pageAiResponseCache.questionType })
+        .from(pageAiResponseCache)
+        .where(eq(pageAiResponseCache.bookId, input.bookId))
+        .orderBy(asc(pageAiResponseCache.page))
+        .limit(30);
+      // 查詢 cache 裡有 page_markdown 的所有 bookId
+      const allMdBookIds = await db
+        .selectDistinct({ bookId: pageAiResponseCache.bookId })
+        .from(pageAiResponseCache)
+        .where(eq(pageAiResponseCache.questionType, 'page_markdown'))
+        .limit(20);
+      return { bookId: input.bookId, chapters, cachePages, allMdBookIds };
     }),
 
 });
