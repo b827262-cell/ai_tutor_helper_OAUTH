@@ -389,10 +389,11 @@ async function parseTocSections(
 
 要求：
 1. 只輸出 JSON，不要其他文字
-2. 格式：[{"chapterTitle": "第一章 章名", "chapterBookPage": 1, "partTitle": "篇名(如有)", "sections": [{"title": "節名", "bookPage": 5}]}]
+2. 格式：[{"chapterTitle": "第一章 章名", "chapterBookPage": 1, "partTitle": "篇名(如有)", "sections": [{"title": "第一節 節名", "bookPage": 5}]}]
 3. chapterBookPage 和 bookPage 是書本頁碼（如 1-1 格式則取第二個數字，如 1-1 則為 1）
 4. 如果找不到目錄，回傳 []
 5. partTitle 只在有篇級結構時才加入
+6. 【重要】sections 中每個節的 title 只填節號和節名（如「第一節 負債定義與分類」），絕對不要加上章號前綴（不要寫「第一章 第一節 負債定義與分類」）
 
 PDF 文字：
 ${tocText.slice(0, 8000)}`;
@@ -416,6 +417,17 @@ ${tocText.slice(0, 8000)}`;
       else return [];
     }
     const result = Array.isArray(parsed) ? parsed : (parsed.chapters || parsed.toc || []);
+    // 後端防線：移除節 title 中 AI 自行加上的章號前綴（如「第一章 第一節 負債定義」→「第一節 負債定義」）
+    for (const ch of result) {
+      if (Array.isArray(ch.sections)) {
+        for (const sec of ch.sections) {
+          if (sec.title) {
+            // 移除「第X章 」前綴（中文數字或阿拉伯數字）
+            sec.title = sec.title.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
+          }
+        }
+      }
+    }
     console.log(`[parseTocSections] LLM 解析到 ${result.length} 章`);
     return result;
   } catch (e) {
