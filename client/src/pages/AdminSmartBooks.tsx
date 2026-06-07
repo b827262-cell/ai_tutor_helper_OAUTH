@@ -5789,13 +5789,37 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
     if (pipelineAbortRef.current) { stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle'); return; }
 
-    // ===== 步驟3：出題（後端背景執行，前端輪詢）=====
+    // ===== 步驟3：出題（後端背景執行，前端主動輪詢等待完成）=====
     setPipelineStep('quiz');
     pipelineStepStartRef.current = Date.now();
     setPipelineStepElapsed(0);
     try {
       await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: 5, replaceExisting: false });
-      // 進度由 useEffect 監聽 quizMdProgress 完成
+      // 後端已啟動背景出題，開始主動輪詢等待完成
+      let quizDone = false;
+      let pollCount = 0;
+      while (!quizDone && !pipelineAbortRef.current && pollCount < 300) {
+        await new Promise(r => setTimeout(r, 2000));
+        pollCount++;
+        try {
+          const prog = await utils.smartBookLearningAdmin.getQuizGenFromMarkdownProgress.fetch({ bookId });
+          setPipelineQuizCurrent(prog.current ?? 0);
+          setPipelineQuizTotal(prog.total ?? 0);
+          setPipelineQuizChapter((prog as any).currentChapterTitle ?? '');
+          setPipelineQuizGenerated((prog as any).totalGenerated ?? 0);
+          if (prog.status === 'done') {
+            quizDone = true;
+          }
+        } catch { /* 單次輪詢失敗不中斷 */ }
+      }
+      const quizStepSec = Math.round((Date.now() - pipelineStepStartRef.current) / 1000);
+      setPipelineStepTimes(prev => ({ ...prev, quiz: quizStepSec }));
+      const totalSec = Math.round((Date.now() - pipelineStartRef.current) / 1000);
+      setPipelineTotalTime(totalSec);
+      stopPipelineTimer();
+      setPipelineStep('done');
+      setPipelineRunning(false);
+      utils.smartBookLearningAdmin.getChapterReviewQuizCounts.invalidate({ bookId });
     } catch (e: any) {
       toast.error('出題失敗：' + e.message);
       stopPipelineTimer(); setPipelineRunning(false); setPipelineStep('idle');
