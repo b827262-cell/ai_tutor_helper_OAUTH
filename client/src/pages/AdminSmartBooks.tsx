@@ -5313,6 +5313,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [recalcJobRunning2, setRecalcJobRunning2] = useState(false);
   const [recalcResult, setRecalcResult] = useState<{ fixedCount: number; notFoundCount: number; total: number } | null>(null);
   const [showRecalcResult, setShowRecalcResult] = useState(false);
+  const [showRecalcDialog, setShowRecalcDialog] = useState(false); // 換算前詢問起始頁對話框
+  const [recalcContentStartPage, setRecalcContentStartPage] = useState<string>(''); // 手動輸入內容起始頁
   const recalcJobStatus2 = trpc.smartBookAdmin.getRecalcJobStatus.useQuery(
     { id: bookId },
     { enabled: recalcJobRunning2, refetchInterval: recalcJobRunning2 ? 3000 : false }
@@ -5344,12 +5346,12 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   }, [recalcJobStatus2.data, recalcJobRunning2]);
   const recalcSectionPages = {
     isPending: recalcJobRunning2 || startRecalcJobMutation2.isPending,
-    mutate: (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+    mutate: (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number; manualContentStartPage?: number }) => {
       startRecalcJobMutation2.mutate(input, {
         onSuccess: () => { setRecalcJobRunning2(true); toast.info('已開始換算節頁碼（背景執行），請稍候...'); },
       });
     },
-    mutateAsync: async (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number }) => {
+    mutateAsync: async (input: { id: number; chapterId?: number; overrideStart?: number; overrideEnd?: number; manualContentStartPage?: number }) => {
       await startRecalcJobMutation2.mutateAsync(input);
       setRecalcJobRunning2(true);
       return { fixedCount: 0, notFoundCount: 0, total: 0 };
@@ -5836,9 +5838,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         {/* ④ 換算節頁碼（獨立按鈕，不需重建索引）*/}
         {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
-            onClick={() => recalcSectionPages.mutate({ id: bookId })} disabled={recalcSectionPages.isPending}
+            onClick={() => {
+              setRecalcContentStartPage('');
+              setShowRecalcDialog(true);
+            }}
+            disabled={recalcSectionPages.isPending}
             title="使用已建立的頁面索引，搜尋節名稱自動換算頁碼，不重新提取 PDF。修改節名稱後可單獨執行此步驟">
-            {recalcSectionPages.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</> : <><RefreshCw className="w-4 h-4 mr-1" /><span className="mr-1 font-bold text-violet-500">④</span>換算節頁碼</>}
+            {recalcSectionPages.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />換算中...</> : <><RefreshCw className="w-4 h-4 mr-1" /><span className="mr-1 font-bold text-violet-500">⑤</span>換算節頁碼</>}
           </Button>
         )}
         {/* 以下按鈕暫時隱藏 */}
@@ -5983,6 +5989,59 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             </div>
             <DialogFooter>
               <Button onClick={() => setShowBatchResult(false)}>確認</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 換算節頁碼：起始頁輸入對話框 */}
+      {showRecalcDialog && (
+        <Dialog open onOpenChange={() => setShowRecalcDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-violet-600" />
+                換算節頁碼
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <p className="text-sm text-gray-600">
+                請輸入 PDF 正文的起始頁碼（即目錄結束後第一頁內容的頁碼），系統將從此頁開始搜尋節名稱。
+              </p>
+              <p className="text-xs text-gray-400">
+                若留空，系統將自動偵測目錄結束頁。若自動偵測失敗（節頁碼顯示為目錄頁），請手動輸入正確的起始頁。
+              </p>
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium text-gray-700 whitespace-nowrap">正文起始頁：</label>
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="例如：8"
+                  value={recalcContentStartPage}
+                  onChange={e => setRecalcContentStartPage(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      setShowRecalcDialog(false);
+                      const startPage = recalcContentStartPage ? parseInt(recalcContentStartPage) : undefined;
+                      recalcSectionPages.mutate({ id: bookId, manualContentStartPage: startPage });
+                    }
+                  }}
+                  className="border border-gray-300 rounded px-3 py-1.5 text-sm w-28 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                />
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setShowRecalcDialog(false)}>取消</Button>
+              <Button
+                className="bg-violet-600 hover:bg-violet-700 text-white"
+                onClick={() => {
+                  setShowRecalcDialog(false);
+                  const startPage = recalcContentStartPage ? parseInt(recalcContentStartPage) : undefined;
+                  recalcSectionPages.mutate({ id: bookId, manualContentStartPage: startPage });
+                }}
+              >
+                開始換算
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

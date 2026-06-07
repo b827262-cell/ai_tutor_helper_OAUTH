@@ -3317,6 +3317,7 @@ export const smartBookAdminRouter = router({
     chapterId: z.number().optional(),
     overrideStart: z.number().optional(),
     overrideEnd: z.number().optional(),
+    manualContentStartPage: z.number().optional(), // 手動指定內容起始頁（跳過目錄頁）
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
@@ -3354,17 +3355,21 @@ export const smartBookAdminRouter = router({
         const fixedSectionsJob: { id: number; title: string; page: number; parentTitle: string }[] = [];
         const notFoundSectionsJob: { id: number; title: string; parentTitle: string; searchRange: string }[] = [];
 
-        // 偵測目錄結束頁
+        // 偵測目錄結束頁（若有手動指定則直接使用）
         let tocEndPage = 0;
-        let contentStartPage = 1;
-        const tocKeywords = ['目錄', '目次', 'CONTENTS', 'Table of Contents'];
-        for (let i = 0; i < Math.min(pageIndex.length, 30); i++) {
-          const pi = pageIndex[i];
-          const text = fullText.slice(pi.startChar, pi.endChar);
-          const isToc = tocKeywords.some(kw => text.includes(kw));
-          if (isToc && pi.page > tocEndPage) tocEndPage = pi.page;
+        let contentStartPage = input.manualContentStartPage ?? 1;
+        if (!input.manualContentStartPage) {
+          // 自動偵測：找到目錄頁關鍵字
+          const tocKeywords = ['\u76ee\u9304', '\u76ee\u6b21', 'CONTENTS', 'Table of Contents'];
+          for (let i = 0; i < Math.min(pageIndex.length, 30); i++) {
+            const pi = pageIndex[i];
+            const text = fullText.slice(pi.startChar, pi.endChar);
+            const isToc = tocKeywords.some(kw => text.includes(kw));
+            if (isToc && pi.page > tocEndPage) tocEndPage = pi.page;
+          }
+          if (tocEndPage > 0) contentStartPage = tocEndPage + 1;
         }
-        if (tocEndPage > 0) contentStartPage = tocEndPage + 1;
+        console.log(`[startRecalcJob] contentStartPage=${contentStartPage} (manual=${input.manualContentStartPage ?? 'auto'}, tocEndPage=${tocEndPage})`);
 
         const normalize = (s: string) => s
           .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
