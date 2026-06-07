@@ -1467,13 +1467,28 @@ function ChapterEditor({
                               {!ocrPageLoading && !ocrPageResult && <div className="text-xs text-gray-400">📸 可貼上 PDF 截圖自動辨識頁碼</div>}
                             </div>
                           ) : (
-                            <button
-                              className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer text-left"
-                              title="點擊編輯頁碼"
-                              onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); }}
-                            >
-                              第 {st.startPage} 頁
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer text-left"
+                                title="點擊編輯頁碼"
+                                onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); }}
+                              >
+                                第 {st.startPage} 頁
+                              </button>
+                              {displayPage > 0 && (
+                                <button
+                                  className="text-xs text-gray-300 hover:text-blue-500 shrink-0 px-0.5"
+                                  title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此節`}
+                                  onClick={() => {
+                                    updateChapter.mutate({ id: st.id, startPage: displayPage, endPage: displayPage }, {
+                                      onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${st.title}」設為第 ${displayPage} 頁`); }
+                                    });
+                                  }}
+                                >
+                                  <MapPin className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                            </div>
                           )}
                           {/* 文字預覽 */}
                           {st.preview && (
@@ -1705,13 +1720,28 @@ function ChapterEditor({
                                   <button className="text-xs text-gray-400 hover:text-gray-600" onClick={() => setEditingSubPageId(null)}>×</button>
                                 </div>
                               ) : (
-                                <button
-                                  className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer shrink-0"
-                                  title="點擊編輯頁碼"
-                                  onClick={() => { setEditingSubPageId(sec.id); setEditingSubStart(sec.startPage); }}
-                                >
-                                  第 {sec.startPage} 頁
-                                </button>
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    className="text-xs text-gray-400 hover:text-purple-600 hover:underline cursor-pointer shrink-0"
+                                    title="點擊編輯頁碼"
+                                    onClick={() => { setEditingSubPageId(sec.id); setEditingSubStart(sec.startPage); }}
+                                  >
+                                    第 {sec.startPage} 頁
+                                  </button>
+                                  {displayPage > 0 && (
+                                    <button
+                                      className="text-xs text-gray-300 hover:text-blue-500 shrink-0 px-0.5"
+                                      title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此節`}
+                                      onClick={() => {
+                                        updateChapter.mutate({ id: sec.id, startPage: displayPage, endPage: displayPage }, {
+                                          onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${sec.title}」設為第 ${displayPage} 頁`); }
+                                        });
+                                      }}
+                                    >
+                                      <MapPin className="w-2.5 h-2.5" />
+                                    </button>
+                                  )}
+                                </div>
                               )}
                               <Button variant="ghost" size="icon" className="h-5 w-5 text-red-400 hover:text-red-600 shrink-0" onClick={() => deleteChapter.mutate({ id: sec.id })}>
                                 <Trash2 className="w-3 h-3" />
