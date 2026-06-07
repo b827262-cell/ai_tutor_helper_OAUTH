@@ -436,6 +436,81 @@ ${tocText.slice(0, 8000)}`;
   }
 }
 
+/**
+ * 從 PDF 目錄頁解析「節名稱 → 章節碼（如 10-5）」對應表
+ * 回傳 Map<節名稱標準化後, 章節碼>
+ * 例： normalize("第二節 公允價値...") => "10-5"
+ */
+async function parseTocCodeMap(
+  pdfPath: string,
+  maxTocPages: number = 30
+): Promise<Map<string, string>> {
+  const codeMap = new Map<string, string>();
+  try {
+    // 提取目錄頁文字
+    const { stdout } = await execAsync(
+      `/usr/bin/pdftotext -f 1 -l ${maxTocPages} -layout -enc UTF-8 "${pdfPath}" -`,
+      { timeout: 30000, maxBuffer: 5 * 1024 * 1024 }
+    );
+    const tocText = stdout.trim();
+    if (!tocText) return codeMap;
+
+    // 用正則表達式解析目錄行：找到「章節名稱 ... X-Y」格式
+    // 支援格式：「第一節 負債定義與分類 ....... 10-2」
+    // 也支援简單格式：「第一節 負債定義與分類 10-2」
+    const lines = tocText.split('\n');
+    for (const line of lines) {
+      // 匹配章節碼格式：X-Y（如 10-2, 1-15, A-3）
+      const codeMatch = line.match(/([A-Z]?\d+[-–]\d+)\s*$/);
+      if (!codeMatch) continue;
+      const tocCode = codeMatch[1].replace('–', '-'); // 統一連字號
+      // 取出章節碼前面的名稱部分（去除點點點和多餘空白）
+      const titlePart = line.slice(0, codeMatch.index).replace(/[.\u00b7\u2026\u22ef\s]+$/g, '').trim();
+      if (!titlePart) continue;
+      // normalize：去除所有空白、全形字元、轉小寫
+      const normKey = titlePart
+        .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+        .replace(/[\u3000\s]/g, '')
+        .toLowerCase();
+      if (normKey.length >= 2) {
+        codeMap.set(normKey, tocCode);
+      }
+    }
+    console.log(`[parseTocCodeMap] 解析到 ${codeMap.size} 個章節碼對應`);
+  } catch (e) {
+    console.warn('[parseTocCodeMap] 失敗:', e);
+  }
+  return codeMap;
+}
+
+/**
+ * 在 PDF 全文中搜尋章節碼（如 10-5）對應的 PDF 物理頁碼
+ * 掃描每頁頁眉，找到包含該章節碼的第一頁
+ * @param tocCode 章節碼，如 "10-5"
+ * @param pageIndex 頁面索引
+ * @param fullText 全文
+ * @param searchFrom 從哪一頁開始搜尋（防止搜尋到目錄頁）
+ * @param searchTo 搜尋到哪一頁結束
+ */
+function findPageByTocCode(
+  tocCode: string,
+  pageIndex: Array<{ page: number; startChar: number; endChar: number }>,
+  fullText: string,
+  searchFrom: number = 1,
+  searchTo: number = 99999
+): number | null {
+  // 章節碼模式：如 10-5，在頁面文字中可能出現為「10-5」或「 10-5 」或「[10-5]」
+  // 用寬鬆模式匹配：前後是非數字字元（避免匹配到 110-5 等內嵌數字）
+  const escapedCode = tocCode.replace(/[-]/g, '[-\u2013]'); // 支援全形連字號
+  const pattern = new RegExp(`(?<![\\d])${escapedCode}(?![\\d])`);
+  for (const pi of pageIndex) {
+    if (pi.page < searchFrom || pi.page > searchTo) continue;
+    const pageText = fullText.slice(pi.startChar, pi.endChar);
+    if (pattern.test(pageText)) return pi.page;
+  }
+  return null;
+}
+
 // === 舊版 Python 實作備份（已改為 LLM 方案）===
 async function _parseTocSectionsPythonLegacy(
   pdfPath: string,
@@ -3323,8 +3398,8 @@ export const smartBookAdminRouter = router({
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
     if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
-    if (!book.pageIndex || (book.pageIndex as any[]).length === 0) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '尚未建立頁面索引，請先點「建立頁面索引」' });
+    if (!book.pdfUrl) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '書本沒有 PDF 檔案，無法換算頁碼' });
     }
 
     const jobId = `recalc-${input.id}-${Date.now()}`;
@@ -3336,12 +3411,74 @@ export const smartBookAdminRouter = router({
     setImmediate(async () => {
       const db3 = await getDb();
       if (!db3) return;
+      let tmpPath = '';
       try {
         const [freshBook] = await db3.select().from(smartBooks).where(eq(smartBooks.id, input.id));
         if (!freshBook) return;
-        const pageIndex = freshBook.pageIndex as any[];
-        const totalPages = freshBook.totalPages || pageIndex.length;
-        const fullText: string = (freshBook.extractedText as string) || '';
+
+        // === 新流程：下載 PDF → 解析目錄取 tocCode → 搜尋頁眉找物理頁碼 ===
+        await db3.update(smartBooks).set({
+          processingStep: '正在下載 PDF...',
+        }).where(eq(smartBooks.id, input.id));
+
+        // 1. 下載 PDF
+        let encodedPdfUrl = '';
+        if (freshBook.pdfKey && freshBook.pdfKey.includes('/')) {
+          try { const { url } = await storageGet(freshBook.pdfKey); encodedPdfUrl = url; } catch { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
+        } else { encodedPdfUrl = encodePdfUrl(freshBook.pdfUrl || ''); }
+        const pdfResp = await fetch(encodedPdfUrl);
+        if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
+        const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());
+        tmpPath = path.join(os.tmpdir(), `smartbook-recalc-${input.id}-${Date.now()}.pdf`);
+        fs.writeFileSync(tmpPath, pdfBuffer);
+        console.log(`[startRecalcJob] ${jobId} PDF 下載完成，${pdfBuffer.length} bytes`);
+
+        // 2. 取得全文和頁面索引（優先用資料庫已存的，沒有就重新提取）
+        let pageIndex: Array<{ page: number; startChar: number; endChar: number }> = [];
+        let fullText = '';
+        let totalPages = freshBook.totalPages || 0;
+        if (freshBook.pageIndex && (freshBook.pageIndex as any[]).length > 0) {
+          pageIndex = freshBook.pageIndex as any[];
+          fullText = (freshBook.extractedText as string) || '';
+          totalPages = freshBook.totalPages || pageIndex.length;
+          console.log(`[startRecalcJob] ${jobId} 使用已存的頁面索引，${pageIndex.length} 頁`);
+        } else {
+          // 重新提取全文
+          await db3.update(smartBooks).set({ processingStep: '正在提取 PDF 全文...' }).where(eq(smartBooks.id, input.id));
+          if (!totalPages) totalPages = await getPdfPageCount(tmpPath);
+          const extracted = await extractPdfTextWithPages(tmpPath, totalPages);
+          pageIndex = extracted.pageIndex;
+          fullText = extracted.fullText;
+          await db3.update(smartBooks).set({
+            extractedText: fullText,
+            pageIndex: pageIndex as any,
+            totalPages,
+          }).where(eq(smartBooks.id, input.id));
+          console.log(`[startRecalcJob] ${jobId} 重新提取全文完成，${pageIndex.length} 頁`);
+        }
+
+        // 3. 解析目錄頁，建立「節名稱 → 章節碼」對應表
+        //    優先用快取（tocCodeCache），沒有才重新解析 PDF 目錄
+        let tocCodeMap = new Map<string, string>();
+        const cachedTocCode = freshBook.tocCodeCache as Record<string, string> | null;
+        if (cachedTocCode && Object.keys(cachedTocCode).length > 0) {
+          // 使用快取
+          for (const [k, v] of Object.entries(cachedTocCode)) tocCodeMap.set(k, v);
+          console.log(`[startRecalcJob] ${jobId} 使用 tocCodeCache 快取，${tocCodeMap.size} 個章節碼`);
+        } else {
+          // 重新解析 PDF 目錄
+          await db3.update(smartBooks).set({ processingStep: '正在解析目錄取得章節碼...' }).where(eq(smartBooks.id, input.id));
+          tocCodeMap = await parseTocCodeMap(tmpPath);
+          console.log(`[startRecalcJob] ${jobId} 目錄解析完成，${tocCodeMap.size} 個章節碼`);
+          // 將解析結果存入資料庫快取
+          if (tocCodeMap.size > 0) {
+            const cacheObj: Record<string, string> = {};
+            for (const [k, v] of tocCodeMap) cacheObj[k] = v;
+            await db3.update(smartBooks).set({ tocCodeCache: cacheObj as any }).where(eq(smartBooks.id, input.id));
+            console.log(`[startRecalcJob] ${jobId} tocCodeCache 已存入資料庫`);
+          }
+        }
+
         const allChapters = await db3.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
         const chapterMap = new Map<number, typeof allChapters[0]>();
         for (const ch of allChapters) chapterMap.set(ch.id, ch);
@@ -3355,61 +3492,91 @@ export const smartBookAdminRouter = router({
         const fixedSectionsJob: { id: number; title: string; page: number; parentTitle: string }[] = [];
         const notFoundSectionsJob: { id: number; title: string; parentTitle: string; searchRange: string }[] = [];
 
-        // 偵測目錄結束頁（若有手動指定則直接使用）
-        let tocEndPage = 0;
+        // normalize 函式：去除所有空白、全形字元、轉小寫
+        const normalize = (s: string) => s
+          .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+          .replace(/[\u3000\s]/g, '')
+          .toLowerCase();
+
+        // 偵測目錄結束頁（下面搜尋頁焉時需要跳過目錄頁）
         let contentStartPage = input.manualContentStartPage ?? 1;
         if (!input.manualContentStartPage) {
           // 自動偵測：找到目錄頁關鍵字
-          const tocKeywords = ['\u76ee\u9304', '\u76ee\u6b21', 'CONTENTS', 'Table of Contents'];
-          for (let i = 0; i < Math.min(pageIndex.length, 30); i++) {
-            const pi = pageIndex[i];
+          const tocKeywords = ['目錄', '目次', 'CONTENTS', 'Table of Contents'];
+          let tocEndPage = 0;
+          for (const pi of pageIndex.filter(p => p.page <= 30)) {
             const text = fullText.slice(pi.startChar, pi.endChar);
-            const isToc = tocKeywords.some(kw => text.includes(kw));
-            if (isToc && pi.page > tocEndPage) tocEndPage = pi.page;
+            if (tocKeywords.some(kw => text.includes(kw)) && pi.page > tocEndPage) tocEndPage = pi.page;
           }
           if (tocEndPage > 0) contentStartPage = tocEndPage + 1;
         }
-        console.log(`[startRecalcJob] contentStartPage=${contentStartPage} (manual=${input.manualContentStartPage ?? 'auto'}, tocEndPage=${tocEndPage})`);
+        console.log(`[startRecalcJob] ${jobId} contentStartPage=${contentStartPage}`);
 
-        const normalize = (s: string) => s
-          .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-          .replace(/[\u3000]/g, ' ')
-          .replace(/\s+/g, '')
-          .toLowerCase();
-
-        // 第一階段：先換算主章節 startPage
+        // 4. 第一階段：換算主章節 startPage
         const parentChsSorted = allChapters
           .filter(ch => ch.parentChapterId == null)
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        let lastChapterStartPage = contentStartPage;
         for (const parentCh of parentChsSorted) {
-          if (parentCh.startPage && parentCh.startPage > 0) continue;
           const rawTitle2 = parentCh.title || '';
           if (!rawTitle2) continue;
-          const cands: string[] = [];
-          const full2 = normalize(rawTitle2).slice(0, 15);
-          if (full2) cands.push(full2);
-          const core2 = normalize(
-            rawTitle2.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, '')
-          ).slice(0, 12);
-          if (core2 && core2 !== full2) cands.push(core2);
-          if (cands.length === 0) continue;
+          if (parentCh.startPage && parentCh.startPage > 0) {
+            if (parentCh.startPage > lastChapterStartPage) lastChapterStartPage = parentCh.startPage;
+            continue;
+          }
+          // 先嘗試用目錄章節碼搜尋頁焉
+          const normTitle2 = normalize(rawTitle2);
           let fp: number | null = null;
-          for (const pi of pageIndex) {
-            if (pi.page < contentStartPage) continue;
-            const pageText = fullText.slice(pi.startChar, pi.endChar);
-            if (cands.some(c => normalize(pageText).includes(c))) { fp = pi.page; break; }
+          if (tocCodeMap.size > 0) {
+            // 在 tocCodeMap 中找到最相似的項目
+            for (const [normKey, code] of tocCodeMap) {
+              if (normTitle2.includes(normKey) || normKey.includes(normTitle2.slice(0, 6))) {
+                fp = findPageByTocCode(code, pageIndex, fullText, contentStartPage);
+                if (fp != null) { console.log(`[startRecalcJob] 章「${rawTitle2}」 tocCode=${code} 找到第 ${fp} 頁`); break; }
+              }
+            }
+          }
+          // Fallback：用完整名稱搜尋
+          if (fp == null) {
+            const cands: string[] = [normTitle2];
+            const core2 = normalize(rawTitle2.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, ''));
+            if (core2 && core2 !== normTitle2) cands.push(core2);
+            for (const pi of pageIndex) {
+              if (pi.page < lastChapterStartPage) continue;
+              const pageText = normalize(fullText.slice(pi.startChar, pi.endChar));
+              if (cands.some(c => pageText.includes(c))) { fp = pi.page; break; }
+            }
           }
           if (fp != null) {
             await db3.update(smartBookChapters).set({ startPage: fp }).where(eq(smartBookChapters.id, parentCh.id));
             chapterMap.set(parentCh.id, { ...parentCh, startPage: fp });
+            lastChapterStartPage = fp;
           }
         }
 
-        // 第二階段：換算節頁碼
+        // 第一階段完成後，重新讀取所有章節資料
+        const refreshedChapters = await db3.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+        const refreshedMap = new Map<number, typeof refreshedChapters[0]>();
+        for (const ch of refreshedChapters) refreshedMap.set(ch.id, ch);
+        const parentChsSortedForEnd = refreshedChapters
+          .filter(ch => ch.parentChapterId == null)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        for (let i = 0; i < parentChsSortedForEnd.length; i++) {
+          const curCh = parentChsSortedForEnd[i];
+          const nextCh = parentChsSortedForEnd[i + 1];
+          const computedEndPage = nextCh?.startPage ? nextCh.startPage - 1 : totalPages;
+          if (computedEndPage > 0) {
+            await db3.update(smartBookChapters).set({ endPage: computedEndPage }).where(eq(smartBookChapters.id, curCh.id));
+            refreshedMap.set(curCh.id, { ...curCh, endPage: computedEndPage });
+          }
+        }
+        for (const [k, v] of refreshedMap) chapterMap.set(k, v);
+
+        // 5. 第二階段：換算節頁碼（用 tocCode 搜尋頁焉）
         const totalSections = sections.length;
         let processedCount = 0;
+        const lastSectionPageByChapter = new Map<number, number>();
         for (const sec of sections) {
-          // 每 20 個節檢查一次是否已被強制停止
           if (processedCount > 0 && processedCount % 20 === 0) {
             const [freshStatus] = await db3.select({ processingStatus: smartBooks.processingStatus })
               .from(smartBooks).where(eq(smartBooks.id, input.id));
@@ -3424,29 +3591,52 @@ export const smartBookAdminRouter = router({
           const parentEnd = parentCh.endPage || totalPages;
           const effectiveStart = input.overrideStart ?? parentStart;
           const effectiveEnd = input.overrideEnd ?? parentEnd;
-          const pagesInRange = pageIndex.filter((pi: any) => pi.page >= effectiveStart && pi.page <= effectiveEnd);
+          const lastSecPage = lastSectionPageByChapter.get(parentCh.id);
+          const secSearchStart = lastSecPage ? Math.max(effectiveStart, lastSecPage) : effectiveStart;
+
           const rawTitle = sec.title || '';
-          const cands2: string[] = [];
-          const full3 = normalize(rawTitle).slice(0, 15);
-          if (full3) cands2.push(full3);
-          const core3 = normalize(rawTitle.replace(/^[第一二三四五六七八九十百零〇壹貳參肂伍陸柒捌玖\d]+[節章篇項]\s*/u, '')).slice(0, 12);
-          if (core3 && core3 !== full3) cands2.push(core3);
-          if (cands2.length === 0) { notFoundCount++; processedCount++; continue; }
+          const normTitle = normalize(rawTitle);
           let foundPage: number | null = null;
-          for (const pi of pagesInRange) {
-            const pageText = fullText.slice(pi.startChar, pi.endChar);
-            if (cands2.some(c => normalize(pageText).includes(c))) { foundPage = pi.page; break; }
+
+          // 優先策略：用目錄章節碼搜尋頁焉
+          if (tocCodeMap.size > 0) {
+            for (const [normKey, code] of tocCodeMap) {
+              // 比對条件：節名包含目錄項目的關鍵字，或目錄項目包含節名的前 6 字
+              if (normTitle.includes(normKey) || normKey.includes(normTitle.slice(0, 6))) {
+                const pg = findPageByTocCode(code, pageIndex, fullText, secSearchStart, effectiveEnd);
+                if (pg != null) {
+                  foundPage = pg;
+                  // 將 tocCode 存入資料庫
+                  await db3.update(smartBookChapters).set({ tocCode: code }).where(eq(smartBookChapters.id, sec.id));
+                  console.log(`[startRecalcJob] 節「${rawTitle}」 tocCode=${code} 找到第 ${pg} 頁`);
+                  break;
+                }
+              }
+            }
           }
+
+          // Fallback：用完整名稱搜尋頁面文字
+          if (foundPage == null) {
+            const cands2: string[] = [normTitle];
+            const core3 = normalize(rawTitle.replace(/^[\u7b2c\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\u96f6\u3007\u58f9\u8cb3\u53c3\u8082\u4f0d\u9678\u67d2\u634c\u7396\d]+[\u7bc0\u7ae0\u7bc7\u9805]\s*/u, ''));
+            if (core3 && core3 !== normTitle) cands2.push(core3);
+            const pagesInRange = pageIndex.filter((pi: any) => pi.page >= secSearchStart && pi.page <= effectiveEnd);
+            for (const pi of pagesInRange) {
+              const pageText = normalize(fullText.slice(pi.startChar, pi.endChar));
+              if (cands2.some(c => pageText.includes(c))) { foundPage = pi.page; break; }
+            }
+          }
+
           if (foundPage !== null) {
             await db3.update(smartBookChapters).set({ startPage: foundPage }).where(eq(smartBookChapters.id, sec.id));
             fixedCount++;
+            lastSectionPageByChapter.set(parentCh.id, foundPage);
             fixedSectionsJob.push({ id: sec.id, title: rawTitle, page: foundPage, parentTitle: parentCh.title || '' });
           } else {
             notFoundCount++;
             notFoundSectionsJob.push({ id: sec.id, title: rawTitle, parentTitle: parentCh.title || '', searchRange: `第${effectiveStart}~${effectiveEnd}頁` });
           }
           processedCount++;
-          // 每 10 個節更新一次進度
           if (processedCount % 10 === 0) {
             await db3.update(smartBooks).set({
               processingStep: `正在換算節頁碼：${processedCount} / ${totalSections} 個節（已找到 ${fixedCount} 個）`,
@@ -3471,6 +3661,9 @@ export const smartBookAdminRouter = router({
           processingStatus: 'ready', // 不要讓書本卡在 processing
           processingStep: `節頁碼換算失敗：${e.message?.slice(0, 200)}`,
         }).where(eq(smartBooks.id, input.id)).catch(() => {});
+      } finally {
+        // 清理臨時 PDF 檔案
+        if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
       }
     });
 

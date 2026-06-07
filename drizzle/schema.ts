@@ -2393,6 +2393,7 @@ export const smartBooks = mysqlTable("smart_books", {
   sortOrder: int("sort_order").default(0).notNull(), // 書本排序（類科內排序用）
   structureLevel: int("structure_level").default(2).notNull(), // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型（解題書）
   processingStats: json("processing_stats"), // 永久記錄生成統計 {totalSecs, phases:{extract,detect,split,qa,quiz}, counts:{chapters,qa,quiz}, completedAt, startedAt}
+  tocCodeCache: json("toc_code_cache"), // 目錄章節碼對應表快取：{"normKey": "tocCode"}，如 {"\u7b2c\u4e00\u7bc0\u8ca0\u50b5\u5b9a\u7fa9\u8207\u5206\u985e": "10-2"}
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -2429,6 +2430,8 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   lessonPoints: mediumtext("lesson_points"),
   /** 知識點生成狀態：pending=未生成, done=已生成, error=生成失敗 */
   lessonPointsStatus: varchar("lesson_points_status", { length: 20 }).default("pending"),
+  /** 目錄章節碼，如 10-5，用於頁眉搜尋對應 PDF 物理頁碼 */
+  tocCode: varchar("toc_code", { length: 30 }),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

@@ -393,8 +393,16 @@ function ChapterEditor({
     utils.smartBookAdmin.getById.invalidate({ id: bookId });
     if (isDone || isFailed) {
       setRecalcJobRunning(false);
-      if (isDone) toast.success(`節頁碼換算完成！${message}`);
-      else toast.error(`換算節頁碼失敗：${message}`);
+      if (isDone) {
+        if (message.startsWith('RECALC_DONE:')) {
+          try {
+            const parsed = JSON.parse(message.slice('RECALC_DONE:'.length));
+            toast.success(`節頁碼換算完成！成功 ${parsed.fixedCount} 個，未找到 ${parsed.notFoundCount} 個`);
+          } catch { toast.success('節頁碼換算完成！'); }
+        } else {
+          toast.success(`節頁碼換算完成！${message}`);
+        }
+      } else toast.error(`換算節頁碼失敗：${message}`);
     }
   }, [recalcJobStatus.data, recalcJobRunning]);
   // 相容舊版呼叫方式（保留同名以減少其他地方的修改）
@@ -1121,8 +1129,8 @@ function ChapterEditor({
                           >
                             {ch.isEnabled !== 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                           </Button>
-                          {/* 搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
-                          {subTopics.length > 0 && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
+                          {/* 搜尋節頁碼按鈕：有子節且書本有 pdfUrl 才顯示 */}
+                          {subTopics.length > 0 && data?.book?.pdfUrl && (
                             <Button
                               variant="ghost"
                               size="icon"
@@ -1509,8 +1517,8 @@ function ChapterEditor({
                         >
                           <ArrowDown className="w-3 h-3" />
                         </Button>
-                        {/* 搜尋節頁碼按鈕：有子節且書本有 pageIndex 才顯示 */}
-                        {stSubSections.length > 0 && data?.book?.pageIndex && (data.book.pageIndex as any[]).length > 0 && (
+                        {/* 搜尋節頁碼按鈕：有子節且書本有 pdfUrl 才顯示 */}
+                        {stSubSections.length > 0 && data?.book?.pdfUrl && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -5835,8 +5843,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             <><Eraser className="w-4 h-4 mr-1" />清除章號前綴</>
           )}
         </Button>
-        {/* ④ 換算節頁碼（獨立按鈕，不需重建索引）*/}
-        {book.pageIndex && (book.pageIndex as any[]).length > 0 && (
+        {/* ④ 換算節頁碼（獨立按鈕，只需有 pdfUrl 就能執行）*/}
+        {book.pdfUrl && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
             onClick={() => {
               setRecalcContentStartPage('');
