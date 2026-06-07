@@ -1270,7 +1270,10 @@ function ChapterEditor({
                                 {(() => {
                                   // 解題書模式：直接顯示標題（不加章號前綴）
                                   if (isQuizBook) return st.title;
-                                  if (/第[零〇一二三四五六七八九十百\d]+章/.test(st.title)) return st.title;
+                                  // 如果標題已有章/節/部/篇/編等前綴，直接顯示原始標題
+                                  if (/第[零〇一二三四五六七八九十百\d]+[章節部篇編]/.test(st.title)) return st.title;
+                                  // 如果標題以「附錄」、「附件」開頭，直接顯示
+                                  if (/^附[錄件]/.test(st.title)) return st.title;
                                   const cnNums = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','二十一','二十二','二十三','二十四','二十五','二十六','二十七','二十八','二十九','三十'];
                                   const cn = cnNums[st.chapterNumber] ?? st.chapterNumber;
                                   return `第${cn}章 ${st.title}`;
@@ -4097,6 +4100,7 @@ function UploadBookDialog({
         ...(sec.bookPageLabel != null ? { bookPageLabel: sec.bookPageLabel } : {}),
       })),
     }));
+
     uploadWithOutline.mutate({
       title: title.trim(), author, description,
       // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）

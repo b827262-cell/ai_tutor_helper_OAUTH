@@ -422,8 +422,8 @@ ${tocText.slice(0, 8000)}`;
       if (Array.isArray(ch.sections)) {
         for (const sec of ch.sections) {
           if (sec.title) {
-            // 移除「第X章 」前綴（中文數字或阿拉伯數字）
-            sec.title = sec.title.replace(/^第[零〇一二三四五六七八九十百\d]+章\s*/, '').trim();
+            // 移除「第X章/部/篇/編 」前綴（中文數字或阿拉伯數字），只保留「第X節」格式
+            sec.title = sec.title.replace(/^第[零〇一二三四五六七八九十百\d]+[章部篇編]\s*/, '').trim();
           }
         }
       }
