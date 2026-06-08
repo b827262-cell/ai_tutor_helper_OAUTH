@@ -9358,6 +9358,49 @@ ${partExample}`;
     }
     return { sections };
   }),
+
+  /** 取得書本所有章節申論題數量（管理後台批次查詢） */
+  getBookEssayQuestionCounts: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) return { counts: {} };
+    const rows = await db2.select({ chapterId: smartBookEssayQuestions.chapterId, cnt: count() })
+      .from(smartBookEssayQuestions)
+      .where(eq(smartBookEssayQuestions.bookId, input.bookId))
+      .groupBy(smartBookEssayQuestions.chapterId);
+    const counts: Record<number, number> = {};
+    rows.forEach(r => { counts[r.chapterId] = r.cnt; });
+    return { counts };
+  }),
+
+  /** 刪除單道申論題（管理員用） */
+  deleteEssayQuestion: adminProcedure.input(z.object({
+    questionId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookEssayQuestions).where(eq(smartBookEssayQuestions.id, input.questionId));
+    return { success: true };
+  }),
+
+  /** 取得全書申論題列表（管理後台用） */
+  getBookEssayQuestions: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const conditions = input.chapterId
+      ? and(eq(smartBookEssayQuestions.bookId, input.bookId), eq(smartBookEssayQuestions.chapterId, input.chapterId))
+      : eq(smartBookEssayQuestions.bookId, input.bookId);
+    const questions = await db2
+      .select()
+      .from(smartBookEssayQuestions)
+      .where(conditions)
+      .orderBy(asc(smartBookEssayQuestions.chapterId), asc(smartBookEssayQuestions.id));
+    return questions;
+  }),
 });
 
 // ===== 學生路由 =====
@@ -11750,46 +11793,6 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     return questions;
   }),
 
-  /** 取得書本所有章節申論題數量（管理後台批次查詢） */
-  getBookEssayQuestionCounts: adminProcedure.input(z.object({
-    bookId: z.number(),
-  })).query(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) return { counts: {} };
-    const rows = await db2.select({ chapterId: smartBookEssayQuestions.chapterId, cnt: count() })
-      .from(smartBookEssayQuestions)
-      .where(eq(smartBookEssayQuestions.bookId, input.bookId))
-      .groupBy(smartBookEssayQuestions.chapterId);
-    const counts: Record<number, number> = {};
-    rows.forEach(r => { counts[r.chapterId] = r.cnt; });
-    return { counts };
-  }),
-
-  /** 刪除單道申論題（管理員用） */
-  deleteEssayQuestion: adminProcedure.input(z.object({
-    questionId: z.number(),
-  })).mutation(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    await db2.delete(smartBookEssayQuestions).where(eq(smartBookEssayQuestions.id, input.questionId));
-    return { success: true };
-  }),
-
-  /** 取得全書申論題列表（管理後台用） */
-  getBookEssayQuestions: adminProcedure.input(z.object({
-    bookId: z.number(),
-    chapterId: z.number().optional(),
-  })).query(async ({ input }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    const conditions = input.chapterId
-      ? and(eq(smartBookEssayQuestions.bookId, input.bookId), eq(smartBookEssayQuestions.chapterId, input.chapterId))
-      : eq(smartBookEssayQuestions.bookId, input.bookId);
-    const questions = await db2
-      .select()
-      .from(smartBookEssayQuestions)
-      .where(conditions)
-      .orderBy(asc(smartBookEssayQuestions.chapterId), asc(smartBookEssayQuestions.id));
-    return questions;
-  }),
 });
+
+// 申論題相關 procedures 已移至 smartBookAdminRouter（見上方）
