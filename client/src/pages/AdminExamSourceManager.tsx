@@ -176,7 +176,7 @@ export default function AdminExamSourceManager() {
       {/* Header */}
       <div className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => navigate("/admin/smart-books")}>
+          <Button variant="ghost" size="sm" onClick={() => window.history.back()}>
             <ArrowLeft className="w-4 h-4 mr-1" />返回
           </Button>
           <BookOpen className="w-5 h-5 text-amber-600" />
