@@ -50,7 +50,7 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
     if (!file || !open) return;
     setImgLoaded(false);
     setRotation(0);
-    setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+    setCrop({ x: 0, y: 0, w: 1, h: 1 });
     const url = URL.createObjectURL(file);
     setImgSrc(url);
     const img = new Image();
@@ -268,7 +268,7 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
             <RotateCw className="w-3.5 h-3.5" />順時針 90°
           </Button>
           <span className="text-xs text-muted-foreground ml-1">{rotation}°</span>
-          <Button variant="ghost" size="sm" className="h-7 text-xs ml-auto" onClick={() => setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 })}>
+          <Button variant="ghost" size="sm" className="h-7 text-xs ml-auto" onClick={() => setCrop({ x: 0, y: 0, w: 1, h: 1 })}>
             重置
           </Button>
         </div>

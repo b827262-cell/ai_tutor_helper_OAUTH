@@ -71,7 +71,7 @@ function ImageCropper({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [crop, setCrop] = useState({ x: 20, y: 20, w: 260, h: 160 });
+  const [crop, setCrop] = useState({ x: 0, y: 0, w: 260, h: 160 });
   const [dragging, setDragging] = useState<null | { type: string; startX: number; startY: number; origCrop: typeof crop }>(null);
   const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
 
@@ -87,7 +87,7 @@ function ImageCropper({
       const dispW = Math.round(img.naturalWidth * scale);
       const dispH = Math.round(img.naturalHeight * scale);
       setImgSize({ w: dispW, h: dispH });
-      setCrop({ x: Math.round(dispW * 0.05), y: Math.round(dispH * 0.05), w: Math.round(dispW * 0.9), h: Math.round(dispH * 0.9) });
+      setCrop({ x: 0, y: 0, w: dispW, h: dispH });
     };
     img.src = src;
   }, [src]);
