@@ -1617,11 +1617,11 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                     </div>
                     <p className="text-sm font-medium text-foreground leading-relaxed">{q.question}</p>
                     <div className="space-y-2">
-                      {q.options.map((opt: { label: string; text: string }) => {
+                      {q.options.map((opt: { label: string; text: string }, optIdx: number) => {
                         const isSelected = mockAnswers[q.id] === opt.label;
                         return (
                           <button
-                            key={opt.label}
+                            key={`${q.id}-${opt.label}-${optIdx}`}
                             className={`w-full text-left px-3 py-2.5 rounded-xl border text-sm transition-colors ${
                               isSelected ? 'bg-violet-100 border-violet-400 text-violet-800 font-medium' : 'border-border hover:bg-muted'
                             }`}
@@ -6888,11 +6888,11 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                   </div>
                                   <p className="text-sm font-semibold mb-3 leading-relaxed text-foreground">{displayQuiz.question}</p>
                                   <div className="grid grid-cols-1 gap-1.5">
-                                    {displayQuiz.options.map((opt) => {
+                                    {displayQuiz.options.map((opt, optIdx) => {
                                       const isSelected = selectedAnswer === opt.label;
                                       const isCorrectOpt = opt.label.toUpperCase() === displayQuiz.correctAnswer.toUpperCase();
                                       return (
-                                        <div key={opt.label}>
+                                        <div key={`quiz-${i}-${opt.label}-${optIdx}`}>
                                           <button
                                             onClick={() => handleSelectAnswer(opt.label)}
                                             disabled={hasAnswered}
@@ -6981,11 +6981,11 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       <div className="px-3 pb-3">
                                         <p className="text-sm font-semibold mb-2 text-foreground">{item.quiz.question}</p>
                                         <div className="space-y-1.5">
-                                          {item.quiz.options.map((opt) => {
+                                          {item.quiz.options.map((opt, optIdx) => {
                                             const isSelected = item.selectedAnswer === opt.label;
                                             const isCorrectOpt = opt.label.toUpperCase() === item.quiz!.correctAnswer.toUpperCase();
                                             return (
-                                              <div key={opt.label}>
+                                              <div key={`history-${i}-${opt.label}-${optIdx}`}>
                                                 <div className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs ${
                                                   isCorrectOpt
                                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
