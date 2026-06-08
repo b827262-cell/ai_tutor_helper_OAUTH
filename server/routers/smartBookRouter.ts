@@ -3477,26 +3477,27 @@ export const smartBookAdminRouter = router({
           console.log(`[startRecalcJob] ${jobId} 重新提取全文完成，${pageIndex.length} 頁`);
         }
 
-        // 3. 解析目錄頁，建立「節名稱 → 章節碼」對應表
-        //    優先用快取（tocCodeCache），沒有才重新解析 PDF 目錄
+        // 3. 優先策略：用 PDF 書籤（outline）直接取得章節的精確物理頁碼
+        await db3.update(smartBooks).set({ processingStep: '正在讀取 PDF 書籤...' }).where(eq(smartBooks.id, input.id));
+        const pdfToc = await extractPdfToc(tmpPath);
+        // 建立「書籤標題 normalize → 物理頁碼」對應表
+        const bookmarkMap = new Map<string, number>(); // normTitle → physicalPage
+        const normalize = (s: string) => s
+          .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+          .replace(/[\u3000\s]/g, '')
+          .toLowerCase();
+        for (const bm of pdfToc) {
+          if (bm.title && bm.page > 0) {
+            bookmarkMap.set(normalize(bm.title), bm.page);
+          }
+        }
+        console.log(`[startRecalcJob] ${jobId} PDF 書籤讀取完成，${bookmarkMap.size} 個書籤`);
+
+        // 同時保留 tocCodeMap 作為 fallback（但不強制要求）
         let tocCodeMap = new Map<string, string>();
         const cachedTocCode = freshBook.tocCodeCache as Record<string, string> | null;
         if (cachedTocCode && Object.keys(cachedTocCode).length > 0) {
-          // 使用快取
           for (const [k, v] of Object.entries(cachedTocCode)) tocCodeMap.set(k, v);
-          console.log(`[startRecalcJob] ${jobId} 使用 tocCodeCache 快取，${tocCodeMap.size} 個章節碼`);
-        } else {
-          // 重新解析 PDF 目錄
-          await db3.update(smartBooks).set({ processingStep: '正在解析目錄取得章節碼...' }).where(eq(smartBooks.id, input.id));
-          tocCodeMap = await parseTocCodeMap(tmpPath);
-          console.log(`[startRecalcJob] ${jobId} 目錄解析完成，${tocCodeMap.size} 個章節碼`);
-          // 將解析結果存入資料庫快取
-          if (tocCodeMap.size > 0) {
-            const cacheObj: Record<string, string> = {};
-            for (const [k, v] of tocCodeMap) cacheObj[k] = v;
-            await db3.update(smartBooks).set({ tocCodeCache: cacheObj as any }).where(eq(smartBooks.id, input.id));
-            console.log(`[startRecalcJob] ${jobId} tocCodeCache 已存入資料庫`);
-          }
         }
 
         const allChapters = await db3.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
@@ -3512,16 +3513,9 @@ export const smartBookAdminRouter = router({
         const fixedSectionsJob: { id: number; title: string; page: number; parentTitle: string }[] = [];
         const notFoundSectionsJob: { id: number; title: string; parentTitle: string; searchRange: string }[] = [];
 
-        // normalize 函式：去除所有空白、全形字元、轉小寫
-        const normalize = (s: string) => s
-          .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-          .replace(/[\u3000\s]/g, '')
-          .toLowerCase();
-
         // 偵測目錄結束頁（下面搜尋頁焉時需要跳過目錄頁）
         let contentStartPage = input.manualContentStartPage ?? 1;
         if (!input.manualContentStartPage) {
-          // 自動偵測：找到目錄頁關鍵字
           const tocKeywords = ['目錄', '目次', 'CONTENTS', 'Table of Contents'];
           let tocEndPage = 0;
           for (const pi of pageIndex.filter(p => p.page <= 30)) {
@@ -3532,7 +3526,32 @@ export const smartBookAdminRouter = router({
         }
         console.log(`[startRecalcJob] ${jobId} contentStartPage=${contentStartPage}`);
 
-        // 4. 第一階段：換算主章節 startPage
+        /**
+         * 用書籤比對章節標題，回傳物理頁碼
+         * 策略：
+         * 1. 完整標題精確比對
+         * 2. 去除章號前綴後比對（如「第一章 財務報導之概念架構」→「財務報導之概念架構」）
+         * 3. 前 8 字包含比對
+         */
+        function findPageByBookmark(title: string): number | null {
+          const normTitle = normalize(title);
+          // 精確比對
+          if (bookmarkMap.has(normTitle)) return bookmarkMap.get(normTitle)!;
+          // 去除章節號前綴後比對
+          const stripped = normalize(title.replace(/^第[零〇一二三四五六七八九十百\d]+[章節部篇編]\s*/u, ''));
+          if (stripped && stripped !== normTitle && bookmarkMap.has(stripped)) return bookmarkMap.get(stripped)!;
+          // 前 8 字包含比對（書籤標題可能比資料庫標題長或短）
+          for (const [bmNorm, bmPage] of bookmarkMap) {
+            const prefix = normTitle.slice(0, 8);
+            if (prefix.length >= 2 && (bmNorm.includes(prefix) || normTitle.includes(bmNorm.slice(0, 8)))) {
+              return bmPage;
+            }
+          }
+          return null;
+        }
+
+        // 4. 第一階段：換算主章節 startPage（優先用 PDF 書籤）
+        await db3.update(smartBooks).set({ processingStep: '正在換算章頁碼...' }).where(eq(smartBooks.id, input.id));
         const parentChsSorted = allChapters
           .filter(ch => ch.parentChapterId == null)
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -3544,11 +3563,17 @@ export const smartBookAdminRouter = router({
             if (parentCh.startPage > lastChapterStartPage) lastChapterStartPage = parentCh.startPage;
             continue;
           }
-          // 先嘗試用目錄章節碼搜尋頁焉
-          const normTitle2 = normalize(rawTitle2);
           let fp: number | null = null;
-          if (tocCodeMap.size > 0) {
-            // 在 tocCodeMap 中找到最相似的項目
+
+          // 策略 1：PDF 書籤直接比對（最準確）
+          if (bookmarkMap.size > 0) {
+            fp = findPageByBookmark(rawTitle2);
+            if (fp != null) console.log(`[startRecalcJob] 章「${rawTitle2}」書籤找到第 ${fp} 頁`);
+          }
+
+          // 策略 2：tocCode 搜尋頁眉（舊方法 fallback）
+          if (fp == null && tocCodeMap.size > 0) {
+            const normTitle2 = normalize(rawTitle2);
             for (const [normKey, code] of tocCodeMap) {
               if (normTitle2.includes(normKey) || normKey.includes(normTitle2.slice(0, 6))) {
                 fp = findPageByTocCode(code, pageIndex, fullText, contentStartPage);
@@ -3556,8 +3581,10 @@ export const smartBookAdminRouter = router({
               }
             }
           }
-          // Fallback：用完整名稱搜尋
+
+          // 策略 3：全文搜尋章節標題
           if (fp == null) {
+            const normTitle2 = normalize(rawTitle2);
             const cands: string[] = [normTitle2];
             const core2 = normalize(rawTitle2.replace(/^\u7b2c[\u96f6\u3007\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u90e8\u7bc7\u7de8]\s*/u, ''));
             if (core2 && core2 !== normTitle2) cands.push(core2);
@@ -3567,6 +3594,7 @@ export const smartBookAdminRouter = router({
               if (cands.some(c => pageText.includes(c))) { fp = pi.page; break; }
             }
           }
+
           if (fp != null) {
             await db3.update(smartBookChapters).set({ startPage: fp }).where(eq(smartBookChapters.id, parentCh.id));
             chapterMap.set(parentCh.id, { ...parentCh, startPage: fp });
@@ -3618,15 +3646,27 @@ export const smartBookAdminRouter = router({
           const normTitle = normalize(rawTitle);
           let foundPage: number | null = null;
 
-          // 優先策略：用目錄章節碼搜尋頁焉
-          if (tocCodeMap.size > 0) {
+          // 策略 1：PDF 書籤直接比對（最準確）
+          if (bookmarkMap.size > 0) {
+            foundPage = findPageByBookmark(rawTitle);
+            if (foundPage != null) {
+              // 驗證頁碼在章節範圍內
+              if (foundPage < effectiveStart || foundPage > effectiveEnd) {
+                console.log(`[startRecalcJob] 節「${rawTitle}」書籤頁碼 ${foundPage} 超出章範圍 ${effectiveStart}~${effectiveEnd}，改用其他方法`);
+                foundPage = null;
+              } else {
+                console.log(`[startRecalcJob] 節「${rawTitle}」書籤找到第 ${foundPage} 頁`);
+              }
+            }
+          }
+
+          // 策略 2：tocCode 搜尋頁焉
+          if (foundPage == null && tocCodeMap.size > 0) {
             for (const [normKey, code] of tocCodeMap) {
-              // 比對条件：節名包含目錄項目的關鍵字，或目錄項目包含節名的前 6 字
               if (normTitle.includes(normKey) || normKey.includes(normTitle.slice(0, 6))) {
                 const pg = findPageByTocCode(code, pageIndex, fullText, secSearchStart, effectiveEnd);
                 if (pg != null) {
                   foundPage = pg;
-                  // 將 tocCode 存入資料庫
                   await db3.update(smartBookChapters).set({ tocCode: code }).where(eq(smartBookChapters.id, sec.id));
                   console.log(`[startRecalcJob] 節「${rawTitle}」 tocCode=${code} 找到第 ${pg} 頁`);
                   break;
@@ -3635,7 +3675,7 @@ export const smartBookAdminRouter = router({
             }
           }
 
-          // Fallback：用完整名稱搜尋頁面文字
+          // 策略 3：用完整名稱搜尋頁面文字
           if (foundPage == null) {
             const cands2: string[] = [normTitle];
             const core3 = normalize(rawTitle.replace(/^[\u7b2c\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\u96f6\u3007\u58f9\u8cb3\u53c3\u8082\u4f0d\u9678\u67d2\u634c\u7396\d]+[\u7bc0\u7ae0\u7bc7\u9805]\s*/u, ''));
