@@ -4024,6 +4024,7 @@ export const smartBookEssayQuestions = mysqlTable("smart_book_essay_questions", 
   referenceAnswer: text("reference_answer").notNull(), // 參考答案（含計算過程）
   difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium').notNull(), // 難度
   contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash（question）
+  isHidden: tinyint("is_hidden").default(0), // 是否隱藏（不出題） 0=顯示 1=隱藏
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },

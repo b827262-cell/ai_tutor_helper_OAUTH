@@ -9496,6 +9496,19 @@ ${partExample}`;
     return { success: true, deletedCount: input.questionIds.length };
   }),
 
+  /** 批次隱藏/顯示申論題 */
+  batchHideEssayQuestions: adminProcedure.input(z.object({
+    questionIds: z.array(z.number()).min(1),
+    isHidden: z.boolean(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(smartBookEssayQuestions).set({
+      isHidden: input.isHidden ? 1 : 0,
+    }).where(inArray(smartBookEssayQuestions.id, input.questionIds));
+    return { success: true, updatedCount: input.questionIds.length };
+  }),
+
   /** 全書一鍵出申論題（對全書所有章節批次生成） */
   generateBookEssayQuestions: adminProcedure.input(z.object({
     bookId: z.number(),

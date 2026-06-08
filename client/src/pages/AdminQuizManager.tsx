@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -231,6 +231,9 @@ export default function AdminQuizManager() {
   // ── 隱藏前言 state ──
   const [hidePrologue, setHidePrologue] = useState(true);
 
+  // ── 整章隱藏 state（本地 UI 狀態，記錄哪些章節被「整章隱藏」）──
+  const [hiddenChapterIds, setHiddenChapterIds] = useState<Set<number>>(new Set());
+
   // ── 申論題相關 state ──
   const [essaySearch, setEssaySearch] = useState("");
   const [essayExpandedChapters, setEssayExpandedChapters] = useState<Set<number>>(new Set());
@@ -238,6 +241,8 @@ export default function AdminQuizManager() {
   const [essayDeleteConfirmId, setEssayDeleteConfirmId] = useState<number | null>(null);
   const [essaySelectedIds, setEssaySelectedIds] = useState<Set<number>>(new Set());
   const [essayBatchConfirmOpen, setEssayBatchConfirmOpen] = useState(false);
+  const [essayBatchHideConfirmOpen, setEssayBatchHideConfirmOpen] = useState(false);
+  const [essayBatchHideAction, setEssayBatchHideAction] = useState<boolean>(true); // true=隱藏 false=顯示
   const [essayEditingId, setEssayEditingId] = useState<number | null>(null);
   const [essayEditData, setEssayEditData] = useState<{
     question: string;
@@ -341,6 +346,18 @@ export default function AdminQuizManager() {
       toast.success("申論題已更新");
     },
     onError: (err) => toast.error("更新失敗：" + err.message),
+  });
+  const batchHideEssayQuestions = trpc.smartBookAdmin.batchHideEssayQuestions.useMutation({
+    onSuccess: (result) => {
+      refetchEssayQuestions();
+      setEssaySelectedIds(new Set());
+      setEssayBatchHideConfirmOpen(false);
+      toast.success(`已${essayBatchHideAction ? "隱藏" : "顯示"} ${result.updatedCount} 題申論題`);
+    },
+    onError: (err) => {
+      setEssayBatchHideConfirmOpen(false);
+      toast.error("操作失敗：" + err.message);
+    },
   });
 
   const book = bookData?.book;
@@ -492,6 +509,22 @@ export default function AdminQuizManager() {
   const topChapters = chapters.filter(c => !c.parentChapterId);
   const totalQuestions = allQuestions?.length ?? 0;
   const totalEssayQuestions = allEssayQuestions?.length ?? 0;
+
+  // 初始化整章隱藏狀態：如果某章節所有題目都是 isHidden=1，自動標記為整章隱藏
+  useEffect(() => {
+    if (!allQuestions || allQuestions.length === 0 || chapters.length === 0) return;
+    const autoHidden = new Set<number>();
+    topChapters.forEach(chapter => {
+      const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
+      const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
+      const chapterQs = allChapterIds.flatMap(id => (allQuestions ?? []).filter(q => q.chapterId === id));
+      if (chapterQs.length > 0 && chapterQs.every(q => (q as any).isHidden === 1 || (q as any).isHidden === true)) {
+        autoHidden.add(chapter.id);
+      }
+    });
+    setHiddenChapterIds(autoHidden);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allQuestions]);
 
   // 是否為「前言」章節（標題包含「前言」）
   const isPrologue = (title: string) =>
@@ -667,6 +700,38 @@ export default function AdminQuizManager() {
                             {chapterQuestions.length} 題
                           </span>
                         </button>
+                        {/* 眼睛按鈕：整章隱藏/顯示（不出題） */}
+                        {chapterQIds.length > 0 && (() => {
+                          const isChapterHidden = hiddenChapterIds.has(chapter.id);
+                          return (
+                            <button
+                              onClick={() => {
+                                const newHide = !isChapterHidden;
+                                batchHideQuestions.mutate(
+                                  { questionIds: chapterQIds, isHidden: newHide },
+                                  {
+                                    onSuccess: () => {
+                                      setHiddenChapterIds(prev => {
+                                        const next = new Set(prev);
+                                        if (newHide) next.add(chapter.id); else next.delete(chapter.id);
+                                        return next;
+                                      });
+                                      refetchQuestions();
+                                    }
+                                  }
+                                );
+                              }}
+                              className={`p-1.5 rounded transition-colors flex-shrink-0 ${
+                                isChapterHidden
+                                  ? 'text-orange-400 hover:text-orange-600 bg-orange-50 hover:bg-orange-100'
+                                  : 'text-gray-300 hover:text-blue-500 hover:bg-blue-50'
+                              }`}
+                              title={isChapterHidden ? `顯示「${chapter.title}」所有題目（目前隱藏中，不出題）` : `隱藏「${chapter.title}」所有題目（不出題）`}
+                            >
+                              {isChapterHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          );
+                        })()}
                         {/* 一鍵刪除此章節所有題目 */}
                         <button
                           onClick={() => {
@@ -1236,6 +1301,24 @@ export default function AdminQuizManager() {
           <span className="text-sm font-medium text-blue-700">已勾選 {essaySelectedIds.size} 題</span>
           <Button
             size="sm"
+            variant="outline"
+            className="rounded-full gap-1 border-orange-300 text-orange-600 hover:bg-orange-50"
+            onClick={() => { setEssayBatchHideAction(true); setEssayBatchHideConfirmOpen(true); }}
+          >
+            <EyeOff className="w-4 h-4" />
+            批次隱藏
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-full gap-1 border-green-300 text-green-600 hover:bg-green-50"
+            onClick={() => { setEssayBatchHideAction(false); setEssayBatchHideConfirmOpen(true); }}
+          >
+            <Eye className="w-4 h-4" />
+            批次顯示
+          </Button>
+          <Button
+            size="sm"
             variant="destructive"
             className="rounded-full gap-1"
             onClick={() => setEssayBatchConfirmOpen(true)}
@@ -1327,6 +1410,32 @@ export default function AdminQuizManager() {
               disabled={batchDeleteEssayQuestions.isPending}
             >
               {batchDeleteEssayQuestions.isPending ? "刪除中..." : "確認刪除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 批次隱藏/顯示確認對話框（申論題） */}
+      <AlertDialog open={essayBatchHideConfirmOpen} onOpenChange={setEssayBatchHideConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-orange-600">
+              {essayBatchHideAction ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              確認批次{essayBatchHideAction ? "隱藏" : "顯示"}申論題
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              即將{essayBatchHideAction ? "隱藏" : "顯示"}已勾選的 <strong>{essaySelectedIds.size} 題</strong>申論題。
+              {essayBatchHideAction ? "隱藏後學生將看不到這些題目。" : "顯示後學生可以看到這些題目。"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className={essayBatchHideAction ? "bg-orange-500 hover:bg-orange-600" : "bg-green-500 hover:bg-green-600"}
+              onClick={() => batchHideEssayQuestions.mutate({ questionIds: Array.from(essaySelectedIds), isHidden: essayBatchHideAction })}
+              disabled={batchHideEssayQuestions.isPending}
+            >
+              {batchHideEssayQuestions.isPending ? "處理中..." : `確認${essayBatchHideAction ? "隱藏" : "顯示"}`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
