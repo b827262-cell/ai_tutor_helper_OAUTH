@@ -346,6 +346,25 @@ export const examSourceAdminRouter = router({
     }),
 
   /**
+   * 全部刪除（依筛選條件）
+   */
+  deleteAllByFilter: adminProcedure
+    .input(z.object({
+      bookId: z.number(),
+      status: z.enum(["pending", "approved", "rejected", "all"]).default("all"),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const conditions = [eq(examSourceQuestions.bookId, input.bookId)];
+      if (input.status !== "all") {
+        conditions.push(eq(examSourceQuestions.status, input.status));
+      }
+      await db.delete(examSourceQuestions).where(and(...conditions));
+      return { success: true };
+    }),
+
+  /**
    * 取得書本考古題統計
    */
   getStats: adminProcedure

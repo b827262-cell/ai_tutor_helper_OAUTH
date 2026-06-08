@@ -113,6 +113,23 @@ export default function AdminExamSourceManager() {
     onError: (err) => toast.error(`批次刪除失敗：${err.message}`),
   });
 
+  const deleteAllMutation = trpc.examSourceAdmin.deleteAllByFilter.useMutation({
+    onSuccess: () => {
+      const label = statusFilter === 'all' ? '全部' : statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕';
+      toast.success(`已刪除所有${label}題目`);
+      setSelectedIds(new Set());
+      refetchList();
+      refetchStats();
+    },
+    onError: (err) => toast.error(`刪除失敗：${err.message}`),
+  });
+
+  const handleDeleteAll = () => {
+    const label = statusFilter === 'all' ? '全部' : statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕';
+    if (!window.confirm(`確定要刪除所有${label}題目（共 ${total} 題）？此操作不可還原。`)) return;
+    deleteAllMutation.mutate({ bookId, status: statusFilter });
+  };
+
   const questions = listData?.questions ?? [];
   const total = listData?.total ?? 0;
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -234,6 +251,9 @@ export default function AdminExamSourceManager() {
                 </Button>
               </>
             )}
+            <Button size="sm" variant="outline" className="h-8 text-red-700 border-red-300 hover:bg-red-50" onClick={handleDeleteAll} disabled={deleteAllMutation.isPending || total === 0}>
+              <Trash2 className="w-3.5 h-3.5 mr-1" />刪除全部{statusFilter !== 'all' ? `（${statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕'}）` : ''}
+            </Button>
             <Button size="sm" variant="outline" className="h-8 text-amber-700 border-amber-300 hover:bg-amber-50" onClick={() => setParseDialogOpen(true)}>
               <RefreshCw className="w-3.5 h-3.5 mr-1" />從 Markdown 解析
             </Button>
