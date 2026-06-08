@@ -4907,6 +4907,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
           hint: item.hint ?? '',
           contentHash: hash,
           difficulty: difficultyVal,
+          quizMode: input.quizMode ?? 'variation',
         });
         inserted++;
       }

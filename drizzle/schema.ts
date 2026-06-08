@@ -2832,6 +2832,7 @@ export const smartBookReviewQuestions = mysqlTable("smart_book_review_questions"
   correctIndex: int("correct_index").notNull(),      // 正確答案索引（0-based）
   hint: text("hint"),                                // 解析提示
   difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium'), // 難度：簡單/中度/困難
+  quizMode: mysqlEnum("quiz_mode", ['variation', 'option_swap']).default('variation'), // 出題模式：變化題/換選項
   contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash（question + options）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
@@ -2839,6 +2840,7 @@ export const smartBookReviewQuestions = mysqlTable("smart_book_review_questions"
   index("sbrq_bookId_chapterId_idx").on(table.bookId, table.chapterId),
   index("sbrq_contentHash_idx").on(table.contentHash),
   index("sbrq_difficulty_idx").on(table.difficulty),
+  index("sbrq_quizMode_idx").on(table.quizMode),
 ]);
 export type SmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferSelect;
 export type InsertSmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferInsert;

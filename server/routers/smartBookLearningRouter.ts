@@ -1955,6 +1955,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   correctIndex: q.correctIndex,
                   hint: q.hint,
                   difficulty: difficultyVal,
+                  quizMode: input.quizMode,
                   contentHash,
                 });
                 totalGenerated++;
@@ -2015,7 +2016,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       questionsPerChapter: z.number().min(1).max(30).default(5),
       replaceExisting: z.boolean().default(false),
       quizMode: z.enum(['option_swap', 'variation']).default('variation'), // 換選項 or 變化題
-      difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
