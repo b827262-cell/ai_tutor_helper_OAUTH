@@ -5709,7 +5709,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
   // 一鍵全書流程出題設定
   const [pipelineQuizMode, setPipelineQuizMode] = useState<'option_swap' | 'variation'>('variation');
-  const [pipelineDifficulty, setPipelineDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [pipelineDifficulty, setPipelineDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed');
   const [pipelineQuestionsPerChapter, setPipelineQuestionsPerChapter] = useState<number>(5);
 
   const autoGenerateQuizFromMarkdown = trpc.smartBookLearningAdmin.autoGenerateQuizFromMarkdown.useMutation();
@@ -6417,11 +6417,12 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                         <select
                           className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
                           value={pipelineDifficulty}
-                          onChange={e => setPipelineDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
+                          onChange={e => setPipelineDifficulty(e.target.value as 'easy' | 'medium' | 'hard' | 'mixed')}
                         >
                           <option value="easy">簡單</option>
                           <option value="medium">中等</option>
                           <option value="hard">困難</option>
+                          <option value="mixed">混合</option>
                         </select>
                       </div>
                       <div>
