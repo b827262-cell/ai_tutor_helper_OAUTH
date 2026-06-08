@@ -3484,18 +3484,18 @@ export const smartBookAdminRouter = router({
         // 3. 優先策略：用 PDF 書籤（outline）直接取得章節的精確物理頁碼
         await db3.update(smartBooks).set({ processingStep: '正在讀取 PDF 書籤...' }).where(eq(smartBooks.id, input.id));
         const pdfToc = await extractPdfToc(tmpPath);
-        // 建立「書籤標題 normalize → 物理頁碼」對應表
-        const bookmarkMap = new Map<string, number>(); // normTitle → physicalPage
         const normalize = (s: string) => s
           .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
           .replace(/[\u3000\s]/g, '')
           .toLowerCase();
-        for (const bm of pdfToc) {
-          if (bm.title && bm.page > 0) {
-            bookmarkMap.set(normalize(bm.title), bm.page);
-          }
+        // 先暫存原始書籤（頁碼待加偏移量後才建立 bookmarkMap）
+        const rawPdfToc = pdfToc.filter(bm => bm.title && bm.page > 0);
+        // bookmarkMap 在 contentStartPage 確定後才建立（需要偏移量）
+        const bookmarkMap = new Map<string, number>(); // normTitle → physicalPage（待填入）
+        console.log(`[startRecalcJob] ${jobId} PDF 書籤原始資料：${rawPdfToc.length} 個書籤`);
+        for (const bm of rawPdfToc) {
+          console.log(`[startRecalcJob] 書籤原始: "${bm.title}" → 第 ${bm.page} 頁（相對頁碼）`);
         }
-        console.log(`[startRecalcJob] ${jobId} PDF 書籤讀取完成，${bookmarkMap.size} 個書籤`);
 
         // 重新解析目錄頁取得 tocCodeMap（不依賴 cache，確保最新）
         let tocCodeMap = new Map<string, string>();
@@ -3553,6 +3553,15 @@ export const smartBookAdminRouter = router({
         }
         console.log(`[startRecalcJob] ${jobId} contentStartPage=${contentStartPage}`);
 
+        // contentStartPage 確定後，建立帶偏移量的 bookmarkMap
+        // 書籤頁碼是「印刷頁碼」（從 1 開始），需要加上 (contentStartPage - 1) 才能得到 PDF 物理頁碼
+        const bookmarkPageOffset = contentStartPage - 1;
+        for (const bm of rawPdfToc) {
+          const physicalPage = bm.page + bookmarkPageOffset;
+          bookmarkMap.set(normalize(bm.title), physicalPage);
+          console.log(`[startRecalcJob] 書籤: "${bm.title}" 印刷頁${bm.page} → 物理頁${physicalPage}`);
+        }
+
         /**
          * 用書籤比對章節標題，回傳物理頁碼
          * 策略：
@@ -3586,7 +3595,9 @@ export const smartBookAdminRouter = router({
         for (const parentCh of parentChsSorted) {
           const rawTitle2 = parentCh.title || '';
           if (!rawTitle2) continue;
-          if (parentCh.startPage && parentCh.startPage > 0) {
+          // 若 startPage 已存在且 >= contentStartPage，表示之前換算正確，跳過
+          // 若 startPage < contentStartPage，表示是目錄頁的錯誤頁碼，強制重新計算
+          if (parentCh.startPage && parentCh.startPage >= contentStartPage) {
             if (parentCh.startPage > lastChapterStartPage) lastChapterStartPage = parentCh.startPage;
             continue;
           }
