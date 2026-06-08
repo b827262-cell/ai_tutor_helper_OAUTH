@@ -503,11 +503,15 @@ function findPageByTocCode(
 ): number | null {
   // 章節碼模式：如 10-5，在頁面文字中可能出現為「10-5」或「 10-5 」或「[10-5]」
   // 用寬鬆模式匹配：前後是非數字字元（避免匹配到 110-5 等內嵌數字）
-  const escapedCode = tocCode.replace(/[-]/g, '[-\u2013]'); // 支援全形連字號
+  const escapedCode = tocCode.replace(/[-]/g, '[-–－]'); // 支援全形連字號和全形橫線
   const pattern = new RegExp(`(?<![\\d])${escapedCode}(?![\\d])`);
   for (const pi of pageIndex) {
     if (pi.page < searchFrom || pi.page > searchTo) continue;
     const pageText = fullText.slice(pi.startChar, pi.endChar);
+    // 優先檢查頁面頂部前 5 行（頁眉區域，左上角或右上角）
+    const topLines = pageText.split('\n').slice(0, 5).join('\n');
+    if (pattern.test(topLines)) return pi.page;
+    // 如果頁眉沒有，再搜尋整頁（防止漏抓）
     if (pattern.test(pageText)) return pi.page;
   }
   return null;
@@ -3493,11 +3497,34 @@ export const smartBookAdminRouter = router({
         }
         console.log(`[startRecalcJob] ${jobId} PDF 書籤讀取完成，${bookmarkMap.size} 個書籤`);
 
-        // 同時保留 tocCodeMap 作為 fallback（但不強制要求）
+        // 重新解析目錄頁取得 tocCodeMap（不依賴 cache，確保最新）
         let tocCodeMap = new Map<string, string>();
-        const cachedTocCode = freshBook.tocCodeCache as Record<string, string> | null;
-        if (cachedTocCode && Object.keys(cachedTocCode).length > 0) {
-          for (const [k, v] of Object.entries(cachedTocCode)) tocCodeMap.set(k, v);
+        try {
+          const freshTocCodeMap = await parseTocCodeMap(tmpPath, 30);
+          if (freshTocCodeMap.size > 0) {
+            tocCodeMap = freshTocCodeMap;
+            console.log(`[startRecalcJob] ${jobId} 重新解析目錄，取得 ${tocCodeMap.size} 個章節碼對應`);
+            // 同時更新 cache
+            const tocCodeObj: Record<string, string> = {};
+            for (const [k, v] of freshTocCodeMap) tocCodeObj[k] = v;
+            await db3.update(smartBooks).set({ tocCodeCache: tocCodeObj as any }).where(eq(smartBooks.id, input.id));
+          } else {
+            // fallback：用 cache
+            const cachedTocCode = freshBook.tocCodeCache as Record<string, string> | null;
+            if (cachedTocCode && Object.keys(cachedTocCode).length > 0) {
+              for (const [k, v] of Object.entries(cachedTocCode)) tocCodeMap.set(k, v);
+              console.log(`[startRecalcJob] ${jobId} 目錄解析無結果，使用 cache，${tocCodeMap.size} 個章節碼`);
+            } else {
+              console.log(`[startRecalcJob] ${jobId} 目錄解析無結果且無 cache，tocCodeMap 為空`);
+            }
+          }
+        } catch (tocErr) {
+          console.warn(`[startRecalcJob] ${jobId} parseTocCodeMap 失敗:`, tocErr);
+          // fallback：用 cache
+          const cachedTocCode = freshBook.tocCodeCache as Record<string, string> | null;
+          if (cachedTocCode && Object.keys(cachedTocCode).length > 0) {
+            for (const [k, v] of Object.entries(cachedTocCode)) tocCodeMap.set(k, v);
+          }
         }
 
         const allChapters = await db3.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
