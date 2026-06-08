@@ -2833,6 +2833,8 @@ export const smartBookReviewQuestions = mysqlTable("smart_book_review_questions"
   hint: text("hint"),                                // 解析提示
   difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium'), // 難度：簡單/中度/困難
   quizMode: mysqlEnum("quiz_mode", ['variation', 'option_swap']).default('variation'), // 出題模式：變化題/換選項
+  isHidden: tinyint("is_hidden").default(0), // 是否隱藏（不顯示給學生） 0=顯示 1=隱藏
+  sourceInfo: varchar("source_info", { length: 255 }), // 來源註記（如：參考書第 X 題的變化題）
   contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash（question + options）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },

@@ -1777,6 +1777,7 @@ ${chapterContent}
       replaceExisting: z.boolean().default(false),
       questionsPerChapter: z.number().min(1).max(30).default(5), // 每章節出幾題
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      quizMode: z.enum(['variation', 'option_swap', 'both']).default('variation'),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1838,25 +1839,39 @@ ${chapterContent}
                 .limit(50);
               const existingQTexts = existingQuestions.map(q => q.question).join('\n');
 
-              // 依難度設定分布
-              let easyCount: number, mediumCount: number, hardCount: number;
-              if (input.difficulty === 'easy') {
-                easyCount = qCount; mediumCount = 0; hardCount = 0;
-              } else if (input.difficulty === 'medium') {
-                easyCount = 0; mediumCount = qCount; hardCount = 0;
-              } else if (input.difficulty === 'hard') {
-                easyCount = 0; mediumCount = 0; hardCount = qCount;
-              } else {
-                // mixed: 40% 簡單、40% 中等、20% 困難
-                easyCount = Math.max(1, Math.round(qCount * 0.4));
-                hardCount = Math.max(1, Math.round(qCount * 0.2));
-                mediumCount = qCount - easyCount - hardCount;
-              }
+              // 決定要出哪些模式
+              const modesToGenerate: Array<'variation' | 'option_swap'> = input.quizMode === 'both'
+                ? ['variation', 'option_swap']
+                : [input.quizMode];
+              const qCountPerMode = input.quizMode === 'both' ? Math.max(1, Math.ceil(qCount / 2)) : qCount;
 
-              const prompt = `你是一位出題老師，請根據以下資訊出 ${qCount} 道選擇題（四選一）作為本章節的複習測驗。
+              for (const currentMode of modesToGenerate) {
+                const modeQCount = qCountPerMode;
+
+                // 依難度設定分布
+                let easyCount: number, mediumCount: number, hardCount: number;
+                if (input.difficulty === 'easy') {
+                  easyCount = modeQCount; mediumCount = 0; hardCount = 0;
+                } else if (input.difficulty === 'medium') {
+                  easyCount = 0; mediumCount = modeQCount; hardCount = 0;
+                } else if (input.difficulty === 'hard') {
+                  easyCount = 0; mediumCount = 0; hardCount = modeQCount;
+                } else {
+                  // mixed: 40% 簡單、40% 中等、20% 困難
+                  easyCount = Math.max(1, Math.round(modeQCount * 0.4));
+                  hardCount = Math.max(1, Math.round(modeQCount * 0.2));
+                  mediumCount = modeQCount - easyCount - hardCount;
+                }
+
+                const modeDesc = currentMode === 'variation'
+                  ? '變化題（改變題目中的數字、情境或條件，出相似但不同的新題目）'
+                  : '換選項（保留原題題幹，重新設計 ABCD 選項，讓干擾選項更有迷惑性）';
+
+                const prompt = `你是一位出題老師，請根據以下資訊出 ${modeQCount} 道選擇題（四選一）作為本章節的複習測驗。
 
 書名：${book.title}
 章節：${chapter.title}
+出題模式：${modeDesc}
 
 難度分布要求：
 - 簡單（easy）：${easyCount} 道 — 直接考察基本概念、定義，答案在書本中明確提到
@@ -1883,83 +1898,84 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
   ]
 }`;
 
-              const llmResponse = await invokeLLM({
-                messages: [
-                  { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
-                  { role: 'user', content: prompt },
-                ],
-                response_format: {
-                  type: 'json_schema',
-                  json_schema: {
-                    name: 'review_quiz',
-                    strict: true,
-                    schema: {
-                      type: 'object',
-                      properties: {
-                        questions: {
-                          type: 'array',
-                          items: {
-                            type: 'object',
-                            properties: {
-                              question: { type: 'string' },
-                              options: { type: 'array', items: { type: 'string' } },
-                              correctIndex: { type: 'integer' },
-                              hint: { type: 'string' },
-                              difficulty: { type: 'string' },
+                const llmResponse = await invokeLLM({
+                  messages: [
+                    { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
+                    { role: 'user', content: prompt },
+                  ],
+                  response_format: {
+                    type: 'json_schema',
+                    json_schema: {
+                      name: 'review_quiz',
+                      strict: true,
+                      schema: {
+                        type: 'object',
+                        properties: {
+                          questions: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              properties: {
+                                question: { type: 'string' },
+                                options: { type: 'array', items: { type: 'string' } },
+                                correctIndex: { type: 'integer' },
+                                hint: { type: 'string' },
+                                difficulty: { type: 'string' },
+                              },
+                              required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
+                              additionalProperties: false,
                             },
-                            required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
-                            additionalProperties: false,
                           },
                         },
+                        required: ['questions'],
+                        additionalProperties: false,
                       },
-                      required: ['questions'],
-                      additionalProperties: false,
                     },
                   },
-                },
-              });
-
-              let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string }> = [];
-              try {
-                const raw = llmResponse.choices?.[0]?.message?.content || '{}';
-                const parsed = JSON.parse(raw);
-                aiQuestions = parsed.questions || [];
-              } catch {
-                console.error(`[QuizAutoGen] 章節 ${chapter.id} AI 回傳解析失敗`);
-                continue;
-              }
-
-              // 去重後存入題庫
-              for (const q of aiQuestions) {
-                const hashInput = q.question + JSON.stringify(q.options);
-                const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
-
-                const [existing] = await db
-                  .select({ id: smartBookReviewQuestions.id })
-                  .from(smartBookReviewQuestions)
-                  .where(and(
-                    eq(smartBookReviewQuestions.bookId, input.bookId),
-                    eq(smartBookReviewQuestions.chapterId, chapter.id),
-                    eq(smartBookReviewQuestions.contentHash, contentHash),
-                  ))
-                  .limit(1);
-
-                if (existing) continue;
-
-                const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
-                await db.insert(smartBookReviewQuestions).values({
-                  bookId: input.bookId,
-                  chapterId: chapter.id,
-                  question: q.question,
-                  options: q.options,
-                  correctIndex: q.correctIndex,
-                  hint: q.hint,
-                  difficulty: difficultyVal,
-                  quizMode: input.quizMode,
-                  contentHash,
                 });
-                totalGenerated++;
-              }
+
+                let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string }> = [];
+                try {
+                  const raw = llmResponse.choices?.[0]?.message?.content || '{}';
+                  const parsed = JSON.parse(raw);
+                  aiQuestions = parsed.questions || [];
+                } catch {
+                  console.error(`[QuizAutoGen] 章節 ${chapter.id} mode=${currentMode} AI 回傳解析失敗`);
+                  continue;
+                }
+
+                // 去重後存入題庫
+                for (const q of aiQuestions) {
+                  const hashInput = q.question + JSON.stringify(q.options);
+                  const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
+
+                  const [existing] = await db
+                    .select({ id: smartBookReviewQuestions.id })
+                    .from(smartBookReviewQuestions)
+                    .where(and(
+                      eq(smartBookReviewQuestions.bookId, input.bookId),
+                      eq(smartBookReviewQuestions.chapterId, chapter.id),
+                      eq(smartBookReviewQuestions.contentHash, contentHash),
+                    ))
+                    .limit(1);
+
+                  if (existing) continue;
+
+                  const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
+                  await db.insert(smartBookReviewQuestions).values({
+                    bookId: input.bookId,
+                    chapterId: chapter.id,
+                    question: q.question,
+                    options: q.options,
+                    correctIndex: q.correctIndex,
+                    hint: q.hint,
+                    difficulty: difficultyVal,
+                    quizMode: currentMode,
+                    contentHash,
+                  });
+                  totalGenerated++;
+                }
+              } // end for modesToGenerate
 
               console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 生成 ${aiQuestions.length} 題`);
             } catch (chapterErr) {

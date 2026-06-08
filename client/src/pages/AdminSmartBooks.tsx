@@ -565,6 +565,10 @@ function ChapterEditor({
     return (localStorage.getItem('quizDifficulty') as any) || 'mixed';
   });
   const [showQuizDiffDialog, setShowQuizDiffDialog] = useState(false);
+  // 全書一鍵出題模式（變化題/換選項/兩者都出）
+  const [batchQuizMode, setBatchQuizMode] = useState<'variation' | 'option_swap' | 'both'>(() => {
+    return (localStorage.getItem('batchQuizMode') as any) || 'variation';
+  });
   // 全書一鍵出題類型勾選
   const [batchQuizTypes, setBatchQuizTypes] = useState<{ multiple: boolean; essay: boolean }>(() => {
     const saved = localStorage.getItem('batchQuizTypes');
@@ -2190,6 +2194,25 @@ function ChapterEditor({
                   <p className="text-xs font-semibold text-green-700 flex items-center gap-1">
                     <BookOpenCheck className="w-3.5 h-3.5" />選擇題設定
                   </p>
+                  {/* 出題模式 */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600 w-16 shrink-0">出題模式</span>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {([
+                        { value: 'variation' as const, label: '變化題', desc: '改變數字或情境' },
+                        { value: 'option_swap' as const, label: '換選項', desc: '保留題幹換選項' },
+                        { value: 'both' as const, label: '兩者都出', desc: '各出一半題數' },
+                      ]).map(opt => (
+                        <button key={opt.value} type="button"
+                          onClick={() => { setBatchQuizMode(opt.value); localStorage.setItem('batchQuizMode', opt.value); }}
+                          title={opt.desc}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-all ${
+                            batchQuizMode === opt.value ? 'bg-green-500 text-white border-green-500' : 'bg-white border-green-300 text-green-700'
+                          }`}
+                        >{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-gray-600 w-16 shrink-0">每章題數</span>
                     <div className="flex gap-1.5 flex-wrap">
@@ -2221,6 +2244,11 @@ function ChapterEditor({
                       ))}
                     </div>
                   </div>
+                  <p className="text-xs text-gray-500">
+                    {batchQuizMode === 'variation' ? '變化題：改變題目中的數字或情境，出相似但不同的新題目' :
+                     batchQuizMode === 'option_swap' ? '換選項：保留原題題幹，重新設計 ABCD 選項' :
+                     '兩者都出：同時生成變化題和換選項，題數各一半'}
+                  </p>
                 </div>
               )}
 
@@ -2276,7 +2304,7 @@ function ChapterEditor({
                   setShowQuizDiffDialog(false);
                   if (batchQuizTypes.multiple) {
                     setBatchGeneratingQuiz(true);
-                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty });
+                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty, quizMode: batchQuizMode });
                   }
                   if (batchQuizTypes.essay) {
                     setBatchGeneratingEssay(true);
