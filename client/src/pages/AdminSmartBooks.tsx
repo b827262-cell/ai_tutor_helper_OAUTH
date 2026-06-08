@@ -518,7 +518,7 @@ function ChapterEditor({
   const [batchGeneratingEssay, setBatchGeneratingEssay] = useState(false);
   const generateBookEssayQuestions = trpc.smartBookAdmin.generateBookEssayQuestions.useMutation({
     onSuccess: (data) => {
-      setBatchGeneratingEssay(true);
+      // setBatchGeneratingEssay 已在 Dialog 確認時設定，這裡不需重複設定
       toast.info(`已開始對 ${data.total} 個章節生成申論題（背景執行），請稍候...`);
       // 每 5 秒 refetch 一次題數，持續 3 分鐘
       let count = 0;
@@ -565,6 +565,12 @@ function ChapterEditor({
     return (localStorage.getItem('quizDifficulty') as any) || 'mixed';
   });
   const [showQuizDiffDialog, setShowQuizDiffDialog] = useState(false);
+  // 全書一鍵出題類型勾選
+  const [batchQuizTypes, setBatchQuizTypes] = useState<{ multiple: boolean; essay: boolean }>(() => {
+    const saved = localStorage.getItem('batchQuizTypes');
+    if (saved) { try { return JSON.parse(saved); } catch {} }
+    return { multiple: true, essay: true };
+  });
   // 單章節出題難度+題數選擇 Dialog
   const [showSingleChapterQuizDialog, setShowSingleChapterQuizDialog] = useState<{ chapterId: number; title: string } | null>(null);
   const [singleChapterQuizCount, setSingleChapterQuizCount] = useState<number>(() => {
@@ -866,10 +872,10 @@ function ChapterEditor({
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
-                  disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
+                  disabled={(batchGeneratingQuiz && batchQuizTypes.multiple) || (batchGeneratingEssay && batchQuizTypes.essay)}
                   onClick={() => setShowQuizDiffDialog(true)}
                 >
-                  {batchGeneratingQuiz
+                  {(batchGeneratingQuiz || batchGeneratingEssay)
                     ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
                     : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
                 </Button>
@@ -878,44 +884,16 @@ function ChapterEditor({
                   variant="outline"
                   className="h-7 text-xs text-blue-700 border-blue-300 hover:bg-blue-50"
                   onClick={() => navigate(`/admin/smart-books/${bookId}/quiz`)}
-                  title="查看和管理全書選擇題"
+                  title="查看和管理全書題目"
                 >
                   <Pencil className="w-3 h-3 mr-1" />題目管理
-                </Button>
-                {/* 分隔線 */}
-                <div className="h-5 w-px bg-gray-200 mx-1" />
-                {/* 全書一鍵出申論題 */}
-                <div className="flex items-center gap-1">
-                  <span className="text-xs text-blue-600">每章</span>
-                  <select
-                    value={bookEssayCountPerChapter}
-                    onChange={e => { const n = Number(e.target.value); setBookEssayCountPerChapter(n); localStorage.setItem('bookEssayCountPerChapter', String(n)); }}
-                    className="h-7 text-xs border border-blue-300 rounded px-1 bg-white text-blue-700 focus:outline-none"
-                    disabled={batchGeneratingEssay || generateBookEssayQuestions.isPending}
-                  >
-                    {[2, 3, 5, 8, 10].map(n => (
-                      <option key={n} value={n}>{n}題</option>
-                    ))}
-                  </select>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs text-blue-600 border-blue-400 hover:bg-blue-50"
-                  disabled={batchGeneratingEssay || generateBookEssayQuestions.isPending}
-                  onClick={() => setShowBookEssayDialog(true)}
-                  title="對全書所有章節批次生成申論題"
-                >
-                  {batchGeneratingEssay || generateBookEssayQuestions.isPending
-                    ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
-                    : <><FileText className="w-3 h-3 mr-1" />全書一鍵出申論題</>}
                 </Button>
               </div>
             </div>
             {batchGeneratingQuiz && quizAutoGenData !== undefined && (
               <div className="space-y-1">
                 <div className="flex justify-between text-xs text-green-600">
-                  <span>已生成項目</span>
+                  <span>選擇題已生成</span>
                   <span className="font-medium">{quizAutoGenData.count} 項</span>
                 </div>
                 <div className="w-full bg-green-200 rounded-full h-1.5">
@@ -925,6 +903,18 @@ function ChapterEditor({
                   />
                 </div>
                 <p className="text-xs text-green-500">背景生成中，請稍候...</p>
+              </div>
+            )}
+            {batchGeneratingEssay && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-blue-600">
+                  <span>申論題生成中</span>
+                  <span className="font-medium">背景執行中...</span>
+                </div>
+                <div className="w-full bg-blue-200 rounded-full h-1.5">
+                  <div className="bg-blue-500 h-1.5 rounded-full animate-pulse" style={{ width: '60%' }} />
+                </div>
+                <p className="text-xs text-blue-500">申論題背景生成中，請稍候...</p>
               </div>
             )}
           </div>
@@ -2127,114 +2117,171 @@ function ChapterEditor({
       {/* 全書一鍵出題 難度選擇 Dialog */}
       {showQuizDiffDialog && (
         <Dialog open onOpenChange={() => setShowQuizDiffDialog(false)}>
-          <DialogContent className="max-w-sm">
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <BookOpenCheck className="w-5 h-5 text-green-600" />
                 全書一鍵出題
               </DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 mt-2">
+            <div className="space-y-5 mt-2">
+
+              {/* 出題類型勾選 */}
               <div className="space-y-2">
-                <p className="text-sm font-medium text-gray-700">考題難度</p>
-                <div className="grid grid-cols-4 gap-2">
-                  {([
-                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
-                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
-                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
-                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
-                  ]).map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => { setQuizDifficulty(opt.value); localStorage.setItem('quizDifficulty', opt.value); }}
-                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
-                        quizDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
-                      }`}
-                    >
-                      <span className="font-bold">{opt.label}</span>
-                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
-                    </button>
-                  ))}
+                <p className="text-sm font-medium text-gray-700">出題類型（可多選）</p>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...batchQuizTypes, multiple: !batchQuizTypes.multiple };
+                      setBatchQuizTypes(next);
+                      localStorage.setItem('batchQuizTypes', JSON.stringify(next));
+                    }}
+                    className={`flex-1 flex items-center gap-2 px-4 py-3 rounded-lg border-2 text-sm font-medium transition-all ${
+                      batchQuizTypes.multiple
+                        ? 'bg-green-50 border-green-500 text-green-700'
+                        : 'bg-gray-50 border-gray-200 text-gray-400'
+                    }`}
+                  >
+                    <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                      batchQuizTypes.multiple ? 'bg-green-500 border-green-500' : 'border-gray-300'
+                    }`}>
+                      {batchQuizTypes.multiple && <span className="text-white text-[10px] font-bold">✓</span>}
+                    </div>
+                    <BookOpenCheck className="w-4 h-4" />
+                    <div className="text-left">
+                      <div className="font-semibold">選擇題</div>
+                      <div className="text-xs opacity-70">每章 {questionsPerChapter} 題</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...batchQuizTypes, essay: !batchQuizTypes.essay };
+                      setBatchQuizTypes(next);
+                      localStorage.setItem('batchQuizTypes', JSON.stringify(next));
+                    }}
+                    className={`flex-1 flex items-center gap-2 px-4 py-3 rounded-lg border-2 text-sm font-medium transition-all ${
+                      batchQuizTypes.essay
+                        ? 'bg-blue-50 border-blue-500 text-blue-700'
+                        : 'bg-gray-50 border-gray-200 text-gray-400'
+                    }`}
+                  >
+                    <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                      batchQuizTypes.essay ? 'bg-blue-500 border-blue-500' : 'border-gray-300'
+                    }`}>
+                      {batchQuizTypes.essay && <span className="text-white text-[10px] font-bold">✓</span>}
+                    </div>
+                    <FileText className="w-4 h-4" />
+                    <div className="text-left">
+                      <div className="font-semibold">申論題</div>
+                      <div className="text-xs opacity-70">每章 {bookEssayCountPerChapter} 題</div>
+                    </div>
+                  </button>
                 </div>
+                {!batchQuizTypes.multiple && !batchQuizTypes.essay && (
+                  <p className="text-xs text-red-500">請至少勾選一種題型</p>
+                )}
               </div>
-              <p className="text-xs text-gray-500">• 選擇會自動記住，下次開啟時自動帶入</p>
+
+              {/* 選擇題設定 */}
+              {batchQuizTypes.multiple && (
+                <div className="space-y-3 p-3 bg-green-50 rounded-lg border border-green-200">
+                  <p className="text-xs font-semibold text-green-700 flex items-center gap-1">
+                    <BookOpenCheck className="w-3.5 h-3.5" />選擇題設定
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600 w-16 shrink-0">每章題數</span>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {[3, 5, 8, 10, 15, 20].map(n => (
+                        <button key={n} type="button"
+                          onClick={() => { setQuestionsPerChapter(n); localStorage.setItem('batchQuestionsPerChapter', String(n)); }}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-all ${
+                            questionsPerChapter === n ? 'bg-green-500 text-white border-green-500' : 'bg-white border-green-300 text-green-700'
+                          }`}
+                        >{n}題</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600 w-16 shrink-0">難度</span>
+                    <div className="flex gap-1.5">
+                      {([
+                        { value: 'easy' as const, label: '簡單' },
+                        { value: 'medium' as const, label: '中等' },
+                        { value: 'hard' as const, label: '困難' },
+                        { value: 'mixed' as const, label: '混合' },
+                      ]).map(opt => (
+                        <button key={opt.value} type="button"
+                          onClick={() => { setQuizDifficulty(opt.value); localStorage.setItem('quizDifficulty', opt.value); }}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-all ${
+                            quizDifficulty === opt.value ? 'bg-green-500 text-white border-green-500' : 'bg-white border-green-300 text-green-700'
+                          }`}
+                        >{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 申論題設定 */}
+              {batchQuizTypes.essay && (
+                <div className="space-y-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <p className="text-xs font-semibold text-blue-700 flex items-center gap-1">
+                    <FileText className="w-3.5 h-3.5" />申論題設定
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600 w-16 shrink-0">每章題數</span>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {[2, 3, 5, 8, 10].map(n => (
+                        <button key={n} type="button"
+                          onClick={() => { setBookEssayCountPerChapter(n); localStorage.setItem('bookEssayCountPerChapter', String(n)); }}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-all ${
+                            bookEssayCountPerChapter === n ? 'bg-blue-500 text-white border-blue-500' : 'bg-white border-blue-300 text-blue-700'
+                          }`}
+                        >{n}題</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600 w-16 shrink-0">難度</span>
+                    <div className="flex gap-1.5">
+                      {([
+                        { value: 'easy' as const, label: '簡單' },
+                        { value: 'medium' as const, label: '中等' },
+                        { value: 'hard' as const, label: '困難' },
+                        { value: 'mixed' as const, label: '混合' },
+                      ]).map(opt => (
+                        <button key={opt.value} type="button"
+                          onClick={() => { setBookEssayDifficulty(opt.value); localStorage.setItem('bookEssayDifficulty', opt.value); }}
+                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-all ${
+                            bookEssayDifficulty === opt.value ? 'bg-blue-500 text-white border-blue-500' : 'bg-white border-blue-300 text-blue-700'
+                          }`}
+                        >{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <p className="text-xs text-gray-500">• 設定會自動記住，下次開啟時自動帶入</p>
+              <p className="text-xs text-gray-500">• 已有題目的章節會自動跳過（不重複生成）</p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowQuizDiffDialog(false)}>取消</Button>
               <Button
                 className="bg-green-600 hover:bg-green-700 text-white"
+                disabled={!batchQuizTypes.multiple && !batchQuizTypes.essay}
                 onClick={() => {
                   setShowQuizDiffDialog(false);
-                  setBatchGeneratingQuiz(true);
-                  autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty });
-                }}
-              >
-                確定開始
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-      {/* 全書一鍵出申論題 Dialog */}
-      {showBookEssayDialog && (
-        <Dialog open onOpenChange={() => setShowBookEssayDialog(false)}>
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
-                全書一鍵出申論題
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 mt-2">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-gray-700">每章出題數量</p>
-                <div className="flex gap-2 flex-wrap">
-                  {[2, 3, 5, 8, 10].map(n => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => { setBookEssayCountPerChapter(n); localStorage.setItem('bookEssayCountPerChapter', String(n)); }}
-                      className={`px-3 py-1.5 rounded-lg border-2 text-sm font-medium transition-all ${
-                        bookEssayCountPerChapter === n ? 'bg-blue-500 text-white border-blue-500' : 'bg-blue-50 border-blue-300 text-blue-700'
-                      }`}
-                    >{n}題</button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-gray-700">考題難度</p>
-                <div className="grid grid-cols-4 gap-2">
-                  {([
-                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
-                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
-                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
-                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
-                  ]).map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => { setBookEssayDifficulty(opt.value); localStorage.setItem('bookEssayDifficulty', opt.value); }}
-                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
-                        bookEssayDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
-                      }`}
-                    >
-                      <span className="font-bold">{opt.label}</span>
-                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="text-xs text-gray-500">• 將對全書所有章節逐一生成申論題，在背景執行</p>
-              <p className="text-xs text-gray-500">• 已有申論題的章節會自動跳過（不重複生成）</p>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowBookEssayDialog(false)}>取消</Button>
-              <Button
-                className="bg-blue-600 hover:bg-blue-700 text-white"
-                onClick={() => {
-                  setShowBookEssayDialog(false);
-                  generateBookEssayQuestions.mutate({ bookId, countPerChapter: bookEssayCountPerChapter, difficulty: bookEssayDifficulty });
+                  if (batchQuizTypes.multiple) {
+                    setBatchGeneratingQuiz(true);
+                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty });
+                  }
+                  if (batchQuizTypes.essay) {
+                    setBatchGeneratingEssay(true);
+                    generateBookEssayQuestions.mutate({ bookId, countPerChapter: bookEssayCountPerChapter, difficulty: bookEssayDifficulty });
+                  }
                 }}
               >
                 確定開始

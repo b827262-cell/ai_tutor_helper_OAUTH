@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
   ArrowLeft, Search, Trash2, Save, X, ChevronDown, ChevronRight,
-  Loader2, RefreshCw, BookOpen, BookOpenCheck, Pencil, CheckSquare, Square, EyeOff, Eye
+  Loader2, RefreshCw, BookOpen, BookOpenCheck, Pencil, CheckSquare, Square, EyeOff, Eye,
+  FileText, ChevronUp,
 } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -25,7 +26,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-
 // ── Markdown 符號清理 ────────────────────────────────────────────────────────
 function cleanMarkdown(text: string): string {
   if (!text) return "";
@@ -41,7 +41,6 @@ function cleanMarkdown(text: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
-
 // ── 將純文字轉為 TipTap HTML ──────────────────────────────────────────────────
 function textToHtml(text: string): string {
   if (!text) return "<p></p>";
@@ -54,7 +53,6 @@ function textToHtml(text: string): string {
     })
     .join("");
 }
-
 // ── 將 TipTap HTML 轉為純文字（儲存用）────────────────────────────────────────
 function htmlToText(html: string): string {
   if (!html) return "";
@@ -68,7 +66,6 @@ function htmlToText(html: string): string {
     .replace(/&amp;/g, "&")
     .trim();
 }
-
 // ── TipTap 工具列 ─────────────────────────────────────────────────────────────
 function EditorToolbar({ editor }: { editor: ReturnType<typeof useEditor> }) {
   if (!editor) return null;
@@ -206,6 +203,9 @@ export default function AdminQuizManager() {
   const [, navigate] = useLocation();
   const bookId = parseInt(params?.bookId ?? "0");
 
+  // ── Tab 切換：選擇題 / 申論題 ──
+  const [activeTab, setActiveTab] = useState<"multiple" | "essay">("multiple");
+
   const [search, setSearch] = useState("");
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -223,14 +223,26 @@ export default function AdminQuizManager() {
   // ── 隱藏前言 state ──
   const [hidePrologue, setHidePrologue] = useState(true);
 
+  // ── 申論題相關 state ──
+  const [essaySearch, setEssaySearch] = useState("");
+  const [essayExpandedChapters, setEssayExpandedChapters] = useState<Set<number>>(new Set());
+  const [essayRevealedIds, setEssayRevealedIds] = useState<Set<number>>(new Set());
+  const [essayDeleteConfirmId, setEssayDeleteConfirmId] = useState<number | null>(null);
+
   // 取得書本資訊
   const { data: bookData } = trpc.smartBookAdmin.getById.useQuery(
     { id: bookId },
     { enabled: bookId > 0 }
   );
 
-  // 取得全書題目
+  // 取得全書選擇題
   const { data: allQuestions, refetch: refetchQuestions, isLoading } = trpc.smartBookAdmin.getBookQuestions.useQuery(
+    { bookId },
+    { enabled: bookId > 0 }
+  );
+
+  // 取得全書申論題
+  const { data: allEssayQuestions, refetch: refetchEssayQuestions, isLoading: essayLoading } = trpc.smartBookAdmin.getBookEssayQuestions.useQuery(
     { bookId },
     { enabled: bookId > 0 }
   );
@@ -261,6 +273,19 @@ export default function AdminQuizManager() {
     },
   });
 
+  // 申論題刪除
+  const deleteEssayQuestion = trpc.smartBookAdmin.deleteEssayQuestion.useMutation({
+    onSuccess: () => {
+      refetchEssayQuestions();
+      setEssayDeleteConfirmId(null);
+      toast.success("已刪除申論題");
+    },
+    onError: (err) => {
+      setEssayDeleteConfirmId(null);
+      toast.error("刪除失敗：" + err.message);
+    },
+  });
+
   const book = bookData?.book;
   const chapters = bookData?.chapters ?? [];
 
@@ -275,7 +300,18 @@ export default function AdminQuizManager() {
     return map;
   }, [allQuestions]);
 
-  // 過濾搜尋
+  // 依章節分組申論題
+  const essayByChapter = useCallback(() => {
+    const map = new Map<number, NonNullable<typeof allEssayQuestions>>();
+    (allEssayQuestions ?? []).forEach(q => {
+      const key = q.chapterId ?? 0;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(q);
+    });
+    return map;
+  }, [allEssayQuestions]);
+
+  // 過濾搜尋（選擇題）
   const filteredQuestions = (chapterId: number) => {
     const all = questionsByChapter().get(chapterId) ?? [];
     if (!search) return all;
@@ -287,8 +323,28 @@ export default function AdminQuizManager() {
     );
   };
 
+  // 過濾搜尋（申論題）
+  const filteredEssayQuestions = (chapterId: number) => {
+    const all = essayByChapter().get(chapterId) ?? [];
+    if (!essaySearch) return all;
+    const q = essaySearch.toLowerCase();
+    return all.filter(item =>
+      item.question.toLowerCase().includes(q) ||
+      (item.referenceAnswer ?? "").toLowerCase().includes(q)
+    );
+  };
+
   const toggleChapter = (id: number) => {
     setExpandedChapters(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleEssayChapter = (id: number) => {
+    setEssayExpandedChapters(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -355,6 +411,7 @@ export default function AdminQuizManager() {
   // 頂層章節
   const topChapters = chapters.filter(c => !c.parentChapterId);
   const totalQuestions = allQuestions?.length ?? 0;
+  const totalEssayQuestions = allEssayQuestions?.length ?? 0;
 
   // 是否為「前言」章節（標題包含「前言」）
   const isPrologue = (title: string) =>
@@ -380,271 +437,455 @@ export default function AdminQuizManager() {
               <h1 className="font-semibold text-gray-900 truncate">
                 {book?.title ?? "載入中..."}
               </h1>
-              <p className="text-xs text-gray-500">選擇題管理 · 共 {totalQuestions} 題</p>
+              <p className="text-xs text-gray-500">
+                題目管理 · 選擇題 {totalQuestions} 題 · 申論題 {totalEssayQuestions} 題
+              </p>
             </div>
           </div>
-          {/* 隱藏前言開關 */}
-          <Button
-            variant={hidePrologue ? "default" : "outline"}
-            size="sm"
-            onClick={() => setHidePrologue(v => !v)}
-            className="gap-1 flex-shrink-0"
-            title={hidePrologue ? "目前已隱藏前言章節" : "目前顯示前言章節"}
-          >
-            {hidePrologue ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            {hidePrologue ? "前言已隱藏" : "顯示前言"}
-          </Button>
+          {/* 隱藏前言開關（只在選擇題 Tab 顯示） */}
+          {activeTab === "multiple" && (
+            <Button
+              variant={hidePrologue ? "default" : "outline"}
+              size="sm"
+              onClick={() => setHidePrologue(v => !v)}
+              className="gap-1 flex-shrink-0"
+              title={hidePrologue ? "目前已隱藏前言章節" : "目前顯示前言章節"}
+            >
+              {hidePrologue ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {hidePrologue ? "前言已隱藏" : "顯示前言"}
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
-            onClick={() => refetchQuestions()}
+            onClick={() => activeTab === "multiple" ? refetchQuestions() : refetchEssayQuestions()}
             className="gap-1 flex-shrink-0"
           >
             <RefreshCw className="w-4 h-4" />
             重新整理
           </Button>
         </div>
+
+        {/* Tab 切換列 */}
+        <div className="max-w-6xl mx-auto px-4 flex gap-0 border-t">
+          <button
+            onClick={() => setActiveTab("multiple")}
+            className={`flex items-center gap-2 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === "multiple"
+                ? "border-green-500 text-green-700 bg-green-50"
+                : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <BookOpenCheck className="w-4 h-4" />
+            選擇題
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+              activeTab === "multiple" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
+            }`}>{totalQuestions}</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("essay")}
+            className={`flex items-center gap-2 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === "essay"
+                ? "border-blue-500 text-blue-700 bg-blue-50"
+                : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            申論題
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+              activeTab === "essay" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"
+            }`}>{totalEssayQuestions}</span>
+          </button>
+        </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 py-6">
-        {/* 搜尋列 */}
-        <div className="relative mb-6">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <Input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="搜尋題目、選項或解析..."
-            className="pl-9"
-          />
-          {search && (
-            <button
-              onClick={() => setSearch("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
 
-        {/* 載入中 */}
-        {isLoading && (
-          <div className="flex items-center justify-center py-20 text-gray-400">
-            <Loader2 className="w-6 h-6 animate-spin mr-2" />
-            載入中...
-          </div>
-        )}
+        {/* ══════════════════════════════════════════════════════════
+            選擇題 Tab
+        ══════════════════════════════════════════════════════════ */}
+        {activeTab === "multiple" && (
+          <>
+            {/* 搜尋列 */}
+            <div className="relative mb-6">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="搜尋題目、選項或解析..."
+                className="pl-9"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
-        {/* 章節列表 */}
-        {!isLoading && (
-          <div className="space-y-4">
-            {topChapters.length === 0 && (
-              <div className="text-center py-16 text-gray-400">
-                <BookOpen className="w-10 h-10 mx-auto mb-3 opacity-40" />
-                <p>尚無章節資料</p>
+            {/* 載入中 */}
+            {isLoading && (
+              <div className="flex items-center justify-center py-20 text-gray-400">
+                <Loader2 className="w-6 h-6 animate-spin mr-2" />
+                載入中...
               </div>
             )}
 
-            {topChapters.map(chapter => {
-              // 隱藏前言章節
-              if (hidePrologue && isPrologue(chapter.title)) return null;
+            {/* 空狀態 */}
+            {!isLoading && totalQuestions === 0 && (
+              <div className="text-center py-20 text-gray-400">
+                <BookOpenCheck className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                <p className="font-medium mb-1">尚無選擇題</p>
+                <p className="text-sm">請在書本管理頁面使用「全書一鍵出題」生成選擇題</p>
+              </div>
+            )}
 
-              // 收集此頂層章節及其子章節的所有題目
-              const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
-              const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
-              const chapterQuestions = allChapterIds.flatMap(id => filteredQuestions(id));
-              if (chapterQuestions.length === 0 && search) return null;
+            {/* 章節列表 */}
+            {!isLoading && totalQuestions > 0 && (
+              <div className="space-y-4">
+                {topChapters.map(chapter => {
+                  // 隱藏前言章節
+                  if (hidePrologue && isPrologue(chapter.title)) return null;
 
-              const isExpanded = expandedChapters.has(chapter.id);
-              const chapterQIds = chapterQuestions.map(q => q.id);
-              const allChapterSelected = chapterQIds.length > 0 && chapterQIds.every(id => selectedIds.has(id));
+                  // 收集此頂層章節及其子章節的所有題目
+                  const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
+                  const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
+                  const chapterQuestions = allChapterIds.flatMap(id => filteredQuestions(id));
+                  if (chapterQuestions.length === 0 && search) return null;
 
-              return (
-                <div key={chapter.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
-                  {/* 章節標題列 */}
-                  <div className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 transition-colors">
-                    {/* 全選此章節 checkbox */}
-                    <button
-                      onClick={() => toggleSelectAll(chapterQIds)}
-                      className="text-gray-400 hover:text-blue-600 flex-shrink-0"
-                      title={allChapterSelected ? "取消全選此章節" : "全選此章節"}
-                    >
-                      {allChapterSelected
-                        ? <CheckSquare className="w-4 h-4 text-blue-600" />
-                        : <Square className="w-4 h-4" />
-                      }
-                    </button>
-                    <button
-                      className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                      onClick={() => toggleChapter(chapter.id)}
-                    >
-                      {isExpanded
-                        ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                        : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                      }
-                      <span className="font-medium text-gray-800 flex-1 truncate">{chapter.title}</span>
-                      <span className="text-xs text-gray-400 flex-shrink-0 bg-gray-100 px-2 py-0.5 rounded-full mr-2">
-                        {chapterQuestions.length} 題
-                      </span>
-                    </button>
-                  </div>
+                  const isExpanded = expandedChapters.has(chapter.id);
+                  const chapterQIds = chapterQuestions.map(q => q.id);
+                  const allChapterSelected = chapterQIds.length > 0 && chapterQIds.every(id => selectedIds.has(id));
 
-                  {/* 展開的題目列表 */}
-                  {isExpanded && (
-                    <div className="border-t divide-y">
-                      {chapterQuestions.length === 0 ? (
-                        <div className="px-4 py-6 text-center text-gray-400 text-sm">此章節尚無題目</div>
-                      ) : (
-                        chapterQuestions.map((q, idx) => {
-                          const isEditing = editingId === q.id;
-                          const isSelected = selectedIds.has(q.id);
-                          return (
-                            <div key={q.id} className={`px-4 py-4 ${isEditing ? "bg-blue-50" : isSelected ? "bg-blue-50/40" : "hover:bg-gray-50"}`}>
-                              {isEditing && editData ? (
-                                /* ── 編輯模式 ── */
-                                <div className="space-y-4">
-                                  <div className="flex items-center justify-between mb-2">
-                                    <span className="text-sm font-semibold text-blue-700">編輯題目 #{idx + 1}</span>
-                                    <div className="flex items-center gap-2">
-                                      <label className="text-xs text-gray-500">難度：</label>
-                                      <select
-                                        value={editData.difficulty}
-                                        onChange={e => setEditData(d => d ? { ...d, difficulty: e.target.value } : d)}
-                                        className="text-xs border rounded px-2 py-1 bg-white"
-                                      >
-                                        <option value="easy">簡單</option>
-                                        <option value="medium">中度</option>
-                                        <option value="hard">困難</option>
-                                      </select>
-                                    </div>
-                                  </div>
+                  return (
+                    <div key={chapter.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
+                      {/* 章節標題列 */}
+                      <div className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 transition-colors">
+                        {/* 全選此章節 checkbox */}
+                        <button
+                          onClick={() => toggleSelectAll(chapterQIds)}
+                          className="text-gray-400 hover:text-blue-600 flex-shrink-0"
+                          title={allChapterSelected ? "取消全選此章節" : "全選此章節"}
+                        >
+                          {allChapterSelected
+                            ? <CheckSquare className="w-4 h-4 text-blue-600" />
+                            : <Square className="w-4 h-4" />
+                          }
+                        </button>
+                        <button
+                          className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                          onClick={() => toggleChapter(chapter.id)}
+                        >
+                          {isExpanded
+                            ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                            : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                          }
+                          <span className="font-medium text-gray-800 flex-1 truncate">{chapter.title}</span>
+                          <span className="text-xs text-gray-400 flex-shrink-0 bg-gray-100 px-2 py-0.5 rounded-full mr-2">
+                            {chapterQuestions.length} 題
+                          </span>
+                        </button>
+                      </div>
 
-                                  {/* 題目 */}
-                                  <div>
-                                    <label className="text-xs font-medium text-gray-600 mb-1 block">題目</label>
-                                    <RichEditor
-                                      value={editData.question}
-                                      onChange={v => setEditData(d => d ? { ...d, question: v } : d)}
-                                      placeholder="輸入題目內容..."
-                                      minHeight={80}
-                                    />
-                                  </div>
+                      {/* 展開的題目列表 */}
+                      {isExpanded && (
+                        <div className="border-t divide-y">
+                          {chapterQuestions.length === 0 ? (
+                            <div className="px-4 py-6 text-center text-gray-400 text-sm">此章節尚無題目</div>
+                          ) : (
+                            chapterQuestions.map((q, idx) => {
+                              const isEditing = editingId === q.id;
+                              const isSelected = selectedIds.has(q.id);
+                              return (
+                                <div key={q.id} className={`px-4 py-4 ${isEditing ? "bg-blue-50" : isSelected ? "bg-blue-50/40" : "hover:bg-gray-50"}`}>
+                                  {isEditing && editData ? (
+                                    /* ── 編輯模式 ── */
+                                    <div className="space-y-4">
+                                      <div className="flex items-center justify-between mb-2">
+                                        <span className="text-sm font-semibold text-blue-700">編輯題目 #{idx + 1}</span>
+                                        <div className="flex items-center gap-2">
+                                          <label className="text-xs text-gray-500">難度：</label>
+                                          <select
+                                            value={editData.difficulty}
+                                            onChange={e => setEditData(d => d ? { ...d, difficulty: e.target.value } : d)}
+                                            className="text-xs border rounded px-2 py-1 bg-white"
+                                          >
+                                            <option value="easy">簡單</option>
+                                            <option value="medium">中度</option>
+                                            <option value="hard">困難</option>
+                                          </select>
+                                        </div>
+                                      </div>
 
-                                  {/* 選項 */}
-                                  <div>
-                                    <label className="text-xs font-medium text-gray-600 mb-2 block">
-                                      選項（點擊圓圈設為正確答案）
-                                    </label>
-                                    <div className="space-y-3">
-                                      {editData.options.map((opt, i) => (
-                                        <OptionRow
-                                          key={i}
-                                          index={i}
-                                          value={opt}
-                                          isCorrect={editData.correctIndex === i}
-                                          onValueChange={v => setEditData(d => {
-                                            if (!d) return d;
-                                            const opts = [...d.options];
-                                            opts[i] = v;
-                                            return { ...d, options: opts };
-                                          })}
-                                          onSetCorrect={() => setEditData(d => d ? { ...d, correctIndex: i } : d)}
+                                      {/* 題目 */}
+                                      <div>
+                                        <label className="text-xs font-medium text-gray-600 mb-1 block">題目</label>
+                                        <RichEditor
+                                          value={editData.question}
+                                          onChange={v => setEditData(d => d ? { ...d, question: v } : d)}
+                                          placeholder="輸入題目內容..."
+                                          minHeight={80}
                                         />
-                                      ))}
-                                    </div>
-                                  </div>
+                                      </div>
 
-                                  {/* 解析 */}
-                                  <div>
-                                    <label className="text-xs font-medium text-gray-600 mb-1 block">解析提示（可空）</label>
-                                    <RichEditor
-                                      value={editData.hint}
-                                      onChange={v => setEditData(d => d ? { ...d, hint: v } : d)}
-                                      placeholder="輸入解析說明..."
-                                      minHeight={80}
-                                    />
-                                  </div>
+                                      {/* 選項 */}
+                                      <div>
+                                        <label className="text-xs font-medium text-gray-600 mb-2 block">
+                                          選項（點擊圓圈設為正確答案）
+                                        </label>
+                                        <div className="space-y-3">
+                                          {editData.options.map((opt, i) => (
+                                            <OptionRow
+                                              key={i}
+                                              index={i}
+                                              value={opt}
+                                              isCorrect={editData.correctIndex === i}
+                                              onValueChange={v => setEditData(d => {
+                                                if (!d) return d;
+                                                const opts = [...d.options];
+                                                opts[i] = v;
+                                                return { ...d, options: opts };
+                                              })}
+                                              onSetCorrect={() => setEditData(d => d ? { ...d, correctIndex: i } : d)}
+                                            />
+                                          ))}
+                                        </div>
+                                      </div>
 
-                                  {/* 操作按鈕 */}
-                                  <div className="flex gap-2 pt-1">
-                                    <Button
-                                      size="sm"
-                                      onClick={handleSave}
-                                      disabled={updateQuestion.isPending}
-                                      className="gap-1"
-                                    >
-                                      {updateQuestion.isPending
-                                        ? <Loader2 className="w-3 h-3 animate-spin" />
-                                        : <Save className="w-3 h-3" />
-                                      }
-                                      儲存
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => { setEditingId(null); setEditData(null); }}
-                                    >
-                                      <X className="w-3 h-3 mr-1" />取消
-                                    </Button>
-                                  </div>
-                                </div>
-                              ) : (
-                                /* ── 顯示模式 ── */
-                                <div className="flex gap-3">
-                                  {/* 勾選 checkbox */}
-                                  <button
-                                    onClick={() => toggleSelect(q.id)}
-                                    className="mt-1 flex-shrink-0 text-gray-400 hover:text-blue-600"
-                                  >
-                                    {isSelected
-                                      ? <CheckSquare className="w-4 h-4 text-blue-600" />
-                                      : <Square className="w-4 h-4" />
-                                    }
-                                  </button>
-                                  <div className="flex-1 min-w-0">
-                                    {/* 題目 */}
-                                    <div className="flex items-start gap-2 mb-2">
-                                      <p className="text-sm font-medium text-gray-800 flex-1 leading-relaxed">
-                                        {idx + 1}. {cleanMarkdown(q.question)}
-                                      </p>
-                                      <DifficultyBadge difficulty={q.difficulty} />
-                                    </div>
-                                    {/* 選項 */}
-                                    <div className="space-y-1 mb-2">
-                                      {(q.options as string[]).map((opt, i) => (
-                                        <p
-                                          key={i}
-                                          className={`text-sm px-2 py-1 rounded ${
-                                            i === q.correctIndex
-                                              ? "bg-green-50 text-green-700 font-medium"
-                                              : "text-gray-500"
-                                          }`}
+                                      {/* 解析 */}
+                                      <div>
+                                        <label className="text-xs font-medium text-gray-600 mb-1 block">解析提示（可空）</label>
+                                        <RichEditor
+                                          value={editData.hint}
+                                          onChange={v => setEditData(d => d ? { ...d, hint: v } : d)}
+                                          placeholder="輸入解析說明..."
+                                          minHeight={80}
+                                        />
+                                      </div>
+
+                                      {/* 操作按鈕 */}
+                                      <div className="flex gap-2 pt-1">
+                                        <Button
+                                          size="sm"
+                                          onClick={handleSave}
+                                          disabled={updateQuestion.isPending}
+                                          className="gap-1"
                                         >
-                                          {String.fromCharCode(65 + i)}. {cleanMarkdown(stripOptionPrefix(opt))}
-                                        </p>
-                                      ))}
+                                          {updateQuestion.isPending
+                                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                                            : <Save className="w-3 h-3" />
+                                          }
+                                          儲存
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => { setEditingId(null); setEditData(null); }}
+                                        >
+                                          <X className="w-3 h-3 mr-1" />取消
+                                        </Button>
+                                      </div>
                                     </div>
-                                    {/* 解析 */}
-                                    {q.hint && (
-                                      <p className="text-xs text-blue-600 bg-blue-50 px-2 py-1.5 rounded leading-relaxed">
-                                        解析：{cleanMarkdown(q.hint)}
-                                      </p>
+                                  ) : (
+                                    /* ── 顯示模式 ── */
+                                    <div className="flex gap-3">
+                                      {/* 勾選 checkbox */}
+                                      <button
+                                        onClick={() => toggleSelect(q.id)}
+                                        className="mt-1 flex-shrink-0 text-gray-400 hover:text-blue-600"
+                                      >
+                                        {isSelected
+                                          ? <CheckSquare className="w-4 h-4 text-blue-600" />
+                                          : <Square className="w-4 h-4" />
+                                        }
+                                      </button>
+                                      <div className="flex-1 min-w-0">
+                                        {/* 題目 */}
+                                        <div className="flex items-start gap-2 mb-2">
+                                          <p className="text-sm font-medium text-gray-800 flex-1 leading-relaxed">
+                                            {idx + 1}. {cleanMarkdown(q.question)}
+                                          </p>
+                                          <DifficultyBadge difficulty={q.difficulty} />
+                                        </div>
+                                        {/* 選項 */}
+                                        <div className="space-y-1 mb-2">
+                                          {(q.options as string[]).map((opt, i) => (
+                                            <p
+                                              key={i}
+                                              className={`text-sm px-2 py-1 rounded ${
+                                                i === q.correctIndex
+                                                  ? "bg-green-50 text-green-700 font-medium"
+                                                  : "text-gray-500"
+                                              }`}
+                                            >
+                                              {String.fromCharCode(65 + i)}. {cleanMarkdown(stripOptionPrefix(opt))}
+                                            </p>
+                                          ))}
+                                        </div>
+                                        {/* 解析 */}
+                                        {q.hint && (
+                                          <p className="text-xs text-blue-600 bg-blue-50 px-2 py-1.5 rounded leading-relaxed">
+                                            解析：{cleanMarkdown(q.hint)}
+                                          </p>
+                                        )}
+                                      </div>
+                                      {/* 操作 */}
+                                      <div className="flex flex-col gap-1 flex-shrink-0">
+                                        <button
+                                          onClick={() => startEdit(q)}
+                                          className="p-1.5 text-gray-400 hover:text-blue-600 rounded hover:bg-blue-50 transition-colors"
+                                          title="編輯"
+                                        >
+                                          <Pencil className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                          onClick={() => {
+                                            if (confirm("確定刪除此題？")) {
+                                              deleteQuestion.mutate({ questionId: q.id });
+                                            }
+                                          }}
+                                          className="p-1.5 text-gray-400 hover:text-red-500 rounded hover:bg-red-50 transition-colors"
+                                          title="刪除"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════
+            申論題 Tab
+        ══════════════════════════════════════════════════════════ */}
+        {activeTab === "essay" && (
+          <>
+            {/* 搜尋列 */}
+            <div className="relative mb-6">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                value={essaySearch}
+                onChange={e => setEssaySearch(e.target.value)}
+                placeholder="搜尋申論題題目或參考答案..."
+                className="pl-9"
+              />
+              {essaySearch && (
+                <button
+                  onClick={() => setEssaySearch("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {/* 載入中 */}
+            {essayLoading && (
+              <div className="flex items-center justify-center py-20 text-gray-400">
+                <Loader2 className="w-6 h-6 animate-spin mr-2" />
+                載入中...
+              </div>
+            )}
+
+            {/* 空狀態 */}
+            {!essayLoading && totalEssayQuestions === 0 && (
+              <div className="text-center py-20 text-gray-400">
+                <FileText className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                <p className="font-medium mb-1">尚無申論題</p>
+                <p className="text-sm">請在書本管理頁面使用「全書一鍵出申論題」生成申論題</p>
+              </div>
+            )}
+
+            {/* 申論題章節列表 */}
+            {!essayLoading && totalEssayQuestions > 0 && (
+              <div className="space-y-4">
+                {topChapters.map(chapter => {
+                  const subChapters = chapters.filter(c => c.parentChapterId === chapter.id);
+                  const allChapterIds = [chapter.id, ...subChapters.map(c => c.id)];
+                  const chapterEssays = allChapterIds.flatMap(id => filteredEssayQuestions(id));
+                  if (chapterEssays.length === 0) return null;
+
+                  const isExpanded = essayExpandedChapters.has(chapter.id);
+
+                  return (
+                    <div key={chapter.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
+                      {/* 章節標題列 */}
+                      <button
+                        className="w-full flex items-center gap-2 px-4 py-3 hover:bg-blue-50 transition-colors text-left"
+                        onClick={() => toggleEssayChapter(chapter.id)}
+                      >
+                        {isExpanded
+                          ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                          : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                        }
+                        <span className="font-medium text-gray-800 flex-1 truncate">{chapter.title}</span>
+                        <span className="text-xs text-blue-500 flex-shrink-0 bg-blue-50 px-2 py-0.5 rounded-full mr-2">
+                          申論 {chapterEssays.length} 題
+                        </span>
+                      </button>
+
+                      {/* 展開的申論題列表 */}
+                      {isExpanded && (
+                        <div className="border-t divide-y">
+                          {chapterEssays.map((q, idx) => {
+                            const isRevealed = essayRevealedIds.has(q.id);
+                            const diffColor = q.difficulty === 'easy'
+                              ? 'bg-green-100 text-green-700'
+                              : q.difficulty === 'hard'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-yellow-100 text-yellow-700';
+                            const diffLabel = q.difficulty === 'easy' ? '簡單' : q.difficulty === 'hard' ? '困難' : '中等';
+
+                            return (
+                              <div key={q.id} className="px-4 py-4 hover:bg-gray-50">
+                                <div className="flex gap-3">
+                                  <div className="flex-1 min-w-0">
+                                    {/* 題號 + 難度 */}
+                                    <div className="flex items-start gap-2 mb-2 flex-wrap">
+                                      <span className="text-xs text-gray-400 font-medium mt-0.5 shrink-0">Q{idx + 1}</span>
+                                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${diffColor}`}>{diffLabel}</span>
+                                      <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">申論題</span>
+                                    </div>
+                                    {/* 題目 */}
+                                    <p className="text-sm font-medium text-gray-800 leading-relaxed mb-2">{q.question}</p>
+                                    {/* 參考答案展開 */}
+                                    <button
+                                      className="text-xs text-blue-600 underline flex items-center gap-1 mb-1"
+                                      onClick={() => setEssayRevealedIds(prev => {
+                                        const next = new Set(prev);
+                                        if (next.has(q.id)) next.delete(q.id);
+                                        else next.add(q.id);
+                                        return next;
+                                      })}
+                                    >
+                                      {isRevealed
+                                        ? <><ChevronUp className="w-3 h-3" />收起參考答案</>
+                                        : <><ChevronDown className="w-3 h-3" />查看參考答案</>}
+                                    </button>
+                                    {isRevealed && q.referenceAnswer && (
+                                      <div className="mt-1 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-900 leading-relaxed">
+                                        <span className="font-semibold text-blue-700">📝 參考答案：</span>
+                                        <div className="mt-1 whitespace-pre-wrap">{q.referenceAnswer}</div>
+                                      </div>
                                     )}
                                   </div>
-                                  {/* 操作 */}
-                                  <div className="flex flex-col gap-1 flex-shrink-0">
+                                  {/* 刪除按鈕 */}
+                                  <div className="flex-shrink-0">
                                     <button
-                                      onClick={() => startEdit(q)}
-                                      className="p-1.5 text-gray-400 hover:text-blue-600 rounded hover:bg-blue-50 transition-colors"
-                                      title="編輯"
-                                    >
-                                      <Pencil className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        if (confirm("確定刪除此題？")) {
-                                          deleteQuestion.mutate({ questionId: q.id });
-                                        }
-                                      }}
+                                      onClick={() => setEssayDeleteConfirmId(q.id)}
                                       className="p-1.5 text-gray-400 hover:text-red-500 rounded hover:bg-red-50 transition-colors"
                                       title="刪除"
                                     >
@@ -652,22 +893,22 @@ export default function AdminQuizManager() {
                                     </button>
                                   </div>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* 批次操作浮動工具列 */}
-      {selectedIds.size > 0 && (
+      {/* 批次操作浮動工具列（選擇題） */}
+      {activeTab === "multiple" && selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-white border shadow-xl rounded-full px-5 py-3">
           <span className="text-sm font-medium text-blue-700">已勾選 {selectedIds.size} 題</span>
           <Button
@@ -690,7 +931,7 @@ export default function AdminQuizManager() {
         </div>
       )}
 
-      {/* 批次刪除確認對話框 */}
+      {/* 批次刪除確認對話框（選擇題） */}
       <AlertDialog open={batchConfirmOpen} onOpenChange={setBatchConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -711,6 +952,35 @@ export default function AdminQuizManager() {
               disabled={batchDeleteQuestions.isPending}
             >
               {batchDeleteQuestions.isPending ? "刪除中..." : "確認刪除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 申論題刪除確認對話框 */}
+      <AlertDialog open={essayDeleteConfirmId !== null} onOpenChange={(open) => { if (!open) setEssayDeleteConfirmId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-red-600">
+              <Trash2 className="w-5 h-5" />
+              確認刪除申論題
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              確定要刪除此申論題嗎？此操作不可逆。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-500 hover:bg-red-600"
+              onClick={() => {
+                if (essayDeleteConfirmId !== null) {
+                  deleteEssayQuestion.mutate({ questionId: essayDeleteConfirmId });
+                }
+              }}
+              disabled={deleteEssayQuestion.isPending}
+            >
+              {deleteEssayQuestion.isPending ? "刪除中..." : "確認刪除"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
