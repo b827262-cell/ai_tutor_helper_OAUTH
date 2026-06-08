@@ -538,11 +538,11 @@ export default function AdminQuizManager() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(`/admin/smart-books`)}
+            onClick={() => navigate(-1 as any)}
             className="gap-1 text-gray-600"
           >
             <ArrowLeft className="w-4 h-4" />
-            返回書本管理
+            返回
           </Button>
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <BookOpenCheck className="w-5 h-5 text-blue-600 flex-shrink-0" />
