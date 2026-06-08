@@ -2600,6 +2600,8 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   unlockValidDays: int("unlock_valid_days").default(null), // null = 永久有效，數字 = 有效天數
   // 章節切換驗證設定
   chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
+  // 申論題功能開關（0=關閉，1=開啟）
+  essayEnabled: tinyint("essay_enabled").default(1).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [

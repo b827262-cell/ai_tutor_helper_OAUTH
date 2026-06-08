@@ -20,7 +20,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -102,6 +102,17 @@ export default function AdminExamSourceManager() {
     onError: (err) => toast.error(`刪除失敗：${err.message}`),
   });
 
+  // 批次刪除
+  const batchDeleteMutation = trpc.examSourceAdmin.batchDelete.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已刪除 ${result.count} 題`);
+      setSelectedIds(new Set());
+      refetchList();
+      refetchStats();
+    },
+    onError: (err) => toast.error(`批次刪除失敗：${err.message}`),
+  });
+
   const questions = listData?.questions ?? [];
   const total = listData?.total ?? 0;
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -131,6 +142,12 @@ export default function AdminExamSourceManager() {
   const handleBatchReject = () => {
     if (selectedIds.size === 0) return;
     batchReviewMutation.mutate({ questionIds: Array.from(selectedIds), status: "rejected" });
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`確定要刪除已選的 ${selectedIds.size} 題？此操作不可還原。`)) return;
+    batchDeleteMutation.mutate({ questionIds: Array.from(selectedIds) });
   };
 
   const openEdit = (q: any) => {
@@ -211,6 +228,9 @@ export default function AdminExamSourceManager() {
                 </Button>
                 <Button size="sm" variant="outline" className="h-8 text-red-700 border-red-300 hover:bg-red-50" onClick={handleBatchReject} disabled={batchReviewMutation.isPending}>
                   <XCircle className="w-3.5 h-3.5 mr-1" />批次拒絕
+                </Button>
+                <Button size="sm" variant="outline" className="h-8 text-gray-600 border-gray-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300" onClick={handleBatchDelete} disabled={batchDeleteMutation.isPending}>
+                  <Trash2 className="w-3.5 h-3.5 mr-1" />批次刪除
                 </Button>
               </>
             )}

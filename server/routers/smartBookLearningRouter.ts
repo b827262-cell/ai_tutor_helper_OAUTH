@@ -1401,6 +1401,7 @@ export const smartBookLearningAdminRouter = router({
       chapterVerifyEnabled: z.boolean().optional(),
       unlockCredits: z.number().min(0).max(9999).nullable().optional(), // null = 沖用全域預設
       unlockValidDays: z.number().min(0).max(365).nullable().optional(), // null = 永久有效
+      essayEnabled: z.boolean().optional(), // 申論題功能開關
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1418,6 +1419,7 @@ export const smartBookLearningAdminRouter = router({
       if (input.chapterVerifyEnabled !== undefined) updates.chapterVerifyEnabled = input.chapterVerifyEnabled ? 1 : 0;
       if (input.unlockCredits !== undefined) updates.unlockCredits = input.unlockCredits; // null = 沖用全域預設
       if (input.unlockValidDays !== undefined) updates.unlockValidDays = input.unlockValidDays; // null = 永久有效
+      if (input.essayEnabled !== undefined) updates.essayEnabled = input.essayEnabled ? 1 : 0;
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };

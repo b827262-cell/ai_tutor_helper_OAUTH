@@ -39,6 +39,7 @@ async function parseQuestionsFromMarkdown(
 5. 正確答案從「答案：X」或「> 答案：X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
 6. 解析從「解析：...」或「> 解析：...」中提取
 7. sourceLabel 格式：「[考試名稱] 第[題號]題」
+8. 「重要」：所有文字內容（題干、選項、解析）必須完全照抄原文，不得對數字、貨幣符號、數學運算符號（×，÷，＋，−，＝，$，％）做任何轉換或編碼處理，直接複製原始字符串
 
 輸出格式（JSON array）：
 [
@@ -328,6 +329,20 @@ export const examSourceAdminRouter = router({
         .delete(examSourceQuestions)
         .where(eq(examSourceQuestions.id, input.questionId));
       return { success: true };
+    }),
+
+  /**
+   * 批次刪除題目
+   */
+  batchDelete: adminProcedure
+    .input(z.object({ questionIds: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      await db
+        .delete(examSourceQuestions)
+        .where(inArray(examSourceQuestions.id, input.questionIds));
+      return { success: true, count: input.questionIds.length };
     }),
 
   /**
