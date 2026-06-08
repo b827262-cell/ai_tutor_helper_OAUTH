@@ -3664,7 +3664,8 @@ export const smartBookAdminRouter = router({
           if (!parentCh) { notFoundCount++; processedCount++; notFoundSectionsJob.push({ id: sec.id, title: sec.title || '', parentTitle: '', searchRange: '無父章' }); continue; }
           const parentStart = (parentCh.startPage && parentCh.startPage > 0) ? parentCh.startPage : contentStartPage;
           const parentEnd = parentCh.endPage || totalPages;
-          const effectiveStart = input.overrideStart ?? parentStart;
+          // effectiveStart 必須 >= contentStartPage，防止在目錄頁找到節碼
+          const effectiveStart = Math.max(input.overrideStart ?? parentStart, contentStartPage);
           const effectiveEnd = input.overrideEnd ?? parentEnd;
           const lastSecPage = lastSectionPageByChapter.get(parentCh.id);
           const secSearchStart = lastSecPage ? Math.max(effectiveStart, lastSecPage) : effectiveStart;
