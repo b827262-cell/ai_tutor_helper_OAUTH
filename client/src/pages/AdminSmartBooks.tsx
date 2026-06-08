@@ -1147,20 +1147,18 @@ function ChapterEditor({
                             </Button>
                           )}
                           {/* AI 出申論題按鈕 */}
-                          {!hasSubs && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-blue-500 hover:text-blue-700"
-                              onClick={() => setShowSingleChapterEssayDialog({ chapterId: ch.id, title: ch.title })}
-                              disabled={generatingEssayId === ch.id}
-                              title="AI 出申論題（可選難度與題數）"
-                            >
-                              {generatingEssayId === ch.id
-                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : <FileText className="w-3.5 h-3.5" />}
-                            </Button>
-                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-blue-500 hover:text-blue-700"
+                            onClick={() => setShowSingleChapterEssayDialog({ chapterId: ch.id, title: ch.title })}
+                            disabled={generatingEssayId === ch.id}
+                            title="AI 出申論題（可選難度與題數）"
+                          >
+                            {generatingEssayId === ch.id
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <FileText className="w-3.5 h-3.5" />}
+                          </Button>
                           <Button
                             variant="ghost" size="icon"
                             className="h-7 w-7 text-gray-400 hover:text-gray-600"
@@ -6397,8 +6395,8 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           )}
         </Button>
         )}
-        {/* ④ 換算節頁碼（已隱藏，tocCode 換算不需要此按鈕）*/}
-        {false && book.pdfUrl && (
+        {/* ④ 換算節頁碼 */}
+        {book.pdfUrl && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
             onClick={() => {
               setRecalcContentStartPage('');
