@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound, LayoutGrid } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound, LayoutGrid, Brain } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +82,12 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     description: "影音課程學習，AI 即時解答，支援 SRT 字幕同步與知識點跳轉，關閉後學生看不到此功能",
     icon: Video,
     color: "text-purple-500",
+  },
+  ai_tutor_group: {
+    label: "②⑤ AI 助教群",
+    description: "iBrain 助教群功能，開啟後學生首頁顯示 AI 助教群區塊，可選擇不同風格的 AI 助教進行問答",
+    icon: Brain,
+    color: "text-orange-500",
   },
 };
 
@@ -226,7 +232,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course", "ai_tutor_group"];
 
   // TutorChat Tab 開關
   const TUTOR_TAB_LABELS: Record<string, string> = {
