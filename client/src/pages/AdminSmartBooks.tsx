@@ -6558,7 +6558,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           {rawBuildRunning ? (
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />提取中 {rawBuildCurrent}/{rawBuildTotal}... (點擊停止)</>
           ) : (
-            <><span className="mr-1 font-bold text-blue-500">②</span><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.donePages ? `(${rawProgressData.donePages}/${rawProgressData.totalPages})` : ''}</>
+            <><span className="mr-1 font-bold text-blue-500">②</span><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.totalPages ? `(${rawProgressData.donePages ?? 0}/${rawProgressData.totalPages})` : ''}</>
           )}
         </Button>
         {/* ③ 一鍵建庫 */}
@@ -6579,7 +6579,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           {mdBuildRunning ? (
             <><Loader2 className="w-4 h-4 mr-1 animate-spin" />建庫中 {mdBuildCurrent}/{mdBuildTotal}... (點擊停止)</>
           ) : (
-            <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.donePages ? `(${mdProgressData.donePages}/${mdProgressData.totalPages})` : ''}</>
+            <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.totalPages ? `(${mdProgressData.donePages ?? 0}/${mdProgressData.totalPages})` : ''}</>
           )}
         </Button>
         {/* 一鍵清除章號前綴（已隱藏）*/}
