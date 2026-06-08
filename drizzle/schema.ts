@@ -2602,6 +2602,8 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
   // 申論題功能開關（0=關閉，1=開啟）
   essayEnabled: tinyint("essay_enabled").default(1).notNull(),
+  // 智能練題功能開關（0=關閉，1=開啟）
+  quizEnabled: tinyint("quiz_enabled").default(1).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [

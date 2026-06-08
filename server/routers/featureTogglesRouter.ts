@@ -185,7 +185,7 @@ export const featureTogglesRouter = router({
       // 若有 bookId，用書本的 tabConfig 覆蓋全站設定
       if (input?.bookId) {
         try {
-          const { smartBooks } = await import("../../drizzle/schema");
+          const { smartBooks, smartBookSettings } = await import("../../drizzle/schema");
           const { eq } = await import("drizzle-orm");
           const [book] = await database.select({ tabConfig: smartBooks.tabConfig }).from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
           if (book?.tabConfig) {
@@ -202,8 +202,20 @@ export const featureTogglesRouter = router({
               if (tc[tcKey] === false) result[tabKey] = false;
             }
           }
+          // 從 smart_book_settings 讀取 quizEnabled 和 essayEnabled
+          const [bookSettings] = await database
+            .select({ quizEnabled: smartBookSettings.quizEnabled, essayEnabled: smartBookSettings.essayEnabled })
+            .from(smartBookSettings)
+            .where(eq(smartBookSettings.bookId, input.bookId))
+            .limit(1);
+          if (bookSettings) {
+            // quizEnabled = 0 時隱藏智能練題 Tab
+            if (bookSettings.quizEnabled === 0) result['practice'] = false;
+            // essayEnabled = 0 時隱藏申論題按鈕（用自訂 key 傳遞給前端）
+            result['essay'] = bookSettings.essayEnabled !== 0;
+          }
         } catch (e) {
-          console.error('[getTutorTabToggles] 讀取書本 tabConfig 失敗:', e);
+          console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);
         }
       }
       return { toggles: result };

@@ -1374,6 +1374,19 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         ));
       return { count: Number(row?.cnt ?? 0) };
     }),
+
+  // 學生端：取得書本功能開關設定（essayEnabled / quizEnabled）
+  getBookFeatureSettings: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { essayEnabled: true, quizEnabled: true };
+      const settings = await getBookSettings(db, input.bookId);
+      return {
+        essayEnabled: (settings as any).essayEnabled !== 0,
+        quizEnabled: (settings as any).quizEnabled !== 0,
+      };
+    }),
 });
 
 // ===========================
@@ -1402,6 +1415,7 @@ export const smartBookLearningAdminRouter = router({
       unlockCredits: z.number().min(0).max(9999).nullable().optional(), // null = 沖用全域預設
       unlockValidDays: z.number().min(0).max(365).nullable().optional(), // null = 永久有效
       essayEnabled: z.boolean().optional(), // 申論題功能開關
+      quizEnabled: z.boolean().optional(), // 智能練題功能開關
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1420,6 +1434,7 @@ export const smartBookLearningAdminRouter = router({
       if (input.unlockCredits !== undefined) updates.unlockCredits = input.unlockCredits; // null = 沖用全域預設
       if (input.unlockValidDays !== undefined) updates.unlockValidDays = input.unlockValidDays; // null = 永久有效
       if (input.essayEnabled !== undefined) updates.essayEnabled = input.essayEnabled ? 1 : 0;
+      if (input.quizEnabled !== undefined) updates.quizEnabled = input.quizEnabled ? 1 : 0;
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };

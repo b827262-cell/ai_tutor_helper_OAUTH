@@ -232,6 +232,7 @@ export default function AdminSmartBookUnitQA() {
     challengeRewardCredits: 3,
     chapterVerifyEnabled: true,
     essayEnabled: true,
+    quizEnabled: true,
   });
 
   const { data: chaptersData } = trpc.smartBookStudent.getChapters.useQuery(
@@ -262,6 +263,7 @@ export default function AdminSmartBookUnitQA() {
       challengeRewardCredits: s.challengeRewardCredits,
       chapterVerifyEnabled: s.chapterVerifyEnabled === 1,
       essayEnabled: s.essayEnabled !== 0, // 預設開啟
+      quizEnabled: s.quizEnabled !== 0, // 預設開啟
     });
   }, [settings]);
 
@@ -2371,6 +2373,19 @@ export default function AdminSmartBookUnitQA() {
                 className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${settingsForm.chapterVerifyEnabled ? "bg-green-100 text-green-700 border-green-300" : "bg-gray-100 text-gray-500 border-gray-200"}`}
               >
                 {settingsForm.chapterVerifyEnabled ? "已開啟" : "已關閉"}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between py-2 border-b border-gray-100">
+              <div>
+                <p className="text-sm font-medium text-gray-700">智能練題功能</p>
+                <p className="text-xs text-gray-400">關閉後學生端不顯示「智能練題」 Tab</p>
+              </div>
+              <button
+                onClick={() => setSettingsForm(f => ({ ...f, quizEnabled: !f.quizEnabled }))}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${settingsForm.quizEnabled ? "bg-green-100 text-green-700 border-green-300" : "bg-gray-100 text-gray-500 border-gray-200"}`}
+              >
+                {settingsForm.quizEnabled ? "已開啟" : "已關閉"}
               </button>
             </div>
 

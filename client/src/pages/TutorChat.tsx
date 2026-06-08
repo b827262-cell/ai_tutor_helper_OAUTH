@@ -1194,7 +1194,7 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 }
 
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
-function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
+function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId: number; subjectName?: string; bookTitle?: string; isTabVisible?: (key: string) => boolean }) {
   // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
   const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay'>('book');
   // 模擬考試 state
@@ -1235,6 +1235,12 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   // 申論題相關
   const [essayChapterId, setEssayChapterId] = useState<number | undefined>(undefined);
   const [essayRevealed, setEssayRevealed] = useState<Record<number, boolean>>({});
+  // 申論題被隱藏時，若目前在申論題模式則自動切回書本練習題
+  useEffect(() => {
+    if (isTabVisible && !isTabVisible('essay') && sourceMode === 'essay') {
+      setSourceMode('book');
+    }
+  }, [isTabVisible, sourceMode]);
   const { data: essayQuestionsData, isLoading: essayLoading } = trpc.tutorChat.getChapterEssayQuestions.useQuery(
     { bookId, chapterId: essayChapterId },
     { enabled: sourceMode === 'essay', staleTime: 30 * 1000 }
@@ -1500,6 +1506,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             📌 我的錯題本
           </button>
+          {(isTabVisible ? isTabVisible('essay') : true) && (
           <button
             onClick={() => { setSourceMode('essay'); setEssayChapterId(undefined); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1508,6 +1515,7 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
           >
             ✍️ 申論題
           </button>
+          )}
         </div>
 
         {/* 模擬考試 */}
@@ -5641,7 +5649,7 @@ export default function TutorChat() {
       {/* 練習題 Tab */}
             {activeTab === "practice" && (
         <div className="flex-1 overflow-y-auto min-h-0">
-          <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} />
+          <PracticeTab bookId={bookIdNum} subjectName={subjectName || undefined} bookTitle={book?.title || undefined} isTabVisible={isTabVisible} />
         </div>
       )}
       {/* 智能題庫 Tab */}
