@@ -156,10 +156,6 @@ export default function Home() {
   const { data: aiModelSetting } = trpc.settings.get.useQuery({ key: 'ai_model' });
   const isLocalModel = !aiModelSetting || aiModelSetting === 'gemma4';
 
-  // 讀取功能開關（AI 助教群顯示開關）
-  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
-  const showAiTutorGroup = featureTogglesData?.toggles?.ai_tutor_group ?? false;
-
   // 查詢所有助教的公開設定（抬頭、擅長科目）
   const { data: personaSettingsData = [] } = trpc.personaBookBinding.getPublicPersonaSettings.useQuery();
   // 建立 chatStyle -> settings 的 map
@@ -266,8 +262,7 @@ export default function Home() {
 
       {/* 主要內容 */}
       <main className="container mx-auto px-4 py-6">
-        {/* Hero區域 + 助教選擇區 - 由功能開關控制 */}
-        {showAiTutorGroup && (<>
+        {/* Hero區域 */}
         <div className="text-center mb-6">
           {/* Logo + 標題同排 */}
           <div className="inline-flex items-center justify-center gap-3 mb-3">
@@ -364,7 +359,6 @@ export default function Home() {
             </div>
           )}
         </div>
-        </>)}
 
         {/* 立即開始按鈕 - 已隱藏 */}
         {/* <div className="flex items-center justify-center mb-4">

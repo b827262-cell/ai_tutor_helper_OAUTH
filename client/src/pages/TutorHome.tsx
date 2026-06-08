@@ -32,6 +32,10 @@ function SubjectList({
   const [showCreditRules, setShowCreditRules] = useState(false);
   const [, navigate] = useLocation();
 
+  // 讀取功能開關（AI 助教群顯示開關）
+  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
+  const showAiTutorGroup = featureTogglesData?.toggles?.ai_tutor_group ?? false;
+
   // 取得按大分類分組的書本列表
   const { data: groupedBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getBooksGroupedBySubject.useQuery(
     undefined,
@@ -105,7 +109,17 @@ function SubjectList({
                 <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
               )}
             </div>
-{/* 助教群答疑按鈕已隱藏 */}
+{/* 助教群答疑按鈕 - 由功能開關控制 */}
+            {showAiTutorGroup && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 shrink-0 border-primary/30 text-primary hover:bg-primary/5"
+                onClick={() => navigate('/home-old')}
+              >
+                🤖 iBrain 助教群
+              </Button>
+            )}
           </div>
         </div>
       </div>
