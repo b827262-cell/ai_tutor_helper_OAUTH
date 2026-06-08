@@ -40,6 +40,7 @@ import {
   smartBookCategories,
   smartBooks as smartBooksTable,
   smartBookEssayQuestions,
+  examSourceQuestions,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -2380,77 +2381,64 @@ ${aiAnswer.slice(0, 1500)}
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const offset = (input.page - 1) * input.pageSize;
-      const results: Array<{
-        id: number;
-        type: "unitqa" | "chapterqa" | "exam" | "review";
-        chapterId?: number | null;
-        chapterTitle?: string | null;
-        questionText: string;
-        options?: Array<{ label: string; text: string; isCorrect?: boolean }> | null;
-        correctAnswer?: string | null;
-        explanation?: string | null;
-        answer?: string | null;
-        pageRef?: number | null;
-        examSetName?: string | null;
-      }> = [];
-      let total = 0;
 
-      // 查詢 lessonPoints 的 classroomQuiz（AI 智能課堂選擇題）
-      // 若傳入父章節 ID，同時查詢其所有子章節的題目
-      let chapterIds: number[] = [];
+      // 從 exam_source_questions 讀取已審核通過的考古題
+      const conditions: SQL[] = [
+        eq(examSourceQuestions.bookId, input.bookId),
+        eq(examSourceQuestions.status, 'approved'),
+      ];
       if (input.chapterId) {
+        // 若指定章節，同時查詢子章節
         const allChapters = await db.select({ id: smartBookChapters.id, parentChapterId: smartBookChapters.parentChapterId })
           .from(smartBookChapters)
           .where(eq(smartBookChapters.bookId, input.bookId));
         const childIds = allChapters.filter(c => c.parentChapterId === input.chapterId).map(c => c.id);
-        chapterIds = [input.chapterId, ...childIds];
+        const chapterIds = [input.chapterId, ...childIds];
+        conditions.push(inArrayDrizzle(examSourceQuestions.chapterId, chapterIds));
       }
-      const lpConditions: SQL[] = [
-        eq(lessonPoints.bookId, input.bookId),
-        eq(lessonPoints.isPublished, 1),
-        sql`${lessonPoints.classroomQuiz} IS NOT NULL`,
-      ];
-      if (chapterIds.length > 0) lpConditions.push(inArrayDrizzle(lessonPoints.chapterId, chapterIds));
-      const countResult = await db.select({ count: count() }).from(lessonPoints).where(and(...lpConditions));
-      total = Number(countResult[0]?.count ?? 0);
+
+      const countResult = await db.select({ count: count() }).from(examSourceQuestions).where(and(...conditions));
+      const total = Number(countResult[0]?.count ?? 0);
+
       const rows = await db
         .select({
-          id: lessonPoints.id,
-          chapterId: lessonPoints.chapterId,
-          question: lessonPoints.question,
-          classroomQuiz: lessonPoints.classroomQuiz,
-          sourcePage: lessonPoints.sourcePage,
+          id: examSourceQuestions.id,
+          chapterId: examSourceQuestions.chapterId,
+          question: examSourceQuestions.question,
+          options: examSourceQuestions.options,
+          correctIndex: examSourceQuestions.correctIndex,
+          explanation: examSourceQuestions.explanation,
+          sourcePage: examSourceQuestions.sourcePage,
+          sourceLabel: examSourceQuestions.sourceLabel,
+          examName: examSourceQuestions.examName,
         })
-        .from(lessonPoints)
-        .where(and(...lpConditions))
-        .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder))
+        .from(examSourceQuestions)
+        .where(and(...conditions))
+        .orderBy(asc(examSourceQuestions.examName), asc(examSourceQuestions.questionNo))
         .limit(input.pageSize)
         .offset(offset);
-      for (const r of rows) {
-        // classroomQuiz 格式：{question, options:[{label,text,explanation}], correctAnswer}
-        const quiz = r.classroomQuiz as any;
-        if (!quiz) continue;
-        const quizQuestion = quiz.question ?? r.question ?? "";
-        const quizOptions = Array.isArray(quiz.options) ? quiz.options.map((o: any) => ({
-          label: o.label ?? '',
-          text: o.text ?? '',
-          isCorrect: o.label === quiz.correctAnswer,
-        })) : null;
-        // 從 options 的 explanation 取第一個作為整體解析
-        const explanation = Array.isArray(quiz.options)
-          ? quiz.options.find((o: any) => o.label === quiz.correctAnswer)?.explanation ?? null
-          : null;
-        results.push({
+
+      const results = rows.map(r => {
+        let opts: string[] = [];
+        try { opts = typeof r.options === 'string' ? JSON.parse(r.options) : (r.options as string[]); } catch {}
+        const parsedOptions = opts.map((text, idx) => ({
+          label: String.fromCharCode(65 + idx),
+          text,
+          isCorrect: idx === r.correctIndex,
+        }));
+        const correctLabel = String.fromCharCode(65 + r.correctIndex);
+        return {
           id: r.id,
-          type: "unitqa",
+          type: "exam" as const,
           chapterId: r.chapterId,
-          questionText: quizQuestion,
-          options: quizOptions,
-          correctAnswer: quiz.correctAnswer ?? null,
-          explanation,
+          questionText: r.question,
+          options: parsedOptions,
+          correctAnswer: correctLabel,
+          explanation: r.explanation ?? null,
           pageRef: r.sourcePage ?? null,
-        });
-      }
+          examSetName: r.sourceLabel ?? r.examName,
+        };
+      });
 
       return { items: results, total };
     }),
@@ -3115,28 +3103,28 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const { smartBookReviewQuestions, smartBookChapters } = await import('../../drizzle/schema');
 
-      // 建立查詢條件
-      const conditions: any[] = [eq(smartBookReviewQuestions.bookId, input.bookId)];
+      // 從 exam_source_questions 讀取已審核通過的考古題，隨機抽題
+      const conditions: SQL[] = [
+        eq(examSourceQuestions.bookId, input.bookId),
+        eq(examSourceQuestions.status, 'approved'),
+      ];
       if (input.chapterId) {
-        conditions.push(eq(smartBookReviewQuestions.chapterId, input.chapterId));
+        conditions.push(eq(examSourceQuestions.chapterId, input.chapterId));
       }
 
-      // 取得所有符合條件的題目（含章節名稱）
       const allRows = await db
         .select({
-          id: smartBookReviewQuestions.id,
-          chapterId: smartBookReviewQuestions.chapterId,
-          chapterTitle: smartBookChapters.title,
-          question: smartBookReviewQuestions.question,
-          options: smartBookReviewQuestions.options,
-          correctIndex: smartBookReviewQuestions.correctIndex,
-          hint: smartBookReviewQuestions.hint,
-          difficulty: smartBookReviewQuestions.difficulty,
+          id: examSourceQuestions.id,
+          chapterId: examSourceQuestions.chapterId,
+          question: examSourceQuestions.question,
+          options: examSourceQuestions.options,
+          correctIndex: examSourceQuestions.correctIndex,
+          explanation: examSourceQuestions.explanation,
+          sourceLabel: examSourceQuestions.sourceLabel,
+          examName: examSourceQuestions.examName,
         })
-        .from(smartBookReviewQuestions)
-        .leftJoin(smartBookChapters, eq(smartBookReviewQuestions.chapterId, smartBookChapters.id))
+        .from(examSourceQuestions)
         .where(and(...conditions));
 
       if (allRows.length === 0) return { questions: [], total: 0 };
@@ -3146,31 +3134,27 @@ ${aiAnswer.slice(0, 1500)}
       const selected = shuffled.slice(0, Math.min(input.count, shuffled.length));
 
       const questions = selected.map(r => {
-        let parsedOptions: Array<{ label: string; text: string }> = [];
-        try {
-          const raw = typeof r.options === 'string' ? JSON.parse(r.options) : r.options;
-          if (Array.isArray(raw)) {
-            parsedOptions = raw.map((o: any, idx: number) => ({
-              label: String.fromCharCode(65 + idx),
-              text: typeof o === 'string' ? o : (o.text ?? o.label ?? String(o)),
-            }));
-          }
-        } catch {}
-        const correctLabel = parsedOptions[r.correctIndex]?.label ?? String.fromCharCode(65 + r.correctIndex);
+        let opts: string[] = [];
+        try { opts = typeof r.options === 'string' ? JSON.parse(r.options) : (r.options as string[]); } catch {}
+        const parsedOptions = opts.map((text, idx) => ({
+          label: String.fromCharCode(65 + idx),
+          text,
+        }));
+        const correctLabel = String.fromCharCode(65 + r.correctIndex);
         return {
           id: r.id,
           chapterId: r.chapterId,
-          chapterTitle: r.chapterTitle ?? '未分類',
+          chapterTitle: r.sourceLabel ?? r.examName ?? '考古題',
           question: r.question,
           options: parsedOptions,
           correctAnswer: correctLabel,
           correctIndex: r.correctIndex,
-          hint: r.hint ?? null,
-          difficulty: r.difficulty ?? 'medium',
+          hint: r.explanation ?? null,
+          difficulty: 'medium',
         };
       });
 
-            return { questions, total: allRows.length };
+      return { questions, total: allRows.length };
     }),
 
   // 儲存書本最後閱讀頁數

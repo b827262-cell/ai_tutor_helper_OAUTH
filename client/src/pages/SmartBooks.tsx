@@ -3128,14 +3128,30 @@ function BookLivePracticeTab({ bookId }: { bookId: number }) {
   const allQuestions = approvedData?.questions ?? [];
   const currentQ = practiceQuestions[currentIdx];
 
+  // 前端選項打亂（每次練習都重新打亂，選項文字一字不漏）
+  const shuffleOptions = (q: any) => {
+    let opts: string[];
+    try {
+      opts = typeof q.options === 'string' ? JSON.parse(q.options) : [...q.options];
+    } catch { return q; }
+    if (!Array.isArray(opts) || opts.length === 0) return q;
+    const correctAnswer = opts[q.correctIndex ?? 0];
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [opts[i], opts[j]] = [opts[j], opts[i]];
+    }
+    return { ...q, options: opts, correctIndex: opts.indexOf(correctAnswer) };
+  };
+
   const startPractice = () => {
     const pool = wrongOnly
       ? allQuestions.filter((q: any) => wrongIds.includes(q.id))
       : allQuestions;
+    // 題目順序打亂
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     const sliced = practiceCount === 'all' ? shuffled : shuffled.slice(0, practiceCount as number);
-    // 每題的選項已在後端 shuffle，前端直接使用
-    setPracticeQuestions(sliced);
+    // 每題選項順序也在前端重新打亂（每次練習都不同）
+    setPracticeQuestions(sliced.map(shuffleOptions));
     setCurrentIdx(0);
     setSelectedOption(null);
     setSubmitted(false);

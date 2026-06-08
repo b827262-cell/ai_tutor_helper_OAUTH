@@ -538,7 +538,7 @@ export default function AdminQuizManager() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(-1 as any)}
+            onClick={() => navigate('/admin/smart-books')}
             className="gap-1 text-gray-600"
           >
             <ArrowLeft className="w-4 h-4" />

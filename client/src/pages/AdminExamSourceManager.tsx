@@ -21,7 +21,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   pending: { label: "待審核", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
@@ -35,8 +35,6 @@ export default function AdminExamSourceManager() {
   const params = useParams<{ bookId: string }>();
   const bookId = parseInt(params.bookId || "0");
   const [, navigate] = useLocation();
-  const { toast } = useToast();
-
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 15;
@@ -49,7 +47,7 @@ export default function AdminExamSourceManager() {
   const [editingQuestion, setEditingQuestion] = useState<any>(null);
 
   // 書本資訊
-  const { data: bookData } = trpc.smartBookAdmin.getById.useQuery({ bookId }, { enabled: !!bookId });
+  const { data: bookData } = trpc.smartBookAdmin.getById.useQuery({ id: bookId }, { enabled: !!bookId });
 
   // 統計
   const { data: stats, refetch: refetchStats } = trpc.examSourceAdmin.getStats.useQuery({ bookId }, { enabled: !!bookId });
@@ -63,45 +61,45 @@ export default function AdminExamSourceManager() {
   // 解析 Markdown
   const parseMutation = trpc.examSourceAdmin.parseFromMarkdown.useMutation({
     onSuccess: (result) => {
-      toast({ title: "解析完成", description: `解析 ${result.pagesProcessed} 頁，找到 ${result.totalParsed} 題，新增 ${result.totalInserted} 題（重複 ${result.totalDuplicate} 題）` });
+      toast.success(`解析完成：${result.pagesProcessed} 頁，找到 ${result.totalParsed} 題，新增 ${result.totalInserted} 題（重複 ${result.totalDuplicate} 題）`);
       setParseDialogOpen(false);
       refetchList();
       refetchStats();
     },
-    onError: (err) => toast({ title: "解析失敗", description: err.message, variant: "destructive" }),
+    onError: (err) => toast.error(`解析失敗：${err.message}`),
   });
 
   // 審核單題
   const reviewMutation = trpc.examSourceAdmin.reviewQuestion.useMutation({
     onSuccess: () => { refetchList(); refetchStats(); },
-    onError: (err) => toast({ title: "操作失敗", description: err.message, variant: "destructive" }),
+    onError: (err) => toast.error(`操作失敗：${err.message}`),
   });
 
   // 批次審核
   const batchReviewMutation = trpc.examSourceAdmin.batchReview.useMutation({
     onSuccess: (result) => {
-      toast({ title: "批次審核完成", description: `已處理 ${result.count} 題` });
+      toast.success(`批次審核完成：已處理 ${result.count} 題`);
       setSelectedIds(new Set());
       refetchList();
       refetchStats();
     },
-    onError: (err) => toast({ title: "批次審核失敗", description: err.message, variant: "destructive" }),
+    onError: (err) => toast.error(`批次審核失敗：${err.message}`),
   });
 
   // 更新題目
   const updateMutation = trpc.examSourceAdmin.updateQuestion.useMutation({
     onSuccess: () => {
-      toast({ title: "已更新" });
+      toast.success("已更新");
       setEditDialogOpen(false);
       refetchList();
     },
-    onError: (err) => toast({ title: "更新失敗", description: err.message, variant: "destructive" }),
+    onError: (err) => toast.error(`更新失敗：${err.message}`),
   });
 
   // 刪除題目
   const deleteMutation = trpc.examSourceAdmin.deleteQuestion.useMutation({
-    onSuccess: () => { refetchList(); refetchStats(); toast({ title: "已刪除" }); },
-    onError: (err) => toast({ title: "刪除失敗", description: err.message, variant: "destructive" }),
+    onSuccess: () => { refetchList(); refetchStats(); toast.success("已刪除"); },
+    onError: (err) => toast.error(`刪除失敗：${err.message}`),
   });
 
   const questions = listData?.questions ?? [];
