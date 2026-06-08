@@ -1249,13 +1249,51 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
     page,
     pageSize: 10,
   }, { enabled: sourceMode === 'book' });
-  const questions = practiceData?.items ?? [];
+  const rawQuestions = practiceData?.items ?? [];
   const practiceTotal = practiceData?.total ?? 0;
+
+  // 書本練習題：每次 data 更新時，對每題選項做一次 shuffle（文字一字不漏，只打亂順序）
+  const questions = useMemo(() => {
+    return rawQuestions.map((q: any) => {
+      if (!q.options || q.options.length === 0) return q;
+      // Fisher-Yates shuffle
+      const shuffled = [...q.options];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      // 重新分配 A/B/C/D label，並找出正確答案的新 label
+      const labels = ['A', 'B', 'C', 'D'];
+      const relabeled = shuffled.map((opt: any, idx: number) => ({ ...opt, label: labels[idx] }));
+      // 找出原正確答案的文字，對應到新 label
+      const origCorrectOption = q.options.find((o: any) => o.label === q.correctAnswer);
+      const newCorrectLabel = origCorrectOption
+        ? (relabeled.find((o: any) => o.text === origCorrectOption.text)?.label ?? q.correctAnswer)
+        : q.correctAnswer;
+      return { ...q, options: relabeled, correctAnswer: newCorrectLabel };
+    });
+  }, [rawQuestions]);
 
   // 模擬考試：當 data 回來後，啟動考試
   useEffect(() => {
     if (mockEnabled && mockExamData && mockExamData.questions.length > 0) {
-      setMockQuestions(mockExamData.questions);
+      // 對每題選項做 shuffle（文字一字不漏，只打亂順序）
+      const shuffledQuestions = mockExamData.questions.map((q: any) => {
+        if (!q.options || q.options.length === 0) return q;
+        const shuffled = [...q.options];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const labels = ['A', 'B', 'C', 'D'];
+        const relabeled = shuffled.map((opt: any, idx: number) => ({ ...opt, label: labels[idx] }));
+        const origCorrectOption = q.options.find((o: any) => o.label === q.correctAnswer);
+        const newCorrectLabel = origCorrectOption
+          ? (relabeled.find((o: any) => o.text === origCorrectOption.text)?.label ?? q.correctAnswer)
+          : q.correctAnswer;
+        return { ...q, options: relabeled, correctAnswer: newCorrectLabel };
+      });
+      setMockQuestions(shuffledQuestions);
       setMockCurrentIdx(0);
       setMockAnswers({});
       setMockQTimer(mockSecondsPerQ);
