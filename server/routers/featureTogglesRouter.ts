@@ -202,6 +202,7 @@ export const featureTogglesRouter = router({
               showQuiz: 'solve',
               showNote: 'notes',
               showHandwriting: 'drawing_notes',
+              showPractice: 'practice',
             };
             for (const [tcKey, tabKey] of Object.entries(keyMap)) {
               if (tc[tcKey] === false) result[tabKey] = false;

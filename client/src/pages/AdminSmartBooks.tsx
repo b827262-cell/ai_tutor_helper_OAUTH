@@ -3182,7 +3182,7 @@ function BookSettingsDialog({
     const qbc = (book as any)?.quickButtonConfig;
     try { return typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {}); } catch { return {}; }
   });
-  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean}>(() => {
+  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean; showPractice?: boolean}>(() => {
     const tc = (book as any)?.tabConfig;
     try { return typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {}); } catch { return {}; }
   });
@@ -3631,6 +3631,7 @@ function BookSettingsDialog({
               { key: 'showQuiz', label: '🏆 智能題庫', defaultOn: true },
               { key: 'showNote', label: '📓 智能筆記', defaultOn: true },
               { key: 'showHandwriting', label: '✏️ 智能手稿', defaultOn: true },
+              { key: 'showPractice', label: '🎯 智能練題', defaultOn: true },
             ].map(({ key, label, defaultOn }) => (
               <div key={key} className="flex items-center justify-between">
                 <span className="text-sm text-green-800">{label}</span>
