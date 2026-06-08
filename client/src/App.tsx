@@ -150,6 +150,7 @@ const AdminWatermarkSettings = lazy(() => import("./pages/AdminWatermarkSettings
 const AdminVoucherRecords = lazy(() => import("./pages/AdminVoucherRecords"));
 const AdminMemberIdentity = lazy(() => import("./pages/AdminMemberIdentity"));
 const AdminContentOverview = lazy(() => import("./pages/AdminContentOverview"));
+const AdminExamSourceManager = lazy(() => import("./pages/AdminExamSourceManager"));
 
 
 function Router() {
@@ -259,6 +260,7 @@ function Router() {
       <Route path="/admin/ai-question-bank" component={AdminAiQuestionBank} />
       <Route path="/ai-question-practice" component={AiQuestionPractice} />
       <Route path="/admin/smart-books/:bookId/qa" component={AdminQAManager} />
+      <Route path="/admin/smart-books/:bookId/exam-source" component={AdminExamSourceManager} />
       <Route path="/admin/smart-books/:bookId/quiz" component={AdminQuizManager} />
       <Route path="/admin/smart-books" component={AdminSmartBooks} />
       <Route path="/admin/smart-solve" component={AdminSmartSolve} />

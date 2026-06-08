@@ -80,6 +80,7 @@ import { pdfImageNotesRouter } from "./routers/pdfImageNotesRouter";
 import { personaBookBindingRouter } from "./routers/personaBookBindingRouter";
 import { adminContentConversationsRouter, adminContentWrongAnswersRouter, adminContentNotesRouter, adminContentHandscriptRouter, adminContentStatsRouter } from "./routers/adminContentOverviewRouter";
 import { askTeacherStudentRouter, askTeacherAdminRouter } from "./routers/askTeacherRouter";
+import { examSourceAdminRouter, examSourceStudentRouter } from "./routers/examSourceRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -291,6 +292,10 @@ export const appRouter = router({
   // ==================== 問老師功能 ====================
   askTeacher: askTeacherStudentRouter,
   askTeacherAdmin: askTeacherAdminRouter,
+
+  // ==================== 考古題活題練習 ====================
+  examSourceAdmin: examSourceAdminRouter,
+  examSource: examSourceStudentRouter,
 
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,

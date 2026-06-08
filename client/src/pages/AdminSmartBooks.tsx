@@ -892,6 +892,15 @@ function ChapterEditor({
                 >
                   <Pencil className="w-3 h-3 mr-1" />題目管理
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs text-amber-700 border-amber-300 hover:bg-amber-50"
+                  onClick={() => navigate(`/admin/smart-books/${bookId}/exam-source`)}
+                  title="管理考古題原題（活題練習用）"
+                >
+                  <BookOpen className="w-3 h-3 mr-1" />考古題管理
+                </Button>
               </div>
             </div>
             {batchGeneratingQuiz && quizAutoGenData !== undefined && (

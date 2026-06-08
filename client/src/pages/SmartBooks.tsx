@@ -3110,6 +3110,238 @@ function BookExamTab({ bookId }: { bookId: number }) {
   );
 }
 
+// ===== 活題練習 Tab =====
+function BookLivePracticeTab({ bookId }: { bookId: number }) {
+  const [mode, setMode] = useState<'list' | 'practice' | 'result'>('list');
+  const [practiceCount, setPracticeCount] = useState<number | 'all'>(10);
+  const [practiceQuestions, setPracticeQuestions] = useState<any[]>([]);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongIds, setWrongIds] = useState<number[]>([]);
+  const [wrongOnly, setWrongOnly] = useState(false);
+
+  const { data: approvedData, isLoading } = trpc.examSource.listApproved.useQuery({ bookId });
+  const recordMutation = trpc.examSource.recordPractice.useMutation();
+
+  const allQuestions = approvedData?.questions ?? [];
+  const currentQ = practiceQuestions[currentIdx];
+
+  const startPractice = () => {
+    const pool = wrongOnly
+      ? allQuestions.filter((q: any) => wrongIds.includes(q.id))
+      : allQuestions;
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    const sliced = practiceCount === 'all' ? shuffled : shuffled.slice(0, practiceCount as number);
+    // 每題的選項已在後端 shuffle，前端直接使用
+    setPracticeQuestions(sliced);
+    setCurrentIdx(0);
+    setSelectedOption(null);
+    setSubmitted(false);
+    setCorrectCount(0);
+    setMode('practice');
+  };
+
+  const handleSubmit = () => {
+    if (selectedOption === null || !currentQ) return;
+    const isCorrect = selectedOption === currentQ.correctIndex;
+    if (isCorrect) setCorrectCount(c => c + 1);
+    else setWrongIds(prev => prev.includes(currentQ.id) ? prev : [...prev, currentQ.id]);
+    recordMutation.mutate({ questionId: currentQ.id, selectedIndex: selectedOption, isCorrect });
+    setSubmitted(true);
+  };
+
+  const handleNext = () => {
+    if (currentIdx < practiceQuestions.length - 1) {
+      setCurrentIdx(i => i + 1);
+      setSelectedOption(null);
+      setSubmitted(false);
+    } else {
+      setMode('result');
+    }
+  };
+
+  const OPTION_LABELS = ['A', 'B', 'C', 'D'];
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-amber-500"></div>
+      </div>
+    );
+  }
+
+  if (allQuestions.length === 0) {
+    return (
+      <div className="text-center py-16 text-gray-400">
+        <span className="text-4xl block mb-3">🔀</span>
+        <p className="font-medium">尚無可用的活題練習</p>
+        <p className="text-sm mt-1">管理員審核考古題後即可開始練習</p>
+      </div>
+    );
+  }
+
+  // 結果頁
+  if (mode === 'result') {
+    const total = practiceQuestions.length;
+    const pct = Math.round((correctCount / total) * 100);
+    return (
+      <div className="space-y-4">
+        <div className="text-center py-8">
+          <div className="text-5xl mb-3">{pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '💪'}</div>
+          <h3 className="text-xl font-bold text-gray-800">練習完成！</h3>
+          <p className="text-gray-500 mt-1">答對 {correctCount} / {total} 題（{pct}%）</p>
+        </div>
+        <div className="flex gap-3">
+          <button
+            onClick={() => { setMode('list'); setWrongOnly(false); }}
+            className="flex-1 py-3 rounded-xl border text-gray-700 font-medium hover:bg-gray-50"
+          >
+            返回選題
+          </button>
+          {wrongIds.length > 0 && (
+            <button
+              onClick={() => { setWrongOnly(true); setMode('list'); }}
+              className="flex-1 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-medium hover:bg-red-100"
+            >
+              ❌ 練習錯題（{wrongIds.length} 題）
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 練習頁
+  if (mode === 'practice' && currentQ) {
+    const options: string[] = Array.isArray(currentQ.options) ? currentQ.options : JSON.parse(currentQ.options || '[]');
+    return (
+      <div className="space-y-4">
+        {/* 進度 */}
+        <div className="flex items-center justify-between text-xs text-gray-500">
+          <span>{currentIdx + 1} / {practiceQuestions.length}</span>
+          {currentQ.sourceLabel && <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded border border-amber-200">{currentQ.sourceLabel}</span>}
+        </div>
+        <div className="w-full bg-gray-100 rounded-full h-1.5">
+          <div className="bg-amber-500 h-1.5 rounded-full transition-all" style={{ width: `${((currentIdx + 1) / practiceQuestions.length) * 100}%` }} />
+        </div>
+
+        {/* 題幹 */}
+        <div className="bg-white rounded-xl border p-4">
+          <p className="text-gray-800 font-medium leading-relaxed">{currentQ.question}</p>
+        </div>
+
+        {/* 選項 */}
+        <div className="space-y-2">
+          {options.map((opt: string, idx: number) => {
+            let cls = 'w-full text-left px-4 py-3 rounded-xl border text-sm font-medium transition-all ';
+            if (!submitted) {
+              cls += selectedOption === idx
+                ? 'bg-amber-50 border-amber-400 text-amber-800'
+                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50';
+            } else {
+              if (idx === currentQ.correctIndex) cls += 'bg-green-50 border-green-400 text-green-800';
+              else if (idx === selectedOption) cls += 'bg-red-50 border-red-400 text-red-700';
+              else cls += 'bg-white border-gray-200 text-gray-400';
+            }
+            return (
+              <button key={idx} className={cls} onClick={() => !submitted && setSelectedOption(idx)} disabled={submitted}>
+                <span className="font-bold mr-2">({OPTION_LABELS[idx]})</span>{opt}
+                {submitted && idx === currentQ.correctIndex && <span className="ml-2 text-green-600">✓</span>}
+                {submitted && idx === selectedOption && idx !== currentQ.correctIndex && <span className="ml-2 text-red-500">✗</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 解析 */}
+        {submitted && currentQ.explanation && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+            <p className="text-xs text-blue-600 font-medium mb-1">📖 解析</p>
+            <p className="text-sm text-blue-800">{currentQ.explanation}</p>
+          </div>
+        )}
+
+        {/* 按鈕 */}
+        {!submitted ? (
+          <button
+            onClick={handleSubmit}
+            disabled={selectedOption === null}
+            className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            確認答案
+          </button>
+        ) : (
+          <button
+            onClick={handleNext}
+            className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-900 text-white font-medium"
+          >
+            {currentIdx < practiceQuestions.length - 1 ? '下一題 →' : '查看結果 🎉'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // 列表頁
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-bold text-gray-800">🔀 活題練習</h3>
+        <span className="text-sm text-gray-500">共 {allQuestions.length} 題可用</span>
+      </div>
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+        <p className="text-sm text-amber-800 font-medium mb-1">什麼是活題練習？</p>
+        <p className="text-xs text-amber-700">選項順序每次隨機打亂，讓你真正理解每個選項的意義，而不是靠位置記憶答案。</p>
+      </div>
+      {wrongIds.length > 0 && (
+        <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl p-3">
+          <span className="text-red-600 text-sm">❌ 錯題本：{wrongIds.length} 題</span>
+          <button
+            onClick={() => { setWrongOnly(true); startPractice(); }}
+            className="ml-auto text-xs text-red-600 border border-red-300 rounded px-2 py-1 hover:bg-red-100"
+          >
+            只練錯題
+          </button>
+          <button
+            onClick={() => setWrongIds([])}
+            className="text-xs text-gray-400 border border-gray-200 rounded px-2 py-1 hover:bg-gray-50"
+          >
+            清除
+          </button>
+        </div>
+      )}
+      <div className="bg-white border rounded-xl p-4 space-y-3">
+        <p className="text-sm font-medium text-gray-700">每次練習題數</p>
+        <div className="flex flex-wrap gap-2">
+          {([10, 20, 30] as const).map(n => (
+            <button
+              key={n}
+              onClick={() => setPracticeCount(n)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                practiceCount === n ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-amber-50'
+              }`}
+            >{n} 題</button>
+          ))}
+          <button
+            onClick={() => setPracticeCount('all')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              practiceCount === 'all' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-amber-50'
+            }`}
+          >全部</button>
+        </div>
+      </div>
+      <button
+        onClick={() => { setWrongOnly(false); startPractice(); }}
+        className="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-base shadow-sm"
+      >
+        🔀 開始活題練習
+      </button>
+    </div>
+  );
+}
+
 // ===== 書本詳情頁（章節列表 + 進度儀表板） =====
 function BookDetail({
   book,
@@ -3124,7 +3356,7 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa' | 'exam'>('chapters');
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz' | 'qa' | 'exam' | 'live-practice'>('chapters');
   // 邊看 PDF 邊寫筆記模式
   const [splitNoteMode, setSplitNoteMode] = useState(false);
   const [splitNotePage, setSplitNotePage] = useState(1);
@@ -3407,6 +3639,17 @@ function BookDetail({
               考古題
             </button>
             <button
+              onClick={() => setActiveTab('live-practice')}
+              className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'live-practice'
+                  ? 'border-amber-600 text-amber-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <span className="text-base">🔀</span>
+              活題練習
+            </button>
+            <button
               onClick={() => setActiveTab('notebook')}
               className={`flex items-center gap-1 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
                 activeTab === 'notebook'
@@ -3569,6 +3812,8 @@ function BookDetail({
           />
         ) : activeTab === 'exam' ? (
           <BookExamTab bookId={book.id} />
+        ) : activeTab === 'live-practice' ? (
+          <BookLivePracticeTab bookId={book.id} />
         ) : (
           <>
             {book.pdfUrl && (

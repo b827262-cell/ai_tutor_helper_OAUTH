@@ -4035,3 +4035,57 @@ export const smartBookEssayQuestions = mysqlTable("smart_book_essay_questions", 
 ]);
 export type SmartBookEssayQuestion = typeof smartBookEssayQuestions.$inferSelect;
 export type InsertSmartBookEssayQuestion = typeof smartBookEssayQuestions.$inferInsert;
+
+// ===== 考古題原題庫（活題練習用）=====
+// 從書本 Markdown 解析出的真實考古題，經後台審核後上架
+export const examSourceQuestions = mysqlTable("exam_source_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),           // 來源書本
+  chapterId: int("chapter_id"),               // 關聯章節（可選）
+  examName: varchar("exam_name", { length: 200 }).notNull(),   // 考試名稱（如：114年初等考試）
+  examYear: int("exam_year"),                 // 考試年度（民國年）
+  questionNo: int("question_no"),             // 題號
+  question: text("question").notNull(),       // 題幹
+  options: json("options").notNull(),         // 選項陣列 ["A...", "B...", "C...", "D..."]
+  correctIndex: int("correct_index").notNull(), // 正確答案索引（0-based）
+  explanation: text("explanation"),           // 解析
+  sourcePage: int("source_page"),             // 來源頁碼
+  sourceLabel: varchar("source_label", { length: 300 }), // 顯示用來源標籤（如：114年初等考試 第40題）
+  status: mysqlEnum("status", ['pending', 'approved', 'rejected']).default('pending').notNull(), // 審核狀態
+  reviewNote: text("review_note"),            // 審核備註
+  reviewedBy: int("reviewed_by"),             // 審核者 ID
+  reviewedAt: timestamp("reviewed_at", { mode: 'string' }),
+  contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("esq_bookId_idx").on(table.bookId),
+  index("esq_chapterId_idx").on(table.chapterId),
+  index("esq_status_idx").on(table.status),
+  index("esq_contentHash_idx").on(table.contentHash),
+  index("esq_bookId_status_idx").on(table.bookId, table.status),
+]);
+export type ExamSourceQuestion = typeof examSourceQuestions.$inferSelect;
+export type InsertExamSourceQuestion = typeof examSourceQuestions.$inferInsert;
+
+// 活題練習記錄（學生答題記錄）
+export const examPracticeRecords = mysqlTable("exam_practice_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  sourceQuestionId: int("source_question_id").notNull(), // 關聯 exam_source_questions
+  // 出題時的選項排列（換選項後的順序）
+  shuffledOptions: json("shuffled_options").notNull(),   // 出題時的選項陣列
+  shuffledCorrectIndex: int("shuffled_correct_index").notNull(), // 換選項後的正確答案索引
+  userAnswer: int("user_answer"),                        // 學生答案（null=未作答）
+  isCorrect: tinyint("is_correct"),                      // 是否答對
+  answeredAt: timestamp("answered_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("epr_userId_bookId_idx").on(table.userId, table.bookId),
+  index("epr_sourceQuestionId_idx").on(table.sourceQuestionId),
+]);
+export type ExamPracticeRecord = typeof examPracticeRecords.$inferSelect;
+export type InsertExamPracticeRecord = typeof examPracticeRecords.$inferInsert;
