@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { examSourceQuestions, pageAiResponseCache, examPracticeRecords } from "../../drizzle/schema";
+import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs } from "../../drizzle/schema";
 import { eq, and, inArray, asc, sql } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import crypto from "crypto";
@@ -116,7 +116,131 @@ ${markdown}`;
 
 export const examSourceAdminRouter = router({
   /**
-   * 解析書本某頁範圍的 Markdown，提取考古題
+   * 開始解析考古題（非同步 job 模式）
+   */
+  startParseJob: adminProcedure
+    .input(z.object({
+      bookId: z.number(),
+      pageStart: z.number().optional(),
+      pageEnd: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const jobId = `exam-parse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await db.insert(previewJobs).values({
+        id: jobId,
+        status: 'pending',
+        inputJson: JSON.stringify(input),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      return { jobId };
+    }),
+
+  /**
+   * 查詢解析進度（輪詢時執行實際工作）
+   */
+  getParseJobStatus: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const rows = await db.select().from(previewJobs).where(eq(previewJobs.id, input.jobId)).limit(1);
+      const job = rows[0];
+      if (!job) return { status: 'error' as const, error: '找不到任務' };
+      if (job.status === 'done') {
+        const result = job.resultJson ? JSON.parse(job.resultJson) : null;
+        return { status: 'done' as const, result, progress: job.progress || '' };
+      }
+      if (job.status === 'error') return { status: 'error' as const, error: job.errorMsg || '未知錯誤' };
+
+      // pending/running 時在這個 request 裡執行工作
+      if ((job.status === 'pending' || job.status === 'running') && job.inputJson) {
+        let jobInput: any;
+        try { jobInput = JSON.parse(job.inputJson); } catch { return { status: 'running' as const, progress: '解析中...' }; }
+
+        // 防止 race condition：只有 pending 狀態才切換為 running
+        if (job.status === 'pending') {
+          const updateResult = await db.update(previewJobs)
+            .set({ status: 'running', progress: '正在準備...', updatedAt: Date.now() })
+            .where(and(eq(previewJobs.id, input.jobId), eq(previewJobs.status, 'pending')));
+          const affected = (updateResult as any)?.[0]?.affectedRows ?? 1;
+          if (affected === 0) return { status: 'running' as const, progress: '正在準備...' };
+        } else {
+          // running 狀態：回傳目前進度
+          return { status: 'running' as const, progress: job.progress || '解析中...' };
+        }
+
+        // 執行實際解析
+        try {
+          const { bookId, pageStart, pageEnd } = jobInput;
+          const pages = await db
+            .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+            .from(pageAiResponseCache)
+            .where(and(
+              eq(pageAiResponseCache.bookId, bookId),
+              eq(pageAiResponseCache.questionType, "page_markdown"),
+            ))
+            .orderBy(asc(pageAiResponseCache.page));
+
+          const filteredPages = pages.filter((p: any) => {
+            if (pageStart && p.page < pageStart) return false;
+            if (pageEnd && p.page > pageEnd) return false;
+            return true;
+          });
+
+          const totalPages = filteredPages.length;
+          let totalParsed = 0;
+          let totalInserted = 0;
+          let totalDuplicate = 0;
+
+          for (let i = 0; i < filteredPages.length; i++) {
+            const pageData = filteredPages[i];
+            await db.update(previewJobs)
+              .set({ progress: `解析中：${i + 1} / ${totalPages} 頁`, updatedAt: Date.now() })
+              .where(eq(previewJobs.id, input.jobId));
+
+            const questions = await parseQuestionsFromMarkdown(pageData.response, pageData.page);
+
+            for (const q of questions) {
+              const hashInput = `${bookId}:${q.question}:${q.options.join("|")}`;
+              const contentHash = crypto.createHash("sha256").update(hashInput).digest("hex");
+              const existing = await db
+                .select({ id: examSourceQuestions.id })
+                .from(examSourceQuestions)
+                .where(eq(examSourceQuestions.contentHash, contentHash))
+                .limit(1);
+              if (existing.length > 0) { totalDuplicate++; continue; }
+              await db.insert(examSourceQuestions).values({
+                bookId, examName: q.examName, examYear: q.examYear,
+                questionNo: q.questionNo, question: q.question,
+                options: q.options, correctIndex: q.correctIndex,
+                explanation: q.explanation, sourcePage: q.sourcePage,
+                sourceLabel: q.sourceLabel, status: "pending", contentHash,
+              });
+              totalInserted++;
+            }
+            totalParsed += questions.length;
+          }
+
+          const result = { pagesProcessed: filteredPages.length, totalParsed, totalInserted, totalDuplicate };
+          await db.update(previewJobs)
+            .set({ status: 'done', progress: `完成！處理 ${filteredPages.length} 頁，新增 ${totalInserted} 題`, resultJson: JSON.stringify(result), updatedAt: Date.now() })
+            .where(eq(previewJobs.id, input.jobId));
+          return { status: 'done' as const, result, progress: `完成！處理 ${filteredPages.length} 頁，新增 ${totalInserted} 題` };
+        } catch (err: any) {
+          await db.update(previewJobs)
+            .set({ status: 'error', errorMsg: err.message || '未知錯誤', updatedAt: Date.now() })
+            .where(eq(previewJobs.id, input.jobId));
+          return { status: 'error' as const, error: err.message || '未知錯誤' };
+        }
+      }
+      return { status: 'running' as const, progress: job.progress || '解析中...' };
+    }),
+
+  /**
+   * 解析書本某頁範圍的 Markdown，提取考古題（舊版，保留相容）
    */
   parseFromMarkdown: adminProcedure
     .input(z.object({

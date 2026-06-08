@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,8 @@ export default function AdminExamSourceManager() {
   const [parsePageEnd, setParsePageEnd] = useState("");
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<any>(null);
+  const [parseJobId, setParseJobId] = useState<string | null>(null);
+  const [parseProgress, setParseProgress] = useState<string>("");
 
   // 書本資訊
   const { data: bookData } = trpc.smartBookAdmin.getById.useQuery({ id: bookId }, { enabled: !!bookId });
@@ -58,16 +60,47 @@ export default function AdminExamSourceManager() {
     { enabled: !!bookId }
   );
 
-  // 解析 Markdown
-  const parseMutation = trpc.examSourceAdmin.parseFromMarkdown.useMutation({
-    onSuccess: (result) => {
-      toast.success(`解析完成：${result.pagesProcessed} 頁，找到 ${result.totalParsed} 題，新增 ${result.totalInserted} 題（重複 ${result.totalDuplicate} 題）`);
+  // 解析 Markdown（新版 job 模式）
+  const startParseJobMutation = trpc.examSourceAdmin.startParseJob.useMutation({
+    onSuccess: (data) => {
+      setParseJobId(data.jobId);
+      setParseProgress('正在準備...');
+    },
+    onError: (err) => toast.error(`啟動解析失敗：${err.message}`),
+  });
+
+  // 輪詢解析進度
+  const { data: parseJobStatus, refetch: refetchParseJob } = trpc.examSourceAdmin.getParseJobStatus.useQuery(
+    { jobId: parseJobId! },
+    { enabled: !!parseJobId, staleTime: 0, refetchInterval: false }
+  );
+
+  // 輪詢進度
+  useEffect(() => {
+    if (!parseJobId) return;
+    if (parseJobStatus?.status === 'running') {
+      setParseProgress(parseJobStatus.progress || '解析中...');
+      const timer = setTimeout(() => refetchParseJob(), 2000);
+      return () => clearTimeout(timer);
+    }
+    if (parseJobStatus?.status === 'done') {
+      const r = parseJobStatus.result;
+      toast.success(`解析完成：${r?.pagesProcessed ?? 0} 頁，找到 ${r?.totalParsed ?? 0} 題，新增 ${r?.totalInserted ?? 0} 題（重複 ${r?.totalDuplicate ?? 0} 題）`);
+      setParseJobId(null);
+      setParseProgress('');
       setParseDialogOpen(false);
       refetchList();
       refetchStats();
-    },
-    onError: (err) => toast.error(`解析失敗：${err.message}`),
-  });
+    }
+    if (parseJobStatus?.status === 'error') {
+      toast.error(`解析失敗：${parseJobStatus.error}`);
+      setParseJobId(null);
+      setParseProgress('');
+    }
+  }, [parseJobStatus, parseJobId]);
+
+  // 舊版 parseMutation（保留相容）
+  const parseMutation = { isPending: false };
 
   // 審核單題
   const reviewMutation = trpc.examSourceAdmin.reviewQuestion.useMutation({
@@ -406,19 +439,35 @@ export default function AdminExamSourceManager() {
               </div>
             </div>
             <p className="text-xs text-gray-400">不填頁碼則解析全書所有頁面（可能需要較長時間）</p>
+            {/* 進度顯示 */}
+            {parseJobId && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-2 text-sm text-amber-700">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{parseProgress || '解析中...'}</span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div className="bg-amber-500 h-2 rounded-full transition-all duration-500" style={{ width: (() => {
+                    const m = parseProgress.match(/(\d+)\s*\/\s*(\d+)/);
+                    if (!m) return parseProgress.includes('完成') ? '100%' : '5%';
+                    return `${Math.round(parseInt(m[1]) / parseInt(m[2]) * 100)}%`;
+                  })() }} />
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setParseDialogOpen(false)}>取消</Button>
+            <Button variant="outline" onClick={() => { setParseDialogOpen(false); setParseJobId(null); setParseProgress(''); }} disabled={!!parseJobId}>取消</Button>
             <Button
-              onClick={() => parseMutation.mutate({
+              onClick={() => startParseJobMutation.mutate({
                 bookId,
                 pageStart: parsePageStart ? parseInt(parsePageStart) : undefined,
                 pageEnd: parsePageEnd ? parseInt(parsePageEnd) : undefined,
               })}
-              disabled={parseMutation.isPending}
+              disabled={!!parseJobId || startParseJobMutation.isPending}
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
-              {parseMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />解析中...</> : "開始解析"}
+              {(parseJobId || startParseJobMutation.isPending) ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />解析中...</> : "開始解析"}
             </Button>
           </DialogFooter>
         </DialogContent>
