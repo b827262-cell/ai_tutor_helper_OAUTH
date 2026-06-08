@@ -9401,6 +9401,110 @@ ${partExample}`;
       .orderBy(asc(smartBookEssayQuestions.chapterId), asc(smartBookEssayQuestions.id));
     return questions;
   }),
+
+  /** 全書一鍵出申論題（對全書所有章節批次生成） */
+  generateBookEssayQuestions: adminProcedure.input(z.object({
+    bookId: z.number(),
+    countPerChapter: z.number().min(1).max(20).default(5),
+    difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    forceRegenerate: z.boolean().default(false),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    const chapters = await db2.select().from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(asc(smartBookChapters.sortOrder));
+    if (chapters.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '書本尚無章節' });
+    // 在背景執行，不阻塞請求
+    setImmediate(async () => {
+      const db3 = await getDb();
+      if (!db3) return;
+      const qCount = input.countPerChapter;
+      let easyCount: number, mediumCount: number, hardCount: number;
+      if (input.difficulty === 'easy') { easyCount = qCount; mediumCount = 0; hardCount = 0; }
+      else if (input.difficulty === 'medium') { easyCount = 0; mediumCount = qCount; hardCount = 0; }
+      else if (input.difficulty === 'hard') { easyCount = 0; mediumCount = 0; hardCount = qCount; }
+      else { easyCount = Math.max(1, Math.round(qCount * 0.3)); hardCount = Math.max(1, Math.round(qCount * 0.2)); mediumCount = Math.max(1, qCount - easyCount - hardCount); }
+      for (const chapter of chapters) {
+        try {
+          if (input.forceRegenerate) {
+            await db3.delete(smartBookEssayQuestions).where(
+              and(eq(smartBookEssayQuestions.bookId, input.bookId), eq(smartBookEssayQuestions.chapterId, chapter.id))
+            );
+          }
+          const existingQuestions = await db3.select({ question: smartBookEssayQuestions.question })
+            .from(smartBookEssayQuestions)
+            .where(and(eq(smartBookEssayQuestions.bookId, input.bookId), eq(smartBookEssayQuestions.chapterId, chapter.id)))
+            .limit(30);
+          const existingQTexts = existingQuestions.map(q => q.question).join('\n');
+          const chapterContent = (chapter as any).markdownContent || (chapter as any).summary || chapter.title;
+          const prompt = `你是一位專業的考試出題老師。請根據以下章節內容，出 ${qCount} 道申論題，每道題必須包含詳細的參考答案（含計算過程如有需要）。
+
+書名：${book.title}
+章節：${chapter.title}
+
+章節內容：
+${chapterContent.slice(0, 6000)}
+
+難度分布要求：
+- 簡單（easy）：${easyCount} 道 — 考察基本概念、定義或簡單計算
+- 中度（medium）：${mediumCount} 道 — 需要理解和應用知識點，有一定計算或分析
+- 困難（hard）：${hardCount} 道 — 需要深度理解、綜合分析或複雜計算
+
+${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：
+${existingQTexts}
+` : ''}要求：
+1. 每題必須考察章節的具體知識點，不能出模糊或常識性問題
+2. 參考答案必須詳細完整，包含解題步驟和計算過程（如適用）
+3. 每道題必須標注難度（difficulty）：easy / medium / hard
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "題目文字（清楚描述問題）",
+      "referenceAnswer": "詳細的參考答案，包含解題步驟",
+      "difficulty": "medium"
+    }
+  ]
+}`;
+          const response = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位專業的考試出題老師，只輸出 JSON，不輸出任何其他文字。' },
+              { role: 'user', content: prompt },
+            ],
+            response_format: { type: 'json_schema', json_schema: { name: 'essay_list', strict: true, schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, referenceAnswer: { type: 'string' }, difficulty: { type: 'string' } }, required: ['question', 'referenceAnswer', 'difficulty'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false } } },
+          });
+          const content = response.choices[0]?.message?.content ?? '{"questions":[]}';
+          const parsed = JSON.parse(content);
+          const items = (parsed.questions ?? []).filter((q: any) => q.question && q.referenceAnswer);
+          for (const item of items) {
+            const hash = createHash('sha256').update(item.question).digest('hex');
+            const existing = await db3.select({ id: smartBookEssayQuestions.id }).from(smartBookEssayQuestions)
+              .where(eq(smartBookEssayQuestions.contentHash, hash)).limit(1);
+            if (existing.length === 0) {
+              const difficultyVal = (['easy','medium','hard'].includes(item.difficulty) ? item.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
+              await db3.insert(smartBookEssayQuestions).values({
+                bookId: input.bookId,
+                chapterId: chapter.id,
+                question: item.question,
+                referenceAnswer: item.referenceAnswer,
+                contentHash: hash,
+                difficulty: difficultyVal,
+              });
+            }
+          }
+        } catch (e) {
+          console.error(`[generateBookEssayQuestions] 章節 ${chapter.id} 出題失敗:`, e);
+        }
+        // 每章間隔 1 秒避免請求過快
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    });
+    return { success: true, total: chapters.length, message: `已開始對 ${chapters.length} 個章節生成申論題，請稍候...` };
+  }),
 });
 
 // ===== 學生路由 =====
