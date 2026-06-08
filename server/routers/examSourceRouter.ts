@@ -220,7 +220,7 @@ export const examSourceAdminRouter = router({
           .select()
           .from(examSourceQuestions)
           .where(and(...conditions))
-          .orderBy(asc(examSourceQuestions.sourcePage), asc(examSourceQuestions.questionNo))
+          .orderBy(asc(examSourceQuestions.examYear), asc(examSourceQuestions.examName), asc(examSourceQuestions.questionNo))
           .limit(pageSize)
           .offset(offset),
         db
