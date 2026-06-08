@@ -36,7 +36,7 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
   const [rotation, setRotation] = useState(0);
   const [displaySize, setDisplaySize] = useState({ w: 0, h: 0 });
   const [imgOffset, setImgOffset] = useState({ left: 0, top: 0 });
-  const [crop, setCrop] = useState<CropBox>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [crop, setCrop] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
 
   // 雙功能選擇：先產生 base64，再讓使用者選擇動作
   const [pendingBase64, setPendingBase64] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     if (!src) return;
     setImgLoaded(false);
     setRotation(0);
-    setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+    setCrop({ x: 0, y: 0, w: 1, h: 1 });
     setPendingBase64(null);
     const img = new Image();
     img.onload = () => {
@@ -348,7 +348,7 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
         </button>
         <span className="text-white/40 text-xs">{rotation}°</span>
         <button
-          onClick={() => setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 })}
+          onClick={() => setCrop({ x: 0, y: 0, w: 1, h: 1 })}
           className="ml-auto text-white/50 text-xs hover:text-white/80"
         >
           重置框
