@@ -2014,6 +2014,8 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       bookId: z.number(),
       questionsPerChapter: z.number().min(1).max(30).default(5),
       replaceExisting: z.boolean().default(false),
+      quizMode: z.enum(['option_swap', 'variation']).default('variation'), // 換選項 or 變化題
+      difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -2044,6 +2046,9 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
 
       const jobId = `quiz-md-${input.bookId}-${Date.now()}`;
       const qCount = input.questionsPerChapter;
+      const quizMode = input.quizMode;
+      const difficulty = input.difficulty;
+      const difficultyLabel = difficulty === 'easy' ? '簡單（基礎概念，直接考定義或基本原則）' : difficulty === 'hard' ? '困難（需要深度理解、計算或綜合分析）' : '中等（需要理解概念並能應用）';
 
       // 初始化進度
       quizGenProgressMap.set(input.bookId, {
@@ -2132,20 +2137,35 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
               .limit(50);
             const existingQTexts = existingQs.map(q => q.question).join('\n');
 
-            const prompt = `你是一位出題老師，請根據以下書本章節的內容出 ${qCount} 道選擇題（四選一）作為複習測驗。
+            // 根據 quizMode 決定 prompt 策略
+            const modeInstruction = quizMode === 'option_swap'
+              ? `出題模式：【換選項模式】
+- 請根據章節內容出 ${qCount} 道選擇題
+- 題目題幹要考察章節中的重要知識點
+- 重點要求：四個選項（ABCD）必須全部重新設計，不得使用書中原有的選項文字
+- 干擾選項要有迷惑性，讓學生必須真正理解才能選出正確答案
+- 難度：${difficultyLabel}`
+              : `出題模式：【變化題模式】
+- 請根據章節內容出 ${qCount} 道選擇題
+- 改變題目中的數字、情境或問法，出相似但不同的新題目
+- 核心概念相同，但題目的具體情境、數字或角度要有所變化
+- 難度：${difficultyLabel}`;
+
+            const prompt = `你是一位出題老師，請根據以下書本章節的內容出選擇題（四選一）作為複習測驗。
 
 書名：${book.title}
 章節：${chapter.title}
+
+${modeInstruction}
 
 章節內容（Markdown 格式）：
 ${markdownContent}
 
 ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
-要求：
+基本要求：
 1. 題目必須完全根據上方章節內容出題，不得超出範圍
 2. 四個選項中只有一個正確答案
 3. 提供簡短的解析說明（hint），說明正確答案的依據
-4. 難度適中，適合學生複習
 
 請以 JSON 格式回傳：
 {

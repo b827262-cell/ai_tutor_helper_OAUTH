@@ -4811,6 +4811,7 @@ ${chapterText}
     count: z.number().min(1).max(30).default(10),
     forceRegenerate: z.boolean().default(false),
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    quizMode: z.enum(['variation', 'option_swap']).default('variation'),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -4845,11 +4846,16 @@ ${chapterText}
       hardCount = Math.max(1, Math.round(qCount * 0.2));
       mediumCount = qCount - easyCount - hardCount;
     }
+    const quizModeDesc = input.quizMode === 'option_swap'
+      ? `【換選項模式】保留書本中原有的題目題幹，但重新設計 ABCD 四個選項（干擾選項要全部換新，不能與書本原題選項相同），讓學生無法靠背選項作答。`
+      : `【變化題模式】改變題目中的數字、情境或角度，出相似但不同的新題目，不能直接複製書本原題。`;
     const prompt = `你是一位出題老師，請根據以下資訊出 ${qCount} 道選擇題（四選一）作為本章節的複習測驗。
 
 書名：${book.title}
 章節：${chapter.title}
 內容摘要：${(chapter as any).summary ?? ''}
+
+出題模式：${quizModeDesc}
 
 難度分布要求：
 - 簡單（easy）：${easyCount} 道 — 直接考察基本概念、定義，答案在書本中明確提到
