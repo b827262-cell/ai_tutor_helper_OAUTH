@@ -39,6 +39,7 @@ import {
   smartBookProgress,
   smartBookCategories,
   smartBooks as smartBooksTable,
+  smartBookEssayQuestions,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -5166,5 +5167,25 @@ ${chapterText || "（無文字內容）"}
         if (result?.[0]?.affectedRows > 0) inserted++;
       }
       return { success: true, count: inserted, questions: aiQuestions };
+    }),
+
+  /** 取得章節申論題（學生端） */
+  getChapterEssayQuestions: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = input.chapterId
+        ? and(eq(smartBookEssayQuestions.bookId, input.bookId), eq(smartBookEssayQuestions.chapterId, input.chapterId))
+        : eq(smartBookEssayQuestions.bookId, input.bookId);
+      const questions = await db
+        .select()
+        .from(smartBookEssayQuestions)
+        .where(conditions)
+        .orderBy(asc(smartBookEssayQuestions.chapterId), asc(smartBookEssayQuestions.id));
+      return questions;
     }),
 });

@@ -1196,7 +1196,7 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subjectName?: string; bookTitle?: string }) {
   // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam'>('book');
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay'>('book');
   // 模擬考試 state
   const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
   const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
@@ -1231,6 +1231,15 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
   const [wrongBookIncludeResolved, setWrongBookIncludeResolved] = useState(false);
   const [wrongBookResolved, setWrongBookResolved] = useState<Record<number, boolean>>({});
   const [savedToNotes, setSavedToNotes] = useState<Record<number, boolean>>({});
+
+  // 申論題相關
+  const [essayChapterId, setEssayChapterId] = useState<number | undefined>(undefined);
+  const [essayRevealed, setEssayRevealed] = useState<Record<number, boolean>>({});
+  const { data: essayQuestionsData, isLoading: essayLoading } = trpc.tutorChat.getChapterEssayQuestions.useQuery(
+    { bookId, chapterId: essayChapterId },
+    { enabled: sourceMode === 'essay', staleTime: 30 * 1000 }
+  );
+  const essayQuestions = essayQuestionsData ?? [];
 
   const { data: chapters = [] } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const { data: practiceData, isLoading } = trpc.tutorChat.getPracticeQuestions.useQuery({
@@ -1452,6 +1461,14 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             }`}
           >
             📌 我的錯題本
+          </button>
+          <button
+            onClick={() => { setSourceMode('essay'); setEssayChapterId(undefined); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'essay' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            ✍️ 申論題
           </button>
         </div>
 
@@ -2040,6 +2057,74 @@ function PracticeTab({ bookId, subjectName, bookTitle }: { bookId: number; subje
             </div>
           )}
         </div>
+        )}
+
+        {/* ── 申論題 ── */}
+        {sourceMode === 'essay' && (
+          <div className="space-y-4">
+            {/* 章節筛選 */}
+            <div className="flex flex-wrap gap-2 items-center">
+              {chapters.length > 0 && (
+                <select
+                  className="text-xs border border-border rounded-lg px-2 py-1 bg-background"
+                  value={essayChapterId ?? ""}
+                  onChange={(e) => { setEssayChapterId(e.target.value ? parseInt(e.target.value) : undefined); setEssayRevealed({}); }}
+                >
+                  <option value="">全部章節</option>
+                  {chapters.filter((c) => !c.parentChapterId).map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* 申論題列表 */}
+            {essayLoading ? (
+              <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            ) : essayQuestions.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <div className="text-4xl mb-3">✍️</div>
+                <p>此節尚無申論題</p>
+                <p className="text-xs mt-1">請老師在後台為此章節生成申論題</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {essayQuestions.map((q, idx) => {
+                  const isRevealed = essayRevealed[q.id];
+                  const diffColor = q.difficulty === 'easy' ? 'bg-green-100 text-green-700' : q.difficulty === 'hard' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700';
+                  const diffLabel = q.difficulty === 'easy' ? '簡單' : q.difficulty === 'hard' ? '困難' : '中等';
+                  return (
+                    <div key={q.id} className="border border-border rounded-2xl p-4 bg-card space-y-3">
+                      <div className="flex items-start gap-2 flex-wrap">
+                        <span className="text-xs text-muted-foreground font-medium mt-0.5">Q{idx + 1}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${diffColor}`}>{diffLabel}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">申論題</span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground leading-relaxed">{q.question}</p>
+
+                      {/* 參考答案展開按鈕 */}
+                      <div>
+                        <button
+                          className="text-xs text-primary underline flex items-center gap-1"
+                          onClick={() => setEssayRevealed(p => ({ ...p, [q.id]: !p[q.id] }))}
+                        >
+                          {isRevealed
+                            ? <><span>▲</span>收起參考答案</>
+                            : <><span>▼</span>查看參考答案</>}
+                        </button>
+                        {isRevealed && q.referenceAnswer && (
+                          <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-900 leading-relaxed">
+                            <span className="font-semibold text-blue-700">📝 參考答案：</span>
+                            <div className="mt-1 whitespace-pre-wrap">{q.referenceAnswer}</div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
 
         {/* ── 我的錯題本 ── */}

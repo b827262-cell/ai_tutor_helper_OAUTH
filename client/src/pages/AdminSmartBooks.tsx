@@ -498,6 +498,28 @@ function ChapterEditor({
   const [singleQACount, setSingleQACount] = useState(5);
   // 一鍵生成選擇題
   const [generatingQuestionsId, setGeneratingQuestionsId] = useState<number | null>(null);
+  // ===== 申論題相關 =====
+  const [showSingleChapterEssayDialog, setShowSingleChapterEssayDialog] = useState<{ chapterId: number; title: string } | null>(null);
+  const [singleChapterEssayCount, setSingleChapterEssayCount] = useState<number>(() => {
+    return parseInt(localStorage.getItem('singleChapterEssayCount') || '3', 10);
+  });
+  const [singleChapterEssayDifficulty, setSingleChapterEssayDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() => {
+    return (localStorage.getItem('singleChapterEssayDifficulty') as any) || 'medium';
+  });
+  const [generatingEssayId, setGeneratingEssayId] = useState<number | null>(null);
+  const generateChapterEssayQuestions = trpc.smartBookAdmin.generateChapterEssayQuestions.useMutation({
+    onSuccess: (data, vars) => {
+      setGeneratingEssayId(null);
+      refetchEssayCounts();
+      toast.success(`申論題生成完成！新增 ${data.inserted} 題（共 ${data.total} 題）`);
+    },
+    onError: (err) => { setGeneratingEssayId(null); toast.error('申論題生成失敗：' + err.message); },
+  });
+  const { data: essayCountsData, refetch: refetchEssayCounts } = trpc.smartBookAdmin.getBookEssayQuestionCounts.useQuery(
+    { bookId },
+    { staleTime: 30 * 1000 }
+  );
+
   const generateChapterQuestions = trpc.smartBookAdmin.generateChapterQuestions.useMutation({
     onSuccess: (data, vars) => {
       setGeneratingQuestionsId(null);
@@ -1058,6 +1080,15 @@ function ChapterEditor({
                                 {reviewQuizCountsData.counts[ch.id]}題
                               </button>
                             )}
+                            {/* 申論題數量標籤 */}
+                            {essayCountsData?.counts[ch.id] != null && essayCountsData.counts[ch.id] > 0 && (
+                              <span
+                                className="text-xs px-1.5 py-0.5 rounded shrink-0 bg-blue-100 text-blue-700"
+                                title="申論題數量"
+                              >
+                                申{essayCountsData.counts[ch.id]}題
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -1113,6 +1144,21 @@ function ChapterEditor({
                               {generatingQuestionsId === ch.id
                                 ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 : <BookOpenCheck className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
+                          {/* AI 出申論題按鈕 */}
+                          {!hasSubs && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-blue-500 hover:text-blue-700"
+                              onClick={() => setShowSingleChapterEssayDialog({ chapterId: ch.id, title: ch.title })}
+                              disabled={generatingEssayId === ch.id}
+                              title="AI 出申論題（可選難度與題數）"
+                            >
+                              {generatingEssayId === ch.id
+                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                : <FileText className="w-3.5 h-3.5" />}
                             </Button>
                           )}
                           <Button
@@ -1405,6 +1451,15 @@ function ChapterEditor({
                                 {reviewQuizCountsData.counts[st.id]}題
                               </button>
                             )}
+                            {/* 申論題數量標籤 */}
+                            {essayCountsData?.counts[st.id] != null && essayCountsData.counts[st.id] > 0 && (
+                              <span
+                                className="text-xs px-1 py-0.5 rounded shrink-0 bg-blue-100 text-blue-700"
+                                title="申論題數量"
+                              >
+                                申{essayCountsData.counts[st.id]}題
+                              </span>
+                            )}
                           </div>
                           {/* 頁碼顯示（可 inline 編輯） */}
                           {editingSubPageId === st.id ? (
@@ -1534,6 +1589,19 @@ function ChapterEditor({
                           {generatingQuestionsId === st.id
                             ? <Loader2 className="w-3 h-3 animate-spin" />
                             : <BookOpenCheck className="w-3 h-3" />}
+                        </Button>
+                        {/* AI 出申論題按鈕 */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-blue-500 hover:text-blue-700 shrink-0"
+                          onClick={() => setShowSingleChapterEssayDialog({ chapterId: st.id, title: st.title })}
+                          disabled={generatingEssayId === st.id}
+                          title="AI 出申論題（可選難度與題數）"
+                        >
+                          {generatingEssayId === st.id
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : <FileText className="w-3 h-3" />}
                         </Button>
                         <Button
                           variant="ghost"
@@ -2170,6 +2238,97 @@ function ChapterEditor({
           </DialogContent>
         </Dialog>
       )}
+      {/* 申論題出題 Dialog */}
+      {showSingleChapterEssayDialog && (
+        <Dialog open onOpenChange={() => setShowSingleChapterEssayDialog(null)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-600" />
+                <span className="truncate">{showSingleChapterEssayDialog.title}</span>
+              </DialogTitle>
+              <p className="text-xs text-gray-500 mt-1">AI 出申論題</p>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              {/* 題數選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">出題數量</p>
+                <div className="flex items-center gap-2">
+                  <div className="flex gap-1.5 flex-wrap">
+                    {[2, 3, 5, 8, 10].map(n => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => { setSingleChapterEssayCount(n); localStorage.setItem('singleChapterEssayCount', String(n)); }}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-all ${
+                          singleChapterEssayCount === n
+                            ? 'bg-blue-500 text-white border-blue-500'
+                            : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
+                        }`}
+                      >
+                        {n} 題
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number" min={1} max={20} value={singleChapterEssayCount}
+                    onChange={e => { const v = Math.min(20, Math.max(1, parseInt(e.target.value) || 3)); setSingleChapterEssayCount(v); localStorage.setItem('singleChapterEssayCount', String(v)); }}
+                    className="ml-1 w-12 border rounded px-1 text-center text-xs h-7"
+                  />
+                </div>
+              </div>
+              {/* 難度選擇 */}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-gray-700">考題難度</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {([
+                    { value: 'easy' as const, label: '簡單', activeClass: 'bg-green-500 text-white border-green-500', inactiveClass: 'bg-green-50 border-green-300 text-green-700', desc: '基礎概念' },
+                    { value: 'medium' as const, label: '中等', activeClass: 'bg-yellow-500 text-white border-yellow-500', inactiveClass: 'bg-yellow-50 border-yellow-300 text-yellow-700', desc: '理解應用' },
+                    { value: 'hard' as const, label: '困難', activeClass: 'bg-red-500 text-white border-red-500', inactiveClass: 'bg-red-50 border-red-300 text-red-700', desc: '深度分析' },
+                    { value: 'mixed' as const, label: '混合', activeClass: 'bg-purple-500 text-white border-purple-500', inactiveClass: 'bg-purple-50 border-purple-300 text-purple-700', desc: '易中難均衡' },
+                  ]).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => { setSingleChapterEssayDifficulty(opt.value); localStorage.setItem('singleChapterEssayDifficulty', opt.value); }}
+                      className={`flex flex-col items-center py-2 px-1 rounded-lg border-2 text-xs font-medium transition-all ${
+                        singleChapterEssayDifficulty === opt.value ? opt.activeClass : opt.inactiveClass
+                      }`}
+                    >
+                      <span className="font-bold">{opt.label}</span>
+                      <span className="text-[10px] opacity-80 mt-0.5">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">• 申論題含詳細參考答案，學生可自行展開查看</p>
+              <p className="text-xs text-gray-500">• 選擇會自動記住，下次開啟時自動帶入</p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowSingleChapterEssayDialog(null)}>取消</Button>
+              <Button
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+                disabled={generateChapterEssayQuestions.isPending}
+                onClick={() => {
+                  const { chapterId } = showSingleChapterEssayDialog!;
+                  setShowSingleChapterEssayDialog(null);
+                  setGeneratingEssayId(chapterId);
+                  generateChapterEssayQuestions.mutate({
+                    bookId,
+                    chapterId,
+                    count: singleChapterEssayCount,
+                    difficulty: singleChapterEssayDifficulty,
+                    forceRegenerate: false,
+                  });
+                }}
+              >
+                {generateChapterEssayQuestions.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />生成中...</> : '確定開始'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* 題目管理 Modal */}
       {showQuizManager && (
         <Dialog open onOpenChange={(open) => { if (!open) { setShowQuizManager(false); setQuizManagerEditId(null); } }}>

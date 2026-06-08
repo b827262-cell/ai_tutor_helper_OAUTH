@@ -4011,3 +4011,24 @@ export const askTeacherQuestions = mysqlTable("ask_teacher_questions", {
 });
 export type AskTeacherQuestion = typeof askTeacherQuestions.$inferSelect;
 export type InsertAskTeacherQuestion = typeof askTeacherQuestions.$inferInsert;
+
+// ===== 智能書本申論題庫（2026-06-08）=====
+// 每本書每章節的 AI 生成申論題庫（含參考答案）
+export const smartBookEssayQuestions = mysqlTable("smart_book_essay_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  question: text("question").notNull(),              // 題目
+  referenceAnswer: text("reference_answer").notNull(), // 參考答案（含計算過程）
+  difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium').notNull(), // 難度
+  contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash（question）
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbeq_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+  index("sbeq_contentHash_idx").on(table.contentHash),
+  index("sbeq_difficulty_idx").on(table.difficulty),
+]);
+export type SmartBookEssayQuestion = typeof smartBookEssayQuestions.$inferSelect;
+export type InsertSmartBookEssayQuestion = typeof smartBookEssayQuestions.$inferInsert;
