@@ -6030,9 +6030,21 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   }
 
   // 一鍵全書流程出題設定
-  const [pipelineQuizMode, setPipelineQuizMode] = useState<'option_swap' | 'variation'>('variation');
+  const [pipelineQuizMode, setPipelineQuizMode] = useState<'option_swap' | 'variation' | 'both'>('variation');
   const [pipelineDifficulty, setPipelineDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed');
   const [pipelineQuestionsPerChapter, setPipelineQuestionsPerChapter] = useState<number>(5);
+  // 一鍵全書流程出題類型
+  const [pipelineQuizTypes, setPipelineQuizTypes] = useState<{ multiple: boolean; essay: boolean }>(() => {
+    const saved = localStorage.getItem('pipelineQuizTypes');
+    if (saved) { try { return JSON.parse(saved); } catch {} }
+    return { multiple: true, essay: true };
+  });
+  const [pipelineEssayCountPerChapter, setPipelineEssayCountPerChapter] = useState<number>(() =>
+    parseInt(localStorage.getItem('pipelineEssayCountPerChapter') || '3', 10)
+  );
+  const [pipelineEssayDifficulty, setPipelineEssayDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>(() =>
+    (localStorage.getItem('pipelineEssayDifficulty') as any) || 'mixed'
+  );
 
   const autoGenerateQuizFromMarkdown = trpc.smartBookLearningAdmin.autoGenerateQuizFromMarkdown.useMutation();
   const { data: quizMdProgress, refetch: refetchQuizMdProgress } = trpc.smartBookLearningAdmin.getQuizGenFromMarkdownProgress.useQuery(
@@ -6225,7 +6237,34 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         console.log('[DEBUG] allMdBookIds:', JSON.stringify(debugInfo.allMdBookIds));
       } catch (e) { console.log('[DEBUG] error:', e); }
 
-      await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: pipelineQuestionsPerChapter, replaceExisting: false, quizMode: pipelineQuizMode, difficulty: pipelineDifficulty });
+      // 根據出題類型决定要出哪種題
+      if (pipelineQuizTypes.multiple) {
+        if (pipelineQuizMode === 'both') {
+          // 兩者都出：先出變化題，再出換選項，題數各一半
+          const halfCount = Math.max(1, Math.floor(pipelineQuestionsPerChapter / 2));
+          await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: halfCount, replaceExisting: false, quizMode: 'variation', difficulty: pipelineDifficulty });
+          // 第二次呼叫換選項
+          await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: halfCount, replaceExisting: false, quizMode: 'option_swap', difficulty: pipelineDifficulty });
+        } else {
+          await autoGenerateQuizFromMarkdown.mutateAsync({ bookId, questionsPerChapter: pipelineQuestionsPerChapter, replaceExisting: false, quizMode: pipelineQuizMode, difficulty: pipelineDifficulty });
+        }
+      }
+      if (pipelineQuizTypes.essay) {
+        // 申論題是背景執行，不需要輪詢
+        generateBookEssayQuestions.mutate({ bookId, countPerChapter: pipelineEssayCountPerChapter, difficulty: pipelineEssayDifficulty });
+      }
+      if (!pipelineQuizTypes.multiple) {
+        // 如果只出申論題，跳過選擇題輪詢，直接完成
+        const quizStepSec2 = Math.round((Date.now() - pipelineStepStartRef.current) / 1000);
+        setPipelineStepTimes(prev => ({ ...prev, quiz: quizStepSec2 }));
+        const totalSec2 = Math.round((Date.now() - pipelineStartRef.current) / 1000);
+        setPipelineTotalTime(totalSec2);
+        stopPipelineTimer();
+        setPipelineStep('done');
+        setPipelineRunning(false);
+        utils.smartBookLearningAdmin.getChapterReviewQuizCounts.invalidate({ bookId });
+        return;
+      }
       // 後端已啟動背景出題，開始主動輪詢等待完成
       let quizDone = false;
       let pollCount = 0;
@@ -6721,52 +6760,128 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                   </div>
                   {/* 出題設定 */}
                   <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-3">
-                    <p className="text-xs font-semibold text-amber-800">步驟 3 《AI 出題》設定</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-xs text-gray-600 block mb-1">出題模式</label>
-                        <select
-                          className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
-                          value={pipelineQuizMode}
-                          onChange={e => setPipelineQuizMode(e.target.value as 'option_swap' | 'variation')}
+                    <p className="text-xs font-semibold text-amber-800">步驟 3 「AI 出題」設定</p>
+
+                    {/* 出題類型勾選 */}
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1.5">出題類型（可多選）</label>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { const n = { ...pipelineQuizTypes, multiple: !pipelineQuizTypes.multiple }; setPipelineQuizTypes(n); localStorage.setItem('pipelineQuizTypes', JSON.stringify(n)); }}
+                          className={`flex-1 flex items-center gap-1.5 px-3 py-2 rounded-lg border-2 text-xs font-medium transition-all ${
+                            pipelineQuizTypes.multiple ? 'bg-green-50 border-green-500 text-green-700' : 'bg-gray-50 border-gray-200 text-gray-400'
+                          }`}
                         >
-                          <option value="variation">變化題</option>
-                          <option value="option_swap">換選項</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-600 block mb-1">難易度</label>
-                        <select
-                          className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
-                          value={pipelineDifficulty}
-                          onChange={e => setPipelineDifficulty(e.target.value as 'easy' | 'medium' | 'hard' | 'mixed')}
+                          <div className={`w-3.5 h-3.5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                            pipelineQuizTypes.multiple ? 'bg-green-500 border-green-500' : 'border-gray-300'
+                          }`}>{pipelineQuizTypes.multiple && <span className="text-white text-[9px] font-bold">✓</span>}</div>
+                          <BookOpenCheck className="w-3.5 h-3.5" />選擇題
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { const n = { ...pipelineQuizTypes, essay: !pipelineQuizTypes.essay }; setPipelineQuizTypes(n); localStorage.setItem('pipelineQuizTypes', JSON.stringify(n)); }}
+                          className={`flex-1 flex items-center gap-1.5 px-3 py-2 rounded-lg border-2 text-xs font-medium transition-all ${
+                            pipelineQuizTypes.essay ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-gray-50 border-gray-200 text-gray-400'
+                          }`}
                         >
-                          <option value="easy">簡單</option>
-                          <option value="medium">中等</option>
-                          <option value="hard">困難</option>
-                          <option value="mixed">混合</option>
-                        </select>
+                          <div className={`w-3.5 h-3.5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                            pipelineQuizTypes.essay ? 'bg-blue-500 border-blue-500' : 'border-gray-300'
+                          }`}>{pipelineQuizTypes.essay && <span className="text-white text-[9px] font-bold">✓</span>}</div>
+                          <FileText className="w-3.5 h-3.5" />申論題
+                        </button>
                       </div>
-                      <div>
-                        <label className="text-xs text-gray-600 block mb-1">每章題數</label>
-                        <select
-                          className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
-                          value={pipelineQuestionsPerChapter}
-                          onChange={e => setPipelineQuestionsPerChapter(Number(e.target.value))}
-                        >
-                          {[3, 5, 8, 10, 15, 20].map(n => (
-                            <option key={n} value={n}>{n} 題</option>
-                          ))}
-                        </select>
-                      </div>
+                      {!pipelineQuizTypes.multiple && !pipelineQuizTypes.essay && (
+                        <p className="text-xs text-red-500 mt-1">請至少勾選一種題型</p>
+                      )}
                     </div>
-                    <p className="text-xs text-amber-700">
-                      {pipelineQuizMode === 'variation' ? '變化題：改變題目中的數字或情境，出相似但不同的新題目' : '換選項：保留原題題幹，重新設計 ABCD 選項'}
-                    </p>
+
+                    {/* 選擇題設定 */}
+                    {pipelineQuizTypes.multiple && (
+                      <div className="space-y-2 pt-1 border-t border-amber-200">
+                        <p className="text-xs text-green-700 font-medium pt-1">選擇題設定</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-xs text-gray-600 block mb-1">出題模式</label>
+                            <select
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+                              value={pipelineQuizMode}
+                              onChange={e => setPipelineQuizMode(e.target.value as 'option_swap' | 'variation' | 'both')}
+                            >
+                              <option value="variation">變化題</option>
+                              <option value="option_swap">換選項</option>
+                              <option value="both">兩者都出</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs text-gray-600 block mb-1">難易度</label>
+                            <select
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+                              value={pipelineDifficulty}
+                              onChange={e => setPipelineDifficulty(e.target.value as 'easy' | 'medium' | 'hard' | 'mixed')}
+                            >
+                              <option value="easy">簡單</option>
+                              <option value="medium">中等</option>
+                              <option value="hard">困難</option>
+                              <option value="mixed">混合</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs text-gray-600 block mb-1">每章題數</label>
+                            <select
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+                              value={pipelineQuestionsPerChapter}
+                              onChange={e => setPipelineQuestionsPerChapter(Number(e.target.value))}
+                            >
+                              {[3, 5, 8, 10, 15, 20].map(n => (
+                                <option key={n} value={n}>{n} 題</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <p className="text-xs text-amber-600">
+                          {pipelineQuizMode === 'variation' ? '變化題：改變題目中的數字或情境，出相似但不同的新題目' : pipelineQuizMode === 'option_swap' ? '換選項：保留原題題帹，重新設計 ABCD 選項' : '兩者都出：同時生成變化題和換選項，題數各一半'}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* 申論題設定 */}
+                    {pipelineQuizTypes.essay && (
+                      <div className="space-y-2 pt-1 border-t border-amber-200">
+                        <p className="text-xs text-blue-700 font-medium pt-1">申論題設定</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-xs text-gray-600 block mb-1">每章題數</label>
+                            <select
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+                              value={pipelineEssayCountPerChapter}
+                              onChange={e => { const n = Number(e.target.value); setPipelineEssayCountPerChapter(n); localStorage.setItem('pipelineEssayCountPerChapter', String(n)); }}
+                            >
+                              {[2, 3, 5, 8, 10].map(n => (
+                                <option key={n} value={n}>{n} 題</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs text-gray-600 block mb-1">難易度</label>
+                            <select
+                              className="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+                              value={pipelineEssayDifficulty}
+                              onChange={e => { setPipelineEssayDifficulty(e.target.value as any); localStorage.setItem('pipelineEssayDifficulty', e.target.value); }}
+                            >
+                              <option value="easy">簡單</option>
+                              <option value="medium">中等</option>
+                              <option value="hard">困難</option>
+                              <option value="mixed">混合</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <Button variant="outline" size="sm" onClick={() => setShowPipelineDialog(false)}>取消</Button>
-                    <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => startFullPipeline()}>
+                    <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white" disabled={!pipelineQuizTypes.multiple && !pipelineQuizTypes.essay} onClick={() => startFullPipeline()}>
                       <Zap className="w-4 h-4 mr-1" />開始執行
                     </Button>
                   </div>
@@ -6797,7 +6912,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                       <p className="text-lg font-bold text-amber-700">{pipelineStepTimes.quiz !== null ? formatSec(pipelineStepTimes.quiz) : '-'}</p>
                     </div>
                   </div>
-                  <p className="text-xs text-gray-500 text-center">共生成 {pipelineQuizGenerated} 題選擇題</p>
+                  <p className="text-xs text-gray-500 text-center">
+                    {pipelineQuizTypes.multiple && `選擇題共生成 ${pipelineQuizGenerated} 題`}
+                    {pipelineQuizTypes.multiple && pipelineQuizTypes.essay && ' · '}
+                    {pipelineQuizTypes.essay && '申論題背景生成中'}
+                  </p>
                   <div className="flex justify-end">
                     <Button size="sm" onClick={() => { setShowPipelineDialog(false); setPipelineStep('idle'); }}>關閉</Button>
                   </div>
