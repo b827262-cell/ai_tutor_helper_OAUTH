@@ -1245,6 +1245,13 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     if (isTabVisible && !isTabVisible('essay') && sourceMode === 'essay') {
       setSourceMode('book');
     }
+    // 書本練習題被隱藏時，若目前在書本練習題模式則自動切回第一個可用的 tab
+    if (isTabVisible && !isTabVisible('practice_book') && sourceMode === 'book') {
+      if (isTabVisible('practice_linked_exam')) setSourceMode('linked_exam');
+      else if (isTabVisible('practice_mock')) setSourceMode('mock');
+      else if (isTabVisible('practice_wrongbook')) setSourceMode('wrongbook');
+      else if (isTabVisible('essay')) setSourceMode('essay');
+    }
   }, [isTabVisible, sourceMode]);
   const { data: essayQuestionsData, isLoading: essayLoading } = trpc.tutorChat.getChapterEssayQuestions.useQuery(
     { bookId, chapterId: essayChapterId },
@@ -1810,8 +1817,8 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           </div>
         )}
 
-        {/* 書本練習題篩選列 */}
-        {sourceMode === 'book' && (
+        {/* 書本練習題篩選列（practice_book toggle 開啟時才顯示） */}
+        {sourceMode === 'book' && (isTabVisible ? isTabVisible('practice_book') : true) && (
           <div className="flex flex-wrap gap-2 items-center">
             {chapters.length > 0 && (
               <select
