@@ -2715,6 +2715,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
+  // ChaptersTab 自己的 tutorTabToggles（不能使用父層的 isTabVisible）
+  const { data: chaptersTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
+    { bookId: bookId || undefined },
+    { enabled: !!bookId, staleTime: 0, refetchOnMount: 'always' }
+  );
+  const isTabVisible = (key: string): boolean => chaptersTabToggles?.toggles?.[key] ?? true;
+
   // PDF 遮答案功能
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
