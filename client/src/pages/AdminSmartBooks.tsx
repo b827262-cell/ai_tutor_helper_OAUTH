@@ -321,6 +321,7 @@ function ChapterEditor({
   isPollingPageCache,
   pageCacheProgress,
   setShowPageCacheDialog,
+  onShowCleanPreview,
 }: {
   bookId: number;
   totalPages: number;
@@ -331,6 +332,7 @@ function ChapterEditor({
   isPollingPageCache: boolean;
   pageCacheProgress: { current: number; total: number; success: number; skipped: number; failed: number; status: string } | undefined;
   setShowPageCacheDialog: (open: boolean) => void;
+  onShowCleanPreview?: () => void;
 }) {
   // ===== 頁面快取內容預覽 =====
   const [showCacheListDialog, setShowCacheListDialog] = useState(false);
@@ -905,7 +907,7 @@ function ChapterEditor({
                   size="sm"
                   variant="outline"
                   className="h-7 text-xs text-purple-700 border-purple-300 hover:bg-purple-50"
-                  onClick={() => setShowCleanPreview(true)}
+                  onClick={() => onShowCleanPreview?.()}
                   title="預覽考古題 MD 格式清洗效果，確認後再套用"
                 >
                   <Eraser className="w-3 h-3 mr-1" />預覽清洗
@@ -8014,6 +8016,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             isPollingPageCache={isPollingPageCache}
             pageCacheProgress={pageCacheProgress}
             setShowPageCacheDialog={setShowPageCacheDialog}
+            onShowCleanPreview={() => setShowCleanPreview(true)}
           />
         </div>
       </div>
