@@ -80,7 +80,7 @@ const TUTORS: {
     name: '嚴格學長',
     tag: '🎓',
     desc: '要求精確，邏輯嚴謹',
-    avatar: '/manus-storage/criminal_law_tutor_cropped_v1_42fa53d9.png',
+    avatar: '/manus-storage/criminal_law_tutor_nobg_v1_8b3bbb66.png',
     color: 'from-slate-50 to-slate-100 border-slate-200 hover:border-slate-400',
   },
   {
