@@ -2611,6 +2611,10 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   practiceLinkedExamEnabled: tinyint("practice_linked_exam_enabled").default(1).notNull(), // 考古題練習
   // 智能筆記子功能開關（0=關閉，1=開啟）
   noteAskTeacherEnabled: tinyint("note_ask_teacher_enabled").default(1).notNull(), // 還是想問老師
+  // PDF 遮答案功能開關（0=關閉，1=開啟）
+  enableAnswerMask: tinyint("enable_answer_mask").default(0).notNull(),
+  // 整理整章重點按鈕開關（0=關閉，1=開啟）
+  enableChapterSummaryBtn: tinyint("enable_chapter_summary_btn").default(0).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
@@ -4130,3 +4134,19 @@ export const examSourceQuestionExcludes = mysqlTable("exam_source_question_exclu
 ]);
 export type ExamSourceQuestionExclude = typeof examSourceQuestionExcludes.$inferSelect;
 export type InsertExamSourceQuestionExclude = typeof examSourceQuestionExcludes.$inferInsert;
+
+// PDF 遮答案遮罩（學生框選的遮罩區域，每頁獨立儲存）
+export const pdfAnswerMasks = mysqlTable("pdf_answer_masks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  page: int("page").notNull(),
+  // masks: JSON array of { id, x, y, width, height } (百分比單位，相對於 PDF 容器)
+  masks: text("masks").notNull().default("[]"),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("pam_userId_bookId_idx").on(table.userId, table.bookId),
+  uniqueIndex("pam_unique_idx").on(table.userId, table.bookId, table.page),
+]);
+export type PdfAnswerMask = typeof pdfAnswerMasks.$inferSelect;
+export type InsertPdfAnswerMask = typeof pdfAnswerMasks.$inferInsert;

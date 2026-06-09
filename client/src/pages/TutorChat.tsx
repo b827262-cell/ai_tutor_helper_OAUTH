@@ -2715,6 +2715,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightLineWidth, setHighlightLineWidth] = useState(20);
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
+  // PDF 遮答案功能
+  const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
+  const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
+  const [revealedMasks, setRevealedMasks] = useState<Set<string>>(new Set()); // 暫時揭開的遮罩 id
+  const maskDrawingRef = React.useRef<{startX: number; startY: number; currentX: number; currentY: number; isDrawing: boolean} | null>(null);
+  const pdfContainerRef = React.useRef<HTMLDivElement | null>(null);
+  // 整理整章重點開關
+  const [isChapterSummaryOpen, setIsChapterSummaryOpen] = useState(false);
+  const [chapterSummaryContent, setChapterSummaryContent] = useState<string>('');
+  const [isLoadingChapterSummary, setIsLoadingChapterSummary] = useState(false);
+
   // 右側 AI 問答區字體大小（12-16px，預設 14px）
   const [localFontSize, setLocalFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("bookChatFontSize");
@@ -3309,6 +3320,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const saveHighlightsMutation = trpc.pdfHighlights.saveHighlights.useMutation();
   const clearHighlightsMutation = trpc.pdfHighlights.clearHighlights.useMutation();
   const clearAllHighlightsMutation = trpc.pdfHighlights.clearAllHighlights.useMutation();
+  // PDF 遮答案 mutations
+  const saveMaskMutation = trpc.smartBookLearning.saveMask.useMutation();
+  const deleteMaskMutation = trpc.smartBookLearning.deleteMask.useMutation();
+  const { data: bookMasksData, refetch: refetchBookMasks } = trpc.smartBookLearning.getBookMasks.useQuery(
+    { bookId: parseInt(bookId ?? '0') },
+    { enabled: !!bookId && isTabVisible('enable_answer_mask'), staleTime: Infinity }
+  );
   const { data: savedHighlights } = trpc.pdfHighlights.getHighlights.useQuery(
     { bookId: bookId ?? 0 },
     { enabled: !!bookId, staleTime: Infinity } // Infinity: 只在 bookId 變化時重新查詢，避免 mutation 後自動重查覆蓋已畫的標記
@@ -3335,6 +3353,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setPageHighlights({});
     }
   }, [savedHighlights, bookId]);
+
+  // bookMasksData 載入時更新 pageMasks
+  React.useEffect(() => {
+    if (bookMasksData?.masksByPage) {
+      setPageMasks(bookMasksData.masksByPage);
+    }
+  }, [bookMasksData]);
+
   const handleHighlightsChange = React.useCallback((marks: HighlightMark[], skipUndo = false) => {
     // 推入 undo stack：儲存變更前的快照（限制 50 層防止記憶體溢出）
     if (!skipUndo) {
@@ -4048,6 +4074,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 ))}
               </div>
             )}
+            {/* 遮答案按鈕（只在 enable_answer_mask 開啟時顯示） */}
+            {isTabVisible('enable_answer_mask') && (
+              <button
+                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                  isMaskMode
+                    ? 'bg-red-500 text-white border-red-500'
+                    : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-300'
+                }`}
+                onClick={() => setIsMaskMode(v => !v)}
+                title={isMaskMode ? '退出遮罩模式' : '進入遮罩模式（框選要遮住的答案區域）'}
+              >
+                <span>🚫 遮答案</span>
+              </button>
+            )}
             <button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
                 showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
@@ -4334,6 +4374,114 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           />
 
           {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
+
+          {/* PDF 遮答案 Overlay（遮罩模式框選 + 驗答案遮罩顯示） */}
+          {isTabVisible('enable_answer_mask') && (
+            <div
+              ref={pdfContainerRef}
+              className="absolute inset-0 pointer-events-none"
+              style={{ zIndex: 10 }}
+            >
+              {/* 驗答案遮罩：顯示已儲存的遮罩 */}
+              {(pageMasks[currentPage] ?? []).map(mask => (
+                <div
+                  key={mask.id}
+                  className="absolute cursor-pointer pointer-events-auto"
+                  style={{
+                    left: `${mask.x}%`,
+                    top: `${mask.y}%`,
+                    width: `${mask.width}%`,
+                    height: `${mask.height}%`,
+                    backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(30, 30, 30, 0.85)',
+                    border: revealedMasks.has(mask.id) ? '2px dashed rgba(239,68,68,0.6)' : '2px solid rgba(239,68,68,0.4)',
+                    borderRadius: '2px',
+                    transition: 'background-color 0.2s',
+                  }}
+                  onClick={() => {
+                    setRevealedMasks(prev => {
+                      const next = new Set(prev);
+                      if (next.has(mask.id)) next.delete(mask.id);
+                      else next.add(mask.id);
+                      return next;
+                    });
+                  }}
+                  title={revealedMasks.has(mask.id) ? '點擊恢復遮住' : '點擊暫時揭開答案'}
+                >
+                  {revealedMasks.has(mask.id) && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-xs text-red-400 bg-white/80 px-1 rounded">點擊恢復</span>
+                    </div>
+                  )}
+                  {!revealedMasks.has(mask.id) && isMaskMode && (
+                    <button
+                      className="absolute -top-2 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] flex items-center justify-center leading-none pointer-events-auto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const bookIdNum = parseInt(bookId ?? '0');
+                        const newMasks = (pageMasks[currentPage] ?? []).filter(m => m.id !== mask.id);
+                        setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+                        saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
+                      }}
+                      title="刪除此遮罩"
+                    >×</button>
+                  )}
+                </div>
+              ))}
+
+              {/* 框選遮罩區域（遮罩模式下可互動） */}
+              {isMaskMode && (
+                <div
+                  className="absolute inset-0 pointer-events-auto"
+                  style={{ cursor: 'crosshair', zIndex: 11 }}
+                  onMouseDown={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = ((e.clientX - rect.left) / rect.width) * 100;
+                    const y = ((e.clientY - rect.top) / rect.height) * 100;
+                    maskDrawingRef.current = { startX: x, startY: y, currentX: x, currentY: y, isDrawing: true };
+                  }}
+                  onMouseMove={(e) => {
+                    if (!maskDrawingRef.current?.isDrawing) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = ((e.clientX - rect.left) / rect.width) * 100;
+                    const y = ((e.clientY - rect.top) / rect.height) * 100;
+                    maskDrawingRef.current = { ...maskDrawingRef.current, currentX: x, currentY: y };
+                    // 觸發重渲染（用 forceUpdate 模擬）
+                    setPageMasks(prev => ({ ...prev }));
+                  }}
+                  onMouseUp={(e) => {
+                    if (!maskDrawingRef.current?.isDrawing) return;
+                    const { startX, startY, currentX, currentY } = maskDrawingRef.current;
+                    maskDrawingRef.current = null;
+                    const x = Math.min(startX, currentX);
+                    const y = Math.min(startY, currentY);
+                    const width = Math.abs(currentX - startX);
+                    const height = Math.abs(currentY - startY);
+                    if (width < 1 || height < 1) return; // 忽略太小的框選
+                    const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, x, y, width, height };
+                    const bookIdNum = parseInt(bookId ?? '0');
+                    const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
+                    setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+                    saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
+                  }}
+                >
+                  {/* 正在框選中的預覽矩形 */}
+                  {maskDrawingRef.current?.isDrawing && (() => {
+                    const { startX, startY, currentX, currentY } = maskDrawingRef.current;
+                    const x = Math.min(startX, currentX);
+                    const y = Math.min(startY, currentY);
+                    const width = Math.abs(currentX - startX);
+                    const height = Math.abs(currentY - startY);
+                    return (
+                      <div
+                        className="absolute border-2 border-red-500"
+                        style={{ left: `${x}%`, top: `${y}%`, width: `${width}%`, height: `${height}%`, backgroundColor: 'rgba(239,68,68,0.2)' }}
+                      />
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -4756,7 +4904,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
-                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容，並標注考試重點`, quickType: 'summary' },
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary' },
                 { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example' },
               ].map(({ label, q, quickType }) => (
                 <button
@@ -4794,6 +4942,39 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   }}
                 >{label}</button>
               ))}
+              {/* 整理整章重點按鈕（只在 enable_chapter_summary_btn 開啟時顯示） */}
+              {isTabVisible('enable_chapter_summary_btn') && selectedChapterId && (
+                <button
+                  className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
+                    isChapterSummaryOpen
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                  }`}
+                  disabled={isLoadingChapterSummary}
+                  onClick={async () => {
+                    if (isChapterSummaryOpen) {
+                      setIsChapterSummaryOpen(false);
+                      return;
+                    }
+                    setIsLoadingChapterSummary(true);
+                    try {
+                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-4).map(m => ({ role: m.role, content: m.content }));
+                      const q = `請幫我整理這一章節的所有重點，包含重要概念、公式、定義和考試重點，請用清晰的標題和条列方式呈現`;
+                      setChatMessages(prev => [...prev,
+                        { role: 'user', content: q, createdAt: Date.now() },
+                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                      ]);
+                      setIsAsking(true);
+                      splitAskMutation.mutate({ bookId, question: q, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage, quickType: 'chapter_summary' });
+                    } finally {
+                      setIsLoadingChapterSummary(false);
+                    }
+                  }}
+                >
+                  {isLoadingChapterSummary ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📝 '}
+                  整理整章重點
+                </button>
+              )}
               {/* 本章有考題？按鈕 */}
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"

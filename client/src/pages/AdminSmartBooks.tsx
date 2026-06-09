@@ -3332,6 +3332,10 @@ function BookSettingsDialog({
   // (practice state 已在上方宣告)
   // 智能筆記子功能開關
   const [noteAskTeacherEnabled, setNoteAskTeacherEnabled] = useState(true);
+  // PDF 遮答案功能開關
+  const [enableAnswerMask, setEnableAnswerMask] = useState(false);
+  // 整理整章重點按鈕開關
+  const [enableChapterSummaryBtn, setEnableChapterSummaryBtn] = useState(false);
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -3382,6 +3386,8 @@ function BookSettingsDialog({
       setPracticeEssayEnabled(s.essayEnabled !== 0);
       setPracticeLinkedExamEnabled(s.practiceLinkedExamEnabled !== 0);
       setNoteAskTeacherEnabled(s.noteAskTeacherEnabled !== 0);
+      setEnableAnswerMask(s.enableAnswerMask !== 0);
+      setEnableChapterSummaryBtn(s.enableChapterSummaryBtn !== 0);
     }
   }, [settingsQuery.data]);
 
@@ -3434,6 +3440,8 @@ function BookSettingsDialog({
       settingsPayload.essayEnabled = practiceEssayEnabled;
       settingsPayload.practiceLinkedExamEnabled = practiceLinkedExamEnabled;
       settingsPayload.noteAskTeacherEnabled = noteAskTeacherEnabled;
+      settingsPayload.enableAnswerMask = enableAnswerMask;
+      settingsPayload.enableChapterSummaryBtn = enableChapterSummaryBtn;
       updateSettingsMutation.mutate(settingsPayload);
       updateBook.mutate({
         id: book.id,
@@ -3838,6 +3846,25 @@ function BookSettingsDialog({
                 )}
               </div>
             ))}
+          </div>
+
+          {/* PDF 遮答案 + 整理整章重點按鈕 */}
+          <div className="rounded-lg border border-orange-100 bg-orange-50 px-4 py-3 space-y-2">
+            <Label className="text-sm font-medium text-orange-900">📚 PDF 學習功能</Label>
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-sm text-orange-800">🚫 遮答案功能</span>
+                <p className="text-xs text-orange-600 mt-0.5">開啟後學生可在 PDF 上框選要遮住的答案區域，每頁獨立記憶</p>
+              </div>
+              <Switch checked={enableAnswerMask} onCheckedChange={setEnableAnswerMask} />
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-sm text-orange-800">📝 整理整章重點按鈕</span>
+                <p className="text-xs text-orange-600 mt-0.5">開啟後學生可在筆記頁點擊「整理整章重點」，展開/收合章節重點整理</p>
+              </div>
+              <Switch checked={enableChapterSummaryBtn} onCheckedChange={setEnableChapterSummaryBtn} />
+            </div>
           </div>
 
           {/* MD 共用搜尋 */}

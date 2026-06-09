@@ -24,6 +24,7 @@ import {
   pageAiResponseCache,
   users,
   examSourceQuestions,
+  pdfAnswerMasks,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
@@ -1439,6 +1440,9 @@ export const smartBookLearningAdminRouter = router({
       practiceMockEnabled: z.boolean().optional(), // 模擬考子頁簽
       practiceWrongbookEnabled: z.boolean().optional(), // 错題本子頁簽
       practiceLinkedExamEnabled: z.boolean().optional(), // 考古題練習子頁簽
+      noteAskTeacherEnabled: z.boolean().optional(), // 還是想問老師
+      enableAnswerMask: z.boolean().optional(), // PDF 遮答案功能
+      enableChapterSummaryBtn: z.boolean().optional(), // 整理整章重點按鈕
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1462,6 +1466,9 @@ export const smartBookLearningAdminRouter = router({
       if (input.practiceMockEnabled !== undefined) updates.practiceMockEnabled = input.practiceMockEnabled ? 1 : 0;
       if (input.practiceWrongbookEnabled !== undefined) updates.practiceWrongbookEnabled = input.practiceWrongbookEnabled ? 1 : 0;
       if (input.practiceLinkedExamEnabled !== undefined) updates.practiceLinkedExamEnabled = input.practiceLinkedExamEnabled ? 1 : 0;
+      if (input.noteAskTeacherEnabled !== undefined) updates.noteAskTeacherEnabled = input.noteAskTeacherEnabled ? 1 : 0;
+      if (input.enableAnswerMask !== undefined) updates.enableAnswerMask = input.enableAnswerMask ? 1 : 0;
+      if (input.enableChapterSummaryBtn !== undefined) updates.enableChapterSummaryBtn = input.enableChapterSummaryBtn ? 1 : 0;
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };
@@ -2452,6 +2459,110 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         .where(eq(pageAiResponseCache.questionType, 'page_markdown'))
         .limit(20);
       return { bookId: input.bookId, chapters, cachePages, allMdBookIds };
+    }),
+
+  // ===========================
+  // PDF 遮答案遮罩 CRUD
+  // ===========================
+  saveMask: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      page: z.number(),
+      masks: z.array(z.object({
+        id: z.string(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number(),
+        height: z.number(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const masksJson = JSON.stringify(input.masks);
+      const now = Date.now();
+      const [existing] = await db
+        .select({ id: pdfAnswerMasks.id })
+        .from(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+          eq(pdfAnswerMasks.page, input.page),
+        ))
+        .limit(1);
+      if (existing) {
+        await db.update(pdfAnswerMasks)
+          .set({ masks: masksJson, updatedAt: now })
+          .where(eq(pdfAnswerMasks.id, existing.id));
+      } else {
+        await db.insert(pdfAnswerMasks).values({
+          userId: ctx.user.id,
+          bookId: input.bookId,
+          page: input.page,
+          masks: masksJson,
+          updatedAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
+  getMasks: protectedProcedure
+    .input(z.object({ bookId: z.number(), page: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [row] = await db
+        .select()
+        .from(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+          eq(pdfAnswerMasks.page, input.page),
+        ))
+        .limit(1);
+      if (!row) return { masks: [] };
+      try {
+        return { masks: JSON.parse(row.masks || '[]') };
+      } catch {
+        return { masks: [] };
+      }
+    }),
+
+  getBookMasks: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const rows = await db
+        .select()
+        .from(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+        ));
+      const result: Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>> = {};
+      for (const row of rows) {
+        try {
+          result[row.page] = JSON.parse(row.masks || '[]');
+        } catch {
+          result[row.page] = [];
+        }
+      }
+      return { masksByPage: result };
+    }),
+
+  deleteMask: protectedProcedure
+    .input(z.object({ bookId: z.number(), page: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.delete(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+          eq(pdfAnswerMasks.page, input.page),
+        ));
+      return { success: true };
     }),
 
 });

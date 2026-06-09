@@ -218,6 +218,8 @@ export const featureTogglesRouter = router({
               practiceWrongbookEnabled: smartBookSettings.practiceWrongbookEnabled,
               practiceLinkedExamEnabled: smartBookSettings.practiceLinkedExamEnabled,
               noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled,
+              enableAnswerMask: smartBookSettings.enableAnswerMask,
+              enableChapterSummaryBtn: smartBookSettings.enableChapterSummaryBtn,
             })
             .from(smartBookSettings)
             .where(eq(smartBookSettings.bookId, input.bookId))
@@ -227,13 +229,16 @@ export const featureTogglesRouter = router({
             if (bookSettings.quizEnabled === 0) result['practice'] = false;
             // essayEnabled = 0 時隱藏申論題按鈕
             result['essay'] = bookSettings.essayEnabled !== 0;
-            // 練題子頁簽開關（預設全開）
+            // 練題子頁簼開關（預設全開）
             result['practice_book'] = bookSettings.practiceBookEnabled !== 0;
             result['practice_mock'] = bookSettings.practiceMockEnabled !== 0;
             result['practice_wrongbook'] = bookSettings.practiceWrongbookEnabled !== 0;
             result['practice_linked_exam'] = bookSettings.practiceLinkedExamEnabled !== 0;
             // 筆記子功能開關
             result['note_ask_teacher'] = bookSettings.noteAskTeacherEnabled !== 0;
+            // PDF 學習功能開關
+            result['enable_answer_mask'] = bookSettings.enableAnswerMask !== 0;
+            result['enable_chapter_summary_btn'] = bookSettings.enableChapterSummaryBtn !== 0;
           }
         } catch (e) {
           console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);
