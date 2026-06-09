@@ -964,6 +964,8 @@ type QuizQuestion = {
   options: string[];
   correctIndex: number;
   hint?: string | null;
+  sourceInfo?: string | null;
+  quizMode?: string | null;
 };
 
 type QuizMode = 'select' | 'doing' | 'result';
@@ -1492,6 +1494,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                   )}
                   <p className="text-xs text-green-700 font-medium">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {stripOptionPrefix(q.options[q.correctIndex])}</p>
                   {q.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded px-2 py-1">💡 {q.hint}</p>}
+                  {q.sourceInfo && <p className="text-xs text-purple-600 bg-purple-50 rounded px-2 py-1">📌 原題來源：{q.sourceInfo}</p>}
                 </div>
               </div>
             );

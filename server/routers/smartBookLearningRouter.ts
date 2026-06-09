@@ -23,6 +23,7 @@ import {
   smartBookReviewQuestions,
   pageAiResponseCache,
   users,
+  examSourceQuestions,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
@@ -1862,17 +1863,56 @@ ${chapterContent}
                   eq(smartBookReviewQuestions.chapterId, chapter.id),
                 ))
                 .limit(50);
-              const existingQTexts = existingQuestions.map(q => q.question).join('\n');
-
+                            const existingQTexts = existingQuestions.map(q => q.question).join('\n');
               // 決定要出哪些模式
               const modesToGenerate: Array<'variation' | 'option_swap'> = input.quizMode === 'both'
                 ? ['variation', 'option_swap']
                 : [input.quizMode];
               const qCountPerMode = input.quizMode === 'both' ? Math.max(1, Math.ceil(qCount / 2)) : qCount;
 
-              for (const currentMode of modesToGenerate) {
-                const modeQCount = qCountPerMode;
+              // ===== 查詢此章節的考古題（approved 狀態）=====
+              const examSourceQs = await db
+                .select({
+                  id: examSourceQuestions.id,
+                  examName: examSourceQuestions.examName,
+                  questionNo: examSourceQuestions.questionNo,
+                  question: examSourceQuestions.question,
+                  options: examSourceQuestions.options,
+                  correctIndex: examSourceQuestions.correctIndex,
+                  explanation: examSourceQuestions.explanation,
+                  sourcePage: examSourceQuestions.sourcePage,
+                  sourceLabel: examSourceQuestions.sourceLabel,
+                })
+                .from(examSourceQuestions)
+                .where(and(
+                  eq(examSourceQuestions.bookId, input.bookId),
+                  eq(examSourceQuestions.chapterId, chapter.id),
+                  eq(examSourceQuestions.status, 'approved'),
+                ))
+                .limit(50);
 
+              // 若此章節無考古題，跳過不出題
+              if (examSourceQs.length === 0) {
+                console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 無考古題，跳過`);
+                continue;
+              }
+
+              // 組合考古題原題文字（提供給 AI 作為出題來源）
+              const examSourceText = examSourceQs.map((q, idx) => {
+                const opts = (q.options as string[]).map((o, i) => `  ${String.fromCharCode(65+i)}. ${o}`).join('\n');
+                const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
+                const pageInfo = q.sourcePage ? `（PDF第${q.sourcePage}頁）` : '';
+                return `【原題 ${idx+1}】來源：${label}${pageInfo}\n題目：${q.question}\n選項：\n${opts}\n正確答案：${String.fromCharCode(65 + q.correctIndex)}\n解析：${q.explanation || ''}\n`;
+              }).join('\n---\n');
+
+              // 建立來源對照表（用於存入 sourceInfo）
+              const sourceInfoMap = examSourceQs.map(q => {
+                const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
+                return q.sourcePage ? `${label}（PDF第${q.sourcePage}頁）` : label;
+              });
+
+              for (const currentMode of modesToGenerate) {
+                const modeQCount = Math.min(qCountPerMode, examSourceQs.length); // 不超過考古題數量
                 // 依難度設定分布
                 let easyCount: number, mediumCount: number, hardCount: number;
                 if (input.difficulty === 'easy') {
@@ -1887,29 +1927,26 @@ ${chapterContent}
                   hardCount = Math.max(1, Math.round(modeQCount * 0.2));
                   mediumCount = modeQCount - easyCount - hardCount;
                 }
-
                 const modeDesc = currentMode === 'variation'
-                  ? '變化題（改變題目中的數字、情境或條件，出相似但不同的新題目）'
+                  ? '變化題（根據原題改變數字、情境或條件，出相似但不同的新題目，不能直接複製原題）'
                   : '換選項（保留原題題幹，重新設計 ABCD 選項，讓干擾選項更有迷惑性）';
-
-                const prompt = `你是一位出題老師，請根據以下資訊出 ${modeQCount} 道選擇題（四選一）作為本章節的複習測驗。
-
+                const prompt = `你是一位出題老師，請根據以下考古題原題，出 ${modeQCount} 道選擇題（四選一）作為本章節的複習測驗。
 書名：${book.title}
 章節：${chapter.title}
 出題模式：${modeDesc}
-
 難度分布要求：
-- 簡單（easy）：${easyCount} 道 — 直接考察基本概念、定義，答案在書本中明確提到
-- 中度（medium）：${mediumCount} 道 — 需要理解和應用知識點，有一定思考量
-- 困難（hard）：${hardCount} 道 — 需要深度理解、比較分析或綜合判斷
+- 簡單（easy）：${easyCount} 道
+- 中度（medium）：${mediumCount} 道
+- 困難（hard）：${hardCount} 道
 
+【考古題原題（請以這些題目為基礎出題）】
+${examSourceText}
 ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
 要求：
-1. 每題必須考察書本的具體知識點，不能出模糊或常識性問題
+1. 每道新題必須對應一道原題，在 sourceRef 欄位填入對應的「原題序號」（如：1、2、3...）
 2. 四個選項中只有一個正確答案
 3. 提供簡短的解析說明（hint）
 4. 每道題必須標注難度（difficulty）：easy / medium / hard
-
 請以 JSON 格式回傳，格式如下：
 {
   "questions": [
@@ -1918,7 +1955,8 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
       "correctIndex": 0,
       "hint": "解析說明",
-      "difficulty": "medium"
+      "difficulty": "medium",
+      "sourceRef": 1
     }
   ]
 }`;
@@ -1946,8 +1984,9 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                                 correctIndex: { type: 'integer' },
                                 hint: { type: 'string' },
                                 difficulty: { type: 'string' },
+                                sourceRef: { type: 'integer' },
                               },
-                              required: ['question', 'options', 'correctIndex', 'hint', 'difficulty'],
+                              required: ['question', 'options', 'correctIndex', 'hint', 'difficulty', 'sourceRef'],
                               additionalProperties: false,
                             },
                           },
@@ -1959,7 +1998,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   },
                 });
 
-                let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string }> = [];
+                let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string; sourceRef?: number }> = [];
                 try {
                   const raw = llmResponse.choices?.[0]?.message?.content || '{}';
                   const parsed = JSON.parse(raw);
@@ -1987,6 +2026,9 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                   if (existing) continue;
 
                   const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
+                  // 從 sourceRef 取得來源資訊（1-based index）
+                  const srcIdx = (q.sourceRef ?? 1) - 1;
+                  const sourceInfo = sourceInfoMap[srcIdx] ?? sourceInfoMap[0] ?? undefined;
                   await db.insert(smartBookReviewQuestions).values({
                     bookId: input.bookId,
                     chapterId: chapter.id,
@@ -1997,6 +2039,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
                     difficulty: difficultyVal,
                     quizMode: currentMode,
                     contentHash,
+                    sourceInfo,
                   });
                   totalGenerated++;
                 }
