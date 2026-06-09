@@ -385,16 +385,16 @@ export default function AdminExamSourceManager() {
                         <div className="text-gray-400">第 {q.sourcePage} 頁</div>
                       </td>
                       <td className="px-3 py-2">
-                        <div className="font-medium text-gray-800 line-clamp-2">{q.question}</div>
+                        <div className="font-medium text-gray-800 line-clamp-2 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: q.question || '' }} />
                         <div className="mt-1 flex flex-wrap gap-1">
                           {options.map((opt: string, idx: number) => (
                             <span key={idx} className={`text-xs px-1.5 py-0.5 rounded ${idx === q.correctIndex ? "bg-green-100 text-green-700 font-medium" : "bg-gray-100 text-gray-600"}`}>
-                              ({OPTION_LABELS[idx]}) {opt}
+                              ({OPTION_LABELS[idx]}) <span dangerouslySetInnerHTML={{ __html: opt || '' }} />
                             </span>
                           ))}
                         </div>
                         {q.explanation && (
-                          <div className="mt-1 text-xs text-gray-500 line-clamp-1">解析：{q.explanation}</div>
+                          <div className="mt-1 text-xs text-gray-500 line-clamp-1">解析：<span dangerouslySetInnerHTML={{ __html: q.explanation || '' }} /></div>
                         )}
                       </td>
                       <td className="px-3 py-2">
