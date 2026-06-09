@@ -3193,12 +3193,7 @@ function BookSettingsDialog({
   const [practiceEssayEnabled, setPracticeEssayEnabled] = useState(true);
   const [practiceLinkedExamEnabled, setPracticeLinkedExamEnabled] = useState(true);
 
-  // 智能練題子頁簽開關
-  const [practiceBookEnabled, setPracticeBookEnabled] = useState(true);
-  const [practiceMockEnabled, setPracticeMockEnabled] = useState(true);
-  const [practiceWrongbookEnabled, setPracticeWrongbookEnabled] = useState(true);
-  const [practiceEssayEnabled, setPracticeEssayEnabled] = useState(true);
-  const [practiceLinkedExamEnabled, setPracticeLinkedExamEnabled] = useState(true);
+  // (practice state 已在上方宣告)
   // 智能筆記子功能開關
   const [noteAskTeacherEnabled, setNoteAskTeacherEnabled] = useState(true);
 
@@ -3244,20 +3239,13 @@ function BookSettingsDialog({
       setUnlockCredits(uc !== null && uc !== undefined ? String(uc) : "");
       const uvd = s.unlockValidDays;
       setUnlockValidDays(uvd !== null && uvd !== undefined ? String(uvd) : "");
-<<<<<<< Updated upstream
       // 初始化練題子頁籤開關（預設全開）
-=======
-      // 初始化練題子頁簽開關（預設全開）
->>>>>>> Stashed changes
       setPracticeBookEnabled(s.practiceBookEnabled !== 0);
       setPracticeMockEnabled(s.practiceMockEnabled !== 0);
       setPracticeWrongbookEnabled(s.practiceWrongbookEnabled !== 0);
       setPracticeEssayEnabled(s.essayEnabled !== 0);
       setPracticeLinkedExamEnabled(s.practiceLinkedExamEnabled !== 0);
-<<<<<<< Updated upstream
-=======
       setNoteAskTeacherEnabled(s.noteAskTeacherEnabled !== 0);
->>>>>>> Stashed changes
     }
   }, [settingsQuery.data]);
 
@@ -3303,20 +3291,13 @@ function BookSettingsDialog({
       else settingsPayload.unlockCredits = null;
       if (unlockValidDaysNum !== null && !isNaN(unlockValidDaysNum)) settingsPayload.unlockValidDays = unlockValidDaysNum;
       else settingsPayload.unlockValidDays = null;
-<<<<<<< Updated upstream
       // 練題子頁籤開關
-=======
-      // 練題子頁簽開關
->>>>>>> Stashed changes
       settingsPayload.practiceBookEnabled = practiceBookEnabled;
       settingsPayload.practiceMockEnabled = practiceMockEnabled;
       settingsPayload.practiceWrongbookEnabled = practiceWrongbookEnabled;
       settingsPayload.essayEnabled = practiceEssayEnabled;
       settingsPayload.practiceLinkedExamEnabled = practiceLinkedExamEnabled;
-<<<<<<< Updated upstream
-=======
       settingsPayload.noteAskTeacherEnabled = noteAskTeacherEnabled;
->>>>>>> Stashed changes
       updateSettingsMutation.mutate(settingsPayload);
       updateBook.mutate({
         id: book.id,
@@ -3685,7 +3666,19 @@ function BookSettingsDialog({
                     onCheckedChange={v => setTabConfig(prev => ({ ...prev, [key]: v }))}
                   />
                 </div>
-<<<<<<< Updated upstream
+                {/* 智能筆記子功能開關 */}
+                {key === 'showNote' && (tabConfig['showNote'] ?? true) && (
+                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-green-700">💬 還是想問老師？</span>
+                      <Switch
+                        checked={noteAskTeacherEnabled}
+                        onCheckedChange={setNoteAskTeacherEnabled}
+                        className="scale-75 origin-right"
+                      />
+                    </div>
+                  </div>
+                )}
                 {/* 智能練題子頁籤開關 */}
                 {key === 'showPractice' && (tabConfig['showPractice'] ?? true) && (
                   <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
@@ -3703,33 +3696,6 @@ function BookSettingsDialog({
                           onCheckedChange={setter}
                           className="scale-75 origin-right"
                         />
-=======
-                {/* 智能筆記子開關 */}
-                {key === 'showNote' && (tabConfig['showNote'] ?? true) && (
-                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-green-700">❓ 還是想問老師？</span>
-                      <Switch
-                        checked={noteAskTeacherEnabled}
-                        onCheckedChange={setNoteAskTeacherEnabled}
-                      />
-                    </div>
-                  </div>
-                )}
-                {/* 智能練題子開關 */}
-                {key === 'showPractice' && (tabConfig['showPractice'] ?? true) && (
-                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
-                    {[
-                      { label: '📚 書本練習題', value: practiceBookEnabled, set: setPracticeBookEnabled },
-                      { label: '🗂️ 考古題練習', value: practiceLinkedExamEnabled, set: setPracticeLinkedExamEnabled },
-                      { label: '⏱️ 模擬考試', value: practiceMockEnabled, set: setPracticeMockEnabled },
-                      { label: '📌 我的錯題本', value: practiceWrongbookEnabled, set: setPracticeWrongbookEnabled },
-                      { label: '✍️ 申論題', value: practiceEssayEnabled, set: setPracticeEssayEnabled },
-                    ].map(({ label, value, set }) => (
-                      <div key={label} className="flex items-center justify-between">
-                        <span className="text-xs text-green-700">{label}</span>
-                        <Switch checked={value} onCheckedChange={set} />
->>>>>>> Stashed changes
                       </div>
                     ))}
                   </div>

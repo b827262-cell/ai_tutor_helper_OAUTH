@@ -1192,7 +1192,6 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId: number; subjectName?: string; bookTitle?: string; isTabVisible?: (key: string) => boolean }) {
-<<<<<<< Updated upstream
   // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試，linked_exam = 考古題練習
   const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay' | 'linked_exam'>('book');
   // 考古題練習（linked_exam）相關 state
@@ -1201,10 +1200,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const [linkedExamRevealed, setLinkedExamRevealed] = useState<Record<string, boolean>>({});
   const [linkedExamPage, setLinkedExamPage] = useState(1);
   const LINKED_EXAM_PAGE_SIZE = 15;
-=======
-  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay' | 'linked_exam'>('book');
->>>>>>> Stashed changes
   // 模擬考試 state
   const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
   const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
@@ -1223,11 +1218,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     mockQueryInput,
     { enabled: mockEnabled, staleTime: 0 }
   );
-  // 考古題關聯書本列表（用於模擬考出題來源選擇）
-  const { data: linkedExamBooks = [] } = trpc.examSource.listLinkedBooks.useQuery(
-    { targetBookId: bookId },
-    { enabled: !!bookId }
-  );
+  // linkedExamBooks 在下方 linked_exam 區塊統一宣告
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null);
   const [selectedSourceType, setSelectedSourceType] = useState<'exam_set' | 'real_exam' | 'ai_exam' | 'past_exam' | 'kb_exam'>('exam_set');
   // 簡答題作答區
@@ -1374,10 +1365,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     { bookId, sourceType: 'past_exam' },
     { enabled: sourceMode === 'past' }
   );
-  // 考古題練習（linked_exam）：取得關聯的考古題來源書本列表
+  // 考古題練習（linked_exam）：取得關聯的考古題來源書本列表（也用於模擬考出題來源選擇）
   const { data: linkedExamBooks = [], isLoading: linkedExamBooksLoading } = trpc.examSource.listLinkedBooks.useQuery(
     { targetBookId: bookId },
-    { enabled: sourceMode === 'linked_exam' }
+    { enabled: !!bookId }
   );
   // 取得選中的考古題來源書本的題目
   const { data: linkedExamData, isLoading: linkedExamLoading } = trpc.examSource.listLinkedApproved.useQuery(
@@ -1398,19 +1389,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     { enabled: sourceMode === 'kb_exam' }
   );
 
-  // 考古題關聯書本練習（linked_exam）
-  const [linkedExamSelectedBookId, setLinkedExamSelectedBookId] = useState<number | undefined>(undefined);
-  const [linkedExamPage, setLinkedExamPage] = useState(1);
-  const [linkedExamAnswers, setLinkedExamAnswers] = useState<Record<number, number>>({}); // questionId -> selectedIndex
-  const [linkedExamShowExplain, setLinkedExamShowExplain] = useState<Record<number, boolean>>({});
-  const { data: linkedExamBookList = [] } = trpc.examSource.listLinkedBooks.useQuery(
-    { targetBookId: bookId },
-    { enabled: sourceMode === 'linked_exam' && !!bookId }
-  );
-  const { data: linkedExamQData, isLoading: linkedExamLoading } = trpc.examSource.listLinkedApproved.useQuery(
-    { targetBookId: bookId, sourceBookId: linkedExamSelectedBookId ?? 0, page: linkedExamPage, pageSize: 20 },
-    { enabled: sourceMode === 'linked_exam' && !!linkedExamSelectedBookId }
-  );
+  // (linked_exam state 已在上方宣告，此處為舊版殘留已移除)
 
   // 選定來源的題目
   const { data: sourceQData, isLoading: sourceQLoading } = trpc.tutorChat.getSubjectExamSourceQuestions.useQuery(
@@ -1517,10 +1496,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
         {/* 來源切換：四分類 */}
         <div className="flex gap-2 items-center border-b border-border pb-3 flex-wrap">
-<<<<<<< Updated upstream
-=======
           {/* 1. 書本練習題 */}
->>>>>>> Stashed changes
           {(isTabVisible ? isTabVisible('practice_book') : true) && (
           <button
             onClick={() => { setSourceMode('book'); setPage(1); setSelectedSourceId(null); }}
@@ -1531,8 +1507,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             📚 書本練習題
           </button>
           )}
-<<<<<<< Updated upstream
-=======
           {/* 2. 考古題練習 */}
           {(isTabVisible ? isTabVisible('practice_linked_exam') : true) && (
           <button
@@ -1577,7 +1551,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             ✍️ 申論題
           </button>
           )}
->>>>>>> Stashed changes
           {/* 老師精選題按鈕暫時隱藏 */}
           {false && (
           <button
@@ -1589,7 +1562,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             🎯 老師精選題
           </button>
           )}
-<<<<<<< Updated upstream
           {(isTabVisible ? isTabVisible('practice_mock') : true) && (
           <button
             onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
@@ -1630,8 +1602,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             📜 考古題練習
           </button>
           )}
-=======
->>>>>>> Stashed changes
         </div>
 
         {/* 模擬考試 */}
@@ -1641,7 +1611,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             {mockPhase === 'setup' && (
               <div className="max-w-lg mx-auto space-y-5 pt-4">
                 <h3 className="text-lg font-semibold text-foreground">⚙️ 模擬考試設定</h3>
-<<<<<<< Updated upstream
                 {/* 出題來源選擇 */}
                 {linkedExamBooks.length > 0 && (
                 <div className="space-y-2">
@@ -1665,29 +1634,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 </div>
                 )}
                 {/* 章節選擇（考古題來源時隱藏） */}
-=======
-                {/* 出題來源 */}
-                {(linkedExamBooks as any[]).length > 0 && (
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-foreground">出題來源</label>
-                    <select
-                      className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
-                      value={mockSourceBookId ?? ""}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setMockSourceBookId(val ? parseInt(val) : undefined);
-                        if (val) setMockChapterId(undefined);
-                      }}
-                    >
-                      <option value="">📚 書本練習題</option>
-                      {(linkedExamBooks as any[]).map((b: any) => (
-                        <option key={b.sourceBookId} value={b.sourceBookId}>🗂️ {b.sourceBookTitle}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {/* 章節選擇（僅書本練習題模式顯示） */}
->>>>>>> Stashed changes
                 {!mockSourceBookId && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">考試範圍</label>
@@ -2340,7 +2286,6 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
         {/* ── 考古題練習 ── */}
         {sourceMode === 'linked_exam' && (
           <div className="space-y-4">
-<<<<<<< Updated upstream
             {!linkedExamSourceBookId ? (
               /* 選擇考古題來源書本 */
               <div>
@@ -2366,37 +2311,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           {book.availableCount != null && <p className="text-xs text-muted-foreground mt-0.5">共 {book.availableCount} 題（已審核）</p>}
                         </div>
                         <ChevronDown className="w-4 h-4 text-muted-foreground -rotate-90 group-hover:text-foreground" />
-=======
-            {/* 選書本 */}
-            {(linkedExamBookList as any[]).length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <p className="text-4xl mb-3">🗂️</p>
-                <p className="text-sm">此書本尚未關聯任何考古題書本</p>
-                <p className="text-xs mt-1 text-muted-foreground/60">請老師在後台設定考古題關聯</p>
-              </div>
-            ) : (
-              <>
-                {/* 選擇考古題書本 */}
-                {!linkedExamSelectedBookId && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-foreground">選擇要練習的考古題高考書：</p>
-                    {(linkedExamBookList as any[]).map((b: any) => (
-                      <button
-                        key={b.sourceBookId}
-                        onClick={() => { setLinkedExamSelectedBookId(b.sourceBookId); setLinkedExamPage(1); setLinkedExamAnswers({}); setLinkedExamShowExplain({}); }}
-                        className="w-full text-left px-4 py-3 rounded-xl border border-border hover:bg-muted transition-colors flex items-center justify-between"
-                      >
-                        <div>
-                          <p className="text-sm font-medium text-foreground">{b.sourceBookTitle}</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">共 {b.totalCount} 題（已審核）</p>
-                        </div>
-                        <span className="text-muted-foreground">›</span>
->>>>>>> Stashed changes
                       </button>
                     ))}
                   </div>
                 )}
-<<<<<<< Updated upstream
               </div>
             ) : (
               /* 題目列表 */
@@ -2508,104 +2426,14 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           disabled={linkedExamPage === linkedExamTotalPages}
                           className="px-3 py-1.5 text-xs border border-border rounded-lg disabled:opacity-40 hover:bg-muted"
                         >下一頁</button>
-=======
-                {/* 題目列表 */}
-                {linkedExamSelectedBookId && (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setLinkedExamSelectedBookId(undefined)} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                        ← 返回書本選擇
-                      </button>
-                      <span className="text-xs text-muted-foreground">
-                        {linkedExamLoading ? '載入中...' : `共 ${(linkedExamQData as any)?.total ?? 0} 題`}
-                      </span>
-                    </div>
-                    {linkedExamLoading ? (
-                      <div className="text-center py-8 text-muted-foreground text-sm">載入題目中...</div>
-                    ) : (
-                      <div className="space-y-6">
-                        {((linkedExamQData as any)?.questions ?? []).map((q: any, qi: number) => {
-                          const globalIdx = (linkedExamPage - 1) * 20 + qi + 1;
-                          const selected = linkedExamAnswers[q.id];
-                          const showExplain = linkedExamShowExplain[q.id];
-                          const isCorrect = selected !== undefined && selected === q.correctIndex;
-                          return (
-                            <div key={q.id} className="border border-border rounded-xl p-4 space-y-3">
-                              <div className="flex items-start gap-2">
-                                <span className="text-xs font-bold text-muted-foreground mt-0.5 shrink-0">#{globalIdx}</span>
-                                <div className="text-sm text-foreground leading-relaxed flex-1" dangerouslySetInnerHTML={{ __html: q.question }} />
-                              </div>
-                              {q.sourceLabel && <p className="text-xs text-muted-foreground">📌 {q.sourceLabel}</p>}
-                              <div className="space-y-2">
-                                {(q.options as string[]).map((opt: string, idx: number) => {
-                                  const label = String.fromCharCode(65 + idx);
-                                  const isSelected = selected === idx;
-                                  const isRight = idx === q.correctIndex;
-                                  let cls = 'w-full text-left px-3 py-2 rounded-lg text-sm border transition-colors ';
-                                  if (selected !== undefined) {
-                                    if (isRight) cls += 'bg-green-50 border-green-400 text-green-800 dark:bg-green-900/20 dark:border-green-600 dark:text-green-300';
-                                    else if (isSelected) cls += 'bg-red-50 border-red-400 text-red-800 dark:bg-red-900/20 dark:border-red-600 dark:text-red-300';
-                                    else cls += 'border-border text-muted-foreground';
-                                  } else {
-                                    cls += 'border-border hover:bg-muted cursor-pointer';
-                                  }
-                                  return (
-                                    <button key={idx} disabled={selected !== undefined} className={cls}
-                                      onClick={() => setLinkedExamAnswers(prev => ({ ...prev, [q.id]: idx }))}
-                                    >
-                                      {label}. {opt}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              {selected !== undefined && (
-                                <div className="space-y-2">
-                                  <p className={`text-sm font-medium ${isCorrect ? 'text-green-600' : 'text-red-500'}`}>
-                                    {isCorrect ? '✅ 答對了！' : `❌ 答錯了，正確答案是 ${String.fromCharCode(65 + q.correctIndex)}`}
-                                  </p>
-                                  {q.explanation && (
-                                    <>
-                                      <button onClick={() => setLinkedExamShowExplain(prev => ({ ...prev, [q.id]: !prev[q.id] }))}
-                                        className="text-xs text-primary underline">
-                                        {showExplain ? '收起解析' : '查看解析'}
-                                      </button>
-                                      {showExplain && (
-                                        <div className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: q.explanation }} />
-                                      )}
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                        {/* 分頁 */}
-                        {(linkedExamQData as any)?.totalPages > 1 && (
-                          <div className="flex justify-center gap-2 pt-2">
-                            <button disabled={linkedExamPage <= 1} onClick={() => setLinkedExamPage(p => p - 1)}
-                              className="px-3 py-1.5 text-xs rounded-lg border border-border disabled:opacity-40">上一頁</button>
-                            <span className="text-xs text-muted-foreground self-center">{linkedExamPage} / {(linkedExamQData as any)?.totalPages}</span>
-                            <button disabled={linkedExamPage >= ((linkedExamQData as any)?.totalPages ?? 1)} onClick={() => setLinkedExamPage(p => p + 1)}
-                              className="px-3 py-1.5 text-xs rounded-lg border border-border disabled:opacity-40">下一頁</button>
-                          </div>
-                        )}
->>>>>>> Stashed changes
                       </div>
                     )}
                   </div>
                 )}
-<<<<<<< Updated upstream
               </div>
             )}
           </div>
         )}
-=======
-              </>
-            )}
-          </div>
-        )}
-
->>>>>>> Stashed changes
         {/* ── 我的錯題本 ── */}
         {sourceMode === 'wrongbook' && (
           <div className="space-y-4">
