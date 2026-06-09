@@ -3293,6 +3293,7 @@ export const tutorSubjects = mysqlTable("tutor_subjects", {
   sortOrder: int("sort_order").default(0).notNull(),
   isEnabled: tinyint("is_enabled").default(1).notNull(),      // 1=顯示, 0=隱藏
   subjectFocus: text("subject_focus"),                          // 專業類科（如「刑法」），設定後 AI 嚴格限制回答範圍
+  showLinkedBooks: tinyint("show_linked_books").default(0).notNull(), // 1=公開關聯書名, 0=不公開
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 },

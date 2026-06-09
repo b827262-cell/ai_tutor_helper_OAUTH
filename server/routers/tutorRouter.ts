@@ -97,6 +97,7 @@ export const tutorSubjectsAdminRouter = router({
         sortOrder: z.number().optional(),
         isEnabled: z.boolean().optional(),
         subjectFocus: z.string().optional().nullable(), // 專業類科，如「刑法」
+        showLinkedBooks: z.boolean().optional(), // 公開關聯書名
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -111,6 +112,7 @@ export const tutorSubjectsAdminRouter = router({
       if (rest.sortOrder !== undefined) updateData.sortOrder = rest.sortOrder;
       if (rest.isEnabled !== undefined) updateData.isEnabled = rest.isEnabled ? 1 : 0;
       if (rest.subjectFocus !== undefined) updateData.subjectFocus = rest.subjectFocus;
+      if (rest.showLinkedBooks !== undefined) updateData.showLinkedBooks = rest.showLinkedBooks ? 1 : 0;
       await db.update(tutorSubjects).set(updateData).where(eq(tutorSubjects.id, id));
       return { success: true };
     }),
@@ -1198,6 +1200,72 @@ export const tutorPublicRouter = router({
       });
 
       return { text: pageText, fromCache: false, fetchCount: 1 };
+    }),
+
+  // 取得所有公開書名的助教及其書本（Chat.tsx 首頁顯示）
+  getPublicLinkedBooks: publicProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const { smartBooks } = await import('../../drizzle/schema');
+    // 取得所有啟用且公開書名的助教
+    const subjects = await db
+      .select({ id: tutorSubjects.id, name: tutorSubjects.name })
+      .from(tutorSubjects)
+      .where(and(eq(tutorSubjects.isEnabled, 1), eq(tutorSubjects.showLinkedBooks, 1)))
+      .orderBy(asc(tutorSubjects.sortOrder), asc(tutorSubjects.id));
+    if (subjects.length === 0) return [];
+    // 取得所有關聯書本
+    const result = [];
+    for (const subject of subjects) {
+      const rows = await db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+        })
+        .from(tutorSubjectBooks)
+        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(and(eq(tutorSubjectBooks.subjectId, subject.id), eq(smartBooks.isPublic, 1)))
+        .orderBy(asc(tutorSubjectBooks.sortOrder));
+      const books = rows.filter(r => r.id !== null) as Array<{ id: number; title: string; author: string | null; coverImageUrl: string | null }>;
+      if (books.length > 0) {
+        result.push({ subjectId: subject.id, subjectName: subject.name, books });
+      }
+    }
+    return result;
+  }),
+
+  // 取得助教關聯書本（前台首頁顯示，依 showLinkedBooks 開關）
+  getSubjectLinkedBooks: publicProcedure
+    .input(z.object({ subjectId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { smartBooks } = await import('../../drizzle/schema');
+      // 取得助教設定
+      const [subject] = await db
+        .select({ showLinkedBooks: tutorSubjects.showLinkedBooks, name: tutorSubjects.name })
+        .from(tutorSubjects)
+        .where(and(eq(tutorSubjects.id, input.subjectId), eq(tutorSubjects.isEnabled, 1)))
+        .limit(1);
+      if (!subject || !subject.showLinkedBooks) return { showLinkedBooks: false, books: [] };
+      // 取得關聯書本（只顯示公開書本）
+      const rows = await db
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          coverImageUrl: smartBooks.coverImageUrl,
+        })
+        .from(tutorSubjectBooks)
+        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
+        .where(and(eq(tutorSubjectBooks.subjectId, input.subjectId), eq(smartBooks.isPublic, 1)))
+        .orderBy(asc(tutorSubjectBooks.sortOrder));
+      return {
+        showLinkedBooks: true,
+        books: rows.filter(r => r.id !== null) as Array<{ id: number; title: string; author: string | null; coverImageUrl: string | null }>,
+      };
     }),
 
   // 取得按大分類分組的書本列表（前台首頁用）

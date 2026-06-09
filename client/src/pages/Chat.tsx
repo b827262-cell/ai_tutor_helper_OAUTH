@@ -776,6 +776,12 @@ export default function Chat() {
     staleTime: 0, gcTime: 0, refetchOnMount: 'always',
   });
   const studentPortalEnabled = featureTogglesQuery.data?.toggles?.student_portal === true || user?.role === 'admin';
+  // 公開關聯書本（歡迎畫面顯示）
+  const publicLinkedBooksQuery = trpc.tutorPublic.getPublicLinkedBooks.useQuery(undefined, {
+    staleTime: 60000,
+  });
+  const publicLinkedBooks = publicLinkedBooksQuery.data ?? [];
+
   // 登出
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => { window.location.href = '/'; },
@@ -2564,11 +2570,32 @@ export default function Chat() {
 
                     {/* 上傳圖片規則說明 - 已移至輸入框旁的規則按鈕 */}
 
-                    <div className="flex gap-3 text-xs text-muted-foreground">
+                    <div className="flex gap-3 text-xs text-muted-foreground mb-4">
                       <span>💡 支援拖放檔案</span>
                       <span>📋 Ctrl+V 貼上圖片</span>
                       <span>📸 相機拍照</span>
                     </div>
+
+                    {/* 公開關聯書本列表 */}
+                    {publicLinkedBooks.length > 0 && (
+                      <div className="w-full max-w-sm text-left">
+                        <p className="text-xs font-medium text-muted-foreground mb-2 text-center">📚 此助教可回答的書本範圍</p>
+                        {publicLinkedBooks.map((group) => (
+                          <div key={group.subjectId} className="mb-3">
+                            <p className="text-xs font-semibold text-primary mb-1">{group.subjectName}</p>
+                            <div className="flex flex-col gap-1">
+                              {group.books.map((book) => (
+                                <div key={book.id} className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-1.5">
+                                  <span>📖</span>
+                                  <span className="flex-1 truncate">{book.title}</span>
+                                  {book.author && <span className="text-muted-foreground/60 flex-shrink-0">{book.author}</span>}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -27,6 +27,7 @@ import {
   Video,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 
 interface Subject {
@@ -37,6 +38,7 @@ interface Subject {
   sortOrder: number | null;
   isEnabled: number | null;
   subjectFocus: string | null;
+  showLinkedBooks: number | null;
 }
 
 interface BookRow {
@@ -301,6 +303,18 @@ function SubjectCard({ subject, onMoveUp, onMoveDown }: { subject: Subject; onMo
                     if (e.target.value !== (subject.subjectFocus ?? '')) {
                       updateMutation.mutate({ id: subject.id, subjectFocus: e.target.value || null });
                     }
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between py-1">
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground block">📚 公開關聯書名</label>
+                  <p className="text-xs text-gray-400">開啟後，學生首頁可看到此助教關聯的書本列表</p>
+                </div>
+                <Switch
+                  checked={!!subject.showLinkedBooks}
+                  onCheckedChange={(checked) => {
+                    updateMutation.mutate({ id: subject.id, showLinkedBooks: checked });
                   }}
                 />
               </div>
