@@ -19,9 +19,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight, Trash2, X, Maximize2, Link2 } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight, Trash2, X, Maximize2, Link2, Eraser } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
 import { toast } from "sonner";
 
@@ -60,6 +61,22 @@ export default function AdminExamSourceManager() {
   };
   const [parseJobId, setParseJobId] = useState<string | null>(null);
   const [parseProgress, setParseProgress] = useState<string>("");
+
+  // MD 清洗預覽
+  const [showCleanPreview, setShowCleanPreview] = useState(false);
+  const [cleanPreviewLimit, setCleanPreviewLimit] = useState(20);
+  const { data: cleanPreviewData, isLoading: cleanPreviewLoading, refetch: refetchCleanPreview } = trpc.examSourceAdmin.previewClean.useQuery(
+    { bookId, limit: cleanPreviewLimit },
+    { enabled: showCleanPreview && !!bookId }
+  );
+  const applyCleanMutation = trpc.examSourceAdmin.applyClean.useMutation({
+    onSuccess: (res) => {
+      toast.success(`清洗完成！共更新 ${res.updated} / ${res.total} 題`);
+      setShowCleanPreview(false);
+      refetchList();
+    },
+    onError: (err) => toast.error(`清洗失敗：${err.message}`),
+  });
 
   // 書本關聯設定
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -395,6 +412,9 @@ export default function AdminExamSourceManager() {
             </Button>
             <Button size="sm" variant="outline" className="h-8 text-amber-700 border-amber-300 hover:bg-amber-50" onClick={() => setParseDialogOpen(true)}>
               <RefreshCw className="w-3.5 h-3.5 mr-1" />從 Markdown 解析
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => setShowCleanPreview(true)}>
+              <Eraser className="w-3.5 h-3.5 mr-1" />預覽清洗
             </Button>
           </div>
         </div>
@@ -752,6 +772,122 @@ export default function AdminExamSourceManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* MD 清洗預覽 Dialog */}
+      {showCleanPreview && (
+        <Dialog open onOpenChange={(open) => { if (!open) setShowCleanPreview(false); }}>
+          <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Eraser className="w-5 h-5 text-purple-600" />
+                考古題 MD 清洗預覽
+              </DialogTitle>
+              <DialogDescription>
+                左欄為原始 MD 格式，右欄為清洗後純文字。確認清洗效果後，點「套用清洗」將更新資料庫中的題目。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex items-center gap-3 border-b pb-2">
+              <span className="text-sm text-gray-600">預覽題數：</span>
+              <select
+                className="text-sm border rounded px-2 py-1"
+                value={cleanPreviewLimit}
+                onChange={(e) => setCleanPreviewLimit(Number(e.target.value))}
+              >
+                {[10, 20, 50, 100].map(n => <option key={n} value={n}>{n} 題</option>)}
+              </select>
+              <Button size="sm" variant="outline" onClick={() => refetchCleanPreview()} disabled={cleanPreviewLoading}>
+                {cleanPreviewLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                <span className="ml-1">重新載入</span>
+              </Button>
+              {cleanPreviewData && (
+                <span className="text-xs text-gray-500 ml-auto">共 {cleanPreviewData.total} 題，預覽 {cleanPreviewData.items.length} 題</span>
+              )}
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {cleanPreviewLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                  <span className="ml-2 text-gray-500">載入中...</span>
+                </div>
+              ) : cleanPreviewData?.items.length === 0 ? (
+                <div className="flex items-center justify-center h-32 text-gray-400">
+                  <p>此書本尚無考古題</p>
+                </div>
+              ) : (
+                <div className="space-y-4 p-2">
+                  {cleanPreviewData?.items.map((item, idx) => (
+                    <div key={item.id} className="border rounded-lg overflow-hidden">
+                      <div className="bg-gray-100 px-3 py-1 text-xs text-gray-600 font-medium flex items-center gap-2">
+                        <span>#{idx + 1} {item.examName} 第 {item.questionNo} 題</span>
+                        {item.hasChanges ? (
+                          <span className="text-purple-600 font-semibold">★ 有 MD 格式需清洗</span>
+                        ) : (
+                          <span className="text-gray-400">✔ 已是純文字</span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 divide-x">
+                        {/* 左欄：原始 */}
+                        <div className="p-3">
+                          <div className="text-xs font-semibold text-red-600 mb-2">✖ 原始（含 MD 格式）</div>
+                          <div className="text-xs text-gray-700 mb-1 font-medium">題目：</div>
+                          <pre className="text-xs bg-red-50 p-2 rounded whitespace-pre-wrap break-words font-mono">{item.original.question}</pre>
+                          {item.original.options.length > 0 && (
+                            <>
+                              <div className="text-xs text-gray-700 mt-2 mb-1 font-medium">選項：</div>
+                              {item.original.options.map((opt, i) => (
+                                <pre key={i} className="text-xs bg-red-50 p-1 rounded whitespace-pre-wrap break-words font-mono mb-1">{opt}</pre>
+                              ))}
+                            </>
+                          )}
+                          {item.original.explanation && (
+                            <>
+                              <div className="text-xs text-gray-700 mt-2 mb-1 font-medium">解析：</div>
+                              <pre className="text-xs bg-red-50 p-1 rounded whitespace-pre-wrap break-words font-mono">{item.original.explanation}</pre>
+                            </>
+                          )}
+                        </div>
+                        {/* 右欄：清洗後 */}
+                        <div className="p-3">
+                          <div className="text-xs font-semibold text-green-600 mb-2">✔ 清洗後（純文字）</div>
+                          <div className="text-xs text-gray-700 mb-1 font-medium">題目：</div>
+                          <pre className="text-xs bg-green-50 p-2 rounded whitespace-pre-wrap break-words font-mono">{item.cleaned.question}</pre>
+                          {item.cleaned.options.length > 0 && (
+                            <>
+                              <div className="text-xs text-gray-700 mt-2 mb-1 font-medium">選項：</div>
+                              {item.cleaned.options.map((opt, i) => (
+                                <pre key={i} className="text-xs bg-green-50 p-1 rounded whitespace-pre-wrap break-words font-mono mb-1">{opt}</pre>
+                              ))}
+                            </>
+                          )}
+                          {item.cleaned.explanation && (
+                            <>
+                              <div className="text-xs text-gray-700 mt-2 mb-1 font-medium">解析：</div>
+                              <pre className="text-xs bg-green-50 p-1 rounded whitespace-pre-wrap break-words font-mono">{item.cleaned.explanation}</pre>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DialogFooter className="mt-2 border-t pt-2 flex items-center gap-2">
+              <Button variant="outline" onClick={() => setShowCleanPreview(false)}>關閉</Button>
+              <Button
+                className="bg-purple-600 hover:bg-purple-700 text-white"
+                onClick={() => {
+                  if (window.confirm(`確定要將此書本所有考古題套用 MD 清洗？此操作不可還原。`))
+                    applyCleanMutation.mutate({ bookId });
+                }}
+                disabled={applyCleanMutation.isPending}
+              >
+                {applyCleanMutation.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />清洗中...</> : <><Eraser className="w-4 h-4 mr-1" />套用清洗（更新資料庫）</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* 編輯 Dialog - 全屏分割畫面 */}
       {editingQuestion && editDialogOpen && (

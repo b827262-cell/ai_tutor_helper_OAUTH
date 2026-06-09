@@ -79,6 +79,32 @@ import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import ImageEditDialog from "@/components/ImageEditDialog";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
+
+// ===== MD 清洗工具（inline）=====
+function cleanMarkdownForPreview(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/_(.*?)_/g, '$1')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\|.*\|$/gm, '')
+    .replace(/^\|[-:\s|]+\|$/gm, '')
+    .replace(/^[-*+]\s+/gm, '')
+    .replace(/^>\s*/gm, '')
+    .replace(/^[-*_]{3,}$/gm, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .split('\n').map((line: string) => line.trim()).join('\n')
+    .trim();
+}
+
 // 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
@@ -6418,6 +6444,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const buildPageMd = trpc.smartBookMarkdown.buildPage.useMutation();
   // MD 預覽 Dialog
   const [showMdPreview, setShowMdPreview] = useState(false);
+  const [mdViewMode, setMdViewMode] = useState<'rendered' | 'raw' | 'clean'>('rendered');
   const [mdPreviewPage, setMdPreviewPage] = useState<number | null>(null);
   const { data: mdPreviewData, isLoading: mdPreviewLoading } = trpc.smartBookMarkdown.getPageMarkdown.useQuery(
     { bookId, page: mdPreviewPage ?? 0 },
@@ -7818,34 +7845,56 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
       {/* MD 預覽 Dialog */}
       {showMdPreview && (
-        <Dialog open onOpenChange={(open) => { if (!open) setShowMdPreview(false); }}>
-          <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+        <Dialog open onOpenChange={(open) => { if (!open) { setShowMdPreview(false); setMdViewMode('rendered'); } }}>
+          <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-teal-600" />
                 第 {mdPreviewPage} 頁 MD 內容預覽
               </DialogTitle>
             </DialogHeader>
-            {/* 頁碼切換列 */}
-            <div className="flex gap-1 flex-wrap border-b pb-2">
-              {(mdProgressData?.donePageSet ?? []).slice(0, 30).map((p) => (
+            {/* 模式切換 + 頁碼切換列 */}
+            <div className="flex items-center gap-2 border-b pb-2">
+              <div className="flex rounded border overflow-hidden text-xs">
                 <button
-                  key={`md-page-${p}`}
-                  onClick={() => setMdPreviewPage(p)}
-                  className={`px-2 py-0.5 text-xs rounded border transition-colors ${
-                    mdPreviewPage === p
-                      ? 'bg-teal-600 text-white border-teal-600'
-                      : 'bg-white text-gray-600 border-gray-200 hover:border-teal-400'
+                  onClick={() => setMdViewMode('rendered')}
+                  className={`px-3 py-1 transition-colors ${
+                    mdViewMode === 'rendered' ? 'bg-teal-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
                   }`}
-                >
-                  {p}
-                </button>
-              ))}
-              {(mdProgressData?.donePageSet?.length ?? 0) > 30 && (
-                <span className="text-xs text-gray-400 self-center">… 共 {mdProgressData?.donePageSet?.length} 頁</span>
-              )}
+                >渲染預覽</button>
+                <button
+                  onClick={() => setMdViewMode('raw')}
+                  className={`px-3 py-1 transition-colors border-l ${
+                    mdViewMode === 'raw' ? 'bg-gray-700 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >原始 MD</button>
+                <button
+                  onClick={() => setMdViewMode('clean')}
+                  className={`px-3 py-1 transition-colors border-l ${
+                    mdViewMode === 'clean' ? 'bg-purple-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >清洗對比</button>
+              </div>
+              <div className="flex gap-1 flex-wrap flex-1">
+                {(mdProgressData?.donePageSet ?? []).slice(0, 30).map((p) => (
+                  <button
+                    key={`md-page-${p}`}
+                    onClick={() => setMdPreviewPage(p)}
+                    className={`px-2 py-0.5 text-xs rounded border transition-colors ${
+                      mdPreviewPage === p
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : 'bg-white text-gray-600 border-gray-200 hover:border-teal-400'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+                {(mdProgressData?.donePageSet?.length ?? 0) > 30 && (
+                  <span className="text-xs text-gray-400 self-center">… 共 {mdProgressData?.donePageSet?.length} 頁</span>
+                )}
+              </div>
             </div>
-            {/* MD 內容 */}
+            {/* 內容區 */}
             <div className="flex-1 overflow-y-auto">
               {mdPreviewLoading ? (
                 <div className="flex items-center justify-center h-32">
@@ -7853,12 +7902,34 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                   <span className="ml-2 text-gray-500">載入中...</span>
                 </div>
               ) : mdPreviewData ? (
-                <div className="prose max-w-none">
-                  <MarkdownRenderer>{mdPreviewData.markdown ?? ''}</MarkdownRenderer>
-                  <p className="text-xs text-gray-400 mt-4 border-t pt-2">
-                    建庫時間：{mdPreviewData.updatedAt ? new Date(mdPreviewData.updatedAt).toLocaleString() : '-'}
-                  </p>
-                </div>
+                <>
+                  {/* 渲染預覽模式 */}
+                  {mdViewMode === 'rendered' && (
+                    <div className="prose max-w-none p-2">
+                      <MarkdownRenderer>{mdPreviewData.markdown ?? ''}</MarkdownRenderer>
+                      <p className="text-xs text-gray-400 mt-4 border-t pt-2">
+                        建庫時間：{mdPreviewData.updatedAt ? new Date(mdPreviewData.updatedAt).toLocaleString() : '-'}
+                      </p>
+                    </div>
+                  )}
+                  {/* 原始 MD 模式 */}
+                  {mdViewMode === 'raw' && (
+                    <pre className="text-xs bg-gray-50 p-3 rounded whitespace-pre-wrap break-words font-mono h-full">{mdPreviewData.markdown ?? ''}</pre>
+                  )}
+                  {/* 清洗對比模式 */}
+                  {mdViewMode === 'clean' && (
+                    <div className="grid grid-cols-2 divide-x h-full">
+                      <div className="p-3">
+                        <div className="text-xs font-semibold text-red-600 mb-2">✖ 原始（含 MD 格式）</div>
+                        <pre className="text-xs bg-red-50 p-2 rounded whitespace-pre-wrap break-words font-mono">{mdPreviewData.markdown ?? ''}</pre>
+                      </div>
+                      <div className="p-3">
+                        <div className="text-xs font-semibold text-green-600 mb-2">✔ 清洗後（純文字）</div>
+                        <pre className="text-xs bg-green-50 p-2 rounded whitespace-pre-wrap break-words font-mono">{cleanMarkdownForPreview(mdPreviewData.markdown ?? '')}</pre>
+                      </div>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="flex items-center justify-center h-32 text-gray-400">
                   <p>此頁尚未建庫</p>
@@ -7866,7 +7937,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
               )}
             </div>
             <DialogFooter className="mt-2 border-t pt-2">
-              <Button variant="outline" onClick={() => setShowMdPreview(false)}>關閉</Button>
+              <Button variant="outline" onClick={() => { setShowMdPreview(false); setMdViewMode('rendered'); }}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
