@@ -213,11 +213,11 @@ export const featureTogglesRouter = router({
             .select({
               quizEnabled: smartBookSettings.quizEnabled,
               essayEnabled: smartBookSettings.essayEnabled,
-              practiceBookEnabled: (smartBookSettings as any).practiceBookEnabled,
-              practiceMockEnabled: (smartBookSettings as any).practiceMockEnabled,
-              practiceWrongbookEnabled: (smartBookSettings as any).practiceWrongbookEnabled,
-              practiceLinkedExamEnabled: (smartBookSettings as any).practiceLinkedExamEnabled,
-              noteAskTeacherEnabled: (smartBookSettings as any).noteAskTeacherEnabled,
+              practiceBookEnabled: smartBookSettings.practiceBookEnabled,
+              practiceMockEnabled: smartBookSettings.practiceMockEnabled,
+              practiceWrongbookEnabled: smartBookSettings.practiceWrongbookEnabled,
+              practiceLinkedExamEnabled: smartBookSettings.practiceLinkedExamEnabled,
+              noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled,
             })
             .from(smartBookSettings)
             .where(eq(smartBookSettings.bookId, input.bookId))

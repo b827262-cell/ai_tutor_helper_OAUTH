@@ -2609,6 +2609,8 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   practiceMockEnabled: tinyint("practice_mock_enabled").default(1).notNull(),   // 模擬考
   practiceWrongbookEnabled: tinyint("practice_wrongbook_enabled").default(1).notNull(), // 错題本
   practiceLinkedExamEnabled: tinyint("practice_linked_exam_enabled").default(1).notNull(), // 考古題練習
+  // 智能筆記子功能開關（0=關閉，1=開啟）
+  noteAskTeacherEnabled: tinyint("note_ask_teacher_enabled").default(1).notNull(), // 還是想問老師
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [

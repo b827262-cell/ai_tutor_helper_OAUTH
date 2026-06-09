@@ -1510,9 +1510,9 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           {/* 2. 考古題練習 */}
           {(isTabVisible ? isTabVisible('practice_linked_exam') : true) && (
           <button
-            onClick={() => { setSourceMode('linked_exam'); }}
+            onClick={() => { setSourceMode('linked_exam'); setLinkedExamSourceBookId(null); setLinkedExamAnswers({}); setLinkedExamRevealed({}); setLinkedExamPage(1); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'linked_exam' ? 'bg-orange-500 text-white border-orange-500' : 'border-border text-muted-foreground hover:bg-muted'
+              sourceMode === 'linked_exam' ? 'bg-amber-600 text-white border-amber-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
             🗂️ 考古題練習
@@ -1551,57 +1551,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             ✍️ 申論題
           </button>
           )}
-          {/* 老師精選題按鈕暫時隱藏 */}
-          {false && (
-          <button
-            onClick={() => { setSourceMode('kb_exam'); setPage(1); setSelectedSourceId(null); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'kb_exam' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            🎯 老師精選題
-          </button>
-          )}
-          {(isTabVisible ? isTabVisible('practice_mock') : true) && (
-          <button
-            onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'mock' ? 'bg-violet-600 text-white border-violet-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            ⏱️ 模擬考試
-          </button>
-          )}
-          {(isTabVisible ? isTabVisible('practice_wrongbook') : true) && (
-          <button
-            onClick={() => { setSourceMode('wrongbook'); setPage(1); setSelectedSourceId(null); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'wrongbook' ? 'bg-red-600 text-white border-red-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            📌 我的错題本
-          </button>
-          )}
-          {(isTabVisible ? isTabVisible('essay') : true) && (
-          <button
-            onClick={() => { setSourceMode('essay'); setEssayChapterId(undefined); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'essay' ? 'bg-blue-600 text-white border-blue-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            ✍️ 申論題
-          </button>
-          )}
-          {(isTabVisible ? isTabVisible('practice_linked_exam') : true) && (
-          <button
-            onClick={() => { setSourceMode('linked_exam'); setLinkedExamSourceBookId(null); setLinkedExamAnswers({}); setLinkedExamRevealed({}); setLinkedExamPage(1); }}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
-              sourceMode === 'linked_exam' ? 'bg-amber-600 text-white border-amber-600' : 'border-border text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            📜 考古題練習
-          </button>
-          )}
+          {/* 老師精選題按鈕暫時隱藏（重複按鈕已移除）*/}
         </div>
 
         {/* 模擬考試 */}
