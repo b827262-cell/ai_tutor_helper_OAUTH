@@ -102,27 +102,76 @@ const setPersonaSetting = protectedProcedure
     chatStyle: z.enum(['brother_kind', 'brother_strict', 'brother_funny', 'sister_kind', 'sister_strict', 'sister_funny']),
     title: z.string().max(100).optional(),
     specialty: z.string().max(500).optional(),
+    showLinkedBooks: z.boolean().optional(),
   }))
   .mutation(async ({ ctx, input }) => {
     if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
     const now = Date.now();
+    const showLinkedBooksVal = input.showLinkedBooks !== undefined ? (input.showLinkedBooks ? 1 : 0) : 0;
     await db2.insert(personaSettings).values({
       chatStyle: input.chatStyle,
       title: input.title ?? null,
       specialty: input.specialty ?? null,
+      showLinkedBooks: showLinkedBooksVal,
       createdAt: now,
       updatedAt: now,
     }).onDuplicateKeyUpdate({
       set: {
         title: input.title ?? null,
         specialty: input.specialty ?? null,
+        ...(input.showLinkedBooks !== undefined ? { showLinkedBooks: showLinkedBooksVal } : {}),
         updatedAt: now,
       }
     });
     return { success: true };
   });
+
+// 管理員：僅更新某助教的 showLinkedBooks 開關
+const setPersonaShowLinkedBooks = protectedProcedure
+  .input(z.object({
+    chatStyle: z.enum(['brother_kind', 'brother_strict', 'brother_funny', 'sister_kind', 'sister_strict', 'sister_funny']),
+    showLinkedBooks: z.boolean(),
+  }))
+  .mutation(async ({ ctx, input }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+    const now = Date.now();
+    const val = input.showLinkedBooks ? 1 : 0;
+    const existing = await db2.select({ id: personaSettings.id }).from(personaSettings).where(eq(personaSettings.chatStyle, input.chatStyle));
+    if (existing.length > 0) {
+      await db2.update(personaSettings).set({ showLinkedBooks: val, updatedAt: now }).where(eq(personaSettings.chatStyle, input.chatStyle));
+    } else {
+      await db2.insert(personaSettings).values({ chatStyle: input.chatStyle, showLinkedBooks: val, createdAt: now, updatedAt: now });
+    }
+    return { success: true };
+  });
+
+// 公開：前端學生端取得所有公開書名的 persona 及其書本
+const getPublicLinkedBooks = publicProcedure.query(async () => {
+  const db2 = await getDb();
+  if (!db2) return [];
+  // 取得所有 showLinkedBooks=1 的 persona
+  const settingsRows = await db2
+    .select({ chatStyle: personaSettings.chatStyle, showLinkedBooks: personaSettings.showLinkedBooks })
+    .from(personaSettings);
+  const publicStyles = settingsRows.filter(s => s.showLinkedBooks === 1).map(s => s.chatStyle);
+  if (publicStyles.length === 0) return [];
+  // 取得這些 persona 的書本
+  const result: Array<{ chatStyle: string; books: Array<{ id: number; title: string; author: string | null }> }> = [];
+  for (const style of publicStyles) {
+    const bookRows = await db2
+      .select({ id: smartBooks.id, title: smartBooks.title, author: smartBooks.author })
+      .from(personaBookBindings)
+      .leftJoin(smartBooks, eq(personaBookBindings.bookId, smartBooks.id))
+      .where(and(eq(personaBookBindings.chatStyle, style), eq(personaBookBindings.isActive, 1)));
+    const books = bookRows.filter(r => r.id !== null) as Array<{ id: number; title: string; author: string | null }>;
+    if (books.length > 0) result.push({ chatStyle: style, books });
+  }
+  return result;
+});
 
 // 公開：前端學生端取得所有助教的設定（抬頭、擅長科目）
 const getPublicPersonaSettings = publicProcedure.query(async () => {
@@ -175,7 +224,9 @@ export const personaBookBindingRouter = router({
   getAvailableBooks,
   getPersonaSettings,
   setPersonaSetting,
+  setPersonaShowLinkedBooks,
   getPublicPersonaSettings,
+  getPublicLinkedBooks,
   getPersonaVisibility,
   setPersonaVisibility,
 });

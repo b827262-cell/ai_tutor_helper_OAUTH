@@ -54,6 +54,10 @@ export default function AdminPersonaBooks() {
     brother_kind: '', brother_strict: '', brother_funny: '',
     sister_kind: '', sister_strict: '', sister_funny: '',
   });
+  const [personaShowLinkedBooks, setPersonaShowLinkedBooks] = useState<Record<ChatStyle, boolean>>({
+    brother_kind: false, brother_strict: false, brother_funny: false,
+    sister_kind: false, sister_strict: false, sister_funny: false,
+  });
   const [savingStyle, setSavingStyle] = useState<ChatStyle | null>(null);
   const [savingSettings, setSavingSettings] = useState<ChatStyle | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>('全部');
@@ -79,15 +83,18 @@ export default function AdminPersonaBooks() {
     if (settingsData.length === 0) return;
     const newTitles = { ...personaTitles };
     const newSpecialties = { ...personaSpecialties };
+    const newShowLinkedBooks = { ...personaShowLinkedBooks };
     for (const s of settingsData) {
       const style = s.chatStyle as ChatStyle;
       if (style in newTitles) {
         newTitles[style] = s.title ?? '';
         newSpecialties[style] = s.specialty ?? '';
+        newShowLinkedBooks[style] = !!(s as any).showLinkedBooks;
       }
     }
     setPersonaTitles(newTitles);
     setPersonaSpecialties(newSpecialties);
+    setPersonaShowLinkedBooks(newShowLinkedBooks);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsData]);
 
@@ -119,6 +126,11 @@ export default function AdminPersonaBooks() {
     onSuccess: () => { refetchSettings(); toast.success("助教設定已更新"); },
     onError: (err) => { toast.error("儲存失敗：" + err.message); },
     onSettled: () => setSavingSettings(null),
+  });
+
+  const setShowLinkedBooksMutation = trpc.personaBookBinding.setPersonaShowLinkedBooks.useMutation({
+    onSuccess: () => { refetchSettings(); toast.success("公開書名設定已更新"); },
+    onError: (err) => { toast.error("儲存失敗：" + err.message); },
   });
 
   const handleToggleBook = (style: ChatStyle, bookId: number) => {
@@ -274,6 +286,20 @@ export default function AdminPersonaBooks() {
                       <><Save className="w-3.5 h-3.5 mr-1" />儲存助教設定</>
                     )}
                   </Button>
+                  {/* 公開關聯書名開關 */}
+                  <div className="flex items-center justify-between py-2 px-1 border-t border-border mt-1">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">📚 公開關聯書名</p>
+                      <p className="text-xs text-gray-400">開啟後，學生首頁可看到此助教關聯的書本列表</p>
+                    </div>
+                    <Switch
+                      checked={!!personaShowLinkedBooks[activePersona]}
+                      onCheckedChange={(checked) => {
+                        setPersonaShowLinkedBooks(prev => ({ ...prev, [activePersona]: checked }));
+                        setShowLinkedBooksMutation.mutate({ chatStyle: activePersona, showLinkedBooks: checked });
+                      }}
+                    />
+                  </div>
                 </div>
               </CardContent>
             </Card>
