@@ -1561,8 +1561,8 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             {mockPhase === 'setup' && (
               <div className="max-w-lg mx-auto space-y-5 pt-4">
                 <h3 className="text-lg font-semibold text-foreground">⚙️ 模擬考試設定</h3>
-                {/* 出題來源選擇 */}
-                {linkedExamBooks.length > 0 && (
+                {/* 出題來源選擇（書本練習題 toggle 開啟，或有考古題書時才顯示） */}
+                {(linkedExamBooks.length > 0 || (isTabVisible ? isTabVisible('practice_book') : true)) && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">出題來源</label>
                   <select
@@ -1574,7 +1574,9 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                       if (val) setMockChapterId(undefined); // 考古題不支援章節範圍
                     }}
                   >
-                    <option value="">📚 書本練習題</option>
+                    {(isTabVisible ? isTabVisible('practice_book') : true) && (
+                      <option value="">📚 書本練習題</option>
+                    )}
                     {(linkedExamBooks as any[]).map((book: any) => (
                       <option key={book.sourceBookId} value={book.sourceBookId}>
                         📜 {book.sourceBookTitle}
