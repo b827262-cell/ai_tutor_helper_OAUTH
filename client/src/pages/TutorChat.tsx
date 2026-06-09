@@ -1419,7 +1419,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   });
 
   const { data: wrongBookItems = [], isLoading: wrongBookLoading, refetch: refetchWrongBook } = trpc.tutorChat.getMyWrongBook.useQuery(
-    { bookId, includeResolved: true },
+    { bookId, includeResolved: wrongBookIncludeResolved },
     { enabled: true }
   );
   // 用 questionId Set 持續追蹤哪些題目已加入錯題本
