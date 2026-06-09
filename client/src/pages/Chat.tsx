@@ -558,7 +558,7 @@ export default function Chat() {
     sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
     sister_funny:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
     brother_kind:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
-    brother_strict: '/manus-storage/criminal_law_tutor_halfbody_v1_2b9cf790.png',
+    brother_strict: '/manus-storage/criminal_law_tutor_cropped_v1_42fa53d9.png',
     brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
   }), []);
   // 情緒表情圖（對話頭像用）— 六種風格各有完整五種情緒

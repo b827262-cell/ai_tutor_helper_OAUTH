@@ -94,7 +94,7 @@ const STYLES: StyleInfo[] = [
     gender: "brother",
     personality: "strict",
     personalityLabel: "嚴格",
-    fullBodyUrl: "/manus-storage/criminal_law_tutor_halfbody_v1_2b9cf790.png",
+    fullBodyUrl: "/manus-storage/criminal_law_tutor_cropped_v1_42fa53d9.png",
     emotions: {
       happy:    "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_happy-bdnTUKRaHzgh6Zzw4euv38.png",
       excited:  "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_excited-n72cuTeNbvQ8r2sDkN4mHn.png",
