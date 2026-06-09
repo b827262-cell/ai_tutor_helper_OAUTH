@@ -146,6 +146,23 @@ export default function AdminExamSourceManager() {
     onError: (err) => toast.error(`批次刪除失敗：${err.message}`),
   });
 
+  const approveAllMutation = trpc.examSourceAdmin.approveAllByFilter.useMutation({
+    onSuccess: () => {
+      const label = statusFilter === 'all' ? '全部' : statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕';
+      toast.success(`已通過所有${label}題目`);
+      setSelectedIds(new Set());
+      refetchList();
+      refetchStats();
+    },
+    onError: (err) => toast.error(`操作失敗：${err.message}`),
+  });
+
+  const handleApproveAll = () => {
+    const label = statusFilter === 'all' ? '全部' : statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕';
+    if (!window.confirm(`確定要將所有${label}題目（共 ${total} 題）一口氣審核通過？`)) return;
+    approveAllMutation.mutate({ bookId, status: statusFilter });
+  };
+
   const deleteAllMutation = trpc.examSourceAdmin.deleteAllByFilter.useMutation({
     onSuccess: () => {
       const label = statusFilter === 'all' ? '全部' : statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕';
@@ -284,6 +301,9 @@ export default function AdminExamSourceManager() {
                 </Button>
               </>
             )}
+            <Button size="sm" variant="outline" className="h-8 text-green-700 border-green-300 hover:bg-green-50" onClick={handleApproveAll} disabled={approveAllMutation.isPending || total === 0}>
+              <CheckCircle className="w-3.5 h-3.5 mr-1" />全部通過{statusFilter !== 'all' ? `（${statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕'}）` : ''}
+            </Button>
             <Button size="sm" variant="outline" className="h-8 text-red-700 border-red-300 hover:bg-red-50" onClick={handleDeleteAll} disabled={deleteAllMutation.isPending || total === 0}>
               <Trash2 className="w-3.5 h-3.5 mr-1" />刪除全部{statusFilter !== 'all' ? `（${statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕'}）` : ''}
             </Button>
