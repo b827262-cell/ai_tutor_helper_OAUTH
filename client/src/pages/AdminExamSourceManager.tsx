@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, RefreshCw, Loader2, BookOpen, ChevronLeft, ChevronRight, Trash2, X, Maximize2 } from "lucide-react";
+import RichTextEditor from "@/components/RichTextEditor";
 import { toast } from "sonner";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -45,6 +46,16 @@ export default function AdminExamSourceManager() {
   const [parsePageEnd, setParsePageEnd] = useState("");
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<any>(null);
+  const [editPdfPage, setEditPdfPage] = useState<number>(1);
+  const [activeEditField, setActiveEditField] = useState<string | null>(null);
+  const insertHtmlRefs = {
+    question: useRef<((html: string) => void) | null>(null),
+    explanation: useRef<((html: string) => void) | null>(null),
+    option0: useRef<((html: string) => void) | null>(null),
+    option1: useRef<((html: string) => void) | null>(null),
+    option2: useRef<((html: string) => void) | null>(null),
+    option3: useRef<((html: string) => void) | null>(null),
+  };
   const [parseJobId, setParseJobId] = useState<string | null>(null);
   const [parseProgress, setParseProgress] = useState<string>("");
 
@@ -222,6 +233,8 @@ export default function AdminExamSourceManager() {
       ...q,
       options: Array.isArray(q.options) ? q.options : JSON.parse(q.options || "[]"),
     });
+    setEditPdfPage(q.sourcePage || 1);
+    setActiveEditField('question');
     setEditDialogOpen(true);
   };
 
@@ -493,77 +506,156 @@ export default function AdminExamSourceManager() {
         </DialogContent>
       </Dialog>
 
-      {/* 編輯 Dialog */}
-      {editingQuestion && (
-        <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>編輯考古題</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3 py-2">
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">來源標籤</label>
-                <Input
-                  value={editingQuestion.sourceLabel || ""}
-                  onChange={e => setEditingQuestion((q: any) => ({ ...q, sourceLabel: e.target.value }))}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">題幹</label>
-                <Textarea
-                  value={editingQuestion.question || ""}
-                  onChange={e => setEditingQuestion((q: any) => ({ ...q, question: e.target.value }))}
-                  rows={3}
-                  className="text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">選項（正確答案：{OPTION_LABELS[editingQuestion.correctIndex]}）</label>
-                <div className="space-y-2">
-                  {editingQuestion.options.map((opt: string, idx: number) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <span className={`text-xs font-medium w-6 ${idx === editingQuestion.correctIndex ? "text-green-600" : "text-gray-500"}`}>
-                        ({OPTION_LABELS[idx]})
-                      </span>
-                      <Input
-                        value={opt}
-                        onChange={e => setEditingQuestion((q: any) => {
-                          const newOpts = [...q.options];
-                          newOpts[idx] = e.target.value;
-                          return { ...q, options: newOpts };
-                        })}
-                        className="h-8 text-sm flex-1"
-                      />
-                      <button
-                        className={`text-xs px-2 py-1 rounded border ${idx === editingQuestion.correctIndex ? "bg-green-100 text-green-700 border-green-300" : "text-gray-400 border-gray-200 hover:bg-gray-50"}`}
-                        onClick={() => setEditingQuestion((q: any) => ({ ...q, correctIndex: idx }))}
-                      >
-                        {idx === editingQuestion.correctIndex ? "✓ 正確" : "設為正確"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">解析</label>
-                <Textarea
-                  value={editingQuestion.explanation || ""}
-                  onChange={e => setEditingQuestion((q: any) => ({ ...q, explanation: e.target.value }))}
-                  rows={3}
-                  className="text-sm"
-                />
-              </div>
+      {/* 編輯 Dialog - 全屏分割畫面 */}
+      {editingQuestion && editDialogOpen && (
+        <div className="fixed inset-0 z-50 bg-white flex flex-col">
+          {/* 頂部工具列 */}
+          <div className="flex items-center justify-between px-4 py-2 bg-gray-800 text-white shrink-0">
+            <div className="flex items-center gap-3">
+              <BookOpen className="w-4 h-4 text-amber-400" />
+              <span className="font-medium text-sm">編輯考古題</span>
+              <span className="text-xs text-gray-400">來源：{editingQuestion.sourceLabel || '未知'}</span>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setEditDialogOpen(false)}>取消</Button>
-              <Button onClick={handleSaveEdit} disabled={updateMutation.isPending}>
-                {updateMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 text-xs text-gray-300">
+                <span>PDF 頁碼：</span>
+                <input
+                  type="number"
+                  value={editPdfPage}
+                  onChange={e => setEditPdfPage(Number(e.target.value))}
+                  className="w-14 text-center bg-gray-700 text-white rounded px-1 py-0.5 text-xs"
+                  min={1}
+                />
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setEditDialogOpen(false)} className="text-gray-300 border-gray-600 hover:bg-gray-700 h-7 text-xs">
+                <X className="w-3 h-3 mr-1" />關閉
+              </Button>
+              <Button size="sm" onClick={handleSaveEdit} disabled={updateMutation.isPending} className="bg-amber-500 hover:bg-amber-600 text-white h-7 text-xs">
+                {updateMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : null}
                 儲存
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </div>
+          </div>
+
+          {/* 主體：左PDF右編輯 */}
+          <div className="flex flex-1 overflow-hidden">
+            {/* 左側：PDF 預覽 */}
+            <div className="w-1/2 border-r border-gray-200 flex flex-col bg-gray-100">
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border-b text-xs text-gray-500 shrink-0">
+                <span>📄 PDF 預覽</span>
+                <span className="text-gray-400">（對照原始題目）</span>
+              </div>
+              {bookData?.book?.pdfUrl ? (
+                <iframe
+                  key={editPdfPage}
+                  src={`${bookData.book.pdfUrl}#page=${editPdfPage}`}
+                  className="flex-1 w-full"
+                  title="PDF預覽"
+                />
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
+                  <div className="text-center">
+                    <BookOpen className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                    <p>此書本無 PDF 來源</p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 右側：編輯表單 */}
+            <div className="w-1/2 flex flex-col overflow-y-auto">
+              <div className="p-4 space-y-4">
+                {/* 來源標籤 */}
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">來源標籤</label>
+                  <Input
+                    value={editingQuestion.sourceLabel || ""}
+                    onChange={e => setEditingQuestion((q: any) => ({ ...q, sourceLabel: e.target.value }))}
+                    className="h-8 text-sm"
+                    placeholder="例：114年初等考試 第33題 第13頁"
+                  />
+                </div>
+
+                {/* 題幹 */}
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">📝 題幹</label>
+                  <RichTextEditor
+                    content={editingQuestion.question || ""}
+                    onChange={html => setEditingQuestion((q: any) => ({ ...q, question: html }))}
+                    onFocus={() => setActiveEditField('question')}
+                    insertHtmlRef={insertHtmlRefs.question}
+                    placeholder="輸入題目內容（支援粗體、圖片、數學公式）..."
+                    className="min-h-[100px]"
+                  />
+                </div>
+
+                {/* 選項 */}
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">
+                    選項（正確答案：<span className="text-green-600 font-bold">{OPTION_LABELS[editingQuestion.correctIndex]}</span>）
+                  </label>
+                  <div className="space-y-2">
+                    {editingQuestion.options.map((opt: string, idx: number) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <div className="flex flex-col items-center gap-1 pt-1 shrink-0">
+                          <span className={`text-xs font-bold w-6 text-center ${idx === editingQuestion.correctIndex ? "text-green-600" : "text-gray-400"}`}>
+                            {OPTION_LABELS[idx]}
+                          </span>
+                          <button
+                            className={`text-xs px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                              idx === editingQuestion.correctIndex
+                                ? "bg-green-100 text-green-700 border-green-300"
+                                : "text-gray-400 border-gray-200 hover:bg-gray-50"
+                            }`}
+                            onClick={() => setEditingQuestion((q: any) => ({ ...q, correctIndex: idx }))}
+                          >
+                            {idx === editingQuestion.correctIndex ? "✓" : "設正確"}
+                          </button>
+                        </div>
+                        <div className="flex-1">
+                          <RichTextEditor
+                            content={opt || ""}
+                            onChange={html => setEditingQuestion((q: any) => {
+                              const newOpts = [...q.options];
+                              newOpts[idx] = html;
+                              return { ...q, options: newOpts };
+                            })}
+                            onFocus={() => setActiveEditField(`option${idx}`)}
+                            insertHtmlRef={insertHtmlRefs[`option${idx}` as keyof typeof insertHtmlRefs]}
+                            placeholder={`選項 ${OPTION_LABELS[idx]}...`}
+                            className="min-h-[50px]"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 解析 */}
+                <div>
+                  <label className="text-xs font-medium text-gray-500 mb-1 block">💡 解析</label>
+                  <RichTextEditor
+                    content={editingQuestion.explanation || ""}
+                    onChange={html => setEditingQuestion((q: any) => ({ ...q, explanation: html }))}
+                    onFocus={() => setActiveEditField('explanation')}
+                    insertHtmlRef={insertHtmlRefs.explanation}
+                    placeholder="輸入解析內容（支援粗體、圖片、數學公式）..."
+                    className="min-h-[100px]"
+                  />
+                </div>
+
+                {/* 底部操作 */}
+                <div className="flex justify-end gap-2 pt-2 border-t">
+                  <Button variant="outline" onClick={() => setEditDialogOpen(false)}>取消</Button>
+                  <Button onClick={handleSaveEdit} disabled={updateMutation.isPending} className="bg-amber-500 hover:bg-amber-600 text-white">
+                    {updateMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                    儲存
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

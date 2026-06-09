@@ -450,15 +450,12 @@ function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, total, onPr
         </div>
       )}
 
-      {/* 在解題書中查看 */}
+      {/* 在解題書中查看 - 僅顯示文字，不可點擊 */}
       {quiz.pdfPage && solveBookId && (
-        <button
-          onClick={handleViewInSolveBook}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-border text-muted-foreground hover:bg-muted/30"
-        >
+        <div className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs text-muted-foreground">
           <ExternalLink className="w-3 h-3" />
           在解題書中查看（第 {quiz.pdfPage} 頁）
-        </button>
+        </div>
       )}
 
       {/* 上一題 / 下一題 */}
