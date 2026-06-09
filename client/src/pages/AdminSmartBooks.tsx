@@ -501,7 +501,14 @@ function ChapterEditor({
       refetchQuizCounts();
       refetchQuestionCounts();
       refetchReviewQuizCounts();
-      toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節生成選擇題，請稍後在「題目管理」查看結果。`);
+      // 如果有 jobId，啟動輪詢出題報告
+      if (data.jobId) {
+        setQuizAutoGenJobId(data.jobId);
+        setQuizAutoGenReport(null);
+        toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節依考古題逐一出題，完成後會顯示報告。`);
+      } else {
+        toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節生成選擇題，請稍後在「題目管理」查看結果。`);
+      }
     },
     onError: (err) => {
       setGeneratingQuizId(null);
@@ -515,6 +522,26 @@ function ChapterEditor({
   const { data: quizCountsData, refetch: refetchQuizCounts } = trpc.smartBookLearningAdmin.getChapterQuizCounts.useQuery(
     { bookId },
     { staleTime: 30 * 1000 }
+  );
+  // 考古題出題報告輪詢
+  const { data: quizAutoGenReportData } = trpc.smartBookLearningAdmin.getQuizAutoGenReport.useQuery(
+    { jobId: quizAutoGenJobId ?? '' },
+    {
+      enabled: !!quizAutoGenJobId,
+      refetchInterval: (data: any) => {
+        if (data?.done) return false;
+        return 3000;
+      },
+      onSuccess: (data: any) => {
+        if (data?.done) {
+          setQuizAutoGenReport(data);
+          setQuizAutoGenJobId(null);
+          setShowQuizReportDialog(true);
+          refetchQuizCounts();
+          refetchReviewQuizCounts();
+        }
+      },
+    }
   );
   // 取得各章節選擇題數量（含子章節累計，與學生端一致）
   const { data: reviewQuizCountsData, refetch: refetchReviewQuizCounts } = trpc.smartBookLearningAdmin.getChapterReviewQuizCounts.useQuery(
@@ -597,6 +624,23 @@ function ChapterEditor({
   const [batchQuizMode, setBatchQuizMode] = useState<'variation' | 'option_swap' | 'both'>(() => {
     return (localStorage.getItem('batchQuizMode') as any) || 'variation';
   });
+  // 考古題出題報告
+  const [quizAutoGenJobId, setQuizAutoGenJobId] = useState<string | null>(null);
+  const [showQuizReportDialog, setShowQuizReportDialog] = useState(false);
+  const [quizAutoGenReport, setQuizAutoGenReport] = useState<{
+    done: boolean;
+    totalGenerated: number;
+    chapterReports: Array<{
+      chapterId: number;
+      chapterTitle: string;
+      examSourceCount: number;
+      generated: number;
+      skipped: number;
+      status: 'done' | 'skipped' | 'error';
+    }>;
+    completedAt: number;
+    error?: string;
+  } | null>(null);
   // 全書一鍵出題類型勾選
   const [batchQuizTypes, setBatchQuizTypes] = useState<{ multiple: boolean; essay: boolean }>(() => {
     const saved = localStorage.getItem('batchQuizTypes');
@@ -2259,6 +2303,12 @@ function ChapterEditor({
                       ))}
                     </div>
                   </div>
+                  {['variation', 'option_swap', 'both'].includes(batchQuizMode) ? (
+                  <div className="flex items-center gap-2 opacity-50 pointer-events-none">
+                    <span className="text-xs text-gray-500 w-16 shrink-0">每章題數</span>
+                    <span className="text-xs text-gray-400 italic">自動依考古題數量（1 對 1）</span>
+                  </div>
+                  ) : (
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-gray-600 w-16 shrink-0">每章題數</span>
                     <div className="flex gap-1.5 flex-wrap">
@@ -2272,6 +2322,7 @@ function ChapterEditor({
                       ))}
                     </div>
                   </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-gray-600 w-16 shrink-0">難度</span>
                     <div className="flex gap-1.5">
@@ -2291,9 +2342,9 @@ function ChapterEditor({
                     </div>
                   </div>
                   <p className="text-xs text-gray-500">
-                    {batchQuizMode === 'variation' ? '變化題：改變題目中的數字或情境，出相似但不同的新題目' :
-                     batchQuizMode === 'option_swap' ? '換選項：保留原題題幹，重新設計 ABCD 選項' :
-                     '兩者都出：同時生成變化題和換選項，題數各一半'}
+                    {batchQuizMode === 'variation' ? '變化題：每道考古題各對應 1 道變化題，題數由考古題數量決定' :
+                     batchQuizMode === 'option_swap' ? '換選項：每道考古題各對應 1 道換選項題，題數由考古題數量決定' :
+                     '兩者都出：每道考古題各出 2 道（變化題 + 換選項），題數為考古題數量 × 2'}
                   </p>
                 </div>
               )}
@@ -2360,6 +2411,54 @@ function ChapterEditor({
               >
                 確定開始
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {/* 考古題出題報告 Dialog */}
+      {showQuizReportDialog && quizAutoGenReport && (
+        <Dialog open onOpenChange={() => setShowQuizReportDialog(false)}>
+          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <BookOpenCheck className="w-5 h-5 text-emerald-600" />
+                出題完成報告
+              </DialogTitle>
+              <DialogDescription>
+                共生成 {quizAutoGenReport.totalGenerated} 道題目
+                {quizAutoGenReport.error && <span className="text-red-500 ml-2">（錯誤：{quizAutoGenReport.error}）</span>}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-2">
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-gray-50">
+                    <th className="text-left px-3 py-2 border border-gray-200">章節</th>
+                    <th className="text-center px-3 py-2 border border-gray-200">考古題數</th>
+                    <th className="text-center px-3 py-2 border border-gray-200">已出題</th>
+                    <th className="text-center px-3 py-2 border border-gray-200">跳過重複</th>
+                    <th className="text-center px-3 py-2 border border-gray-200">狀態</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {quizAutoGenReport.chapterReports.map((r) => (
+                    <tr key={r.chapterId} className={r.status === 'skipped' ? 'bg-gray-50 text-gray-400' : r.status === 'error' ? 'bg-red-50' : ''}>
+                      <td className="px-3 py-2 border border-gray-200 max-w-[200px] truncate" title={r.chapterTitle}>{r.chapterTitle}</td>
+                      <td className="text-center px-3 py-2 border border-gray-200">{r.examSourceCount}</td>
+                      <td className="text-center px-3 py-2 border border-gray-200 font-semibold text-emerald-600">{r.generated}</td>
+                      <td className="text-center px-3 py-2 border border-gray-200 text-gray-400">{r.skipped}</td>
+                      <td className="text-center px-3 py-2 border border-gray-200">
+                        {r.status === 'done' && <span className="text-emerald-600">✅ 完成</span>}
+                        {r.status === 'skipped' && <span className="text-gray-400">⏭️ 跳過</span>}
+                        {r.status === 'error' && <span className="text-red-500">❌ 錯誤</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <DialogFooter>
+              <Button onClick={() => setShowQuizReportDialog(false)}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

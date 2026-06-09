@@ -44,6 +44,24 @@ const quizGenProgressMap = new Map<number, {
 }>();
 
 // ===========================
+// 考古題出題報告 Map（jobId → 報告）
+// ===========================
+type QuizAutoGenReport = {
+  done: boolean;
+  totalGenerated: number;
+  chapterReports: Array<{
+    chapterId: number;
+    chapterTitle: string;
+    examSourceCount: number;
+    generated: number;
+    skipped: number;
+    status: 'done' | 'skipped' | 'error';
+  }>;
+  completedAt: number;
+  error?: string;
+};
+const quizAutoGenReports = new Map<string, QuizAutoGenReport>();
+// ===========================
 // 點數輔助函數
 // ===========================
 
@@ -1823,13 +1841,33 @@ ${chapterContent}
       }
 
       const jobId = `quiz-autogen-${input.bookId}-${Date.now()}`;
-      const qCount = input.questionsPerChapter;
+      const BATCH_SIZE = 5; // 每批處理 5 道考古題
+
+      // 章節報告（用於完成後回傳）
+      type ChapterReport = {
+        chapterId: number;
+        chapterTitle: string;
+        examSourceCount: number; // 考古題數量
+        generated: number;       // 新出題數
+        skipped: number;         // 重複跳過數
+        status: 'done' | 'skipped' | 'error';
+      };
+      const chapterReports: ChapterReport[] = [];
 
       // 背景執行，不等待
       setImmediate(async () => {
         try {
           let totalGenerated = 0;
           for (const chapter of allChapters) {
+            const report: ChapterReport = {
+              chapterId: chapter.id,
+              chapterTitle: chapter.title,
+              examSourceCount: 0,
+              generated: 0,
+              skipped: 0,
+              status: 'skipped',
+            };
+            chapterReports.push(report);
             try {
               // 若要替換，先刪除現有題目
               if (input.replaceExisting) {
@@ -1839,36 +1877,6 @@ ${chapterContent}
                     eq(smartBookReviewQuestions.chapterId, chapter.id),
                   ));
               }
-
-              // 取得現有題數
-              const [countRow] = await db
-                .select({ cnt: sql<number>`count(*)` })
-                .from(smartBookReviewQuestions)
-                .where(and(
-                  eq(smartBookReviewQuestions.bookId, input.bookId),
-                  eq(smartBookReviewQuestions.chapterId, chapter.id),
-                ));
-              const totalInBank = Number(countRow?.cnt ?? 0);
-
-              // 題庫無上限累積，將現有題目傳給 AI 作為參考以避免重複
-              // （不再有跳過機制，每次出題都會繼續累積到題庫）
-              console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 現有 ${totalInBank} 題，繼續累積出題`);
-
-              // 取得現有題目（用於去重提示）
-              const existingQuestions = await db
-                .select({ question: smartBookReviewQuestions.question })
-                .from(smartBookReviewQuestions)
-                .where(and(
-                  eq(smartBookReviewQuestions.bookId, input.bookId),
-                  eq(smartBookReviewQuestions.chapterId, chapter.id),
-                ))
-                .limit(50);
-                            const existingQTexts = existingQuestions.map(q => q.question).join('\n');
-              // 決定要出哪些模式
-              const modesToGenerate: Array<'variation' | 'option_swap'> = input.quizMode === 'both'
-                ? ['variation', 'option_swap']
-                : [input.quizMode];
-              const qCountPerMode = input.quizMode === 'both' ? Math.max(1, Math.ceil(qCount / 2)) : qCount;
 
               // ===== 查詢此章節的考古題（approved 狀態）=====
               const examSourceQs = await db
@@ -1889,48 +1897,63 @@ ${chapterContent}
                   eq(examSourceQuestions.chapterId, chapter.id),
                   eq(examSourceQuestions.status, 'approved'),
                 ))
-                .limit(50);
+                .limit(200); // 支援最多 200 道考古題
+
+              report.examSourceCount = examSourceQs.length;
 
               // 若此章節無考古題，跳過不出題
               if (examSourceQs.length === 0) {
                 console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 無考古題，跳過`);
+                report.status = 'skipped';
                 continue;
               }
 
-              // 組合考古題原題文字（提供給 AI 作為出題來源）
-              const examSourceText = examSourceQs.map((q, idx) => {
-                const opts = (q.options as string[]).map((o, i) => `  ${String.fromCharCode(65+i)}. ${o}`).join('\n');
-                const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
-                const pageInfo = q.sourcePage ? `（PDF第${q.sourcePage}頁）` : '';
-                return `【原題 ${idx+1}】來源：${label}${pageInfo}\n題目：${q.question}\n選項：\n${opts}\n正確答案：${String.fromCharCode(65 + q.correctIndex)}\n解析：${q.explanation || ''}\n`;
-              }).join('\n---\n');
+              // 決定要出哪些模式
+              const modesToGenerate: Array<'variation' | 'option_swap'> = input.quizMode === 'both'
+                ? ['variation', 'option_swap']
+                : [input.quizMode];
 
-              // 建立來源對照表（用於存入 sourceInfo）
-              const sourceInfoMap = examSourceQs.map(q => {
-                const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
-                return q.sourcePage ? `${label}（PDF第${q.sourcePage}頁）` : label;
-              });
+              report.status = 'done';
 
               for (const currentMode of modesToGenerate) {
-                const modeQCount = Math.min(qCountPerMode, examSourceQs.length); // 不超過考古題數量
-                // 依難度設定分布
-                let easyCount: number, mediumCount: number, hardCount: number;
-                if (input.difficulty === 'easy') {
-                  easyCount = modeQCount; mediumCount = 0; hardCount = 0;
-                } else if (input.difficulty === 'medium') {
-                  easyCount = 0; mediumCount = modeQCount; hardCount = 0;
-                } else if (input.difficulty === 'hard') {
-                  easyCount = 0; mediumCount = 0; hardCount = modeQCount;
-                } else {
-                  // mixed: 40% 簡單、40% 中等、20% 困難
-                  easyCount = Math.max(1, Math.round(modeQCount * 0.4));
-                  hardCount = Math.max(1, Math.round(modeQCount * 0.2));
-                  mediumCount = modeQCount - easyCount - hardCount;
-                }
                 const modeDesc = currentMode === 'variation'
                   ? '變化題（根據原題改變數字、情境或條件，出相似但不同的新題目，不能直接複製原題）'
                   : '換選項（保留原題題幹，重新設計 ABCD 選項，讓干擾選項更有迷惑性）';
-                const prompt = `你是一位出題老師，請根據以下考古題原題，出 ${modeQCount} 道選擇題（四選一）作為本章節的複習測驗。
+
+                // ===== 1 對 1 分批出題：每批 BATCH_SIZE 道考古題 =====
+                for (let batchStart = 0; batchStart < examSourceQs.length; batchStart += BATCH_SIZE) {
+                  const batch = examSourceQs.slice(batchStart, batchStart + BATCH_SIZE);
+
+                  // 組合本批考古題文字
+                  const batchText = batch.map((q, idx) => {
+                    const opts = (q.options as string[]).map((o, i) => `  ${String.fromCharCode(65+i)}. ${o}`).join('\n');
+                    const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
+                    const pageInfo = q.sourcePage ? `（PDF第${q.sourcePage}頁）` : '';
+                    return `【原題 ${idx+1}】來源：${label}${pageInfo}\n題目：${q.question}\n選項：\n${opts}\n正確答案：${String.fromCharCode(65 + q.correctIndex)}\n解析：${q.explanation || ''}\n`;
+                  }).join('\n---\n');
+
+                  // 本批來源對照表
+                  const batchSourceInfoMap = batch.map(q => {
+                    const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
+                    return q.sourcePage ? `${label}（PDF第${q.sourcePage}頁）` : label;
+                  });
+
+                  const batchCount = batch.length;
+                  // 難度分布（按比例）
+                  let easyCount: number, mediumCount: number, hardCount: number;
+                  if (input.difficulty === 'easy') {
+                    easyCount = batchCount; mediumCount = 0; hardCount = 0;
+                  } else if (input.difficulty === 'medium') {
+                    easyCount = 0; mediumCount = batchCount; hardCount = 0;
+                  } else if (input.difficulty === 'hard') {
+                    easyCount = 0; mediumCount = 0; hardCount = batchCount;
+                  } else {
+                    easyCount = Math.max(1, Math.round(batchCount * 0.4));
+                    hardCount = Math.max(1, Math.round(batchCount * 0.2));
+                    mediumCount = batchCount - easyCount - hardCount;
+                  }
+
+                  const prompt = `你是一位出題老師，請根據以下 ${batchCount} 道考古題原題，每道原題各出 1 道對應的選擇題（四選一），共出 ${batchCount} 道題。
 書名：${book.title}
 章節：${chapter.title}
 出題模式：${modeDesc}
@@ -1939,120 +1962,118 @@ ${chapterContent}
 - 中度（medium）：${mediumCount} 道
 - 困難（hard）：${hardCount} 道
 
-【考古題原題（請以這些題目為基礎出題）】
-${examSourceText}
-${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
-要求：
-1. 每道新題必須對應一道原題，在 sourceRef 欄位填入對應的「原題序號」（如：1、2、3...）
-2. 四個選項中只有一個正確答案
-3. 提供簡短的解析說明（hint）
-4. 每道題必須標注難度（difficulty）：easy / medium / hard
-請以 JSON 格式回傳，格式如下：
-{
-  "questions": [
-    {
-      "question": "題目文字",
-      "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
-      "correctIndex": 0,
-      "hint": "解析說明",
-      "difficulty": "medium",
-      "sourceRef": 1
-    }
-  ]
-}`;
+【考古題原題（每道原題各出 1 道對應題）】
+${batchText}
 
-                const llmResponse = await invokeLLM({
-                  messages: [
-                    { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
-                    { role: 'user', content: prompt },
-                  ],
-                  response_format: {
-                    type: 'json_schema',
-                    json_schema: {
-                      name: 'review_quiz',
-                      strict: true,
-                      schema: {
-                        type: 'object',
-                        properties: {
-                          questions: {
-                            type: 'array',
-                            items: {
-                              type: 'object',
-                              properties: {
-                                question: { type: 'string' },
-                                options: { type: 'array', items: { type: 'string' } },
-                                correctIndex: { type: 'integer' },
-                                hint: { type: 'string' },
-                                difficulty: { type: 'string' },
-                                sourceRef: { type: 'integer' },
+要求：
+1. 必須出 ${batchCount} 道題，每道新題對應一道原題（1 對 1）
+2. sourceRef 填入對應的原題序號（1 到 ${batchCount}）
+3. 四個選項中只有一個正確答案
+4. 提供簡短的解析說明（hint）
+5. 每道題必須標注難度（difficulty）：easy / medium / hard`;
+
+                  const llmResponse = await invokeLLM({
+                    messages: [
+                      { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
+                      { role: 'user', content: prompt },
+                    ],
+                    response_format: {
+                      type: 'json_schema',
+                      json_schema: {
+                        name: 'review_quiz',
+                        strict: true,
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            questions: {
+                              type: 'array',
+                              items: {
+                                type: 'object',
+                                properties: {
+                                  question: { type: 'string' },
+                                  options: { type: 'array', items: { type: 'string' } },
+                                  correctIndex: { type: 'integer' },
+                                  hint: { type: 'string' },
+                                  difficulty: { type: 'string' },
+                                  sourceRef: { type: 'integer' },
+                                },
+                                required: ['question', 'options', 'correctIndex', 'hint', 'difficulty', 'sourceRef'],
+                                additionalProperties: false,
                               },
-                              required: ['question', 'options', 'correctIndex', 'hint', 'difficulty', 'sourceRef'],
-                              additionalProperties: false,
                             },
                           },
+                          required: ['questions'],
+                          additionalProperties: false,
                         },
-                        required: ['questions'],
-                        additionalProperties: false,
                       },
                     },
-                  },
-                });
-
-                let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string; sourceRef?: number }> = [];
-                try {
-                  const raw = llmResponse.choices?.[0]?.message?.content || '{}';
-                  const parsed = JSON.parse(raw);
-                  aiQuestions = parsed.questions || [];
-                } catch {
-                  console.error(`[QuizAutoGen] 章節 ${chapter.id} mode=${currentMode} AI 回傳解析失敗`);
-                  continue;
-                }
-
-                // 去重後存入題庫
-                for (const q of aiQuestions) {
-                  const hashInput = q.question + JSON.stringify(q.options);
-                  const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
-
-                  const [existing] = await db
-                    .select({ id: smartBookReviewQuestions.id })
-                    .from(smartBookReviewQuestions)
-                    .where(and(
-                      eq(smartBookReviewQuestions.bookId, input.bookId),
-                      eq(smartBookReviewQuestions.chapterId, chapter.id),
-                      eq(smartBookReviewQuestions.contentHash, contentHash),
-                    ))
-                    .limit(1);
-
-                  if (existing) continue;
-
-                  const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
-                  // 從 sourceRef 取得來源資訊（1-based index）
-                  const srcIdx = (q.sourceRef ?? 1) - 1;
-                  const sourceInfo = sourceInfoMap[srcIdx] ?? sourceInfoMap[0] ?? undefined;
-                  await db.insert(smartBookReviewQuestions).values({
-                    bookId: input.bookId,
-                    chapterId: chapter.id,
-                    question: q.question,
-                    options: q.options,
-                    correctIndex: q.correctIndex,
-                    hint: q.hint,
-                    difficulty: difficultyVal,
-                    quizMode: currentMode,
-                    contentHash,
-                    sourceInfo,
                   });
-                  totalGenerated++;
-                }
+
+                  let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string; difficulty: string; sourceRef?: number }> = [];
+                  try {
+                    const raw = llmResponse.choices?.[0]?.message?.content || '{}';
+                    const parsed = JSON.parse(raw);
+                    aiQuestions = parsed.questions || [];
+                  } catch {
+                    console.error(`[QuizAutoGen] 章節 ${chapter.id} mode=${currentMode} batch=${batchStart} AI 回傳解析失敗`);
+                    continue;
+                  }
+
+                  // 去重後存入題庫
+                  for (const q of aiQuestions) {
+                    const hashInput = q.question + JSON.stringify(q.options);
+                    const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
+
+                    const [existing] = await db
+                      .select({ id: smartBookReviewQuestions.id })
+                      .from(smartBookReviewQuestions)
+                      .where(and(
+                        eq(smartBookReviewQuestions.bookId, input.bookId),
+                        eq(smartBookReviewQuestions.chapterId, chapter.id),
+                        eq(smartBookReviewQuestions.contentHash, contentHash),
+                      ))
+                      .limit(1);
+
+                    if (existing) {
+                      report.skipped++;
+                      continue;
+                    }
+
+                    const difficultyVal = (['easy','medium','hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard';
+                    // 從 sourceRef 取得來源資訊（1-based index，相對於本批）
+                    const srcIdx = (q.sourceRef ?? 1) - 1;
+                    const sourceInfo = batchSourceInfoMap[srcIdx] ?? batchSourceInfoMap[0] ?? undefined;
+                    await db.insert(smartBookReviewQuestions).values({
+                      bookId: input.bookId,
+                      chapterId: chapter.id,
+                      question: q.question,
+                      options: q.options,
+                      correctIndex: q.correctIndex,
+                      hint: q.hint,
+                      difficulty: difficultyVal,
+                      quizMode: currentMode,
+                      contentHash,
+                      sourceInfo,
+                    });
+                    report.generated++;
+                    totalGenerated++;
+                  }
+                } // end for batchStart
               } // end for modesToGenerate
 
-              console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 生成 ${aiQuestions.length} 題`);
+              console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 考古題 ${report.examSourceCount} 道，新出 ${report.generated} 題，跳過 ${report.skipped} 題`);
             } catch (chapterErr) {
               console.error(`[QuizAutoGen] 章節 ${chapter.id} 生成失敗:`, chapterErr);
+              const r = chapterReports.find(r => r.chapterId === chapter.id);
+              if (r) r.status = 'error';
             }
           }
           console.log(`[QuizAutoGen] 完成 jobId=${jobId}, 共生成 ${totalGenerated} 題`);
+          // 將報告存入 in-memory map 供前端查詢
+          quizAutoGenReports.set(jobId, { done: true, totalGenerated, chapterReports, completedAt: Date.now() });
         } catch (e) {
           console.error(`[QuizAutoGen] 背景任務失敗 jobId=${jobId}:`, e);
+          quizAutoGenReports.set(jobId, { done: true, totalGenerated: 0, chapterReports, completedAt: Date.now(), error: String(e) });
         }
       });
 
@@ -2060,9 +2081,19 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         success: true,
         jobId,
         chaptersCount: allChapters.length,
-        questionsPerChapter: qCount,
-        message: `AI 出題任務已啟動，正在為 ${allChapters.length} 個章節生成選擇題（每章節 ${qCount} 題），請稍後重新整理查看結果。`,
+        message: `AI 出題任務已啟動（1 對 1 模式），正在為 ${allChapters.length} 個章節依考古題逐一出題，請稍後查詢進度。`,
       };
+    }),
+
+  // 查詢考古題出題報告（前端輪詢用）
+  getQuizAutoGenReport: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(async ({ input }) => {
+      const report = quizAutoGenReports.get(input.jobId);
+      if (!report) {
+        return { done: false, totalGenerated: 0, chapterReports: [], completedAt: 0 };
+      }
+      return report;
     }),
 
   // 取得各章節題目數量（用於管理後台顯示）
