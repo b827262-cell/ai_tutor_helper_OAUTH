@@ -528,7 +528,22 @@ function SavedNotesPanel() {
 // 書本列表下拉元件
 function BookListDropdown({ books }: { books: Array<{ chatStyle: string; books: Array<{ id: number; title: string; author?: string | null }> }> }) {
   const [open, setOpen] = useState(false);
-  const allBooks = books.flatMap((g) => g.books);
+  // 將所有書本展開並排序：標題字小排序，使「(上)」在「(下)前面
+  const allBooks = books
+    .flatMap((g) => g.books)
+    .sort((a, b) => {
+      // 先比較去除「(上)」「(下)等後綴的基礎標題
+      const baseA = a.title.replace(/[（(][上下一二三四五六七八九十][）)]/g, '');
+      const baseB = b.title.replace(/[（(][上下一二三四五六七八九十][）)]/g, '');
+      if (baseA !== baseB) return baseA.localeCompare(baseB, 'zh-TW');
+      // 同一系列，「上」 < 「下」
+      const volOrder = (t: string) => {
+        if (/[（(]上[）)]/.test(t)) return 0;
+        if (/[（(]下[）)]/.test(t)) return 1;
+        return 0;
+      };
+      return volOrder(a.title) - volOrder(b.title);
+    });
   return (
     <div className="w-full max-w-sm">
       <button
@@ -546,7 +561,7 @@ function BookListDropdown({ books }: { books: Array<{ chatStyle: string; books: 
           {allBooks.map((book, idx) => (
             <div key={`${book.id}-${idx}`} className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 rounded-lg px-3 py-1.5">
               <span>📖</span>
-              <span className="flex-1 truncate">{book.title}</span>
+              <span className="flex-1 truncate text-left">{book.title}</span>
               {book.author && <span className="text-muted-foreground/60 flex-shrink-0">{book.author}</span>}
             </div>
           ))}
