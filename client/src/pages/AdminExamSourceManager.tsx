@@ -580,8 +580,8 @@ export default function AdminExamSourceManager() {
             </div>
 
             {/* 右側：編輯表單 */}
-            <div className="w-1/2 flex flex-col overflow-y-auto">
-              <div className="p-4 space-y-4">
+            <div className="w-1/2 flex flex-col">
+              <div className="p-4 space-y-4 overflow-y-auto flex-1">
                 {/* 來源標籤 */}
                 <div>
                   <label className="text-xs font-medium text-gray-500 mb-1 block">來源標籤</label>

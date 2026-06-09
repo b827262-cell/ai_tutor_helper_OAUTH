@@ -255,7 +255,7 @@ export default function RichTextEditor({
   return (
     <div className={`border rounded-lg ${className}`}>
       {/* 工具列 */}
-      <div className="flex flex-wrap gap-1 p-2 border-b bg-gray-50">
+      <div className="flex gap-1 p-1.5 border-b bg-gray-50 overflow-x-auto scrollbar-none">
         <Button
           size="sm"
           variant="ghost"
