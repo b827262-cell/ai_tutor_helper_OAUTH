@@ -895,4 +895,94 @@ export const examSourceStudentRouter = router({
         .limit(1);
       return { questions: shuffled, total: shuffled.length, sourceTitle: sourceBook[0]?.title ?? '' };
     }),
+
+  // ===== 預覽 MD 清洗效果（前 N 題）=====
+  previewClean: adminProcedure
+    .input(z.object({ bookId: z.number(), limit: z.number().optional() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('DB connection failed');
+      const { bookId, limit = 20 } = input;
+      const questions = await db
+        .select({
+          id: examSourceQuestions.id,
+          question: examSourceQuestions.question,
+          options: examSourceQuestions.options,
+          explanation: examSourceQuestions.explanation,
+          examName: examSourceQuestions.examName,
+          questionNo: examSourceQuestions.questionNo,
+        })
+        .from(examSourceQuestions)
+        .where(eq(examSourceQuestions.bookId, bookId))
+        .orderBy(asc(examSourceQuestions.examName), asc(examSourceQuestions.questionNo))
+        .limit(limit);
+
+      // 另外查詢總題數
+      const [totalRow] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(examSourceQuestions)
+        .where(eq(examSourceQuestions.bookId, bookId));
+      const total = Number(totalRow?.count ?? 0);
+
+      const items = questions.map(q => {
+        let opts: string[];
+        try {
+          opts = typeof q.options === 'string' ? JSON.parse(q.options) : (q.options as string[]) ?? [];
+        } catch { opts = []; }
+        const cleanedOpts = opts.map(o => cleanMarkdownOption(o));
+        const cleanedQ = cleanMarkdown(q.question ?? '');
+        const cleanedExp = cleanMarkdown(q.explanation ?? '');
+        return {
+          id: q.id,
+          examName: q.examName,
+          questionNo: q.questionNo,
+          original: { question: q.question ?? '', options: opts, explanation: q.explanation ?? '' },
+          cleaned: { question: cleanedQ, options: cleanedOpts, explanation: cleanedExp },
+          hasChanges:
+            cleanedQ !== (q.question ?? '') ||
+            cleanedOpts.some((o, i) => o !== opts[i]) ||
+            cleanedExp !== (q.explanation ?? ''),
+        };
+      });
+      return { total, items };
+    }),
+
+  // ===== 套用 MD 清洗到資料庫 =====
+  applyClean: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('DB connection failed');
+      const questions = await db
+        .select({
+          id: examSourceQuestions.id,
+          question: examSourceQuestions.question,
+          options: examSourceQuestions.options,
+          explanation: examSourceQuestions.explanation,
+        })
+        .from(examSourceQuestions)
+        .where(eq(examSourceQuestions.bookId, input.bookId));
+
+      let updatedCount = 0;
+      for (const q of questions) {
+        let opts: string[];
+        try {
+          opts = typeof q.options === 'string' ? JSON.parse(q.options) : (q.options as string[]) ?? [];
+        } catch { opts = []; }
+        const cleanedQ = cleanMarkdown(q.question ?? '');
+        const cleanedOpts = opts.map(o => cleanMarkdownOption(o));
+        const cleanedExp = cleanMarkdown(q.explanation ?? '');
+        const changed =
+          cleanedQ !== (q.question ?? '') ||
+          cleanedOpts.some((o, i) => o !== opts[i]) ||
+          cleanedExp !== (q.explanation ?? '');
+        if (changed) {
+          await db.update(examSourceQuestions)
+            .set({ question: cleanedQ, options: JSON.stringify(cleanedOpts), explanation: cleanedExp || null })
+            .where(eq(examSourceQuestions.id, q.id));
+          updatedCount++;
+        }
+      }
+      return { total: questions.length, updated: updatedCount };
+    }),
 });
