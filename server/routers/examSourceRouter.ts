@@ -319,6 +319,22 @@ export const examSourceAdminRouter = router({
     }),
 
   /**
+   * 取得書本的考古題類別列表（用於篩選下拉）
+   */
+  getExamNames: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const rows = await db
+        .selectDistinct({ examName: examSourceQuestions.examName })
+        .from(examSourceQuestions)
+        .where(eq(examSourceQuestions.bookId, input.bookId))
+        .orderBy(asc(examSourceQuestions.examName));
+      return rows.map(r => r.examName).filter(Boolean);
+    }),
+
+  /**
    * 取得書本的考古題列表（含分頁和篩選）
    */
   listQuestions: adminProcedure
@@ -327,9 +343,10 @@ export const examSourceAdminRouter = router({
       status: z.enum(["pending", "approved", "rejected", "all"]).default("all"),
       page: z.number().default(1),
       pageSize: z.number().default(20),
+      examName: z.string().optional(), // 考試類別篩選
     }))
     .query(async ({ input }) => {
-      const { bookId, status, page, pageSize } = input;
+      const { bookId, status, page, pageSize, examName } = input;
       const offset = (page - 1) * pageSize;
       const db = await getDb();
       if (!db) throw new Error("DB connection failed");
@@ -338,13 +355,16 @@ export const examSourceAdminRouter = router({
       if (status !== "all") {
         conditions.push(eq(examSourceQuestions.status, status));
       }
+      if (examName) {
+        conditions.push(eq(examSourceQuestions.examName, examName));
+      }
 
       const [questions, countResult] = await Promise.all([
         db
           .select()
           .from(examSourceQuestions)
           .where(and(...conditions))
-          .orderBy(asc(examSourceQuestions.examYear), asc(examSourceQuestions.examName), asc(examSourceQuestions.questionNo))
+          .orderBy(asc(examSourceQuestions.examName), asc(examSourceQuestions.sourcePage), asc(examSourceQuestions.questionNo))
           .limit(pageSize)
           .offset(offset),
         db

@@ -37,6 +37,7 @@ export default function AdminExamSourceManager() {
   const bookId = parseInt(params.bookId || "0");
   const [, navigate] = useLocation();
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
+  const [examNameFilter, setExamNameFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 15;
 
@@ -65,9 +66,12 @@ export default function AdminExamSourceManager() {
   // 統計
   const { data: stats, refetch: refetchStats } = trpc.examSourceAdmin.getStats.useQuery({ bookId }, { enabled: !!bookId });
 
+  // 考試類別列表（用於篩選下拉）
+  const { data: examNames } = trpc.examSourceAdmin.getExamNames.useQuery({ bookId }, { enabled: !!bookId });
+
   // 題目列表
   const { data: listData, isLoading, refetch: refetchList } = trpc.examSourceAdmin.listQuestions.useQuery(
-    { bookId, status: statusFilter, page, pageSize: PAGE_SIZE },
+    { bookId, status: statusFilter, page, pageSize: PAGE_SIZE, examName: examNameFilter || undefined },
     { enabled: !!bookId }
   );
 
@@ -285,7 +289,7 @@ export default function AdminExamSourceManager() {
 
         {/* 工具列 */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Select value={statusFilter} onValueChange={(v: any) => { setStatusFilter(v); setPage(1); setSelectedIds(new Set()); }}>
               <SelectTrigger className="w-32 h-8 text-sm">
                 <SelectValue />
@@ -297,6 +301,19 @@ export default function AdminExamSourceManager() {
                 <SelectItem value="rejected">已拒絕</SelectItem>
               </SelectContent>
             </Select>
+            {examNames && examNames.length > 0 && (
+              <Select value={examNameFilter || "__all__"} onValueChange={(v) => { setExamNameFilter(v === "__all__" ? "" : v); setPage(1); setSelectedIds(new Set()); }}>
+                <SelectTrigger className="w-44 h-8 text-sm">
+                  <SelectValue placeholder="全部類別" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">全部類別</SelectItem>
+                  {examNames.map((name) => (
+                    <SelectItem key={name} value={name}>{name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <span className="text-sm text-gray-500">共 {total} 題</span>
           </div>
           <div className="flex items-center gap-2">
