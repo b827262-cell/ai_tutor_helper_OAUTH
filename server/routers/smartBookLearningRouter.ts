@@ -1407,6 +1407,88 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         quizEnabled: (settings as any).quizEnabled !== 0,
       };
     }),
+
+  // ===========================
+  // PDF 遮答案遮罩 CRUD（學生端）
+  // ===========================
+  saveMask: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      page: z.number(),
+      masks: z.array(z.object({
+        id: z.string(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number(),
+        height: z.number(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const masksJson = JSON.stringify(input.masks);
+      const now = Date.now();
+      const [existing] = await db
+        .select({ id: pdfAnswerMasks.id })
+        .from(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+          eq(pdfAnswerMasks.page, input.page),
+        ))
+        .limit(1);
+      if (existing) {
+        await db.update(pdfAnswerMasks)
+          .set({ masks: masksJson, updatedAt: now })
+          .where(eq(pdfAnswerMasks.id, existing.id));
+      } else {
+        await db.insert(pdfAnswerMasks).values({
+          userId: ctx.user.id,
+          bookId: input.bookId,
+          page: input.page,
+          masks: masksJson,
+          updatedAt: now,
+        });
+      }
+      return { success: true };
+    }),
+
+  getBookMasks: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const rows = await db
+        .select()
+        .from(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+        ));
+      const result: Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>> = {};
+      for (const row of rows) {
+        try {
+          result[row.page] = JSON.parse(row.masks || '[]');
+        } catch {
+          result[row.page] = [];
+        }
+      }
+      return { masksByPage: result };
+    }),
+
+  deleteMask: protectedProcedure
+    .input(z.object({ bookId: z.number(), page: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.delete(pdfAnswerMasks)
+        .where(and(
+          eq(pdfAnswerMasks.userId, ctx.user.id),
+          eq(pdfAnswerMasks.bookId, input.bookId),
+          eq(pdfAnswerMasks.page, input.page),
+        ));
+      return { success: true };
+    }),
 });
 
 // ===========================
@@ -2460,109 +2542,4 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
         .limit(20);
       return { bookId: input.bookId, chapters, cachePages, allMdBookIds };
     }),
-
-  // ===========================
-  // PDF 遮答案遮罩 CRUD
-  // ===========================
-  saveMask: protectedProcedure
-    .input(z.object({
-      bookId: z.number(),
-      page: z.number(),
-      masks: z.array(z.object({
-        id: z.string(),
-        x: z.number(),
-        y: z.number(),
-        width: z.number(),
-        height: z.number(),
-      })),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const masksJson = JSON.stringify(input.masks);
-      const now = Date.now();
-      const [existing] = await db
-        .select({ id: pdfAnswerMasks.id })
-        .from(pdfAnswerMasks)
-        .where(and(
-          eq(pdfAnswerMasks.userId, ctx.user.id),
-          eq(pdfAnswerMasks.bookId, input.bookId),
-          eq(pdfAnswerMasks.page, input.page),
-        ))
-        .limit(1);
-      if (existing) {
-        await db.update(pdfAnswerMasks)
-          .set({ masks: masksJson, updatedAt: now })
-          .where(eq(pdfAnswerMasks.id, existing.id));
-      } else {
-        await db.insert(pdfAnswerMasks).values({
-          userId: ctx.user.id,
-          bookId: input.bookId,
-          page: input.page,
-          masks: masksJson,
-          updatedAt: now,
-        });
-      }
-      return { success: true };
-    }),
-
-  getMasks: protectedProcedure
-    .input(z.object({ bookId: z.number(), page: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const [row] = await db
-        .select()
-        .from(pdfAnswerMasks)
-        .where(and(
-          eq(pdfAnswerMasks.userId, ctx.user.id),
-          eq(pdfAnswerMasks.bookId, input.bookId),
-          eq(pdfAnswerMasks.page, input.page),
-        ))
-        .limit(1);
-      if (!row) return { masks: [] };
-      try {
-        return { masks: JSON.parse(row.masks || '[]') };
-      } catch {
-        return { masks: [] };
-      }
-    }),
-
-  getBookMasks: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const rows = await db
-        .select()
-        .from(pdfAnswerMasks)
-        .where(and(
-          eq(pdfAnswerMasks.userId, ctx.user.id),
-          eq(pdfAnswerMasks.bookId, input.bookId),
-        ));
-      const result: Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>> = {};
-      for (const row of rows) {
-        try {
-          result[row.page] = JSON.parse(row.masks || '[]');
-        } catch {
-          result[row.page] = [];
-        }
-      }
-      return { masksByPage: result };
-    }),
-
-  deleteMask: protectedProcedure
-    .input(z.object({ bookId: z.number(), page: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      await db.delete(pdfAnswerMasks)
-        .where(and(
-          eq(pdfAnswerMasks.userId, ctx.user.id),
-          eq(pdfAnswerMasks.bookId, input.bookId),
-          eq(pdfAnswerMasks.page, input.page),
-        ));
-      return { success: true };
-    }),
-
 });

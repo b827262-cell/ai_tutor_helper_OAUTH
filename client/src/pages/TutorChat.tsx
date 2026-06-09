@@ -2726,8 +2726,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
   const [revealedMasks, setRevealedMasks] = useState<Set<string>>(new Set()); // 暫時揭開的遮罩 id
-  const maskDrawingRef = React.useRef<{startX: number; startY: number; currentX: number; currentY: number; isDrawing: boolean} | null>(null);
-  const pdfContainerRef = React.useRef<HTMLDivElement | null>(null);
+  // maskDrawingRef 和 pdfContainerRef 已移至 PdfViewer 內部的 MaskOverlayLayer 處理
   // 整理整章重點開關
   const [isChapterSummaryOpen, setIsChapterSummaryOpen] = useState(false);
   const [chapterSummaryContent, setChapterSummaryContent] = useState<string>('');
@@ -4378,118 +4377,86 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onPanModeChange={setIsPanMode}
             onScaleChange={setPdfScale}
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
+            isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
+            onMaskDrawn={(rect) => {
+              if (!isTabVisible('enable_answer_mask')) return;
+              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...rect };
+              const bookIdNum = parseInt(bookId ?? '0');
+              const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
+              setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+              saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
+            }}
+            maskOverlay={
+              isTabVisible('enable_answer_mask') ? (
+                <>
+                  {(pageMasks[currentPage] ?? []).map(mask => (
+                    <div
+                      key={mask.id}
+                      style={{
+                        position: 'absolute',
+                        left: `${mask.x}%`,
+                        top: `${mask.y}%`,
+                        width: `${mask.width}%`,
+                        height: `${mask.height}%`,
+                        backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(20, 20, 20, 0.97)',
+                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(239,68,68,0.6)' : '2px solid rgba(239,68,68,0.4)',
+                        borderRadius: '2px',
+                        cursor: 'pointer',
+                        transition: 'background-color 0.2s',
+                        boxSizing: 'border-box',
+                      }}
+                      onClick={() => {
+                        setRevealedMasks(prev => {
+                          const next = new Set(prev);
+                          if (next.has(mask.id)) next.delete(mask.id);
+                          else next.add(mask.id);
+                          return next;
+                        });
+                      }}
+                      title={revealedMasks.has(mask.id) ? '點擊恢復遮住' : '點擊暫時揭開答案'}
+                    >
+                      {revealedMasks.has(mask.id) && (
+                        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <span style={{ fontSize: '11px', color: '#ef4444', background: 'rgba(255,255,255,0.85)', padding: '0 4px', borderRadius: '3px' }}>點擊恢復</span>
+                        </div>
+                      )}
+                      <button
+                        style={{
+                          position: 'absolute',
+                          top: '-8px',
+                          right: '-8px',
+                          width: '18px',
+                          height: '18px',
+                          background: '#ef4444',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '50%',
+                          fontSize: '12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          lineHeight: 1,
+                          pointerEvents: 'auto',
+                          zIndex: 1,
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const bookIdNum = parseInt(bookId ?? '0');
+                          const newMasks = (pageMasks[currentPage] ?? []).filter(m => m.id !== mask.id);
+                          setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+                          saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
+                        }}
+                        title="刪除此遮罩"
+                      >×</button>
+                    </div>
+                  ))}
+                </>
+              ) : undefined
+            }
           />
 
           {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
-
-          {/* PDF 遮答案 Overlay（遮罩模式框選 + 驗答案遮罩顯示） */}
-          {isTabVisible('enable_answer_mask') && (
-            <div
-              ref={pdfContainerRef}
-              className="absolute inset-0 pointer-events-none"
-              style={{ zIndex: 10 }}
-            >
-              {/* 驗答案遮罩：顯示已儲存的遮罩 */}
-              {(pageMasks[currentPage] ?? []).map(mask => (
-                <div
-                  key={mask.id}
-                  className="absolute cursor-pointer"
-                  style={{
-                    pointerEvents: isMaskMode ? 'none' : 'auto',
-                    left: `${mask.x}%`,
-                    top: `${mask.y}%`,
-                    width: `${mask.width}%`,
-                    height: `${mask.height}%`,
-                    backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(30, 30, 30, 0.95)',
-                    border: revealedMasks.has(mask.id) ? '2px dashed rgba(239,68,68,0.6)' : '2px solid rgba(239,68,68,0.4)',
-                    borderRadius: '2px',
-                    transition: 'background-color 0.2s',
-                  }}
-                  onClick={() => {
-                    setRevealedMasks(prev => {
-                      const next = new Set(prev);
-                      if (next.has(mask.id)) next.delete(mask.id);
-                      else next.add(mask.id);
-                      return next;
-                    });
-                  }}
-                  title={revealedMasks.has(mask.id) ? '點擊恢復遮住' : '點擊暫時揭開答案'}
-                >
-                  {revealedMasks.has(mask.id) && (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-xs text-red-400 bg-white/80 px-1 rounded">點擊恢復</span>
-                    </div>
-                  )}
-                  {!revealedMasks.has(mask.id) && isMaskMode && (
-                    <button
-                      className="absolute -top-2 -right-2 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] flex items-center justify-center leading-none pointer-events-auto"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const bookIdNum = parseInt(bookId ?? '0');
-                        const newMasks = (pageMasks[currentPage] ?? []).filter(m => m.id !== mask.id);
-                        setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
-                        saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
-                      }}
-                      title="刪除此遮罩"
-                    >×</button>
-                  )}
-                </div>
-              ))}
-
-              {/* 框選遮罩區域（遮罩模式下可互動，zIndex 最高確保不被遮罩 div 擋住） */}
-              {isMaskMode && (
-                <div
-                  className="absolute inset-0 pointer-events-auto"
-                  style={{ cursor: 'crosshair', zIndex: 20 }}
-                  onMouseDown={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const x = ((e.clientX - rect.left) / rect.width) * 100;
-                    const y = ((e.clientY - rect.top) / rect.height) * 100;
-                    maskDrawingRef.current = { startX: x, startY: y, currentX: x, currentY: y, isDrawing: true };
-                  }}
-                  onMouseMove={(e) => {
-                    if (!maskDrawingRef.current?.isDrawing) return;
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const x = ((e.clientX - rect.left) / rect.width) * 100;
-                    const y = ((e.clientY - rect.top) / rect.height) * 100;
-                    maskDrawingRef.current = { ...maskDrawingRef.current, currentX: x, currentY: y };
-                    // 觸發重渲染（用 forceUpdate 模擬）
-                    setPageMasks(prev => ({ ...prev }));
-                  }}
-                  onMouseUp={(e) => {
-                    if (!maskDrawingRef.current?.isDrawing) return;
-                    const { startX, startY, currentX, currentY } = maskDrawingRef.current;
-                    maskDrawingRef.current = null;
-                    const x = Math.min(startX, currentX);
-                    const y = Math.min(startY, currentY);
-                    const width = Math.abs(currentX - startX);
-                    const height = Math.abs(currentY - startY);
-                    if (width < 1 || height < 1) return; // 忽略太小的框選
-                    const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, x, y, width, height };
-                    const bookIdNum = parseInt(bookId ?? '0');
-                    const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
-                    setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
-                    saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
-                  }}
-                >
-                  {/* 正在框選中的預覽矩形 */}
-                  {maskDrawingRef.current?.isDrawing && (() => {
-                    const { startX, startY, currentX, currentY } = maskDrawingRef.current;
-                    const x = Math.min(startX, currentX);
-                    const y = Math.min(startY, currentY);
-                    const width = Math.abs(currentX - startX);
-                    const height = Math.abs(currentY - startY);
-                    return (
-                      <div
-                        className="absolute border-2 border-red-500"
-                        style={{ left: `${x}%`, top: `${y}%`, width: `${width}%`, height: `${height}%`, backgroundColor: 'rgba(239,68,68,0.2)' }}
-                      />
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
 

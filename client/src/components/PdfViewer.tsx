@@ -7,7 +7,7 @@
  * 支援螢光筆 canvas overlay（Apple Pencil 棕櫚拒絕）
  */
 
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +25,109 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 // 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+
+// ===========================
+// 遮罩 Overlay 層（直接疊在 PDF canvas 上，座標系與 PDF 相同）
+// ===========================
+function MaskOverlayLayer({
+  pdfCanvasRect,
+  maskOverlay,
+  isMaskMode,
+  onMaskDrawn,
+}: {
+  pdfCanvasRect: { top: number; left: number; w: number; h: number };
+  maskOverlay?: React.ReactNode;
+  isMaskMode?: boolean;
+  onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
+}) {
+  const drawRef = React.useRef<{ startX: number; startY: number; currentX: number; currentY: number; isDrawing: boolean } | null>(null);
+  const [preview, setPreview] = React.useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  const getRelativePos = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100,
+    };
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isMaskMode || !onMaskDrawn) return;
+    e.preventDefault();
+    const { x, y } = getRelativePos(e);
+    drawRef.current = { startX: x, startY: y, currentX: x, currentY: y, isDrawing: true };
+    setPreview(null);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!drawRef.current?.isDrawing) return;
+    const { x, y } = getRelativePos(e);
+    drawRef.current = { ...drawRef.current, currentX: x, currentY: y };
+    const { startX, startY } = drawRef.current;
+    setPreview({
+      x: Math.min(startX, x),
+      y: Math.min(startY, y),
+      width: Math.abs(x - startX),
+      height: Math.abs(y - startY),
+    });
+  };
+
+  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!drawRef.current?.isDrawing || !onMaskDrawn) return;
+    const { startX, startY, currentX, currentY } = drawRef.current;
+    drawRef.current = null;
+    const rect = {
+      x: Math.min(startX, currentX),
+      y: Math.min(startY, currentY),
+      width: Math.abs(currentX - startX),
+      height: Math.abs(currentY - startY),
+    };
+    setPreview(null);
+    if (rect.width > 1 && rect.height > 1) {
+      onMaskDrawn(rect);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: pdfCanvasRect.top,
+        left: pdfCanvasRect.left,
+        width: pdfCanvasRect.w,
+        height: pdfCanvasRect.h,
+        zIndex: 30,
+        cursor: isMaskMode ? 'crosshair' : 'default',
+        pointerEvents: isMaskMode ? 'auto' : 'none',
+        userSelect: 'none',
+      }}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+    >
+      {/* 父層傳入的遮罩內容（遮罩方塊 + 刪除按鈕） */}
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: isMaskMode ? 'none' : 'auto' }}>
+        {maskOverlay}
+      </div>
+      {/* 框選預覽矩形 */}
+      {preview && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${preview.x}%`,
+            top: `${preview.y}%`,
+            width: `${preview.width}%`,
+            height: `${preview.height}%`,
+            border: '2px dashed #ef4444',
+            background: 'rgba(239, 68, 68, 0.15)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+    </div>
+  );
+}
 
 interface WatermarkConfig {
   isEnabled: number;
@@ -121,6 +224,14 @@ interface PdfViewerProps {
   drawingMode?: boolean;
   /** 畫重點模式下，合成 PDF canvas + 筆跡 overlay 的截圖函數暴露給父層 */
   onDrawingCaptureReady?: (captureFn: () => string | null) => void;
+  /** PDF 頁面實際位置回報（相對於 PdfViewer 外層容器），用於遮罩對齊 */
+  onPdfPageRect?: (rect: { left: number; top: number; width: number; height: number } | null) => void;
+  /** 遮罩 overlay：直接將內容疊在 PDF canvas 上方（座標系與 PDF 相同） */
+  maskOverlay?: React.ReactNode;
+  /** 是否啟用遮罩框選模式（顯示十字游標） */
+  isMaskMode?: boolean;
+  /** 框選遮罩區域回報（座標為相對於 PDF canvas 的百分比 0-100） */
+  onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
 }
 
 export default function PdfViewer({
@@ -159,6 +270,10 @@ export default function PdfViewer({
   onViewportCaptureReady,
   drawingMode = false,
   onDrawingCaptureReady,
+  onPdfPageRect,
+  maskOverlay,
+  isMaskMode = false,
+  onMaskDrawn,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -198,6 +313,33 @@ export default function PdfViewer({
   const pdfCanvasRectRef = useRef<{ top: number; left: number; w: number; h: number } | null>(null);
   // 父容器（position:relative div）的 ref，用於計算相對位置
   const pdfRelativeContainerRef = useRef<HTMLDivElement>(null);
+
+  // 回報 PDF 頁面實際位置（給父層用於遮罩對齊）
+  useEffect(() => {
+    if (!onPdfPageRect) return;
+    const container = containerRef.current;
+    const pageDiv = pdfRelativeContainerRef.current;
+    if (!container || !pageDiv) return;
+    const reportRect = () => {
+      const containerRect = container.getBoundingClientRect();
+      const pageRect = pageDiv.getBoundingClientRect();
+      onPdfPageRect({
+        left: pageRect.left - containerRect.left + container.scrollLeft,
+        top: pageRect.top - containerRect.top + container.scrollTop,
+        width: pageRect.width,
+        height: pageRect.height,
+      });
+    };
+    reportRect();
+    const ro = new ResizeObserver(reportRect);
+    ro.observe(pageDiv);
+    ro.observe(container);
+    container.addEventListener('scroll', reportRect);
+    return () => {
+      ro.disconnect();
+      container.removeEventListener('scroll', reportRect);
+    };
+  }, [onPdfPageRect]);
 
   // 輔助函式：檢查 canvas 是否為黑畫面（像素全為 0）
   const isCanvasBlack = (canvas: HTMLCanvasElement): boolean => {
@@ -1506,6 +1648,15 @@ export default function PdfViewer({
                     onContextMenu={e => e.preventDefault()}
                   />
                 )}
+                {/* 遮罩 overlay：跟 PDF canvas 完全對齊，座標系與 PDF 相同 */}
+                {pdfCanvasRect && (maskOverlay || isMaskMode) && (
+                  <MaskOverlayLayer
+                    pdfCanvasRect={pdfCanvasRect}
+                    maskOverlay={maskOverlay}
+                    isMaskMode={isMaskMode}
+                    onMaskDrawn={onMaskDrawn}
+                  />
+                )}
               </div>
             ) : splitPageMode && singlePageLoading ? (
               <div className="flex items-center justify-center h-full">
@@ -1578,6 +1729,15 @@ export default function PdfViewer({
                     onPointerUp={highlightMode && !isPanMode ? handlePointerUp : undefined}
                     onPointerCancel={highlightMode && !isPanMode ? handlePointerUp : undefined}
                     onContextMenu={e => e.preventDefault()}
+                  />
+                )}
+                {/* 遮罩 overlay：跟 PDF canvas 完全對齊，座標系與 PDF 相同 */}
+                {pdfCanvasRect && (maskOverlay || isMaskMode) && (
+                  <MaskOverlayLayer
+                    pdfCanvasRect={pdfCanvasRect}
+                    maskOverlay={maskOverlay}
+                    isMaskMode={isMaskMode}
+                    onMaskDrawn={onMaskDrawn}
                   />
                 )}
               </div>
