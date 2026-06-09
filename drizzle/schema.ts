@@ -2604,6 +2604,11 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   essayEnabled: tinyint("essay_enabled").default(1).notNull(),
   // 智能練題功能開關（0=關閉，1=開啟）
   quizEnabled: tinyint("quiz_enabled").default(1).notNull(),
+  // 智能練題子頁簽開關（0=關閉，1=開啟）
+  practiceBookEnabled: tinyint("practice_book_enabled").default(1).notNull(),   // 書本練題
+  practiceMockEnabled: tinyint("practice_mock_enabled").default(1).notNull(),   // 模擬考
+  practiceWrongbookEnabled: tinyint("practice_wrongbook_enabled").default(1).notNull(), // 错題本
+  practiceLinkedExamEnabled: tinyint("practice_linked_exam_enabled").default(1).notNull(), // 考古題練習
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [

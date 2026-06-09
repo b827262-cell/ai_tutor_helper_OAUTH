@@ -64,6 +64,7 @@ export default function AdminExamSourceManager() {
   // 書本關聯設定
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkSelectedBookIds, setLinkSelectedBookIds] = useState<number[]>([]);
+  const [linkDialogInitialized, setLinkDialogInitialized] = useState(false);
   const [activeLinkId, setActiveLinkId] = useState<number | null>(null); // 目前選中的關聯 ID（用於排除設定）
   const [excludeDialogOpen, setExcludeDialogOpen] = useState(false);
   const [excludeSelectedIds, setExcludeSelectedIds] = useState<Set<number>>(new Set());
@@ -80,10 +81,10 @@ export default function AdminExamSourceManager() {
   // 所有書本列表（用於關聯設定）
   const { data: allBooks } = trpc.smartBookAdmin.list.useQuery(undefined, { enabled: linkDialogOpen });
 
-  // 書本關聯設定
+  // 書本關聯設定（不依賴 linkDialogOpen，避免競態條件）
   const { data: bookLinks, refetch: refetchBookLinks } = trpc.examSourceAdmin.getBookLinks.useQuery(
     { sourceBookId: bookId },
-    { enabled: !!bookId && linkDialogOpen }
+    { enabled: !!bookId }
   );
 
   // 排除題目設定
@@ -385,7 +386,9 @@ export default function AdminExamSourceManager() {
               <Trash2 className="w-3.5 h-3.5 mr-1" />刪除全部{statusFilter !== 'all' ? `（${statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕'}）` : ''}
             </Button>
             <Button size="sm" variant="outline" className="h-8 text-blue-700 border-blue-300 hover:bg-blue-50" onClick={() => {
+              // 直接用已載入的 bookLinks 初始化（此時 query 已執行，不依賴 dialog open 狀態）
               setLinkSelectedBookIds((bookLinks ?? []).map((l: any) => l.targetBookId));
+              setLinkDialogInitialized(true);
               setLinkDialogOpen(true);
             }}>
               <Link2 className="w-3.5 h-3.5 mr-1" />關聯書本設定
@@ -514,7 +517,10 @@ export default function AdminExamSourceManager() {
       {/* 關聯書本設定 Dialog */}
       <Dialog open={linkDialogOpen} onOpenChange={(open) => {
         setLinkDialogOpen(open);
-        if (!open) setLinkSelectedBookIds([]);
+        if (!open) {
+          setLinkSelectedBookIds([]);
+          setLinkDialogInitialized(false);
+        }
       }}>
         <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col">
           <DialogHeader>

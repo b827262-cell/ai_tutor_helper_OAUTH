@@ -208,17 +208,28 @@ export const featureTogglesRouter = router({
               if (tc[tcKey] === false) result[tabKey] = false;
             }
           }
-          // 從 smart_book_settings 讀取 quizEnabled 和 essayEnabled
+          // 從 smart_book_settings 讀取練題相關開關
           const [bookSettings] = await database
-            .select({ quizEnabled: smartBookSettings.quizEnabled, essayEnabled: smartBookSettings.essayEnabled })
+            .select({
+              quizEnabled: smartBookSettings.quizEnabled,
+              essayEnabled: smartBookSettings.essayEnabled,
+              practiceBookEnabled: smartBookSettings.practiceBookEnabled,
+              practiceMockEnabled: smartBookSettings.practiceMockEnabled,
+              practiceWrongbookEnabled: smartBookSettings.practiceWrongbookEnabled,
+              practiceLinkedExamEnabled: smartBookSettings.practiceLinkedExamEnabled,
+            })
             .from(smartBookSettings)
             .where(eq(smartBookSettings.bookId, input.bookId))
             .limit(1);
           if (bookSettings) {
             // quizEnabled = 0 時隱藏智能練題 Tab
             if (bookSettings.quizEnabled === 0) result['practice'] = false;
-            // essayEnabled = 0 時隱藏申論題按鈕（用自訂 key 傳遞給前端）
+            // 子頁籤開關（用自訂 key 傳遞給前端）
             result['essay'] = bookSettings.essayEnabled !== 0;
+            result['practice_book'] = bookSettings.practiceBookEnabled !== 0;
+            result['practice_mock'] = bookSettings.practiceMockEnabled !== 0;
+            result['practice_wrongbook'] = bookSettings.practiceWrongbookEnabled !== 0;
+            result['practice_linked_exam'] = bookSettings.practiceLinkedExamEnabled !== 0;
           }
         } catch (e) {
           console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);

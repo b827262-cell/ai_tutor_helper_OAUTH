@@ -1212,7 +1212,8 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const [mockTotalTimer, setMockTotalTimer] = useState(0); // 總剩餘秒數
   const [mockEnabled, setMockEnabled] = useState(false); // 控制 query 觸發
   const [mockQueryKey, setMockQueryKey] = useState(0); // 強制重新取題
-  const mockQueryInput = useMemo(() => ({ bookId, chapterId: mockChapterId, count: mockCount }), [bookId, mockChapterId, mockCount, mockQueryKey]);
+  const [mockSourceBookId, setMockSourceBookId] = useState<number | undefined>(undefined); // 指定考古題書本 ID
+  const mockQueryInput = useMemo(() => ({ bookId, chapterId: mockSourceBookId ? undefined : mockChapterId, count: mockCount, sourceBookId: mockSourceBookId }), [bookId, mockChapterId, mockCount, mockQueryKey, mockSourceBookId]);
   const { data: mockExamData, isLoading: mockLoading } = trpc.tutorChat.getMockExamQuestions.useQuery(
     mockQueryInput,
     { enabled: mockEnabled, staleTime: 0 }
@@ -1492,6 +1493,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
         {/* 來源切換：四分類 */}
         <div className="flex gap-2 items-center border-b border-border pb-3 flex-wrap">
+          {(isTabVisible ? isTabVisible('practice_book') : true) && (
           <button
             onClick={() => { setSourceMode('book'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1500,6 +1502,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           >
             📚 書本練習題
           </button>
+          )}
           {/* 老師精選題按鈕暫時隱藏 */}
           {false && (
           <button
@@ -1511,6 +1514,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             🎯 老師精選題
           </button>
           )}
+          {(isTabVisible ? isTabVisible('practice_mock') : true) && (
           <button
             onClick={() => { setSourceMode('mock'); setMockPhase('setup'); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1519,14 +1523,17 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           >
             ⏱️ 模擬考試
           </button>
+          )}
+          {(isTabVisible ? isTabVisible('practice_wrongbook') : true) && (
           <button
             onClick={() => { setSourceMode('wrongbook'); setPage(1); setSelectedSourceId(null); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
               sourceMode === 'wrongbook' ? 'bg-red-600 text-white border-red-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
-            📌 我的錯題本
+            📌 我的错題本
           </button>
+          )}
           {(isTabVisible ? isTabVisible('essay') : true) && (
           <button
             onClick={() => { setSourceMode('essay'); setEssayChapterId(undefined); }}
@@ -1537,6 +1544,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             ✍️ 申論題
           </button>
           )}
+          {(isTabVisible ? isTabVisible('practice_linked_exam') : true) && (
           <button
             onClick={() => { setSourceMode('linked_exam'); setLinkedExamSourceBookId(null); setLinkedExamAnswers({}); setLinkedExamRevealed({}); setLinkedExamPage(1); }}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
@@ -1545,6 +1553,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           >
             📜 考古題練習
           </button>
+          )}
         </div>
 
         {/* 模擬考試 */}
@@ -1554,7 +1563,30 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             {mockPhase === 'setup' && (
               <div className="max-w-lg mx-auto space-y-5 pt-4">
                 <h3 className="text-lg font-semibold text-foreground">⚙️ 模擬考試設定</h3>
-                {/* 章節選擇 */}
+                {/* 出題來源選擇 */}
+                {linkedExamBooks.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">出題來源</label>
+                  <select
+                    className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-background"
+                    value={mockSourceBookId ?? ""}
+                    onChange={e => {
+                      const val = e.target.value ? parseInt(e.target.value) : undefined;
+                      setMockSourceBookId(val);
+                      if (val) setMockChapterId(undefined); // 考古題不支援章節範圍
+                    }}
+                  >
+                    <option value="">📚 書本練習題</option>
+                    {(linkedExamBooks as any[]).map((book: any) => (
+                      <option key={book.sourceBookId} value={book.sourceBookId}>
+                        📜 {book.sourceBookTitle}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                )}
+                {/* 章節選擇（考古題來源時隱藏） */}
+                {!mockSourceBookId && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">考試範圍</label>
                   <select
@@ -1568,6 +1600,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                     ))}
                   </select>
                 </div>
+                )}
                 {/* 題數 */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">題數</label>

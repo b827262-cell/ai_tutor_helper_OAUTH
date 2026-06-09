@@ -41,6 +41,8 @@ import {
   smartBooks as smartBooksTable,
   smartBookEssayQuestions,
   examSourceQuestions,
+  examSourceBookLinks,
+  examSourceQuestionExcludes,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -3169,18 +3171,51 @@ ${aiAnswer.slice(0, 1500)}
       bookId: z.number(),
       chapterId: z.number().optional(), // null = 全部章節
       count: z.number().min(1).max(100).default(10),
+      sourceBookId: z.number().optional(), // 指定考古題書本 ID（不傳則用書本本身）
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
-      // 從 exam_source_questions 讀取已審核通過的考古題，隨機抽題
+      // 從 exam_source_questions 讀取已審核通過的考古題，隨機抄題
+      // sourceBookId 傳入時：從考古題書本抄題（需檢查關聯表 + 排除表）
+      // sourceBookId 未傳入：從書本本身的考古題抄題
+      let targetBookId: number;
+      let excludedQuestionIds: number[] = [];
+
+      if (input.sourceBookId) {
+        // 檢查關聯是否存在
+        const link = await db
+          .select({ id: examSourceBookLinks.id })
+          .from(examSourceBookLinks)
+          .where(and(
+            eq(examSourceBookLinks.sourceBookId, input.sourceBookId),
+            eq(examSourceBookLinks.targetBookId, input.bookId),
+          ))
+          .limit(1);
+        if (link.length === 0) return { questions: [], total: 0 };
+
+        // 檢查排除的題目
+        const excludes = await db
+          .select({ questionId: examSourceQuestionExcludes.questionId })
+          .from(examSourceQuestionExcludes)
+          .where(eq(examSourceQuestionExcludes.linkId, link[0].id));
+        excludedQuestionIds = excludes.map(e => e.questionId);
+        targetBookId = input.sourceBookId;
+      } else {
+        targetBookId = input.bookId;
+      }
+
       const conditions: SQL[] = [
-        eq(examSourceQuestions.bookId, input.bookId),
+        eq(examSourceQuestions.bookId, targetBookId),
         eq(examSourceQuestions.status, 'approved'),
       ];
-      if (input.chapterId) {
+      if (input.chapterId && !input.sourceBookId) {
+        // 考古題書本不支援章節範圍限制
         conditions.push(eq(examSourceQuestions.chapterId, input.chapterId));
+      }
+      if (excludedQuestionIds.length > 0) {
+        conditions.push(notInArray(examSourceQuestions.id, excludedQuestionIds));
       }
 
       const allRows = await db

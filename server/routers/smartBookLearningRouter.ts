@@ -1416,6 +1416,10 @@ export const smartBookLearningAdminRouter = router({
       unlockValidDays: z.number().min(0).max(365).nullable().optional(), // null = 永久有效
       essayEnabled: z.boolean().optional(), // 申論題功能開關
       quizEnabled: z.boolean().optional(), // 智能練題功能開關
+      practiceBookEnabled: z.boolean().optional(), // 書本練題子頁簽
+      practiceMockEnabled: z.boolean().optional(), // 模擬考子頁簽
+      practiceWrongbookEnabled: z.boolean().optional(), // 错題本子頁簽
+      practiceLinkedExamEnabled: z.boolean().optional(), // 考古題練習子頁簽
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1435,6 +1439,10 @@ export const smartBookLearningAdminRouter = router({
       if (input.unlockValidDays !== undefined) updates.unlockValidDays = input.unlockValidDays; // null = 永久有效
       if (input.essayEnabled !== undefined) updates.essayEnabled = input.essayEnabled ? 1 : 0;
       if (input.quizEnabled !== undefined) updates.quizEnabled = input.quizEnabled ? 1 : 0;
+      if (input.practiceBookEnabled !== undefined) updates.practiceBookEnabled = input.practiceBookEnabled ? 1 : 0;
+      if (input.practiceMockEnabled !== undefined) updates.practiceMockEnabled = input.practiceMockEnabled ? 1 : 0;
+      if (input.practiceWrongbookEnabled !== undefined) updates.practiceWrongbookEnabled = input.practiceWrongbookEnabled ? 1 : 0;
+      if (input.practiceLinkedExamEnabled !== undefined) updates.practiceLinkedExamEnabled = input.practiceLinkedExamEnabled ? 1 : 0;
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };

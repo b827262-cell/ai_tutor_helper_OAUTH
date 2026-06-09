@@ -3186,6 +3186,12 @@ function BookSettingsDialog({
     const tc = (book as any)?.tabConfig;
     try { return typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {}); } catch { return {}; }
   });
+  // 智能練題子頁籤開關（從 smartBookSettings 讀取）
+  const [practiceBookEnabled, setPracticeBookEnabled] = useState(true);
+  const [practiceMockEnabled, setPracticeMockEnabled] = useState(true);
+  const [practiceWrongbookEnabled, setPracticeWrongbookEnabled] = useState(true);
+  const [practiceEssayEnabled, setPracticeEssayEnabled] = useState(true);
+  const [practiceLinkedExamEnabled, setPracticeLinkedExamEnabled] = useState(true);
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -3224,10 +3230,17 @@ function BookSettingsDialog({
 
   useEffect(() => {
     if (settingsQuery.data) {
-      const uc = settingsQuery.data.unlockCredits;
+      const s = settingsQuery.data as any;
+      const uc = s.unlockCredits;
       setUnlockCredits(uc !== null && uc !== undefined ? String(uc) : "");
-      const uvd = (settingsQuery.data as any).unlockValidDays;
+      const uvd = s.unlockValidDays;
       setUnlockValidDays(uvd !== null && uvd !== undefined ? String(uvd) : "");
+      // 初始化練題子頁籤開關（預設全開）
+      setPracticeBookEnabled(s.practiceBookEnabled !== 0);
+      setPracticeMockEnabled(s.practiceMockEnabled !== 0);
+      setPracticeWrongbookEnabled(s.practiceWrongbookEnabled !== 0);
+      setPracticeEssayEnabled(s.essayEnabled !== 0);
+      setPracticeLinkedExamEnabled(s.practiceLinkedExamEnabled !== 0);
     }
   }, [settingsQuery.data]);
 
@@ -3273,6 +3286,12 @@ function BookSettingsDialog({
       else settingsPayload.unlockCredits = null;
       if (unlockValidDaysNum !== null && !isNaN(unlockValidDaysNum)) settingsPayload.unlockValidDays = unlockValidDaysNum;
       else settingsPayload.unlockValidDays = null;
+      // 練題子頁籤開關
+      settingsPayload.practiceBookEnabled = practiceBookEnabled;
+      settingsPayload.practiceMockEnabled = practiceMockEnabled;
+      settingsPayload.practiceWrongbookEnabled = practiceWrongbookEnabled;
+      settingsPayload.essayEnabled = practiceEssayEnabled;
+      settingsPayload.practiceLinkedExamEnabled = practiceLinkedExamEnabled;
       updateSettingsMutation.mutate(settingsPayload);
       updateBook.mutate({
         id: book.id,
@@ -3633,12 +3652,35 @@ function BookSettingsDialog({
               { key: 'showHandwriting', label: '✏️ 智能手稿', defaultOn: true },
               { key: 'showPractice', label: '🎯 智能練題', defaultOn: true },
             ].map(({ key, label, defaultOn }) => (
-              <div key={key} className="flex items-center justify-between">
-                <span className="text-sm text-green-800">{label}</span>
-                <Switch
-                  checked={tabConfig[key as keyof typeof tabConfig] ?? defaultOn}
-                  onCheckedChange={v => setTabConfig(prev => ({ ...prev, [key]: v }))}
-                />
+              <div key={key}>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-green-800">{label}</span>
+                  <Switch
+                    checked={tabConfig[key as keyof typeof tabConfig] ?? defaultOn}
+                    onCheckedChange={v => setTabConfig(prev => ({ ...prev, [key]: v }))}
+                  />
+                </div>
+                {/* 智能練題子頁籤開關 */}
+                {key === 'showPractice' && (tabConfig['showPractice'] ?? true) && (
+                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
+                    {[
+                      { label: '📚 書本練題', value: practiceBookEnabled, setter: setPracticeBookEnabled },
+                      { label: '⏱️ 模擬考', value: practiceMockEnabled, setter: setPracticeMockEnabled },
+                      { label: '📌 我的错題本', value: practiceWrongbookEnabled, setter: setPracticeWrongbookEnabled },
+                      { label: '✍️ 申論題', value: practiceEssayEnabled, setter: setPracticeEssayEnabled },
+                      { label: '🗂️ 考古題練習', value: practiceLinkedExamEnabled, setter: setPracticeLinkedExamEnabled },
+                    ].map(({ label, value, setter }) => (
+                      <div key={label} className="flex items-center justify-between">
+                        <span className="text-xs text-green-700">{label}</span>
+                        <Switch
+                          checked={value}
+                          onCheckedChange={setter}
+                          className="scale-75 origin-right"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
