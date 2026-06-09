@@ -208,27 +208,16 @@ export const featureTogglesRouter = router({
               if (tc[tcKey] === false) result[tabKey] = false;
             }
           }
-<<<<<<< Updated upstream
-          // 從 smart_book_settings 讀取練題相關開關
-=======
           // 從 smart_book_settings 讀取練題子頁簽開關和筆記子功能開關
->>>>>>> Stashed changes
           const [bookSettings] = await database
             .select({
               quizEnabled: smartBookSettings.quizEnabled,
               essayEnabled: smartBookSettings.essayEnabled,
-<<<<<<< Updated upstream
-              practiceBookEnabled: smartBookSettings.practiceBookEnabled,
-              practiceMockEnabled: smartBookSettings.practiceMockEnabled,
-              practiceWrongbookEnabled: smartBookSettings.practiceWrongbookEnabled,
-              practiceLinkedExamEnabled: smartBookSettings.practiceLinkedExamEnabled,
-=======
               practiceBookEnabled: (smartBookSettings as any).practiceBookEnabled,
               practiceMockEnabled: (smartBookSettings as any).practiceMockEnabled,
               practiceWrongbookEnabled: (smartBookSettings as any).practiceWrongbookEnabled,
               practiceLinkedExamEnabled: (smartBookSettings as any).practiceLinkedExamEnabled,
               noteAskTeacherEnabled: (smartBookSettings as any).noteAskTeacherEnabled,
->>>>>>> Stashed changes
             })
             .from(smartBookSettings)
             .where(eq(smartBookSettings.bookId, input.bookId))
@@ -236,23 +225,15 @@ export const featureTogglesRouter = router({
           if (bookSettings) {
             // quizEnabled = 0 時隱藏智能練題 Tab
             if (bookSettings.quizEnabled === 0) result['practice'] = false;
-<<<<<<< Updated upstream
-            // 子頁籤開關（用自訂 key 傳遞給前端）
-            result['essay'] = bookSettings.essayEnabled !== 0;
-=======
             // essayEnabled = 0 時隱藏申論題按鈕
             result['essay'] = bookSettings.essayEnabled !== 0;
             // 練題子頁簽開關（預設全開）
->>>>>>> Stashed changes
             result['practice_book'] = bookSettings.practiceBookEnabled !== 0;
             result['practice_mock'] = bookSettings.practiceMockEnabled !== 0;
             result['practice_wrongbook'] = bookSettings.practiceWrongbookEnabled !== 0;
             result['practice_linked_exam'] = bookSettings.practiceLinkedExamEnabled !== 0;
-<<<<<<< Updated upstream
-=======
             // 筆記子功能開關
             result['note_ask_teacher'] = bookSettings.noteAskTeacherEnabled !== 0;
->>>>>>> Stashed changes
           }
         } catch (e) {
           console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);
