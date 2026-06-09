@@ -36,6 +36,8 @@ import {
   pageAiResponseCache,
   previewJobs,
   smartBookEssayQuestions,
+  tutorSubjects,
+  tutorSubjectBooks,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull, isNotNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -2092,6 +2094,7 @@ export const smartBookAdminRouter = router({
       showQuiz: z.boolean().optional(),
       showNote: z.boolean().optional(),
       showHandwriting: z.boolean().optional(),
+      showPractice: z.boolean().optional(),
     }).optional(), // 功能頁籤開關設定
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
@@ -10193,6 +10196,22 @@ export const smartBookStudentRouter = router({
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
+    // 取得書本對應助教的專業類科（subjectFocus）
+    let subjectFocus: string | null = null;
+    try {
+      const [subjectBookLink] = await db2.select({ subjectId: tutorSubjectBooks.subjectId })
+        .from(tutorSubjectBooks)
+        .where(eq(tutorSubjectBooks.smartBookId, input.bookId))
+        .limit(1);
+      if (subjectBookLink) {
+        const [subject] = await db2.select({ subjectFocus: tutorSubjects.subjectFocus })
+          .from(tutorSubjects)
+          .where(eq(tutorSubjects.id, subjectBookLink.subjectId))
+          .limit(1);
+        if (subject?.subjectFocus) subjectFocus = subject.subjectFocus;
+      }
+    } catch { /* 查詢失敗不影響主流程 */ }
+
     // 取得章節資訊
     let chapter: SmartBookChapter | undefined;
     if (input.chapterId) {
@@ -10612,6 +10631,7 @@ ${isLastLessonPoint ? `
 【書本資訊】書名：《${book.title}》${book.author ? `，作者：${book.author}` : ''}。${book.teacherBio ? `
 【作者介紹】${book.teacherBio}` : ''}
 【範圍限制】你只能回答與《${book.title}》書本內容、學習、考試相關的問題。若學生詢問天氣、娛樂、餐廳、購物、政治等與學習完全無關的問題，請婉拒並引導回學習：「這個問題超出我的輔導範圍喔！我是專門幫你學習《${book.title}》的 AI 家教，有任何學習上的問題儘管問！」
+${subjectFocus ? `【專業類科限制】本助教的專業類科為【${subjectFocus}】。若學生詢問與【${subjectFocus}】完全無關的問題（例如其他科目的知識），請婉拒並引導：「這個問題超出我的專業範圍喔！我是專門輔導【${subjectFocus}】的 AI 助教，有關於【${subjectFocus}】的問題儘管問！」` : ''}
 【禁止假裝查詢】不要說「我剛查了一下」、「根據最新資訊」、「我上網查詢」等，你無法即時查詢網路。如果學生詢問需要最新資訊的問題，請誠實說明你的知識有截止日期，建議學生自行查詢最新資料。
 ${isEnglishBook ? `
 【語言模式：英文書本】

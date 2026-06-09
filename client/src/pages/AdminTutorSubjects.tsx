@@ -36,6 +36,7 @@ interface Subject {
   iconEmoji: string | null;
   sortOrder: number | null;
   isEnabled: number | null;
+  subjectFocus: string | null;
 }
 
 interface BookRow {
@@ -205,6 +206,9 @@ function SubjectCard({ subject, onMoveUp, onMoveDown }: { subject: Subject; onMo
           {subject.description && (
             <p className="text-sm text-muted-foreground truncate">{subject.description}</p>
           )}
+          {subject.subjectFocus && (
+            <p className="text-xs text-blue-500 truncate">🎯 專業類科：{subject.subjectFocus}</p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={subject.isEnabled ? "default" : "secondary"}>
@@ -240,9 +244,69 @@ function SubjectCard({ subject, onMoveUp, onMoveDown }: { subject: Subject; onMo
         </div>
       </div>
 
-      {/* 展開：關聯書本 */}
+      {/* 展開：基本設定 + 關聯書本 */}
       {expanded && (
         <div className="border-t border-border p-4">
+          {/* 基本設定區塊 */}
+          <div className="mb-5 pb-4 border-b border-border">
+            <h4 className="text-sm font-medium text-muted-foreground mb-3">基本設定</h4>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">類科名稱</label>
+                <Input
+                  defaultValue={subject.name}
+                  className="h-8 text-sm"
+                  onBlur={(e) => {
+                    if (e.target.value !== subject.name) {
+                      updateMutation.mutate({ id: subject.id, name: e.target.value });
+                    }
+                  }}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">圖示 Emoji</label>
+                <Input
+                  defaultValue={subject.iconEmoji ?? '📚'}
+                  className="h-8 text-sm text-center"
+                  maxLength={2}
+                  onBlur={(e) => {
+                    if (e.target.value !== subject.iconEmoji) {
+                      updateMutation.mutate({ id: subject.id, iconEmoji: e.target.value });
+                    }
+                  }}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">說明（選填）</label>
+                <Input
+                  defaultValue={subject.description ?? ''}
+                  placeholder="類科說明..."
+                  className="h-8 text-sm"
+                  onBlur={(e) => {
+                    if (e.target.value !== (subject.description ?? '')) {
+                      updateMutation.mutate({ id: subject.id, description: e.target.value || null });
+                    }
+                  }}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                  🎯 專業類科（AI 回答限制範圍）
+                </label>
+                <Input
+                  defaultValue={subject.subjectFocus ?? ''}
+                  placeholder="如：刑法、行政法、民法..."
+                  className="h-8 text-sm"
+                  onBlur={(e) => {
+                    if (e.target.value !== (subject.subjectFocus ?? '')) {
+                      updateMutation.mutate({ id: subject.id, subjectFocus: e.target.value || null });
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="flex items-center justify-between mb-3">
             <h4 className="text-sm font-medium text-muted-foreground">關聯書本</h4>
             <Button

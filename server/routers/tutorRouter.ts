@@ -96,6 +96,7 @@ export const tutorSubjectsAdminRouter = router({
         iconEmoji: z.string().optional(),
         sortOrder: z.number().optional(),
         isEnabled: z.boolean().optional(),
+        subjectFocus: z.string().optional().nullable(), // 專業類科，如「刑法」
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -109,6 +110,7 @@ export const tutorSubjectsAdminRouter = router({
       if (rest.iconEmoji !== undefined) updateData.iconEmoji = rest.iconEmoji;
       if (rest.sortOrder !== undefined) updateData.sortOrder = rest.sortOrder;
       if (rest.isEnabled !== undefined) updateData.isEnabled = rest.isEnabled ? 1 : 0;
+      if (rest.subjectFocus !== undefined) updateData.subjectFocus = rest.subjectFocus;
       await db.update(tutorSubjects).set(updateData).where(eq(tutorSubjects.id, id));
       return { success: true };
     }),
