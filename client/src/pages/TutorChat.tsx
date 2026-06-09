@@ -30,6 +30,7 @@ import PdfViewer, { HighlightMark } from "@/components/PdfViewer";
 import { SmartSolveTab } from "@/components/SmartSolveTab";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
+import { cleanMarkdown, cleanMarkdownOption } from "../../../shared/cleanMarkdown";
 
 interface Source {
   bookId: number;
@@ -1985,7 +1986,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${tagColor}`}>{tagLabel}</span>
                         {(q as any).year && <span className="text-xs text-muted-foreground">{(q as any).year}年</span>}
                       </div>
-                      <p className="text-sm font-medium text-foreground leading-relaxed">{q.questionText}</p>
+                      <p className="text-sm font-medium text-foreground leading-relaxed">{cleanMarkdown(q.questionText)}</p>
 
                       {/* 選項（選擇題）或作答區（簡答題）*/}
                       {isEssay ? (
@@ -2021,7 +2022,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                             }
                             return (
                               <button key={`${qKey}-opt-${optIdx}`} className={btnClass} onClick={() => { if (!isRevealed) { setAnswers(p => ({ ...p, [qKey]: opt.label })); setRevealed(p => ({ ...p, [qKey]: true })); } }} disabled={isRevealed}>
-                                <span className="font-medium mr-2">{opt.label}.</span>{opt.text.replace(/^[A-Da-d][.、．]\s*/, '')}
+                                <span className="font-medium mr-2">{opt.label}.</span>{cleanMarkdownOption(opt.text)}
                                 {isRevealed && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                               </button>
                             );
@@ -2035,7 +2036,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
                           <span className="font-semibold text-amber-700">
                             {sourceMode === 'teacher' ? '📝 老師解析：' : sourceMode === 'past' ? '📜 參考答案：' : '🧠 智能解析：'}
-                          </span>{q.explanation}
+                          </span>{cleanMarkdown(q.explanation)}
                         </div>
                       )}
                       {/* 簡答題揭曉後顯示正確答案 */}

@@ -5,6 +5,7 @@ import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJ
 import { eq, and, inArray, notInArray, asc, desc, sql, ne } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import crypto from "crypto";
+import { cleanMarkdown, cleanMarkdownOption } from "../../shared/cleanMarkdown";
 
 // ============================
 // 解析 Markdown 中的考古題
@@ -214,9 +215,12 @@ export const examSourceAdminRouter = router({
               if (existing.length > 0) { totalDuplicate++; continue; }
               await db.insert(examSourceQuestions).values({
                 bookId, examName: q.examName, examYear: q.examYear,
-                questionNo: q.questionNo, question: q.question,
-                options: q.options, correctIndex: q.correctIndex,
-                explanation: q.explanation, sourcePage: q.sourcePage,
+                questionNo: q.questionNo,
+                question: cleanMarkdown(q.question),
+                options: (q.options as string[]).map(opt => cleanMarkdownOption(opt)),
+                correctIndex: q.correctIndex,
+                explanation: q.explanation ? cleanMarkdown(q.explanation) : null,
+                sourcePage: q.sourcePage,
                 sourceLabel: q.sourceLabel, status: "pending", contentHash,
               });
               totalInserted++;
@@ -295,10 +299,10 @@ export const examSourceAdminRouter = router({
             examName: q.examName,
             examYear: q.examYear,
             questionNo: q.questionNo,
-            question: q.question,
-            options: q.options,
+            question: cleanMarkdown(q.question),
+            options: (q.options as string[]).map(opt => cleanMarkdownOption(opt)),
             correctIndex: q.correctIndex,
-            explanation: q.explanation,
+            explanation: q.explanation ? cleanMarkdown(q.explanation) : null,
             sourcePage: q.sourcePage,
             sourceLabel: q.sourceLabel,
             status: "pending",
