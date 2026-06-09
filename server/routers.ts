@@ -8178,6 +8178,39 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // 儲存管理
   storage: router({
+    // OCR 辨識圖片文字
+    ocrImage: protectedProcedure
+      .input(
+        z.object({
+          imageUrl: z.string(), // S3 圖片 URL
+        })
+      )
+      .mutation(async ({ input }) => {
+        const result = await invokeLLM({
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "image_url",
+                  image_url: { url: input.imageUrl, detail: "high" },
+                },
+                {
+                  type: "text",
+                  text: `請辨識這張圖片中的所有文字，並完整輸出。要求：
+1. 完整保留所有文字，包括數字、符號、標點
+2. 保留原始排版結構（換行、段落）
+3. 數學公式用 LaTeX 格式表示（用 $...$ 包裹行內公式，$$...$$ 包裹獨立公式）
+4. 如果有表格，用 Markdown 表格格式輸出
+5. 不要加任何解釋或說明，只輸出辨識到的文字內容`,
+                },
+              ],
+            },
+          ],
+        });
+        const text = result.choices[0]?.message?.content ?? '';
+        return { text };
+      }),
     // 上傳圖片
     uploadImage: protectedProcedure
       .input(

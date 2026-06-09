@@ -4096,3 +4096,30 @@ export const examPracticeRecords = mysqlTable("exam_practice_records", {
 ]);
 export type ExamPracticeRecord = typeof examPracticeRecords.$inferSelect;
 export type InsertExamPracticeRecord = typeof examPracticeRecords.$inferInsert;
+
+// 考古題書本跨書關聯表（考古題書本 → 教科書）
+export const examSourceBookLinks = mysqlTable("exam_source_book_links", {
+  id: int("id").autoincrement().primaryKey(),
+  sourceBookId: int("source_book_id").notNull(), // 考古題來源書本（如「泓觀稱霸」）
+  targetBookId: int("target_book_id").notNull(), // 關聯目標書本（如「中級會計學霸(上)」）
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("esbl_sourceBookId_idx").on(table.sourceBookId),
+  index("esbl_targetBookId_idx").on(table.targetBookId),
+  uniqueIndex("esbl_unique_idx").on(table.sourceBookId, table.targetBookId),
+]);
+export type ExamSourceBookLink = typeof examSourceBookLinks.$inferSelect;
+export type InsertExamSourceBookLink = typeof examSourceBookLinks.$inferInsert;
+
+// 考古題書本關聯中排除的題目
+export const examSourceQuestionExcludes = mysqlTable("exam_source_question_excludes", {
+  id: int("id").autoincrement().primaryKey(),
+  linkId: int("link_id").notNull(),       // 關聯 exam_source_book_links.id
+  questionId: int("question_id").notNull(), // 關聯 exam_source_questions.id
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("esqe_linkId_idx").on(table.linkId),
+  uniqueIndex("esqe_unique_idx").on(table.linkId, table.questionId),
+]);
+export type ExamSourceQuestionExclude = typeof examSourceQuestionExcludes.$inferSelect;
+export type InsertExamSourceQuestionExclude = typeof examSourceQuestionExcludes.$inferInsert;

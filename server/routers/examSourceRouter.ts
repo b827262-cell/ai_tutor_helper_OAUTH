@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs } from "../../drizzle/schema";
-import { eq, and, inArray, asc, sql } from "drizzle-orm";
+import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs, examSourceBookLinks, examSourceQuestionExcludes, smartBooks } from "../../drizzle/schema";
+import { eq, and, inArray, notInArray, asc, desc, sql, ne } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import crypto from "crypto";
 
@@ -554,6 +554,109 @@ export const examSourceAdminRouter = router({
       }
       return result;
     }),
+
+  /**
+   * 取得書本的跨書關聯設定（sourceBookId → [targetBookIds]）
+   */
+  getBookLinks: adminProcedure
+    .input(z.object({ sourceBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const links = await db
+        .select()
+        .from(examSourceBookLinks)
+        .where(eq(examSourceBookLinks.sourceBookId, input.sourceBookId))
+        .orderBy(asc(examSourceBookLinks.id));
+      return links; // [{id, sourceBookId, targetBookId, createdAt}]
+    }),
+
+  /**
+   * 設定書本的跨書關聯（覆蓋式：先刪後插）
+   * 同時清除被移除關聯的排除記錄
+   */
+  setBookLinks: adminProcedure
+    .input(z.object({
+      sourceBookId: z.number(),
+      targetBookIds: z.array(z.number()), // 新的關聯目標書本 IDs
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const { sourceBookId, targetBookIds } = input;
+
+      // 取得現有關聯
+      const existing = await db
+        .select()
+        .from(examSourceBookLinks)
+        .where(eq(examSourceBookLinks.sourceBookId, sourceBookId));
+
+      const existingTargetIds = existing.map(l => l.targetBookId);
+      const toAdd = targetBookIds.filter(id => !existingTargetIds.includes(id));
+      const toRemove = existing.filter(l => !targetBookIds.includes(l.targetBookId));
+
+      // 刪除被移除的關聯（及其排除記錄）
+      for (const link of toRemove) {
+        await db.delete(examSourceQuestionExcludes).where(eq(examSourceQuestionExcludes.linkId, link.id));
+        await db.delete(examSourceBookLinks).where(eq(examSourceBookLinks.id, link.id));
+      }
+
+      // 新增新的關聯
+      for (const targetBookId of toAdd) {
+        await db.insert(examSourceBookLinks).values({
+          sourceBookId,
+          targetBookId,
+          createdAt: Date.now(),
+        });
+      }
+
+      return { success: true, added: toAdd.length, removed: toRemove.length };
+    }),
+
+  /**
+   * 取得某個關聯中被排除的題目 IDs
+   */
+  getQuestionExcludes: adminProcedure
+    .input(z.object({ linkId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const rows = await db
+        .select({ questionId: examSourceQuestionExcludes.questionId })
+        .from(examSourceQuestionExcludes)
+        .where(eq(examSourceQuestionExcludes.linkId, input.linkId));
+      return rows.map(r => r.questionId);
+    }),
+
+  /**
+   * 設定某個關聯中排除的題目（覆蓋式）
+   */
+  setQuestionExcludes: adminProcedure
+    .input(z.object({
+      linkId: z.number(),
+      excludedQuestionIds: z.array(z.number()),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+      const { linkId, excludedQuestionIds } = input;
+
+      // 先清除現有排除記錄
+      await db.delete(examSourceQuestionExcludes).where(eq(examSourceQuestionExcludes.linkId, linkId));
+
+      // 重新插入
+      if (excludedQuestionIds.length > 0) {
+        await db.insert(examSourceQuestionExcludes).values(
+          excludedQuestionIds.map(questionId => ({
+            linkId,
+            questionId,
+            createdAt: Date.now(),
+          }))
+        );
+      }
+
+      return { success: true, count: excludedQuestionIds.length };
+    }),
 });
 
 // 學生端 router
@@ -648,5 +751,144 @@ export const examSourceStudentRouter = router({
         createdAt: Date.now(),
       });
       return { ok: true };
+    }),
+
+  /**
+   * 取得某本書關聯的所有考古題來源書本（用於前台挑書）
+   * targetBookId → [關聯的考古題來源書本]
+   */
+  listLinkedBooks: protectedProcedure
+    .input(z.object({ targetBookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+
+      // 找出所有關聯到此書的考古題來源書本
+      const links = await db
+        .select({
+          linkId: examSourceBookLinks.id,
+          sourceBookId: examSourceBookLinks.sourceBookId,
+        })
+        .from(examSourceBookLinks)
+        .where(eq(examSourceBookLinks.targetBookId, input.targetBookId));
+
+      if (links.length === 0) return [];
+
+      // 取得來源書本資訊
+      const sourceBookIds = links.map(l => l.sourceBookId);
+      const books = await db
+        .select({ id: smartBooks.id, title: smartBooks.title, coverImageUrl: smartBooks.coverImageUrl })
+        .from(smartBooks)
+        .where(inArray(smartBooks.id, sourceBookIds));
+
+      // 計算每本書的可用題數（已審核通過 - 排除的題目）
+      const result = await Promise.all(links.map(async (link) => {
+        const book = books.find(b => b.id === link.sourceBookId);
+        if (!book) return null;
+
+        // 取得排除的題目數
+        const excludeCount = await db
+          .select({ count: sql<number>`COUNT(*)` })
+          .from(examSourceQuestionExcludes)
+          .where(eq(examSourceQuestionExcludes.linkId, link.linkId));
+
+        // 取得該來源書本的已審核題目數
+        const totalCount = await db
+          .select({ count: sql<number>`COUNT(*)` })
+          .from(examSourceQuestions)
+          .where(and(
+            eq(examSourceQuestions.bookId, link.sourceBookId),
+            eq(examSourceQuestions.status, "approved"),
+          ));
+
+        const total = Number(totalCount[0]?.count ?? 0);
+        const excluded = Number(excludeCount[0]?.count ?? 0);
+
+        return {
+          linkId: link.linkId,
+          sourceBookId: link.sourceBookId,
+          sourceBookTitle: book.title,
+          sourceBookCover: book.coverImageUrl,
+          availableCount: total - excluded,
+          totalCount: total,
+          excludedCount: excluded,
+        };
+      }));
+
+      return result.filter(Boolean);
+    }),
+
+  /**
+   * 取得某本書關聯的所有已審核考古題（排除被排除的題目）
+   * 選項已在後端打亂
+   */
+  listLinkedApproved: protectedProcedure
+    .input(z.object({
+      targetBookId: z.number(),
+      sourceBookId: z.number(), // 指定考古題來源書本
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+
+      // 找到關聯記錄
+      const links = await db
+        .select()
+        .from(examSourceBookLinks)
+        .where(and(
+          eq(examSourceBookLinks.sourceBookId, input.sourceBookId),
+          eq(examSourceBookLinks.targetBookId, input.targetBookId),
+        ))
+        .limit(1);
+
+      if (links.length === 0) return { questions: [], total: 0 };
+      const link = links[0];
+
+      // 取得排除的題目 IDs
+      const excludeRows = await db
+        .select({ questionId: examSourceQuestionExcludes.questionId })
+        .from(examSourceQuestionExcludes)
+        .where(eq(examSourceQuestionExcludes.linkId, link.id));
+      const excludedIds = excludeRows.map(r => r.questionId);
+
+      // 取得已審核的題目（排除被排除的）
+      let conditions: any[] = [
+        eq(examSourceQuestions.bookId, input.sourceBookId),
+        eq(examSourceQuestions.status, "approved"),
+      ];
+      if (excludedIds.length > 0) {
+        conditions.push(notInArray(examSourceQuestions.id, excludedIds));
+      }
+
+      const questions = await db
+        .select()
+        .from(examSourceQuestions)
+        .where(and(...conditions))
+        .orderBy(asc(examSourceQuestions.examName), asc(examSourceQuestions.questionNo));
+
+      // 選項打亂
+      const shuffled = questions.map((q) => {
+        let opts: string[];
+        try {
+          opts = typeof q.options === 'string' ? JSON.parse(q.options) : q.options as string[];
+        } catch { return q; }
+        if (!Array.isArray(opts) || opts.length === 0) return q;
+        const correctAnswer = opts[q.correctIndex ?? 0];
+        const arr = [...opts];
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        const newCorrectIndex = arr.indexOf(correctAnswer);
+        return { ...q, options: arr, correctIndex: newCorrectIndex };
+      });
+
+      // 取得來源書本標題
+      const sourceBook = await db
+        .select({ title: smartBooks.title })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.sourceBookId))
+        .limit(1);
+      return { questions: shuffled, total: shuffled.length, sourceTitle: sourceBook[0]?.title ?? '' };
     }),
 });

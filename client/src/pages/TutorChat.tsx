@@ -1192,8 +1192,14 @@ function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; sub
 
 // ─── 練習題 Tab ────────────────────────────────────────────────────────────────────────────────
 function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId: number; subjectName?: string; bookTitle?: string; isTabVisible?: (key: string) => boolean }) {
-  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試
-  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay'>('book');
+  // 來源模式：book = 書本練習題，teacher = 老師精選題，simulation = 精選模擬題，past = 歷屆考古題，wrongbook = 我的錯題本，mock = 模擬考試，linked_exam = 考古題練習
+  const [sourceMode, setSourceMode] = useState<'book' | 'teacher' | 'simulation' | 'past' | 'wrongbook' | 'mock' | 'kb_exam' | 'essay' | 'linked_exam'>('book');
+  // 考古題練習（linked_exam）相關 state
+  const [linkedExamSourceBookId, setLinkedExamSourceBookId] = useState<number | null>(null);
+  const [linkedExamAnswers, setLinkedExamAnswers] = useState<Record<string, string>>({});
+  const [linkedExamRevealed, setLinkedExamRevealed] = useState<Record<string, boolean>>({});
+  const [linkedExamPage, setLinkedExamPage] = useState(1);
+  const LINKED_EXAM_PAGE_SIZE = 15;
   // 模擬考試 state
   const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
   const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
@@ -1357,6 +1363,24 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     { bookId, sourceType: 'past_exam' },
     { enabled: sourceMode === 'past' }
   );
+  // 考古題練習（linked_exam）：取得關聯的考古題來源書本列表
+  const { data: linkedExamBooks = [], isLoading: linkedExamBooksLoading } = trpc.examSource.listLinkedBooks.useQuery(
+    { targetBookId: bookId },
+    { enabled: sourceMode === 'linked_exam' }
+  );
+  // 取得選中的考古題來源書本的題目
+  const { data: linkedExamData, isLoading: linkedExamLoading } = trpc.examSource.listLinkedApproved.useQuery(
+    { targetBookId: bookId, sourceBookId: linkedExamSourceBookId! },
+    { enabled: sourceMode === 'linked_exam' && !!linkedExamSourceBookId }
+  );
+  const linkedExamQuestions = linkedExamData?.questions ?? [];
+  const linkedExamTotal = linkedExamData?.total ?? 0;
+  // 考古題練習分頁題目
+  const linkedExamPagedQuestions = useMemo(() => {
+    const start = (linkedExamPage - 1) * LINKED_EXAM_PAGE_SIZE;
+    return linkedExamQuestions.slice(start, start + LINKED_EXAM_PAGE_SIZE);
+  }, [linkedExamQuestions, linkedExamPage, LINKED_EXAM_PAGE_SIZE]);
+  const linkedExamTotalPages = Math.ceil(linkedExamTotal / LINKED_EXAM_PAGE_SIZE);
   // 老師精選題（kb_exam）：來自考題管理上傳的解題書
   const { data: kbExamSources = [], isLoading: kbExamSourcesLoading } = trpc.tutorChat.getSubjectExamSourceList.useQuery(
     { bookId, sourceType: 'kb_exam' },
@@ -1513,6 +1537,14 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
             ✍️ 申論題
           </button>
           )}
+          <button
+            onClick={() => { setSourceMode('linked_exam'); setLinkedExamSourceBookId(null); setLinkedExamAnswers({}); setLinkedExamRevealed({}); setLinkedExamPage(1); }}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border ${
+              sourceMode === 'linked_exam' ? 'bg-amber-600 text-white border-amber-600' : 'border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            📜 考古題練習
+          </button>
         </div>
 
         {/* 模擬考試 */}
@@ -2170,6 +2202,157 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
           </div>
         )}
 
+        {/* ── 考古題練習 ── */}
+        {sourceMode === 'linked_exam' && (
+          <div className="space-y-4">
+            {!linkedExamSourceBookId ? (
+              /* 選擇考古題來源書本 */
+              <div>
+                {linkedExamBooksLoading ? (
+                  <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                ) : linkedExamBooks.length === 0 ? (
+                  <div className="text-center py-16 text-muted-foreground">
+                    <span className="text-5xl block mb-4">📜</span>
+                    <p className="font-medium mb-1">尚未設定考古題練習來源</p>
+                    <p className="text-xs">請聯絡老師在後台設定考古題書本關聯</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground mb-3">選擇要練習的考古題高考書：</p>
+                    {(linkedExamBooks as any[]).map((book: any) => (
+                      <button
+                        key={book.sourceBookId}
+                        onClick={() => { setLinkedExamSourceBookId(book.sourceBookId); setLinkedExamPage(1); setLinkedExamAnswers({}); setLinkedExamRevealed({}); }}
+                        className="w-full text-left px-4 py-3 border border-border rounded-xl hover:bg-muted/60 transition-colors flex items-center justify-between group"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-foreground">{book.sourceBookTitle}</p>
+                          {book.availableCount != null && <p className="text-xs text-muted-foreground mt-0.5">共 {book.availableCount} 題（已審核）</p>}
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground -rotate-90 group-hover:text-foreground" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* 題目列表 */
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => { setLinkedExamSourceBookId(null); setLinkedExamPage(1); }}
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <ChevronDown className="w-3 h-3 rotate-90" />返回選擇
+                  </button>
+                  {linkedExamData && (
+                    <span className="text-xs text-muted-foreground">
+                      {linkedExamData.sourceTitle} · 共 {linkedExamTotal} 題
+                    </span>
+                  )}
+                </div>
+                {linkedExamLoading ? (
+                  <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                ) : linkedExamPagedQuestions.length === 0 ? (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <ListChecks className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <p>尚無已審核的考古題題目</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {linkedExamPagedQuestions.map((q: any, idx: number) => {
+                      const qKey = `linked-${linkedExamSourceBookId}-${q.id}`;
+                      const isRevealed = linkedExamRevealed[qKey];
+                      const selectedAns = linkedExamAnswers[qKey];
+                      const rawOpts: string[] = Array.isArray(q.options) ? q.options : (q.options ? JSON.parse(q.options) : []);
+                      const optLabels = ['A', 'B', 'C', 'D'];
+                      const correctLabel = optLabels[q.correctIndex ?? 0];
+                      return (
+                        <div key={qKey} className="border border-border rounded-2xl p-4 bg-card space-y-3">
+                          <div className="flex items-start gap-2 flex-wrap">
+                            <span className="text-xs text-muted-foreground font-medium mt-0.5">Q{(linkedExamPage - 1) * LINKED_EXAM_PAGE_SIZE + idx + 1}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700">考古題</span>
+                            {q.sourceLabel && <span className="text-xs text-muted-foreground">{q.sourceLabel}</span>}
+                            {!q.sourceLabel && q.examYear && <span className="text-xs text-muted-foreground">{q.examYear}年</span>}
+                          </div>
+                          <div
+                            className="text-sm font-medium text-foreground leading-relaxed prose prose-sm max-w-none"
+                            dangerouslySetInnerHTML={{ __html: q.question || '' }}
+                          />
+                          {/* 選項 */}
+                          {rawOpts.length > 0 && (
+                            <div className="space-y-2">
+                              {rawOpts.map((optText: string, optIdx: number) => {
+                                const label = optLabels[optIdx];
+                                const isSelected = selectedAns === label;
+                                const isCorrect = label === correctLabel;
+                                let btnClass = 'w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ';
+                                if (isRevealed) {
+                                  btnClass += isCorrect ? 'bg-green-50 border-green-400 text-green-800 font-medium' :
+                                    isSelected ? 'bg-red-50 border-red-300 text-red-700' :
+                                    'bg-muted border-border text-muted-foreground';
+                                } else {
+                                  btnClass += isSelected ? 'bg-primary/10 border-primary text-primary' : 'bg-muted border-border hover:bg-accent';
+                                }
+                                return (
+                                  <button
+                                    key={label}
+                                    className={btnClass}
+                                    onClick={() => {
+                                      if (isRevealed) return;
+                                      setLinkedExamAnswers(prev => ({ ...prev, [qKey]: label }));
+                                      setLinkedExamRevealed(prev => ({ ...prev, [qKey]: true }));
+                                    }}
+                                    disabled={isRevealed}
+                                  >
+                                    <span className="font-semibold mr-2">{label}.</span>
+                                    <span dangerouslySetInnerHTML={{ __html: optText }} />
+                                    {isRevealed && isCorrect && <span className="ml-2 text-green-600">✔</span>}
+                                    {isRevealed && isSelected && !isCorrect && <span className="ml-2 text-red-500">✖</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {/* 解析 */}
+                          {isRevealed && q.explanation && (
+                            <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
+                              <span className="font-semibold">💡 解析：</span>
+                              <span dangerouslySetInnerHTML={{ __html: q.explanation }} />
+                            </div>
+                          )}
+                          {/* 未作答時顯示「直接看答案」按鈕 */}
+                          {!isRevealed && rawOpts.length === 0 && (
+                            <button
+                              onClick={() => setLinkedExamRevealed(prev => ({ ...prev, [qKey]: true }))}
+                              className="text-xs text-primary hover:underline"
+                            >直接看答案</button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {/* 分頁 */}
+                    {linkedExamTotalPages > 1 && (
+                      <div className="flex items-center justify-center gap-2 pt-2">
+                        <button
+                          onClick={() => setLinkedExamPage(p => Math.max(1, p - 1))}
+                          disabled={linkedExamPage === 1}
+                          className="px-3 py-1.5 text-xs border border-border rounded-lg disabled:opacity-40 hover:bg-muted"
+                        >上一頁</button>
+                        <span className="text-xs text-muted-foreground">{linkedExamPage} / {linkedExamTotalPages}</span>
+                        <button
+                          onClick={() => setLinkedExamPage(p => Math.min(linkedExamTotalPages, p + 1))}
+                          disabled={linkedExamPage === linkedExamTotalPages}
+                          className="px-3 py-1.5 text-xs border border-border rounded-lg disabled:opacity-40 hover:bg-muted"
+                        >下一頁</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {/* ── 我的錯題本 ── */}
         {sourceMode === 'wrongbook' && (
           <div className="space-y-4">

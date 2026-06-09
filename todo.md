@@ -1139,3 +1139,18 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [ ] 前端：新增「⚡ 一鍵全書流程」按鈕，點擊後開啟進度對話框
 - [ ] 前端：進度對話框顯示三步驟（提取/建庫/出題）的即時進度，全部完成後顯示「完成！」
 - [ ] 前端：三步驟依序自動執行（提取完→建庫→建庫完→出題），不需要手動觸發下一步
+
+## 考古題跨書關聯功能
+
+- [x] 資料庫：新增 exam_source_book_links 表（考古題書本 → 教科書 關聯）
+- [x] 資料庫：新增 exam_source_question_excludes 表（關聯中排除的題目）
+- [x] 後端：examSourceAdminRouter 加入 getBookLinks / setBookLinks / getQuestionExcludes / setQuestionExcludes
+- [x] 後端：examSourceStudentRouter 加入 listLinkedBooks / listLinkedApproved
+- [x] 後台 UI：AdminExamSourceManager 加入「關聯書本設定」Dialog（多選書本 + 排除題目）
+- [x] 前台：TutorChat PracticeTab 加入「考古題練習」分頁（挑書 + 題目列表 + 作答）
+
+## 富文本編輯器貼圖 OCR 辨識功能
+
+- [x] 後端：新增 tRPC procedure `storage.ocrImage`，接收圖片 URL，用 Vision LLM 辨識文字
+- [x] 前端：RichTextEditor 工具列加入「OCR 辨識」按鈕（ScanText 圖示）
+- [x] 前端：OcrImageDialog 對話框，支持貼圖 / 上傳圖片，自動 OCR，可編輯後插入文字

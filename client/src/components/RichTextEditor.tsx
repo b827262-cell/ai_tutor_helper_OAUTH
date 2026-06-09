@@ -32,10 +32,12 @@ import {
   Superscript as SuperscriptIcon,
   Calculator,
   FileText,
+  ScanText,
 } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import PdfExtractDialog from "./PdfExtractDialog";
+import OcrImageDialog from "./OcrImageDialog";
 import { LatexSymbolPicker } from "./LatexSymbolPicker";
 import {
   Popover,
@@ -130,6 +132,7 @@ export default function RichTextEditor({
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false);
+  const [isOcrDialogOpen, setIsOcrDialogOpen] = useState(false);
   const [isCircleNumOpen, setIsCircleNumOpen] = useState(false);
 
   // 圈圈數字字符列表 ①-⑳ 及其他常用符號
@@ -205,6 +208,17 @@ export default function RichTextEditor({
   const handlePdfExtract = useCallback(() => {
     setIsPdfDialogOpen(true);
   }, []);
+
+  const handleOcrInsert = useCallback((text: string) => {
+    if (!editor) return;
+    // 將 OCR 文字插入編輯器（保留換行結構）
+    const lines = text.split('\n');
+    const htmlLines = lines.map(line => {
+      if (line.trim() === '') return '<p></p>';
+      return `<p>${line.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+    }).join('');
+    editor.chain().focus().insertContent(htmlLines, { parseOptions: { preserveWhitespace: false } }).run();
+  }, [editor]);
 
   const handleImageSelected = useCallback(async (imageDataUrl: string) => {
     if (!editor) return;
@@ -466,6 +480,9 @@ export default function RichTextEditor({
         <Button size="sm" variant="ghost" onClick={handlePdfExtract} title="PDF拆圖">
           <FileText className="w-4 h-4" />
         </Button>
+        <Button size="sm" variant="ghost" onClick={() => setIsOcrDialogOpen(true)} title="貼圖 OCR 辨識">
+          <ScanText className="w-4 h-4" />
+        </Button>
         <Button size="sm" variant="ghost" onClick={addLink} title="插入連結">
           <LinkIcon className="w-4 h-4" />
         </Button>
@@ -500,6 +517,12 @@ export default function RichTextEditor({
         open={isPdfDialogOpen}
         onOpenChange={setIsPdfDialogOpen}
         onImageSelected={handleImageSelected}
+      />
+      {/* OCR 辨識對話框 */}
+      <OcrImageDialog
+        open={isOcrDialogOpen}
+        onOpenChange={setIsOcrDialogOpen}
+        onInsert={handleOcrInsert}
       />
     </div>
   );
