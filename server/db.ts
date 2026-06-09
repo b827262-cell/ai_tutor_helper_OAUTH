@@ -6227,6 +6227,29 @@ export async function deleteWrongQuestion(id: number, userId: number) {
 }
 
 /**
+ * 批次刪除錯題
+ */
+export async function batchDeleteWrongQuestions(ids: number[], userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  if (ids.length === 0) return;
+  await db
+    .delete(wrongQuestions)
+    .where(and(inArray(wrongQuestions.id, ids), eq(wrongQuestions.userId, userId)));
+}
+
+/**
+ * 清除所有錯題
+ */
+export async function clearAllWrongQuestions(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .delete(wrongQuestions)
+    .where(eq(wrongQuestions.userId, userId));
+}
+
+/**
  * 獲取錯題統計
  */
 export async function getWrongQuestionStats(userId: number) {

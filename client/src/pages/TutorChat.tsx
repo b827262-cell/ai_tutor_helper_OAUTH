@@ -1236,6 +1236,8 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const [wrongBookIncludeResolved, setWrongBookIncludeResolved] = useState(false);
   const [wrongBookResolved, setWrongBookResolved] = useState<Record<number, boolean>>({});
   const [savedToNotes, setSavedToNotes] = useState<Record<number, boolean>>({});
+  const [wrongBookSelectMode, setWrongBookSelectMode] = useState(false);
+  const [wrongBookSelected, setWrongBookSelected] = useState<Set<number>>(new Set());
 
   // 申論題相關
   const [essayChapterId, setEssayChapterId] = useState<number | undefined>(undefined);
@@ -1439,6 +1441,26 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
       toast.success('已存入筆記本（錯題本資料夾）');
     },
     onError: () => toast.error('存入失敗'),
+  });
+
+  const batchDeleteWrongMutation = trpc.wrongQuestions.batchDelete.useMutation({
+    onSuccess: () => {
+      setWrongBookSelected(new Set());
+      setWrongBookSelectMode(false);
+      refetchWrongBook();
+      toast.success('已移除選取的錯題');
+    },
+    onError: () => toast.error('移除失敗'),
+  });
+
+  const clearAllWrongMutation = trpc.wrongQuestions.clearAll.useMutation({
+    onSuccess: () => {
+      setWrongBookSelected(new Set());
+      setWrongBookSelectMode(false);
+      refetchWrongBook();
+      toast.success('已清除所有錯題');
+    },
+    onError: () => toast.error('清除失敗'),
   });
 
   const addToWrongBookMutation = trpc.tutorChat.addToWrongBook.useMutation({
@@ -2410,6 +2432,47 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 />
                 顯示已掌握的題目
               </label>
+              <div className="flex-1" />
+              {!wrongBookSelectMode ? (
+                <>
+                  <button
+                    className="text-xs px-3 py-1 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+                    onClick={() => { setWrongBookSelectMode(true); setWrongBookSelected(new Set()); }}
+                  >☑️ 批次移除</button>
+                  {wrongBookItems.length > 0 && (
+                    <button
+                      className="text-xs px-3 py-1 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 transition-colors"
+                      onClick={() => {
+                        if (confirm(`確定要清除全部 ${wrongBookItems.length} 題錯題？此操作不可復原。`))
+                          clearAllWrongMutation.mutate();
+                      }}
+                      disabled={clearAllWrongMutation.isPending}
+                    >🗑️ 一鍵清除</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    className="text-xs px-3 py-1 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+                    onClick={() => {
+                      if (wrongBookSelected.size === wrongBookItems.length) setWrongBookSelected(new Set());
+                      else setWrongBookSelected(new Set(wrongBookItems.map((i: any) => i.id)));
+                    }}
+                  >{wrongBookSelected.size === wrongBookItems.length ? '取消全選' : '全選'}</button>
+                  <button
+                    className="text-xs px-3 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50"
+                    disabled={wrongBookSelected.size === 0 || batchDeleteWrongMutation.isPending}
+                    onClick={() => {
+                      if (confirm(`確定要移除選取的 ${wrongBookSelected.size} 題錯題？`))
+                        batchDeleteWrongMutation.mutate({ ids: Array.from(wrongBookSelected) });
+                    }}
+                  >移除選取 ({wrongBookSelected.size})</button>
+                  <button
+                    className="text-xs px-3 py-1 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+                    onClick={() => { setWrongBookSelectMode(false); setWrongBookSelected(new Set()); }}
+                  >取消</button>
+                </>
+              )}
             </div>
 
             {wrongBookLoading ? (
@@ -2428,12 +2491,27 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                     item.sourceType === 'exam_set' ? '老師精選題' : item.sourceType === 'real_exam' ? '精選模擬題' : '書本練習題'
                   );
                   const srcColor = 'bg-indigo-100 text-indigo-700';
+                  const isChecked = wrongBookSelected.has(item.id);
                   return (
                     <div key={item.id} className={`border rounded-2xl p-4 space-y-3 transition-opacity ${
-                      isResolved ? 'border-border/40 opacity-60 bg-muted/30' : 'border-border bg-card'
+                      isResolved ? 'border-border/40 opacity-60 bg-muted/30' : isChecked ? 'border-red-300 bg-red-50/30' : 'border-border bg-card'
                     }`}>
                       {/* 標頭 */}
                       <div className="flex items-start gap-2 flex-wrap">
+                        {wrongBookSelectMode && (
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 rounded cursor-pointer"
+                            checked={isChecked}
+                            onChange={e => {
+                              setWrongBookSelected(prev => {
+                                const next = new Set(prev);
+                                if (e.target.checked) next.add(item.id); else next.delete(item.id);
+                                return next;
+                              });
+                            }}
+                          />
+                        )}
                         <span className="text-xs text-muted-foreground font-medium mt-0.5">#{idx + 1}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${srcColor}`}>{srcLabel}</span>
                         {isResolved && (

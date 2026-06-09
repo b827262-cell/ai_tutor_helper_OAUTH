@@ -8778,6 +8778,19 @@ ${pdf.extractedContent.substring(0, 3000)}
     getStats: protectedProcedure.query(async ({ ctx }) => {
       return await db.getWrongQuestionStats(ctx.user.id);
     }),
+    // 批次刪除錯題
+    batchDelete: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        await db.batchDeleteWrongQuestions(input.ids, ctx.user.id);
+        return { success: true };
+      }),
+    // 清除所有錯題
+    clearAll: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        await db.clearAllWrongQuestions(ctx.user.id);
+        return { success: true };
+      }),
   }),
 
   // ==================== 研究所考古題 ====================
