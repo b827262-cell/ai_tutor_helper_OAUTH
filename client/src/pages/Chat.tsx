@@ -29,6 +29,7 @@ import { emitDeductCredits } from "@/components/CoinAnimation";
 import {
   Camera,
   ChevronRight,
+  ChevronDown,
   Cloud,
   FileText,
   Home,
@@ -520,6 +521,37 @@ function SavedNotesPanel() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// 書本列表下拉元件
+function BookListDropdown({ books }: { books: Array<{ chatStyle: string; books: Array<{ id: number; title: string; author?: string | null }> }> }) {
+  const [open, setOpen] = useState(false);
+  const allBooks = books.flatMap((g) => g.books);
+  return (
+    <div className="w-full max-w-sm">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-2 text-xs text-muted-foreground bg-muted/50 hover:bg-muted rounded-xl px-4 py-2 transition-colors"
+      >
+        <span className="flex items-center gap-1.5">
+          <span>📚</span>
+          <span className="font-medium">此助教可回答的書本範圍（{allBooks.length} 本）</span>
+        </span>
+        <ChevronDown className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="mt-1 flex flex-col gap-1 max-h-48 overflow-y-auto">
+          {allBooks.map((book, idx) => (
+            <div key={`${book.id}-${idx}`} className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 rounded-lg px-3 py-1.5">
+              <span>📖</span>
+              <span className="flex-1 truncate">{book.title}</span>
+              {book.author && <span className="text-muted-foreground/60 flex-shrink-0">{book.author}</span>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -2576,22 +2608,9 @@ export default function Chat() {
                       <span>📸 相機拍照</span>
                     </div>
 
-                    {/* 公開關聯書本列表 */}
+                    {/* 公開關聯書本列表（下拉式） */}
                     {publicLinkedBooks.length > 0 && (
-                      <div className="w-full max-w-sm text-left">
-                        <p className="text-xs font-medium text-muted-foreground mb-2 text-center">📚 此助教可回答的書本範圍</p>
-                        <div className="flex flex-col gap-1">
-                          {publicLinkedBooks.flatMap((group) =>
-                            group.books.map((book) => (
-                              <div key={`${group.chatStyle}-${book.id}`} className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-1.5">
-                                <span>📖</span>
-                                <span className="flex-1 truncate">{book.title}</span>
-                                {book.author && <span className="text-muted-foreground/60 flex-shrink-0">{book.author}</span>}
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
+                      <BookListDropdown books={publicLinkedBooks} />
                     )}
                   </div>
                 )}
