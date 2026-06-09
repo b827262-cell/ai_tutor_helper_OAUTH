@@ -4351,8 +4351,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             </div>
           </div>
         </div>
-        <div className="flex-1 overflow-hidden flex flex-col" style={{ minHeight: 0 }}>
-          <PdfViewer
+         <div className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }}>
+           <PdfViewer
             url={pdfUrl}
             className="flex-1"
             showToolbar={false}
@@ -4393,13 +4393,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {(pageMasks[currentPage] ?? []).map(mask => (
                 <div
                   key={mask.id}
-                  className="absolute cursor-pointer pointer-events-auto"
+                  className="absolute cursor-pointer"
                   style={{
+                    pointerEvents: isMaskMode ? 'none' : 'auto',
                     left: `${mask.x}%`,
                     top: `${mask.y}%`,
                     width: `${mask.width}%`,
                     height: `${mask.height}%`,
-                    backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(30, 30, 30, 0.85)',
+                    backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(30, 30, 30, 0.95)',
                     border: revealedMasks.has(mask.id) ? '2px dashed rgba(239,68,68,0.6)' : '2px solid rgba(239,68,68,0.4)',
                     borderRadius: '2px',
                     transition: 'background-color 0.2s',
@@ -4435,11 +4436,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 </div>
               ))}
 
-              {/* 框選遮罩區域（遮罩模式下可互動） */}
+              {/* 框選遮罩區域（遮罩模式下可互動，zIndex 最高確保不被遮罩 div 擋住） */}
               {isMaskMode && (
                 <div
                   className="absolute inset-0 pointer-events-auto"
-                  style={{ cursor: 'crosshair', zIndex: 11 }}
+                  style={{ cursor: 'crosshair', zIndex: 20 }}
                   onMouseDown={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     const x = ((e.clientX - rect.left) / rect.width) * 100;
