@@ -4170,3 +4170,87 @@ export const smartBookQuickButtons = mysqlTable("smart_book_quick_buttons", {
 ]);
 export type SmartBookQuickButton = typeof smartBookQuickButtons.$inferSelect;
 export type InsertSmartBookQuickButton = typeof smartBookQuickButtons.$inferInsert;
+
+// =============================================
+// 題庫中心（Question Bank Center）
+// 獨立管理，透過關聯表對應書本
+// =============================================
+
+// 題庫集（一份考古題 PDF = 一個題庫集）
+export const questionBankSets = mysqlTable("question_bank_sets", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),        // 題庫名稱（如：114年初等考試-會計學）
+  subject: varchar("subject", { length: 100 }),              // 科目（如：會計學）
+  examYear: int("exam_year"),                                // 考試年度（民國年）
+  examName: varchar("exam_name", { length: 200 }),           // 考試名稱（如：初等考試）
+  pdfUrl: text("pdf_url"),                                   // 原始 PDF S3 URL
+  pdfKey: varchar("pdf_key", { length: 500 }),               // S3 key
+  totalPages: int("total_pages").default(0).notNull(),       // PDF 總頁數
+  status: mysqlEnum("status", ['draft', 'published']).default('draft').notNull(),
+  description: text("description"),
+  createdBy: int("created_by"),                              // 建立者 user_id
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("qbs_status_idx").on(table.status),
+  index("qbs_subject_idx").on(table.subject),
+]);
+export type QuestionBankSet = typeof questionBankSets.$inferSelect;
+export type InsertQuestionBankSet = typeof questionBankSets.$inferInsert;
+
+// 題庫題目（每道題目，AI 視覺辨識自 PDF）
+export const questionBankQuestions = mysqlTable("question_bank_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  bankSetId: int("bank_set_id").notNull(),                   // 關聯 question_bank_sets.id
+  questionNo: int("question_no"),                            // 題號
+  sourcePage: int("source_page"),                            // 來源 PDF 頁碼
+  pageImageUrl: text("page_image_url"),                      // PDF 頁面截圖 URL（AI 辨識用）
+  question: text("question").notNull(),                      // 題幹（AI 辨識結果）
+  options: json("options").notNull(),                        // 選項陣列 ["A選項", "B選項", "C選項", "D選項"]
+  correctIndex: int("correct_index").notNull(),              // 正確答案索引（0-based）
+  explanation: text("explanation"),                          // 解析
+  sourceLabel: varchar("source_label", { length: 300 }),     // 顯示用來源標籤
+  status: mysqlEnum("status", ['pending', 'approved', 'rejected']).default('pending').notNull(),
+  reviewNote: text("review_note"),
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("qbq_bankSetId_idx").on(table.bankSetId),
+  index("qbq_status_idx").on(table.status),
+  index("qbq_bankSetId_status_idx").on(table.bankSetId, table.status),
+]);
+export type QuestionBankQuestion = typeof questionBankQuestions.$inferSelect;
+export type InsertQuestionBankQuestion = typeof questionBankQuestions.$inferInsert;
+
+// 題庫集與書本的關聯表（多對多）
+export const questionBankBookLinks = mysqlTable("question_bank_book_links", {
+  id: int("id").autoincrement().primaryKey(),
+  bankSetId: int("bank_set_id").notNull(),                   // 關聯 question_bank_sets.id
+  bookId: int("book_id").notNull(),                          // 關聯 smart_books.id
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("qbbl_bankSetId_idx").on(table.bankSetId),
+  index("qbbl_bookId_idx").on(table.bookId),
+  uniqueIndex("qbbl_unique_idx").on(table.bankSetId, table.bookId),
+]);
+export type QuestionBankBookLink = typeof questionBankBookLinks.$inferSelect;
+export type InsertQuestionBankBookLink = typeof questionBankBookLinks.$inferInsert;
+
+// 題庫練習記錄
+export const questionBankPracticeRecords = mysqlTable("question_bank_practice_records", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  questionId: int("question_id").notNull(),                  // 關聯 question_bank_questions.id
+  shuffledOptions: json("shuffled_options").notNull(),        // 出題時的選項排列
+  shuffledCorrectIndex: int("shuffled_correct_index").notNull(),
+  userAnswer: int("user_answer"),
+  isCorrect: tinyint("is_correct"),
+  answeredAt: timestamp("answered_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("qbpr_userId_idx").on(table.userId),
+  index("qbpr_questionId_idx").on(table.questionId),
+]);
+export type QuestionBankPracticeRecord = typeof questionBankPracticeRecords.$inferSelect;
+export type InsertQuestionBankPracticeRecord = typeof questionBankPracticeRecords.$inferInsert;

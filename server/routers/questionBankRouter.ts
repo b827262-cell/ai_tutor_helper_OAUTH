@@ -1,0 +1,588 @@
+/**
+ * 題庫中心路由
+ * - 管理員：建立題庫集、AI 視覺辨識 PDF 頁面、審核題目、書本關聯
+ * - 學生：取得題目練習、記錄答題、出 AI 變化題
+ */
+import { z } from "zod";
+import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { invokeLLM } from "../_core/llm";
+import { storagePut } from "../storage";
+import {
+  questionBankSets,
+  questionBankQuestions,
+  questionBankBookLinks,
+  questionBankPracticeRecords,
+  smartBooks,
+} from "../../drizzle/schema";
+import { eq, and, inArray, desc, asc, sql, ne } from "drizzle-orm";
+
+// =============================================
+// 型別定義
+// =============================================
+interface ParsedBankQuestion {
+  questionNo: number;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string | null;
+  sourceLabel: string;
+}
+
+// =============================================
+// AI 視覺辨識：從 PDF 頁面圖片辨識選擇題
+// =============================================
+async function recognizeQuestionsFromPageImage(
+  imageUrl: string,
+  page: number,
+  examName: string
+): Promise<ParsedBankQuestion[]> {
+  const prompt = `你是一位考古題辨識助手。請仔細看這張考試題目頁面圖片，找出所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），並以 JSON 格式輸出。
+
+重要規則：
+1. 只辨識選擇題（有四個選項的），跳過申論題
+2. 題幹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
+3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
+4. 正確答案從「答案：X」或「Ans: X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
+5. 如果頁面沒有答案標示，correctIndex 填 0
+6. 解析從「解析：...」或「解：...」中提取，沒有則填 null
+7. sourceLabel 格式：「${examName} 第[題號]題」
+
+考試名稱：${examName}
+頁碼：第 ${page} 頁
+
+請輸出 JSON 格式。`;
+
+  const result = await invokeLLM({
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "image_url",
+            image_url: { url: imageUrl, detail: "high" },
+          },
+          { type: "text", text: prompt },
+        ],
+      },
+    ],
+    thinkingBudget: 2048,
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "bank_questions",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: {
+            questions: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  questionNo: { type: "integer" },
+                  question: { type: "string" },
+                  options: { type: "array", items: { type: "string" } },
+                  correctIndex: { type: "integer" },
+                  explanation: { type: ["string", "null"] },
+                  sourceLabel: { type: "string" },
+                },
+                required: ["questionNo", "question", "options", "correctIndex", "explanation", "sourceLabel"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["questions"],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+
+  const content = result.choices[0]?.message?.content;
+  if (!content) return [];
+  try {
+    const parsed = JSON.parse(content);
+    return (parsed.questions || []).filter((q: any) => q.options?.length >= 2);
+  } catch {
+    return [];
+  }
+}
+
+// =============================================
+// 管理員路由
+// =============================================
+export const questionBankAdminRouter = {
+  // 建立題庫集
+  createSet: adminProcedure
+    .input(z.object({
+      title: z.string().min(1).max(255),
+      subject: z.string().max(100).optional(),
+      examYear: z.number().optional(),
+      examName: z.string().max(200).optional(),
+      pdfUrl: z.string().optional(),
+      pdfKey: z.string().optional(),
+      totalPages: z.number().default(0),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const [result] = await db.insert(questionBankSets).values({
+        title: input.title,
+        subject: input.subject || null,
+        examYear: input.examYear || null,
+        examName: input.examName || null,
+        pdfUrl: input.pdfUrl || null,
+        pdfKey: input.pdfKey || null,
+        totalPages: input.totalPages,
+        description: input.description || null,
+        createdBy: ctx.user.id,
+        status: 'draft',
+      });
+      return { id: (result as any).insertId as number };
+    }),
+
+  // 取得所有題庫集列表
+  listSets: adminProcedure
+    .input(z.object({
+      status: z.enum(['draft', 'published', 'all']).default('all'),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.select({
+        id: questionBankSets.id,
+        title: questionBankSets.title,
+        subject: questionBankSets.subject,
+        examYear: questionBankSets.examYear,
+        examName: questionBankSets.examName,
+        status: questionBankSets.status,
+        totalPages: questionBankSets.totalPages,
+        pdfUrl: questionBankSets.pdfUrl,
+        createdAt: questionBankSets.createdAt,
+        questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
+        pendingCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'pending')`,
+      })
+        .from(questionBankSets)
+        .orderBy(desc(questionBankSets.createdAt));
+
+      if (input.status !== 'all') {
+        return rows.filter(r => r.status === input.status);
+      }
+      return rows;
+    }),
+
+  // 取得單一題庫集詳情
+  getSet: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.select().from(questionBankSets).where(eq(questionBankSets.id, input.id)).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題庫集' });
+      return rows[0];
+    }),
+
+  // 更新題庫集
+  updateSet: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).max(255).optional(),
+      subject: z.string().max(100).optional(),
+      examYear: z.number().optional(),
+      examName: z.string().max(200).optional(),
+      status: z.enum(['draft', 'published']).optional(),
+      description: z.string().optional(),
+      pdfUrl: z.string().optional(),
+      pdfKey: z.string().optional(),
+      totalPages: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const updateData: any = {};
+      if (input.title !== undefined) updateData.title = input.title;
+      if (input.subject !== undefined) updateData.subject = input.subject;
+      if (input.examYear !== undefined) updateData.examYear = input.examYear;
+      if (input.examName !== undefined) updateData.examName = input.examName;
+      if (input.status !== undefined) updateData.status = input.status;
+      if (input.description !== undefined) updateData.description = input.description;
+      if (input.pdfUrl !== undefined) updateData.pdfUrl = input.pdfUrl;
+      if (input.pdfKey !== undefined) updateData.pdfKey = input.pdfKey;
+      if (input.totalPages !== undefined) updateData.totalPages = input.totalPages;
+      await db.update(questionBankSets).set(updateData).where(eq(questionBankSets.id, input.id));
+      return { success: true };
+    }),
+
+  // 刪除題庫集（含所有題目）
+  deleteSet: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.delete(questionBankQuestions).where(eq(questionBankQuestions.bankSetId, input.id));
+      await db.delete(questionBankBookLinks).where(eq(questionBankBookLinks.bankSetId, input.id));
+      await db.delete(questionBankSets).where(eq(questionBankSets.id, input.id));
+      return { success: true };
+    }),
+
+  // AI 視覺辨識 PDF 頁面（傳入頁面圖片 URL，回傳辨識結果）
+  recognizePage: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      pageImageUrl: z.string(),
+      page: z.number(),
+      examName: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const questions = await recognizeQuestionsFromPageImage(
+        input.pageImageUrl,
+        input.page,
+        input.examName
+      );
+      return { questions, page: input.page, count: questions.length };
+    }),
+
+  // 批次儲存辨識結果到資料庫（pending 狀態）
+  saveRecognizedQuestions: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      page: z.number(),
+      pageImageUrl: z.string().optional(),
+      questions: z.array(z.object({
+        questionNo: z.number(),
+        question: z.string(),
+        options: z.array(z.string()),
+        correctIndex: z.number(),
+        explanation: z.string().nullable(),
+        sourceLabel: z.string(),
+      })),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      if (input.questions.length === 0) return { saved: 0 };
+
+      let saved = 0;
+      for (const q of input.questions) {
+        await db.insert(questionBankQuestions).values({
+          bankSetId: input.bankSetId,
+          questionNo: q.questionNo,
+          sourcePage: input.page,
+          pageImageUrl: input.pageImageUrl || null,
+          question: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+          sourceLabel: q.sourceLabel,
+          sortOrder: q.questionNo,
+          status: 'pending',
+        });
+        saved++;
+      }
+      return { saved };
+    }),
+
+  // 取得題庫集的所有題目
+  listQuestions: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      status: z.enum(['pending', 'approved', 'rejected', 'all']).default('all'),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      let query = db.select().from(questionBankQuestions)
+        .where(eq(questionBankQuestions.bankSetId, input.bankSetId))
+        .orderBy(asc(questionBankQuestions.sortOrder), asc(questionBankQuestions.id));
+
+      const rows = await query;
+      if (input.status !== 'all') {
+        return rows.filter(r => r.status === input.status);
+      }
+      return rows.map(r => ({
+        ...r,
+        options: Array.isArray(r.options) ? r.options : JSON.parse(r.options as any),
+      }));
+    }),
+
+  // 審核題目（approve / reject）
+  reviewQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      status: z.enum(['approved', 'rejected', 'pending']),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.update(questionBankQuestions)
+        .set({ status: input.status, reviewNote: input.reviewNote || null })
+        .where(eq(questionBankQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // 批次審核
+  batchReview: adminProcedure
+    .input(z.object({
+      ids: z.array(z.number()),
+      status: z.enum(['approved', 'rejected']),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      if (input.ids.length === 0) return { updated: 0 };
+      await db.update(questionBankQuestions)
+        .set({ status: input.status })
+        .where(inArray(questionBankQuestions.id, input.ids));
+      return { updated: input.ids.length };
+    }),
+
+  // 更新題目內容
+  updateQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      question: z.string().optional(),
+      options: z.array(z.string()).optional(),
+      correctIndex: z.number().optional(),
+      explanation: z.string().nullable().optional(),
+      sourceLabel: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const updateData: any = {};
+      if (input.question !== undefined) updateData.question = input.question;
+      if (input.options !== undefined) updateData.options = input.options;
+      if (input.correctIndex !== undefined) updateData.correctIndex = input.correctIndex;
+      if (input.explanation !== undefined) updateData.explanation = input.explanation;
+      if (input.sourceLabel !== undefined) updateData.sourceLabel = input.sourceLabel;
+      await db.update(questionBankQuestions).set(updateData).where(eq(questionBankQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // 刪除題目
+  deleteQuestion: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.delete(questionBankQuestions).where(eq(questionBankQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // 設定書本關聯
+  setBookLinks: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      bookIds: z.array(z.number()),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 刪除舊關聯
+      await db.delete(questionBankBookLinks).where(eq(questionBankBookLinks.bankSetId, input.bankSetId));
+      // 新增新關聯
+      if (input.bookIds.length > 0) {
+        for (const bookId of input.bookIds) {
+          await db.insert(questionBankBookLinks).values({ bankSetId: input.bankSetId, bookId });
+        }
+      }
+      return { success: true };
+    }),
+
+  // 取得題庫集的書本關聯
+  getBookLinks: adminProcedure
+    .input(z.object({ bankSetId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.select({
+        linkId: questionBankBookLinks.id,
+        bookId: questionBankBookLinks.bookId,
+        bookTitle: smartBooks.title,
+      })
+        .from(questionBankBookLinks)
+        .leftJoin(smartBooks, eq(questionBankBookLinks.bookId, smartBooks.id))
+        .where(eq(questionBankBookLinks.bankSetId, input.bankSetId));
+      return rows;
+    }),
+};
+
+// =============================================
+// 學生路由
+// =============================================
+export const questionBankStudentRouter = {
+  // 取得書本關聯的題庫集列表
+  getLinkedSets: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.select({
+        id: questionBankSets.id,
+        title: questionBankSets.title,
+        subject: questionBankSets.subject,
+        examYear: questionBankSets.examYear,
+        examName: questionBankSets.examName,
+        questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
+      })
+        .from(questionBankBookLinks)
+        .innerJoin(questionBankSets, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
+        .where(and(
+          eq(questionBankBookLinks.bookId, input.bookId),
+          eq(questionBankSets.status, 'published')
+        ));
+      return rows;
+    }),
+
+  // 取得題庫集的題目（供練習，選項打亂）
+  getQuestionsForPractice: protectedProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      excludeIds: z.array(z.number()).default([]),
+      limit: z.number().default(1),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      let query = db.select().from(questionBankQuestions)
+        .where(and(
+          eq(questionBankQuestions.bankSetId, input.bankSetId),
+          eq(questionBankQuestions.status, 'approved'),
+          input.excludeIds.length > 0
+            ? ne(questionBankQuestions.id, input.excludeIds[0])
+            : undefined
+        ))
+        .orderBy(sql`RAND()`)
+        .limit(input.limit);
+
+      const rows = await query;
+      return rows.map(q => {
+        const options: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
+        // 打亂選項
+        const indexed = options.map((opt, i) => ({ opt, i }));
+        for (let k = indexed.length - 1; k > 0; k--) {
+          const j = Math.floor(Math.random() * (k + 1));
+          [indexed[k], indexed[j]] = [indexed[j], indexed[k]];
+        }
+        const shuffledOptions = indexed.map(x => x.opt);
+        const shuffledCorrectIndex = indexed.findIndex(x => x.i === q.correctIndex);
+        return {
+          id: q.id,
+          questionNo: q.questionNo,
+          question: q.question,
+          shuffledOptions,
+          shuffledCorrectIndex,
+          explanation: q.explanation,
+          sourceLabel: q.sourceLabel,
+          sourcePage: q.sourcePage,
+          pageImageUrl: q.pageImageUrl,
+        };
+      });
+    }),
+
+  // 記錄答題
+  submitAnswer: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+      shuffledOptions: z.array(z.string()),
+      shuffledCorrectIndex: z.number(),
+      userAnswer: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const isCorrect = input.userAnswer === input.shuffledCorrectIndex ? 1 : 0;
+      await db.insert(questionBankPracticeRecords).values({
+        userId: ctx.user.id,
+        questionId: input.questionId,
+        shuffledOptions: input.shuffledOptions,
+        shuffledCorrectIndex: input.shuffledCorrectIndex,
+        userAnswer: input.userAnswer,
+        isCorrect,
+        answeredAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      });
+      return { isCorrect: isCorrect === 1 };
+    }),
+
+  // AI 出變化題（基於完整原題）
+  generateVariation: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得原題
+      const rows = await db.select().from(questionBankQuestions)
+        .where(eq(questionBankQuestions.id, input.questionId)).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題目' });
+
+      const q = rows[0];
+      const options: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
+      const optionLabels = ['A', 'B', 'C', 'D'];
+      const optionsText = options.map((o, i) => `(${optionLabels[i]}) ${o}`).join('\n');
+
+      const prompt = `你是一位專業的考試命題老師。請根據以下原題，出一道「變化題」。
+
+【原題】
+${q.question}
+
+【選項】
+${optionsText}
+
+【正確答案】${optionLabels[q.correctIndex]}
+
+【出題要求】
+1. 保持相同的知識點和難度
+2. 改變題目的數字、情境、問法或選項順序
+3. 確保四個選項都合理，只有一個正確答案
+4. 提供詳細解析
+
+請輸出 JSON 格式。`;
+
+      const result = await invokeLLM({
+        messages: [{ role: "user", content: prompt }],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "variation_question",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                question: { type: "string" },
+                options: { type: "array", items: { type: "string" } },
+                correctIndex: { type: "integer" },
+                explanation: { type: "string" },
+              },
+              required: ["question", "options", "correctIndex", "explanation"],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      const content = result.choices[0]?.message?.content;
+      if (!content) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成失敗' });
+
+      const parsed = JSON.parse(content);
+      return {
+        question: parsed.question as string,
+        options: parsed.options as string[],
+        correctIndex: parsed.correctIndex as number,
+        explanation: parsed.explanation as string,
+        originalQuestion: {
+          question: q.question,
+          options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+        },
+      };
+    }),
+};

@@ -82,6 +82,7 @@ import { adminContentConversationsRouter, adminContentWrongAnswersRouter, adminC
 import { askTeacherStudentRouter, askTeacherAdminRouter } from "./routers/askTeacherRouter";
 import { examSourceAdminRouter, examSourceStudentRouter } from "./routers/examSourceRouter";
 import { quickButtonsAdminRouter, quickButtonsStudentRouter } from "./routers/quickButtonsRouter";
+import { questionBankAdminRouter, questionBankStudentRouter } from "./routers/questionBankRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -301,6 +302,10 @@ export const appRouter = router({
   // ==================== 自訂快捷按鈕 ====================
   quickButtonsAdmin: quickButtonsAdminRouter,
   quickButtons: quickButtonsStudentRouter,
+
+  // ==================== 題庫中心 ====================
+  questionBankAdmin: router(questionBankAdminRouter),
+  questionBankCenter: router(questionBankStudentRouter),
 
   // ==================== 浮水印管理 ====================
   watermarkAdmin: watermarkAdminRouter,

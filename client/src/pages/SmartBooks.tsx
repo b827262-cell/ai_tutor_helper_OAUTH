@@ -3124,16 +3124,40 @@ function BookLivePracticeTab({ bookId }: { bookId: number }) {
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongIds, setWrongIds] = useState<number[]>([]);
   const [wrongOnly, setWrongOnly] = useState(false);
+  // 題庫來源：'legacy'=舊考古題, 'bank'=題庫中心(PDF辨識)
+  const [bankSource, setBankSource] = useState<'legacy' | 'bank'>('legacy');
+  const [selectedBankSetId, setSelectedBankSetId] = useState<number | null>(null);
   // 變化題狀態
   const [variationQ, setVariationQ] = useState<{ sourceQuestionId: number; sourceLabel: string; question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
   const [variationSelected, setVariationSelected] = useState<number | null>(null);
   const [variationSubmitted, setVariationSubmitted] = useState(false);
   const [variationLoading, setVariationLoading] = useState(false);
   const [usedSourceIds, setUsedSourceIds] = useState<number[]>([]);
+  // 題庫中心變化題
+  const [bankVariationQ, setBankVariationQ] = useState<{ question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
+  const [bankVariationSelected, setBankVariationSelected] = useState<number | null>(null);
+  const [bankVariationSubmitted, setBankVariationSubmitted] = useState(false);
+  const [bankVariationLoading, setBankVariationLoading] = useState(false);
 
   const { data: approvedData, isLoading } = trpc.examSource.listApproved.useQuery({ bookId });
   const recordMutation = trpc.examSource.recordPractice.useMutation();
   const variationMutation = trpc.examSource.generateExamVariation.useMutation();
+  // 題庫中心
+  const { data: linkedSets = [] } = trpc.questionBankCenter.getLinkedSets.useQuery({ bookId });
+  const bankVariationMutation = trpc.questionBankCenter.generateVariation.useMutation();
+  const bankAnswerMutation = trpc.questionBankCenter.submitAnswer.useMutation();
+  // 取得選定題庫集的題目（練習模式時）
+  const [bankPracticeQs, setBankPracticeQs] = useState<any[]>([]);
+  const [bankPracticeIdx, setBankPracticeIdx] = useState(0);
+  const [bankPracticeSelected, setBankPracticeSelected] = useState<number | null>(null);
+  const [bankPracticeSubmitted, setBankPracticeSubmitted] = useState(false);
+  const [bankPracticeCorrect, setBankPracticeCorrect] = useState(0);
+  const [bankPracticeMode, setBankPracticeMode] = useState<'list' | 'practice' | 'result'>('list');
+  const [bankPracticeCount, setBankPracticeCount] = useState<number | 'all'>(10);
+  const bankQsQuery = trpc.questionBankCenter.getQuestionsForPractice.useQuery(
+    { bankSetId: selectedBankSetId ?? 0, limit: typeof bankPracticeCount === 'number' ? bankPracticeCount : 999 },
+    { enabled: false }
+  );
 
   const allQuestions = approvedData?.questions ?? [];
   const currentQ = practiceQuestions[currentIdx];
@@ -3427,6 +3451,237 @@ function BookLivePracticeTab({ bookId }: { bookId: number }) {
         <p className="text-sm text-amber-800 font-medium mb-1">什麼是活題練習？</p>
         <p className="text-xs text-amber-700">選項順序每次隨機打亂，讓你真正理解每個選項的意義，而不是靠位置記憶答案。</p>
       </div>
+
+      {/* 題庫中心（PDF 辨識）區塊 */}
+      {linkedSets.length > 0 && (
+        <div className="border-2 border-green-200 rounded-xl p-4 bg-green-50 space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base font-bold text-green-800">📚 題庫中心（PDF 辨識）</span>
+            <span className="text-xs bg-green-200 text-green-800 px-2 py-0.5 rounded-full">選項完整正確</span>
+          </div>
+          <p className="text-xs text-green-700">以下題庫由管理員直接從 PDF 辨識，選項符號（✓、□、■ 等）完整保留，品質更高。</p>
+          <div className="space-y-2">
+            {linkedSets.map((s: any) => (
+              <div key={s.id} className="bg-white border border-green-200 rounded-lg p-3 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-800">{s.title}</p>
+                  <p className="text-xs text-gray-500">{s.subject && `${s.subject} · `}{s.examYear && `${s.examYear}年 · `}{s.questionCount} 題</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setSelectedBankSetId(s.id);
+                    setBankSource('bank');
+                    setBankPracticeMode('list');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-medium"
+                >
+                  開始練習
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 題庫中心練習模式 */}
+      {bankSource === 'bank' && selectedBankSetId && bankPracticeMode === 'list' && (
+        <div className="border-2 border-green-300 rounded-xl p-4 bg-white space-y-3">
+          <div className="flex items-center gap-2">
+            <button onClick={() => { setBankSource('legacy'); setSelectedBankSetId(null); }} className="text-xs text-gray-400 hover:text-gray-600">← 返回</button>
+            <span className="text-sm font-bold text-green-800">📚 題庫中心練習</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {([10, 20, 30] as const).map(n => (
+              <button key={n} onClick={() => setBankPracticeCount(n)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  bankPracticeCount === n ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-green-50'
+                }`}>{n} 題</button>
+            ))}
+            <button onClick={() => setBankPracticeCount('all')}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                bankPracticeCount === 'all' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-green-50'
+              }`}>全部</button>
+          </div>
+          <button
+            onClick={async () => {
+              try {
+                const limit = typeof bankPracticeCount === 'number' ? bankPracticeCount : 999;
+                const res = await bankQsQuery.refetch();
+                if (res.data && res.data.length > 0) {
+                  setBankPracticeQs(res.data);
+                  setBankPracticeIdx(0);
+                  setBankPracticeSelected(null);
+                  setBankPracticeSubmitted(false);
+                  setBankPracticeCorrect(0);
+                  setBankVariationQ(null);
+                  setBankPracticeMode('practice');
+                } else {
+                  toast.error('此題庫暫無已審核的題目');
+                }
+              } catch (e: any) { toast.error(e.message); }
+            }}
+            className="w-full py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold"
+          >
+            📚 開始題庫練習
+          </button>
+        </div>
+      )}
+
+      {/* 題庫中心練習頁 */}
+      {bankSource === 'bank' && bankPracticeMode === 'practice' && bankPracticeQs[bankPracticeIdx] && (() => {
+        const bq = bankPracticeQs[bankPracticeIdx];
+        const LABELS = ['A', 'B', 'C', 'D'];
+        return (
+          <div className="border-2 border-green-200 rounded-xl p-4 space-y-4 bg-white">
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <span>{bankPracticeIdx + 1} / {bankPracticeQs.length}</span>
+              {bq.sourceLabel && <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded border border-green-200">{bq.sourceLabel}</span>}
+            </div>
+            <div className="w-full bg-gray-100 rounded-full h-1.5">
+              <div className="bg-green-500 h-1.5 rounded-full transition-all" style={{ width: `${((bankPracticeIdx + 1) / bankPracticeQs.length) * 100}%` }} />
+            </div>
+            <div className="bg-white rounded-xl border p-4">
+              <p className="text-gray-800 font-medium leading-relaxed">{bq.question}</p>
+            </div>
+            <div className="space-y-2">
+              {bq.shuffledOptions.map((opt: string, i: number) => {
+                let cls = 'w-full text-left px-4 py-3 rounded-xl border text-sm font-medium transition-all ';
+                if (!bankPracticeSubmitted) {
+                  cls += bankPracticeSelected === i ? 'bg-green-50 border-green-400 text-green-800' : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50';
+                } else {
+                  if (i === bq.shuffledCorrectIndex) cls += 'bg-green-50 border-green-400 text-green-800';
+                  else if (i === bankPracticeSelected) cls += 'bg-red-50 border-red-400 text-red-700';
+                  else cls += 'bg-white border-gray-200 text-gray-400';
+                }
+                return (
+                  <button key={i} className={cls} onClick={() => !bankPracticeSubmitted && setBankPracticeSelected(i)} disabled={bankPracticeSubmitted}>
+                    <span className="font-bold mr-2">({LABELS[i]})</span>{opt}
+                    {bankPracticeSubmitted && i === bq.shuffledCorrectIndex && <span className="ml-2 text-green-600">✓</span>}
+                    {bankPracticeSubmitted && i === bankPracticeSelected && i !== bq.shuffledCorrectIndex && <span className="ml-2 text-red-500">✗</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {bankPracticeSubmitted && bq.explanation && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                <p className="text-xs text-blue-600 font-medium mb-1">📖 解析</p>
+                <p className="text-sm text-blue-800">{bq.explanation}</p>
+              </div>
+            )}
+            {!bankPracticeSubmitted ? (
+              <button onClick={() => {
+                if (bankPracticeSelected === null) return;
+                const isCorrect = bankPracticeSelected === bq.shuffledCorrectIndex;
+                if (isCorrect) setBankPracticeCorrect(c => c + 1);
+                bankAnswerMutation.mutate({ questionId: bq.id, shuffledOptions: bq.shuffledOptions, shuffledCorrectIndex: bq.shuffledCorrectIndex, userAnswer: bankPracticeSelected });
+                setBankPracticeSubmitted(true);
+              }} disabled={bankPracticeSelected === null}
+                className="w-full py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-medium disabled:opacity-40">
+                確認答案
+              </button>
+            ) : (
+              <div className="space-y-2">
+                {/* 出變化題 */}
+                {!bankVariationQ && (
+                  <button onClick={async () => {
+                    setBankVariationLoading(true);
+                    try {
+                      const res = await bankVariationMutation.mutateAsync({ questionId: bq.id });
+                      setBankVariationQ(res);
+                      setBankVariationSelected(null);
+                      setBankVariationSubmitted(false);
+                    } catch (e: any) { toast.error(e.message || '生成失敗'); }
+                    finally { setBankVariationLoading(false); }
+                  }} disabled={bankVariationLoading}
+                    className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium flex items-center justify-center gap-2 disabled:opacity-50">
+                    {bankVariationLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 出題中…</> : '🔄 出一道變化題'}
+                  </button>
+                )}
+                {/* 變化題 UI */}
+                {bankVariationQ && (
+                  <div className="border-2 border-purple-200 rounded-xl p-4 bg-purple-50 space-y-3">
+                    <span className="text-xs font-semibold text-purple-700 bg-purple-100 rounded-full px-2.5 py-1">🔄 AI 變化題</span>
+                    <p className="text-sm font-medium text-gray-800 leading-relaxed">{bankVariationQ.question}</p>
+                    <div className="space-y-2">
+                      {bankVariationQ.options.map((opt: string, i: number) => {
+                        const isSelected = bankVariationSelected === i;
+                        const isCorrect = i === bankVariationQ.correctIndex;
+                        let cls = 'w-full text-left px-4 py-2.5 rounded-xl border text-sm font-medium transition-all ';
+                        if (!bankVariationSubmitted) {
+                          cls += isSelected ? 'bg-purple-100 border-purple-400 text-purple-800' : 'bg-white border-gray-200 text-gray-700 hover:bg-purple-50';
+                        } else {
+                          if (isCorrect) cls += 'bg-green-50 border-green-400 text-green-800';
+                          else if (isSelected && !isCorrect) cls += 'bg-red-50 border-red-400 text-red-700';
+                          else cls += 'bg-white border-gray-200 text-gray-400';
+                        }
+                        return (
+                          <button key={i} className={cls} disabled={bankVariationSubmitted} onClick={() => setBankVariationSelected(i)}>
+                            <span className="font-bold mr-2">({LABELS[i]})</span>{opt}
+                            {bankVariationSubmitted && isCorrect && <span className="ml-2 text-green-600">✓</span>}
+                            {bankVariationSubmitted && isSelected && !isCorrect && <span className="ml-2 text-red-500">✗</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!bankVariationSubmitted ? (
+                      <button onClick={() => setBankVariationSubmitted(true)} disabled={bankVariationSelected === null}
+                        className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium disabled:opacity-40">確認答案</button>
+                    ) : (
+                      <>
+                        {bankVariationQ.explanation && (
+                          <div className="bg-white border border-purple-200 rounded-xl p-3">
+                            <p className="text-xs text-purple-600 font-medium mb-1">📖 解析</p>
+                            <p className="text-sm text-gray-700">{bankVariationQ.explanation}</p>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <button onClick={async () => {
+                            setBankVariationLoading(true);
+                            try {
+                              const res = await bankVariationMutation.mutateAsync({ questionId: bq.id });
+                              setBankVariationQ(res); setBankVariationSelected(null); setBankVariationSubmitted(false);
+                            } catch (e: any) { toast.error(e.message); }
+                            finally { setBankVariationLoading(false); }
+                          }} disabled={bankVariationLoading}
+                            className="flex-1 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-700 font-medium text-sm flex items-center justify-center gap-1">
+                            {bankVariationLoading ? <><Loader2 className="w-3 h-3 animate-spin" /> 出題中…</> : '🔄 再出一題'}
+                          </button>
+                          <button onClick={() => { setBankVariationQ(null); setBankVariationSelected(null); setBankVariationSubmitted(false); }}
+                            className="flex-1 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium text-sm">收起</button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                <button onClick={() => {
+                  setBankVariationQ(null); setBankVariationSelected(null); setBankVariationSubmitted(false);
+                  if (bankPracticeIdx < bankPracticeQs.length - 1) {
+                    setBankPracticeIdx(i => i + 1); setBankPracticeSelected(null); setBankPracticeSubmitted(false);
+                  } else {
+                    setBankPracticeMode('result');
+                  }
+                }} className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-900 text-white font-medium">
+                  {bankPracticeIdx < bankPracticeQs.length - 1 ? '下一題 →' : '查看結果 🎉'}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* 題庫中心結果頁 */}
+      {bankSource === 'bank' && bankPracticeMode === 'result' && (
+        <div className="border-2 border-green-200 rounded-xl p-6 bg-white space-y-4 text-center">
+          <div className="text-5xl mb-2">{bankPracticeCorrect / bankPracticeQs.length >= 0.8 ? '🎉' : bankPracticeCorrect / bankPracticeQs.length >= 0.6 ? '👍' : '💪'}</div>
+          <h3 className="text-xl font-bold text-gray-800">練習完成！</h3>
+          <p className="text-gray-500">答對 {bankPracticeCorrect} / {bankPracticeQs.length} 題（{Math.round(bankPracticeCorrect / bankPracticeQs.length * 100)}%）</p>
+          <button onClick={() => { setBankPracticeMode('list'); setBankPracticeQs([]); setBankPracticeIdx(0); setBankPracticeCorrect(0); }}
+            className="w-full py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-medium">
+            返回選題
+          </button>
+        </div>
+      )}
+
       {wrongIds.length > 0 && (
         <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl p-3">
           <span className="text-red-600 text-sm">❌ 錯題本：{wrongIds.length} 題</span>

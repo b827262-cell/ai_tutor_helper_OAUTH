@@ -1,0 +1,651 @@
+/**
+ * 題庫中心管理頁面
+ * 功能：建立題庫集、上傳 PDF、AI 視覺辨識、審核題目、書本關聯
+ */
+import { useState, useRef } from "react";
+import { useParams, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight } from "lucide-react";
+
+// =============================================
+// 題庫集列表
+// =============================================
+function SetList({ onSelect }: { onSelect: (id: number) => void }) {
+  const { toast } = useToast();
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState({ title: "", subject: "", examYear: "", examName: "", description: "" });
+
+  const { data: sets = [], refetch } = trpc.questionBankAdmin.listSets.useQuery({ status: "all" });
+
+  const createMutation = trpc.questionBankAdmin.createSet.useMutation({
+    onSuccess: (data) => {
+      toast({ title: "✅ 題庫集建立成功" });
+      setShowCreate(false);
+      setForm({ title: "", subject: "", examYear: "", examName: "", description: "" });
+      refetch();
+      onSelect(data.id);
+    },
+    onError: (e) => toast({ title: "❌ 建立失敗", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteMutation = trpc.questionBankAdmin.deleteSet.useMutation({
+    onSuccess: () => { toast({ title: "✅ 已刪除" }); refetch(); },
+    onError: (e) => toast({ title: "❌ 刪除失敗", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">📚 題庫中心</h1>
+          <p className="text-muted-foreground text-sm mt-1">管理考古題題庫，AI 視覺辨識 PDF 選項</p>
+        </div>
+        <Button onClick={() => setShowCreate(true)}>
+          <Plus className="w-4 h-4 mr-2" /> 新增題庫集
+        </Button>
+      </div>
+
+      {sets.length === 0 ? (
+        <div className="text-center py-16 text-muted-foreground">
+          <BookOpen className="w-12 h-12 mx-auto mb-4 opacity-40" />
+          <p>尚無題庫集，請點擊「新增題庫集」開始</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {sets.map((s) => (
+            <div
+              key={s.id}
+              className="border rounded-lg p-4 flex items-center justify-between hover:bg-accent/30 cursor-pointer transition-colors"
+              onClick={() => onSelect(s.id)}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium">{s.title}</span>
+                  <Badge variant={s.status === 'published' ? 'default' : 'secondary'}>
+                    {s.status === 'published' ? '已發布' : '草稿'}
+                  </Badge>
+                  {s.subject && <Badge variant="outline">{s.subject}</Badge>}
+                  {s.examYear && <Badge variant="outline">{s.examYear} 年</Badge>}
+                </div>
+                <div className="text-sm text-muted-foreground mt-1 flex gap-4">
+                  <span>✅ 已審核 {s.questionCount} 題</span>
+                  {Number(s.pendingCount) > 0 && <span className="text-orange-500">⏳ 待審核 {s.pendingCount} 題</span>}
+                  <span className="text-xs">{s.createdAt?.slice(0, 10)}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 ml-4">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirm(`確定刪除「${s.title}」及所有題目？`)) deleteMutation.mutate({ id: s.id });
+                  }}
+                >
+                  <Trash2 className="w-4 h-4 text-destructive" />
+                </Button>
+                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 新增題庫集 Dialog */}
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>新增題庫集</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label className="text-sm font-medium">題庫名稱 *</label>
+              <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="如：114年初等考試-會計學" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-medium">科目</label>
+                <Input value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} placeholder="如：會計學" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">考試年度（民國）</label>
+                <Input type="number" value={form.examYear} onChange={e => setForm(f => ({ ...f, examYear: e.target.value }))} placeholder="如：114" />
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-medium">考試名稱</label>
+              <Input value={form.examName} onChange={e => setForm(f => ({ ...f, examName: e.target.value }))} placeholder="如：初等考試" />
+            </div>
+            <div>
+              <label className="text-sm font-medium">說明</label>
+              <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={2} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreate(false)}>取消</Button>
+            <Button
+              disabled={!form.title || createMutation.isPending}
+              onClick={() => createMutation.mutate({
+                title: form.title,
+                subject: form.subject || undefined,
+                examYear: form.examYear ? parseInt(form.examYear) : undefined,
+                examName: form.examName || undefined,
+                description: form.description || undefined,
+              })}
+            >
+              {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              建立
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// =============================================
+// 題庫集詳情（上傳 PDF + 辨識 + 審核）
+// =============================================
+function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [activeTab, setActiveTab] = useState<"recognize" | "questions" | "links">("questions");
+  const [uploading, setUploading] = useState(false);
+  const [recognizing, setRecognizing] = useState(false);
+  const [recognizeProgress, setRecognizeProgress] = useState("");
+  const [pageRange, setPageRange] = useState({ start: "1", end: "5" });
+  const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
+  const [editingQ, setEditingQ] = useState<any>(null);
+
+  const { data: setInfo, refetch: refetchSet } = trpc.questionBankAdmin.getSet.useQuery({ id: setId });
+  const { data: questions = [], refetch: refetchQ } = trpc.questionBankAdmin.listQuestions.useQuery({ bankSetId: setId, status: filterStatus });
+  const { data: bookLinks = [], refetch: refetchLinks } = trpc.questionBankAdmin.getBookLinks.useQuery({ bankSetId: setId });
+  const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
+
+  const updateSetMutation = trpc.questionBankAdmin.updateSet.useMutation({
+    onSuccess: () => { toast({ title: "✅ 已更新" }); refetchSet(); },
+  });
+
+  const recognizeMutation = trpc.questionBankAdmin.recognizePage.useMutation();
+  const saveQMutation = trpc.questionBankAdmin.saveRecognizedQuestions.useMutation();
+  const reviewMutation = trpc.questionBankAdmin.reviewQuestion.useMutation({
+    onSuccess: () => refetchQ(),
+  });
+  const batchReviewMutation = trpc.questionBankAdmin.batchReview.useMutation({
+    onSuccess: () => { toast({ title: "✅ 批次審核完成" }); refetchQ(); },
+  });
+  const updateQMutation = trpc.questionBankAdmin.updateQuestion.useMutation({
+    onSuccess: () => { toast({ title: "✅ 已更新" }); setEditingQ(null); refetchQ(); },
+  });
+  const deleteQMutation = trpc.questionBankAdmin.deleteQuestion.useMutation({
+    onSuccess: () => { toast({ title: "✅ 已刪除" }); refetchQ(); },
+  });
+  const setBookLinksMutation = trpc.questionBankAdmin.setBookLinks.useMutation({
+    onSuccess: () => { toast({ title: "✅ 關聯已更新" }); refetchLinks(); },
+  });
+
+  // 上傳 PDF
+  async function handleUploadPdf(file: File) {
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const resp = await fetch("/api/upload-exam-pdf", { method: "POST", body: formData });
+      if (!resp.ok) throw new Error(await resp.text());
+      const { url, key } = await resp.json();
+      await updateSetMutation.mutateAsync({ id: setId, pdfUrl: url, pdfKey: key });
+      toast({ title: "✅ PDF 上傳成功" });
+    } catch (e: any) {
+      toast({ title: "❌ 上傳失敗", description: e.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  // AI 視覺辨識（逐頁）
+  async function handleRecognize() {
+    if (!setInfo?.pdfUrl) {
+      toast({ title: "請先上傳 PDF", variant: "destructive" });
+      return;
+    }
+    const start = parseInt(pageRange.start) || 1;
+    const end = parseInt(pageRange.end) || start;
+    const examName = setInfo.examName || setInfo.title;
+
+    setRecognizing(true);
+    let totalSaved = 0;
+
+    for (let page = start; page <= end; page++) {
+      setRecognizeProgress(`辨識第 ${page} / ${end} 頁...`);
+      try {
+        // 將 PDF URL + 頁碼傳給後端辨識
+        // 注意：這裡傳入 PDF URL，後端 AI 用 file_url 方式辨識
+        const result = await recognizeMutation.mutateAsync({
+          bankSetId: setId,
+          pageImageUrl: setInfo.pdfUrl,
+          page,
+          examName,
+        });
+
+        if (result.questions.length > 0) {
+          await saveQMutation.mutateAsync({
+            bankSetId: setId,
+            page,
+            pageImageUrl: setInfo.pdfUrl,
+            questions: result.questions,
+          });
+          totalSaved += result.questions.length;
+          setRecognizeProgress(`第 ${page} 頁辨識到 ${result.questions.length} 題，累計 ${totalSaved} 題`);
+        } else {
+          setRecognizeProgress(`第 ${page} 頁無選擇題`);
+        }
+      } catch (e: any) {
+        setRecognizeProgress(`第 ${page} 頁辨識失敗：${e.message}`);
+      }
+      // 短暫延遲避免 API 過載
+      await new Promise(r => setTimeout(r, 500));
+    }
+
+    setRecognizing(false);
+    setRecognizeProgress(`✅ 完成！共辨識 ${totalSaved} 道題目`);
+    refetchQ();
+    toast({ title: `✅ 辨識完成，共 ${totalSaved} 道題目` });
+  }
+
+  const pendingCount = questions.filter(q => q.status === 'pending').length;
+  const approvedCount = questions.filter(q => q.status === 'approved').length;
+
+  if (!setInfo) return <div className="flex items-center justify-center p-16"><Loader2 className="w-8 h-8 animate-spin" /></div>;
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      {/* 頂部 */}
+      <div className="flex items-center gap-3 mb-6">
+        <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="w-4 h-4 mr-1" />返回</Button>
+        <div className="flex-1">
+          <h1 className="text-xl font-bold">{setInfo.title}</h1>
+          <div className="flex gap-2 mt-1 flex-wrap">
+            <Badge variant={setInfo.status === 'published' ? 'default' : 'secondary'}>
+              {setInfo.status === 'published' ? '已發布' : '草稿'}
+            </Badge>
+            {setInfo.subject && <Badge variant="outline">{setInfo.subject}</Badge>}
+            {setInfo.examYear && <Badge variant="outline">{setInfo.examYear} 年</Badge>}
+          </div>
+        </div>
+        <Button
+          variant={setInfo.status === 'published' ? 'outline' : 'default'}
+          size="sm"
+          onClick={() => updateSetMutation.mutate({ id: setId, status: setInfo.status === 'published' ? 'draft' : 'published' })}
+        >
+          {setInfo.status === 'published' ? '取消發布' : '🚀 發布'}
+        </Button>
+      </div>
+
+      {/* 分頁標籤 */}
+      <div className="flex gap-1 mb-6 border-b">
+        {[
+          { key: "questions", label: `📋 題目管理 (${approvedCount}/${questions.length})` },
+          { key: "recognize", label: "🤖 AI 辨識" },
+          { key: "links", label: `🔗 書本關聯 (${bookLinks.length})` },
+        ].map(tab => (
+          <button
+            key={tab.key}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === tab.key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            onClick={() => setActiveTab(tab.key as any)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* AI 辨識頁 */}
+      {activeTab === "recognize" && (
+        <div className="space-y-6">
+          {/* PDF 上傳 */}
+          <div className="border rounded-lg p-4">
+            <h3 className="font-medium mb-3">📄 PDF 來源</h3>
+            {setInfo.pdfUrl ? (
+              <div className="flex items-center gap-3">
+                <a href={setInfo.pdfUrl} target="_blank" rel="noreferrer" className="text-primary text-sm underline truncate flex-1">
+                  {setInfo.pdfUrl.split('/').pop()}
+                </a>
+                <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="w-4 h-4 mr-1" /> 重新上傳
+                </Button>
+              </div>
+            ) : (
+              <div
+                className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-accent/20 transition-colors"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">點擊上傳考古題 PDF（最大 100MB）</p>
+              </div>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf"
+              className="hidden"
+              onChange={e => e.target.files?.[0] && handleUploadPdf(e.target.files[0])}
+            />
+            {uploading && <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />上傳中...</div>}
+          </div>
+
+          {/* 辨識設定 */}
+          <div className="border rounded-lg p-4">
+            <h3 className="font-medium mb-3">🤖 AI 視覺辨識設定</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              AI 會直接讀取 PDF 頁面，辨識所有選擇題（含特殊符號 ✓、□、■ 等），無需 OCR 轉換。
+            </p>
+            <div className="flex items-end gap-3 flex-wrap">
+              <div>
+                <label className="text-sm font-medium block mb-1">起始頁</label>
+                <Input
+                  type="number"
+                  value={pageRange.start}
+                  onChange={e => setPageRange(p => ({ ...p, start: e.target.value }))}
+                  className="w-24"
+                  min="1"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">結束頁</label>
+                <Input
+                  type="number"
+                  value={pageRange.end}
+                  onChange={e => setPageRange(p => ({ ...p, end: e.target.value }))}
+                  className="w-24"
+                  min="1"
+                />
+              </div>
+              <Button
+                onClick={handleRecognize}
+                disabled={recognizing || !setInfo.pdfUrl}
+                className="mb-0"
+              >
+                {recognizing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                開始辨識
+              </Button>
+            </div>
+            {recognizeProgress && (
+              <div className={`mt-3 text-sm p-3 rounded-md ${recognizeProgress.startsWith('✅') ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'}`}>
+                {recognizeProgress}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 題目管理頁 */}
+      {activeTab === "questions" && (
+        <div>
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <div className="flex gap-2">
+              {(['all', 'pending', 'approved', 'rejected'] as const).map(s => (
+                <Button
+                  key={s}
+                  variant={filterStatus === s ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setFilterStatus(s)}
+                >
+                  {s === 'all' ? '全部' : s === 'pending' ? '待審核' : s === 'approved' ? '已通過' : '已拒絕'}
+                </Button>
+              ))}
+            </div>
+            {pendingCount > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const pendingIds = questions.filter(q => q.status === 'pending').map(q => q.id);
+                  batchReviewMutation.mutate({ ids: pendingIds, status: 'approved' });
+                }}
+              >
+                <CheckCircle className="w-4 h-4 mr-1 text-green-600" />
+                全部通過（{pendingCount}）
+              </Button>
+            )}
+          </div>
+
+          {questions.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <p>尚無題目，請先在「AI 辨識」頁面辨識 PDF</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {questions.map((q, idx) => {
+                const opts: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
+                return (
+                  <div key={q.id} className="border rounded-lg p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-2 flex-wrap">
+                          <span className="text-xs text-muted-foreground font-mono">#{q.questionNo || idx + 1}</span>
+                          {q.sourceLabel && <span className="text-xs text-muted-foreground">{q.sourceLabel}</span>}
+                          <Badge
+                            variant={q.status === 'approved' ? 'default' : q.status === 'rejected' ? 'destructive' : 'secondary'}
+                            className="text-xs"
+                          >
+                            {q.status === 'approved' ? '✅ 通過' : q.status === 'rejected' ? '❌ 拒絕' : '⏳ 待審'}
+                          </Badge>
+                        </div>
+                        <p className="text-sm mb-2 whitespace-pre-wrap">{q.question}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                          {opts.map((opt, i) => (
+                            <div
+                              key={i}
+                              className={`text-xs px-2 py-1 rounded ${i === q.correctIndex ? 'bg-green-100 text-green-800 font-medium' : 'bg-muted/50'}`}
+                            >
+                              {['A', 'B', 'C', 'D'][i]}. {opt}
+                            </div>
+                          ))}
+                        </div>
+                        {q.explanation && (
+                          <p className="text-xs text-muted-foreground mt-2 border-t pt-2">💡 {q.explanation}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-1 ml-2 shrink-0">
+                        {q.status !== 'approved' && (
+                          <Button size="sm" variant="ghost" onClick={() => reviewMutation.mutate({ id: q.id, status: 'approved' })}>
+                            <CheckCircle className="w-4 h-4 text-green-600" />
+                          </Button>
+                        )}
+                        {q.status !== 'rejected' && (
+                          <Button size="sm" variant="ghost" onClick={() => reviewMutation.mutate({ id: q.id, status: 'rejected' })}>
+                            <XCircle className="w-4 h-4 text-red-500" />
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => setEditingQ({ ...q, options: opts })}>
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          if (confirm('確定刪除此題？')) deleteQMutation.mutate({ id: q.id });
+                        }}>
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 書本關聯頁 */}
+      {activeTab === "links" && (
+        <div>
+          <p className="text-sm text-muted-foreground mb-4">設定此題庫集關聯的書本，學生在書本的「活題練習」頁面可使用此題庫。</p>
+          <div className="space-y-2">
+            {bookLinks.map(link => (
+              <div key={link.linkId} className="flex items-center justify-between border rounded-lg p-3">
+                <span className="text-sm">{link.bookTitle || `書本 #${link.bookId}`}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const newIds = bookLinks.filter(l => l.bookId !== link.bookId).map(l => l.bookId);
+                    setBookLinksMutation.mutate({ bankSetId: setId, bookIds: newIds });
+                  }}
+                >
+                  <Trash2 className="w-4 h-4 text-destructive" />
+                </Button>
+              </div>
+            ))}
+            <div className="border-2 border-dashed rounded-lg p-4 text-center text-sm text-muted-foreground">
+              <Link2 className="w-5 h-5 mx-auto mb-1 opacity-50" />
+              <p>書本關聯功能：請在書本管理頁面（智能書本設定）中設定關聯此題庫</p>
+              <p className="text-xs mt-1">或直接在此輸入書本 ID：</p>
+              <div className="flex gap-2 justify-center mt-2">
+                <Input
+                  type="number"
+                  placeholder="書本 ID"
+                  className="w-32"
+                  id="link-book-id"
+                />
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const input = document.getElementById('link-book-id') as HTMLInputElement;
+                    const bookId = parseInt(input.value);
+                    if (!bookId) return;
+                    const newIds = [...bookLinks.map(l => l.bookId), bookId];
+                    setBookLinksMutation.mutate({ bankSetId: setId, bookIds: newIds });
+                    input.value = '';
+                  }}
+                >
+                  新增關聯
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 編輯題目 Dialog */}
+      {editingQ && (
+        <Dialog open={!!editingQ} onOpenChange={() => setEditingQ(null)}>
+          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader><DialogTitle>編輯題目</DialogTitle></DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <label className="text-sm font-medium">題幹</label>
+                <Textarea
+                  value={editingQ.question}
+                  onChange={e => setEditingQ((q: any) => ({ ...q, question: e.target.value }))}
+                  rows={4}
+                />
+              </div>
+              {editingQ.options.map((opt: string, i: number) => (
+                <div key={i}>
+                  <label className="text-sm font-medium flex items-center gap-2">
+                    選項 {['A', 'B', 'C', 'D'][i]}
+                    {i === editingQ.correctIndex && <Badge className="text-xs">正確答案</Badge>}
+                  </label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={opt}
+                      onChange={e => setEditingQ((q: any) => {
+                        const opts = [...q.options];
+                        opts[i] = e.target.value;
+                        return { ...q, options: opts };
+                      })}
+                    />
+                    <Button
+                      variant={i === editingQ.correctIndex ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setEditingQ((q: any) => ({ ...q, correctIndex: i }))}
+                    >
+                      正確
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <div>
+                <label className="text-sm font-medium">解析</label>
+                <Textarea
+                  value={editingQ.explanation || ''}
+                  onChange={e => setEditingQ((q: any) => ({ ...q, explanation: e.target.value }))}
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingQ(null)}>取消</Button>
+              <Button
+                onClick={() => updateQMutation.mutate({
+                  id: editingQ.id,
+                  question: editingQ.question,
+                  options: editingQ.options,
+                  correctIndex: editingQ.correctIndex,
+                  explanation: editingQ.explanation,
+                })}
+                disabled={updateQMutation.isPending}
+              >
+                {updateQMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                儲存
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+// =============================================
+// 主頁面
+// =============================================
+export default function AdminQuestionBankCenter() {
+  const { user } = useAuth();
+  const params = useParams<{ setId?: string }>();
+  const [, navigate] = useLocation();
+  const [selectedSetId, setSelectedSetId] = useState<number | null>(
+    params.setId ? parseInt(params.setId) : null
+  );
+
+  if (!user || user.role !== 'admin') {
+    return <div className="flex items-center justify-center min-h-screen text-muted-foreground">無權限</div>;
+  }
+
+  if (selectedSetId) {
+    return (
+      <SetDetail
+        setId={selectedSetId}
+        onBack={() => {
+          setSelectedSetId(null);
+          navigate('/admin/question-bank-center');
+        }}
+      />
+    );
+  }
+
+  return (
+    <SetList
+      onSelect={(id) => {
+        setSelectedSetId(id);
+        navigate(`/admin/question-bank-center/${id}`);
+      }}
+    />
+  );
+}

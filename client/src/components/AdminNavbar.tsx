@@ -92,6 +92,8 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/suggestion-questions", label: "建議問題快取管理", icon: Database, permission: "view_dashboard" },
   // ==================== 學生內容總覽 ====================
   { path: "/admin/content-overview", label: "學生內容總覽", icon: BarChart3, permission: "view_dashboard" },
+  // ==================== 題庫中心 ====================
+  { path: "/admin/question-bank-center", label: "📚 題庫中心（PDF辨識）", icon: BookOpen, permission: "view_dashboard" },
 ];
 
 // 單一可排序的側欄項目
