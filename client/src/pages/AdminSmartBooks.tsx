@@ -4084,10 +4084,10 @@ function BookSettingsDialog({
               className="text-sm min-h-[80px]"
             />
             {cbInputType === 'abcd' && (
-              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>{questionNum}</code>（題號）、<code>{answer}</code>（正確答案）</p>
+              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>&#123;questionNum&#125;</code>（題號）、<code>&#123;answer&#125;</code>（正確答案）</p>
             )}
             {cbInputType === 'text' && (
-              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>{userInput}</code>（學生輸入的文字）</p>
+              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>&#123;userInput&#125;</code>（學生輸入的文字）</p>
             )}
           </div>
         </div>
