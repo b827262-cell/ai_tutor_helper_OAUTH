@@ -4125,7 +4125,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
           </div>
           {/* 第二排：筆記工具列 */}
           <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
-          <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+          <div className="flex items-center gap-1 flex-wrap bg-muted/60 rounded-lg px-1.5 py-1">
               {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
               {highlightMode && (
                 <button
