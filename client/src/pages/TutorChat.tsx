@@ -2997,22 +2997,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   }
 
   function sendCustomBtnPrompt(prompt: string) {
-    if (!prompt.trim() || isAsking) return;
-    setChatInput('');
+    if (!prompt.trim()) return;
     setChatMessages(prev => [...prev,
       { role: 'user', content: prompt, createdAt: Date.now() },
       { role: 'assistant', content: '__loading__', createdAt: Date.now() }
     ]);
-    setIsAsking(true);
     const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-    askMutation.mutate({
+    splitAskMutation.mutate({
       bookId,
       chapterId: selectedChapterId ?? undefined,
       question: prompt,
       history,
-      page: currentPage,
-      personaId: selectedPersonaId ?? undefined,
-      bookTitle: selectedBook?.title ?? undefined,
+      currentPage,
     });
   }
 
