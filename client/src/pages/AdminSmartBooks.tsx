@@ -523,6 +523,8 @@ function ChapterEditor({
     { bookId },
     { staleTime: 30 * 1000 }
   );
+  // 考古題出題報告（提前宣告，避免 TDZ 錯誤）
+  const [quizAutoGenJobId, setQuizAutoGenJobId] = useState<string | null>(null);
   // 考古題出題報告輪詢
   const { data: quizAutoGenReportData } = trpc.smartBookLearningAdmin.getQuizAutoGenReport.useQuery(
     { jobId: quizAutoGenJobId ?? '' },
@@ -624,8 +626,6 @@ function ChapterEditor({
   const [batchQuizMode, setBatchQuizMode] = useState<'variation' | 'option_swap' | 'both'>(() => {
     return (localStorage.getItem('batchQuizMode') as any) || 'variation';
   });
-  // 考古題出題報告
-  const [quizAutoGenJobId, setQuizAutoGenJobId] = useState<string | null>(null);
   const [showQuizReportDialog, setShowQuizReportDialog] = useState(false);
   const [quizAutoGenReport, setQuizAutoGenReport] = useState<{
     done: boolean;

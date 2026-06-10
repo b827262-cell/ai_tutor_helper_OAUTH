@@ -3146,6 +3146,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [noteLayer, setNoteLayer] = useState<'base' | 'front' | 'back'>('base');
   const noteLayerZ = noteLayer === 'front' ? 10003 : noteLayer === 'back' ? 9995 : 9999;
   const pdfCanvasCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的截圖函數
+  const drawingCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的「PDF+筆跡合併截圖」函數
+  // 存到手稿對話框狀態
+  const [saveToManuscriptDialog, setSaveToManuscriptDialog] = React.useState<{
+    open: boolean;
+    dataUrl: string;
+    existingNotes: Array<{ id: number; title: string; pageNumber: number }>;
+  } | null>(null);
+  const [saveToManuscriptLoading, setSaveToManuscriptLoading] = React.useState(false);
   const [pdfDrawingAppendScreenshot, setPdfDrawingAppendScreenshot] = useState<string | null>(null); // 插入截圖到現有筆記最後一頁
   // 頁數已滿對話框狀態
   const [pageFullDialog, setPageFullDialog] = useState<{ open: boolean; screenshotUrl: string; existingNoteId: number } | null>(null);
@@ -3191,6 +3199,30 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     },
     onError: () => toast.error('刪除失敗，請稍後再試'),
   });
+  // 存到手稿：截取 PDF+筆跡合併圖，查詢是否已有同頁手稿，彈出覆蓋/另存對話框
+  const handleSaveAnnotationToManuscript = React.useCallback(async () => {
+    const numBid = parseInt(bookId ?? '0');
+    if (!numBid) return;
+    // 截取 PDF + 筆跡合併圖
+    const dataUrl = drawingCaptureFnRef.current?.();
+    if (!dataUrl) { toast.error('截圖失敗，請稍後再試'); return; }
+    setSaveToManuscriptLoading(true);
+    try {
+      // 查詢目前頁已有的手稿
+      const existing = await utils.pdfImageNotes.getByPage.fetch({ bookId: numBid, pageNumber: currentPage, source: 'book' });
+      const annotationNotes = existing.filter((n: any) => !n.drawingJson); // 筆跡截圖存的手稿（無 drawingJson）
+      setSaveToManuscriptDialog({
+        open: true,
+        dataUrl,
+        existingNotes: annotationNotes.map((n: any) => ({ id: n.id, title: n.title ?? `第 ${n.pageNumber} 頁 手稿`, pageNumber: n.pageNumber })),
+      });
+    } catch {
+      toast.error('查詢失敗，請稍後再試');
+    } finally {
+      setSaveToManuscriptLoading(false);
+    }
+  }, [bookId, currentPage, utils]);
+
   // OCR 辨識 mutation（貼上截圖選擇 OCR 時使用）
   // 注意：成功後的處理由 per-call onSuccess 負責（插入畫板），這裡只處理錯誤
   const ocrImageMutation = trpc.tutorChat.ocrImage.useMutation({
@@ -4516,6 +4548,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             stickyNoteColor={stickyNoteColor}
             onScaleChange={setPdfScale}
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
+            onDrawingCaptureReady={(fn) => { drawingCaptureFnRef.current = fn; }}
             isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
             onMaskDrawn={(rect) => {
               if (!isTabVisible('enable_answer_mask')) return;
