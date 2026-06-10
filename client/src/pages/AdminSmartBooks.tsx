@@ -498,22 +498,14 @@ function ChapterEditor({
     { enabled: isPollingQuizProgress, refetchInterval: isPollingQuizProgress ? 2000 : false }
   );
   const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateAllChaptersQuiz.useMutation({
-    onMutate: () => setIsPollingQuizProgress(true),
+    onMutate: () => { setIsPollingQuizProgress(true); setBatchGeneratingQuiz(true); },
     onSuccess: (data) => {
       setGeneratingQuizId(null);
-      setBatchGeneratingQuiz(false);
-      setIsPollingQuizProgress(false);
-      setQuizGenProgress(null);
-      refetchQuizCounts();
-      refetchQuestionCounts();
-      refetchReviewQuizCounts();
-      // 如果有 jobId，啟動輪詢出題報告
+      // 不要在這裡關閉 isPollingQuizProgress，由進度輪詢來控制
+      // setBatchGeneratingQuiz 保持 true 直到進度完成
       if (data.jobId) {
         setQuizAutoGenJobId(data.jobId);
         setQuizAutoGenReport(null);
-        toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節依考古題逐一出題，完成後會顯示報告。`);
-      } else {
-        toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節生成選擇題，請稍後在「題目管理」查看結果。`);
       }
     },
     onError: (err) => {
@@ -521,9 +513,22 @@ function ChapterEditor({
       setBatchGeneratingQuiz(false);
       setIsPollingQuizProgress(false);
       setQuizGenProgress(null);
-      toast.error('AI 出題失敗：' + err.message);
+      toast.error('出題失敗：' + err.message);
     },
   });
+  // 監聽進度完成，關閉輪詢
+  useEffect(() => {
+    if (quizAutoGenProgressData?.status === 'done') {
+      setIsPollingQuizProgress(false);
+      setBatchGeneratingQuiz(false);
+      setQuizGenProgress(null);
+      refetchQuizCounts();
+      refetchReviewQuizCounts();
+      toast.success(`AI 出題完成！共生成 ${quizAutoGenProgressData.totalGenerated} 道題目！`);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizAutoGenProgressData?.status]);
+
   // 取得各章節題目數量（學習腳本）
   const { data: quizCountsData, refetch: refetchQuizCounts } = trpc.smartBookLearningAdmin.getChapterQuizCounts.useQuery(
     { bookId },
