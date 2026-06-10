@@ -32,8 +32,8 @@ export const quickButtonsAdminRouter = router({
       label: z.string().min(1).max(100),
       inputType: z.enum(['none', 'abcd', 'text']).default('none'),
       promptTemplate: z.string().min(1),
-      abcdLabel: z.string().max(200).optional(),
-      textLabel: z.string().max(200).optional(),
+      abcdLabel: z.string().max(200).nullish(),
+      textLabel: z.string().max(200).nullish(),
       sortOrder: z.number().default(0),
     }))
     .mutation(async ({ input }) => {
@@ -62,8 +62,8 @@ export const quickButtonsAdminRouter = router({
       label: z.string().min(1).max(100).optional(),
       inputType: z.enum(['none', 'abcd', 'text']).optional(),
       promptTemplate: z.string().min(1).optional(),
-      abcdLabel: z.string().max(200).nullable().optional(),
-      textLabel: z.string().max(200).nullable().optional(),
+      abcdLabel: z.string().max(200).nullish(),
+      textLabel: z.string().max(200).nullish(),
       sortOrder: z.number().optional(),
       isEnabled: z.boolean().optional(),
     }))
