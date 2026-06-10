@@ -62,6 +62,30 @@ export default function AdminExamSourceManager() {
   const [parseJobId, setParseJobId] = useState<string | null>(null);
   const [parseProgress, setParseProgress] = useState<string>("");
 
+  // AI 自動關聯章節
+  const [autoAssignDialogOpen, setAutoAssignDialogOpen] = useState(false);
+  const [autoAssignRunning, setAutoAssignRunning] = useState(false);
+  const { data: assignProgress, refetch: refetchAssignProgress } = trpc.examSourceAdmin.getAutoAssignProgress.useQuery(
+    { bookId },
+    { enabled: !!bookId }
+  );
+  const autoAssignMutation = trpc.examSourceAdmin.autoAssignChapters.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message);
+      setAutoAssignRunning(false);
+      refetchAssignProgress();
+      refetchList();
+    },
+    onError: (err) => {
+      toast.error(`AI 關聯失敗：${err.message}`);
+      setAutoAssignRunning(false);
+    },
+  });
+  const handleAutoAssign = () => {
+    setAutoAssignRunning(true);
+    autoAssignMutation.mutate({ bookId, batchSize: 20 });
+  };
+
   // MD 清洗預覽
   const [showCleanPreview, setShowCleanPreview] = useState(false);
   const [cleanPreviewLimit, setCleanPreviewLimit] = useState(20);
@@ -416,6 +440,12 @@ export default function AdminExamSourceManager() {
             </Button>
             <Button size="sm" variant="outline" className="h-8 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => setShowCleanPreview(true)}>
               <Eraser className="w-3.5 h-3.5 mr-1" />預覽清洗
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 text-teal-700 border-teal-300 hover:bg-teal-50" onClick={() => setAutoAssignDialogOpen(true)}>
+              <Link2 className="w-3.5 h-3.5 mr-1" />AI 關聯章節
+              {assignProgress && assignProgress.total > 0 && (
+                <span className="ml-1 text-xs text-gray-500">({assignProgress.assigned}/{assignProgress.total})</span>
+              )}
             </Button>
           </div>
         </div>
@@ -1041,6 +1071,65 @@ export default function AdminExamSourceManager() {
           </div>
         </div>
       )}
+
+      {/* AI 關聯章節 Dialog */}
+      <Dialog open={autoAssignDialogOpen} onOpenChange={setAutoAssignDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>AI 自動關聯章節</DialogTitle>
+            <DialogDescription>
+              系統會自動分析考古題內容，將每道題目分配到最適合的書本章節。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-3">
+            {assignProgress && (
+              <div className="bg-gray-50 rounded-lg p-3 text-sm">
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-600">目前進度</span>
+                  <span className="font-medium">{assignProgress.assigned} / {assignProgress.total} 道已關聯</span>
+                </div>
+                {assignProgress.total > 0 && (
+                  <div className="mt-2 bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-teal-500 h-2 rounded-full transition-all"
+                      style={{ width: `${Math.round(assignProgress.assigned / assignProgress.total * 100)}%` }}
+                    />
+                  </div>
+                )}
+                {assignProgress.assigned < assignProgress.total && (
+                  <p className="mt-2 text-amber-600 text-xs">尚有 {assignProgress.total - assignProgress.assigned} 道考古題未關聯章節</p>
+                )}
+                {assignProgress.assigned === assignProgress.total && assignProgress.total > 0 && (
+                  <p className="mt-2 text-green-600 text-xs">✓ 所有考古題已關聯章節</p>
+                )}
+              </div>
+            )}
+            <div className="text-sm text-gray-500 bg-blue-50 rounded-lg p-3">
+              <p className="font-medium text-blue-700 mb-1">說明</p>
+              <ul className="space-y-1 list-disc list-inside">
+                <li>每批處理 20 道考古題，依章節數量最多處理 500 道</li>
+                <li>AI 根據題目內容自動判斷對應章節</li>
+                <li>已關聯章節的考古題不會重複處理</li>
+                <li>完成後即可執行「全書一鍵出題」</li>
+              </ul>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAutoAssignDialogOpen(false)} disabled={autoAssignRunning}>取消</Button>
+            <Button
+              onClick={handleAutoAssign}
+              disabled={autoAssignRunning || (assignProgress?.assigned === assignProgress?.total && (assignProgress?.total ?? 0) > 0)}
+              className="bg-teal-600 hover:bg-teal-700 text-white"
+            >
+              {autoAssignRunning ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />AI 關聯中...</>
+              ) : (
+                <><Link2 className="w-4 h-4 mr-2" />AI 自動關聯章節</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

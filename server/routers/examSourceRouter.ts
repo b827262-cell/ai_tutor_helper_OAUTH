@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs, examSourceBookLinks, examSourceQuestionExcludes, smartBooks } from "../../drizzle/schema";
+import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs, examSourceBookLinks, examSourceQuestionExcludes, smartBooks, smartBookChapters } from "../../drizzle/schema";
 import { eq, and, inArray, notInArray, asc, desc, sql, ne } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import crypto from "crypto";
@@ -744,10 +744,136 @@ export const examSourceAdminRouter = router({
           updatedCount++;
         }
       }
-      return { total: questions.length, updated: updatedCount };
+            return { total: questions.length, updated: updatedCount };
     }),
-});
 
+  /**
+   * AI 自動關聯章節
+   * 根據考古題內容，自動判斷最適合的書本章節，批次更新 chapterId
+   */
+  autoAssignChapters: adminProcedure
+    .input(z.object({
+      bookId: z.number(),
+      batchSize: z.number().default(20),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+
+      const unassigned = await db
+        .select({
+          id: examSourceQuestions.id,
+          question: examSourceQuestions.question,
+          examName: examSourceQuestions.examName,
+          questionNo: examSourceQuestions.questionNo,
+          sourceLabel: examSourceQuestions.sourceLabel,
+        })
+        .from(examSourceQuestions)
+        .where(and(
+          eq(examSourceQuestions.bookId, input.bookId),
+          eq(examSourceQuestions.status, 'approved'),
+          sql`${examSourceQuestions.chapterId} IS NULL`,
+        ))
+        .limit(500);
+
+      if (unassigned.length === 0) {
+        return { assigned: 0, total: 0, message: '所有考古題已經關聯章節' };
+      }
+
+      const chapters = await db
+        .select({
+          id: smartBookChapters.id,
+          title: smartBookChapters.title,
+          chapterNumber: smartBookChapters.chapterNumber,
+        })
+        .from(smartBookChapters)
+        .where(and(
+          eq(smartBookChapters.bookId, input.bookId),
+          eq(smartBookChapters.isEnabled, 1),
+          sql`${smartBookChapters.parentChapterId} IS NULL`,
+        ))
+        .orderBy(asc(smartBookChapters.sortOrder));
+
+      if (chapters.length === 0) {
+        return { assigned: 0, total: unassigned.length, message: '書本無章節資料' };
+      }
+
+      const chapterList = chapters.map(c => `${c.id}: ${c.title}`).join('\n');
+      let assigned = 0;
+      const batchSize = Math.min(input.batchSize, 30);
+
+      for (let i = 0; i < unassigned.length; i += batchSize) {
+        const batch = unassigned.slice(i, i + batchSize);
+        const questionList = batch.map((q, idx) =>
+          `[${idx}] ${q.sourceLabel || q.examName} - ${q.question.substring(0, 100)}`
+        ).join('\n');
+
+        const prompt = `以下是一本會計學書的章節列表：\n${chapterList}\n\n請將以下考古題分配到最適合的章節。根據題目內容判斷考的是哪個章節的知識點。\n考古題：\n${questionList}\n\n請回傳 JSON 格式：\n{\n  "assignments": [\n    { "index": 0, "chapterId": 123 },\n    { "index": 1, "chapterId": 456 }\n  ]\n}\n只回傳 JSON，不要其他文字。`;
+
+        try {
+          const resp = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是會計學考試專家，會將考古題正確分配到對應章節。' },
+              { role: 'user', content: prompt },
+            ],
+            response_format: { type: 'json_object' },
+          });
+
+          const content = resp.choices[0]?.message?.content ?? '{}';
+          const parsed = JSON.parse(content) as { assignments: Array<{ index: number; chapterId: number }> };
+
+          for (const assignment of parsed.assignments ?? []) {
+            const q = batch[assignment.index];
+            if (!q) continue;
+            const chapter = chapters.find(c => c.id === assignment.chapterId);
+            if (!chapter) continue;
+            await db
+              .update(examSourceQuestions)
+              .set({ chapterId: assignment.chapterId })
+              .where(eq(examSourceQuestions.id, q.id));
+            assigned++;
+          }
+        } catch (err) {
+          console.error('[autoAssignChapters] batch error:', err);
+        }
+      }
+
+      return { assigned, total: unassigned.length, message: `已將 ${assigned}/${unassigned.length} 道考古題關聯章節` };
+    }),
+
+  /**
+   * 取得 AI 自動關聯章節的進度
+   */
+  getAutoAssignProgress: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB connection failed");
+
+      const [totalRow] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(examSourceQuestions)
+        .where(and(
+          eq(examSourceQuestions.bookId, input.bookId),
+          eq(examSourceQuestions.status, 'approved'),
+        ));
+
+      const [assignedRow] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(examSourceQuestions)
+        .where(and(
+          eq(examSourceQuestions.bookId, input.bookId),
+          eq(examSourceQuestions.status, 'approved'),
+          sql`${examSourceQuestions.chapterId} IS NOT NULL`,
+        ));
+
+      return {
+        total: Number(totalRow?.count ?? 0),
+        assigned: Number(assignedRow?.count ?? 0),
+      };
+    }),
+
+});
 // 學生端 router
 export const examSourceStudentRouter = router({
   /**
