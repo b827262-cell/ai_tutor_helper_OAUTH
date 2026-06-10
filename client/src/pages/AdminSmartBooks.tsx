@@ -524,7 +524,11 @@ function ChapterEditor({
       setQuizGenProgress(null);
       refetchQuizCounts();
       refetchReviewQuizCounts();
-      toast.success(`AI 出題完成！共生成 ${quizAutoGenProgressData.totalGenerated} 道題目！`);
+      if (quizAutoGenProgressData.totalGenerated > 0) {
+        toast.success(`AI 出題完成！共新生成 ${quizAutoGenProgressData.totalGenerated} 道題目！`);
+      } else {
+        toast.success('出題完成！所有章節題目已是最新，無需重新生成。如需重新出題請勾選「取代現有題目」');
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizAutoGenProgressData?.status]);
@@ -653,6 +657,7 @@ function ChapterEditor({
     error?: string;
   } | null>(null);
   // 全書一鍵出題類型勾選
+  const [batchReplaceExisting, setBatchReplaceExisting] = useState<boolean>(false);
   const [batchQuizTypes, setBatchQuizTypes] = useState<{ multiple: boolean; essay: boolean }>(() => {
     const saved = localStorage.getItem('batchQuizTypes');
     if (saved) { try { return JSON.parse(saved); } catch {} }
@@ -2403,8 +2408,24 @@ function ChapterEditor({
                 </div>
               )}
 
+              {/* 取代現有題目選項 */}
+              <div className="flex items-center gap-3 p-3 bg-orange-50 rounded-lg border border-orange-200">
+                <button
+                  type="button"
+                  onClick={() => setBatchReplaceExisting(!batchReplaceExisting)}
+                  className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                    batchReplaceExisting ? 'bg-orange-500 border-orange-500' : 'border-gray-300 bg-white'
+                  }`}
+                >
+                  {batchReplaceExisting && <span className="text-white text-[10px] font-bold">✓</span>}
+                </button>
+                <div>
+                  <p className="text-sm font-medium text-orange-700">取代現有題目</p>
+                  <p className="text-xs text-orange-500">勾選後會先刪除各章節現有題目再重新生成，適合想更新題目時使用</p>
+                </div>
+              </div>
               <p className="text-xs text-gray-500">• 設定會自動記住，下次開啟時自動帶入</p>
-              <p className="text-xs text-gray-500">• 已有題目的章節會自動跳過（不重複生成）</p>
+              <p className="text-xs text-gray-500">• 未勾選「取代現有題目」時，已有題目的章節會自動跳過</p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowQuizDiffDialog(false)}>取消</Button>
@@ -2415,7 +2436,7 @@ function ChapterEditor({
                   setShowQuizDiffDialog(false);
                   if (batchQuizTypes.multiple) {
                     setBatchGeneratingQuiz(true);
-                    autoGenerateQuiz.mutate({ bookId, replaceExisting: false, questionsPerChapter, difficulty: quizDifficulty, quizMode: batchQuizMode });
+                    autoGenerateQuiz.mutate({ bookId, replaceExisting: batchReplaceExisting, questionsPerChapter, difficulty: quizDifficulty, quizMode: batchQuizMode });
                   }
                   if (batchQuizTypes.essay) {
                     setBatchGeneratingEssay(true);
