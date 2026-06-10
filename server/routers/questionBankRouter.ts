@@ -38,19 +38,20 @@ async function recognizeQuestionsFromPageImage(
   page: number,
   examName: string
 ): Promise<ParsedBankQuestion[]> {
-  const prompt = `你是一位考古題辨識助手。請仔細看這張考試題目頁面圖片，找出所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），並以 JSON 格式輸出。
+  const prompt = `你是一位考古題辨識助手。我會傳給你一份 PDF 文件，請只辨識第 ${page} 頁的內容，找出該頁所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），並以 JSON 格式輸出。
 
 重要規則：
-1. 只辨識選擇題（有四個選項的），跳過申論題
-2. 題幹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
+1. 只辨識第 ${page} 頁的選擇題（有四個選項的），跳過申論題和其他頁面
+2. 題帹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
 3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
 4. 正確答案從「答案：X」或「Ans: X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
 5. 如果頁面沒有答案標示，correctIndex 填 0
 6. 解析從「解析：...」或「解：...」中提取，沒有則填 null
 7. sourceLabel 格式：「${examName} 第[題號]題」
+8. 如果第 ${page} 頁沒有任何選擇題，回傳空陣列 []
 
 考試名稱：${examName}
-頁碼：第 ${page} 頁
+請辨識：第 ${page} 頁
 
 請輸出 JSON 格式。`;
 
@@ -60,14 +61,13 @@ async function recognizeQuestionsFromPageImage(
         role: "user",
         content: [
           {
-            type: "image_url",
-            image_url: { url: imageUrl, detail: "high" },
+            type: "file_url",
+            file_url: { url: imageUrl, mime_type: "application/pdf" },
           },
           { type: "text", text: prompt },
         ],
       },
     ],
-    thinkingBudget: 2048,
     response_format: {
       type: "json_schema",
       json_schema: {
