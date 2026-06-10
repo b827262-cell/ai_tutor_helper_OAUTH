@@ -8888,7 +8888,8 @@ export default function AdminSmartBooks() {
   const [showUpload, setShowUpload] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
   const [showBatchUpload, setShowBatchUpload] = useState(false);
-  const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
+  // _pathBookId 優先（從 /admin/smart-books/:bookId 路由進入），其次是 URL query param
+  const [editingBookId, setEditingBookId] = useState<number | null>(_pathBookId ?? _editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [settingsBookId, setSettingsBookId] = useState<number | null>(null);
   // 書本設定對話框開關（必須在 useEffect 之前宣告，避免 temporal dead zone）
@@ -8900,19 +8901,7 @@ export default function AdminSmartBooks() {
       if (updated) setSettingsBook(updated);
     }
   }, [books, settingsBookId, isSettingsOpen]);
-  // 從 URL path /admin/smart-books/:bookId 自動開啟書本設定
-  const _pathBookIdAutoOpened = useRef(false);
-  useEffect(() => {
-    if (_pathBookId && books && !_pathBookIdAutoOpened.current) {
-      const book = books.find((b: any) => b.id === _pathBookId);
-      if (book) {
-        _pathBookIdAutoOpened.current = true;
-        setSettingsBook(book);
-        setSettingsBookId(_pathBookId);
-        setIsSettingsOpen(true);
-      }
-    }
-  }, [_pathBookId, books]);
+  // 注：_pathBookId 已經透過 useState 初始化 editingBookId，不需要額外 useEffect
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filterCategoryId, setFilterCategoryId] = useState<number | 'all' | 'uncategorized'>('all');
@@ -8965,7 +8954,13 @@ export default function AdminSmartBooks() {
 
   // 如果在編輯模式，顯示分割畫面
   if (editingBookId) {
-    return <BookEditor bookId={editingBookId} onBack={() => setEditingBookId(null)} />;
+    return <BookEditor bookId={editingBookId} onBack={() => {
+      setEditingBookId(null);
+      // 如果是從 /admin/smart-books/:bookId 路由進入，返回時導向書本列表
+      if (_pathBookId) {
+        window.history.pushState({}, '', '/admin/smart-books');
+      }
+    }} />;
   }
 
   const statusColor = (status: string) => {
