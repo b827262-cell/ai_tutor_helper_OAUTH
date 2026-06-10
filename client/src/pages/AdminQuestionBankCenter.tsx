@@ -178,6 +178,12 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const { data: bookLinks = [], refetch: refetchLinks } = trpc.questionBankAdmin.getBookLinks.useQuery({ bankSetId: setId });
   const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
 
+  // 自動讀取 PDF 總頁數
+  const { data: pdfPageData, refetch: refetchPageCount } = trpc.questionBankAdmin.getPdfPageCount.useQuery(
+    { pdfUrl: setInfo?.pdfUrl ?? "" },
+    { enabled: !!setInfo?.pdfUrl }
+  );
+
   const updateSetMutation = trpc.questionBankAdmin.updateSet.useMutation({
     onSuccess: () => { toast.success("✅ 已更新"); refetchSet(); },
   });
@@ -210,7 +216,17 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
       if (!resp.ok) throw new Error(await resp.text());
       const { url, key } = await resp.json();
       await updateSetMutation.mutateAsync({ id: setId, pdfUrl: url, pdfKey: key });
-      toast.success("✅ PDF 上傳成功");
+      toast.success("✅ PDF 上傳成功，正在讀取總頁數...");
+      // 自動讀取總頁數並填入結束頁
+      try {
+        const pageResult = await refetchPageCount();
+        const total = pageResult.data?.totalPages;
+        if (total && total > 0) {
+          setPageRange({ start: "1", end: String(total) });
+          toast.success(`✅ PDF 共 ${total} 頁，已自動填入頁碼範圍`);
+        }
+      } catch {}
+      setActiveTab("recognize");
     } catch (e: any) {
       toast.error(`❌ 上傳失敗：${e.message}`);
     } finally {
@@ -522,32 +538,44 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                 </Button>
               </div>
             ))}
-            <div className="border-2 border-dashed rounded-lg p-4 text-center text-sm text-muted-foreground">
-              <Link2 className="w-5 h-5 mx-auto mb-1 opacity-50" />
-              <p>書本關聯功能：請在書本管理頁面（智能書本設定）中設定關聯此題庫</p>
-              <p className="text-xs mt-1">或直接在此輸入書本 ID：</p>
-              <div className="flex gap-2 justify-center mt-2">
-                <Input
-                  type="number"
-                  placeholder="書本 ID"
-                  className="w-32"
-                  id="link-book-id"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const input = document.getElementById('link-book-id') as HTMLInputElement;
-                    const bookId = parseInt(input.value);
-                    if (!bookId) return;
-                    const newIds = [...bookLinks.map(l => l.bookId), bookId];
-                    setBookLinksMutation.mutate({ bankSetId: setId, bookIds: newIds });
-                    input.value = '';
-                  }}
-                >
-                  新增關聯
-                </Button>
-              </div>
-            </div>
+            {/* 下拉選單新增關聯 */}
+            {(() => {
+              const linkedIds = new Set(bookLinks.map(l => l.bookId));
+              const availableBooks = allBooks.filter((b: any) => !linkedIds.has(b.id));
+              if (availableBooks.length === 0) return (
+                <div className="text-center py-4 text-sm text-muted-foreground">
+                  <Link2 className="w-5 h-5 mx-auto mb-1 opacity-50" />
+                  <p>所有書本已關聯，或尚無可用書本</p>
+                </div>
+              );
+              return (
+                <div className="flex gap-2 items-center border rounded-lg p-3">
+                  <select
+                    id="link-book-select"
+                    className="flex-1 border rounded-md px-3 py-2 text-sm bg-background"
+                    defaultValue=""
+                  >
+                    <option value="" disabled>— 選擇要關聯的書本 —</option>
+                    {availableBooks.map((b: any) => (
+                      <option key={b.id} value={b.id}>{b.title || `書本 #${b.id}`}</option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const sel = document.getElementById('link-book-select') as HTMLSelectElement;
+                      const bookId = parseInt(sel.value);
+                      if (!bookId) return;
+                      const newIds = [...bookLinks.map((l: any) => l.bookId), bookId];
+                      setBookLinksMutation.mutate({ bankSetId: setId, bookIds: newIds });
+                      sel.value = '';
+                    }}
+                  >
+                    + 新增關聯
+                  </Button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

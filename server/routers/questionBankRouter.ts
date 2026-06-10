@@ -111,6 +111,23 @@ async function recognizeQuestionsFromPageImage(
 }
 
 // =============================================
+// 工具函數：讀取 PDF 總頁數（用 pdf-lib）
+// =============================================
+async function getPdfPageCountFromUrl(pdfUrl: string): Promise<number> {
+  try {
+    const response = await fetch(pdfUrl);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const arrayBuffer = await response.arrayBuffer();
+    const { PDFDocument } = await import('pdf-lib');
+    const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+    return pdfDoc.getPageCount();
+  } catch (e) {
+    console.error('[getPdfPageCount] 失敗:', e);
+    return 0;
+  }
+}
+
+// =============================================
 // 管理員路由
 // =============================================
 export const questionBankAdminRouter = {
@@ -226,6 +243,14 @@ export const questionBankAdminRouter = {
       await db.delete(questionBankBookLinks).where(eq(questionBankBookLinks.bankSetId, input.id));
       await db.delete(questionBankSets).where(eq(questionBankSets.id, input.id));
       return { success: true };
+    }),
+
+  // 讀取 PDF 總頁數
+  getPdfPageCount: adminProcedure
+    .input(z.object({ pdfUrl: z.string() }))
+    .query(async ({ input }) => {
+      const totalPages = await getPdfPageCountFromUrl(input.pdfUrl);
+      return { totalPages };
     }),
 
   // AI 視覺辨識 PDF 頁面（傳入頁面圖片 URL，回傳辨識結果）
