@@ -448,6 +448,24 @@ export const questionBankAdminRouter = {
 // 學生路由
 // =============================================
 export const questionBankStudentRouter = {
+  // 取得所有有考古題集關聯的書本清單（含書封）
+  getBooksWithSets: protectedProcedure
+    .query(async () => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 取得所有有 published 題庫集關聯的書本
+      const rows = await db.selectDistinct({
+        id: smartBooks.id,
+        title: smartBooks.title,
+        coverImageUrl: smartBooks.coverImageUrl,
+      })
+        .from(questionBankBookLinks)
+        .innerJoin(questionBankSets, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
+        .innerJoin(smartBooks, eq(questionBankBookLinks.bookId, smartBooks.id))
+        .where(eq(questionBankSets.status, 'published'));
+      return rows;
+    }),
+
   // 取得書本關聯的題庫集列表
   getLinkedSets: protectedProcedure
     .input(z.object({ bookId: z.number() }))

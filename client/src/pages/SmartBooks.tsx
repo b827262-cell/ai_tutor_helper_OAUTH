@@ -2728,77 +2728,122 @@ function SavedNotebook({ bookId }: { bookId: number }) {
 
 // ===== 考古題 Tab 元件 =====
 function BookExamTab({ bookId }: { bookId: number }) {
+  // 兩層下拉 state
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
   const [practiceMode, setPracticeMode] = useState<'list' | 'practice' | 'wrongbook' | 'trend'>('list');
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
-  const [practiceCount, setPracticeCount] = useState<number | 'all'>(20); // 每次練習題數
-  const [practiceQuestions, setPracticeQuestions] = useState<any[]>([]); // 本次練習的題目子集
-  const [userAnswer, setUserAnswer] = useState('');
+  const [practiceCount, setPracticeCount] = useState<number | 'all'>(20);
+  const [practiceQuestions, setPracticeQuestions] = useState<any[]>([]); // 含 shuffledOptions/shuffledCorrectIndex
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [aiAnalysis, setAiAnalysis] = useState('');
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
   const [trendResult, setTrendResult] = useState<string>('');
   const [trendLoading, setTrendLoading] = useState(false);
+  const [startingPractice, setStartingPractice] = useState(false);
+  // 變化題
+  const [variationQ, setVariationQ] = useState<{ question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
+  const [variationSelected, setVariationSelected] = useState<number | null>(null);
+  const [variationSubmitted, setVariationSubmitted] = useState(false);
+  const [variationLoading, setVariationLoading] = useState(false);
 
-  const setsQuery = trpc.examSetStudent.listSets.useQuery({ smartBookId: bookId });
-  const questionsQuery = trpc.examSetStudent.listQuestions.useQuery(
-    { examSetId: selectedSetId! },
-    { enabled: !!selectedSetId && (practiceMode === 'practice') }
+  // 新題庫中心 API
+  const booksWithSetsQuery = trpc.questionBankCenter.getBooksWithSets.useQuery();
+  const setsQuery = trpc.questionBankCenter.getLinkedSets.useQuery(
+    { bookId: selectedBookId ?? 0 },
+    { enabled: !!selectedBookId }
   );
-  const wrongBookQuery = trpc.examSetStudent.getWrongBook.useQuery(
-    { smartBookId: bookId },
+  const bankQsQuery = trpc.questionBankCenter.getQuestionsForPractice.useQuery(
+    { bankSetId: selectedSetId ?? 0, limit: typeof practiceCount === 'number' ? practiceCount : 999 },
+    { enabled: false }
+  );
+  const wrongBookQuery = trpc.questionBankCenter.getWrongBook.useQuery(
+    { bookId: selectedBookId ?? bookId },
     { enabled: practiceMode === 'wrongbook' }
   );
-  const submitAnswerMutation = trpc.examSetStudent.submitAnswer.useMutation();
+  const submitAnswerMutation = trpc.questionBankCenter.submitAnswer.useMutation();
+  const variationMutation = trpc.questionBankCenter.generateVariation.useMutation();
   const saveNoteMutation = trpc.examSetStudent.saveNote.useMutation();
   const trendMutation = trpc.examSetStudent.analyzeTrend.useMutation();
 
-  const allQuestions = questionsQuery.data || [];
-  // 當 practiceQuestions 已設定（開始練習後）使用子集，否則使用全部
-  const questions = practiceQuestions.length > 0 ? practiceQuestions : allQuestions;
+  // 選項打亂函數
+  const shuffleOptions = (q: any) => {
+    const rawOpts: string[] = typeof q.options === 'string' ? JSON.parse(q.options) : (q.options || []);
+    const correctAnswer = rawOpts[q.correctIndex ?? 0];
+    const shuffled = [...rawOpts];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return { ...q, shuffledOptions: shuffled, shuffledCorrectIndex: shuffled.indexOf(correctAnswer) };
+  };
+
+  const questions = practiceQuestions;
   const currentQ = questions[currentQuestionIdx];
 
   const handleSubmitAnswer = async () => {
-    if (!currentQ || !userAnswer.trim()) return;
-    setIsAnalyzing(true);
+    if (!currentQ || selectedOption === null) return;
+    const isCorrect = selectedOption === currentQ.shuffledCorrectIndex;
+    setSubmitted(true);
     try {
-      const result = await submitAnswerMutation.mutateAsync({
+      await submitAnswerMutation.mutateAsync({
         questionId: currentQ.id,
-        userAnswer: userAnswer.trim(),
+        shuffledOptions: currentQ.shuffledOptions,
+        shuffledCorrectIndex: currentQ.shuffledCorrectIndex,
+        userAnswer: selectedOption,
       });
-      setAiAnalysis(result.analysis);
-      setSubmitted(true);
-      if (!result.isCorrect) {
-        wrongBookQuery.refetch();
-      }
-    } catch (e) {
-      toast.error('提交失敗，請再試一次');
-    } finally {
-      setIsAnalyzing(false);
-    }
+    } catch (e) { /* 靜默失敗 */ }
   };
 
   const handleNextQuestion = () => {
     if (currentQuestionIdx < questions.length - 1) {
       setCurrentQuestionIdx(i => i + 1);
-      setUserAnswer('');
+      setSelectedOption(null);
       setSubmitted(false);
-      setAiAnalysis('');
+      setVariationQ(null);
+      setVariationSelected(null);
+      setVariationSubmitted(false);
     } else {
       toast.success(`🎉 已完成本次 ${questions.length} 道題目！`);
       setPracticeMode('list');
       setSelectedSetId(null);
       setCurrentQuestionIdx(0);
       setPracticeQuestions([]);
+      setSelectedOption(null);
+      setSubmitted(false);
+      setVariationQ(null);
+    }
+  };
+
+  const handleGenerateVariation = async () => {
+    if (!currentQ) return;
+    setVariationLoading(true);
+    setVariationQ(null);
+    setVariationSelected(null);
+    setVariationSubmitted(false);
+    try {
+      const res = await variationMutation.mutateAsync({
+        questionId: currentQ.id,
+      });
+      setVariationQ(res);
+    } catch (e) {
+      toast.error('出題失敗，請再試一次');
+    } finally {
+      setVariationLoading(false);
     }
   };
 
   // 考古題集列表
   if (practiceMode === 'list') {
+    const books = booksWithSetsQuery.data ?? [];
+    const sets = setsQuery.data ?? [];
+    const selectedBook = books.find((b: any) => b.id === selectedBookId);
+    const selectedSet = sets.find((s: any) => s.id === selectedSetId);
+
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
+        {/* 標題列 */}
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-gray-800">📝 考古題練習</h3>
           <div className="flex items-center gap-2">
@@ -2806,7 +2851,7 @@ function BookExamTab({ bookId }: { bookId: number }) {
               onClick={() => setPracticeMode('trend')}
               className="flex items-center gap-1 text-sm text-purple-600 hover:text-purple-700 border border-purple-200 rounded-lg px-3 py-1.5"
             >
-              <span>📊</span> 考點趨勢分析
+              <span>📊</span> 考點趨勢
             </button>
             <button
               onClick={() => setPracticeMode('wrongbook')}
@@ -2816,58 +2861,122 @@ function BookExamTab({ bookId }: { bookId: number }) {
             </button>
           </div>
         </div>
-        {/* 每次練習題數選擇 */}
-        <div className="flex items-center gap-2 bg-gray-50 rounded-xl p-3">
-          <span className="text-sm text-gray-600 font-medium">每次練習：</span>
-          {([10, 20, 30] as const).map(n => (
-            <button
-              key={n}
-              onClick={() => setPracticeCount(n)}
-              className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                practiceCount === n ? 'bg-red-600 text-white' : 'bg-white text-gray-600 border hover:bg-red-50'
-              }`}
-            >{n} 題</button>
-          ))}
-          <button
-            onClick={() => setPracticeCount('all')}
-            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-              practiceCount === 'all' ? 'bg-red-600 text-white' : 'bg-white text-gray-600 border hover:bg-red-50'
-            }`}
-          >全部</button>
+
+        {/* 層一：選題庫書 */}
+        <div className="space-y-2">
+          <label className="text-sm font-semibold text-gray-700">📚 選擇題庫書</label>
+          {booksWithSetsQuery.isLoading ? (
+            <div className="flex items-center gap-2 text-sm text-gray-400 py-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
+            </div>
+          ) : books.length === 0 ? (
+            <div className="text-sm text-gray-400 py-2">尚未有考古題，請等待老師上傳</div>
+          ) : (
+            <select
+              value={selectedBookId ?? ''}
+              onChange={e => {
+                const val = e.target.value ? Number(e.target.value) : null;
+                setSelectedBookId(val);
+                setSelectedSetId(null); // 清空題庫集選擇
+              }}
+              className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-red-400"
+            >
+              <option value="">— 請選擇書本 —</option>
+              {books.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.title}</option>
+              ))}
+            </select>
+          )}
         </div>
-        {setsQuery.isLoading ? (
-          <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
-        ) : !setsQuery.data?.length ? (
-          <div className="text-center py-12 text-gray-400">
-            <p className="text-4xl mb-3">📭</p>
-            <p>尚未有考古題，請等待老師上傳</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {setsQuery.data.map((set: any) => (
-              <div key={set.id} className="bg-white border rounded-xl p-4 shadow-sm">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h4 className="font-semibold text-gray-800">{set.title}</h4>
-                    {set.yearRange && <p className="text-xs text-gray-400 mt-0.5">年份：{set.yearRange}</p>}
-                    {set.description && <p className="text-sm text-gray-500 mt-1">{set.description}</p>}
-                    <p className="text-xs text-gray-400 mt-1">共 {set.questionCount !== undefined ? set.questionCount : '?'} 題</p>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      setSelectedSetId(set.id);
-                      setPracticeMode('practice');
-                      setCurrentQuestionIdx(0);
-                      setPracticeQuestions([]); // 先清空，等 query 載入後再切割
-                    }}
-                    className="bg-red-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-red-700 flex-shrink-0 ml-3"
-                  >
-                    開始練習
-                  </button>
-                </div>
+
+        {/* 層二：選考古題集（選了書才顯示） */}
+        {selectedBookId && (
+          <div className="space-y-2">
+            <label className="text-sm font-semibold text-gray-700">📝 選擇考古題集</label>
+            {setsQuery.isLoading ? (
+              <div className="flex items-center gap-2 text-sm text-gray-400 py-2">
+                <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
               </div>
-            ))}
+            ) : sets.length === 0 ? (
+              <div className="text-sm text-gray-400 py-2">此書尚無考古題集</div>
+            ) : (
+              <select
+                value={selectedSetId ?? ''}
+                onChange={e => setSelectedSetId(e.target.value ? Number(e.target.value) : null)}
+                className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-red-400"
+              >
+                <option value="">— 請選擇考古題集 —</option>
+                {sets.map((s: any) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}{s.questionCount ? ` （${s.questionCount}題）` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
+        )}
+
+        {/* 層三：每次練習題數（選了題庫集才顯示） */}
+        {selectedSetId && (
+          <div className="space-y-2">
+            <label className="text-sm font-semibold text-gray-700">🎯 每次練習題數</label>
+            <div className="flex items-center gap-2">
+              {([10, 20, 30] as const).map(n => (
+                <button
+                  key={n}
+                  onClick={() => setPracticeCount(n)}
+                  className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${
+                    practiceCount === n
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-white text-gray-600 border-gray-300 hover:bg-red-50 hover:border-red-300'
+                  }`}
+                >{n} 題</button>
+              ))}
+              <button
+                onClick={() => setPracticeCount('all')}
+                className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${
+                  practiceCount === 'all'
+                    ? 'bg-red-600 text-white border-red-600'
+                    : 'bg-white text-gray-600 border-gray-300 hover:bg-red-50 hover:border-red-300'
+                }`}
+              >全部</button>
+            </div>
+          </div>
+        )}
+
+        {/* 開始練習按鈕 */}
+        {selectedSetId && (
+          <button
+            disabled={startingPractice}
+            onClick={async () => {
+              setStartingPractice(true);
+              setCurrentQuestionIdx(0);
+              setSelectedOption(null);
+              setSubmitted(false);
+              setVariationQ(null);
+              setPracticeQuestions([]);
+              try {
+                const res = await bankQsQuery.refetch();
+                if (res.data && res.data.length > 0) {
+                  // 後端已打亂，直接使用
+                  const sliced = practiceCount === 'all'
+                    ? res.data
+                    : res.data.slice(0, practiceCount as number);
+                  setPracticeQuestions(sliced);
+                  setPracticeMode('practice');
+                } else {
+                  toast.error('此題庫尚無已審核的題目');
+                }
+              } catch (e) {
+                toast.error('載入題目失敗，請再試一次');
+              } finally {
+                setStartingPractice(false);
+              }
+            }}
+            className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2 transition-colors"
+          >
+            {startingPractice ? <><Loader2 className="w-4 h-4 animate-spin" /> 載入中…</> : '🚀 開始練習'}
+          </button>
         )}
       </div>
     );
@@ -2993,124 +3102,158 @@ function BookExamTab({ bookId }: { bookId: number }) {
     );
   }
 
-  // 練習模式 - 載入中狀態
-  if (practiceMode === 'practice' && questionsQuery.isLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
-      </div>
-    );
-  }
-
-  // 練習模式 - 載入完成後切割題目
-  if (practiceMode === 'practice' && allQuestions.length > 0 && practiceQuestions.length === 0) {
-    // 尚未切割，進行切割
-    const shuffled = [...allQuestions].sort(() => Math.random() - 0.5);
-    const sliced = practiceCount === 'all' ? shuffled : shuffled.slice(0, practiceCount as number);
-    // 使用 setTimeout 避免在 render 中 setState
-    setTimeout(() => setPracticeQuestions(sliced), 0);
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
-      </div>
-    );
-  }
-
   // 練習模式
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <button onClick={() => { setPracticeMode('list'); setSelectedSetId(null); setCurrentQuestionIdx(0); setSubmitted(false); setAiAnalysis(''); setPracticeQuestions([]); }} className="text-gray-500 hover:text-gray-700">
-          ← 返回
-        </button>
-        <h3 className="text-lg font-bold text-gray-800">第 {currentQuestionIdx + 1} / {questions.length} 題</h3>
-      </div>
-      {questionsQuery.isLoading ? (
-        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
-      ) : !currentQ ? (
-        <div className="text-center py-12 text-gray-400">載入中...</div>
-      ) : (
-        <div className="bg-white border rounded-xl p-5 shadow-sm space-y-4">
-          {/* 題目 */}
-          <div>
-            <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full mr-2">
-              {currentQ.questionType === 'choice' ? '選擇題' : '簡答題'}
-              {currentQ.sourceYear ? ` · ${currentQ.sourceYear}` : ''}
-              {currentQ.sourceExam ? ` · ${currentQ.sourceExam}` : ''}
-            </span>
-            <p className="text-sm text-gray-800 mt-2 whitespace-pre-wrap leading-relaxed">{currentQ.questionText}</p>
-          </div>
-          {/* 選擇題選項 */}
-          {currentQ.questionType === 'choice' && currentQ.options && (
-            <div className="space-y-2">
-              {(typeof currentQ.options === 'string' ? JSON.parse(currentQ.options) : currentQ.options).map((opt: any, i: number) => {
-                const isSelected = userAnswer === opt.label;
-                const isCorrect = opt.isCorrect;
-                let cls = 'border rounded-lg px-3 py-2 text-sm cursor-pointer transition-colors ';
-                if (submitted) {
-                  cls += isCorrect ? 'bg-green-100 border-green-400 text-green-800' :
-                    isSelected ? 'bg-red-100 border-red-400 text-red-800' : 'bg-gray-50 text-gray-500';
-                } else {
-                  cls += isSelected ? 'bg-blue-50 border-blue-400 text-blue-800' : 'bg-gray-50 hover:bg-blue-50 text-gray-700';
-                }
-                return (
-                  <button key={i} className={cls} disabled={submitted} onClick={() => setUserAnswer(opt.label)}>
-                    {opt.label}. {opt.text}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {/* 簡答題輸入 */}
-          {currentQ.questionType === 'essay' && (
-            <textarea
-              value={userAnswer}
-              onChange={e => setUserAnswer(e.target.value)}
-              disabled={submitted}
-              placeholder="請輸入你的答案..."
-              className="w-full border rounded-lg p-3 text-sm min-h-[120px] resize-none"
-            />
-          )}
-          {/* 提交按鈕 */}
-          {!submitted && (
-            <button
-              onClick={handleSubmitAnswer}
-              disabled={!userAnswer.trim() || isAnalyzing}
-              className="w-full bg-red-600 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {isAnalyzing ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 分析中...</> : '提交答案'}
-            </button>
-          )}
-          {/* AI 分析結果 */}
-          {submitted && aiAnalysis && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <p className="text-xs font-semibold text-blue-700 mb-1">🤖 AI 分析</p>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">{aiAnalysis}</p>
-            </div>
-          )}
-          {/* 標準答案（提交後顯示） */}
-          {submitted && currentQ.answerText && (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-3">
-              <p className="text-xs font-semibold text-green-700 mb-1">✅ 標準答案</p>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentQ.answerText}</p>
-            </div>
-          )}
-          {submitted && currentQ.refPageNos && (
-            <p className="text-xs text-gray-400">📖 參考講義頁數：{currentQ.refPageNos}</p>
-          )}
-          {/* 下一題 */}
-          {submitted && (
-            <button
-              onClick={handleNextQuestion}
-              className="w-full bg-gray-800 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-900"
-            >
-              {currentQuestionIdx < questions.length - 1 ? '下一題 →' : '完成練習 🎉'}
-            </button>
-          )}
+  if (practiceMode === 'practice') {
+    const optionLabels = ['A', 'B', 'C', 'D', 'E'];
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setPracticeMode('list');
+              setSelectedSetId(null);
+              setCurrentQuestionIdx(0);
+              setSubmitted(false);
+              setPracticeQuestions([]);
+              setVariationQ(null);
+            }}
+            className="text-gray-500 hover:text-gray-700"
+          >
+            ← 返回
+          </button>
+          <h3 className="text-lg font-bold text-gray-800">第 {currentQuestionIdx + 1} / {questions.length} 題</h3>
         </div>
-      )}
-    </div>
-  );
+
+        {!currentQ ? (
+          <div className="text-center py-12 text-gray-400">載入中...</div>
+        ) : (
+          <div className="bg-white border rounded-xl p-5 shadow-sm space-y-4">
+            {/* 題目標籤 */}
+            {currentQ.sourceLabel && (
+              <span className="inline-block text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                {currentQ.sourceLabel}
+              </span>
+            )}
+            {/* 題目文字 */}
+            <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
+              {currentQ.questionNo ? `${currentQ.questionNo}. ` : ''}{currentQ.question}
+            </p>
+            {/* 選項（已由後端打亂） */}
+            {currentQ.shuffledOptions && (
+              <div className="space-y-2">
+                {currentQ.shuffledOptions.map((opt: string, i: number) => {
+                  const isSelected = selectedOption === i;
+                  const isCorrect = i === currentQ.shuffledCorrectIndex;
+                  let cls = 'w-full text-left border rounded-xl px-4 py-2.5 text-sm transition-colors ';
+                  if (submitted) {
+                    cls += isCorrect
+                      ? 'bg-green-100 border-green-400 text-green-800 font-medium'
+                      : isSelected
+                        ? 'bg-red-100 border-red-400 text-red-800'
+                        : 'bg-gray-50 text-gray-400 border-gray-200';
+                  } else {
+                    cls += isSelected
+                      ? 'bg-blue-50 border-blue-400 text-blue-800'
+                      : 'bg-gray-50 hover:bg-blue-50 hover:border-blue-300 text-gray-700 border-gray-200 cursor-pointer';
+                  }
+                  return (
+                    <button key={i} className={cls} disabled={submitted} onClick={() => setSelectedOption(i)}>
+                      <span className="font-semibold mr-2">{optionLabels[i]}.</span>{opt}
+                      {submitted && isCorrect && <span className="ml-2">✅</span>}
+                      {submitted && isSelected && !isCorrect && <span className="ml-2">❌</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {/* 提交按鈕 */}
+            {!submitted && (
+              <button
+                onClick={handleSubmitAnswer}
+                disabled={selectedOption === null}
+                className="w-full bg-red-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              >
+                提交答案
+              </button>
+            )}
+            {/* 提交後：解析 */}
+            {submitted && currentQ.explanation && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                <p className="text-xs font-semibold text-blue-700 mb-1">📌 解析</p>
+                <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{currentQ.explanation}</p>
+              </div>
+            )}
+            {/* 提交後：出變化題按鈕 */}
+            {submitted && !variationQ && (
+              <button
+                onClick={handleGenerateVariation}
+                disabled={variationLoading}
+                className="w-full border border-purple-400 text-purple-600 py-2.5 rounded-xl text-sm font-medium hover:bg-purple-50 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {variationLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 出題中…</> : '🔄 出一道變化題'}
+              </button>
+            )}
+            {/* 變化題 */}
+            {variationQ && (
+              <div className="border border-purple-200 bg-purple-50 rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-purple-700">🤖 AI 變化題</p>
+                <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">{variationQ.question}</p>
+                <div className="space-y-2">
+                  {variationQ.options.map((opt: string, i: number) => {
+                    const isVarSelected = variationSelected === i;
+                    const isVarCorrect = i === variationQ.correctIndex;
+                    let vcls = 'w-full text-left border rounded-xl px-4 py-2.5 text-sm transition-colors ';
+                    if (variationSubmitted) {
+                      vcls += isVarCorrect
+                        ? 'bg-green-100 border-green-400 text-green-800 font-medium'
+                        : isVarSelected
+                          ? 'bg-red-100 border-red-400 text-red-800'
+                          : 'bg-gray-50 text-gray-400 border-gray-200';
+                    } else {
+                      vcls += isVarSelected
+                        ? 'bg-purple-100 border-purple-400 text-purple-800'
+                        : 'bg-white hover:bg-purple-50 hover:border-purple-300 text-gray-700 border-gray-200 cursor-pointer';
+                    }
+                    return (
+                      <button key={i} className={vcls} disabled={variationSubmitted} onClick={() => setVariationSelected(i)}>
+                        <span className="font-semibold mr-2">{optionLabels[i]}.</span>{opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!variationSubmitted && (
+                  <button
+                    onClick={() => setVariationSubmitted(true)}
+                    disabled={variationSelected === null}
+                    className="w-full bg-purple-600 text-white py-2 rounded-xl text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
+                  >
+                    提交變化題答案
+                  </button>
+                )}
+                {variationSubmitted && variationQ.explanation && (
+                  <div className="bg-white border border-purple-100 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-purple-700 mb-1">📌 變化題解析</p>
+                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{variationQ.explanation}</p>
+                  </div>
+                )}
+              </div>
+            )}
+            {/* 下一題 */}
+            {submitted && (
+              <button
+                onClick={handleNextQuestion}
+                className="w-full bg-gray-800 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-gray-900"
+              >
+                {currentQuestionIdx < questions.length - 1 ? '下一題 →' : '完成練習 🎉'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return null;
 }
 
 // ===== 活題練習 Tab =====
