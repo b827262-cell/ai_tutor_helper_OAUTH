@@ -4123,7 +4123,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                       ? 'bg-red-500 text-white border-red-500'
                       : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-300'
                   }`}
-                  onClick={() => setIsMaskMode(v => !v)}
+                  onClick={() => { setIsMaskMode(v => !v); setHighlightMode(false); }}
                   title={isMaskMode ? '退出遮罩模式' : '進入遮罩模式（框選要遮住的答案區域）'}
                 >
                   <span>🚫 遮答案</span>
