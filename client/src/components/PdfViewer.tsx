@@ -34,12 +34,15 @@ function MaskOverlayLayer({
   maskOverlay,
   isMaskMode,
   isScaling,
+  highlightMode,
   onMaskDrawn,
 }: {
   pdfCanvasRect: { top: number; left: number; w: number; h: number };
   maskOverlay?: React.ReactNode;
   isMaskMode?: boolean;
   isScaling?: boolean;
+  /** 書寫模式：整個 layer 的 pointerEvents 設為 none，避免蓋住 highlightCanvas */
+  highlightMode?: boolean;
   onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
 }) {
   const drawRef = React.useRef<{ startX: number; startY: number; currentX: number; currentY: number; isDrawing: boolean } | null>(null);
@@ -100,7 +103,8 @@ function MaskOverlayLayer({
         height: pdfCanvasRect.h,
         zIndex: 30,
         cursor: isMaskMode ? 'crosshair' : 'default',
-        pointerEvents: isMaskMode ? 'auto' : 'none',
+        // 書寫模式時整個 layer 設為 none，讓 highlightCanvas（zIndex:20）接收 pointer 事件
+        pointerEvents: highlightMode ? 'none' : (isMaskMode ? 'auto' : 'none'),
         userSelect: 'none',
         opacity: isScaling ? 0 : 1,
         transition: isScaling ? 'none' : 'opacity 0.15s ease',
@@ -111,6 +115,7 @@ function MaskOverlayLayer({
       onMouseLeave={handleMouseUp}
     >
       {/* 父層傳入的遮罩內容（遮罩方塊 + 刪除按鈕） */}
+      {/* 遮罩內容：外層已由 highlightMode 控制整個 layer 的 pointerEvents，這裡恢復 auto 讓遮罩方塊可點擊 */}
       <div style={{ position: 'absolute', inset: 0, pointerEvents: isMaskMode ? 'none' : 'auto' }}>
         {maskOverlay}
       </div>
@@ -1775,6 +1780,7 @@ export default function PdfViewer({
                     maskOverlay={maskOverlay}
                     isMaskMode={isMaskMode}
                     isScaling={isScaling}
+                    highlightMode={highlightMode}
                     onMaskDrawn={onMaskDrawn}
                   />
                 )}
@@ -1871,6 +1877,7 @@ export default function PdfViewer({
                     maskOverlay={maskOverlay}
                     isMaskMode={isMaskMode}
                     isScaling={isScaling}
+                    highlightMode={highlightMode}
                     onMaskDrawn={onMaskDrawn}
                   />
                 )}
