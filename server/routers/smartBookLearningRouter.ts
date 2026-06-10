@@ -1901,6 +1901,15 @@ ${chapterContent}
       return { count: Number(result?.count || 0) };
     }),
 
+  // 查詢全書一鍵出題進度（前端輪詢用）
+  getQuizAutoGenProgress: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const progress = quizGenProgressMap.get(input.bookId);
+      if (!progress) return { status: 'idle' as const, current: 0, total: 0, currentChapterTitle: '', totalGenerated: 0 };
+      return progress;
+    }),
+
   // ===========================
   // 全書一鍵出選擇題（批次為每個章節生成選擇題存入 smartBookReviewQuestions）
   // ===========================
@@ -1932,6 +1941,17 @@ ${chapterContent}
       const jobId = `quiz-autogen-${input.bookId}-${Date.now()}`;
       const BATCH_SIZE = 5; // 每批處理 5 道考古題
 
+      // 初始化進度
+      quizGenProgressMap.set(input.bookId, {
+        jobId,
+        status: 'running',
+        current: 0,
+        total: allChapters.length,
+        currentChapterTitle: '準備中...',
+        totalGenerated: 0,
+        startedAt: Date.now(),
+      });
+
       // 章節報告（用於完成後回傳）
       type ChapterReport = {
         chapterId: number;
@@ -1957,6 +1977,16 @@ ${chapterContent}
               status: 'skipped',
             };
             chapterReports.push(report);
+            // 更新進度
+            quizGenProgressMap.set(input.bookId, {
+              jobId,
+              status: 'running',
+              current: chapterReports.length,
+              total: allChapters.length,
+              currentChapterTitle: chapter.title,
+              totalGenerated,
+              startedAt: quizGenProgressMap.get(input.bookId)?.startedAt ?? Date.now(),
+            });
             try {
               // 若要替換，先刪除現有題目
               if (input.replaceExisting) {
@@ -2158,6 +2188,16 @@ ${batchText}
             }
           }
           console.log(`[QuizAutoGen] 完成 jobId=${jobId}, 共生成 ${totalGenerated} 題`);
+          // 更新進度為完成
+          quizGenProgressMap.set(input.bookId, {
+            jobId,
+            status: 'done',
+            current: allChapters.length,
+            total: allChapters.length,
+            currentChapterTitle: '已完成',
+            totalGenerated,
+            startedAt: quizGenProgressMap.get(input.bookId)?.startedAt ?? Date.now(),
+          });
           // 將報告存入 in-memory map 供前端查詢
           quizAutoGenReports.set(jobId, { done: true, totalGenerated, chapterReports, completedAt: Date.now() });
         } catch (e) {

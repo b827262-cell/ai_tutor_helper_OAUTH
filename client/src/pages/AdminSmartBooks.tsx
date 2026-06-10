@@ -491,6 +491,11 @@ function ChapterEditor({
     { bookId },
     { enabled: isPollingQuizProgress, refetchInterval: isPollingQuizProgress ? 2000 : false }
   );
+  // 全書一鍵出題進度輪詢
+  const { data: quizAutoGenProgressData } = trpc.smartBookLearningAdmin.getQuizAutoGenProgress.useQuery(
+    { bookId },
+    { enabled: isPollingQuizProgress, refetchInterval: isPollingQuizProgress ? 2000 : false }
+  );
   const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateAllChaptersQuiz.useMutation({
     onMutate: () => setIsPollingQuizProgress(true),
     onSuccess: (data) => {
@@ -984,19 +989,22 @@ function ChapterEditor({
                 </Button>
               </div>
             </div>
-            {batchGeneratingQuiz && quizAutoGenData !== undefined && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs text-green-600">
-                  <span>選擇題已生成</span>
-                  <span className="font-medium">{quizAutoGenData.count} 項</span>
+            {isPollingQuizProgress && (
+              <div className="space-y-1.5 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                <div className="flex justify-between text-xs text-green-700 font-medium">
+                  <span className="flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />AI 出題進行中</span>
+                  <span>{quizAutoGenProgressData?.current ?? 0} / {quizAutoGenProgressData?.total ?? chapters.length} 章節</span>
                 </div>
-                <div className="w-full bg-green-200 rounded-full h-1.5">
+                {quizAutoGenProgressData?.currentChapterTitle && (
+                  <p className="text-xs text-green-600 truncate">目前：{quizAutoGenProgressData.currentChapterTitle}</p>
+                )}
+                <div className="w-full bg-green-200 rounded-full h-2">
                   <div
-                    className="bg-green-500 h-1.5 rounded-full transition-all duration-500"
-                    style={{ width: chapters.length > 0 ? `${Math.min(100, Math.round(quizAutoGenData.count / (chapters.length * 3) * 100))}%` : '0%' }}
+                    className="bg-green-500 h-2 rounded-full transition-all duration-500"
+                    style={{ width: (quizAutoGenProgressData?.total ?? 0) > 0 ? `${Math.round((quizAutoGenProgressData!.current / quizAutoGenProgressData!.total) * 100)}%` : '5%' }}
                   />
                 </div>
-                <p className="text-xs text-green-500">背景生成中，請稍候...</p>
+                <p className="text-xs text-green-500">已生成 {quizAutoGenProgressData?.totalGenerated ?? 0} 道題目，完成後自動顯示報告</p>
               </div>
             )}
             {batchGeneratingEssay && (
@@ -3533,7 +3541,7 @@ function BookSettingsDialog({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v && !customBtnDialogOpen) onClose(); }}>
       <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
         <DialogHeader className="shrink-0">
           <DialogTitle>書本設定 — {book?.title}</DialogTitle>

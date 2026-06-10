@@ -2982,9 +2982,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   }
 
   function buildAbcdPrompt(template: string, questionNum: string, answer: string): string {
+    // 其他選項：排除正確答案後的其他選項
+    const allOptions = ['A', 'B', 'C', 'D'];
+    const wrongOpts = allOptions.filter(o => o !== answer.toUpperCase());
+    const wrongOptionsText = wrongOpts.length > 0 ? `以及為何 ${wrongOpts.join('、')} 是錯的？` : '';
     return template
       .replace(/\{questionNum\}/g, questionNum)
-      .replace(/\{answer\}/g, answer);
+      .replace(/\{answer\}/g, answer)
+      .replace(/\{wrongOptions\}/g, wrongOptionsText);
   }
 
   function buildTextPrompt(template: string, userInput: string): string {
