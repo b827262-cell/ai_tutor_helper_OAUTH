@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { examSourceQuestions, pageAiResponseCache, examPracticeRecords, previewJobs, examSourceBookLinks, examSourceQuestionExcludes, smartBooks, smartBookChapters } from "../../drizzle/schema";
@@ -1106,5 +1107,122 @@ export const examSourceStudentRouter = router({
         .limit(1);
       return { questions: shuffled, total: shuffled.length, sourceTitle: sourceBook[0]?.title ?? '' };
     }),
+
+  // ============================
+  // 隨機出考古題變化題（AI 對話用）
+  // ============================
+  generateExamVariation: protectedProcedure.input(z.object({
+    bookId: z.number(), // 目前閱讀的書本 ID（targetBook）
+    excludeQuestionIds: z.array(z.number()).optional(), // 排除已出過的題目 ID
+  })).mutation(async ({ input }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 1. 找出以此書為 targetBookId 的關聯考古題書本
+    const bookLinks = await db
+      .select({ sourceBookId: examSourceBookLinks.sourceBookId })
+      .from(examSourceBookLinks)
+      .where(eq(examSourceBookLinks.targetBookId, input.bookId));
+
+    let sourceBookIds = bookLinks.map(l => l.sourceBookId);
+    // 若無關聯書本，嘗試直接用此書自身的考古題
+    if (sourceBookIds.length === 0) {
+      sourceBookIds = [input.bookId];
+    }
+
+    // 2. 從關聯書本中隨機抽取 1 道 approved 考古題
+    let conditions: any[] = [
+      inArray(examSourceQuestions.bookId, sourceBookIds),
+      eq(examSourceQuestions.status, "approved"),
+    ];
+    if (input.excludeQuestionIds && input.excludeQuestionIds.length > 0) {
+      conditions.push(notInArray(examSourceQuestions.id, input.excludeQuestionIds));
+    }
+
+    const allQuestions = await db
+      .select()
+      .from(examSourceQuestions)
+      .where(and(...conditions));
+
+    if (allQuestions.length === 0) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "找不到可用的考古題，請先匯入並審核考古題" });
+    }
+
+    // 隨機抽 1 道
+    const randomIdx = Math.floor(Math.random() * allQuestions.length);
+    const sourceQ = allQuestions[randomIdx];
+
+    // 3. 解析選項
+    let sourceOptions: string[];
+    try {
+      sourceOptions = typeof sourceQ.options === 'string' ? JSON.parse(sourceQ.options) : sourceQ.options as string[];
+    } catch {
+      sourceOptions = [];
+    }
+    const correctAnswer = sourceOptions[sourceQ.correctIndex ?? 0];
+
+    // 4. AI 即時生成變化題
+    const optionLines = sourceOptions.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join('\n');
+    const prompt = `你是一位專業的會計學命題老師。請根據以下原題，出一道「變化題」（改變數字、情境或問法，但考查相同知識點）。
+
+【原題】
+題目：${sourceQ.question}
+選項：
+${optionLines}
+正確答案：${String.fromCharCode(65 + (sourceQ.correctIndex ?? 0))}. ${correctAnswer}
+解析：${sourceQ.explanation || '（無解析）'}
+
+請輸出 JSON 格式（不要有其他文字）：
+{
+  "question": "變化題題幹",
+  "options": ["A選項內容", "B選項內容", "C選項內容", "D選項內容"],
+  "correctIndex": 0,
+  "explanation": "詳細解析（說明解題步驟和關鍵概念）"
+}`;
+
+    const response = await invokeLLM({
+      messages: [
+        { role: "system", content: "你是專業的會計學命題老師，只輸出 JSON，不要有其他文字。" },
+        { role: "user", content: prompt },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "exam_variation",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              question: { type: "string" },
+              options: { type: "array", items: { type: "string" } },
+              correctIndex: { type: "integer" },
+              explanation: { type: "string" },
+            },
+            required: ["question", "options", "correctIndex", "explanation"],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+
+    const content = response?.choices?.[0]?.message?.content;
+    if (!content) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 生成失敗" });
+
+    let variation: { question: string; options: string[]; correctIndex: number; explanation: string };
+    try {
+      variation = JSON.parse(content);
+    } catch {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 回傳格式錯誤" });
+    }
+
+    return {
+      sourceQuestionId: sourceQ.id,
+      sourceLabel: sourceQ.sourceLabel ?? `${sourceQ.examName} 第${sourceQ.questionNo}題`,
+      question: variation.question,
+      options: variation.options,
+      correctIndex: variation.correctIndex,
+      explanation: variation.explanation,
+    };
+  }),
 
 });

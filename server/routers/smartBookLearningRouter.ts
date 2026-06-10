@@ -2045,7 +2045,9 @@ ${chapterContent}
 
                   // 組合本批考古題文字
                   const batchText = batch.map((q, idx) => {
-                    const opts = (q.options as string[]).map((o, i) => `  ${String.fromCharCode(65+i)}. ${o}`).join('\n');
+                    let rawOpts: string[];
+                    try { rawOpts = typeof q.options === 'string' ? JSON.parse(q.options) : q.options as string[]; } catch { rawOpts = []; }
+                    const opts = rawOpts.map((o, i) => `  ${String.fromCharCode(65+i)}. ${o}`).join('\n');
                     const label = q.sourceLabel || `${q.examName} 第${q.questionNo}題`;
                     const pageInfo = q.sourcePage ? `（PDF第${q.sourcePage}頁）` : '';
                     return `【原題 ${idx+1}】來源：${label}${pageInfo}\n題目：${q.question}\n選項：\n${opts}\n正確答案：${String.fromCharCode(65 + q.correctIndex)}\n解析：${q.explanation || ''}\n`;

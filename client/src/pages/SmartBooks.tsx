@@ -3124,9 +3124,16 @@ function BookLivePracticeTab({ bookId }: { bookId: number }) {
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongIds, setWrongIds] = useState<number[]>([]);
   const [wrongOnly, setWrongOnly] = useState(false);
+  // 變化題狀態
+  const [variationQ, setVariationQ] = useState<{ sourceQuestionId: number; sourceLabel: string; question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
+  const [variationSelected, setVariationSelected] = useState<number | null>(null);
+  const [variationSubmitted, setVariationSubmitted] = useState(false);
+  const [variationLoading, setVariationLoading] = useState(false);
+  const [usedSourceIds, setUsedSourceIds] = useState<number[]>([]);
 
   const { data: approvedData, isLoading } = trpc.examSource.listApproved.useQuery({ bookId });
   const recordMutation = trpc.examSource.recordPractice.useMutation();
+  const variationMutation = trpc.examSource.generateExamVariation.useMutation();
 
   const allQuestions = approvedData?.questions ?? [];
   const currentQ = practiceQuestions[currentIdx];
@@ -3292,12 +3299,118 @@ function BookLivePracticeTab({ bookId }: { bookId: number }) {
             確認答案
           </button>
         ) : (
-          <button
-            onClick={handleNext}
-            className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-900 text-white font-medium"
-          >
-            {currentIdx < practiceQuestions.length - 1 ? '下一題 →' : '查看結果 🎉'}
-          </button>
+          <div className="space-y-2">
+            {/* 出變化題按鈕 */}
+            {!variationQ && (
+              <button
+                onClick={async () => {
+                  setVariationLoading(true);
+                  setVariationQ(null);
+                  setVariationSelected(null);
+                  setVariationSubmitted(false);
+                  try {
+                    const res = await variationMutation.mutateAsync({
+                      bookId,
+                      excludeQuestionIds: usedSourceIds,
+                    });
+                    setVariationQ(res);
+                    setUsedSourceIds(prev => [...prev, res.sourceQuestionId]);
+                  } catch (e: any) {
+                    toast.error(e?.message || '生成變化題失敗，請再試一次');
+                  } finally {
+                    setVariationLoading(false);
+                  }
+                }}
+                disabled={variationLoading}
+                className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {variationLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> AI 出題中…</> : '🔄 出一道變化題'}
+              </button>
+            )}
+            {/* 變化題 UI */}
+            {variationQ && (
+              <div className="border-2 border-purple-200 rounded-xl p-4 bg-purple-50 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-purple-700 bg-purple-100 rounded-full px-2.5 py-1">🔄 AI 變化題</span>
+                  <span className="text-xs text-gray-400">原題：{variationQ.sourceLabel}</span>
+                </div>
+                <p className="text-sm font-medium text-gray-800 leading-relaxed">{variationQ.question}</p>
+                <div className="space-y-2">
+                  {variationQ.options.map((opt, i) => {
+                    const isSelected = variationSelected === i;
+                    const isCorrect = i === variationQ.correctIndex;
+                    let cls = 'w-full text-left px-4 py-2.5 rounded-xl border text-sm font-medium transition-all ';
+                    if (!variationSubmitted) {
+                      cls += isSelected ? 'bg-purple-100 border-purple-400 text-purple-800' : 'bg-white border-gray-200 text-gray-700 hover:bg-purple-50 hover:border-purple-300';
+                    } else {
+                      if (isCorrect) cls += 'bg-green-50 border-green-400 text-green-800';
+                      else if (isSelected && !isCorrect) cls += 'bg-red-50 border-red-400 text-red-700';
+                      else cls += 'bg-white border-gray-200 text-gray-400';
+                    }
+                    return (
+                      <button key={i} className={cls} disabled={variationSubmitted} onClick={() => setVariationSelected(i)}>
+                        <span className="font-bold mr-2">({OPTION_LABELS[i]})</span>{opt}
+                        {variationSubmitted && isCorrect && <span className="ml-2 text-green-600">✓</span>}
+                        {variationSubmitted && isSelected && !isCorrect && <span className="ml-2 text-red-500">✗</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!variationSubmitted ? (
+                  <button
+                    onClick={() => setVariationSubmitted(true)}
+                    disabled={variationSelected === null}
+                    className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium disabled:opacity-40"
+                  >確認答案</button>
+                ) : (
+                  <>
+                    {variationQ.explanation && (
+                      <div className="bg-white border border-purple-200 rounded-xl p-3">
+                        <p className="text-xs text-purple-600 font-medium mb-1">📖 解析</p>
+                        <p className="text-sm text-gray-700">{variationQ.explanation}</p>
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={async () => {
+                          setVariationLoading(true);
+                          setVariationQ(null);
+                          setVariationSelected(null);
+                          setVariationSubmitted(false);
+                          try {
+                            const res = await variationMutation.mutateAsync({
+                              bookId,
+                              excludeQuestionIds: usedSourceIds,
+                            });
+                            setVariationQ(res);
+                            setUsedSourceIds(prev => [...prev, res.sourceQuestionId]);
+                          } catch (e: any) {
+                            toast.error(e?.message || '生成變化題失敗，請再試一次');
+                          } finally {
+                            setVariationLoading(false);
+                          }
+                        }}
+                        disabled={variationLoading}
+                        className="flex-1 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-700 font-medium text-sm flex items-center justify-center gap-1 disabled:opacity-50"
+                      >
+                        {variationLoading ? <><Loader2 className="w-3 h-3 animate-spin" /> 出題中…</> : '🔄 再出一題'}
+                      </button>
+                      <button
+                        onClick={() => { setVariationQ(null); setVariationSelected(null); setVariationSubmitted(false); }}
+                        className="flex-1 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium text-sm"
+                      >收起</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            <button
+              onClick={() => { handleNext(); setVariationQ(null); setVariationSelected(null); setVariationSubmitted(false); }}
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-900 text-white font-medium"
+            >
+              {currentIdx < practiceQuestions.length - 1 ? '下一題 →' : '查看結果 🎉'}
+            </button>
+          </div>
         )}
       </div>
     );
