@@ -4398,8 +4398,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         top: `${mask.y}%`,
                         width: `${mask.width}%`,
                         height: `${mask.height}%`,
-                        backgroundColor: revealedMasks.has(mask.id) ? 'transparent' : 'rgba(20, 20, 20, 0.97)',
-                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(239,68,68,0.6)' : '2px solid rgba(239,68,68,0.4)',
+                        backgroundColor: revealedMasks.has(mask.id) ? 'rgba(255,255,255,0.15)' : 'rgba(255, 255, 255, 1)',
+                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(100,100,100,0.5)' : 'none',
                         borderRadius: '2px',
                         cursor: 'pointer',
                         transition: 'background-color 0.2s',
@@ -4417,9 +4417,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     >
                       {revealedMasks.has(mask.id) && (
                         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ fontSize: '11px', color: '#ef4444', background: 'rgba(255,255,255,0.85)', padding: '0 4px', borderRadius: '3px' }}>點擊恢復</span>
+                          <span style={{ fontSize: '11px', color: '#666', background: 'rgba(255,255,255,0.9)', padding: '0 4px', borderRadius: '3px' }}>點擊恢復</span>
                         </div>
                       )}
+                      {/* 選項字母標籤（遇到遮罩模式時顯示） */}
+                      {isMaskMode && (
                       <button
                         style={{
                           position: 'absolute',
@@ -4449,6 +4451,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         }}
                         title="刪除此遮罩"
                       >×</button>
+                      )}
                     </div>
                   ))}
                 </>

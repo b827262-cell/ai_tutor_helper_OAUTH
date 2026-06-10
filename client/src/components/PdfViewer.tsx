@@ -33,11 +33,13 @@ function MaskOverlayLayer({
   pdfCanvasRect,
   maskOverlay,
   isMaskMode,
+  isScaling,
   onMaskDrawn,
 }: {
   pdfCanvasRect: { top: number; left: number; w: number; h: number };
   maskOverlay?: React.ReactNode;
   isMaskMode?: boolean;
+  isScaling?: boolean;
   onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
 }) {
   const drawRef = React.useRef<{ startX: number; startY: number; currentX: number; currentY: number; isDrawing: boolean } | null>(null);
@@ -100,6 +102,8 @@ function MaskOverlayLayer({
         cursor: isMaskMode ? 'crosshair' : 'default',
         pointerEvents: isMaskMode ? 'auto' : 'none',
         userSelect: 'none',
+        opacity: isScaling ? 0 : 1,
+        transition: isScaling ? 'none' : 'opacity 0.15s ease',
       }}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
@@ -1654,6 +1658,7 @@ export default function PdfViewer({
                     pdfCanvasRect={pdfCanvasRect}
                     maskOverlay={maskOverlay}
                     isMaskMode={isMaskMode}
+                    isScaling={isScaling}
                     onMaskDrawn={onMaskDrawn}
                   />
                 )}
@@ -1737,6 +1742,7 @@ export default function PdfViewer({
                     pdfCanvasRect={pdfCanvasRect}
                     maskOverlay={maskOverlay}
                     isMaskMode={isMaskMode}
+                    isScaling={isScaling}
                     onMaskDrawn={onMaskDrawn}
                   />
                 )}
