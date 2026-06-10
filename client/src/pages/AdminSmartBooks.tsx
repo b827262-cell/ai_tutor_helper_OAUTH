@@ -3371,7 +3371,7 @@ function BookSettingsDialog({
   });
   const generatePromptMutation = trpc.quickButtonsAdmin.generatePrompt.useMutation();
   const applyToBooksMutation = trpc.quickButtonsAdmin.applyToBooks.useMutation({
-    onSuccess: (data) => { toast.success(`已套用到 ${data.copiedTo} 本書`); setApplyBooksDialogOpen(false); setSelectedApplyBookIds([]); },
+    onSuccess: (data) => { toast.success(`已對 ${data.copiedTo} 本書新增 ${data.totalAdded} 個按鈕（重複的已跳過）`); setApplyBooksDialogOpen(false); setSelectedApplyBookIds([]); },
     onError: (e) => toast.error('套用失敗：' + e.message),
   });
   const [applyBooksDialogOpen, setApplyBooksDialogOpen] = useState(false);

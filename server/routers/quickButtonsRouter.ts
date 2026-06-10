@@ -103,12 +103,18 @@ export const quickButtonsAdminRouter = router({
         .orderBy(asc(smartBookQuickButtons.sortOrder), asc(smartBookQuickButtons.id));
       if (sourceButtons.length === 0) return { success: true, copiedTo: 0 };
       const now = Date.now();
+      let totalAdded = 0;
       for (const targetBookId of input.targetBookIds) {
         if (targetBookId === input.bookId) continue;
-        // 刪除目標書本的舊自訂按鈕
-        await db.delete(smartBookQuickButtons).where(eq(smartBookQuickButtons.bookId, targetBookId));
-        // 複製來源書本的按鈕
+        // 取得目標書本已有的按鈕名稱
+        const existingBtns = await db
+          .select({ label: smartBookQuickButtons.label })
+          .from(smartBookQuickButtons)
+          .where(eq(smartBookQuickButtons.bookId, targetBookId));
+        const existingLabels = new Set(existingBtns.map(b => b.label));
+        // 只新增目標書本沒有的按鈕（以 label 判斷重複）
         for (const btn of sourceButtons) {
+          if (existingLabels.has(btn.label)) continue;
           await db.insert(smartBookQuickButtons).values({
             bookId: targetBookId,
             label: btn.label,
@@ -121,9 +127,10 @@ export const quickButtonsAdminRouter = router({
             createdAt: now,
             updatedAt: now,
           });
+          totalAdded++;
         }
       }
-      return { success: true, copiedTo: input.targetBookIds.length };
+      return { success: true, copiedTo: input.targetBookIds.length, totalAdded };
     }),
 
   // AI 根據按鈕文字自動產生 prompt template
