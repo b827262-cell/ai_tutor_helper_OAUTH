@@ -31,7 +31,6 @@ import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, 
 // 題庫集列表
 // =============================================
 function SetList({ onSelect }: { onSelect: (id: number) => void }) {
-  const { toast } = useToast();
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: "", subject: "", examYear: "", examName: "", description: "" });
 
@@ -39,18 +38,18 @@ function SetList({ onSelect }: { onSelect: (id: number) => void }) {
 
   const createMutation = trpc.questionBankAdmin.createSet.useMutation({
     onSuccess: (data) => {
-      toast({ title: "✅ 題庫集建立成功" });
+      toast.success("✅ 題庫集建立成功");
       setShowCreate(false);
       setForm({ title: "", subject: "", examYear: "", examName: "", description: "" });
       refetch();
       onSelect(data.id);
     },
-    onError: (e) => toast({ title: "❌ 建立失敗", description: e.message, variant: "destructive" }),
+    onError: (e) => toast.error(`❌ 建立失敗：${e.message}`),
   });
 
   const deleteMutation = trpc.questionBankAdmin.deleteSet.useMutation({
-    onSuccess: () => { toast({ title: "✅ 已刪除" }); refetch(); },
-    onError: (e) => toast({ title: "❌ 刪除失敗", description: e.message, variant: "destructive" }),
+    onSuccess: () => { toast.success("✅ 已刪除"); refetch(); },
+    onError: (e) => toast.error(`❌ 刪除失敗：${e.message}`),
   });
 
   return (
@@ -165,7 +164,6 @@ function SetList({ onSelect }: { onSelect: (id: number) => void }) {
 // 題庫集詳情（上傳 PDF + 辨識 + 審核）
 // =============================================
 function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
-  const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<"recognize" | "questions" | "links">("questions");
   const [uploading, setUploading] = useState(false);
@@ -181,7 +179,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
 
   const updateSetMutation = trpc.questionBankAdmin.updateSet.useMutation({
-    onSuccess: () => { toast({ title: "✅ 已更新" }); refetchSet(); },
+    onSuccess: () => { toast.success("✅ 已更新"); refetchSet(); },
   });
 
   const recognizeMutation = trpc.questionBankAdmin.recognizePage.useMutation();
@@ -190,16 +188,16 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     onSuccess: () => refetchQ(),
   });
   const batchReviewMutation = trpc.questionBankAdmin.batchReview.useMutation({
-    onSuccess: () => { toast({ title: "✅ 批次審核完成" }); refetchQ(); },
+    onSuccess: () => { toast.success("✅ 批次審核完成"); refetchQ(); },
   });
   const updateQMutation = trpc.questionBankAdmin.updateQuestion.useMutation({
-    onSuccess: () => { toast({ title: "✅ 已更新" }); setEditingQ(null); refetchQ(); },
+    onSuccess: () => { toast.success("✅ 已更新"); setEditingQ(null); refetchQ(); },
   });
   const deleteQMutation = trpc.questionBankAdmin.deleteQuestion.useMutation({
-    onSuccess: () => { toast({ title: "✅ 已刪除" }); refetchQ(); },
+    onSuccess: () => { toast.success("✅ 已刪除"); refetchQ(); },
   });
   const setBookLinksMutation = trpc.questionBankAdmin.setBookLinks.useMutation({
-    onSuccess: () => { toast({ title: "✅ 關聯已更新" }); refetchLinks(); },
+    onSuccess: () => { toast.success("✅ 關聯已更新"); refetchLinks(); },
   });
 
   // 上傳 PDF
@@ -212,9 +210,9 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
       if (!resp.ok) throw new Error(await resp.text());
       const { url, key } = await resp.json();
       await updateSetMutation.mutateAsync({ id: setId, pdfUrl: url, pdfKey: key });
-      toast({ title: "✅ PDF 上傳成功" });
+      toast.success("✅ PDF 上傳成功");
     } catch (e: any) {
-      toast({ title: "❌ 上傳失敗", description: e.message, variant: "destructive" });
+      toast.error(`❌ 上傳失敗：${e.message}`);
     } finally {
       setUploading(false);
     }
@@ -223,7 +221,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   // AI 視覺辨識（逐頁）
   async function handleRecognize() {
     if (!setInfo?.pdfUrl) {
-      toast({ title: "請先上傳 PDF", variant: "destructive" });
+      toast.error("請先上傳 PDF");
       return;
     }
     const start = parseInt(pageRange.start) || 1;
@@ -267,7 +265,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     setRecognizing(false);
     setRecognizeProgress(`✅ 完成！共辨識 ${totalSaved} 道題目`);
     refetchQ();
-    toast({ title: `✅ 辨識完成，共 ${totalSaved} 道題目` });
+    toast.success(`✅ 辨識完成，共 ${totalSaved} 道題目`);
   }
 
   const pendingCount = questions.filter(q => q.status === 'pending').length;
