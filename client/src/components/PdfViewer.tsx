@@ -102,37 +102,42 @@ function MaskOverlayLayer({
         width: pdfCanvasRect.w,
         height: pdfCanvasRect.h,
         zIndex: 30,
-        cursor: isMaskMode ? 'crosshair' : 'default',
-        // 書寫模式時整個 layer 設為 none，讓 highlightCanvas（zIndex:20）接收 pointer 事件
-        pointerEvents: highlightMode ? 'none' : (isMaskMode ? 'auto' : 'none'),
+        // 外層永遠 none：避免蓋住 highlightCanvas（zIndex:20）攔截 pointer 事件
+        pointerEvents: 'none',
         userSelect: 'none',
         opacity: isScaling ? 0 : 1,
         transition: isScaling ? 'none' : 'opacity 0.15s ease',
       }}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
     >
-      {/* 父層傳入的遮罩內容（遮罩方塊 + 刪除按鈕） */}
-      {/* 遮罩內容：外層已由 highlightMode 控制整個 layer 的 pointerEvents，這裡恢復 auto 讓遮罩方塊可點擊 */}
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: isMaskMode ? 'none' : 'auto' }}>
+      {/* 遮罩內容：書寫模式時設為 none，避免攔截螢光筆事件；否則 auto 讓遮罩方塊可點擊揭開/封住 */}
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: highlightMode ? 'none' : 'auto' }}>
         {maskOverlay}
       </div>
-      {/* 框選預覽矩形 */}
-      {preview && (
+      {/* 框選新遮罩專用層：只在 isMaskMode 時顯示，接收 mouse 事件 */}
+      {isMaskMode && (
         <div
-          style={{
-            position: 'absolute',
-            left: `${preview.x}%`,
-            top: `${preview.y}%`,
-            width: `${preview.width}%`,
-            height: `${preview.height}%`,
-            border: '2px dashed #ef4444',
-            background: 'rgba(239, 68, 68, 0.15)',
-            pointerEvents: 'none',
-          }}
-        />
+          style={{ position: 'absolute', inset: 0, cursor: 'crosshair', pointerEvents: 'auto' }}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+        >
+          {/* 框選預覽矩形 */}
+          {preview && (
+            <div
+              style={{
+                position: 'absolute',
+                left: `${preview.x}%`,
+                top: `${preview.y}%`,
+                width: `${preview.width}%`,
+                height: `${preview.height}%`,
+                border: '2px dashed #ef4444',
+                background: 'rgba(239, 68, 68, 0.15)',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   );
