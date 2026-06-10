@@ -934,6 +934,8 @@ export default function PdfViewer({
     let mainCanvas: HTMLCanvasElement | null = null;
     let maxArea = 0;
     canvases.forEach(c => {
+      // 排除 highlightCanvasRef（overlay canvas）：縮小後 overlay canvas 保留舊尺寸，會誤被当成最大 canvas
+      if (c === highlightCanvasRef.current) return;
       const rect = c.getBoundingClientRect();
       const area = rect.width * rect.height;
       if (area > maxArea) { maxArea = area; mainCanvas = c; }
