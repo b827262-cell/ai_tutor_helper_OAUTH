@@ -740,20 +740,34 @@ export default function PdfViewer({
 
   const MAX_SCALE = 3.0; // 最大 300%
   const MIN_SCALE = 0.5; // 最小 50%
+  const triggerZoom = (next: number) => {
+    setIsScaling(true);
+    isScalingRef.current = true;
+    setInternalScale(next);
+    onScaleChange?.(next);
+    // 縮放按鈕：等 PDF.js 重新渲染後再更新 rect 並顯示遮罩
+    if (scalingEndTimerRef.current) clearTimeout(scalingEndTimerRef.current);
+    scalingEndTimerRef.current = setTimeout(() => {
+      const delays = [100, 300, 600, 1000];
+      delays.forEach(delay => setTimeout(() => updatePdfCanvasRect(0), delay));
+      setTimeout(() => {
+        redrawHighlightsRef.current?.();
+        setIsScaling(false);
+        isScalingRef.current = false;
+      }, 700);
+    }, 200);
+  };
   const zoomIn = () => {
     // 用 scale（externalScale ?? internalScale）計算，避免外部調整後 internalScale 與 scale 不同步
     const next = Math.min(Math.round((scale + 0.1) * 10) / 10, MAX_SCALE);
-    setInternalScale(next);
-    onScaleChange?.(next);
+    triggerZoom(next);
   };
   const zoomOut = () => {
     const next = Math.max(Math.round((scale - 0.1) * 10) / 10, MIN_SCALE);
-    setInternalScale(next);
-    onScaleChange?.(next);
+    triggerZoom(next);
   };
   const resetZoom = () => {
-    setInternalScale(1.0);
-    onScaleChange?.(1.0);
+    triggerZoom(1.0);
   };
 
   // 計算實際渲染寬度：容器寬度 * scale（留 8px padding 兩側）

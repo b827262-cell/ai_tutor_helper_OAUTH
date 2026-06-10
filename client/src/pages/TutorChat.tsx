@@ -4399,7 +4399,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                         width: `${mask.width}%`,
                         height: `${mask.height}%`,
                         backgroundColor: revealedMasks.has(mask.id) ? 'rgba(255,255,255,0.15)' : 'rgba(255, 255, 255, 1)',
-                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(100,100,100,0.5)' : 'none',
+                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(100,100,100,0.5)' : '1.5px dashed rgba(150,150,150,0.7)',
                         borderRadius: '2px',
                         cursor: 'pointer',
                         transition: 'background-color 0.2s',
