@@ -262,6 +262,7 @@ function Router() {
       <Route path="/admin/smart-books/:bookId/qa" component={AdminQAManager} />
       <Route path="/admin/smart-books/:bookId/exam-source" component={AdminExamSourceManager} />
       <Route path="/admin/smart-books/:bookId/quiz" component={AdminQuizManager} />
+      <Route path="/admin/smart-books/:bookId" component={AdminSmartBooks} />
       <Route path="/admin/smart-books" component={AdminSmartBooks} />
       <Route path="/admin/smart-solve" component={AdminSmartSolve} />
       <Route path="/smart-solve" component={SmartSolve} />

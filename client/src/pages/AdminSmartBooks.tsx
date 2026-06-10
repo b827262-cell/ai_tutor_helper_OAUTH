@@ -8828,6 +8828,11 @@ export default function AdminSmartBooks() {
   const [location] = typeof window !== 'undefined' ? [window.location.href] : [''];
   const _urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const _editBookIdFromUrl = parseInt(_urlParams.get('editBookId') || '0') || null;
+  // 支援從 URL path /admin/smart-books/:bookId 自動開啟書本設定
+  const _pathBookId = typeof window !== 'undefined' ? (() => {
+    const m = window.location.pathname.match(/^\/admin\/smart-books\/(\d+)$/);
+    return m ? parseInt(m[1]) : null;
+  })() : null;
   const [isAutoProcessing, setIsAutoProcessing] = useState(false);
   // 生成狀態確認對話框
   const [genStatusDialog, setGenStatusDialog] = useState<{ open: boolean; bookIds: number[]; mode: 'single' | 'batch' } | null>(null);
@@ -8895,6 +8900,19 @@ export default function AdminSmartBooks() {
       if (updated) setSettingsBook(updated);
     }
   }, [books, settingsBookId, isSettingsOpen]);
+  // 從 URL path /admin/smart-books/:bookId 自動開啟書本設定
+  const _pathBookIdAutoOpened = useRef(false);
+  useEffect(() => {
+    if (_pathBookId && books && !_pathBookIdAutoOpened.current) {
+      const book = books.find((b: any) => b.id === _pathBookId);
+      if (book) {
+        _pathBookIdAutoOpened.current = true;
+        setSettingsBook(book);
+        setSettingsBookId(_pathBookId);
+        setIsSettingsOpen(true);
+      }
+    }
+  }, [_pathBookId, books]);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filterCategoryId, setFilterCategoryId] = useState<number | 'all' | 'uncategorized'>('all');
