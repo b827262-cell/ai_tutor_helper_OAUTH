@@ -1750,7 +1750,7 @@ export default function PdfViewer({
                       left: pdfCanvasRect.left,
                       width: pdfCanvasRect.w,
                       height: pdfCanvasRect.h,
-                      zIndex: 20,
+                      zIndex: 35, // 高於 MaskOverlayLayer(30)，讓螢光筆/筆跡顯示在遮罩上方
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
                       willChange: 'opacity',
@@ -1847,7 +1847,7 @@ export default function PdfViewer({
                       left: pdfCanvasRect.left,
                       width: pdfCanvasRect.w,
                       height: pdfCanvasRect.h,
-                      zIndex: 20,
+                      zIndex: 35, // 高於 MaskOverlayLayer(30)，讓螢光筆/筆跡顯示在遮罩上方
                       opacity: isScaling ? 0 : 1,
                       transition: isScaling ? 'none' : 'opacity 0.15s ease',
                       willChange: 'opacity',
