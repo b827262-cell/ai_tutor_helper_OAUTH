@@ -12,7 +12,10 @@ const HighlightMarkSchema = z.object({
   y1: z.number(),
   color: z.string(),
   lineWidth: z.number(),
-  type: z.enum(["highlighter", "pen", "eraser"]).optional(),
+  type: z.enum(["highlighter", "pen", "eraser", "line", "rect", "ellipse", "sticky"]).optional(),
+  text: z.string().optional(),
+  bgColor: z.string().optional(),
+  collapsed: z.boolean().optional(),
   strokeId: z.string().optional(),
 });
 
