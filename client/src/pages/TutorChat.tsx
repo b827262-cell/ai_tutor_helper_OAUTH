@@ -2704,7 +2704,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
   const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser" | "line" | "rect" | "ellipse" | "sticky">("highlighter");
   const [stickyNoteColor, setStickyNoteColor] = useState("#FFFF99");
-  const [penColor, setPenColor] = useState("#000000");
+  const [showExtraTools, setShowExtraTools] = useState(false);
+  const [penColor, setPenColor] = useState("#FF0000");
   const [penLineWidth, setPenLineWidth] = useState(1); // 預設細字
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
@@ -4166,58 +4167,76 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <Pencil className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">筆</span>
               </button>
-              {/* 直線按鈕 */}
+              {/* 更多工具按鈕（展開/收合直線/矩形/圓形/便利貼） */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("line"); setIsPanMode(false); }}
+                onClick={() => setShowExtraTools(v => !v)}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  highlightMode && annotationMode === "line"
-                    ? 'bg-blue-500 text-white shadow-sm'
+                  showExtraTools || ['line','rect','ellipse','sticky'].includes(annotationMode)
+                    ? 'bg-blue-100 text-blue-700 shadow-sm'
                     : 'text-muted-foreground hover:text-foreground hover:bg-background'
                 }`}
-                title="直線"
+                title="更多工具（直線/矩形/圓形/便利貼）"
               >
-                <span className="text-xs font-bold">/</span>
-                <span className="hidden sm:inline">直線</span>
+                <span className="text-xs">⊞</span>
+                <span className="hidden sm:inline">更多</span>
               </button>
-              {/* 矩形按鈕 */}
-              <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("rect"); setIsPanMode(false); }}
-                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  highlightMode && annotationMode === "rect"
-                    ? 'bg-blue-500 text-white shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                }`}
-                title="矩形"
-              >
-                <Square className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">矩形</span>
-              </button>
-              {/* 橢圓按鈕 */}
-              <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("ellipse"); setIsPanMode(false); }}
-                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  highlightMode && annotationMode === "ellipse"
-                    ? 'bg-blue-500 text-white shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                }`}
-                title="圓形/橢圓"
-              >
-                <Circle className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">圓形</span>
-              </button>
-              {/* 便利貼按鈕 */}
-              <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("sticky"); setIsPanMode(false); }}
-                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
-                  highlightMode && annotationMode === "sticky"
-                    ? 'bg-yellow-300 text-yellow-900 shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                }`}
-                title="便利貼"
-              >
-                <StickyNote className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">便利貼</span>
-              </button>
+              {/* 展開後的特殊工具 */}
+              {(showExtraTools || ['line','rect','ellipse','sticky'].includes(annotationMode)) && (
+                <>
+                  {/* 直線按鈕 */}
+                  <button
+                    onClick={() => { setHighlightMode(true); setAnnotationMode("line"); setIsPanMode(false); }}
+                    className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                      highlightMode && annotationMode === "line"
+                        ? 'bg-blue-500 text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title="直線"
+                  >
+                    <span className="text-xs font-bold">/</span>
+                    <span className="hidden sm:inline">直線</span>
+                  </button>
+                  {/* 矩形按鈕 */}
+                  <button
+                    onClick={() => { setHighlightMode(true); setAnnotationMode("rect"); setIsPanMode(false); }}
+                    className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                      highlightMode && annotationMode === "rect"
+                        ? 'bg-blue-500 text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title="矩形"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">矩形</span>
+                  </button>
+                  {/* 橢圓按鈕 */}
+                  <button
+                    onClick={() => { setHighlightMode(true); setAnnotationMode("ellipse"); setIsPanMode(false); }}
+                    className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                      highlightMode && annotationMode === "ellipse"
+                        ? 'bg-blue-500 text-white shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title="圓形/橢圓"
+                  >
+                    <Circle className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">圓形</span>
+                  </button>
+                  {/* 便利貼按鈕 */}
+                  <button
+                    onClick={() => { setHighlightMode(true); setAnnotationMode("sticky"); setIsPanMode(false); }}
+                    className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                      highlightMode && annotationMode === "sticky"
+                        ? 'bg-yellow-300 text-yellow-900 shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    title="便利貼"
+                  >
+                    <StickyNote className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">便利貼</span>
+                  </button>
+                </>
+              )}
               {/* 橡皮擦按鈕 */}
               <button
                 onClick={() => { setHighlightMode(true); setAnnotationMode("eraser"); setIsPanMode(false); }}
