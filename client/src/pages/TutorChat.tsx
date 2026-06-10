@@ -4517,6 +4517,24 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   清除全書
                 </button>
               )}
+              {/* 存到手稿按鈕：截取 PDF+筆跡合併圖存入智能手稿 */}
+              {highlightMode && (
+                <button
+                  onClick={handleSaveAnnotationToManuscript}
+                  disabled={saveToManuscriptLoading}
+                  className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md font-medium transition-colors text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 border border-emerald-300 whitespace-nowrap"
+                  title="截取目前 PDF 頁面（含筆跡）存入智能手稿"
+                >
+                  {saveToManuscriptLoading ? (
+                    <span className="animate-pulse">存入中...</span>
+                  ) : (
+                    <>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
+                      <span>存到手稿</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -5589,6 +5607,76 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 className="w-full text-muted-foreground"
                 onClick={() => setPageFullDialog(null)}
               >
+                取消
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 存到手稿：覆蓋/另存對話框 */}
+      {saveToManuscriptDialog?.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-2xl p-6 w-full max-w-md mx-4">
+            <div className="flex flex-col items-center text-center mb-4">
+              <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center mb-3">
+                <span className="text-2xl">📋</span>
+              </div>
+              <h2 className="text-lg font-bold text-foreground mb-1">存到智能手稿</h2>
+              <p className="text-sm text-muted-foreground">將目前 PDF 頁面（含筆跡）截圖存入智能手稿</p>
+            </div>
+            {/* 預覽圖 */}
+            <div className="mb-4 rounded-lg overflow-hidden border border-border">
+              <img src={saveToManuscriptDialog.dataUrl} alt="預覽" className="w-full max-h-48 object-contain bg-white" />
+            </div>
+            <div className="flex flex-col gap-2">
+              {/* 如有同頁已存手稿，顯示覆蓋選項 */}
+              {saveToManuscriptDialog.existingNotes.map(note => (
+                <Button
+                  key={note.id}
+                  variant="outline"
+                  className="w-full text-sm"
+                  disabled={saveToManuscriptLoading}
+                  onClick={async () => {
+                    setSaveToManuscriptLoading(true);
+                    try {
+                      await savePdfImageNoteMutation.mutateAsync({
+                        id: note.id,
+                        bookId: parseInt(bookId ?? '0'),
+                        pageNumber: currentPage,
+                        title: note.title,
+                        imageDataUrl: saveToManuscriptDialog.dataUrl,
+                        source: 'book',
+                      });
+                      setSaveToManuscriptDialog(null);
+                    } catch { toast.error('儲存失敗'); }
+                    finally { setSaveToManuscriptLoading(false); }
+                  }}
+                >
+                  🔄 覆蓋「{note.title}」
+                </Button>
+              ))}
+              {/* 另存新手稿 */}
+              <Button
+                className="w-full"
+                disabled={saveToManuscriptLoading}
+                onClick={async () => {
+                  setSaveToManuscriptLoading(true);
+                  try {
+                    await savePdfImageNoteMutation.mutateAsync({
+                      bookId: parseInt(bookId ?? '0'),
+                      pageNumber: currentPage,
+                      title: `第 ${currentPage} 頁 筆記`,
+                      imageDataUrl: saveToManuscriptDialog.dataUrl,
+                      source: 'book',
+                    });
+                    setSaveToManuscriptDialog(null);
+                  } catch { toast.error('儲存失敗'); }
+                  finally { setSaveToManuscriptLoading(false); }
+                }}
+              >
+                ➕ 另存新手稿
+              </Button>
+              <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setSaveToManuscriptDialog(null)}>
                 取消
               </Button>
             </div>
