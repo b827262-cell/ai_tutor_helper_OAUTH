@@ -265,6 +265,14 @@ export const questionBankAdminRouter = {
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       if (input.questions.length === 0) return { saved: 0 };
 
+      // 防重複：先刪除同一題庫集、同一頁的舊題目
+      await db.delete(questionBankQuestions).where(
+        and(
+          eq(questionBankQuestions.bankSetId, input.bankSetId),
+          eq(questionBankQuestions.sourcePage, input.page)
+        )
+      );
+
       let saved = 0;
       for (const q of input.questions) {
         await db.insert(questionBankQuestions).values({

@@ -354,6 +354,18 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             <p className="text-sm text-muted-foreground mb-4">
               AI 會直接讀取 PDF 頁面，辨識所有選擇題（含特殊符號 ✓、□、■ 等），無需 OCR 轉換。
             </p>
+            {/* 已辨識頁碼提示 */}
+            {questions.length > 0 && (() => {
+              const recognizedPages = [...new Set(questions.map(q => q.sourcePage).filter(Boolean))].sort((a, b) => (a ?? 0) - (b ?? 0));
+              if (recognizedPages.length === 0) return null;
+              return (
+                <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-sm">
+                  <span className="font-medium text-amber-700">⚠️ 已辨識頁碼：</span>
+                  <span className="text-amber-600 ml-1">{recognizedPages.join('、')} 頁</span>
+                  <span className="text-amber-500 ml-2">(重複辨識會自動覆蓋舊題目)</span>
+                </div>
+              );
+            })()}
             <div className="flex items-end gap-3 flex-wrap">
               <div>
                 <label className="text-sm font-medium block mb-1">起始頁</label>
