@@ -942,12 +942,24 @@ export default function PdfViewer({
       if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
       return;
     }
-    // 用 getBoundingClientRect 相對計算，相對於 pdfPageRef（overlay canvas 的 position: absolute 參考點）
-    // 不用 pdfRelativeContainerRef，避免兩者層級不同導致的偏移
+    // 用 offsetTop/offsetLeft 計算 canvas 相對於 pdfPageRef 的位置
+    // getBoundingClientRect 差值受 scroll 影響，offsetTop/offsetLeft 更準確
     const pageRef = pdfPageRef.current;
-    const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
-    const relTop = canvasRect.top - pageRect.top;
-    const relLeft = canvasRect.left - pageRect.left;
+    let relTop = 0;
+    let relLeft = 0;
+    if (pageRef && mainCanvas) {
+      // 從 canvas 往上累加 offsetTop/offsetLeft，直到 pdfPageRef
+      let el: HTMLElement | null = mainCanvas as HTMLElement;
+      while (el && el !== pageRef) {
+        relTop += el.offsetTop;
+        relLeft += el.offsetLeft;
+        el = el.offsetParent as HTMLElement | null;
+      }
+    } else {
+      const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
+      relTop = canvasRect.top - pageRect.top;
+      relLeft = canvasRect.left - pageRect.left;
+    }
     const newRect = {
       top: relTop,
       left: relLeft,
