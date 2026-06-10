@@ -150,16 +150,22 @@ interface WatermarkConfig {
 }
 
 /** 筆記標記類型 */
-export type AnnotationType = "highlighter" | "pen" | "eraser";
+export type AnnotationType = "highlighter" | "pen" | "eraser" | "line" | "rect" | "ellipse" | "sticky";
 
 /** 筆記標記（比例座標 0-1） */
 export interface HighlightMark {
   x0: number; y0: number; x1: number; y1: number;
   color: string; lineWidth: number;
-  /** 標記類型：螢光筆/一般筆/橡皮擦（預設 highlighter） */
+  /** 標記類型：螢光筆/一般筆/橡皮擦/直線/矩形/橢圓/便利貼（預設 highlighter） */
   type?: AnnotationType;
   /** 同一筆劃的 ID（用於重繪時分組，避免 multiply 疊加） */
   strokeId?: string;
+  /** 便利貼文字內容（type=sticky 時使用） */
+  text?: string;
+  /** 便利貼背景色（type=sticky 時使用，預設黃色） */
+  stickyColor?: string;
+  /** 便利貼是否折疊（type=sticky 時使用） */
+  collapsed?: boolean;
 }
 
 interface PdfViewerProps {
@@ -236,6 +242,8 @@ interface PdfViewerProps {
   isMaskMode?: boolean;
   /** 框選遮罩區域回報（座標為相對於 PDF canvas 的百分比 0-100） */
   onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
+  /** 便利貼背景色（預設黃色） */
+  stickyNoteColor?: string;
 }
 
 export default function PdfViewer({
@@ -278,6 +286,7 @@ export default function PdfViewer({
   maskOverlay,
   isMaskMode = false,
   onMaskDrawn,
+  stickyNoteColor = "#FFFF99",
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -307,6 +316,12 @@ export default function PdfViewer({
   const currentStrokeIdRef = useRef<string>(`stroke_${Date.now()}_${Math.random()}`);
   // RAF 節流：避免每個 pointermove 都重繪，每個動畫幀只重繪一次（iPad 流暢度關鍵）
   const drawRafRef = useRef<number | null>(null);
+  // Shape 繪製起始點（直線/矩形/橢圓）
+  const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Shape 預覽（拖曳中即時顯示）
+  const [shapePreview, setShapePreview] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  // 編輯中的便利貼 ID
+  const [editingStickyId, setEditingStickyId] = useState<string | null>(null);
   // PDF canvas 的實際尺寸（用於座標轉換）
   const [pdfCanvasSize, setPdfCanvasSize] = useState<{ w: number; h: number } | null>(null);
   // highlight canvas 的顯示尺寸（由 ResizeObserver 追蹤，尺寸變化時觸發重繪）
@@ -1110,6 +1125,33 @@ export default function PdfViewer({
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+
+    // 幾何圖形：直線/矩形/橢圓（只用第一個 mark 的 x0,y0,x1,y1）
+    if (markType === "line" || markType === "rect" || markType === "ellipse") {
+      const x0 = first.x0 * size.w, y0 = first.y0 * size.h;
+      const x1 = first.x1 * size.w, y1 = first.y1 * size.h;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = first.color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      if (markType === "line") {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+      } else if (markType === "rect") {
+        ctx.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      } else { // ellipse
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const rx = Math.abs(x1 - x0) / 2, ry = Math.abs(y1 - y0) / 2;
+        if (rx > 0 && ry > 0) ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // sticky 便利貼：不在 canvas 上繪（由 DOM overlay 處理）
+    if (markType === "sticky") { ctx.restore(); return; }
+
     if (markType === "eraser") {
       ctx.globalCompositeOperation = "destination-out";
       ctx.globalAlpha = 1;
@@ -1231,27 +1273,50 @@ export default function PdfViewer({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    // 防止 iOS 觸發系統選取選單、頁面滾動或縮放
     e.preventDefault();
-    // Palm Rejection：只有 Apple Pencil 才畫圖（pointerType === "pen"）
-    // 才指（touch）用於雙指縮放，不畫圖
     if (e.pointerType === "touch") return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
-    // 每次新筆劃產生唯一 ID
     currentStrokeIdRef.current = `stroke_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const pos = getRelativePos(e);
-    if (pos) currentStrokeRef.current = [pos];
+    if (!pos) return;
+    // 便利貼：點擊即新增
+    if (annotationMode === "sticky") {
+      isDrawingRef.current = false;
+      const sid = currentStrokeIdRef.current;
+      const stickyMark: HighlightMark = {
+        x0: pos.x, y0: pos.y, x1: pos.x + 0.18, y1: pos.y + 0.12,
+        color: stickyNoteColor, lineWidth: 1,
+        type: "sticky",
+        strokeId: sid,
+        text: "",
+        stickyColor: stickyNoteColor,
+        collapsed: false,
+      };
+      onHighlightsChange?.([...highlights, stickyMark]);
+      setEditingStickyId(sid);
+      return;
+    }
+    // 幾何圖形：記錄起始點
+    if (annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") {
+      shapeStartRef.current = pos;
+      setShapePreview({ x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y });
+      return;
+    }
+    currentStrokeRef.current = [pos];
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    // 防止 iOS 在移動時觸發頁面滾動
     e.preventDefault();
-    if (!isDrawingRef.current) return;
-    if (e.pointerType === "touch") return; // Palm Rejection
+    if (e.pointerType === "touch") return;
     const pos = getRelativePos(e);
-    if (!pos) return;
+    // 幾何圖形拖曳預覽
+    if ((annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") && shapeStartRef.current && pos) {
+      setShapePreview({ x0: shapeStartRef.current.x, y0: shapeStartRef.current.y, x1: pos.x, y1: pos.y });
+      return;
+    }
+    if (!isDrawingRef.current || !pos) return;
     const stroke = currentStrokeRef.current;
     // 最小距離過濾：避免輕微抖動產生很多極短線段看起來像點
     // 0.003 = 0.3% 的相對座標，在 800px 寬的 canvas 上約 2.4px
@@ -1316,8 +1381,27 @@ export default function PdfViewer({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!highlightMode || !isDrawingRef.current) return;
-    if (e.pointerType === "touch") return; // Palm Rejection
+    if (!highlightMode) return;
+    if (e.pointerType === "touch") return;
+    // 幾何圖形完成
+    if ((annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") && shapeStartRef.current) {
+      const pos = getRelativePos(e);
+      const start = shapeStartRef.current;
+      shapeStartRef.current = null;
+      setShapePreview(null);
+      if (pos) {
+        const sid = currentStrokeIdRef.current;
+        const color = annotationMode === "pen" ? penColor : highlightColor;
+        const lw = annotationMode === "pen" ? penLineWidth : highlightLineWidth;
+        const shapeMark: HighlightMark = {
+          x0: start.x, y0: start.y, x1: pos.x, y1: pos.y,
+          color, lineWidth: lw, type: annotationMode, strokeId: sid,
+        };
+        onHighlightsChange?.([...highlights, shapeMark]);
+      }
+      return;
+    }
+    if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
     const stroke = currentStrokeRef.current;
     // stroke 只有 1 個點時：畫一個圓點（dot），避免點擊無反應
@@ -1789,6 +1873,60 @@ export default function PdfViewer({
                     isScaling={isScaling}
                     onMaskDrawn={onMaskDrawn}
                   />
+                )}
+                {/* 幾何圖形拖曳預覽層 */}
+                {pdfCanvasRect && shapePreview && highlightMode && (
+                  <div style={{ position:'absolute', top:pdfCanvasRect.top, left:pdfCanvasRect.left, width:pdfCanvasRect.w, height:pdfCanvasRect.h, zIndex:25, pointerEvents:'none', opacity: isScaling ? 0 : 1 }}>
+                    {annotationMode === 'line' && (
+                      <svg style={{ position:'absolute', inset:0, width:'100%', height:'100%', overflow:'visible' }}>
+                        <line x1={`${shapePreview.x0*100}%`} y1={`${shapePreview.y0*100}%`} x2={`${shapePreview.x1*100}%`} y2={`${shapePreview.y1*100}%`}
+                          stroke={highlightColor} strokeWidth={Math.max(1,highlightLineWidth*pdfCanvasRect.w/800)} strokeLinecap="round" opacity="0.7" />
+                      </svg>
+                    )}
+                    {annotationMode === 'rect' && (
+                      <div style={{ position:'absolute', left:`${Math.min(shapePreview.x0,shapePreview.x1)*100}%`, top:`${Math.min(shapePreview.y0,shapePreview.y1)*100}%`, width:`${Math.abs(shapePreview.x1-shapePreview.x0)*100}%`, height:`${Math.abs(shapePreview.y1-shapePreview.y0)*100}%`, border:`${Math.max(1,highlightLineWidth*pdfCanvasRect.w/800)}px solid ${highlightColor}`, opacity:0.7, boxSizing:'border-box' }} />
+                    )}
+                    {annotationMode === 'ellipse' && (
+                      <svg style={{ position:'absolute', inset:0, width:'100%', height:'100%', overflow:'visible' }}>
+                        <ellipse cx={`${(shapePreview.x0+shapePreview.x1)/2*100}%`} cy={`${(shapePreview.y0+shapePreview.y1)/2*100}%`} rx={`${Math.abs(shapePreview.x1-shapePreview.x0)/2*100}%`} ry={`${Math.abs(shapePreview.y1-shapePreview.y0)/2*100}%`}
+                          fill="none" stroke={highlightColor} strokeWidth={Math.max(1,highlightLineWidth*pdfCanvasRect.w/800)} opacity="0.7" />
+                      </svg>
+                    )}
+                  </div>
+                )}
+                {/* 便利貼 DOM 層 */}
+                {pdfCanvasRect && highlights.filter(m=>m.type==='sticky').length > 0 && (
+                  <div style={{ position:'absolute', top:pdfCanvasRect.top, left:pdfCanvasRect.left, width:pdfCanvasRect.w, height:pdfCanvasRect.h, zIndex:35, pointerEvents:'none', opacity: isScaling ? 0 : 1 }}>
+                    {highlights.filter(m=>m.type==='sticky').map(sticky => {
+                      const sid = sticky.strokeId ?? '';
+                      const isEditing = editingStickyId === sid;
+                      const bgColor = sticky.stickyColor ?? '#FFFF99';
+                      const w = Math.abs(sticky.x1-sticky.x0)*pdfCanvasRect.w;
+                      const h = Math.abs(sticky.y1-sticky.y0)*pdfCanvasRect.h;
+                      return (
+                        <div key={sid} style={{ position:'absolute', left:`${sticky.x0*100}%`, top:`${sticky.y0*100}%`, width:w, height:sticky.collapsed?28:h, background:bgColor, border:'1px solid rgba(0,0,0,0.2)', borderRadius:4, boxShadow:'2px 2px 6px rgba(0,0,0,0.18)', pointerEvents:'auto', display:'flex', flexDirection:'column', overflow:'hidden', minWidth:80, minHeight:sticky.collapsed?28:60 }}>
+                          <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', padding:'2px 4px', background:'rgba(0,0,0,0.08)', cursor:'move', gap:2, flexShrink:0 }}
+                            onPointerDown={(ev) => {
+                              ev.stopPropagation();
+                              const startX=ev.clientX, startY=ev.clientY, origX0=sticky.x0, origY0=sticky.y0, origX1=sticky.x1, origY1=sticky.y1;
+                              const onMove=(mv:PointerEvent)=>{ const dx=(mv.clientX-startX)/pdfCanvasRect.w, dy=(mv.clientY-startY)/pdfCanvasRect.h; onHighlightsChange?.(highlights.map(m=>m.strokeId===sid?{...m,x0:origX0+dx,y0:origY0+dy,x1:origX1+dx,y1:origY1+dy}:m)); };
+                              const onUp=()=>{ window.removeEventListener('pointermove',onMove); window.removeEventListener('pointerup',onUp); };
+                              window.addEventListener('pointermove',onMove); window.addEventListener('pointerup',onUp);
+                            }}
+                          >
+                            <button style={{ fontSize:10, padding:'0 3px', background:'none', border:'none', cursor:'pointer', opacity:0.6 }} onPointerDown={ev=>ev.stopPropagation()} onClick={()=>onHighlightsChange?.(highlights.map(m=>m.strokeId===sid?{...m,collapsed:!m.collapsed}:m))}>{sticky.collapsed?'▼':'▲'}</button>
+                            <button style={{ fontSize:10, padding:'0 3px', background:'none', border:'none', cursor:'pointer', color:'#c00', opacity:0.7 }} onPointerDown={ev=>ev.stopPropagation()} onClick={()=>{ onHighlightsChange?.(highlights.filter(m=>m.strokeId!==sid)); if(editingStickyId===sid)setEditingStickyId(null); }}>×</button>
+                          </div>
+                          {!sticky.collapsed && (isEditing ? (
+                            <textarea autoFocus value={sticky.text??''} onChange={ev=>onHighlightsChange?.(highlights.map(m=>m.strokeId===sid?{...m,text:ev.target.value}:m))} onBlur={()=>setEditingStickyId(null)}
+                              style={{ flex:1, border:'none', background:'transparent', resize:'none', padding:'4px 6px', fontSize:13, fontFamily:'inherit', outline:'none', color:'#333' }} />
+                          ) : (
+                            <div style={{ flex:1, padding:'4px 6px', fontSize:13, color:'#333', whiteSpace:'pre-wrap', wordBreak:'break-word', cursor:'text', minHeight:30 }} onClick={()=>setEditingStickyId(sid)}>{sticky.text||<span style={{opacity:0.4,fontSize:11}}>點擊輸入文字...</span>}</div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             ) : null}

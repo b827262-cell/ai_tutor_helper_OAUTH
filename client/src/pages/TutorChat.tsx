@@ -18,7 +18,7 @@ import {
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
-  HelpCircle, MessageCircleQuestion, Bell,
+  HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -2702,7 +2702,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [highlightMode, setHighlightMode] = useState(false);
   const [isPanMode, setIsPanMode] = useState(false); // 拖曳模式：canvas 穿透，可拖曳 PDF
   const [highlightColor, setHighlightColor] = useState("#FFFF00");
-  const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser">("highlighter");
+  const [annotationMode, setAnnotationMode] = useState<"highlighter" | "pen" | "eraser" | "line" | "rect" | "ellipse" | "sticky">("highlighter");
+  const [stickyNoteColor, setStickyNoteColor] = useState("#FFFF99");
   const [penColor, setPenColor] = useState("#000000");
   const [penLineWidth, setPenLineWidth] = useState(1); // 預設細字
   const [eraserSize, setEraserSize] = useState(30);
@@ -4121,8 +4122,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <span className="font-medium">問 AI</span>
             </button>
           </div>
-          {/* 第二排：筆記工具列（已隱藏，改用手寫筆記功能） */}
-          <div className="hidden flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+          {/* 第二排：筆記工具列 */}
+          <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
           <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 overflow-x-auto flex-nowrap" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
               {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
               {highlightMode && (
@@ -4164,6 +4165,58 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">筆</span>
+              </button>
+              {/* 直線按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("line"); setIsPanMode(false); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "line"
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="直線"
+              >
+                <span className="text-xs font-bold">/</span>
+                <span className="hidden sm:inline">直線</span>
+              </button>
+              {/* 矩形按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("rect"); setIsPanMode(false); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "rect"
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="矩形"
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">矩形</span>
+              </button>
+              {/* 橢圓按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("ellipse"); setIsPanMode(false); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "ellipse"
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="圓形/橢圓"
+              >
+                <Circle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">圓形</span>
+              </button>
+              {/* 便利貼按鈕 */}
+              <button
+                onClick={() => { setHighlightMode(true); setAnnotationMode("sticky"); setIsPanMode(false); }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  highlightMode && annotationMode === "sticky"
+                    ? 'bg-yellow-300 text-yellow-900 shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="便利貼"
+              >
+                <StickyNote className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">便利貼</span>
               </button>
               {/* 橡皮擦按鈕 */}
               <button
@@ -4334,6 +4387,55 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   title={c.label}
                 />
               ))}
+              {/* 幾何圖形顏色選擇（直線/矩形/橢圓） */}
+              {highlightMode && (annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  {HIGHLIGHT_COLORS.concat(PEN_COLORS).map(c => (
+                    <button
+                      key={c.value}
+                      onClick={() => setHighlightColor(c.value)}
+                      className={`w-5 h-5 rounded-full border-2 transition-all ${
+                        highlightColor === c.value ? 'border-foreground scale-110' : 'border-transparent hover:border-muted-foreground'
+                      }`}
+                      style={{ background: c.value }}
+                      title={c.label}
+                    />
+                  ))}
+                  <div className="flex items-center gap-0.5 ml-1">
+                    {[{ size: 1.5, label: '細' }, { size: 3, label: '標準' }, { size: 6, label: '粗' }].map(s => (
+                      <button
+                        key={s.size}
+                        onClick={() => setHighlightLineWidth(s.size)}
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                          highlightLineWidth === s.size ? 'bg-blue-500 text-white' : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                        }`}
+                      >{s.label}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* 便利貼顏色選擇 */}
+              {highlightMode && annotationMode === "sticky" && (
+                <div className="flex items-center gap-0.5 ml-1">
+                  {[
+                    { value: '#FFFF99', label: '黃色' },
+                    { value: '#FFD1DC', label: '粉色' },
+                    { value: '#B5EAD7', label: '綠色' },
+                    { value: '#C7CEEA', label: '藍色' },
+                    { value: '#FFDAC1', label: '橙色' },
+                  ].map(c => (
+                    <button
+                      key={c.value}
+                      onClick={() => setStickyNoteColor(c.value)}
+                      className={`w-5 h-5 rounded border-2 transition-all ${
+                        stickyNoteColor === c.value ? 'border-foreground scale-110' : 'border-transparent hover:border-muted-foreground'
+                      }`}
+                      style={{ background: c.value }}
+                      title={c.label}
+                    />
+                  ))}
+                </div>
+              )}
               {/* 清除本頁標記 */}
               {highlightMode && (pageHighlights[currentPage]?.length ?? 0) > 0 && (
                 <button
@@ -4392,6 +4494,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             onUndo={handleUndo}
             isPanMode={isPanMode}
             onPanModeChange={setIsPanMode}
+            stickyNoteColor={stickyNoteColor}
             onScaleChange={setPdfScale}
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
             isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
