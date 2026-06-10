@@ -4082,17 +4082,34 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             )}
             {/* 遮答案按鈕（只在 enable_answer_mask 開啟時顯示） */}
             {isTabVisible('enable_answer_mask') && (
-              <button
-                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
-                  isMaskMode
-                    ? 'bg-red-500 text-white border-red-500'
-                    : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-300'
-                }`}
-                onClick={() => setIsMaskMode(v => !v)}
-                title={isMaskMode ? '退出遮罩模式' : '進入遮罩模式（框選要遮住的答案區域）'}
-              >
-                <span>🚫 遮答案</span>
-              </button>
+              <>
+                <button
+                  className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                    isMaskMode
+                      ? 'bg-red-500 text-white border-red-500'
+                      : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-300'
+                  }`}
+                  onClick={() => setIsMaskMode(v => !v)}
+                  title={isMaskMode ? '退出遮罩模式' : '進入遮罩模式（框選要遮住的答案區域）'}
+                >
+                  <span>🚫 遮答案</span>
+                </button>
+                {/* 一鍵清除按鈕：清除當前頁的所有遮罩 */}
+                {(pageMasks[currentPage] ?? []).length > 0 && (
+                  <button
+                    className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20 border-orange-300"
+                    onClick={() => {
+                      const bookIdNum = parseInt(bookId ?? '0');
+                      setPageMasks(prev => ({ ...prev, [currentPage]: [] }));
+                      saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: [] });
+                    }}
+                    title="清除此頁所有遮罩"
+                    disabled={saveMaskMutation.isPending}
+                  >
+                    <span>🧹 一鍵清除</span>
+                  </button>
+                )}
+              </>
             )}
             <button
               className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${

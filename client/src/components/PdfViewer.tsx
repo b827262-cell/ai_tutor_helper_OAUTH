@@ -745,17 +745,20 @@ export default function PdfViewer({
     isScalingRef.current = true;
     setInternalScale(next);
     onScaleChange?.(next);
-    // 縮放按鈕：等 PDF.js 重新渲染後再更新 rect 並顯示遮罩
+    // 縮放按鈕：主要由 onRenderSuccess 觸發更新，以下為 fallback（防止 onRenderSuccess 沒有觸發）
     if (scalingEndTimerRef.current) clearTimeout(scalingEndTimerRef.current);
     scalingEndTimerRef.current = setTimeout(() => {
-      const delays = [100, 300, 600, 1000];
+      // 若 onRenderSuccess 已經解除 isScaling，就不需要再執行
+      if (!isScalingRef.current) return;
+      const delays = [0, 200, 500];
       delays.forEach(delay => setTimeout(() => updatePdfCanvasRect(0), delay));
       setTimeout(() => {
         redrawHighlightsRef.current?.();
         setIsScaling(false);
         isScalingRef.current = false;
-      }, 700);
-    }, 200);
+        scalingEndTimerRef.current = null;
+      }, 600);
+    }, 1500);
   };
   const zoomIn = () => {
     // 用 scale（externalScale ?? internalScale）計算，避免外部調整後 internalScale 與 scale 不同步
@@ -942,24 +945,12 @@ export default function PdfViewer({
       if (retryCount < 8) setTimeout(() => updatePdfCanvasRect(retryCount + 1), 80);
       return;
     }
-    // 用 offsetTop/offsetLeft 計算 canvas 相對於 pdfPageRef 的位置
-    // getBoundingClientRect 差值受 scroll 影響，offsetTop/offsetLeft 更準確
+    // 用 getBoundingClientRect 差值法計算 canvas 相對於 pdfPageRef 的位置
+    // canvas 和 pdfPageRef 都在同一個 scroll 容器內，scroll 時兩者同步移動，差值不受 scroll 影響
     const pageRef = pdfPageRef.current;
-    let relTop = 0;
-    let relLeft = 0;
-    if (pageRef && mainCanvas) {
-      // 從 canvas 往上累加 offsetTop/offsetLeft，直到 pdfPageRef
-      let el: HTMLElement | null = mainCanvas as HTMLElement;
-      while (el && el !== pageRef) {
-        relTop += el.offsetTop;
-        relLeft += el.offsetLeft;
-        el = el.offsetParent as HTMLElement | null;
-      }
-    } else {
-      const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
-      relTop = canvasRect.top - pageRect.top;
-      relLeft = canvasRect.left - pageRect.left;
-    }
+    const pageRect = pageRef ? pageRef.getBoundingClientRect() : container.getBoundingClientRect();
+    const relTop = canvasRect.top - pageRect.top;
+    const relLeft = canvasRect.left - pageRect.left;
     const newRect = {
       top: relTop,
       left: relLeft,
@@ -1631,8 +1622,21 @@ export default function PdfViewer({
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
+                      // PDF 渲染完成後立即更新 canvas 位置（確保縮放後遮罩對齊）
+                      if (isScalingRef.current) {
+                        // 縮放後渲染完成：更新 rect，再解除 isScaling
+                        updatePdfCanvasRect(0);
+                        setTimeout(() => {
+                          updatePdfCanvasRect(0);
+                          setIsScaling(false);
+                          isScalingRef.current = false;
+                          if (scalingEndTimerRef.current) {
+                            clearTimeout(scalingEndTimerRef.current);
+                            scalingEndTimerRef.current = null;
+                          }
+                        }, 80);
+                      }
                       if (pendingCaptureRef.current) {
-                        // 若仍在縮放中，保留 pending 標記，等縮放結束後再截圖
                         if (isScalingRef.current) return;
                         pendingCaptureRef.current = false;
                         setTimeout(() => captureCurrentPage(), 150);
@@ -1712,9 +1716,22 @@ export default function PdfViewer({
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
-                      // PDF 渲染完成：若有待機截圖請求，且目前不在縮放中，立即執行
+                      // PDF 渲染完成後立即更新 canvas 位置（確保縮放後遮罩對齊）
+                      if (isScalingRef.current) {
+                        // 縮放後渲染完成：更新 rect，再解除 isScaling
+                        updatePdfCanvasRect(0);
+                        setTimeout(() => {
+                          updatePdfCanvasRect(0);
+                          setIsScaling(false);
+                          isScalingRef.current = false;
+                          if (scalingEndTimerRef.current) {
+                            clearTimeout(scalingEndTimerRef.current);
+                            scalingEndTimerRef.current = null;
+                          }
+                        }, 80);
+                      }
+                      // 若有待機截圖請求，且目前不在縮放中，立即執行
                       if (pendingCaptureRef.current) {
-                        // 若仍在縮放中，保留 pending 標記，等縮放結束後再截圖
                         if (isScalingRef.current) return;
                         pendingCaptureRef.current = false;
                         // 稍微延遲一小段確保 canvas 已寫入完成
@@ -1723,7 +1740,6 @@ export default function PdfViewer({
                     }}
                   />
                 </Document>
-                {/* 歷史筆跡圖片層：跟著 PDF canvas 對齊，縮放後自動跟著 */}
                 {/* overlay canvas：永遠顯示（只要 pdfCanvasRect 存在），直接在上面重繪所有筆跡 */}
                 {pdfCanvasRect && (
                   <canvas
