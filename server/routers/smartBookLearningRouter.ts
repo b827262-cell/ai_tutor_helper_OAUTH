@@ -2181,6 +2181,16 @@ ${batchText}
               } // end for modesToGenerate
 
               console.log(`[QuizAutoGen] 章節 ${chapter.id}(${chapter.title}) 考古題 ${report.examSourceCount} 道，新出 ${report.generated} 題，跳過 ${report.skipped} 題`);
+              // 章節完成後即時更新進度（含 totalGenerated）
+              quizGenProgressMap.set(input.bookId, {
+                jobId,
+                status: 'running',
+                current: chapterReports.length,
+                total: allChapters.length,
+                currentChapterTitle: chapter.title,
+                totalGenerated,
+                startedAt: quizGenProgressMap.get(input.bookId)?.startedAt ?? Date.now(),
+              });
             } catch (chapterErr) {
               console.error(`[QuizAutoGen] 章節 ${chapter.id} 生成失敗:`, chapterErr);
               const r = chapterReports.find(r => r.chapterId === chapter.id);
