@@ -3337,6 +3337,67 @@ function BookSettingsDialog({
   // 整理整章重點按鈕開關
   const [enableChapterSummaryBtn, setEnableChapterSummaryBtn] = useState(false);
 
+  // ===== 自訂快捷按鈕 =====
+  const [customBtnDialogOpen, setCustomBtnDialogOpen] = React.useState(false);
+  const [editingCustomBtn, setEditingCustomBtn] = React.useState<any>(null);
+  const [cbLabel, setCbLabel] = React.useState('');
+  const [cbInputType, setCbInputType] = React.useState<'none'|'abcd'|'text'>('abcd');
+  const [cbPromptTemplate, setCbPromptTemplate] = React.useState('');
+  const [cbAbcdLabel, setCbAbcdLabel] = React.useState('');
+  const [cbTextLabel, setCbTextLabel] = React.useState('');
+  const [cbGenerating, setCbGenerating] = React.useState(false);
+
+  const customBtnsQuery = trpc.quickButtonsAdmin.list.useQuery(
+    { bookId: book?.id ?? 0 },
+    { enabled: !!book?.id }
+  );
+  const createCustomBtn = trpc.quickButtonsAdmin.create.useMutation({
+    onSuccess: () => { customBtnsQuery.refetch(); setCustomBtnDialogOpen(false); toast.success('已新增按鈕'); }
+  });
+  const updateCustomBtn = trpc.quickButtonsAdmin.update.useMutation({
+    onSuccess: () => { customBtnsQuery.refetch(); setCustomBtnDialogOpen(false); toast.success('已更新按鈕'); }
+  });
+  const deleteCustomBtn = trpc.quickButtonsAdmin.delete.useMutation({
+    onSuccess: () => { customBtnsQuery.refetch(); toast.success('已刪除按鈕'); }
+  });
+  const generatePromptMutation = trpc.quickButtonsAdmin.generatePrompt.useMutation();
+
+  function openNewCustomBtn() {
+    setEditingCustomBtn(null);
+    setCbLabel('');
+    setCbInputType('abcd');
+    setCbPromptTemplate('');
+    setCbAbcdLabel('請選擇正確答案並輸入題號');
+    setCbTextLabel('');
+    setCustomBtnDialogOpen(true);
+  }
+  function openEditCustomBtn(btn: any) {
+    setEditingCustomBtn(btn);
+    setCbLabel(btn.label);
+    setCbInputType(btn.inputType);
+    setCbPromptTemplate(btn.promptTemplate);
+    setCbAbcdLabel(btn.abcdLabel || '');
+    setCbTextLabel(btn.textLabel || '');
+    setCustomBtnDialogOpen(true);
+  }
+  async function handleGeneratePrompt() {
+    if (!cbLabel) return;
+    setCbGenerating(true);
+    try {
+      const res = await generatePromptMutation.mutateAsync({ label: cbLabel, inputType: cbInputType });
+      setCbPromptTemplate(res.promptTemplate);
+    } catch { toast.error('AI 生成失敗'); }
+    finally { setCbGenerating(false); }
+  }
+  async function handleSaveCustomBtn() {
+    if (!cbLabel || !cbPromptTemplate) { toast.error('請填寫按鈕文字和 prompt 模板'); return; }
+    if (editingCustomBtn) {
+      await updateCustomBtn.mutateAsync({ id: editingCustomBtn.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null });
+    } else {
+      await createCustomBtn.mutateAsync({ bookId: book!.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null });
+    }
+  }
+
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
     { bookId: book?.id },
@@ -3471,6 +3532,7 @@ function BookSettingsDialog({
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
         <DialogHeader className="shrink-0">
@@ -3790,7 +3852,46 @@ function BookSettingsDialog({
             ))}
           </div>
 
-          {/* 功能頁籤開關設定 */}
+          {/* 自訂快捷按鈕管理 */}
+          <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-sm font-medium text-indigo-900">✨ 自訂快捷按鈕</Label>
+                <p className="text-xs text-indigo-600">新增學生按下後可互動填空的快捷按鈕</p>
+              </div>
+              <Button size="sm" variant="outline" className="text-indigo-700 border-indigo-300 bg-white hover:bg-indigo-100" onClick={openNewCustomBtn}>
+                <Plus className="w-3 h-3 mr-1" />新增
+              </Button>
+            </div>
+            {customBtnsQuery.isLoading && <p className="text-xs text-indigo-400">載入中...</p>}
+            {(customBtnsQuery.data ?? []).length === 0 && !customBtnsQuery.isLoading && (
+              <p className="text-xs text-indigo-400">尚未設定自訂按鈕</p>
+            )}
+            {(customBtnsQuery.data ?? []).map((btn: any) => (
+              <div key={btn.id} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-indigo-100">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-medium text-indigo-800 truncate">{btn.label}</span>
+                  <span className="text-xs text-indigo-400">{btn.inputType === 'abcd' ? '🗒 選項+題號' : btn.inputType === 'text' ? '✏️ 文字輸入' : '⚡ 直接發送'}</span>
+                  {btn.isEnabled === 0 && <span className="text-xs text-gray-400">（已停用）</span>}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Switch
+                    checked={btn.isEnabled !== 0}
+                    onCheckedChange={v => updateCustomBtn.mutate({ id: btn.id, isEnabled: v })}
+                    className="scale-75 origin-right"
+                  />
+                  <button type="button" className="text-indigo-500 hover:text-indigo-700 p-1" onClick={() => openEditCustomBtn(btn)}>
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" className="text-red-400 hover:text-red-600 p-1" onClick={() => { if (confirm('確定刪除這個按鈕？')) deleteCustomBtn.mutate({ id: btn.id }); }}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* 功能頁簽開關設定 */}
           <div className="rounded-lg border border-green-100 bg-green-50 px-4 py-3 space-y-2">
             <Label className="text-sm font-medium text-green-900">📱 功能頁籤設定</Label>
             <p className="text-xs text-green-600">選擇要顯示給學生的功能頁籤（隔藏未使用的功能）</p>
@@ -3920,6 +4021,89 @@ function BookSettingsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {/* 自訂快捷按鈕新增/編輯 Dialog */}
+    <Dialog open={customBtnDialogOpen} onOpenChange={v => !v && setCustomBtnDialogOpen(false)}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{editingCustomBtn ? '編輯自訂按鈕' : '新增自訂按鈕'}</DialogTitle>
+          <DialogDescription>設定學生將看到的快捷按鈕內容</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {/* 按鈕文字 */}
+          <div>
+            <Label className="text-sm font-medium">按鈕文字</Label>
+            <Input value={cbLabel} onChange={e => setCbLabel(e.target.value)} placeholder="如：我對答案有病問" className="mt-1" />
+          </div>
+          {/* 輸入類型 */}
+          <div>
+            <Label className="text-sm font-medium">互動類型</Label>
+            <Select value={cbInputType} onValueChange={v => setCbInputType(v as any)}>
+              <SelectTrigger className="mt-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="abcd">🗒 ABCD 選項 + 題號（學生選正確答案並輸入題號）</SelectItem>
+                <SelectItem value="text">✏️ 文字輸入（學生自行填寫內容）</SelectItem>
+                <SelectItem value="none">⚡ 直接發送（按下即直接送給 AI）</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {/* ABCD 說明文字 */}
+          {cbInputType === 'abcd' && (
+            <div>
+              <Label className="text-sm font-medium">對話框說明文字</Label>
+              <Input value={cbAbcdLabel} onChange={e => setCbAbcdLabel(e.target.value)} placeholder="請選擇正確答案並輸入題號" className="mt-1" />
+            </div>
+          )}
+          {/* 文字輸入說明 */}
+          {cbInputType === 'text' && (
+            <div>
+              <Label className="text-sm font-medium">輸入框說明文字</Label>
+              <Input value={cbTextLabel} onChange={e => setCbTextLabel(e.target.value)} placeholder="請輸入您的問題" className="mt-1" />
+            </div>
+          )}
+          {/* Prompt 模板 */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <Label className="text-sm font-medium">Prompt 模板</Label>
+              <button
+                type="button"
+                className="text-xs text-indigo-600 hover:text-indigo-800 flex items-center gap-1 disabled:opacity-50"
+                onClick={handleGeneratePrompt}
+                disabled={!cbLabel || cbGenerating}
+              >
+                {cbGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                AI 自動生成
+              </button>
+            </div>
+            <Textarea
+              value={cbPromptTemplate}
+              onChange={e => setCbPromptTemplate(e.target.value)}
+              placeholder={cbInputType === 'abcd' ? '如：請問第 {questionNum} 題答案為何是 {answer}？以及為何其他選項是錯的？' : cbInputType === 'text' ? '如：{userInput}' : '如：請整理這頁的重點內容'}
+              className="text-sm min-h-[80px]"
+            />
+            {cbInputType === 'abcd' && (
+              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>{questionNum}</code>（題號）、<code>{answer}</code>（正確答案）</p>
+            )}
+            {cbInputType === 'text' && (
+              <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>{userInput}</code>（學生輸入的文字）</p>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setCustomBtnDialogOpen(false)}>取消</Button>
+          <Button
+            onClick={handleSaveCustomBtn}
+            disabled={createCustomBtn.isPending || updateCustomBtn.isPending}
+          >
+            {(createCustomBtn.isPending || updateCustomBtn.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+            {editingCustomBtn ? '更新' : '新增'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 

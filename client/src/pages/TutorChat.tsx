@@ -2944,6 +2944,87 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   };
 
+  // ===== 自訂快捷按鈕 =====
+  // 解析快捷按鈕開關（從 quickButtonConfig 讀取）
+  const qbc = React.useMemo(() => {
+    const raw = (selectedBook as any)?.quickButtonConfig;
+    try { return typeof raw === 'string' ? (JSON.parse(raw) || {}) : (raw && typeof raw === 'object' ? raw : {}); } catch { return {}; }
+  }, [selectedBook]);
+  const isQuickBtnVisible = (key: string, defaultOn: boolean) => qbc[key] ?? defaultOn;
+
+  // 自訂按鈕查詢
+  const customBtnsQuery = trpc.quickButtons.list.useQuery(
+    { bookId: bookId },
+    { enabled: bookId > 0 }
+  );
+  const customQuickButtons = (customBtnsQuery.data ?? []).filter((b: any) => b.isEnabled !== 0);
+
+  // ABCD 互動對話框 state
+  const [abcdDialogBtn, setAbcdDialogBtn] = React.useState<any>(null); // 目前對話中的按鈕
+  const [abcdQuestionNum, setAbcdQuestionNum] = React.useState('');
+  const [abcdAnswer, setAbcdAnswer] = React.useState('');
+  // 文字輸入對話框 state
+  const [textDialogBtn, setTextDialogBtn] = React.useState<any>(null);
+  const [textDialogInput, setTextDialogInput] = React.useState('');
+
+  function handleCustomBtnClick(btn: any) {
+    if (btn.inputType === 'abcd') {
+      setAbcdDialogBtn(btn);
+      setAbcdQuestionNum('');
+      setAbcdAnswer('');
+    } else if (btn.inputType === 'text') {
+      setTextDialogBtn(btn);
+      setTextDialogInput('');
+    } else {
+      // 直接發送
+      sendCustomBtnPrompt(btn.promptTemplate);
+    }
+  }
+
+  function buildAbcdPrompt(template: string, questionNum: string, answer: string): string {
+    return template
+      .replace(/\{questionNum\}/g, questionNum)
+      .replace(/\{answer\}/g, answer);
+  }
+
+  function buildTextPrompt(template: string, userInput: string): string {
+    return template.replace(/\{userInput\}/g, userInput);
+  }
+
+  function sendCustomBtnPrompt(prompt: string) {
+    if (!prompt.trim() || isAsking) return;
+    setChatInput('');
+    setChatMessages(prev => [...prev,
+      { role: 'user', content: prompt, createdAt: Date.now() },
+      { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+    ]);
+    setIsAsking(true);
+    const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+    askMutation.mutate({
+      bookId,
+      chapterId: selectedChapterId ?? undefined,
+      question: prompt,
+      history,
+      page: currentPage,
+      personaId: selectedPersonaId ?? undefined,
+      bookTitle: selectedBook?.title ?? undefined,
+    });
+  }
+
+  function handleAbcdConfirm() {
+    if (!abcdQuestionNum || !abcdAnswer || !abcdDialogBtn) return;
+    const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+    setAbcdDialogBtn(null);
+    sendCustomBtnPrompt(prompt);
+  }
+
+  function handleTextInputConfirm() {
+    if (!textDialogInput.trim() || !textDialogBtn) return;
+    const prompt = buildTextPrompt(textDialogBtn.promptTemplate, textDialogInput.trim());
+    setTextDialogBtn(null);
+    sendCustomBtnPrompt(prompt);
+  }
+
   // 解析第＿題功能
   const [isSolveQuestionOpen, setIsSolveQuestionOpen] = React.useState(false);
   const [solveQuestionNumber, setSolveQuestionNumber] = React.useState('');
@@ -5072,9 +5153,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
-                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary' },
-                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example' },
-              ].map(({ label, q, quickType }) => (
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary', configKey: 'showSummary', defaultOn: true },
+                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example', configKey: 'showExample', defaultOn: true },
+              ].filter(({ configKey, defaultOn }) => isQuickBtnVisible(configKey, defaultOn)).map(({ label, q, quickType }) => (
                 <button
                   key={label}
                   className="text-xs px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-40 whitespace-nowrap font-medium"
@@ -5144,6 +5225,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 </button>
               )}
               {/* 本章有考題？按鈕 */}
+              {isQuickBtnVisible('showChapterQuiz', true) && (
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"
                 disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
@@ -5152,7 +5234,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {isLoadingChapterQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📖 '}
                 本章有考題？
               </button>
+              )}
               {/* 📝 解析第＿題按鈕 */}
+              {isQuickBtnVisible('showSolveQuestion', false) && (
               <button
                 className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
                   isSolveQuestionOpen
@@ -5169,7 +5253,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {isSolvingQuestion ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '📝 '}
                 解析第＿題
               </button>
+              )}
               {/* 🔍 關鍵字找考題按鈕 */}
+              {isQuickBtnVisible('showKeywordSearch', true) && (
               <button
                 className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
                   isKeywordSearchOpen
@@ -5185,6 +5271,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 {isLoadingKeywordQuiz ? <Loader2 className="w-3 h-3 animate-spin inline mr-1" /> : '🔍 '}
                 關鍵字找考題
               </button>
+              )}
+              {/* 自訂快捷按鈕 */}
+              {customQuickButtons.map((btn: any) => (
+                <button
+                  key={btn.id}
+                  className="text-xs px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700 hover:bg-indigo-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-indigo-200"
+                  disabled={isAsking}
+                  onClick={() => handleCustomBtnClick(btn)}
+                >{btn.label}</button>
+              ))}
             </div>
             {/* 解析第＿題數字鍵盤 */}
             {isSolveQuestionOpen && (
@@ -5293,6 +5389,78 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                     >關閉</button>
                   </div>
                   <div className="text-[10px] text-teal-500">提示：可直接貼上截圖，AI 自動提取關鍵字</div>
+                </div>
+              </div>
+            )}
+            {/* ABCD 互動對話框 */}
+            {abcdDialogBtn && (
+              <div className="px-3 pb-2 flex-shrink-0">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs text-indigo-700 font-medium">{abcdDialogBtn.abcdLabel || '請選擇正確答案並輸入題號'}</div>
+                    <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAbcdDialogBtn(null)}>關閉</button>
+                  </div>
+                  {/* 題號輸入 */}
+                  <div>
+                    <div className="text-xs text-indigo-600 mb-1">第幾題？</div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 text-center text-2xl font-bold text-indigo-700 bg-white rounded-lg border border-indigo-200 py-2 min-h-[44px]">
+                        {abcdQuestionNum || <span className="text-indigo-300 text-base">---</span>}
+                      </div>
+                      <button className="text-xs text-muted-foreground hover:text-destructive px-2 py-1" onClick={() => setAbcdQuestionNum('')}>清除</button>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1 mt-1">
+                      {['1','2','3','4','5','6','7','8','9','0'].map(n => (
+                        <button key={n} className="py-2 rounded-lg bg-white border border-indigo-200 text-sm font-medium text-indigo-700 hover:bg-indigo-100 active:bg-indigo-200"
+                          onClick={() => setAbcdQuestionNum(prev => prev.length < 3 ? prev + n : prev)}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {/* ABCD 選項 */}
+                  <div>
+                    <div className="text-xs text-indigo-600 mb-1">正確答案？</div>
+                    <div className="flex gap-2">
+                      {['A','B','C','D'].map(opt => (
+                        <button key={opt}
+                          className={`flex-1 py-2 rounded-lg text-sm font-bold border transition-colors ${
+                            abcdAnswer === opt
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                          }`}
+                          onClick={() => setAbcdAnswer(opt)}>{opt}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    className="w-full py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+                    disabled={!abcdQuestionNum || !abcdAnswer}
+                    onClick={handleAbcdConfirm}
+                  >發送給 AI 解析</button>
+                </div>
+              </div>
+            )}
+            {/* 文字輸入對話框 */}
+            {textDialogBtn && (
+              <div className="px-3 pb-2 flex-shrink-0">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs text-indigo-700 font-medium">{textDialogBtn.textLabel || '請輸入內容'}</div>
+                    <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setTextDialogBtn(null)}>關閉</button>
+                  </div>
+                  <input
+                    type="text"
+                    className="w-full text-xs rounded-lg border border-indigo-200 bg-white px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                    placeholder="請輸入..."
+                    value={textDialogInput}
+                    onChange={e => setTextDialogInput(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') handleTextInputConfirm(); }}
+                    autoFocus
+                  />
+                  <button
+                    className="w-full py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+                    disabled={!textDialogInput.trim()}
+                    onClick={handleTextInputConfirm}
+                  >發送給 AI</button>
                 </div>
               </div>
             )}

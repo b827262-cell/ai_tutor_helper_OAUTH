@@ -4150,3 +4150,23 @@ export const pdfAnswerMasks = mysqlTable("pdf_answer_masks", {
 ]);
 export type PdfAnswerMask = typeof pdfAnswerMasks.$inferSelect;
 export type InsertPdfAnswerMask = typeof pdfAnswerMasks.$inferInsert;
+
+// 自訂快捷按鈕（管理員為每本書設定，學生按下後互動填空送 AI）
+export const smartBookQuickButtons = mysqlTable("smart_book_quick_buttons", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  label: varchar("label", { length: 100 }).notNull(),
+  // inputType: none=直接送, abcd=彈出ABCD+題號, text=彈出文字輸入
+  inputType: mysqlEnum("input_type", ['none', 'abcd', 'text']).default('none').notNull(),
+  promptTemplate: text("prompt_template").notNull(),
+  abcdLabel: varchar("abcd_label", { length: 200 }),
+  textLabel: varchar("text_label", { length: 200 }),
+  sortOrder: int("sort_order").default(0).notNull(),
+  isEnabled: tinyint("is_enabled").default(1).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("sbqb_bookId_idx").on(table.bookId),
+]);
+export type SmartBookQuickButton = typeof smartBookQuickButtons.$inferSelect;
+export type InsertSmartBookQuickButton = typeof smartBookQuickButtons.$inferInsert;

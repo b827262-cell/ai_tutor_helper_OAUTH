@@ -1093,6 +1093,7 @@ export const tutorPublicRouter = router({
           purchaseGiftCredits: smartBooks.purchaseGiftCredits,
           contentType: smartBooks.contentType,
           memberJoinUrl: smartBooks.memberJoinUrl,
+          quickButtonConfig: smartBooks.quickButtonConfig,
         })
         .from(tutorSubjectBooks)
         .innerJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
@@ -1116,11 +1117,12 @@ export const tutorPublicRouter = router({
         processingStatus: smartBooks.processingStatus,
         purchaseUrl: smartBooks.purchaseUrl,
         purchaseGiftCredits: smartBooks.purchaseGiftCredits,
-        contentType: smartBooks.contentType,
-        memberJoinUrl: smartBooks.memberJoinUrl,
-      })
-      .from(smartBooks)
-      .where(publicCondition)
+          contentType: smartBooks.contentType,
+          memberJoinUrl: smartBooks.memberJoinUrl,
+          quickButtonConfig: smartBooks.quickButtonConfig,
+        })
+        .from(smartBooks)
+        .where(publicCondition)
       .orderBy(asc(smartBooks.createdAt));
     return books.filter(b => b.processingStatus === 'ready');
   }),
