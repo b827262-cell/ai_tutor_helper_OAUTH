@@ -74,6 +74,7 @@ import {
   MapPin,
   Eraser,
   ArrowUpDown,
+  Copy,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
@@ -3369,6 +3370,14 @@ function BookSettingsDialog({
     onSuccess: () => { customBtnsQuery.refetch(); toast.success('已刪除按鈕'); }
   });
   const generatePromptMutation = trpc.quickButtonsAdmin.generatePrompt.useMutation();
+  const applyToBooksMutation = trpc.quickButtonsAdmin.applyToBooks.useMutation({
+    onSuccess: (data) => { toast.success(`已套用到 ${data.copiedTo} 本書`); setApplyBooksDialogOpen(false); setSelectedApplyBookIds([]); },
+    onError: (e) => toast.error('套用失敗：' + e.message),
+  });
+  const [applyBooksDialogOpen, setApplyBooksDialogOpen] = useState(false);
+  const [selectedApplyBookIds, setSelectedApplyBookIds] = useState<number[]>([]);
+  // 取得所有書本列表（用於選擇套用目標）
+  const allBooksQuery = trpc.smartBookAdmin.list.useQuery(undefined, { enabled: applyBooksDialogOpen });
 
   function openNewCustomBtn() {
     setEditingCustomBtn(null);
@@ -3867,9 +3876,16 @@ function BookSettingsDialog({
                 <Label className="text-sm font-medium text-indigo-900">✨ 自訂快捷按鈕</Label>
                 <p className="text-xs text-indigo-600">新增學生按下後可互動填空的快捷按鈕</p>
               </div>
-              <Button size="sm" variant="outline" className="text-indigo-700 border-indigo-300 bg-white hover:bg-indigo-100" onClick={openNewCustomBtn}>
-                <Plus className="w-3 h-3 mr-1" />新增
-              </Button>
+              <div className="flex gap-1">
+                {(customBtnsQuery.data ?? []).length > 0 && (
+                  <Button size="sm" variant="outline" className="text-purple-700 border-purple-300 bg-white hover:bg-purple-100 text-xs" onClick={() => setApplyBooksDialogOpen(true)}>
+                    <Copy className="w-3 h-3 mr-1" />套用到其他書
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" className="text-indigo-700 border-indigo-300 bg-white hover:bg-indigo-100" onClick={openNewCustomBtn}>
+                  <Plus className="w-3 h-3 mr-1" />新增
+                </Button>
+              </div>
             </div>
             {customBtnsQuery.isLoading && <p className="text-xs text-indigo-400">載入中...</p>}
             {(customBtnsQuery.data ?? []).length === 0 && !customBtnsQuery.isLoading && (
@@ -4025,6 +4041,51 @@ function BookSettingsDialog({
           <Button onClick={handleSave} disabled={updateBook.isPending || uploadingCover}>
             {(updateBook.isPending || uploadingCover) ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
             儲存設定
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    {/* 套用到其他書本 Dialog */}
+    <Dialog open={applyBooksDialogOpen} onOpenChange={v => !v && setApplyBooksDialogOpen(false)}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>套用到其他書本</DialogTitle>
+          <DialogDescription>選擇要將目前自訂按鈕複製到哪些書本（會覆蓋目標書本的自訂按鈕）</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2 max-h-64 overflow-y-auto py-2">
+          {allBooksQuery.isLoading && <p className="text-sm text-gray-400">載入中...</p>}
+          {(allBooksQuery.data ?? []).filter((b: any) => b.id !== book?.id).map((b: any) => (
+            <label key={b.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-2 py-1">
+              <Checkbox
+                checked={selectedApplyBookIds.includes(b.id)}
+                onCheckedChange={v => setSelectedApplyBookIds(prev =>
+                  v ? [...prev, b.id] : prev.filter(id => id !== b.id)
+                )}
+              />
+              <span className="text-sm truncate">{b.title}</span>
+            </label>
+          ))}
+          {!allBooksQuery.isLoading && (allBooksQuery.data ?? []).filter((b: any) => b.id !== book?.id).length === 0 && (
+            <p className="text-sm text-gray-400">沒有其他書本</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2 border-t pt-2">
+          <Button size="sm" variant="ghost" className="text-xs" onClick={() => {
+            const others = (allBooksQuery.data ?? []).filter((b: any) => b.id !== book?.id).map((b: any) => b.id);
+            setSelectedApplyBookIds(others);
+          }}>全選</Button>
+          <Button size="sm" variant="ghost" className="text-xs" onClick={() => setSelectedApplyBookIds([])}>取消全選</Button>
+          <span className="text-xs text-gray-400 ml-auto">已選 {selectedApplyBookIds.length} 本</span>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setApplyBooksDialogOpen(false)}>取消</Button>
+          <Button
+            onClick={() => applyToBooksMutation.mutate({ bookId: book!.id, targetBookIds: selectedApplyBookIds })}
+            disabled={selectedApplyBookIds.length === 0 || applyToBooksMutation.isPending}
+          >
+            {applyToBooksMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+            套用到 {selectedApplyBookIds.length} 本書
           </Button>
         </DialogFooter>
       </DialogContent>

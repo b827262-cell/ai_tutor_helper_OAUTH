@@ -89,6 +89,43 @@ export const quickButtonsAdminRouter = router({
       return { success: true };
     }),
 
+  // 套用到指定書本：把這本書的自訂按鈕複製到選定的書本
+  applyToBooks: adminProcedure
+    .input(z.object({ bookId: z.number(), targetBookIds: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 取得來源書本的所有按鈕
+      const sourceButtons = await db
+        .select()
+        .from(smartBookQuickButtons)
+        .where(eq(smartBookQuickButtons.bookId, input.bookId))
+        .orderBy(asc(smartBookQuickButtons.sortOrder), asc(smartBookQuickButtons.id));
+      if (sourceButtons.length === 0) return { success: true, copiedTo: 0 };
+      const now = Date.now();
+      for (const targetBookId of input.targetBookIds) {
+        if (targetBookId === input.bookId) continue;
+        // 刪除目標書本的舊自訂按鈕
+        await db.delete(smartBookQuickButtons).where(eq(smartBookQuickButtons.bookId, targetBookId));
+        // 複製來源書本的按鈕
+        for (const btn of sourceButtons) {
+          await db.insert(smartBookQuickButtons).values({
+            bookId: targetBookId,
+            label: btn.label,
+            inputType: btn.inputType,
+            promptTemplate: btn.promptTemplate,
+            abcdLabel: btn.abcdLabel,
+            textLabel: btn.textLabel,
+            sortOrder: btn.sortOrder,
+            isEnabled: btn.isEnabled,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+      return { success: true, copiedTo: input.targetBookIds.length };
+    }),
+
   // AI 根據按鈕文字自動產生 prompt template
   generatePrompt: adminProcedure
     .input(z.object({
