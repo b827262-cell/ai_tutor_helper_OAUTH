@@ -163,6 +163,33 @@ function SetList({ onSelect }: { onSelect: (id: number) => void }) {
 }
 
 // =============================================
+// 解題書參考提示元件
+// =============================================
+function SolveBookRefHint({ bankSetId, questionNo }: { bankSetId: number; questionNo: number }) {
+  const { data, isLoading } = trpc.questionBankAdmin.findSolveBookRef.useQuery(
+    { bankSetId, questionNo },
+    { enabled: questionNo > 0 }
+  );
+  if (isLoading) return (
+    <div style={{ fontSize: 12, color: 'var(--muted-foreground)', padding: '6px 0', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ animation: 'spin 1s linear infinite', display: 'inline-block' }}>⌛</span>
+      <span>正在尋找解題書參考...</span>
+    </div>
+  );
+  if (!data) return (
+    <div style={{ fontSize: 12, color: 'var(--muted-foreground)', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+      📚 解析請同學自行到解題書查看
+    </div>
+  );
+  return (
+    <div style={{ fontSize: 12, padding: '8px 10px', borderTop: '1px solid var(--border)', background: '#fefce8', borderRadius: 6, color: '#92400e' }}>
+      📚 解析請參考《{data.solveBookTitle}》第 {data.questionNo} 題
+      {data.pdfPage ? <span style={{ marginLeft: 8, color: '#78716c' }}>(第 {data.pdfPage} 頁)</span> : null}
+    </div>
+  );
+}
+
+// =============================================
 // 題庫集詳情（上傳 PDF + 辨識 + 審核）
 // =============================================
 function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
@@ -477,10 +504,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                   <p style={{ fontSize: 11, color: 'var(--muted-foreground)', marginTop: 4 }}>點左側圓鈕選擇正確答案（綠色框）</p>
                 </div>
               )}
-              {/* 解析請到書本查看 */}
-              <div style={{ fontSize: 12, color: 'var(--muted-foreground)', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
-                📚 解析請到書本查看
-              </div>
+              {/* 解析：自動尋找解題書參考 */}
+              <SolveBookRefHint bankSetId={setId} questionNo={splitEditQ?.questionNo || 0} />
             </div>
           </div>
         </div>

@@ -15,6 +15,10 @@ import {
   questionBankBookLinks,
   questionBankPracticeRecords,
   smartBooks,
+  smartSolveBooks,
+  smartSolveSessions,
+  smartSolveBookRelations,
+  smartSolveQuestions,
 } from "../../drizzle/schema";
 import { eq, and, inArray, desc, asc, sql, ne } from "drizzle-orm";
 
@@ -615,6 +619,78 @@ export const questionBankAdminRouter = {
         .leftJoin(smartBooks, eq(questionBankBookLinks.bookId, smartBooks.id))
         .where(eq(questionBankBookLinks.bankSetId, input.bankSetId));
       return rows;
+    }),
+
+  // 根據題庫集的 examYear+examName 和題號，找到對應解題書的場次參考
+  findSolveBookRef: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      questionNo: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return null;
+
+      // 1. 取得題庫集的 examYear + examName
+      const [bankSet] = await db.select({
+        examYear: questionBankSets.examYear,
+        examName: questionBankSets.examName,
+      }).from(questionBankSets).where(eq(questionBankSets.id, input.bankSetId));
+      if (!bankSet?.examYear || !bankSet?.examName) return null;
+
+      // 2. 取得關聯書本的 bookId 清單
+      const bookLinks = await db.select({ bookId: questionBankBookLinks.bookId })
+        .from(questionBankBookLinks)
+        .where(eq(questionBankBookLinks.bankSetId, input.bankSetId));
+      if (!bookLinks.length) return null;
+      const bookIds = bookLinks.map(l => l.bookId);
+
+      // 3. 找到這些書本關聯的解題書
+      const solveBookRels = await db.select({
+        solveBookId: smartSolveBookRelations.solveBookId,
+        solveBookTitle: smartSolveBooks.title,
+      })
+        .from(smartSolveBookRelations)
+        .leftJoin(smartSolveBooks, eq(smartSolveBookRelations.solveBookId, smartSolveBooks.id))
+        .where(inArray(smartSolveBookRelations.smartBookId, bookIds));
+      if (!solveBookRels.length) return null;
+
+      // 4. 在這些解題書中找到符合 examYear+examName 的場次
+      const solveBookIds = solveBookRels.map(r => r.solveBookId);
+      const examTitlePattern = `${bankSet.examYear}年${bankSet.examName}`;
+      const sessions = await db.select({
+        id: smartSolveSessions.id,
+        title: smartSolveSessions.title,
+        solveBookId: smartSolveSessions.solveBookId,
+      })
+        .from(smartSolveSessions)
+        .where(and(
+          inArray(smartSolveSessions.solveBookId, solveBookIds),
+          sql`${smartSolveSessions.title} LIKE ${'%' + examTitlePattern + '%'}`
+        ));
+      if (!sessions.length) return null;
+
+      // 5. 找到對應的解題書名稱
+      const session = sessions[0];
+      const solveBook = solveBookRels.find(r => r.solveBookId === session.solveBookId);
+
+      // 6. 查詢對應題號的 pdfPage
+      const [solveQ] = await db.select({
+        pdfPage: smartSolveQuestions.pdfPage,
+      })
+        .from(smartSolveQuestions)
+        .where(and(
+          eq(smartSolveQuestions.sessionId, session.id),
+          eq(smartSolveQuestions.questionNumber, input.questionNo)
+        ))
+        .limit(1);
+
+      return {
+        solveBookTitle: solveBook?.solveBookTitle || '解題書',
+        sessionTitle: session.title,
+        questionNo: input.questionNo,
+        pdfPage: solveQ?.pdfPage ?? null,
+      };
     }),
 };
 
