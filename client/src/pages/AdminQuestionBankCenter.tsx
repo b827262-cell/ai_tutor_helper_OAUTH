@@ -477,16 +477,9 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                   <p style={{ fontSize: 11, color: 'var(--muted-foreground)', marginTop: 4 }}>點左側圓鈕選擇正確答案（綠色框）</p>
                 </div>
               )}
-              {/* 解析 */}
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-foreground)', marginBottom: 4 }}>解析</div>
-                <textarea
-                  value={splitExplanation}
-                  onChange={e => setSplitExplanation(e.target.value)}
-                  placeholder="輸入解析內容（可空白）..."
-                  rows={4}
-                  style={{ width: '100%', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', background: 'var(--background)', color: 'var(--foreground)', resize: 'vertical', outline: 'none', fontFamily: 'inherit' }}
-                />
+              {/* 解析請到書本查看 */}
+              <div style={{ fontSize: 12, color: 'var(--muted-foreground)', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+                📚 解析請到書本查看
               </div>
             </div>
           </div>
