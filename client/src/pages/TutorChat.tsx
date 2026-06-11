@@ -1204,6 +1204,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   // 題庫中心（新）相關 state
   const [qbSelectedBookId, setQbSelectedBookId] = useState<number | null>(null);
   const [qbSelectedCategory, setQbSelectedCategory] = useState<{ examName: string | null; label: string; count: number } | null>(null);
+  const [qbSelectedYear, setQbSelectedYear] = useState<string | null>(null); // 選中的年度
   const [qbPracticeCount, setQbPracticeCount] = useState<number | 'all'>(20);
   const [qbPracticeMode, setQbPracticeMode] = useState<'select' | 'practice'>('select');
   const [qbPracticeQuestions, setQbPracticeQuestions] = useState<any[]>([]);
@@ -1414,16 +1415,27 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     undefined,
     { enabled: sourceMode === 'linked_exam' }
   );
-  // 題庫中心（新）：依選中題庫集取得考試類別（依 examName+examYear 分組）
-  const { data: qbCategories = [], isLoading: qbCategoriesLoading } = trpc.questionBankCenter.getExamCategoriesBySet.useQuery(
+  // 題庫中心（新）：依選中題庫集取得考試類別（依年度+考試名稱兩層分組）
+  const { data: qbCategoriesData, isLoading: qbCategoriesLoading } = trpc.questionBankCenter.getExamCategoriesBySet.useQuery(
     { bankSetId: qbSelectedBookId ?? 0 },
     { enabled: sourceMode === 'linked_exam' && !!qbSelectedBookId }
   );
+  // 從兩層結構中取得當前年度的考試列表
+  const qbYears = (qbCategoriesData as any)?.years ?? [];
+  const qbYearExams = qbSelectedYear
+    ? (qbYears.find((y: any) => y.year === qbSelectedYear)?.exams ?? [])
+    : [];
   // 題庫中心（新）：取得選中考試類別的題目（用於開始練習）
+  // 實際用於查詢的 examName：選了特定考試就用考試名稱，只選了年度就用年度前綴筛選
+  const qbEffectiveExamName = qbSelectedCategory?.examName
+    ? qbSelectedCategory.examName
+    : qbSelectedYear
+      ? qbSelectedYear  // 年度前綴，後端用 LIKE "114%" 筛選
+      : undefined;
   const qbQsQuery = trpc.questionBankCenter.getLinkedSets.useQuery(
     {
       bankSetId: qbSelectedBookId ?? 0,
-      examName: qbSelectedCategory?.examName ?? undefined,
+      examName: qbEffectiveExamName,
       limit: typeof qbPracticeCount === 'number' ? qbPracticeCount : 999,
     },
     { enabled: false }
@@ -2350,33 +2362,29 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                   )}
                 </div>
 
-                {/* 層二：選考試類別 */}
+                {/* 層二：選年度 */}
                 {qbSelectedBookId && (
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">📝 選擇考試類別</label>
+                    <label className="text-sm font-semibold text-foreground">📅 選擇年度</label>
                     {qbCategoriesLoading ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                         <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
                       </div>
-                    ) : (qbCategories as any[]).length <= 1 ? (
+                    ) : qbYears.length === 0 ? (
                       <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目</div>
                     ) : (
                       <select
-                        value={qbSelectedCategory ? (qbSelectedCategory.examName ?? '__null__') : ''}
+                        value={qbSelectedYear ?? ''}
                         onChange={e => {
-                          if (!e.target.value) { setQbSelectedCategory(null); return; }
-                          const en = e.target.value === '__null__' ? null : e.target.value;
-                          const found = (qbCategories as any[]).find((c: any) => c.examName === en);
-                          setQbSelectedCategory(found ? { examName: found.examName, label: found.label, count: found.count } : null);
+                          setQbSelectedYear(e.target.value || null);
+                          setQbSelectedCategory(null); // 切換年度時重置考試選擇
                         }}
-                        size={1}
                         className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-                        style={{ position: 'relative', zIndex: 10 }}
                       >
-                        <option value="">— 請選擇考試類別 —</option>
-                        {(qbCategories as any[]).map((c: any, i: number) => (
-                          <option key={i} value={c.examName ?? '__null__'}>
-                            {c.label}
+                        <option value="">— 請選擇年度 —</option>
+                        {qbYears.map((y: any) => (
+                          <option key={y.year} value={y.year}>
+                            {y.year} 年（{y.totalCount} 題）
                           </option>
                         ))}
                       </select>
@@ -2384,8 +2392,31 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                   </div>
                 )}
 
-                {/* 層三：每次練習題數 */}
-                {qbSelectedCategory && (
+                {/* 層三：選考試名稱 */}
+                {qbSelectedYear && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold text-foreground">📝 選擇考試類別</label>
+                    <select
+                      value={qbSelectedCategory?.examName ?? ''}
+                      onChange={e => {
+                        if (!e.target.value) { setQbSelectedCategory(null); return; }
+                        const found = qbYearExams.find((ex: any) => ex.examName === e.target.value);
+                        setQbSelectedCategory(found ? { examName: found.examName, label: `${found.examName}（${found.count}題）`, count: found.count } : null);
+                      }}
+                      className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    >
+                      <option value="">— 全部（{qbYears.find((y: any) => y.year === qbSelectedYear)?.totalCount ?? 0}題）—</option>
+                      {qbYearExams.map((ex: any) => (
+                        <option key={ex.examName} value={ex.examName}>
+                          {ex.examName}（{ex.count}題）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* 層四：每次練習題數 */}
+                {qbSelectedYear && (
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-foreground">🎯 每次練習題數</label>
                     <div className="flex items-center gap-2">
@@ -2413,7 +2444,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 )}
 
                 {/* 開始練習按鈕 */}
-                {qbSelectedCategory && (
+                {qbSelectedYear && (
                   <button
                     disabled={qbStarting}
                     onClick={async () => {
@@ -2467,6 +2498,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           setQbVariationQ(null);
                           setQbVariationSelected(null);
                           setQbVariationSubmitted(false);
+                          // 不重置年度和考試類別，方便繼續練習
                         }}
                         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                       >

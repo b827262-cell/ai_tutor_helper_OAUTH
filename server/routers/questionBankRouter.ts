@@ -518,31 +518,40 @@ export const questionBankStudentRouter = {
           eq(questionBankQuestions.bankSetId, input.bankSetId),
           eq(questionBankQuestions.status, 'approved')
         ));
-      // 提取考試名稱：去掉「 第N題」後綴
+      // 提取考試名稱：去掉「 第N題」後綴，並按年度分組
+      // 結構：{ year: string, exams: { examName: string, count: number }[] }
       const examNameMap = new Map<string, number>();
       let totalCount = 0;
       for (const r of rows) {
         totalCount++;
-        const sl = r.sourceLabel ?? '';
+        const sl = (r.sourceLabel ?? '').trim();
+        if (!sl) continue; // 跳過空的 sourceLabel
         // 去掉「 第N題」後綴，取考試名稱
-        const examName = sl.replace(/\s*第\d+題$/, '').trim() || '未分類';
+        const examName = sl.replace(/\s*第\d+題$/, '').trim();
+        if (!examName) continue;
         examNameMap.set(examName, (examNameMap.get(examName) ?? 0) + 1);
       }
-      // 按考試名稱排序（年份降序，同年份按名稱升序）
-      const sorted = Array.from(examNameMap.entries()).sort((a, b) => {
-        const yearA = parseInt(a[0].match(/^(\d+)/)?.[1] ?? '0');
-        const yearB = parseInt(b[0].match(/^(\d+)/)?.[1] ?? '0');
-        if (yearB !== yearA) return yearB - yearA;
-        return a[0].localeCompare(b[0], 'zh-TW');
-      });
-      return [
-        { examName: null, count: totalCount, label: `全部（${totalCount}題）` },
-        ...sorted.map(([name, count]) => ({
-          examName: name,
-          count,
-          label: `${name}（${count}題）`,
+      // 提取年度並分組
+      const yearMap = new Map<string, { examName: string; count: number }[]>();
+      for (const [examName, count] of examNameMap.entries()) {
+        const yearMatch = examName.match(/^(\d+)/);
+        const year = yearMatch ? yearMatch[1] : '其他';
+        if (!yearMap.has(year)) yearMap.set(year, []);
+        yearMap.get(year)!.push({ examName, count });
+      }
+      // 年度降序排列，同年度內按考試名稱升序
+      const years = Array.from(yearMap.entries()).sort((a, b) => parseInt(b[0]) - parseInt(a[0]));
+      for (const [, exams] of years) {
+        exams.sort((a, b) => a.examName.localeCompare(b.examName, 'zh-TW'));
+      }
+      return {
+        totalCount,
+        years: years.map(([year, exams]) => ({
+          year,
+          totalCount: exams.reduce((s, e) => s + e.count, 0),
+          exams,
         })),
-      ];
+      };
     }),
 
   // 取得題庫集內指定類別的題目（供練習）
@@ -561,8 +570,15 @@ export const questionBankStudentRouter = {
         eq(questionBankQuestions.status, 'approved'),
       ];
       if (input.examName) {
-        // 用 LIKE 查詢：sourceLabel 以 examName 開頭
-        conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.examName + ' %'}`);
+        // 判斷是年度前綴（純數字）還是完整考試名稱
+        const isYearOnly = /^\d+$/.test(input.examName);
+        if (isYearOnly) {
+          // 年度前綴：sourceLabel LIKE "114%"
+          conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.examName + '%'}`);
+        } else {
+          // 完整考試名稱：sourceLabel LIKE "114年初等考試 %"
+          conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.examName + ' %'}`);
+        }
       } else if (input.sourceLabel !== undefined && input.sourceLabel !== null) {
         conditions.push(eq(questionBankQuestions.sourceLabel, input.sourceLabel));
       }
