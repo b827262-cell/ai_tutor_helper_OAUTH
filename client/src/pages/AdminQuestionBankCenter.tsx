@@ -175,6 +175,17 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const [filterExamName, setFilterExamName] = useState<string>(""); // 考試分類篩選
   const [filterNullSource, setFilterNullSource] = useState(false);  // 只顯示 NULL sourceLabel
   const [editingQ, setEditingQ] = useState<any>(null);
+  // 就地編輯 sourceLabel： key 為 questionId， value 為輸入中的文字
+  const [inlineSourceLabel, setInlineSourceLabel] = useState<Record<number, string>>({});
+  const quickUpdateSourceMutation = trpc.questionBankAdmin.updateQuestion.useMutation({
+    onSuccess: (_data, variables) => {
+      toast.success(`✅ 已更新來源標籤`);
+      refetchQ();
+      // 清除該題的就地編輯狀態
+      setInlineSourceLabel(prev => { const n = { ...prev }; delete n[variables.id]; return n; });
+    },
+    onError: (e) => toast.error(`更新失敗：${e.message}`),
+  });
 
   const { data: setInfo, refetch: refetchSet } = trpc.questionBankAdmin.getSet.useQuery({ id: setId });
   // 取得年度/考試分類選項（從 getExamCategoriesBySet）
@@ -585,6 +596,43 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                         {q.explanation && (
                           <p className="text-xs text-muted-foreground mt-2 border-t pt-2">💡 {q.explanation}</p>
                         )}
+                        {/* 就地編輯 sourceLabel */}
+                        <div className="mt-2 pt-2 border-t flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground shrink-0">🏷️ 來源標籤：</span>
+                          <input
+                            type="text"
+                            className="flex-1 text-xs border border-border rounded px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 min-w-0"
+                            placeholder="例：114年初等考試 第5題"
+                            value={inlineSourceLabel[q.id] !== undefined ? inlineSourceLabel[q.id] : (q.sourceLabel ?? '')}
+                            onChange={e => setInlineSourceLabel(prev => ({ ...prev, [q.id]: e.target.value }))}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                const val = inlineSourceLabel[q.id] !== undefined ? inlineSourceLabel[q.id] : (q.sourceLabel ?? '');
+                                quickUpdateSourceMutation.mutate({ id: q.id, sourceLabel: val || undefined });
+                              }
+                              if (e.key === 'Escape') {
+                                setInlineSourceLabel(prev => { const n = { ...prev }; delete n[q.id]; return n; });
+                              }
+                            }}
+                            onBlur={() => {
+                              // blur 時如果有未儲存的變更，提示按 Enter 儲存
+                            }}
+                          />
+                          {inlineSourceLabel[q.id] !== undefined && inlineSourceLabel[q.id] !== (q.sourceLabel ?? '') && (
+                            <button
+                              className="text-xs text-primary shrink-0 hover:underline"
+                              onClick={() => quickUpdateSourceMutation.mutate({ id: q.id, sourceLabel: inlineSourceLabel[q.id] || undefined })}
+                            >
+                              {quickUpdateSourceMutation.isPending ? '儲存中…' : '儲存'}
+                            </button>
+                          )}
+                          {inlineSourceLabel[q.id] === undefined && q.sourceLabel && (
+                            <span className="text-xs text-green-600 shrink-0">✓ 已設定</span>
+                          )}
+                          {inlineSourceLabel[q.id] === undefined && !q.sourceLabel && (
+                            <span className="text-xs text-amber-500 shrink-0">⚠️ 未設定</span>
+                          )}
+                        </div>
                       </div>
                       <div className="flex flex-col gap-1 ml-2 shrink-0">
                         {q.status !== 'approved' && (
