@@ -76,7 +76,6 @@ import {
   ArrowUpDown,
   Copy,
 } from "lucide-react";
-import * as pdfjsLib from "pdfjs-dist";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import ImageEditDialog from "@/components/ImageEditDialog";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
@@ -106,10 +105,16 @@ function cleanMarkdownForPreview(text: string): string {
     .trim();
 }
 
-// 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
-
 // ===== PDF 預覽元件 =====
+// pdfjs-dist 使用動態載入，避免 Vite build 時 OOM
+let pdfjsLibCache: any = null;
+async function getPdfjsLib() {
+  if (!pdfjsLibCache) {
+    pdfjsLibCache = await import('pdfjs-dist');
+    pdfjsLibCache.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLibCache.version}/build/pdf.worker.min.mjs`;
+  }
+  return pdfjsLibCache;
+}
 function PdfViewer({
   pdfUrl,
   currentPage,
@@ -174,13 +179,15 @@ function PdfViewer({
     const proxiedUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy')
       ? pdfUrl
       : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
-    pdfjsLib.getDocument(proxiedUrl).promise.then((doc: any) => {
-      if (!cancelled) {
-        setPdfDoc(doc);
-        setLoading(false);
-      }
-    }).catch(() => {
-      if (!cancelled) setLoading(false);
+    getPdfjsLib().then(lib => {
+      lib.getDocument(proxiedUrl).promise.then((doc: any) => {
+        if (!cancelled) {
+          setPdfDoc(doc);
+          setLoading(false);
+        }
+      }).catch(() => {
+        if (!cancelled) setLoading(false);
+      });
     });
     return () => { cancelled = true; };
   }, [pdfUrl, splitPageMode]);
@@ -198,9 +205,11 @@ function PdfViewer({
         const pageUrl = data?.result?.data?.json?.url;
         if (pageUrl) {
           const proxiedUrl = `/api/pdf-proxy?url=${encodeURIComponent(pageUrl)}`;
-          pdfjsLib.getDocument(proxiedUrl).promise.then((doc: any) => {
-            if (!cancelled) { setPdfDoc(doc); setLoading(false); }
-          }).catch(() => { if (!cancelled) setLoading(false); });
+          getPdfjsLib().then(lib => {
+            lib.getDocument(proxiedUrl).promise.then((doc: any) => {
+              if (!cancelled) { setPdfDoc(doc); setLoading(false); }
+            }).catch(() => { if (!cancelled) setLoading(false); });
+          });
         } else {
           setLoading(false);
         }

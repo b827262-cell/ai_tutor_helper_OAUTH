@@ -175,7 +175,8 @@ export default defineConfig({
           // 將 TanStack Query 分割到單獨的 chunk
           'query-vendor': ['@tanstack/react-query'],
           // 將 PDF 相關庫分割到單獨的 chunk
-          'pdf-vendor': ['react-pdf', 'pdfjs-dist'],
+          // pdfjs-dist 已改為動態 import，不需要手動分割
+          'pdf-vendor': ['react-pdf'],
           // 將 UI 組件庫分割到單獨的 chunk
           'ui-vendor': ['lucide-react', 'streamdown'],
         },

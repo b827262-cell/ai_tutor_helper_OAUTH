@@ -1,8 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
 import { compressImage } from "@/lib/compressImage";
-import * as pdfjsLib from "pdfjs-dist";
-// 設定 PDF.js worker（使用 unpkg CDN，確保正式環境可用）
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+// pdfjs-dist 使用動態載入，避免 Vite build 時 OOM
+let pdfjsLibCache: any = null;
+async function getPdfjsLib() {
+  if (!pdfjsLibCache) {
+    pdfjsLibCache = await import('pdfjs-dist');
+    pdfjsLibCache.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLibCache.version}/build/pdf.worker.min.mjs`;
+  }
+  return pdfjsLibCache;
+}
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,17 +77,19 @@ function PdfViewerCanvas({
     const proxiedUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy')
       ? pdfUrl
       : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
-    pdfjsLib.getDocument({ url: proxiedUrl, withCredentials: false }).promise
-      .then((doc: any) => {
-        pdfDocRef.current = doc;
-        setTotalPages(doc.numPages);
-        setLoading(false);
-      })
-      .catch((err: any) => {
-        console.error('PDF load error:', err);
-        setRenderError('無法載入 PDF，請確認網址是否正確');
-        setLoading(false);
-      });
+    getPdfjsLib().then(lib => {
+      lib.getDocument({ url: proxiedUrl, withCredentials: false }).promise
+        .then((doc: any) => {
+          pdfDocRef.current = doc;
+          setTotalPages(doc.numPages);
+          setLoading(false);
+        })
+        .catch((err: any) => {
+          console.error('PDF load error:', err);
+          setRenderError('無法載入 PDF，請確認網址是否正確');
+          setLoading(false);
+        });
+    });
     return () => {
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
