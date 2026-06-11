@@ -433,6 +433,16 @@ export const questionBankAdminRouter = {
       return { success: true };
     }),
 
+  // 清除題庫集所有題目
+  clearAllQuestions: adminProcedure
+    .input(z.object({ bankSetId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const result = await db.delete(questionBankQuestions).where(eq(questionBankQuestions.bankSetId, input.bankSetId));
+      return { success: true, deleted: (result as any).affectedRows ?? 0 };
+    }),
+
   // 設定書本關聯
   setBookLinks: adminProcedure
     .input(z.object({

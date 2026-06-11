@@ -200,7 +200,10 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     onSuccess: () => { toast.success("✅ 已更新"); setEditingQ(null); refetchQ(); },
   });
   const deleteQMutation = trpc.questionBankAdmin.deleteQuestion.useMutation({
-    onSuccess: () => { toast.success("✅ 已刪除"); refetchQ(); },
+    onSuccess: () => { toast.success("✅ 已删除"); refetchQ(); },
+  });
+  const clearAllQMutation = trpc.questionBankAdmin.clearAllQuestions.useMutation({
+    onSuccess: (data) => { toast.success(`✅ 已清除 ${data.deleted} 道題目`); refetchQ(); },
   });
   const setBookLinksMutation = trpc.questionBankAdmin.setBookLinks.useMutation({
     onSuccess: () => { toast.success("✅ 關聯已更新"); refetchLinks(); },
@@ -456,6 +459,22 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
               >
                 <CheckCircle className="w-4 h-4 mr-1 text-green-600" />
                 全部通過（{pendingCount}）
+              </Button>
+            )}
+            {questions.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-600 border-red-300 hover:bg-red-50"
+                disabled={clearAllQMutation.isPending}
+                onClick={() => {
+                  if (confirm(`確定要清除所有 ${questions.length} 道題目？此操作不可復原。`)) {
+                    clearAllQMutation.mutate({ bankSetId: setId });
+                  }
+                }}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                清除所有題目（{questions.length}）
               </Button>
             )}
           </div>
