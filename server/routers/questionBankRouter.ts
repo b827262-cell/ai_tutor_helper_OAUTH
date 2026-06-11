@@ -51,10 +51,13 @@ async function recognizeQuestionsFromPageImage(
   const inheritedExam = currentExamName || examName;
   const prompt = `你是一位考古題辨識助手。我會傳給你一份 PDF 文件，請只辨識第 ${page} 頁的內容，並以 JSON 格式輸出。
 
-【步驟一：偵測章節大標題】
-- 檢查本頁是否有大型標題文字，例如「114年初等考試」、「114年高考三級」、「第一章 財務報導之觀念架構」等章節標題
-- 如果有，將其填入 detectedChapterTitle
-- 如果沒有章節標題，detectedChapterTitle 填 null
+【步驟一：偉測章節大標題】
+- 仔細檢查本頁頁首、頁尾、或題目上方是否有章節標題文字
+- 章節標題格式通常為：「X-Y 第X章 章節名稱」（如「14-2 第十四章 所得稅」、「16-2 第十六章 會計變動及錯誤更正」）
+- 也可能是考試名稱（如「114年初等考試」、「114年高考三級」）
+- 《重要》：必須讀取本頁實際顯示的章節標題，不可以上一頁的章節名稱來推測本頁的章節
+- 如果本頁有章節標題，將完整標題文字填入 detectedChapterTitle（例如「14-2 第十四章 所得稅」）
+- 如果本頁沒有章節標題，detectedChapterTitle 填 null
 
 【步驟二：辨識所有題目（含選擇題、申論題、判斷題）】
 找出該頁所有題目，規則如下：
@@ -79,6 +82,11 @@ async function recognizeQuestionsFromPageImage(
 
 目前繼承的考試名稱（上一頁傳入）：${inheritedExam}
 請辨識：第 ${page} 頁
+
+《重要提醒》：
+- detectedChapterTitle 必須是本頁實際看到的章節標題，不可以假設或推測
+- 如果本頁沒有章節標題，一定要填 null，不要繼承上一頁的章節
+- sourceLabel 要使用本頁實際的章節標題，不可用錯誤的章節
 
 請輸出 JSON 格式。`;
 
@@ -547,7 +555,7 @@ export const questionBankAdminRouter = {
       const sortedPages = [...pageMap.keys()].sort((a, b) => a - b);
       for (const page of sortedPages) {
         try {
-          const result = await recognizePage(setInfo.pdfUrl, page, examName, currentExamName);
+          const result = await recognizeQuestionsFromPageImage(setInfo.pdfUrl, page, examName, currentExamName);
           if (result.detectedChapterTitle) currentExamName = result.detectedChapterTitle;
           const pageQuestions = pageMap.get(page)!;
           // 按題號排序對應
