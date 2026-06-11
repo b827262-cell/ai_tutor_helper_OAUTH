@@ -360,6 +360,73 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
 
   if (!setInfo) return <div className="flex items-center justify-center p-16"><Loader2 className="w-8 h-8 animate-spin" /></div>;
 
+  // 左右分割模式：整個頁面變成左右分割
+  if (splitEditQ && setInfo?.pdfUrl) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+        {/* 頂部標題列 */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', borderBottom: '1px solid var(--border)', background: 'var(--card)', flexShrink: 0, gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Button variant="ghost" size="sm" onClick={() => setSplitEditQ(null)}>
+              <ArrowLeft className="w-4 h-4 mr-1" />關閉 PDF
+            </Button>
+            <Columns style={{ width: 16, height: 16, color: '#3b82f6' }} />
+            <span style={{ fontWeight: 600, fontSize: 14 }}>PDF 對照編輯</span>
+            <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
+              #{splitEditQ.questionNo}{splitEditQ.sourceLabel ? ` · ${splitEditQ.sourceLabel}` : ''}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button size="sm" variant="outline" onClick={() => setSplitEditQ(null)}>取消</Button>
+            <Button
+              size="sm"
+              disabled={updateQMutation.isPending}
+              onClick={() => {
+                updateQMutation.mutate({ id: splitEditQ.id, questionHtml: splitHtml || null }, {
+                  onSuccess: () => { toast.success('✅ 富文本內容已儲存'); setSplitEditQ(null); refetchQ(); }
+                });
+              }}
+            >
+              {updateQMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" style={{ display: 'inline' }} /> : null}
+              儲存富文本
+            </Button>
+          </div>
+        </div>
+        {/* 左右分割內容 */}
+        <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
+          {/* 左側：PDF */}
+          <div style={{ width: '50%', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 500 }}>左側：PDF 原始題目</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => { setSplitPdfPage(p => Math.max(1, p - 1)); setSplitPdfPageTs(Date.now()); }}>← 上一頁</Button>
+                <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>第 {splitPdfPage} 頁</span>
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => { setSplitPdfPage(p => p + 1); setSplitPdfPageTs(Date.now()); }}>下一頁 →</Button>
+              </div>
+            </div>
+            <div style={{ flex: 1, overflow: 'hidden' }}>
+              <Suspense fallback={<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}><Loader2 className="w-6 h-6 animate-spin" /></div>}>
+                <PdfViewer url={setInfo.pdfUrl} externalPage={splitPdfPage} externalPageTs={splitPdfPageTs} onPageChange={setSplitPdfPage} className="h-full" />
+              </Suspense>
+            </div>
+          </div>
+          {/* 右側：富文本編輯器 */}
+          <div style={{ width: '50%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 500 }}>右側：編輯題幹（可貼圖、OCR）</span>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+              <RichTextEditor content={splitHtml} onChange={setSplitHtml} placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..." />
+            </div>
+            <div style={{ padding: '8px 12px', borderTop: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
+              <p style={{ fontSize: 12, color: 'var(--muted-foreground)', margin: 0 }}>提示：可在左側 PDF 裁切圖片後貼入編輯器，或使用左上角的圖片/OCR 按鈕</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 max-w-5xl mx-auto">
       {/* 頂部 */}
@@ -820,100 +887,6 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             })()}
           </div>
         </div>
-      )}
-
-      {/* 左右分割 PDF 對照編輯 Dialog */}
-      {splitEditQ && setInfo?.pdfUrl && (
-        <Dialog open={!!splitEditQ} onOpenChange={() => setSplitEditQ(null)}>
-          <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] max-h-[90vh] p-0 flex flex-col overflow-hidden">
-            <DialogHeader className="px-4 py-3 border-b shrink-0">
-              <DialogTitle className="flex items-center gap-2 text-base">
-                <Columns className="w-4 h-4 text-blue-500" />
-                PDF 對照編輯
-                <span className="text-sm font-normal text-muted-foreground ml-2">
-                  #{splitEditQ.questionNo} {splitEditQ.sourceLabel && `· ${splitEditQ.sourceLabel}`}
-                </span>
-              </DialogTitle>
-            </DialogHeader>
-            {/* 左右分割內容 */}
-            <div className="flex flex-1 overflow-hidden min-h-0">
-              {/* 左側：PDF 檢視器 */}
-              <div className="w-1/2 border-r flex flex-col overflow-hidden">
-                <div className="px-3 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0">
-                  <span className="text-xs font-medium text-muted-foreground">左側：PDF 原始題目</span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      onClick={() => { setSplitPdfPage(p => Math.max(1, p - 1)); setSplitPdfPageTs(Date.now()); }}
-                    >← 上一頁</Button>
-                    <span className="text-xs text-muted-foreground">第 {splitPdfPage} 頁</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      onClick={() => { setSplitPdfPage(p => p + 1); setSplitPdfPageTs(Date.now()); }}
-                    >下一頁 →</Button>
-                  </div>
-                </div>
-                <div className="flex-1 overflow-hidden">
-                  <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
-                    <PdfViewer
-                      url={setInfo.pdfUrl}
-                      externalPage={splitPdfPage}
-                      externalPageTs={splitPdfPageTs}
-                      onPageChange={setSplitPdfPage}
-                      className="h-full"
-                    />
-                  </Suspense>
-                </div>
-              </div>
-              {/* 右側：富文本編輯器 */}
-              <div className="w-1/2 flex flex-col overflow-hidden">
-                <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
-                  <span className="text-xs font-medium text-muted-foreground">右側：編輯題幹（可貼圖、OCR）</span>
-                </div>
-                <div className="flex-1 overflow-y-auto p-3">
-                  <RichTextEditor
-                    content={splitHtml}
-                    onChange={setSplitHtml}
-                    placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..."
-                  />
-                </div>
-                <div className="px-3 py-2 border-t bg-muted/10 shrink-0">
-                  <p className="text-xs text-muted-foreground mb-2">提示：可在左側 PDF 裁切圖片後貼入編輯器，或使用左上角的圖片/OCR 按鈕</p>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSplitEditQ(null)}
-                    >取消</Button>
-                    <Button
-                      size="sm"
-                      disabled={updateQMutation.isPending}
-                      onClick={() => {
-                        updateQMutation.mutate({
-                          id: splitEditQ.id,
-                          questionHtml: splitHtml || null,
-                        }, {
-                          onSuccess: () => {
-                            toast.success('✅ 富文本內容已儲存');
-                            setSplitEditQ(null);
-                            refetchQ();
-                          }
-                        });
-                      }}
-                    >
-                      {updateQMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
-                      儲存富文本
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
       )}
 
       {/* 編輯題目 Dialog */}
