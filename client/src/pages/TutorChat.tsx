@@ -3620,6 +3620,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       imageDataUrl,
       drawingJson: pagesJson,
       overwriteId: pdfDrawingNoteId ?? undefined,
+      chapterName: selectedChapterTitle ?? undefined,
       // 傳入原始 PDF 底圖：若是 data URL 則下傳 backgroundImageDataUrl（後端上傳 S3），若已是 S3 URL 則傳 backgroundImageUrl
       ...(pdfDrawingBg
         ? pdfDrawingBg.startsWith('data:')
@@ -5128,6 +5129,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   imageDataUrl,
                   drawingJson: pagesJson,
                   overwriteId: pdfDrawingNoteId ?? undefined,
+                  chapterName: selectedChapterTitle ?? undefined,
                   ...(pdfDrawingBg
                     ? pdfDrawingBg.startsWith('data:')
                       ? { backgroundImageDataUrl: pdfDrawingBg }
@@ -9757,6 +9759,9 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                       {/* 頁碼標題列 */}
                       <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
                         <span className="text-xs font-semibold text-foreground">第 {pg} 頁</span>
+                        {pageNotes[0]?.chapterName && (
+                          <span className="text-xs text-primary/70 truncate max-w-[120px]" title={pageNotes[0].chapterName}>· {pageNotes[0].chapterName}</span>
+                        )}
                         <span className="text-xs text-muted-foreground">{pageNotes.length} 則</span>
                         <div className="flex-1" />
                         {onGoToPage && (
