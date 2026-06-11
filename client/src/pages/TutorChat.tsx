@@ -1211,6 +1211,12 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const [qbSelectedOption, setQbSelectedOption] = useState<number | null>(null);
   const [qbSubmitted, setQbSubmitted] = useState(false);
   const [qbStarting, setQbStarting] = useState(false);
+  // AI 變化題 state
+  const [qbVariationMode, setQbVariationMode] = useState(false); // 是否在練變化題
+  const [qbVariationQ, setQbVariationQ] = useState<{ question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
+  const [qbVariationSelected, setQbVariationSelected] = useState<number | null>(null);
+  const [qbVariationSubmitted, setQbVariationSubmitted] = useState(false);
+  const [qbVariationLoading, setQbVariationLoading] = useState(false);
   // 模擬考試 state
   const [mockPhase, setMockPhase] = useState<'setup' | 'exam' | 'result'>('setup');
   const [mockChapterId, setMockChapterId] = useState<number | undefined>(undefined);
@@ -1448,6 +1454,20 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     },
   });
 
+  // AI 變化題 mutation（題庫中心）
+  const qbGenerateVariation = trpc.questionBankCenter.generateVariation.useMutation({
+    onSuccess: (data) => {
+      setQbVariationQ(data);
+      setQbVariationSelected(null);
+      setQbVariationSubmitted(false);
+      setQbVariationLoading(false);
+    },
+    onError: () => {
+      setQbVariationLoading(false);
+      toast.error('AI 出題失敗，請稍後再試');
+    },
+  });
+
   const { data: wrongBookItems = [], isLoading: wrongBookLoading, refetch: refetchWrongBook } = trpc.tutorChat.getMyWrongBook.useQuery(
     { bookId, includeResolved: wrongBookIncludeResolved },
     { enabled: true }
@@ -1574,7 +1594,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
               sourceMode === 'linked_exam' ? 'bg-amber-600 text-white border-amber-600' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
-            🗂️ 考古題練習
+            🗂️ 精選考古題
           </button>
           )}
           {/* 3. 模擬考試 */}
@@ -2406,6 +2426,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           setQbCurrentIdx(0);
                           setQbSelectedOption(null);
                           setQbSubmitted(false);
+                          setQbVariationMode(false);
+                          setQbVariationQ(null);
+                          setQbVariationSelected(null);
+                          setQbVariationSubmitted(false);
                           setQbPracticeMode('practice');
                         } else {
                           toast.error('此題庫尚無已審核的題目');
@@ -2437,6 +2461,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           setQbSelectedOption(null);
                           setQbSubmitted(false);
                           setQbPracticeQuestions([]);
+                          setQbVariationMode(false);
+                          setQbVariationQ(null);
+                          setQbVariationSelected(null);
+                          setQbVariationSubmitted(false);
                         }}
                         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                       >
@@ -2504,9 +2532,124 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                             <span className="whitespace-pre-wrap">{currentQ.explanation}</span>
                           </div>
                         )}
-                        {qbSubmitted && (
+
+                        {/* AI 變化題區塊 */}
+                        {qbSubmitted && !qbVariationMode && (
                           <button
                             onClick={() => {
+                              setQbVariationMode(true);
+                              setQbVariationQ(null);
+                              setQbVariationSelected(null);
+                              setQbVariationSubmitted(false);
+                              setQbVariationLoading(true);
+                              qbGenerateVariation.mutate({ questionId: currentQ.id });
+                            }}
+                            disabled={qbVariationLoading}
+                            className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                          >
+                            {qbVariationLoading ? <><span className="animate-spin">⟳</span> AI 出題中…</> : '🔄 出一道 AI 變化題'}
+                          </button>
+                        )}
+
+                        {/* 變化題顯示區 */}
+                        {qbSubmitted && qbVariationMode && (
+                          <div className="border border-purple-200 rounded-2xl p-4 bg-purple-50 space-y-3">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs bg-purple-200 text-purple-800 px-2.5 py-1 rounded-full font-medium">🔄 AI 變化題</span>
+                            </div>
+                            {qbVariationLoading || !qbVariationQ ? (
+                              <div className="flex items-center gap-2 text-sm text-purple-700 py-4 justify-center">
+                                <span className="animate-spin text-lg">⟳</span> AI 正在出題中…
+                              </div>
+                            ) : (
+                              <>
+                                <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
+                                  {qbVariationQ.question}
+                                </p>
+                                <div className="space-y-2">
+                                  {qbVariationQ.options.map((opt: string, i: number) => {
+                                    const isSelected = qbVariationSelected === i;
+                                    const isCorrect = i === qbVariationQ!.correctIndex;
+                                    let cls = 'w-full text-left border rounded-xl px-3 py-2.5 text-sm transition-colors ';
+                                    if (qbVariationSubmitted) {
+                                      cls += isCorrect
+                                        ? 'bg-green-50 border-green-400 text-green-800 font-medium'
+                                        : isSelected
+                                          ? 'bg-red-50 border-red-300 text-red-700'
+                                          : 'bg-muted border-border text-muted-foreground';
+                                    } else {
+                                      cls += isSelected
+                                        ? 'bg-purple-100 border-purple-400 text-purple-900'
+                                        : 'bg-white border-border hover:bg-purple-50 cursor-pointer';
+                                    }
+                                    return (
+                                      <button key={i} className={cls} disabled={qbVariationSubmitted} onClick={() => setQbVariationSelected(i)}>
+                                        <span className="font-semibold mr-2">{['A','B','C','D'][i]}.</span>{opt}
+                                        {qbVariationSubmitted && isCorrect && <span className="ml-2 text-green-600">✔</span>}
+                                        {qbVariationSubmitted && isSelected && !isCorrect && <span className="ml-2 text-red-500">✖</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {!qbVariationSubmitted && (
+                                  <button
+                                    onClick={() => setQbVariationSubmitted(true)}
+                                    disabled={qbVariationSelected === null}
+                                    className="w-full bg-purple-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
+                                  >提交答案</button>
+                                )}
+                                {qbVariationSubmitted && qbVariationQ.explanation && (
+                                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
+                                    <span className="font-semibold">💡 解析：</span>
+                                    <span className="whitespace-pre-wrap">{qbVariationQ.explanation}</span>
+                                  </div>
+                                )}
+                                {qbVariationSubmitted && (
+                                  <div className="flex gap-2">
+                                    <button
+                                      onClick={() => {
+                                        // 再出一道變化題
+                                        setQbVariationQ(null);
+                                        setQbVariationSelected(null);
+                                        setQbVariationSubmitted(false);
+                                        setQbVariationLoading(true);
+                                        qbGenerateVariation.mutate({ questionId: currentQ.id });
+                                      }}
+                                      className="flex-1 bg-purple-100 text-purple-800 py-2.5 rounded-xl text-sm font-medium hover:bg-purple-200 border border-purple-300"
+                                    >🔄 再出一道變化題</button>
+                                    <button
+                                      onClick={() => {
+                                        // 繼續下一道考古題
+                                        setQbVariationMode(false);
+                                        setQbVariationQ(null);
+                                        if (qbCurrentIdx < qbPracticeQuestions.length - 1) {
+                                          setQbCurrentIdx(i => i + 1);
+                                          setQbSelectedOption(null);
+                                          setQbSubmitted(false);
+                                        } else {
+                                          toast.success('🎉 練習完成！');
+                                          setQbPracticeMode('select');
+                                          setQbCurrentIdx(0);
+                                          setQbSelectedOption(null);
+                                          setQbSubmitted(false);
+                                          setQbPracticeQuestions([]);
+                                        }
+                                      }}
+                                      className="flex-1 bg-muted text-foreground py-2.5 rounded-xl text-sm font-medium hover:bg-muted/80 border border-border"
+                                    >
+                                      {qbCurrentIdx < qbPracticeQuestions.length - 1 ? '繼續下一道 →' : '完成練習 🎉'}
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {qbSubmitted && !qbVariationMode && (
+                          <button
+                            onClick={() => {
+                              setQbVariationMode(false);
                               if (qbCurrentIdx < qbPracticeQuestions.length - 1) {
                                 setQbCurrentIdx(i => i + 1);
                                 setQbSelectedOption(null);
