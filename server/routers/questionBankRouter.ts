@@ -692,6 +692,35 @@ export const questionBankAdminRouter = {
         pdfPage: solveQ?.pdfPage ?? null,
       };
     }),
+
+  // 批次隱藏 / 取消隱藏題目
+  batchHideQuestions: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      // 筛選條件（不傳則對全部題目操作）
+      questionType: z.enum(['choice', 'non_choice']).optional(), // 選擇題 / 非選擇題
+      hasTable: z.boolean().optional(), // 含表格
+      // 操作類型
+      action: z.enum(['hide', 'show']), // hide=隱藏, show=取消隱藏
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const conditions: any[] = [eq(questionBankQuestions.bankSetId, input.bankSetId)];
+      if (input.questionType !== undefined) {
+        conditions.push(eq(questionBankQuestions.questionType, input.questionType));
+      }
+      if (input.hasTable !== undefined) {
+        conditions.push(eq(questionBankQuestions.hasTable, input.hasTable ? 1 : 0));
+      }
+
+      const result = await db.update(questionBankQuestions)
+        .set({ isHidden: input.action === 'hide' ? 1 : 0 })
+        .where(and(...conditions));
+
+      return { success: true, affected: (result as any).affectedRows ?? 0 };
+    }),
 };
 
 // =============================================
@@ -729,7 +758,8 @@ export const questionBankStudentRouter = {
         .from(questionBankQuestions)
         .where(and(
           eq(questionBankQuestions.bankSetId, input.bankSetId),
-          eq(questionBankQuestions.status, 'approved')
+          eq(questionBankQuestions.status, 'approved'),
+          eq(questionBankQuestions.isHidden, 0) // 排除隱藏題目
         ));
       // 提取考試名稱：去掉「 第N題」後綴，並按年度分組
       // 結構：{ year: string, exams: { examName: string, count: number }[] }
@@ -786,6 +816,7 @@ export const questionBankStudentRouter = {
       const conditions: any[] = [
         eq(questionBankQuestions.bankSetId, input.bankSetId),
         eq(questionBankQuestions.status, 'approved'),
+        eq(questionBankQuestions.isHidden, 0), // 排除隱藏題目
       ];
       if (input.examName) {
         // 判斷是年度前綴（純數字）還是完整考試名稱
@@ -848,6 +879,7 @@ export const questionBankStudentRouter = {
         .where(and(
           eq(questionBankQuestions.bankSetId, input.bankSetId),
           eq(questionBankQuestions.status, 'approved'),
+          eq(questionBankQuestions.isHidden, 0), // 排除隱藏題目
           input.excludeIds.length > 0
             ? ne(questionBankQuestions.id, input.excludeIds[0])
             : undefined

@@ -300,6 +300,17 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     },
     onError: (e) => { toast.error(`辨識失敗：${e.message}`); setReRecognizing(false); },
   });
+  const batchHideMutation = trpc.questionBankAdmin.batchHideQuestions.useMutation({
+    onSuccess: (data, variables) => {
+      if (variables.action === 'hide') {
+        toast.success(`✅ 已隱藏 ${data.affected} 道題目`);
+      } else {
+        toast.success(`✅ 已取消隱藏 ${data.affected} 道題目`);
+      }
+      refetchQ();
+    },
+    onError: (e) => { toast.error(`操作失敗：${e.message}`); },
+  });
 
   // 上傳 PDF
   async function handleUploadPdf(file: File) {
@@ -757,6 +768,34 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                   {reRecognizing ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />辨識中...</> : '🔄 重新辨識 sourceLabel'}
                 </Button>
               )}
+              {/* 批次隱藏申論題含表格 */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-orange-600 border-orange-300 hover:bg-orange-50"
+                disabled={batchHideMutation.isPending}
+                onClick={() => {
+                  if (confirm(`將批次隱藏本題庫集中所有「非選擇題且含表格」的題目（不顯示給學生），確定執行？`)) {
+                    batchHideMutation.mutate({ bankSetId: setId, questionType: 'non_choice', hasTable: true, action: 'hide' });
+                  }
+                }}
+              >
+                {batchHideMutation.isPending ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />處理中...</> : '🚫 隱藏申論含表格'}
+              </Button>
+              {/* 取消隱藏全部 */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-gray-600 border-gray-300 hover:bg-gray-50"
+                disabled={batchHideMutation.isPending}
+                onClick={() => {
+                  if (confirm(`將取消本題庫集所有隱藏題目，全部恢復顯示，確定執行？`)) {
+                    batchHideMutation.mutate({ bankSetId: setId, action: 'show' });
+                  }
+                }}
+              >
+                {batchHideMutation.isPending ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />處理中...</> : '👁️ 取消隱藏全部'}
+              </Button>
               {/* 題型篩選 */}
               <select
                 value={filterQuestionType}
@@ -801,8 +840,9 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             <div className="space-y-3">
               {questions.map((q, idx) => {
                 const opts: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
+                const isHidden = (q as any).isHidden === 1;
                 return (
-                  <div key={q.id} className="border rounded-lg p-4">
+                  <div key={q.id} className={`border rounded-lg p-4 ${isHidden ? 'opacity-50 bg-gray-50 border-gray-200' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -822,6 +862,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                           {(q.questionType === 'unknown' || !q.questionType) && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">❓ 未判斷</span>}
                           {/* 表格標記 */}
                           {q.hasTable === 1 && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">📊 含表格</span>}
+                          {/* 隱藏標記 */}
+                          {isHidden && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 text-gray-600 font-medium">🚫 已隱藏</span>}
                         </div>
                         <p className="text-sm mb-2 whitespace-pre-wrap">{q.question}</p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
