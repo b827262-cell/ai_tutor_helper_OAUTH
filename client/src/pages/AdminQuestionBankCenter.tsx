@@ -194,14 +194,16 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     { enabled: activeTab === 'questions' }
   );
   const availableYears = (categoriesData as any)?.years ?? [];
+  // 所有考試分類（不需先選年度，直接展開所有年度的考試）
+  const allExams: { examName: string; count: number }[] = availableYears.flatMap((y: any) => y.exams ?? []);
   const availableExams = filterYear
     ? (availableYears.find((y: any) => y.year === filterYear)?.exams ?? [])
-    : [];
+    : allExams;
   const { data: questions = [], refetch: refetchQ } = trpc.questionBankAdmin.listQuestions.useQuery({
     bankSetId: setId,
     status: filterStatus,
     yearFilter: filterNullSource ? undefined : (filterExamName ? undefined : (filterYear || undefined)),
-    examNameFilter: filterNullSource ? undefined : (filterExamName || undefined),
+    examNameFilter: filterNullSource ? undefined : (filterExamName || undefined),  // 直接用考試分類篩選
     nullSourceLabel: filterNullSource || undefined,
   });
   const { data: bookLinks = [], refetch: refetchLinks } = trpc.questionBankAdmin.getBookLinks.useQuery({ bankSetId: setId });
@@ -511,32 +513,19 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                 )}
               </div>
             </div>
-            {/* 年度 / 考試分類篩選 */}
+            {/* 考試分類篩選 */}
             <div className="flex items-center gap-2 flex-wrap">
-              {/* 年度下拉 */}
+              {/* 考試分類下拉（直接顯示所有考試，不需先選年度） */}
               <select
-                value={filterYear}
-                onChange={e => { setFilterYear(e.target.value); setFilterExamName(""); setFilterNullSource(false); }}
+                value={filterExamName}
+                onChange={e => { setFilterExamName(e.target.value); setFilterYear(""); setFilterNullSource(false); }}
                 className="border rounded-md px-3 py-1.5 text-sm bg-background text-foreground"
               >
-                <option value="">— 全部年度 —</option>
-                {availableYears.map((y: any) => (
-                  <option key={y.year} value={y.year}>{y.year} 年（{y.totalCount} 題）</option>
+                <option value="">— 全部考試分類 —</option>
+                {availableExams.map((ex: any) => (
+                  <option key={ex.examName} value={ex.examName}>{ex.examName}（{ex.count} 題）</option>
                 ))}
               </select>
-              {/* 考試分類下拉（選定年度後才顯示） */}
-              {filterYear && (
-                <select
-                  value={filterExamName}
-                  onChange={e => { setFilterExamName(e.target.value); setFilterNullSource(false); }}
-                  className="border rounded-md px-3 py-1.5 text-sm bg-background text-foreground"
-                >
-                  <option value="">— 全部考試 —</option>
-                  {availableExams.map((ex: any) => (
-                    <option key={ex.examName} value={ex.examName}>{ex.examName}（{ex.count} 題）</option>
-                  ))}
-                </select>
-              )}
               {/* NULL sourceLabel 篩選 */}
               <Button
                 size="sm"
