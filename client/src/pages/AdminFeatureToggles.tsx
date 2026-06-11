@@ -210,6 +210,28 @@ export default function AdminFeatureToggles() {
     setExportWordMutation.mutate({ enabled });
   };
 
+  // AI 變化題開關
+  const { data: aiVariationData, isLoading: aiVariationLoading, refetch: refetchAiVariation } = trpc.featureToggles.getAiVariation.useQuery();
+  const [aiVariationPending, setAiVariationPending] = useState(false);
+  const setAiVariationMutation = trpc.featureToggles.setAiVariation.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? '✅ 已開放 AI 變化題功能' : '🔒 已關閉 AI 變化題功能');
+      refetchAiVariation();
+      setAiVariationPending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setAiVariationPending(false);
+    },
+  });
+  const aiVariationEnabled = aiVariationPending
+    ? setAiVariationMutation.variables?.enabled ?? (aiVariationData?.enabled ?? true)
+    : (aiVariationData?.enabled ?? true);
+  const handleAiVariationToggle = (enabled: boolean) => {
+    setAiVariationPending(true);
+    setAiVariationMutation.mutate({ enabled });
+  };
+
   // 智能課堂：排除智能題庫向量化科目的開關
   const { data: excludeData, isLoading: excludeLoading, refetch: refetchExclude } = trpc.featureToggles.getSmartClassroomExcludeLearningMaterial.useQuery();
   const [excludePending, setExcludePending] = useState(false);
@@ -629,7 +651,38 @@ export default function AdminFeatureToggles() {
         </CardContent>
       </Card>
 
-      {/* 學生匯出 Word 開關 */}
+      {/* AI 變化題開關 */}
+      <Card className={`border-2 ${aiVariationEnabled ? 'border-violet-300 bg-violet-50/30' : 'border-gray-200'}`}>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${aiVariationEnabled ? 'bg-violet-100' : 'bg-gray-100'}`}>
+                <Brain className={`w-6 h-6 ${aiVariationEnabled ? 'text-violet-600' : 'text-gray-400'}`} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-base font-bold">AI 變化題功能</h2>
+                  <Badge className={aiVariationEnabled ? 'bg-violet-100 text-violet-700 border-violet-300' : 'bg-gray-100 text-gray-500 border-gray-300'} variant="outline">
+                    {aiVariationEnabled ? '✅ 已開放' : '🔒 已關閉'}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {aiVariationEnabled
+                    ? '學生在考古題練習時可以點擊「出變化題」，讓 AI 即時生成一道相似知識點的新題目。'
+                    : '目前已關閉 AI 變化題，學生看不到「出變化題」按鈕。'}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={aiVariationEnabled}
+              onCheckedChange={handleAiVariationToggle}
+              disabled={aiVariationLoading || aiVariationPending}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 學生匙出 Word 開關 */}
       <Card className={`border-2 ${exportWordEnabled ? 'border-blue-300 bg-blue-50/30' : 'border-gray-200'}`}>
         <CardContent className="pt-6">
           <div className="flex items-center justify-between">

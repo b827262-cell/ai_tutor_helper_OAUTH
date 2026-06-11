@@ -150,6 +150,9 @@ async function setToggleValue(key: string, value: boolean): Promise<void> {
   }
 }
 
+// AI 變化題開關 key
+const AI_VARIATION_KEY = "feature_ai_variation_enabled";
+
 const VALID_FEATURE_KEYS = [
   "student_portal",
   "practice_system",
@@ -627,7 +630,31 @@ export const featureTogglesRouter = router({
       }
     }),
 
-  // 管員員批量更新
+  // 查詢 AI 變化題開關（學生端需要）
+  getAiVariation: publicProcedure.query(async () => {
+    try {
+      return { enabled: await getToggleValue(AI_VARIATION_KEY) };
+    } catch {
+      return { enabled: true }; // 預設開啟
+    }
+  }),
+
+  // 管理員設定 AI 變化題開關
+  setAiVariation: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(AI_VARIATION_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error("[featureToggles.setAiVariation] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新 AI 變化題開關失敗",
+        });
+      }
+    }),
+
   updateAll: adminProcedure
     .input(
       z.object({

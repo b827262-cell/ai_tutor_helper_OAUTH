@@ -1212,6 +1212,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const [qbSelectedOption, setQbSelectedOption] = useState<number | null>(null);
   const [qbSubmitted, setQbSubmitted] = useState(false);
   const [qbStarting, setQbStarting] = useState(false);
+  // AI 變化題開關
+  const { data: aiVariationToggle } = trpc.featureToggles.getAiVariation.useQuery();
+  const aiVariationEnabled = aiVariationToggle?.enabled ?? true;
+
   // AI 變化題 state
   const [qbVariationMode, setQbVariationMode] = useState(false); // 是否在練變化題
   const [qbVariationQ, setQbVariationQ] = useState<{ question: string; options: string[]; correctIndex: number; explanation: string } | null>(null);
@@ -2546,7 +2550,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                         )}
 
                         {/* AI 變化題區塊 */}
-                        {qbSubmitted && !qbVariationMode && (
+                        {qbSubmitted && !qbVariationMode && aiVariationEnabled && (
                           <button
                             onClick={() => {
                               setQbVariationMode(true);

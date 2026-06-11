@@ -4211,6 +4211,8 @@ export const questionBankQuestions = mysqlTable("question_bank_questions", {
   correctIndex: int("correct_index").notNull(),              // 正確答案索引（0-based）
   explanation: text("explanation"),                          // 解析
   sourceLabel: varchar("source_label", { length: 300 }),     // 顯示用來源標籤
+  questionType: mysqlEnum("question_type", ['choice', 'essay', 'judgment', 'non_choice', 'unknown']).default('unknown').notNull(), // choice=選擇題, essay=申論題, judgment=判斷題, non_choice=其他非選擇題, unknown=未判斷
+  hasTable: tinyint("has_table").default(0).notNull(),             // 1=含表格（隱藏練習）
   status: mysqlEnum("status", ['pending', 'approved', 'rejected']).default('pending').notNull(),
   reviewNote: text("review_note"),
   sortOrder: int("sort_order").default(0).notNull(),

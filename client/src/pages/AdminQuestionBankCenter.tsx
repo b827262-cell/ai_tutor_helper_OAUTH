@@ -174,6 +174,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const [filterYear, setFilterYear] = useState<string>("");       // 年度篩選
   const [filterExamName, setFilterExamName] = useState<string>(""); // 考試分類篩選
   const [filterNullSource, setFilterNullSource] = useState(false);  // 只顯示 NULL sourceLabel
+  const [filterQuestionType, setFilterQuestionType] = useState<string>('');  // 題型篩選
+  const [filterHasTable, setFilterHasTable] = useState(false);  // 只顯示含表格題目
   const [editingQ, setEditingQ] = useState<any>(null);
   // 就地編輯 sourceLabel： key 為 questionId， value 為輸入中的文字
   const [inlineSourceLabel, setInlineSourceLabel] = useState<Record<number, string>>({});
@@ -205,6 +207,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     yearFilter: filterNullSource ? undefined : (filterExamName ? undefined : (filterYear || undefined)),
     examNameFilter: filterNullSource ? undefined : (filterExamName || undefined),  // 直接用考試分類篩選
     nullSourceLabel: filterNullSource || undefined,
+    questionTypeFilter: filterQuestionType || undefined,
+    hasTableFilter: filterHasTable || undefined,
   });
   const { data: bookLinks = [], refetch: refetchLinks } = trpc.questionBankAdmin.getBookLinks.useQuery({ bankSetId: setId });
   const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
@@ -238,6 +242,13 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   });
   const setBookLinksMutation = trpc.questionBankAdmin.setBookLinks.useMutation({
     onSuccess: () => { toast.success("✅ 關聯已更新"); refetchLinks(); },
+  });
+  const batchClassifyMutation = trpc.questionBankAdmin.batchClassifyQuestionType.useMutation({
+    onSuccess: (data) => {
+      toast.success(`✅ 已判斷完成：選擇題 ${data.choiceCount} 題，非選擇題 ${data.nonChoiceCount} 題`);
+      refetchQ();
+    },
+    onError: (e) => toast.error(`判斷失敗：${e.message}`),
   });
 
   // 上傳 PDF
@@ -535,12 +546,48 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
               >
                 ⚠️ 未分類題目
               </Button>
+              {/* 批次判斷題型 */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-violet-600 border-violet-300 hover:bg-violet-50"
+                disabled={batchClassifyMutation.isPending}
+                onClick={() => {
+                  if (confirm(`將對所有 ${questions.length} 題題目自動判斷題型（選擇題/非選擇題），確定執行？`)) {
+                    batchClassifyMutation.mutate({ bankSetId: setId });
+                  }
+                }}
+              >
+                {batchClassifyMutation.isPending ? '判斷中...' : '🧠 批次判斷題型'}
+              </Button>
+              {/* 題型篩選 */}
+              <select
+                value={filterQuestionType}
+                onChange={e => setFilterQuestionType(e.target.value)}
+                className="border rounded-md px-3 py-1.5 text-sm bg-background text-foreground"
+              >
+                <option value="">— 全部題型 —</option>
+                <option value="choice">✅ 選擇題</option>
+                <option value="essay">📝 申論題</option>
+                <option value="judgment">⚖️ 判斷題</option>
+                <option value="non_choice">📌 其他非選擇</option>
+                <option value="unknown">❓ 未判斷</option>
+              </select>
+              {/* 表格題篩選 */}
+              <Button
+                size="sm"
+                variant={filterHasTable ? 'default' : 'outline'}
+                className={filterHasTable ? 'bg-blue-500 hover:bg-blue-600 text-white border-blue-500' : 'text-blue-600 border-blue-300 hover:bg-blue-50'}
+                onClick={() => setFilterHasTable(v => !v)}
+              >
+                📊 表格題
+              </Button>
               {/* 清除篩選 */}
-              {(filterYear || filterExamName || filterNullSource) && (
+              {(filterYear || filterExamName || filterNullSource || filterQuestionType || filterHasTable) && (
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => { setFilterYear(""); setFilterExamName(""); setFilterNullSource(false); }}
+                  onClick={() => { setFilterYear(""); setFilterExamName(""); setFilterNullSource(false); setFilterQuestionType(''); setFilterHasTable(false); }}
                 >
                   清除篩選
                 </Button>
@@ -570,6 +617,14 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                           >
                             {q.status === 'approved' ? '✅ 通過' : q.status === 'rejected' ? '❌ 拒絕' : '⏳ 待審'}
                           </Badge>
+                          {/* 題型標記 */}
+                          {q.questionType === 'choice' && <span className="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700">選擇題</span>}
+                          {q.questionType === 'essay' && <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">📝 申論題</span>}
+                          {q.questionType === 'judgment' && <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700">⚖️ 判斷題</span>}
+                          {q.questionType === 'non_choice' && <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">📌 非選擇</span>}
+                          {(q.questionType === 'unknown' || !q.questionType) && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">❓ 未判斷</span>}
+                          {/* 表格標記 */}
+                          {q.hasTable === 1 && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">📊 含表格</span>}
                         </div>
                         <p className="text-sm mb-2 whitespace-pre-wrap">{q.question}</p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">

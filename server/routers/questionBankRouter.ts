@@ -52,9 +52,9 @@ async function recognizeQuestionsFromPageImage(
 - 如果有，將其填入 detectedChapterTitle
 - 如果沒有章節標題，detectedChapterTitle 填 null
 
-【步驟二：辨識選擇題】
-找出該頁所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），規則如下：
-1. 只辨識選擇題（有四個選項的），跳過申論題
+【步驟二：辨識所有題目（含選擇題、申論題、判斷題）】
+找出該頁所有題目，規則如下：
+1. 辨識所有題目，包含選擇題（有 (A)(B)(C)(D) 選項）、申論題（需計算或文字說明）、判斷題（是非題）
 2. 題幹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
 3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
 4. 正確答案從題目旁邊的「(A)」「(B)」「(C)」「(D)」標記、或「答案：X」、「Ans: X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
@@ -64,7 +64,14 @@ async function recognizeQuestionsFromPageImage(
    a. 若題目本身有括號來源標記（如「(113年臺灣大學會計研究所)」、「(113年成功大學會計研究所)」），則 sourceLabel = 括號內的文字 + " 第[題號]題"
    b. 若本頁有章節大標題（detectedChapterTitle 不為 null），則 sourceLabel = detectedChapterTitle + " 第[題號]題"
    c. 否則使用繼承的考試名稱：「${inheritedExam} 第[題號]題」
-8. 如果第 ${page} 頁沒有任何選擇題，questions 回傳空陣列 []
+8. questionType 判斷規則：
+   - "choice"：有 (A)(B)(C)(D) 四個選項的選擇題
+   - "essay"：需要計算過程、文字說明、分錄的申論題（通常有「試問」、「請問」、「計算」、「說明」等字眼，且沒有 ABCD 選項）
+   - "judgment"：是非題（選項只有「是/否」、「對/錯」、「○/✗」）
+9. hasTable 判斷規則：
+   - true：題目中包含表格（有多欄多列的數據表格，如財務報表、存貨表等）
+   - false：題目中沒有表格
+10. 如果第 ${page} 頁沒有任何題目，questions 回傳空陣列 []
 
 目前繼承的考試名稱（上一頁傳入）：${inheritedExam}
 請辨識：第 ${page} 頁
@@ -104,8 +111,10 @@ async function recognizeQuestionsFromPageImage(
                   correctIndex: { type: "integer" },
                   explanation: { type: ["string", "null"] },
                   sourceLabel: { type: "string" },
+                  questionType: { type: "string", enum: ["choice", "essay", "judgment", "non_choice"] },
+                  hasTable: { type: "boolean" },
                 },
-                required: ["questionNo", "question", "options", "correctIndex", "explanation", "sourceLabel"],
+                required: ["questionNo", "question", "options", "correctIndex", "explanation", "sourceLabel", "questionType", "hasTable"],
                 additionalProperties: false,
               },
             },
@@ -122,7 +131,11 @@ async function recognizeQuestionsFromPageImage(
   try {
     const parsed = JSON.parse(content);
     return {
-      questions: (parsed.questions || []).filter((q: any) => q.options?.length >= 2),
+      questions: (parsed.questions || []).map((q: any) => ({
+        ...q,
+        questionType: q.questionType || 'choice',
+        hasTable: q.hasTable || false,
+      })),
       detectedChapterTitle: parsed.detectedChapterTitle || null,
     };
   } catch {
@@ -310,6 +323,8 @@ export const questionBankAdminRouter = {
         correctIndex: z.number(),
         explanation: z.string().nullable(),
         sourceLabel: z.string(),
+        questionType: z.enum(['choice', 'essay', 'judgment', 'non_choice']).optional().default('choice'),
+        hasTable: z.boolean().optional().default(false),
       })),
     }))
     .mutation(async ({ input }) => {
@@ -337,6 +352,8 @@ export const questionBankAdminRouter = {
           correctIndex: q.correctIndex,
           explanation: q.explanation,
           sourceLabel: q.sourceLabel,
+          questionType: q.questionType || 'choice',
+          hasTable: q.hasTable ? 1 : 0,
           sortOrder: q.questionNo,
           status: 'pending',
         });
@@ -353,6 +370,8 @@ export const questionBankAdminRouter = {
       yearFilter: z.string().optional(),       // 年度篩選，如 "114"
       examNameFilter: z.string().optional(),   // 考試分類篩選，如 "114年初等考試"
       nullSourceLabel: z.boolean().optional(), // 只顯示沒有 sourceLabel 的題目
+      questionTypeFilter: z.string().optional(), // 題型篩選
+      hasTableFilter: z.boolean().optional(),    // 只顯示含表格題目
     }))
     .query(async ({ input }) => {
       const db = await getDb();
@@ -372,6 +391,18 @@ export const questionBankAdminRouter = {
       } else if (input.yearFilter) {
         // 年度前綴：sourceLabel LIKE "114%"
         conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.yearFilter + '%'}`);
+      }
+      // 題型篩選
+      if (input.questionTypeFilter) {
+        if (input.questionTypeFilter === 'unknown') {
+          conditions.push(sql`(${questionBankQuestions.questionType} IS NULL OR ${questionBankQuestions.questionType} = 'unknown')`);
+        } else {
+          conditions.push(eq(questionBankQuestions.questionType, input.questionTypeFilter as any));
+        }
+      }
+      // 表格題篩選
+      if (input.hasTableFilter) {
+        conditions.push(eq(questionBankQuestions.hasTable, 1));
       }
       const rows = await db.select().from(questionBankQuestions)
         .where(and(...conditions))
@@ -423,6 +454,7 @@ export const questionBankAdminRouter = {
       correctIndex: z.number().optional(),
       explanation: z.string().nullable().optional(),
       sourceLabel: z.string().optional(),
+      questionType: z.enum(['choice', 'non_choice', 'unknown']).optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -433,6 +465,7 @@ export const questionBankAdminRouter = {
       if (input.correctIndex !== undefined) updateData.correctIndex = input.correctIndex;
       if (input.explanation !== undefined) updateData.explanation = input.explanation;
       if (input.sourceLabel !== undefined) updateData.sourceLabel = input.sourceLabel;
+      if (input.questionType !== undefined) updateData.questionType = input.questionType;
       await db.update(questionBankQuestions).set(updateData).where(eq(questionBankQuestions.id, input.id));
       return { success: true };
     }),
@@ -445,6 +478,34 @@ export const questionBankAdminRouter = {
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       await db.delete(questionBankQuestions).where(eq(questionBankQuestions.id, input.id));
       return { success: true };
+    }),
+
+  // 批次自動判斷題型（根據選項長度規則）
+  batchClassifyQuestionType: adminProcedure
+    .input(z.object({ bankSetId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.select().from(questionBankQuestions)
+        .where(eq(questionBankQuestions.bankSetId, input.bankSetId));
+      let choiceCount = 0, nonChoiceCount = 0;
+      for (const q of rows) {
+        const options: string[] = Array.isArray(q.options) ? q.options as string[] : JSON.parse(q.options as any);
+        // 判斷規則：
+        // 1. 選項數量 >= 2
+        // 2. 每個選項長度 <= 120 字
+        // 3. 選項不包含「分錄」、「借」、「貸」、「假設」、「請問」等申論關鍵字
+        const NON_CHOICE_KEYWORDS = ['分錄', '假設一', '假設二', '請分別', '試作', '試問', '說明', '計算過程', '(8分)', '(7分)', '(10分)', '(15分)'];
+        const isChoice = options.length >= 2 &&
+          options.every(opt => opt.length <= 120) &&
+          !options.some(opt => NON_CHOICE_KEYWORDS.some(kw => opt.includes(kw)));
+        const qType = isChoice ? 'choice' : 'non_choice';
+        if (qType === 'choice') choiceCount++; else nonChoiceCount++;
+        await db.update(questionBankQuestions)
+          .set({ questionType: qType })
+          .where(eq(questionBankQuestions.id, q.id));
+      }
+      return { success: true, total: rows.length, choiceCount, nonChoiceCount };
     }),
 
   // 清除題庫集所有題目
@@ -604,6 +665,11 @@ export const questionBankStudentRouter = {
         // 沒有指定篩選時，排除 NULL/空字串 sourceLabel 的題目（避免顯示未分類的題目）
         conditions.push(sql`${questionBankQuestions.sourceLabel} IS NOT NULL AND ${questionBankQuestions.sourceLabel} != ''`);
       }
+      // 練習時只顯示選擇題（排除申論題、判斷題），且排除含表格的題目
+      conditions.push(
+        sql`(${questionBankQuestions.questionType} = 'choice' OR ${questionBankQuestions.questionType} = 'unknown')`
+      );
+      conditions.push(eq(questionBankQuestions.hasTable, 0));
       const rows = await db.select().from(questionBankQuestions)
         .where(and(...conditions))
         .orderBy(questionBankQuestions.sortOrder, questionBankQuestions.questionNo)
