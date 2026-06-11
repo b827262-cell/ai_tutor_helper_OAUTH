@@ -56,12 +56,30 @@ export default function OcrImageDialog({
     if (!open) resetState();
   }, [open, resetState]);
 
-  // 對話框開啟時自動 focus 到貼上區域，讓 Ctrl+V 可以直接生效
+  // 對話框開啟時，在 window 層級監聴 paste 事件（不依賴 focus，任何地方 Ctrl+V 都能觸發）
   useEffect(() => {
-    if (open) {
-      setTimeout(() => pasteAreaRef.current?.focus(), 100);
-    }
-  }, [open]);
+    if (!open || imagePreview) return; // 已有圖片就不要再監聴
+    const handleWindowPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          e.preventDefault();
+          const blob = items[i].getAsFile();
+          if (!blob) continue;
+          const reader = new FileReader();
+          reader.onload = async (event) => {
+            const base64WithPrefix = event.target?.result as string;
+            await processImage(base64WithPrefix, `paste-${Date.now()}.png`, items[i].type);
+          };
+          reader.readAsDataURL(blob);
+          return;
+        }
+      }
+    };
+    window.addEventListener('paste', handleWindowPaste);
+    return () => window.removeEventListener('paste', handleWindowPaste);
+  }, [open, imagePreview, processImage]);
 
   // 處理圖片（base64 → 上傳 S3 → OCR）
   const processImage = useCallback(async (base64WithPrefix: string, filename: string, mimeType: string) => {
