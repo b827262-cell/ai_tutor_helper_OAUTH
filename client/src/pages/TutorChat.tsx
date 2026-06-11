@@ -2982,7 +2982,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [stickyNoteColor, setStickyNoteColor] = useState("#FFFF99");
   const [showExtraTools, setShowExtraTools] = useState(false);
   const [penColor, setPenColor] = useState("#FF0000");
-  const [penLineWidth, setPenLineWidth] = useState(2.5); // 預設標準
+  const [penLineWidth, setPenLineWidth] = useState<number>(() => {
+    const saved = localStorage.getItem('ibrain_pen_line_width');
+    return saved ? parseFloat(saved) : 2.5; // 預設標準
+  });
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
@@ -2990,7 +2993,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const undoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
   // undoCount 跟蹤 stack 長度（用於觸發重新渲染）
   const [undoCount, setUndoCount] = useState(0);
-  const [highlightLineWidth, setHighlightLineWidth] = useState(3); // 矩形/直線預設「標準」粗細
+  const [highlightLineWidth, setHighlightLineWidth] = useState<number>(() => {
+    const saved = localStorage.getItem('ibrain_highlight_line_width');
+    return saved ? parseFloat(saved) : 20; // 預設標準（20px）
+  });
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
   // ChaptersTab 自己的 tutorTabToggles（不能使用父層的 isTabVisible）
@@ -4670,7 +4676,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   {[{ size: 12, label: '細' }, { size: 20, label: '標準' }, { size: 32, label: '粗' }].map(s => (
                     <button
                       key={s.size}
-                      onClick={() => setHighlightLineWidth(s.size)}
+                      onClick={() => { setHighlightLineWidth(s.size); localStorage.setItem('ibrain_highlight_line_width', String(s.size)); }}
                       className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
                         highlightLineWidth === s.size
                           ? 'bg-yellow-400 text-yellow-900'
@@ -4772,7 +4778,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   {[{ size: 1, label: '細' }, { size: 2.5, label: '標準' }, { size: 5, label: '粗' }].map(s => (
                     <button
                       key={s.size}
-                      onClick={() => setPenLineWidth(s.size)}
+                      onClick={() => { setPenLineWidth(s.size); localStorage.setItem('ibrain_pen_line_width', String(s.size)); }}
                       className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
                         penLineWidth === s.size
                           ? 'bg-gray-700 text-white'
