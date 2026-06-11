@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import PdfExtractDialog from "./PdfExtractDialog";
+const PdfExtractDialog = React.lazy(() => import("./PdfExtractDialog"));
 import OcrImageDialog from "./OcrImageDialog";
 import { LatexSymbolPicker } from "./LatexSymbolPicker";
 import {

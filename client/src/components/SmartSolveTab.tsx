@@ -4,7 +4,7 @@
  * 功能：依教科書 ID 查詢關聯解題書 → 場次選擇 → 左右分割解題（PDF 對照）→ AI 批改 → 錯題本
  * 新增：鍵盤左右鍵翻題、PDF 大型上下頁按鈕（PAD 友善）、截圖裁切貼入、收藏筆記、問AI
  */
-import { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, Suspense } from "react";
 import { trpc } from "@/lib/trpc";
 import { compressImage } from "@/lib/compressImage";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ import {
   X,
   MapPin,
 } from "lucide-react";
-import PdfViewer from "@/components/PdfViewer";
+const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import ImageEditorModal from "@/components/ImageEditorModal";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import html2canvas from "html2canvas";

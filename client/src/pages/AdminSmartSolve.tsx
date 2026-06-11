@@ -2,7 +2,7 @@
  * 智能題庫管理後台
  * 功能：解題書上傳 → AI 場次偵測 → 題目拆解 → 審核
  */
-import { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, Suspense } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
-import PdfViewer from "@/components/PdfViewer";
+const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import RichTextEditor from "@/components/RichTextEditor";
 
 // ===== 型別 =====
