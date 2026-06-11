@@ -805,7 +805,9 @@ export default function AdminSmartSolve() {
                 } : undefined}
               >
                 {bookDetail?.book?.pdfUrl ? (
-                  <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} allowTextSelection={!cropMode} />
+                  <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                    <PdfViewer url={bookDetail.book.pdfUrl} height={0} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} allowTextSelection={!cropMode} />
+                  </Suspense>
                 ) : (
                   <div className="flex items-center justify-center h-full text-muted-foreground text-sm">無 PDF</div>
                 )}
@@ -1551,7 +1553,9 @@ export default function AdminSmartSolve() {
                 </Button>
                 {showPdf && (
                   <div className="mt-3 border rounded-lg overflow-hidden" style={{ height: 500 }}>
-                    <PdfViewer url={bookDetail.book.pdfUrl} height={500} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} />
+                    <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                      <PdfViewer url={bookDetail.book.pdfUrl} height={500} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} />
+                    </Suspense>
                   </div>
                 )}
               </div>

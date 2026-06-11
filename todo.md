@@ -1,5 +1,14 @@
 # AI 課輔助教系統 TODO
 
+## ✅ 已完成（2026-06-11）：題庫中心功能增強
+
+- [x] 加入 Suspense 邊界（修復 React.lazy PdfViewer 執行期錯誤）
+- [x] 實作題目管理左右分割 PDF 對照編輯（點擊蓝色 Columns 圖示開啟）
+- [x] 新增 question_html 欄位儲存富文本 HTML
+- [x] 實作批次重新辨識 sourceLabel（AI 重新辨識 PDF 更新 sourceLabel/questionType/hasTable）
+
+---
+
 ## 🔧 待修復問題（2026-02-27）
 
 ### UI 文字修正

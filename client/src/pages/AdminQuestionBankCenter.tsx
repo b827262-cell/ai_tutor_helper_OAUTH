@@ -2,7 +2,7 @@
  * 題庫中心管理頁面
  * 功能：建立題庫集、上傳 PDF、AI 視覺辨識、審核題目、書本關聯
  */
-import { useState, useRef } from "react";
+import React, { useState, useRef, Suspense } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight, FileText, Columns } from "lucide-react";
+const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
+import RichTextEditor from "@/components/RichTextEditor";
 
 // =============================================
 // 題庫集列表
@@ -179,6 +181,11 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const [editingQ, setEditingQ] = useState<any>(null);
   // 就地編輯 sourceLabel： key 為 questionId， value 為輸入中的文字
   const [inlineSourceLabel, setInlineSourceLabel] = useState<Record<number, string>>({});
+  // 左右分割 PDF 對照編輯
+  const [splitEditQ, setSplitEditQ] = useState<any>(null); // 正在分割編輯的題目
+  const [splitHtml, setSplitHtml] = useState<string>(''); // 富文本 HTML 內容
+  const [splitPdfPage, setSplitPdfPage] = useState<number>(1);
+  const [splitPdfPageTs, setSplitPdfPageTs] = useState<number>(0);
   const quickUpdateSourceMutation = trpc.questionBankAdmin.updateQuestion.useMutation({
     onSuccess: (_data, variables) => {
       toast.success(`✅ 已更新來源標籤`);
@@ -249,6 +256,17 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
       refetchQ();
     },
     onError: (e) => toast.error(`判斷失敗：${e.message}`),
+  });
+  const [reRecognizing, setReRecognizing] = useState(false);
+  const [reRecognizeProgress, setReRecognizeProgress] = useState('');
+  const batchReRecognizeMutation = trpc.questionBankAdmin.batchReRecognizeSourceLabel.useMutation({
+    onSuccess: (data) => {
+      toast.success(`✅ 重新辨識完成：更新 ${data.updated} 題，共 ${data.pages} 頁`);
+      setReRecognizing(false);
+      setReRecognizeProgress('');
+      refetchQ();
+    },
+    onError: (e) => { toast.error(`辨識失敗：${e.message}`); setReRecognizing(false); },
   });
 
   // 上傳 PDF
@@ -560,6 +578,24 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
               >
                 {batchClassifyMutation.isPending ? '判斷中...' : '🧠 批次判斷題型'}
               </Button>
+              {/* 批次重新辨識 sourceLabel */}
+              {setInfo?.pdfUrl && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-teal-600 border-teal-300 hover:bg-teal-50"
+                  disabled={reRecognizing || batchReRecognizeMutation.isPending}
+                  onClick={() => {
+                    if (confirm(`將用 AI 重新辨識 PDF，更新所有題目的 sourceLabel、題型、表格標記。此操作會消耗較長時間，確定執行？`)) {
+                      setReRecognizing(true);
+                      setReRecognizeProgress('重新辨識中...');
+                      batchReRecognizeMutation.mutate({ bankSetId: setId });
+                    }
+                  }}
+                >
+                  {reRecognizing ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />辨識中...</> : '🔄 重新辨識 sourceLabel'}
+                </Button>
+              )}
               {/* 題型篩選 */}
               <select
                 value={filterQuestionType}
@@ -689,6 +725,23 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                             <XCircle className="w-4 h-4 text-red-500" />
                           </Button>
                         )}
+                        {/* PDF 對照編輯按鈕 */}
+                        {setInfo?.pdfUrl && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="PDF 對照編輯"
+                            onClick={() => {
+                              const page = q.sourcePage || 1;
+                              setSplitEditQ({ ...q, options: opts });
+                              setSplitHtml((q as any).questionHtml || '');
+                              setSplitPdfPage(page);
+                              setSplitPdfPageTs(Date.now());
+                            }}
+                          >
+                            <Columns className="w-4 h-4 text-blue-500" />
+                          </Button>
+                        )}
                         <Button size="sm" variant="ghost" onClick={() => setEditingQ({ ...q, options: opts })}>
                           <Eye className="w-4 h-4" />
                         </Button>
@@ -767,6 +820,100 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             })()}
           </div>
         </div>
+      )}
+
+      {/* 左右分割 PDF 對照編輯 Dialog */}
+      {splitEditQ && setInfo?.pdfUrl && (
+        <Dialog open={!!splitEditQ} onOpenChange={() => setSplitEditQ(null)}>
+          <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] max-h-[90vh] p-0 flex flex-col overflow-hidden">
+            <DialogHeader className="px-4 py-3 border-b shrink-0">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Columns className="w-4 h-4 text-blue-500" />
+                PDF 對照編輯
+                <span className="text-sm font-normal text-muted-foreground ml-2">
+                  #{splitEditQ.questionNo} {splitEditQ.sourceLabel && `· ${splitEditQ.sourceLabel}`}
+                </span>
+              </DialogTitle>
+            </DialogHeader>
+            {/* 左右分割內容 */}
+            <div className="flex flex-1 overflow-hidden min-h-0">
+              {/* 左側：PDF 檢視器 */}
+              <div className="w-1/2 border-r flex flex-col overflow-hidden">
+                <div className="px-3 py-2 border-b bg-muted/30 flex items-center justify-between shrink-0">
+                  <span className="text-xs font-medium text-muted-foreground">左側：PDF 原始題目</span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => { setSplitPdfPage(p => Math.max(1, p - 1)); setSplitPdfPageTs(Date.now()); }}
+                    >← 上一頁</Button>
+                    <span className="text-xs text-muted-foreground">第 {splitPdfPage} 頁</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => { setSplitPdfPage(p => p + 1); setSplitPdfPageTs(Date.now()); }}
+                    >下一頁 →</Button>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                    <PdfViewer
+                      url={setInfo.pdfUrl}
+                      externalPage={splitPdfPage}
+                      externalPageTs={splitPdfPageTs}
+                      onPageChange={setSplitPdfPage}
+                      className="h-full"
+                    />
+                  </Suspense>
+                </div>
+              </div>
+              {/* 右側：富文本編輯器 */}
+              <div className="w-1/2 flex flex-col overflow-hidden">
+                <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
+                  <span className="text-xs font-medium text-muted-foreground">右側：編輯題幹（可貼圖、OCR）</span>
+                </div>
+                <div className="flex-1 overflow-y-auto p-3">
+                  <RichTextEditor
+                    content={splitHtml}
+                    onChange={setSplitHtml}
+                    placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..."
+                  />
+                </div>
+                <div className="px-3 py-2 border-t bg-muted/10 shrink-0">
+                  <p className="text-xs text-muted-foreground mb-2">提示：可在左側 PDF 裁切圖片後貼入編輯器，或使用左上角的圖片/OCR 按鈕</p>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSplitEditQ(null)}
+                    >取消</Button>
+                    <Button
+                      size="sm"
+                      disabled={updateQMutation.isPending}
+                      onClick={() => {
+                        updateQMutation.mutate({
+                          id: splitEditQ.id,
+                          questionHtml: splitHtml || null,
+                        }, {
+                          onSuccess: () => {
+                            toast.success('✅ 富文本內容已儲存');
+                            setSplitEditQ(null);
+                            refetchQ();
+                          }
+                        });
+                      }}
+                    >
+                      {updateQMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                      儲存富文本
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* 編輯題目 Dialog */}

@@ -4207,6 +4207,7 @@ export const questionBankQuestions = mysqlTable("question_bank_questions", {
   sourcePage: int("source_page"),                            // 來源 PDF 頁碼
   pageImageUrl: text("page_image_url"),                      // PDF 頁面截圖 URL（AI 辨識用）
   question: text("question").notNull(),                      // 題幹（AI 辨識結果）
+  questionHtml: text("question_html"),                        // 題幹富文本 HTML（含圖片編輯）
   options: json("options").notNull(),                        // 選項陣列 ["A選項", "B選項", "C選項", "D選項"]
   correctIndex: int("correct_index").notNull(),              // 正確答案索引（0-based）
   explanation: text("explanation"),                          // 解析

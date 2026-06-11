@@ -690,15 +690,17 @@ function PracticeView({
           <div className="w-1/2 border-r flex flex-col overflow-hidden relative">
             {/* 截圖按鈕已隱藏 */}
             <div className="flex-1 overflow-hidden">
-              <PdfViewer
-                url={pdfUrl}
-                externalPage={pdfPageForce.page}
-                externalPageTs={pdfPageForce.ts}
-                onPageChange={setPdfPage}
-                captureTs={pdfCaptureTs}
-                onCapture={handlePdfCapture}
-                className="h-full"
-              />
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                <PdfViewer
+                  url={pdfUrl}
+                  externalPage={pdfPageForce.page}
+                  externalPageTs={pdfPageForce.ts}
+                  onPageChange={setPdfPage}
+                  captureTs={pdfCaptureTs}
+                  onCapture={handlePdfCapture}
+                  className="h-full"
+                />
+              </Suspense>
             </div>
           </div>
         )}
@@ -1752,13 +1754,15 @@ function TimedPracticeView({
         {showPdf && pdfUrl && (
           <div className="w-1/2 border-r flex flex-col overflow-hidden">
             <div className="flex-1 overflow-hidden">
-              <PdfViewer
-                url={pdfUrl}
-                externalPage={pdfPageForce.page}
-                externalPageTs={pdfPageForce.ts}
-                onPageChange={() => {}}
-                className="h-full"
-              />
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                <PdfViewer
+                  url={pdfUrl}
+                  externalPage={pdfPageForce.page}
+                  externalPageTs={pdfPageForce.ts}
+                  onPageChange={() => {}}
+                  className="h-full"
+                />
+              </Suspense>
             </div>
           </div>
         )}

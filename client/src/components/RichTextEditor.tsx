@@ -34,7 +34,7 @@ import {
   FileText,
   ScanText,
 } from "lucide-react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { trpc } from "@/lib/trpc";
 const PdfExtractDialog = React.lazy(() => import("./PdfExtractDialog"));
 import OcrImageDialog from "./OcrImageDialog";
@@ -513,11 +513,13 @@ export default function RichTextEditor({
       </div>
       
       {/* PDF 拆圖對話框 */}
-      <PdfExtractDialog
-        open={isPdfDialogOpen}
-        onOpenChange={setIsPdfDialogOpen}
-        onImageSelected={handleImageSelected}
-      />
+      <Suspense fallback={null}>
+        <PdfExtractDialog
+          open={isPdfDialogOpen}
+          onOpenChange={setIsPdfDialogOpen}
+          onImageSelected={handleImageSelected}
+        />
+      </Suspense>
       {/* OCR 辨識對話框 */}
       <OcrImageDialog
         open={isOcrDialogOpen}

@@ -450,6 +450,7 @@ export const questionBankAdminRouter = {
     .input(z.object({
       id: z.number(),
       question: z.string().optional(),
+      questionHtml: z.string().nullable().optional(),
       options: z.array(z.string()).optional(),
       correctIndex: z.number().optional(),
       explanation: z.string().nullable().optional(),
@@ -461,6 +462,7 @@ export const questionBankAdminRouter = {
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       const updateData: any = {};
       if (input.question !== undefined) updateData.question = input.question;
+      if (input.questionHtml !== undefined) updateData.questionHtml = input.questionHtml;
       if (input.options !== undefined) updateData.options = input.options;
       if (input.correctIndex !== undefined) updateData.correctIndex = input.correctIndex;
       if (input.explanation !== undefined) updateData.explanation = input.explanation;
@@ -506,6 +508,66 @@ export const questionBankAdminRouter = {
           .where(eq(questionBankQuestions.id, q.id));
       }
       return { success: true, total: rows.length, choiceCount, nonChoiceCount };
+    }),
+
+  // 批次重新辨識 sourceLabel（用 AI 重新辨識每頁的題目，更新 sourceLabel、questionType、hasTable）
+  batchReRecognizeSourceLabel: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      pageStart: z.number().optional(),
+      pageEnd: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 取得題庫集資訊
+      const setRows = await db.select().from(questionBankSets).where(eq(questionBankSets.id, input.bankSetId));
+      const setInfo = setRows[0];
+      if (!setInfo?.pdfUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '該題庫集沒有 PDF' });
+      // 取得所有題目
+      const conditions: any[] = [eq(questionBankQuestions.bankSetId, input.bankSetId)];
+      if (input.pageStart) conditions.push(sql`${questionBankQuestions.sourcePage} >= ${input.pageStart}`);
+      if (input.pageEnd) conditions.push(sql`${questionBankQuestions.sourcePage} <= ${input.pageEnd}`);
+      const questions = await db.select().from(questionBankQuestions).where(and(...conditions));
+      if (questions.length === 0) return { updated: 0, pages: 0 };
+      // 按頁編組
+      const pageMap = new Map<number, typeof questions>();
+      for (const q of questions) {
+        const page = q.sourcePage || 1;
+        if (!pageMap.has(page)) pageMap.set(page, []);
+        pageMap.get(page)!.push(q);
+      }
+      const examName = setInfo.examName || setInfo.title;
+      let updatedCount = 0;
+      let currentExamName: string | undefined = undefined;
+      const sortedPages = [...pageMap.keys()].sort((a, b) => a - b);
+      for (const page of sortedPages) {
+        try {
+          const result = await recognizePage(setInfo.pdfUrl, page, examName, currentExamName);
+          if (result.detectedChapterTitle) currentExamName = result.detectedChapterTitle;
+          const pageQuestions = pageMap.get(page)!;
+          // 按題號排序對應
+          const sortedPageQs = [...pageQuestions].sort((a, b) => (a.questionNo || 0) - (b.questionNo || 0));
+          for (let i = 0; i < sortedPageQs.length; i++) {
+            const q = sortedPageQs[i];
+            const recognized = result.questions.find(rq => rq.questionNo === q.questionNo)
+              || result.questions[i];
+            if (recognized) {
+              await db.update(questionBankQuestions).set({
+                sourceLabel: recognized.sourceLabel || undefined,
+                questionType: (recognized.questionType as any) || undefined,
+                hasTable: recognized.hasTable ? 1 : 0,
+              }).where(eq(questionBankQuestions.id, q.id));
+              updatedCount++;
+            }
+          }
+        } catch (e) {
+          // 單頁失敗不中斷
+          console.error(`重新辨識第 ${page} 頁失敗:`, e);
+        }
+        await new Promise(r => setTimeout(r, 300));
+      }
+      return { updated: updatedCount, pages: sortedPages.length };
     }),
 
   // 清除題庫集所有題目
