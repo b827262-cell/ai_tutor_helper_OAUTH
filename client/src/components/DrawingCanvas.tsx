@@ -1179,6 +1179,23 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     setEraserPos(null); onPointerUp(e);
   }, [onPointerUp]);
 
+  // ── 全域 pointerup 監聽：確保滑鼠在畫布外（如工具列）放開時也能清除繪製狀態 ──────
+  useEffect(() => {
+    const handleGlobalPointerUp = () => {
+      if (!isDrawingRef.current) return;
+      isDrawingRef.current = false;
+      // 若有未完成的筆劃，直接丟棄（不存入 items），避免產生亂筆跡
+      currentStrokeRef.current = null;
+      currentShapeRef.current = null;
+      shapeStartRef.current = null;
+      dragSelectRef.current = null;
+      resizeHandleRef.current = null;
+      resizeImgRef.current = null;
+    };
+    document.addEventListener('pointerup', handleGlobalPointerUp);
+    return () => document.removeEventListener('pointerup', handleGlobalPointerUp);
+  }, []);
+
   // ── 插入符號 ──────────────────────────────────────────────────────────────
   const insertSymbol = (sym: string) => {
     if (editingTextId) {
