@@ -246,18 +246,25 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
 
     setRecognizing(true);
     let totalSaved = 0;
+    let currentExamName: string | undefined = undefined; // 跨頁章節記憶
 
     for (let page = start; page <= end; page++) {
-      setRecognizeProgress(`辨識第 ${page} / ${end} 頁...`);
+      setRecognizeProgress(`辨識第 ${page} / ${end} 頁...${currentExamName ? ` [目前章節: ${currentExamName}]` : ''}`);
       try {
-        // 將 PDF URL + 頁碼傳給後端辨識
-        // 注意：這裡傳入 PDF URL，後端 AI 用 file_url 方式辨識
+        // 將 PDF URL + 頁碼傳給後端辨識，並傳入目前章節名稱
         const result = await recognizeMutation.mutateAsync({
           bankSetId: setId,
           pageImageUrl: setInfo.pdfUrl,
           page,
           examName,
+          currentExamName, // 傳入上一頁偵測到的章節名稱
         });
+
+        // 更新章節記憶：如果本頁偵測到新章節標題，更新 currentExamName
+        if (result.detectedChapterTitle) {
+          currentExamName = result.detectedChapterTitle;
+          setRecognizeProgress(`第 ${page} 頁偵測到新章節：「${result.detectedChapterTitle}」`);
+        }
 
         if (result.questions.length > 0) {
           await saveQMutation.mutateAsync({
@@ -267,9 +274,10 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             questions: result.questions,
           });
           totalSaved += result.questions.length;
-          setRecognizeProgress(`第 ${page} 頁辨識到 ${result.questions.length} 題，累計 ${totalSaved} 題`);
+          const chapterInfo = result.detectedChapterTitle ? ` [新章節: ${result.detectedChapterTitle}]` : '';
+          setRecognizeProgress(`第 ${page} 頁辨識到 ${result.questions.length} 題，累計 ${totalSaved} 題${chapterInfo}`);
         } else {
-          setRecognizeProgress(`第 ${page} 頁無選擇題`);
+          setRecognizeProgress(`第 ${page} 頁無選擇題${result.detectedChapterTitle ? ` (新章節: ${result.detectedChapterTitle})` : ''}`);
         }
       } catch (e: any) {
         setRecognizeProgress(`第 ${page} 頁辨識失敗：${e.message}`);

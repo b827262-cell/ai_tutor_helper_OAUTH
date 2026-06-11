@@ -30,27 +30,43 @@ interface ParsedBankQuestion {
   sourceLabel: string;
 }
 
+interface RecognizePageResult {
+  questions: ParsedBankQuestion[];
+  detectedChapterTitle: string | null; // 本頁偵測到的章節大標題（如「114年初等考試」）
+}
+
 // =============================================
 // AI 視覺辨識：從 PDF 頁面圖片辨識選擇題
 // =============================================
 async function recognizeQuestionsFromPageImage(
   imageUrl: string,
   page: number,
-  examName: string
-): Promise<ParsedBankQuestion[]> {
-  const prompt = `你是一位考古題辨識助手。我會傳給你一份 PDF 文件，請只辨識第 ${page} 頁的內容，找出該頁所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），並以 JSON 格式輸出。
+  examName: string,
+  currentExamName?: string // 批次辨識時傳入上一頁偵測到的考試名稱
+): Promise<RecognizePageResult> {
+  const inheritedExam = currentExamName || examName;
+  const prompt = `你是一位考古題辨識助手。我會傳給你一份 PDF 文件，請只辨識第 ${page} 頁的內容，並以 JSON 格式輸出。
 
-重要規則：
-1. 只辨識第 ${page} 頁的選擇題（有四個選項的），跳過申論題和其他頁面
-2. 題帹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
+【步驟一：偵測章節大標題】
+- 檢查本頁是否有大型標題文字，例如「114年初等考試」、「114年高考三級」、「第一章 財務報導之觀念架構」等章節標題
+- 如果有，將其填入 detectedChapterTitle
+- 如果沒有章節標題，detectedChapterTitle 填 null
+
+【步驟二：辨識選擇題】
+找出該頁所有選擇題（有 (A)(B)(C)(D) 四個選項的題目），規則如下：
+1. 只辨識選擇題（有四個選項的），跳過申論題
+2. 題幹和選項文字必須完整照抄，包含所有符號（✓、□、■、ρ、數學符號等）
 3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
-4. 正確答案從「答案：X」或「Ans: X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
+4. 正確答案從題目旁邊的「(A)」「(B)」「(C)」「(D)」標記、或「答案：X」、「Ans: X」中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
 5. 如果頁面沒有答案標示，correctIndex 填 0
-6. 解析從「解析：...」或「解：...」中提取，沒有則填 null
-7. sourceLabel 格式：「${examName} 第[題號]題」
-8. 如果第 ${page} 頁沒有任何選擇題，回傳空陣列 []
+6. 解析從「解析：...」、「解：...」、「計算過程：...」中提取，沒有則填 null
+7. sourceLabel 決定規則（依優先順序）：
+   a. 若題目本身有括號來源標記（如「(113年臺灣大學會計研究所)」、「(113年成功大學會計研究所)」），則 sourceLabel = 括號內的文字 + " 第[題號]題"
+   b. 若本頁有章節大標題（detectedChapterTitle 不為 null），則 sourceLabel = detectedChapterTitle + " 第[題號]題"
+   c. 否則使用繼承的考試名稱：「${inheritedExam} 第[題號]題」
+8. 如果第 ${page} 頁沒有任何選擇題，questions 回傳空陣列 []
 
-考試名稱：${examName}
+目前繼承的考試名稱（上一頁傳入）：${inheritedExam}
 請辨識：第 ${page} 頁
 
 請輸出 JSON 格式。`;
@@ -76,6 +92,7 @@ async function recognizeQuestionsFromPageImage(
         schema: {
           type: "object",
           properties: {
+            detectedChapterTitle: { type: ["string", "null"] },
             questions: {
               type: "array",
               items: {
@@ -93,7 +110,7 @@ async function recognizeQuestionsFromPageImage(
               },
             },
           },
-          required: ["questions"],
+          required: ["detectedChapterTitle", "questions"],
           additionalProperties: false,
         },
       },
@@ -101,12 +118,15 @@ async function recognizeQuestionsFromPageImage(
   });
 
   const content = result.choices[0]?.message?.content;
-  if (!content) return [];
+  if (!content) return { questions: [], detectedChapterTitle: null };
   try {
     const parsed = JSON.parse(content);
-    return (parsed.questions || []).filter((q: any) => q.options?.length >= 2);
+    return {
+      questions: (parsed.questions || []).filter((q: any) => q.options?.length >= 2),
+      detectedChapterTitle: parsed.detectedChapterTitle || null,
+    };
   } catch {
-    return [];
+    return { questions: [], detectedChapterTitle: null };
   }
 }
 
@@ -260,14 +280,21 @@ export const questionBankAdminRouter = {
       pageImageUrl: z.string(),
       page: z.number(),
       examName: z.string(),
+      currentExamName: z.string().optional(), // 批次辨識時傳入上一頁偵測到的考試名稱
     }))
     .mutation(async ({ input }) => {
-      const questions = await recognizeQuestionsFromPageImage(
+      const result = await recognizeQuestionsFromPageImage(
         input.pageImageUrl,
         input.page,
-        input.examName
+        input.examName,
+        input.currentExamName
       );
-      return { questions, page: input.page, count: questions.length };
+      return {
+        questions: result.questions,
+        detectedChapterTitle: result.detectedChapterTitle,
+        page: input.page,
+        count: result.questions.length,
+      };
     }),
 
   // 批次儲存辨識結果到資料庫（pending 狀態）
@@ -448,28 +475,9 @@ export const questionBankAdminRouter = {
 // 學生路由
 // =============================================
 export const questionBankStudentRouter = {
-  // 取得所有有考古題集關聯的書本清單（含書封）
+  // 取得所有 published 題庫集（題庫書）清單
   getBooksWithSets: protectedProcedure
     .query(async () => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      // 取得所有有 published 題庫集關聯的書本
-      const rows = await db.selectDistinct({
-        id: smartBooks.id,
-        title: smartBooks.title,
-        coverImageUrl: smartBooks.coverImageUrl,
-      })
-        .from(questionBankBookLinks)
-        .innerJoin(questionBankSets, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
-        .innerJoin(smartBooks, eq(questionBankBookLinks.bookId, smartBooks.id))
-        .where(eq(questionBankSets.status, 'published'));
-      return rows;
-    }),
-
-  // 取得書本關聯的題庫集列表
-  getLinkedSets: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
-    .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       const rows = await db.select({
@@ -477,16 +485,83 @@ export const questionBankStudentRouter = {
         title: questionBankSets.title,
         subject: questionBankSets.subject,
         examYear: questionBankSets.examYear,
-        examName: questionBankSets.examName,
         questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
       })
-        .from(questionBankBookLinks)
-        .innerJoin(questionBankSets, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
-        .where(and(
-          eq(questionBankBookLinks.bookId, input.bookId),
-          eq(questionBankSets.status, 'published')
-        ));
+        .from(questionBankSets)
+        .where(eq(questionBankSets.status, 'published'))
+        .orderBy(questionBankSets.title);
       return rows;
+    }),
+
+  // 取得題庫集內的考試類別（依 sourceLabel 自動分組）
+  getExamCategoriesBySet: protectedProcedure
+    .input(z.object({ bankSetId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 依 sourceLabel 分組
+      const rows = await db.select({
+        sourceLabel: questionBankQuestions.sourceLabel,
+        count: sql<number>`COUNT(*)`,
+      })
+        .from(questionBankQuestions)
+        .where(and(
+          eq(questionBankQuestions.bankSetId, input.bankSetId),
+          eq(questionBankQuestions.status, 'approved')
+        ))
+        .groupBy(questionBankQuestions.sourceLabel)
+        .orderBy(questionBankQuestions.sourceLabel);
+      const totalCount = rows.reduce((sum, r) => sum + Number(r.count), 0);
+      return [
+        { sourceLabel: null, count: totalCount, label: `全部（${totalCount}題）` },
+        ...rows.map(r => ({
+          sourceLabel: r.sourceLabel,
+          count: Number(r.count),
+          label: r.sourceLabel ? `${r.sourceLabel}（${r.count}題）` : `未分類（${r.count}題）`,
+        })),
+      ];
+    }),
+
+  // 取得題庫集內指定類別的題目（供練習）
+  getLinkedSets: protectedProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      sourceLabel: z.string().nullable().optional(),
+      limit: z.number().default(999),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const conditions: any[] = [
+        eq(questionBankQuestions.bankSetId, input.bankSetId),
+        eq(questionBankQuestions.status, 'approved'),
+      ];
+      if (input.sourceLabel !== undefined && input.sourceLabel !== null) {
+        conditions.push(eq(questionBankQuestions.sourceLabel, input.sourceLabel));
+      }
+      const rows = await db.select().from(questionBankQuestions)
+        .where(and(...conditions))
+        .orderBy(questionBankQuestions.sortOrder, questionBankQuestions.questionNo)
+        .limit(input.limit);
+      return rows.map(q => {
+        const options: string[] = Array.isArray(q.options) ? q.options as string[] : JSON.parse(q.options as any);
+        const indexed = options.map((opt, i) => ({ opt, i }));
+        for (let k = indexed.length - 1; k > 0; k--) {
+          const j = Math.floor(Math.random() * (k + 1));
+          [indexed[k], indexed[j]] = [indexed[j], indexed[k]];
+        }
+        const shuffledOptions = indexed.map(x => x.opt);
+        const shuffledCorrectIndex = indexed.findIndex(x => x.i === q.correctIndex);
+        return {
+          id: q.id,
+          questionNo: q.questionNo,
+          question: q.question,
+          shuffledOptions,
+          shuffledCorrectIndex,
+          explanation: q.explanation,
+          sourceLabel: q.sourceLabel,
+        };
+      });
     }),
 
   // 取得題庫集的題目（供練習，選項打亂）

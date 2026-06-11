@@ -1203,7 +1203,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const LINKED_EXAM_PAGE_SIZE = 15;
   // 題庫中心（新）相關 state
   const [qbSelectedBookId, setQbSelectedBookId] = useState<number | null>(null);
-  const [qbSelectedSetId, setQbSelectedSetId] = useState<number | null>(null);
+  const [qbSelectedCategory, setQbSelectedCategory] = useState<{ sourceLabel: string | null; label: string } | null>(null);
   const [qbPracticeCount, setQbPracticeCount] = useState<number | 'all'>(20);
   const [qbPracticeMode, setQbPracticeMode] = useState<'select' | 'practice'>('select');
   const [qbPracticeQuestions, setQbPracticeQuestions] = useState<any[]>([]);
@@ -1403,19 +1403,23 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
     return linkedExamQuestions.slice(start, start + LINKED_EXAM_PAGE_SIZE);
   }, [linkedExamQuestions, linkedExamPage, LINKED_EXAM_PAGE_SIZE]);
   const linkedExamTotalPages = Math.ceil(linkedExamTotal / LINKED_EXAM_PAGE_SIZE);
-  // 題庫中心（新）：取得有考古題的書本清單
+  // 題庫中心（新）：取得所有 published 題庫集（題庫書）
   const { data: qbBooks = [], isLoading: qbBooksLoading } = trpc.questionBankCenter.getBooksWithSets.useQuery(
     undefined,
     { enabled: sourceMode === 'linked_exam' }
   );
-  // 題庫中心（新）：依選中書本取得考古題集
-  const { data: qbSets = [], isLoading: qbSetsLoading } = trpc.questionBankCenter.getLinkedSets.useQuery(
-    { bookId: qbSelectedBookId ?? 0 },
+  // 題庫中心（新）：依選中題庫集取得考試類別（依 examName+examYear 分組）
+  const { data: qbCategories = [], isLoading: qbCategoriesLoading } = trpc.questionBankCenter.getExamCategoriesBySet.useQuery(
+    { bankSetId: qbSelectedBookId ?? 0 },
     { enabled: sourceMode === 'linked_exam' && !!qbSelectedBookId }
   );
-  // 題庫中心（新）：取得選中題庫集的題目（用於開始練習）
-  const qbQsQuery = trpc.questionBankCenter.getQuestionsForPractice.useQuery(
-    { bankSetId: qbSelectedSetId ?? 0, limit: typeof qbPracticeCount === 'number' ? qbPracticeCount : 999 },
+  // 題庫中心（新）：取得選中考試類別的題目（用於開始練習）
+  const qbQsQuery = trpc.questionBankCenter.getLinkedSets.useQuery(
+    {
+      bankSetId: qbSelectedBookId ?? 0,
+      sourceLabel: qbSelectedCategory?.sourceLabel ?? undefined,
+      limit: typeof qbPracticeCount === 'number' ? qbPracticeCount : 999,
+    },
     { enabled: false }
   );
   // 老師精選題（kb_exam）：來自考題管理上傳的解題書
@@ -2314,7 +2318,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                       onChange={e => {
                         const val = e.target.value ? Number(e.target.value) : null;
                         setQbSelectedBookId(val);
-                        setQbSelectedSetId(null);
+                        setQbSelectedCategory(null);
                       }}
                       className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                     >
@@ -2326,26 +2330,31 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                   )}
                 </div>
 
-                {/* 層二：選考古題集 */}
+                {/* 層二：選考試類別 */}
                 {qbSelectedBookId && (
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">📝 選擇考古題集</label>
-                    {qbSetsLoading ? (
+                    <label className="text-sm font-semibold text-foreground">📝 選擇考試類別</label>
+                    {qbCategoriesLoading ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                         <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
                       </div>
-                    ) : (qbSets as any[]).length === 0 ? (
-                      <div className="text-sm text-muted-foreground py-2">此書尚無考古題集</div>
+                    ) : (qbCategories as any[]).length <= 1 ? (
+                      <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目</div>
                     ) : (
                       <select
-                        value={qbSelectedSetId ?? ''}
-                        onChange={e => setQbSelectedSetId(e.target.value ? Number(e.target.value) : null)}
+                        value={qbSelectedCategory ? (qbSelectedCategory.sourceLabel ?? '__null__') : ''}
+                        onChange={e => {
+                          if (!e.target.value) { setQbSelectedCategory(null); return; }
+                          const sl = e.target.value === '__null__' ? null : e.target.value;
+                          const found = (qbCategories as any[]).find(c => c.sourceLabel === sl);
+                          setQbSelectedCategory(found ?? null);
+                        }}
                         className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       >
-                        <option value="">— 請選擇考古題集 —</option>
-                        {(qbSets as any[]).map((s: any) => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}{s.questionCount ? ` （${s.questionCount}題）` : ''}
+                        <option value="">— 請選擇考試類別 —</option>
+                        {(qbCategories as any[]).map((c: any, i: number) => (
+                          <option key={i} value={c.sourceLabel ?? '__null__'}>
+                            {c.label}
                           </option>
                         ))}
                       </select>
@@ -2354,7 +2363,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 )}
 
                 {/* 層三：每次練習題數 */}
-                {qbSelectedSetId && (
+                {qbSelectedCategory && (
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-foreground">🎯 每次練習題數</label>
                     <div className="flex items-center gap-2">
@@ -2382,7 +2391,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 )}
 
                 {/* 開始練習按鈕 */}
-                {qbSelectedSetId && (
+                {qbSelectedCategory && (
                   <button
                     disabled={qbStarting}
                     onClick={async () => {
@@ -2439,11 +2448,21 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                       <div className="text-center py-12 text-muted-foreground">載入中...</div>
                     ) : (
                       <div className="border border-border rounded-2xl p-4 bg-card space-y-3">
-                        {currentQ.sourceLabel && (
-                          <span className="inline-block text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">{currentQ.sourceLabel}</span>
-                        )}
+                        {/* 來源標記：選「全部」或「未分類」時顯示 sourceLabel，否則只顯示第幾題 */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {qbSelectedCategory?.sourceLabel === null && currentQ.sourceLabel && (
+                            <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full font-medium">
+                              📌 {currentQ.sourceLabel}
+                            </span>
+                          )}
+                          {currentQ.questionNo && (
+                            <span className="inline-flex items-center text-xs bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full font-medium">
+                              第 {currentQ.questionNo} 題
+                            </span>
+                          )}
+                        </div>
                         <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
-                          {currentQ.questionNo ? `${currentQ.questionNo}. ` : ''}{currentQ.question}
+                          {currentQ.question}
                         </p>
                         {currentQ.shuffledOptions && (
                           <div className="space-y-2">
