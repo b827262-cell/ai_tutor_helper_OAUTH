@@ -186,6 +186,11 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const [splitHtml, setSplitHtml] = useState<string>(''); // 富文本 HTML 內容
   const [splitPdfPage, setSplitPdfPage] = useState<number>(1);
   const [splitPdfPageTs, setSplitPdfPageTs] = useState<number>(0);
+  // 分割編輯：題型/選項/答案/解析
+  const [splitQType, setSplitQType] = useState<'choice' | 'non_choice'>('choice');
+  const [splitOptions, setSplitOptions] = useState<string[]>(['', '', '', '']);
+  const [splitCorrectIndex, setSplitCorrectIndex] = useState<number>(0);
+  const [splitExplanation, setSplitExplanation] = useState<string>('');
   const quickUpdateSourceMutation = trpc.questionBankAdmin.updateQuestion.useMutation({
     onSuccess: (_data, variables) => {
       toast.success(`✅ 已更新來源標籤`);
@@ -382,13 +387,25 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
               size="sm"
               disabled={updateQMutation.isPending}
               onClick={() => {
-                updateQMutation.mutate({ id: splitEditQ.id, questionHtml: splitHtml || null }, {
-                  onSuccess: () => { toast.success('✅ 富文本內容已儲存'); setSplitEditQ(null); refetchQ(); }
+                const updatePayload: any = {
+                  id: splitEditQ.id,
+                  questionHtml: splitHtml || null,
+                  questionType: splitQType,
+                };
+                if (splitQType === 'choice') {
+                  updatePayload.options = splitOptions.filter(o => o.trim());
+                  updatePayload.correctIndex = splitCorrectIndex;
+                }
+                if (splitExplanation.trim()) {
+                  updatePayload.explanation = splitExplanation;
+                }
+                updateQMutation.mutate(updatePayload, {
+                  onSuccess: () => { toast.success('✅ 已儲存（題型、選項、解析）'); setSplitEditQ(null); refetchQ(); }
                 });
               }}
             >
               {updateQMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" style={{ display: 'inline' }} /> : null}
-              儲存富文本
+              儲存
             </Button>
           </div>
         </div>
@@ -410,16 +427,67 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
               </Suspense>
             </div>
           </div>
-          {/* 右側：富文本編輯器 */}
+          {/* 右側：編輯區 */}
           <div style={{ width: '50%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
-              <span style={{ fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 500 }}>右側：編輯題幹（可貼圖、OCR）</span>
+            {/* 題型切換列 */}
+            <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 500 }}>題型：</span>
+              <button
+                onClick={() => setSplitQType('choice')}
+                style={{ fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid', borderColor: splitQType === 'choice' ? '#3b82f6' : 'var(--border)', background: splitQType === 'choice' ? '#eff6ff' : 'transparent', color: splitQType === 'choice' ? '#1d4ed8' : 'var(--muted-foreground)', cursor: 'pointer', fontWeight: splitQType === 'choice' ? 600 : 400 }}
+              >選擇題</button>
+              <button
+                onClick={() => setSplitQType('non_choice')}
+                style={{ fontSize: 12, padding: '2px 10px', borderRadius: 6, border: '1px solid', borderColor: splitQType === 'non_choice' ? '#f97316' : 'var(--border)', background: splitQType === 'non_choice' ? '#fff7ed' : 'transparent', color: splitQType === 'non_choice' ? '#c2410c' : 'var(--muted-foreground)', cursor: 'pointer', fontWeight: splitQType === 'non_choice' ? 600 : 400 }}
+              >非選擇/申論</button>
             </div>
-              <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-              <RichTextEditor key={splitEditQ?.id} content={splitHtml} onChange={setSplitHtml} placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..." />
-            </div>
-            <div style={{ padding: '8px 12px', borderTop: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
-              <p style={{ fontSize: 12, color: 'var(--muted-foreground)', margin: 0 }}>提示：可在左側 PDF 裁切圖片後貼入編輯器，或使用左上角的圖片/OCR 按鈕</p>
+            {/* 右側內容區 */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* 題幹富文本編輯器 */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-foreground)', marginBottom: 4 }}>題幹（可貼圖、OCR）</div>
+                <RichTextEditor key={splitEditQ?.id} content={splitHtml} onChange={setSplitHtml} placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..." />
+              </div>
+              {/* 選擇題：選項 + 正確答案 */}
+              {splitQType === 'choice' && (
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-foreground)', marginBottom: 6 }}>選項 A/B/C/D</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {['A', 'B', 'C', 'D'].map((label, i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="radio"
+                          name="splitCorrect"
+                          checked={splitCorrectIndex === i}
+                          onChange={() => setSplitCorrectIndex(i)}
+                          title={`正確答案為 ${label}`}
+                          style={{ accentColor: '#22c55e', width: 16, height: 16, flexShrink: 0 }}
+                        />
+                        <span style={{ fontSize: 13, fontWeight: 600, color: splitCorrectIndex === i ? '#16a34a' : 'var(--muted-foreground)', width: 20, flexShrink: 0 }}>{label}.</span>
+                        <input
+                          type="text"
+                          value={splitOptions[i] || ''}
+                          onChange={e => setSplitOptions(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
+                          placeholder={`選項 ${label} 內容...`}
+                          style={{ flex: 1, fontSize: 13, border: '1px solid', borderColor: splitCorrectIndex === i ? '#86efac' : 'var(--border)', borderRadius: 6, padding: '4px 8px', background: splitCorrectIndex === i ? '#f0fdf4' : 'var(--background)', color: 'var(--foreground)', outline: 'none' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p style={{ fontSize: 11, color: 'var(--muted-foreground)', marginTop: 4 }}>點左側圓鈕選擇正確答案（綠色框）</p>
+                </div>
+              )}
+              {/* 解析 */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-foreground)', marginBottom: 4 }}>解析</div>
+                <textarea
+                  value={splitExplanation}
+                  onChange={e => setSplitExplanation(e.target.value)}
+                  placeholder="輸入解析內容（可空白）..."
+                  rows={4}
+                  style={{ width: '100%', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', background: 'var(--background)', color: 'var(--foreground)', resize: 'vertical', outline: 'none', fontFamily: 'inherit' }}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -827,6 +895,13 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                                 }
                                 setSplitHtml(html || '<p></p>');
                               }
+                              // 初始化題型/選項/答案/解析
+                              const qType = (q.questionType === 'choice' || q.questionType === 'non_choice') ? q.questionType : (opts && opts.length >= 2 ? 'choice' : 'non_choice');
+                              setSplitQType(qType as 'choice' | 'non_choice');
+                              const paddedOpts = [...(opts || []), '', '', '', ''].slice(0, 4);
+                              setSplitOptions(paddedOpts);
+                              setSplitCorrectIndex(typeof q.correctIndex === 'number' ? q.correctIndex : 0);
+                              setSplitExplanation(q.explanation || '');
                               setSplitPdfPage(page);
                               setSplitPdfPageTs(Date.now());
                             }}

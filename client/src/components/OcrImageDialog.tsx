@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import { ScanText, Upload, Clipboard, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { ScanText, Upload, Clipboard, Loader2, CheckCircle2, XCircle, Camera } from "lucide-react";
 
 interface OcrImageDialogProps {
   open: boolean;
@@ -37,7 +37,6 @@ export default function OcrImageDialog({
   const [isOcring, setIsOcring] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pasteAreaRef = useRef<HTMLDivElement>(null);
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const ocrMutation = trpc.storage.ocrImage.useMutation();
@@ -85,42 +84,6 @@ export default function OcrImageDialog({
     }
   }, [uploadImageMutation, ocrMutation]);
 
-  // 對話框開啟時，在 document 層級監聴 paste 事件，並自動 focus 到貼上區域
-  useEffect(() => {
-    if (!open || imagePreview) return;
-    // 延遲 focus 到貼上區域（等 Radix Dialog 動畫完成）
-    const focusTimer = setTimeout(() => {
-      pasteAreaRef.current?.focus();
-    }, 150);
-    const handleDocPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.startsWith('image/')) {
-          e.preventDefault();
-          e.stopPropagation();
-          const blob = items[i].getAsFile();
-          if (!blob) continue;
-          const reader = new FileReader();
-          reader.onload = async (event) => {
-            const base64WithPrefix = event.target?.result as string;
-            await processImage(base64WithPrefix, `paste-${Date.now()}.png`, items[i].type);
-          };
-          reader.readAsDataURL(blob);
-          return;
-        }
-      }
-    };
-    // 同時在 document 和 window 上都加，確保捕捉到
-    document.addEventListener('paste', handleDocPaste, true); // capture phase
-    window.addEventListener('paste', handleDocPaste);
-    return () => {
-      clearTimeout(focusTimer);
-      document.removeEventListener('paste', handleDocPaste, true);
-      window.removeEventListener('paste', handleDocPaste);
-    };
-  }, [open, imagePreview, processImage]);
-
   // 從檔案選擇
   const handleFileSelect = useCallback(() => {
     fileInputRef.current?.click();
@@ -139,50 +102,26 @@ export default function OcrImageDialog({
     e.target.value = '';
   }, [processImage]);
 
-  // 從剪貼簿貼上
-  const handlePasteFromClipboard = useCallback(async () => {
-    // 先嘗試 Clipboard API（需要 HTTPS + 權限）
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imageType = item.types.find(t => t.startsWith('image/'));
-        if (imageType) {
-          const blob = await item.getType(imageType);
-          const reader = new FileReader();
-          reader.onload = async (event) => {
-            const base64WithPrefix = event.target?.result as string;
-            await processImage(base64WithPrefix, `paste-${Date.now()}.png`, imageType);
-          };
-          reader.readAsDataURL(blob);
-          return;
-        }
-      }
-      setError("剪貼簿中沒有圖片，請先複製截圖再點擊貼上");
-    } catch {
-      // Clipboard API 失敗（權限被拒），將 focus 移到貼上區域並提示按 Ctrl+V
-      pasteAreaRef.current?.focus();
-      setError("請點擊下方貼上區域，再按 Ctrl+V 貼上截圖");
-    }
-  }, [processImage]);
-
-  // 監聽 Ctrl+V 貼上事件
-  const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
+  // 貼上事件處理（直接在 div 上的 onPaste）
+  const handlePaste = useCallback((e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.startsWith('image/')) {
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
         e.preventDefault();
-        const blob = items[i].getAsFile();
-        if (!blob) continue;
+        const file = item.getAsFile();
+        if (!file) continue;
         const reader = new FileReader();
-        reader.onload = async (event) => {
-          const base64WithPrefix = event.target?.result as string;
-          await processImage(base64WithPrefix, `paste-${Date.now()}.png`, items[i].type);
+        reader.onload = (ev) => {
+          const base64WithPrefix = ev.target?.result as string;
+          processImage(base64WithPrefix, `paste-${Date.now()}.png`, item.type);
         };
-        reader.readAsDataURL(blob);
+        reader.readAsDataURL(file);
         return;
       }
     }
+    // 沒有圖片
+    setError("剪貼板中沒有圖片，請先截圖再貼上");
   }, [processImage]);
 
   // 重新 OCR
@@ -222,22 +161,22 @@ export default function OcrImageDialog({
           {/* 圖片輸入區 */}
           {!imagePreview ? (
             <div
-              ref={pasteAreaRef}
-              onPaste={handlePaste}
+              // 關鍵：autoFocus 讓瀏覽器在 render 時立即 focus 到此 div
+              // tabIndex={0} 讓 div 可以接收鍵盤事件
+              // onPaste 直接處理 Ctrl+V（React 合成事件，不需要 Clipboard API）
+              autoFocus
               tabIndex={0}
-              className="border-2 border-dashed border-border rounded-xl p-8 text-center space-y-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 cursor-text"
-              onClick={() => pasteAreaRef.current?.focus()}
+              onPaste={handlePaste}
+              className="border-2 border-dashed border-blue-300 rounded-lg p-6 text-center focus:outline-none focus:border-blue-500 bg-blue-50/50 cursor-text"
+              onClick={(e) => (e.currentTarget as HTMLDivElement).focus()}
             >
-              <div className="text-muted-foreground text-sm">
-                <p className="font-medium text-base mb-1">貼上截圖或選擇圖片</p>
-                <p>點擊此區域後，直接按 <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Ctrl+V</kbd> 貼上截圖</p>
-                <p className="text-xs mt-1 text-primary">↑ 對話框開啟後已自動聞聴 Ctrl+V，直接貼即可</p>
-              </div>
-              <div className="flex gap-2 justify-center">
-                <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handlePasteFromClipboard(); }}>
-                  <Clipboard className="w-4 h-4 mr-1.5" />
-                  從剪貼簿貼上
-                </Button>
+              <Camera className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+              <p className="text-sm font-medium text-blue-700">這裡已自動等待貼上</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                截圖後按 <kbd className="px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 font-mono text-xs">Ctrl+V</kbd> 貼上即可
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">對話框開啟後直接貼上，不需點擊其他地方</p>
+              <div className="flex gap-2 justify-center mt-4">
                 <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handleFileSelect(); }}>
                   <Upload className="w-4 h-4 mr-1.5" />
                   選擇圖片
