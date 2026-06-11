@@ -2966,7 +2966,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [stickyNoteColor, setStickyNoteColor] = useState("#FFFF99");
   const [showExtraTools, setShowExtraTools] = useState(false);
   const [penColor, setPenColor] = useState("#FF0000");
-  const [penLineWidth, setPenLineWidth] = useState(1); // 預設細字
+  const [penLineWidth, setPenLineWidth] = useState(2.5); // 預設標準
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
