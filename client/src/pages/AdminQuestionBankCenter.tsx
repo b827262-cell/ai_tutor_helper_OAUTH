@@ -415,8 +415,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
               <span style={{ fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 500 }}>右側：編輯題幹（可貼圖、OCR）</span>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-              <RichTextEditor content={splitHtml} onChange={setSplitHtml} placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..." />
+              <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+              <RichTextEditor key={splitEditQ?.id} content={splitHtml} onChange={setSplitHtml} placeholder="請從左側 PDF 裁切圖片貼入，或直接輸入題目內容..." />
             </div>
             <div style={{ padding: '8px 12px', borderTop: '1px solid var(--border)', background: 'var(--muted)', flexShrink: 0 }}>
               <p style={{ fontSize: 12, color: 'var(--muted-foreground)', margin: 0 }}>提示：可在左側 PDF 裁切圖片後貼入編輯器，或使用左上角的圖片/OCR 按鈕</p>
@@ -801,7 +801,16 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                             onClick={() => {
                               const page = q.sourcePage || 1;
                               setSplitEditQ({ ...q, options: opts });
-                              setSplitHtml((q as any).questionHtml || '');
+                              // 如果有儲存的富文本 HTML，使用它；否則用題幹純文字轉為 HTML
+                              const existingHtml = (q as any).questionHtml;
+                              if (existingHtml && existingHtml.trim()) {
+                                setSplitHtml(existingHtml);
+                              } else {
+                                // 將純文字題幹轉為 HTML（保留換行）
+                                const lines = (q.question || '').split('\n');
+                                const html = lines.map(l => `<p>${l.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</p>`).join('');
+                                setSplitHtml(html || '<p></p>');
+                              }
                               setSplitPdfPage(page);
                               setSplitPdfPageTs(Date.now());
                             }}
