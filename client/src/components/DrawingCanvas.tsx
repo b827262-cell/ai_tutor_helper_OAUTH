@@ -1940,6 +1940,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 <button
                   onClick={() => {
                     if (t.id === "image") { fileInputRef.current?.click(); return; }
+                    // 切換工具時強制清除所有繪製中狀態，防止切換後產生亂筆跡
+                    isDrawingRef.current = false;
+                    currentStrokeRef.current = null;
+                    currentShapeRef.current = null;
+                    shapeStartRef.current = null;
                     setTool(t.id); toolRef.current = t.id;
                     setShowSymbolPanel(false);
                     setShowMoreTools(false);
@@ -1972,6 +1977,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                     key={t.id}
                     onClick={() => {
                       if (t.id === "symbol") { setShowSymbolPanel(v => !v); setTool("symbol"); toolRef.current = "symbol"; setShowMoreTools(false); return; }
+                      // 切換工具時強制清除所有繪製中狀態，防止切換後產生亂筆跡
+                      isDrawingRef.current = false;
+                      currentStrokeRef.current = null;
+                      currentShapeRef.current = null;
+                      shapeStartRef.current = null;
                       setTool(t.id); toolRef.current = t.id;
                       setShowSymbolPanel(false);
                       setShowMoreTools(false);
