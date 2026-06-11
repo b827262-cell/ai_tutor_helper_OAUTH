@@ -3629,7 +3629,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         : {}),
     });
     setPdfDrawingJson(pagesJson);
-  }, [bookId, pdfDrawingPage, pdfDrawingNoteId, pdfDrawingBg, savePdfImageNoteMutation]);
+  }, [bookId, pdfDrawingPage, pdfDrawingNoteId, pdfDrawingBg, savePdfImageNoteMutation, selectedChapterTitle]);
 
   // 完成並關閉畫板
   const handlePdfDrawingClose = React.useCallback(() => {
