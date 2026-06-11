@@ -1423,16 +1423,11 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   // 從兩層結構中取得當前年度的考試列表
   const qbYears = (qbCategoriesData as any)?.years ?? [];
   const qbNullCount = (qbCategoriesData as any)?.nullCount ?? 0; // 未分類題目數
-  const qbYearExams = qbSelectedYear
-    ? (qbYears.find((y: any) => y.year === qbSelectedYear)?.exams ?? [])
-    : [];
-  // 題庫中心（新）：取得選中考試類別的題目（用於開始練習）
-  // 實際用於查詢的 examName：選了特定考試就用考試名稱，只選了年度就用年度前綴筛選
-  const qbEffectiveExamName = qbSelectedCategory?.examName
-    ? qbSelectedCategory.examName
-    : qbSelectedYear
-      ? qbSelectedYear  // 年度前綴，後端用 LIKE "114%" 筛選
-      : undefined;
+  // 直接展開所有年度的考試分類，不需先選年度
+  const qbAllExams: { examName: string; count: number }[] = qbYears.flatMap((y: any) => y.exams ?? []);
+  const qbTotalCount = (qbCategoriesData as any)?.totalCount ?? 0;
+  // 實際用於查詢的 examName：選了特定考試就用考試名稱，否則 undefined（全部）
+  const qbEffectiveExamName = qbSelectedCategory?.examName ?? undefined;
   const qbQsQuery = trpc.questionBankCenter.getLinkedSets.useQuery(
     {
       bankSetId: qbSelectedBookId ?? 0,
@@ -2363,65 +2358,43 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                   )}
                 </div>
 
-                {/* 層二：選年度 */}
+                {/* 層二：選考試類別（直接展開所有考試，不需先選年度） */}
                 {qbSelectedBookId && (
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">📅 選擇年度</label>
+                    <label className="text-sm font-semibold text-foreground">📝 選擇考試類別</label>
                     {qbCategoriesLoading ? (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                         <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
                       </div>
-                    ) : qbYears.length === 0 ? (
+                    ) : qbAllExams.length === 0 ? (
                       <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目{qbNullCount > 0 ? `（另有 ${qbNullCount} 題未分類，請管理員設定來源標籤）` : ''}</div>
                     ) : (
                       <select
-                        value={qbSelectedYear ?? ''}
+                        value={qbSelectedCategory?.examName ?? ''}
                         onChange={e => {
-                          setQbSelectedYear(e.target.value || null);
-                          setQbSelectedCategory(null); // 切換年度時重置考試選擇
+                          if (!e.target.value) { setQbSelectedCategory(null); return; }
+                          const found = qbAllExams.find((ex: any) => ex.examName === e.target.value);
+                          setQbSelectedCategory(found ? { examName: found.examName, label: `${found.examName}（${found.count}題）`, count: found.count } : null);
                         }}
                         className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       >
-                        <option value="">— 請選擇年度 —</option>
-                        {qbYears.map((y: any) => (
-                          <option key={y.year} value={y.year}>
-                            {y.year} 年（{y.totalCount} 題）
+                        <option value="">— 全部（{qbTotalCount}題）—</option>
+                        {qbAllExams.map((ex: any) => (
+                          <option key={ex.examName} value={ex.examName}>
+                            {ex.examName}（{ex.count}題）
                           </option>
                         ))}
                       </select>
                     )}
                     {/* 未分類題目提示 */}
-                    {qbNullCount > 0 && qbYears.length > 0 && (
+                    {qbNullCount > 0 && qbAllExams.length > 0 && (
                       <div className="text-xs text-amber-600 mt-1">⚠️ 另有 {qbNullCount} 題未分類題目（無來源標籤），不會顯示在練習中。請管理員到後台設定。</div>
                     )}
                   </div>
                 )}
 
-                {/* 層三：選考試名稱 */}
-                {qbSelectedYear && (
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-foreground">📝 選擇考試類別</label>
-                    <select
-                      value={qbSelectedCategory?.examName ?? ''}
-                      onChange={e => {
-                        if (!e.target.value) { setQbSelectedCategory(null); return; }
-                        const found = qbYearExams.find((ex: any) => ex.examName === e.target.value);
-                        setQbSelectedCategory(found ? { examName: found.examName, label: `${found.examName}（${found.count}題）`, count: found.count } : null);
-                      }}
-                      className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    >
-                      <option value="">— 全部（{qbYears.find((y: any) => y.year === qbSelectedYear)?.totalCount ?? 0}題）—</option>
-                      {qbYearExams.map((ex: any) => (
-                        <option key={ex.examName} value={ex.examName}>
-                          {ex.examName}（{ex.count}題）
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* 層四：每次練習題數 */}
-                {qbSelectedYear && (
+                {/* 層三：每次練習題數 */}
+                {qbSelectedBookId && qbAllExams.length > 0 && (
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-foreground">🎯 每次練習題數</label>
                     <div className="flex items-center gap-2">
@@ -2449,7 +2422,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                 )}
 
                 {/* 開始練習按鈕 */}
-                {qbSelectedYear && (
+                {qbSelectedBookId && qbAllExams.length > 0 && (
                   <button
                     disabled={qbStarting}
                     onClick={async () => {
