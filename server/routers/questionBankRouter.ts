@@ -509,25 +509,38 @@ export const questionBankStudentRouter = {
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      // 依 sourceLabel 分組
+      // 取得所有 sourceLabel，在 JS 端提取考試名稱（去掉「第N題」後綴）
       const rows = await db.select({
         sourceLabel: questionBankQuestions.sourceLabel,
-        count: sql<number>`COUNT(*)`,
       })
         .from(questionBankQuestions)
         .where(and(
           eq(questionBankQuestions.bankSetId, input.bankSetId),
           eq(questionBankQuestions.status, 'approved')
-        ))
-        .groupBy(questionBankQuestions.sourceLabel)
-        .orderBy(questionBankQuestions.sourceLabel);
-      const totalCount = rows.reduce((sum, r) => sum + Number(r.count), 0);
+        ));
+      // 提取考試名稱：去掉「 第N題」後綴
+      const examNameMap = new Map<string, number>();
+      let totalCount = 0;
+      for (const r of rows) {
+        totalCount++;
+        const sl = r.sourceLabel ?? '';
+        // 去掉「 第N題」後綴，取考試名稱
+        const examName = sl.replace(/\s*第\d+題$/, '').trim() || '未分類';
+        examNameMap.set(examName, (examNameMap.get(examName) ?? 0) + 1);
+      }
+      // 按考試名稱排序（年份降序，同年份按名稱升序）
+      const sorted = Array.from(examNameMap.entries()).sort((a, b) => {
+        const yearA = parseInt(a[0].match(/^(\d+)/)?.[1] ?? '0');
+        const yearB = parseInt(b[0].match(/^(\d+)/)?.[1] ?? '0');
+        if (yearB !== yearA) return yearB - yearA;
+        return a[0].localeCompare(b[0], 'zh-TW');
+      });
       return [
-        { sourceLabel: null, count: totalCount, label: `全部（${totalCount}題）` },
-        ...rows.map(r => ({
-          sourceLabel: r.sourceLabel,
-          count: Number(r.count),
-          label: r.sourceLabel ? `${r.sourceLabel}（${r.count}題）` : `未分類（${r.count}題）`,
+        { examName: null, count: totalCount, label: `全部（${totalCount}題）` },
+        ...sorted.map(([name, count]) => ({
+          examName: name,
+          count,
+          label: `${name}（${count}題）`,
         })),
       ];
     }),
@@ -537,6 +550,7 @@ export const questionBankStudentRouter = {
     .input(z.object({
       bankSetId: z.number(),
       sourceLabel: z.string().nullable().optional(),
+      examName: z.string().nullable().optional(), // 考試名稱（去掉第N題後綴）
       limit: z.number().default(999),
     }))
     .query(async ({ input }) => {
@@ -546,7 +560,10 @@ export const questionBankStudentRouter = {
         eq(questionBankQuestions.bankSetId, input.bankSetId),
         eq(questionBankQuestions.status, 'approved'),
       ];
-      if (input.sourceLabel !== undefined && input.sourceLabel !== null) {
+      if (input.examName) {
+        // 用 LIKE 查詢：sourceLabel 以 examName 開頭
+        conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.examName + ' %'}`);
+      } else if (input.sourceLabel !== undefined && input.sourceLabel !== null) {
         conditions.push(eq(questionBankQuestions.sourceLabel, input.sourceLabel));
       }
       const rows = await db.select().from(questionBankQuestions)

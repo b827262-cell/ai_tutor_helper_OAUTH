@@ -1203,7 +1203,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const LINKED_EXAM_PAGE_SIZE = 15;
   // 題庫中心（新）相關 state
   const [qbSelectedBookId, setQbSelectedBookId] = useState<number | null>(null);
-  const [qbSelectedCategory, setQbSelectedCategory] = useState<{ sourceLabel: string | null; label: string } | null>(null);
+  const [qbSelectedCategory, setQbSelectedCategory] = useState<{ examName: string | null; label: string; count: number } | null>(null);
   const [qbPracticeCount, setQbPracticeCount] = useState<number | 'all'>(20);
   const [qbPracticeMode, setQbPracticeMode] = useState<'select' | 'practice'>('select');
   const [qbPracticeQuestions, setQbPracticeQuestions] = useState<any[]>([]);
@@ -1423,7 +1423,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   const qbQsQuery = trpc.questionBankCenter.getLinkedSets.useQuery(
     {
       bankSetId: qbSelectedBookId ?? 0,
-      sourceLabel: qbSelectedCategory?.sourceLabel ?? undefined,
+      examName: qbSelectedCategory?.examName ?? undefined,
       limit: typeof qbPracticeCount === 'number' ? qbPracticeCount : 999,
     },
     { enabled: false }
@@ -2362,18 +2362,20 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                       <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目</div>
                     ) : (
                       <select
-                        value={qbSelectedCategory ? (qbSelectedCategory.sourceLabel ?? '__null__') : ''}
+                        value={qbSelectedCategory ? (qbSelectedCategory.examName ?? '__null__') : ''}
                         onChange={e => {
                           if (!e.target.value) { setQbSelectedCategory(null); return; }
-                          const sl = e.target.value === '__null__' ? null : e.target.value;
-                          const found = (qbCategories as any[]).find(c => c.sourceLabel === sl);
-                          setQbSelectedCategory(found ?? null);
+                          const en = e.target.value === '__null__' ? null : e.target.value;
+                          const found = (qbCategories as any[]).find((c: any) => c.examName === en);
+                          setQbSelectedCategory(found ? { examName: found.examName, label: found.label, count: found.count } : null);
                         }}
+                        size={1}
                         className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        style={{ position: 'relative', zIndex: 10 }}
                       >
                         <option value="">— 請選擇考試類別 —</option>
                         {(qbCategories as any[]).map((c: any, i: number) => (
-                          <option key={i} value={c.sourceLabel ?? '__null__'}>
+                          <option key={i} value={c.examName ?? '__null__'}>
                             {c.label}
                           </option>
                         ))}
