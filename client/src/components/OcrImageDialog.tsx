@@ -56,6 +56,13 @@ export default function OcrImageDialog({
     if (!open) resetState();
   }, [open, resetState]);
 
+  // 對話框開啟時自動 focus 到貼上區域，讓 Ctrl+V 可以直接生效
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => pasteAreaRef.current?.focus(), 100);
+    }
+  }, [open]);
+
   // 處理圖片（base64 → 上傳 S3 → OCR）
   const processImage = useCallback(async (base64WithPrefix: string, filename: string, mimeType: string) => {
     setImagePreview(base64WithPrefix);
@@ -105,6 +112,7 @@ export default function OcrImageDialog({
 
   // 從剪貼簿貼上
   const handlePasteFromClipboard = useCallback(async () => {
+    // 先嘗試 Clipboard API（需要 HTTPS + 權限）
     try {
       const items = await navigator.clipboard.read();
       for (const item of items) {
@@ -122,7 +130,10 @@ export default function OcrImageDialog({
       }
       setError("剪貼簿中沒有圖片，請先複製截圖再點擊貼上");
     } catch {
-      setError("無法讀取剪貼簿，請改用「選擇圖片」按鈕上傳");
+      // Clipboard API 失敗（權限被拒），改為讓使用者手動 Ctrl+V
+      // 將 focus 移到貼上區域，並顯示提示
+      pasteAreaRef.current?.focus();
+      setError("請點擊下方貼上區域，再按 Ctrl+V 貼上截圖（瀏覽器限制了自動讀取剪貼簿）");
     }
   }, [processImage]);
 
@@ -186,18 +197,20 @@ export default function OcrImageDialog({
               ref={pasteAreaRef}
               onPaste={handlePaste}
               tabIndex={0}
-              className="border-2 border-dashed border-border rounded-xl p-8 text-center space-y-4 focus:outline-none focus:border-primary cursor-text"
+              className="border-2 border-dashed border-border rounded-xl p-8 text-center space-y-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 cursor-text"
+              onClick={() => pasteAreaRef.current?.focus()}
             >
               <div className="text-muted-foreground text-sm">
                 <p className="font-medium text-base mb-1">貼上截圖或選擇圖片</p>
-                <p>點擊此區域後按 <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Ctrl+V</kbd> 貼上截圖</p>
+                <p>點擊此區域後，直接按 <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Ctrl+V</kbd> 貼上截圖</p>
+                <p className="text-xs mt-1 text-primary">↑ 對話框開啟後已自動聞聴 Ctrl+V，直接貼即可</p>
               </div>
               <div className="flex gap-2 justify-center">
-                <Button variant="outline" size="sm" onClick={handlePasteFromClipboard}>
+                <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handlePasteFromClipboard(); }}>
                   <Clipboard className="w-4 h-4 mr-1.5" />
                   從剪貼簿貼上
                 </Button>
-                <Button variant="outline" size="sm" onClick={handleFileSelect}>
+                <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handleFileSelect(); }}>
                   <Upload className="w-4 h-4 mr-1.5" />
                   選擇圖片
                 </Button>
