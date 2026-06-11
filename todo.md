@@ -904,9 +904,9 @@
 
 ## 🆕 新功能需求（2026-05-21）
 
-- [ ] 圖片上傳功能：聊天輸入列加入拍照/上傳/貼圖按鈕，最多兩張，含 ImageEditorModal（裁切+旋轉）
-- [ ] 後台類科書本多選：AdminTutorSubjects 書本選擇改為 checkbox 多選 UI（addBooks API 已完成）
-- [ ] 對話記憶：ask API 加入歷史訊息傳給 LLM，TutorChat 前端傳遞對話歷史
+- [x] 圖片上傳功能：聊天輸入列加入拍照/上傳/貼圖按鈕，最多兩張，含 ImageEditorModal（裁切+旋轉）
+- [x] 後台類科書本多選：AdminTutorSubjects 書本選擇改為 checkbox 多選 UI（addBooks API 已完成）
+- [x] 對話記憶：ask API 加入歷史訊息傳給 LLM，TutorChat 前端傳遞對話歷史
 
 ## 🗺️ 關鍵架構知識（必讀，避免重複犯錯）
 
@@ -1154,3 +1154,15 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 後端：新增 tRPC procedure `storage.ocrImage`，接收圖片 URL，用 Vision LLM 辨識文字
 - [x] 前端：RichTextEditor 工具列加入「OCR 辨識」按鈕（ScanText 圖示）
 - [x] 前端：OcrImageDialog 對話框，支持貼圖 / 上傳圖片，自動 OCR，可編輯後插入文字
+
+## 🆕 後台題目管理篩選功能（2026-06-11）
+
+- [x] 後端 listQuestions 加入年度（yearFilter）、考試分類（examNameFilter）、NULL sourceLabel（nullSourceLabel）篩選參數
+- [x] 前端 AdminQuestionBankCenter 加入年度下拉、考試分類下拉、「⚠️ 未分類題目」篩選按鈕
+- [x] 編輯題目 Dialog 加入 sourceLabel 欄位，可直接編輯來源標籤
+
+## 🐛 修復考古題練習 NULL 五題問題（2026-06-11）
+
+- [x] 修復 getLinkedSets：無 examName/sourceLabel 時排除 NULL sourceLabel 題目（避免顯示未分類題目）
+- [x] 修復 getExamCategoriesBySet：totalCount 只計算有 sourceLabel 的題目，加入 nullCount 欄位
+- [x] 前端 TutorChat 加入 nullCount 提示：有未分類題目時顯示警告訊息

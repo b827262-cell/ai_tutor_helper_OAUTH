@@ -1422,6 +1422,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
   );
   // 從兩層結構中取得當前年度的考試列表
   const qbYears = (qbCategoriesData as any)?.years ?? [];
+  const qbNullCount = (qbCategoriesData as any)?.nullCount ?? 0; // 未分類題目數
   const qbYearExams = qbSelectedYear
     ? (qbYears.find((y: any) => y.year === qbSelectedYear)?.exams ?? [])
     : [];
@@ -2371,7 +2372,7 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                         <Loader2 className="w-4 h-4 animate-spin" /> 載入中…
                       </div>
                     ) : qbYears.length === 0 ? (
-                      <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目</div>
+                      <div className="text-sm text-muted-foreground py-2">此題庫尚無已審核的題目{qbNullCount > 0 ? `（另有 ${qbNullCount} 題未分類，請管理員設定來源標籤）` : ''}</div>
                     ) : (
                       <select
                         value={qbSelectedYear ?? ''}
@@ -2388,6 +2389,10 @@ function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { bookId:
                           </option>
                         ))}
                       </select>
+                    )}
+                    {/* 未分類題目提示 */}
+                    {qbNullCount > 0 && qbYears.length > 0 && (
+                      <div className="text-xs text-amber-600 mt-1">⚠️ 另有 {qbNullCount} 題未分類題目（無來源標籤），不會顯示在練習中。請管理員到後台設定。</div>
                     )}
                   </div>
                 )}

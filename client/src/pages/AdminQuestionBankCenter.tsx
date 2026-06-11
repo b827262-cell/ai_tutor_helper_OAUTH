@@ -171,10 +171,28 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
   const [recognizeProgress, setRecognizeProgress] = useState("");
   const [pageRange, setPageRange] = useState({ start: "1", end: "5" });
   const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
+  const [filterYear, setFilterYear] = useState<string>("");       // 年度篩選
+  const [filterExamName, setFilterExamName] = useState<string>(""); // 考試分類篩選
+  const [filterNullSource, setFilterNullSource] = useState(false);  // 只顯示 NULL sourceLabel
   const [editingQ, setEditingQ] = useState<any>(null);
 
   const { data: setInfo, refetch: refetchSet } = trpc.questionBankAdmin.getSet.useQuery({ id: setId });
-  const { data: questions = [], refetch: refetchQ } = trpc.questionBankAdmin.listQuestions.useQuery({ bankSetId: setId, status: filterStatus });
+  // 取得年度/考試分類選項（從 getExamCategoriesBySet）
+  const { data: categoriesData } = trpc.questionBankCenter.getExamCategoriesBySet.useQuery(
+    { bankSetId: setId },
+    { enabled: activeTab === 'questions' }
+  );
+  const availableYears = (categoriesData as any)?.years ?? [];
+  const availableExams = filterYear
+    ? (availableYears.find((y: any) => y.year === filterYear)?.exams ?? [])
+    : [];
+  const { data: questions = [], refetch: refetchQ } = trpc.questionBankAdmin.listQuestions.useQuery({
+    bankSetId: setId,
+    status: filterStatus,
+    yearFilter: filterNullSource ? undefined : (filterExamName ? undefined : (filterYear || undefined)),
+    examNameFilter: filterNullSource ? undefined : (filterExamName || undefined),
+    nullSourceLabel: filterNullSource || undefined,
+  });
   const { data: bookLinks = [], refetch: refetchLinks } = trpc.questionBankAdmin.getBookLinks.useQuery({ bankSetId: setId });
   const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
 
@@ -435,48 +453,100 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
       {/* 題目管理頁 */}
       {activeTab === "questions" && (
         <div>
-          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-            <div className="flex gap-2">
-              {(['all', 'pending', 'approved', 'rejected'] as const).map(s => (
-                <Button
-                  key={s}
-                  variant={filterStatus === s ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setFilterStatus(s)}
-                >
-                  {s === 'all' ? '全部' : s === 'pending' ? '待審核' : s === 'approved' ? '已通過' : '已拒絕'}
-                </Button>
-              ))}
+          <div className="flex flex-col gap-3 mb-4">
+            {/* 狀態篩選 */}
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex gap-2 flex-wrap">
+                {(['all', 'pending', 'approved', 'rejected'] as const).map(s => (
+                  <Button
+                    key={s}
+                    variant={filterStatus === s ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setFilterStatus(s)}
+                  >
+                    {s === 'all' ? '全部' : s === 'pending' ? '待審核' : s === 'approved' ? '已通過' : '已拒絕'}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                {pendingCount > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const pendingIds = questions.filter(q => q.status === 'pending').map(q => q.id);
+                      batchReviewMutation.mutate({ ids: pendingIds, status: 'approved' });
+                    }}
+                  >
+                    <CheckCircle className="w-4 h-4 mr-1 text-green-600" />
+                    全部通過（{pendingCount}）
+                  </Button>
+                )}
+                {questions.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-red-600 border-red-300 hover:bg-red-50"
+                    disabled={clearAllQMutation.isPending}
+                    onClick={() => {
+                      if (confirm(`確定要清除所有 ${questions.length} 道題目？此操作不可復原。`)) {
+                        clearAllQMutation.mutate({ bankSetId: setId });
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    清除所有題目（{questions.length}）
+                  </Button>
+                )}
+              </div>
             </div>
-            {pendingCount > 0 && (
+            {/* 年度 / 考試分類篩選 */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* 年度下拉 */}
+              <select
+                value={filterYear}
+                onChange={e => { setFilterYear(e.target.value); setFilterExamName(""); setFilterNullSource(false); }}
+                className="border rounded-md px-3 py-1.5 text-sm bg-background text-foreground"
+              >
+                <option value="">— 全部年度 —</option>
+                {availableYears.map((y: any) => (
+                  <option key={y.year} value={y.year}>{y.year} 年（{y.totalCount} 題）</option>
+                ))}
+              </select>
+              {/* 考試分類下拉（選定年度後才顯示） */}
+              {filterYear && (
+                <select
+                  value={filterExamName}
+                  onChange={e => { setFilterExamName(e.target.value); setFilterNullSource(false); }}
+                  className="border rounded-md px-3 py-1.5 text-sm bg-background text-foreground"
+                >
+                  <option value="">— 全部考試 —</option>
+                  {availableExams.map((ex: any) => (
+                    <option key={ex.examName} value={ex.examName}>{ex.examName}（{ex.count} 題）</option>
+                  ))}
+                </select>
+              )}
+              {/* NULL sourceLabel 篩選 */}
               <Button
                 size="sm"
-                variant="outline"
-                onClick={() => {
-                  const pendingIds = questions.filter(q => q.status === 'pending').map(q => q.id);
-                  batchReviewMutation.mutate({ ids: pendingIds, status: 'approved' });
-                }}
+                variant={filterNullSource ? 'default' : 'outline'}
+                className={filterNullSource ? 'bg-orange-500 hover:bg-orange-600 text-white border-orange-500' : 'text-orange-600 border-orange-300 hover:bg-orange-50'}
+                onClick={() => { setFilterNullSource(v => !v); setFilterYear(""); setFilterExamName(""); }}
               >
-                <CheckCircle className="w-4 h-4 mr-1 text-green-600" />
-                全部通過（{pendingCount}）
+                ⚠️ 未分類題目
               </Button>
-            )}
-            {questions.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-red-600 border-red-300 hover:bg-red-50"
-                disabled={clearAllQMutation.isPending}
-                onClick={() => {
-                  if (confirm(`確定要清除所有 ${questions.length} 道題目？此操作不可復原。`)) {
-                    clearAllQMutation.mutate({ bankSetId: setId });
-                  }
-                }}
-              >
-                <Trash2 className="w-4 h-4 mr-1" />
-                清除所有題目（{questions.length}）
-              </Button>
-            )}
+              {/* 清除篩選 */}
+              {(filterYear || filterExamName || filterNullSource) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => { setFilterYear(""); setFilterExamName(""); setFilterNullSource(false); }}
+                >
+                  清除篩選
+                </Button>
+              )}
+              <span className="text-xs text-muted-foreground ml-auto">共 {questions.length} 題</span>
+            </div>
           </div>
 
           {questions.length === 0 ? (
@@ -654,6 +724,15 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                   rows={3}
                 />
               </div>
+              <div>
+                <label className="text-sm font-medium">來源標籤（sourceLabel）</label>
+                <p className="text-xs text-muted-foreground mb-1">格式建議：「114年初等考試 第1題」，用於年度/考試分類篩選</p>
+                <Input
+                  value={editingQ.sourceLabel || ''}
+                  onChange={e => setEditingQ((q: any) => ({ ...q, sourceLabel: e.target.value }))}
+                  placeholder="如：114年初等考試 第1題"
+                />
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditingQ(null)}>取消</Button>
@@ -664,6 +743,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                   options: editingQ.options,
                   correctIndex: editingQ.correctIndex,
                   explanation: editingQ.explanation,
+                  sourceLabel: editingQ.sourceLabel || undefined,
                 })}
                 disabled={updateQMutation.isPending}
               >

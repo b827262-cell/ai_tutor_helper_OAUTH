@@ -350,18 +350,32 @@ export const questionBankAdminRouter = {
     .input(z.object({
       bankSetId: z.number(),
       status: z.enum(['pending', 'approved', 'rejected', 'all']).default('all'),
+      yearFilter: z.string().optional(),       // 年度篩選，如 "114"
+      examNameFilter: z.string().optional(),   // 考試分類篩選，如 "114年初等考試"
+      nullSourceLabel: z.boolean().optional(), // 只顯示沒有 sourceLabel 的題目
     }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      let query = db.select().from(questionBankQuestions)
-        .where(eq(questionBankQuestions.bankSetId, input.bankSetId))
-        .orderBy(asc(questionBankQuestions.sortOrder), asc(questionBankQuestions.id));
-
-      const rows = await query;
+      const conditions: any[] = [eq(questionBankQuestions.bankSetId, input.bankSetId)];
       if (input.status !== 'all') {
-        return rows.filter(r => r.status === input.status);
+        conditions.push(eq(questionBankQuestions.status, input.status as any));
       }
+      if (input.nullSourceLabel) {
+        // 只顯示 sourceLabel 為 null 或空字串的題目
+        conditions.push(
+          sql`(${questionBankQuestions.sourceLabel} IS NULL OR ${questionBankQuestions.sourceLabel} = '')`
+        );
+      } else if (input.examNameFilter) {
+        // 完整考試名稱：sourceLabel LIKE "114年初等考試 %"
+        conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.examNameFilter + ' %'}`);
+      } else if (input.yearFilter) {
+        // 年度前綴：sourceLabel LIKE "114%"
+        conditions.push(sql`${questionBankQuestions.sourceLabel} LIKE ${input.yearFilter + '%'}`);
+      }
+      const rows = await db.select().from(questionBankQuestions)
+        .where(and(...conditions))
+        .orderBy(asc(questionBankQuestions.sortOrder), asc(questionBankQuestions.id));
       return rows.map(r => ({
         ...r,
         options: Array.isArray(r.options) ? r.options : JSON.parse(r.options as any),
@@ -522,10 +536,14 @@ export const questionBankStudentRouter = {
       // 結構：{ year: string, exams: { examName: string, count: number }[] }
       const examNameMap = new Map<string, number>();
       let totalCount = 0;
+      let nullCount = 0; // 沒有 sourceLabel 的題目數
       for (const r of rows) {
-        totalCount++;
         const sl = (r.sourceLabel ?? '').trim();
-        if (!sl) continue; // 跳過空的 sourceLabel
+        if (!sl) {
+          nullCount++; // 計入 null 題數
+          continue; // 跳過空的 sourceLabel
+        }
+        totalCount++; // 只計算有 sourceLabel 的題目
         // 去掉「 第N題」後綴，取考試名稱
         const examName = sl.replace(/\s*第\d+題$/, '').trim();
         if (!examName) continue;
@@ -546,6 +564,7 @@ export const questionBankStudentRouter = {
       }
       return {
         totalCount,
+        nullCount, // 沒有 sourceLabel 的題目數（未分類）
         years: years.map(([year, exams]) => ({
           year,
           totalCount: exams.reduce((s, e) => s + e.count, 0),
@@ -581,6 +600,9 @@ export const questionBankStudentRouter = {
         }
       } else if (input.sourceLabel !== undefined && input.sourceLabel !== null) {
         conditions.push(eq(questionBankQuestions.sourceLabel, input.sourceLabel));
+      } else {
+        // 沒有指定篩選時，排除 NULL/空字串 sourceLabel 的題目（避免顯示未分類的題目）
+        conditions.push(sql`${questionBankQuestions.sourceLabel} IS NOT NULL AND ${questionBankQuestions.sourceLabel} != ''`);
       }
       const rows = await db.select().from(questionBankQuestions)
         .where(and(...conditions))
