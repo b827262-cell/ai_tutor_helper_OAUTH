@@ -18,7 +18,7 @@ import {
   NotebookPen, Highlighter, AlertTriangle, Calendar, Sparkles,
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
-  HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote,
+  HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -4652,16 +4652,18 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   <span className="hidden sm:inline">撤銷</span>
                 </button>
               )}
-              {/* 關閉筆記模式 */}
+              {/* 恢復滑鼠按鈕（在任何筆記模式下都顯示） */}
               {highlightMode && (
                 <button
-                  onClick={() => setHighlightMode(false)}
-                  className="text-xs px-2 py-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background"
-                  title="關閉筆記"
+                  onClick={() => { setHighlightMode(false); setIsPanMode(false); }}
+                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-background"
+                  title="恢復滑鼠（關閉筆記模式，可正常點擊 PDF）"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <MousePointer2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">恢復滑鼠</span>
                 </button>
               )}
+              {/* 關閉筆記模式（X 按鈕保留作為緊湊版） */}
               {/* 螢光筆粗細選擇 */}
               {highlightMode && annotationMode === "highlighter" && (
                 <div className="flex items-center gap-0.5 ml-1">
