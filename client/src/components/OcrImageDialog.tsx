@@ -85,15 +85,20 @@ export default function OcrImageDialog({
     }
   }, [uploadImageMutation, ocrMutation]);
 
-  // 對話框開啟時，在 window 層級監聴 paste 事件（不依賴 focus，任何地方 Ctrl+V 都能觸發）
+  // 對話框開啟時，在 document 層級監聴 paste 事件，並自動 focus 到貼上區域
   useEffect(() => {
-    if (!open || imagePreview) return; // 已有圖片就不要再監聴
-    const handleWindowPaste = (e: ClipboardEvent) => {
+    if (!open || imagePreview) return;
+    // 延遲 focus 到貼上區域（等 Radix Dialog 動畫完成）
+    const focusTimer = setTimeout(() => {
+      pasteAreaRef.current?.focus();
+    }, 150);
+    const handleDocPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
       for (let i = 0; i < items.length; i++) {
         if (items[i].type.startsWith('image/')) {
           e.preventDefault();
+          e.stopPropagation();
           const blob = items[i].getAsFile();
           if (!blob) continue;
           const reader = new FileReader();
@@ -106,8 +111,14 @@ export default function OcrImageDialog({
         }
       }
     };
-    window.addEventListener('paste', handleWindowPaste);
-    return () => window.removeEventListener('paste', handleWindowPaste);
+    // 同時在 document 和 window 上都加，確保捕捉到
+    document.addEventListener('paste', handleDocPaste, true); // capture phase
+    window.addEventListener('paste', handleDocPaste);
+    return () => {
+      clearTimeout(focusTimer);
+      document.removeEventListener('paste', handleDocPaste, true);
+      window.removeEventListener('paste', handleDocPaste);
+    };
   }, [open, imagePreview, processImage]);
 
   // 從檔案選擇
@@ -148,10 +159,9 @@ export default function OcrImageDialog({
       }
       setError("剪貼簿中沒有圖片，請先複製截圖再點擊貼上");
     } catch {
-      // Clipboard API 失敗（權限被拒），改為讓使用者手動 Ctrl+V
-      // 將 focus 移到貼上區域，並顯示提示
+      // Clipboard API 失敗（權限被拒），將 focus 移到貼上區域並提示按 Ctrl+V
       pasteAreaRef.current?.focus();
-      setError("請點擊下方貼上區域，再按 Ctrl+V 貼上截圖（瀏覽器限制了自動讀取剪貼簿）");
+      setError("請點擊下方貼上區域，再按 Ctrl+V 貼上截圖");
     }
   }, [processImage]);
 
