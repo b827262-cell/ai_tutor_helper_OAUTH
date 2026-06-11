@@ -342,6 +342,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     setRecognizing(true);
     let totalSaved = 0;
     let currentExamName: string | undefined = undefined; // 跨頁章節記憶
+    const recognizeStartTime = Date.now(); // 計時開始
 
     for (let page = start; page <= end; page++) {
       setRecognizeProgress(`辨識第 ${page} / ${end} 頁...${currentExamName ? ` [目前章節: ${currentExamName}]` : ''}`);
@@ -382,9 +383,16 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
     }
 
     setRecognizing(false);
-    setRecognizeProgress(`✅ 完成！共辨識 ${totalSaved} 道題目`);
+    const totalMs = Date.now() - recognizeStartTime;
+    const totalSec = Math.round(totalMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    const timeStr = mins > 0 ? `${mins} 分 ${secs} 秒` : `${secs} 秒`;
+    const totalPages = end - start + 1;
+    const summaryMsg = `✅ 辨識完成！共辨識 ${totalPages} 頁，找到 ${totalSaved} 道題目，花費 ${timeStr}`;
+    setRecognizeProgress(summaryMsg);
     refetchQ();
-    toast.success(`✅ 辨識完成，共 ${totalSaved} 道題目`);
+    toast.success(summaryMsg);
   }
 
   const pendingCount = questions.filter(q => q.status === 'pending').length;
