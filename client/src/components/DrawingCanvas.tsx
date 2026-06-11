@@ -205,15 +205,32 @@ function drawCatmullRom(ctx: CanvasRenderingContext2D, points: Point[], color: s
     ...points,
     { x: points[points.length-1].x*2 - points[points.length-2].x, y: points[points.length-1].y*2 - points[points.length-2].y, pressure: points[points.length-1].pressure },
   ];
-  ctx.beginPath(); ctx.moveTo(pts[1].x, pts[1].y);
-  for (let i = 1; i < pts.length - 2; i++) {
-    const p0=pts[i-1], p1=pts[i], p2=pts[i+1], p3=pts[i+2];
-    const cp1x = p1.x + (p2.x - p0.x) / 6, cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6, cp2y = p2.y - (p3.y - p1.y) / 6;
-    if (!isEraser) ctx.lineWidth = baseWidth * (0.5 + (p2.pressure > 0 ? p2.pressure : 0.5));
-    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+
+  if (isEraser || isHighlighter) {
+    // 橡皮擦 / 螢光筆：線寬一致，用單一 path 一次 stroke（最快）
+    ctx.beginPath(); ctx.moveTo(pts[1].x, pts[1].y);
+    for (let i = 1; i < pts.length - 2; i++) {
+      const p0=pts[i-1], p1=pts[i], p2=pts[i+1], p3=pts[i+2];
+      const cp1x = p1.x + (p2.x - p0.x) / 6, cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6, cp2y = p2.y - (p3.y - p1.y) / 6;
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+    }
+    ctx.stroke();
+  } else {
+    // 一般筆：每段分開 stroke，讓壓力感應線寬變化正確顯示
+    for (let i = 1; i < pts.length - 2; i++) {
+      const p0=pts[i-1], p1=pts[i], p2=pts[i+1], p3=pts[i+2];
+      const cp1x = p1.x + (p2.x - p0.x) / 6, cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6, cp2y = p2.y - (p3.y - p1.y) / 6;
+      const lw = baseWidth * (0.5 + (p2.pressure > 0 ? p2.pressure : 0.5));
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+      ctx.stroke();
+    }
   }
-  ctx.stroke(); ctx.restore();
+  ctx.restore();
 }
 
 function drawArrowHead(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, size: number) {
@@ -368,6 +385,8 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
   const currentShapeRef = useRef<ShapeItem | null>(null);
   const isDrawingRef = useRef(false);
+  // RAF 節流：避免每個 pointermove 都重繪，提升書寫流暢度
+  const drawRafRef = useRef<number | null>(null);
 
   // ── 選取狀態 ──────────────────────────────────────────────────────────────
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1126,17 +1145,28 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
 
     if (currentTool === "pen" || currentTool === "eraser" || currentTool === "highlighter") {
       if (!currentStrokeRef.current) return;
+      // 收集 coalesced events （高頻率觸控/Apple Pencil 事件）
       const events = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent];
       const r = canvasRef.current!.getBoundingClientRect();
-      // 用實際顯示寬高計算比例（相容 iPad devicePixelRatio 和任何縮放）
       const scaleX2 = r.width > 0 ? canvasSize.w / r.width : 1;
       const scaleY2 = r.height > 0 ? canvasSize.h / r.height : 1;
       for (const ev of events) {
         const { x, y } = screenToCanvas((ev.clientX - r.left) * scaleX2, (ev.clientY - r.top) * scaleY2);
+        // 最小距離過濾：避免小抖動產生大量極短線段
+        const pts = currentStrokeRef.current.points;
+        if (pts.length > 0) {
+          const last = pts[pts.length - 1];
+          const dx = x - last.x, dy = y - last.y;
+          if (dx * dx + dy * dy < 1) continue; // 小於 1px 跳過
+        }
         currentStrokeRef.current.points.push({ x, y, pressure: ev.pressure > 0 ? ev.pressure : 0.5 });
       }
-      // 重繪全部（含當前筆劃），確保筆跡完整平滑連貫
-      redrawAll();
+      // RAF 節流：每個動畫幀只重繪一次，避免高頻率事件導致卡頓
+      if (drawRafRef.current !== null) return;
+      drawRafRef.current = requestAnimationFrame(() => {
+        drawRafRef.current = null;
+        redrawAll();
+      });
       return;
     }
 
@@ -1191,6 +1221,11 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       dragSelectRef.current = null;
       resizeHandleRef.current = null;
       resizeImgRef.current = null;
+      // 取消尚未執行的 RAF，避免切換工具後產生殘留重繪
+      if (drawRafRef.current !== null) {
+        cancelAnimationFrame(drawRafRef.current);
+        drawRafRef.current = null;
+      }
     };
     document.addEventListener('pointerup', handleGlobalPointerUp);
     return () => document.removeEventListener('pointerup', handleGlobalPointerUp);
