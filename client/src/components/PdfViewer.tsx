@@ -1482,6 +1482,26 @@ export default function PdfViewer({
     onHighlightsChange?.([...highlights, ...newMarks]);
   };
 
+  // ── 全域 pointerup 監聽：確保滑鼠在畫布外（如工具列）放開時也能清除繪製狀態 ──
+  // 當使用者按住滑鼠畫矩形/螢光筆，然後移到工具列點擊切換工具，
+  // pointerup 發生在畫布外，canvas 的 onPointerUp 不會觸發，isDrawingRef 不會被清除
+  // 這會導致切換工具後移入畫布時產生亂筆跡
+  useEffect(() => {
+    const handleGlobalPointerUp = () => {
+      if (!isDrawingRef.current && !shapeStartRef.current) return;
+      isDrawingRef.current = false;
+      currentStrokeRef.current = [];
+      shapeStartRef.current = null;
+      setShapePreview(null);
+      if (drawRafRef.current !== null) {
+        cancelAnimationFrame(drawRafRef.current);
+        drawRafRef.current = null;
+      }
+    };
+    document.addEventListener('pointerup', handleGlobalPointerUp);
+    return () => document.removeEventListener('pointerup', handleGlobalPointerUp);
+  }, []);
+
   if (!url) {
 
   return (

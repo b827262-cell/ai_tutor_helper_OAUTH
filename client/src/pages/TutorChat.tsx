@@ -2974,7 +2974,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const undoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
   // undoCount 跟蹤 stack 長度（用於觸發重新渲染）
   const [undoCount, setUndoCount] = useState(0);
-  const [highlightLineWidth, setHighlightLineWidth] = useState(20);
+  const [highlightLineWidth, setHighlightLineWidth] = useState(3); // 矩形/直線預設「標準」粗細
   const [isSavingHighlights, setIsSavingHighlights] = useState(false);
 
   // ChaptersTab 自己的 tutorTabToggles（不能使用父層的 isTabVisible）
