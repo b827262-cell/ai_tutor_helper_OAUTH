@@ -806,9 +806,25 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                               if (existingHtml && existingHtml.trim()) {
                                 setSplitHtml(existingHtml);
                               } else {
-                                // 將純文字題幹轉為 HTML（保留換行）
-                                const lines = (q.question || '').split('\n');
-                                const html = lines.map(l => `<p>${l.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</p>`).join('');
+                                // 將題目全部資訊轉為 HTML（題幹 + 選項 + 解析）
+                                const esc = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                                const qLines = (q.question || '').split('\n');
+                                let html = qLines.map(l => `<p>${esc(l)}</p>`).join('');
+                                // 選項
+                                if (opts && opts.length > 0) {
+                                  html += '<p><strong>選項：</strong></p>';
+                                  opts.forEach((opt: string, i: number) => {
+                                    const label = ['A', 'B', 'C', 'D'][i] || String(i + 1);
+                                    const isCorrect = i === q.correctIndex;
+                                    html += `<p>${isCorrect ? '<strong>' : ''}${esc(label)}. ${esc(opt)}${isCorrect ? ' ✅</strong>' : ''}</p>`;
+                                  });
+                                }
+                                // 解析
+                                if (q.explanation && q.explanation.trim()) {
+                                  html += '<p><strong>解析：</strong></p>';
+                                  const expLines = q.explanation.split('\n');
+                                  html += expLines.map(l => `<p>${esc(l)}</p>`).join('');
+                                }
                                 setSplitHtml(html || '<p></p>');
                               }
                               setSplitPdfPage(page);
