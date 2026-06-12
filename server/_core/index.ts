@@ -24,6 +24,7 @@ import multer from "multer";
 import { storagePut } from "../storage";
 import { uploadAndProcessFile } from "../routers/aiQuestionBankRouter";
 import { handleExamExportWord, handleExamExportExcel, handleBatchExamDownload } from "../aiExamExporter";
+import { handleSrtBatchAnalyze } from "../srtBatchAnalyzer";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -598,6 +599,28 @@ async function startServer() {
   // GUI API endpoint (簡單的 REST API 給本地端 GUI 使用)
   app.use("/api/gui", guiApiRouter);
   
+  // SRT 批次分析 SSE 端點（管理員專用）
+  const srtUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB per file
+    fileFilter: (_req, file, cb) => {
+      const name = file.originalname.toLowerCase();
+      if (name.endsWith('.srt') || file.mimetype === 'application/x-subrip' || file.mimetype === 'text/plain') {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 .srt 字幕檔'));
+      }
+    }
+  });
+  app.post("/api/srt-batch-analyze", async (req, res, next) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    next();
+  }, srtUpload.array('files', 100), handleSrtBatchAnalyze);
+
   // Stream message endpoint for SSE (需要認證)
   app.post("/api/stream/message", async (req, res, next) => {
     // 使用 tRPC 的 createContext 來獲取用戶資訊

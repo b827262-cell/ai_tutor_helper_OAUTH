@@ -1,0 +1,345 @@
+import { useState, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import DashboardLayout from "@/components/DashboardLayout";
+import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { toast } from "sonner";
+
+interface SrtResult {
+  startTime: string;
+  filename: string;
+  knowledge: Array<{ title: string; summary: string }>;
+  qa: Array<{ question: string; answer: string }>;
+}
+
+interface ProgressItem {
+  filename: string;
+  status: "pending" | "processing" | "done" | "error";
+  error?: string;
+}
+
+export default function AdminSrtAnalyzer() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
+  const [currentProgress, setCurrentProgress] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [results, setResults] = useState<SrtResult[]>([]);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []).filter(f =>
+      f.name.toLowerCase().endsWith(".srt")
+    );
+    if (selected.length === 0) {
+      toast.error("請選擇 .srt 字幕檔");
+      return;
+    }
+    setFiles(selected);
+    setResults([]);
+    setProgressItems([]);
+    setCurrentProgress(0);
+    setTotalCount(0);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const dropped = Array.from(e.dataTransfer.files).filter(f =>
+      f.name.toLowerCase().endsWith(".srt")
+    );
+    if (dropped.length === 0) {
+      toast.error("請拖入 .srt 字幕檔");
+      return;
+    }
+    setFiles(dropped);
+    setResults([]);
+    setProgressItems([]);
+    setCurrentProgress(0);
+    setTotalCount(0);
+  };
+
+  const handleAnalyze = async () => {
+    if (files.length === 0) {
+      toast.error("請先選擇 SRT 檔案");
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setResults([]);
+    setCurrentProgress(0);
+    setProgressItems(files.map(f => ({ filename: f.name.replace(/\.srt$/i, ""), status: "pending" })));
+
+    const formData = new FormData();
+    files.forEach(f => formData.append("files", f));
+
+    const abort = new AbortController();
+    abortRef.current = abort;
+
+    try {
+      const resp = await fetch("/api/srt-batch-analyze", {
+        method: "POST",
+        body: formData,
+        credentials: "include",
+        signal: abort.signal,
+      });
+
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ error: "分析失敗" }));
+        throw new Error(err.error || "分析失敗");
+      }
+
+      const reader = resp.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (event.type === "start") {
+              setTotalCount(event.total);
+            } else if (event.type === "progress") {
+              setCurrentProgress(event.current);
+              setProgressItems(prev => prev.map(item =>
+                item.filename === event.filename
+                  ? { ...item, status: event.status, error: event.error }
+                  : item
+              ));
+            } else if (event.type === "done") {
+              setResults(event.results);
+              toast.success(`分析完成！共 ${event.results.length} 個 SRT 檔案`);
+            } else if (event.type === "error") {
+              toast.error("分析失敗：" + event.message);
+            }
+          } catch {}
+        }
+      }
+    } catch (err: any) {
+      if (err.name !== "AbortError") {
+        toast.error("分析失敗：" + err.message);
+      }
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (results.length === 0) return;
+    // 只輸出 startTime, knowledge, qa（不含 filename）
+    const output = results.map(r => ({
+      startTime: r.startTime,
+      knowledge: r.knowledge,
+      qa: r.qa,
+    }));
+    const blob = new Blob([JSON.stringify(output, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `srt-analysis-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("JSON 已下載");
+  };
+
+  const progressPercent = totalCount > 0 ? Math.round((currentProgress / totalCount) * 100) : 0;
+
+  return (
+    <DashboardLayout>
+      <div className="max-w-4xl mx-auto py-8 px-4 space-y-6">
+        {/* 標題 */}
+        <div>
+          <h1 className="text-2xl font-bold">SRT 批次分析</h1>
+          <p className="text-muted-foreground mt-1">
+            上傳多個 SRT 字幕檔，AI 自動分析產生知識點與問答題，一鍵下載 JSON
+          </p>
+        </div>
+
+        {/* 上傳區域 */}
+        <Card>
+          <CardContent className="pt-6">
+            <div
+              className="border-2 border-dashed border-border rounded-lg p-10 text-center cursor-pointer hover:border-primary transition-colors"
+              onClick={() => fileInputRef.current?.click()}
+              onDrop={handleDrop}
+              onDragOver={e => e.preventDefault()}
+            >
+              <Upload className="mx-auto mb-3 text-muted-foreground" size={36} />
+              <p className="text-sm text-muted-foreground">
+                拖曳 SRT 檔案到此處，或點擊選擇檔案
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">支援批次上傳多個 .srt 檔案</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".srt"
+                multiple
+                className="hidden"
+                onChange={handleFileSelect}
+              />
+            </div>
+
+            {files.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm font-medium">已選擇 {files.length} 個檔案：</p>
+                <div className="max-h-40 overflow-y-auto space-y-1">
+                  {files.map((f, i) => (
+                    <div key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <FileText size={14} />
+                      <span>{f.name}</span>
+                      <span className="text-xs">({(f.size / 1024).toFixed(1)} KB)</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex gap-3">
+              <Button
+                onClick={handleAnalyze}
+                disabled={files.length === 0 || isAnalyzing}
+                className="flex-1"
+              >
+                {isAnalyzing ? (
+                  <>
+                    <Loader2 className="mr-2 animate-spin" size={16} />
+                    分析中...
+                  </>
+                ) : (
+                  "開始 AI 分析"
+                )}
+              </Button>
+              {results.length > 0 && (
+                <Button variant="outline" onClick={handleDownload} className="gap-2">
+                  <Download size={16} />
+                  下載 JSON
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 進度顯示 */}
+        {(isAnalyzing || progressItems.length > 0) && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">
+                分析進度 {totalCount > 0 && `（${currentProgress} / ${totalCount}）`}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {totalCount > 0 && (
+                <Progress value={progressPercent} className="h-2" />
+              )}
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {progressItems.map((item, i) => (
+                  <div key={i} className="flex items-center gap-2 text-sm">
+                    {item.status === "pending" && (
+                      <div className="w-4 h-4 rounded-full border-2 border-muted-foreground" />
+                    )}
+                    {item.status === "processing" && (
+                      <Loader2 size={16} className="animate-spin text-blue-500" />
+                    )}
+                    {item.status === "done" && (
+                      <CheckCircle size={16} className="text-green-500" />
+                    )}
+                    {item.status === "error" && (
+                      <XCircle size={16} className="text-red-500" />
+                    )}
+                    <span className={item.status === "error" ? "text-red-500" : ""}>
+                      {item.filename}
+                    </span>
+                    {item.status === "processing" && (
+                      <Badge variant="secondary" className="text-xs">處理中</Badge>
+                    )}
+                    {item.status === "error" && item.error && (
+                      <span className="text-xs text-red-400">{item.error}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 結果預覽 */}
+        {results.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">分析結果預覽（{results.length} 個）</CardTitle>
+                <Button variant="outline" size="sm" onClick={handleDownload} className="gap-2">
+                  <Download size={14} />
+                  下載 JSON
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {results.map((result, i) => (
+                <div key={i} className="border rounded-lg overflow-hidden">
+                  <button
+                    className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/50 transition-colors"
+                    onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Badge variant="outline" className="text-xs font-mono">{result.startTime}</Badge>
+                      <span className="font-medium text-sm">{result.filename}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {result.knowledge.length} 知識點 · {result.qa.length} QA
+                      </span>
+                    </div>
+                    {expandedIndex === i ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </button>
+
+                  {expandedIndex === i && (
+                    <div className="px-4 pb-4 space-y-4 border-t bg-muted/20">
+                      {/* 知識點 */}
+                      {result.knowledge.length > 0 && (
+                        <div className="pt-3">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">知識點</p>
+                          <div className="space-y-2">
+                            {result.knowledge.map((kp, ki) => (
+                              <div key={ki} className="text-sm">
+                                <span className="font-medium">{kp.title}</span>
+                                <p className="text-muted-foreground text-xs mt-0.5">{kp.summary}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* QA */}
+                      {result.qa.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">問答題</p>
+                          <div className="space-y-3">
+                            {result.qa.map((q, qi) => (
+                              <div key={qi} className="text-sm">
+                                <p className="font-medium">Q{qi + 1}. {q.question}</p>
+                                <p className="text-muted-foreground text-xs mt-1">A：{q.answer}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </DashboardLayout>
+  );
+}

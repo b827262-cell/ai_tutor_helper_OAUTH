@@ -1062,6 +1062,60 @@ ${sample}
       // 其他 URL，直接回傳（假設是 MP4）
       return { resolvedUrl: url, type: "mp4" as const };
     }),
+
+  // 匯出課程 JSON（含每個單元的 startTime、知識點、問答題）
+  exportCourseJson: adminProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // 取得所有單元（依排序）
+      const units = await db2
+        .select()
+        .from(videoUnits)
+        .where(eq(videoUnits.courseId, input.courseId))
+        .orderBy(asc(videoUnits.sortOrder), asc(videoUnits.id));
+
+      const result = await Promise.all(units.map(async (unit) => {
+        // 知識點
+        const knowledgePoints = await db2
+          .select({ title: videoKnowledgePoints.title, summary: videoKnowledgePoints.summary })
+          .from(videoKnowledgePoints)
+          .where(eq(videoKnowledgePoints.unitId, unit.id))
+          .orderBy(asc(videoKnowledgePoints.sortOrder));
+
+        // 問答題（只取 essay 類型）
+        const qaQuestions = await db2
+          .select({ question: videoUnitQuestions.questionText, answer: videoUnitQuestions.referenceAnswer })
+          .from(videoUnitQuestions)
+          .where(and(
+            eq(videoUnitQuestions.unitId, unit.id),
+            eq(videoUnitQuestions.questionType, 'essay')
+          ))
+          .orderBy(asc(videoUnitQuestions.sortOrder));
+
+        // 將秒數轉為 mm:ss 格式
+        const totalSec = unit.videoStartSec || 0;
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        const startTime = `${mins}:${String(secs).padStart(2, '0')}`;
+
+        return {
+          startTime,
+          knowledge: knowledgePoints.map(kp => ({
+            title: kp.title,
+            summary: kp.summary || '',
+          })),
+          qa: qaQuestions.map(q => ({
+            question: q.question,
+            answer: q.answer || '',
+          })),
+        };
+      }));
+
+      return result;
+    }),
 });
 
 // ==================== 學生 Router ====================

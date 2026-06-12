@@ -50,6 +50,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/smart-books", label: "智能書本管理", icon: BookOpen, permission: "view_dashboard" },
   { path: "/admin/smart-book-quiz-stats", label: "智能書本學習紀錄", icon: BarChart3, permission: "view_dashboard" },
   { path: "/admin/video-course", label: "智能影音管理", icon: Video, permission: "view_dashboard" },
+  { path: "/admin/srt-analyzer", label: "SRT 批次分析", icon: FileText, permission: "view_dashboard" },
   { path: "/admin/smart-book-verifications", label: "學生驗證記錄", icon: ClipboardCheck, permission: "view_dashboard" },
   { path: "/admin/watermark-settings", label: "PDF浮水印管理", icon: Layers, permission: "view_dashboard" },
   { path: "/admin/voucher-records", label: "購書憑證記錄", icon: Ticket, permission: "view_dashboard" },
