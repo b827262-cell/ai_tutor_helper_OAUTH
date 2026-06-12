@@ -153,7 +153,11 @@ export default function AdminSrtAnalyzer() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `srt-analysis-${Date.now()}.json`;
+    // 單一 SRT 用該檔名，多個用時間戳
+    const downloadName = results.length === 1
+      ? `${results[0].filename.replace(/\.srt$/i, "")}.json`
+      : `srt-analysis-${Date.now()}.json`;
+    a.download = downloadName;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("JSON 已下載");
