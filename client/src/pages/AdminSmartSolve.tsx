@@ -60,6 +60,9 @@ import {
   Scissors,
   Camera,
   ArrowRightLeft,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -337,6 +340,26 @@ export default function AdminSmartSolve() {
     // 延遲刷新場次列表，確保題目數量更新
     setTimeout(() => { refetchDetail(); refetchQuestions(); }, 5000);
   };
+  const reorderBooks = trpc.smartSolveAdmin.reorderBooks.useMutation({
+    onSuccess: () => { refetchBooks(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const moveBook = (bookId: number, direction: 'up' | 'down') => {
+    if (!books) return;
+    const sorted = [...books].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+    const idx = sorted.findIndex(b => b.id === bookId);
+    if (direction === 'up' && idx <= 0) return;
+    if (direction === 'down' && idx >= sorted.length - 1) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    const newOrder = sorted.map((b, i) => ({ id: b.id, sortOrder: i }));
+    // swap
+    const tmp = newOrder[idx].sortOrder;
+    newOrder[idx].sortOrder = newOrder[swapIdx].sortOrder;
+    newOrder[swapIdx].sortOrder = tmp;
+    reorderBooks.mutate(newOrder);
+  };
+
   const deleteBook = trpc.smartSolveAdmin.deleteBook.useMutation({
     onSuccess: () => { toast.success("已刪除"); refetchBooks(); setViewMode("list"); setSelectedBookId(null); },
     onError: (e) => toast.error(e.message),
@@ -1231,6 +1254,25 @@ export default function AdminSmartSolve() {
                                 )}
                               </div>
                             )}
+                            {/* 智能詳解編輯 */}
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                  <span className="inline-block w-2 h-2 rounded-full bg-purple-400"></span>
+                                  智能詳解（學生可見，生成後儲存快取）
+                                </p>
+                                {inlineEditData.aiExplanation && (
+                                  <button onClick={() => setInlineEditData((d: any) => ({ ...d, aiExplanation: null }))} className="text-xs text-red-400 hover:text-red-600">清除</button>
+                                )}
+                              </div>
+                              <textarea
+                                value={inlineEditData.aiExplanation ?? ""}
+                                onChange={e => setInlineEditData((d: any) => ({ ...d, aiExplanation: e.target.value || null }))}
+                                placeholder="尚未生成智能詳解..."
+                                rows={4}
+                                className="w-full border rounded px-2 py-1.5 text-sm bg-background resize-none font-mono"
+                              />
+                            </div>
                             {/* PDF 頁碼編輯 */}
                             <div>
                               <p className="text-xs text-muted-foreground mb-0.5">PDF 頁碼</p>
@@ -1317,7 +1359,7 @@ export default function AdminSmartSolve() {
                               <button onClick={() => { setMoveQuestionId(q.id); setMoveToSessionId(""); }} className="p-1.5 rounded hover:bg-orange-50 text-muted-foreground hover:text-orange-600 transition-colors" title="移動到其他場次">
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                               </button>
-                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, practicalNote: q.practicalNote, pdfPage: q.pdfPage }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
+                              <button onClick={() => { setInlineEditId(q.id); setInlineEditData({ questionType: q.questionType, questionText: q.questionText, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctAnswer: q.correctAnswer, explanation: q.explanation, modelAnswer: q.modelAnswer, practicalNote: q.practicalNote, pdfPage: q.pdfPage, aiExplanation: q.aiExplanation ?? null }); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="編輯">
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
                               <button onClick={() => setDeleteQuestionId(q.id)} className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-destructive transition-colors" title="刪除">
@@ -1385,6 +1427,12 @@ export default function AdminSmartSolve() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          <Button variant="ghost" size="sm" className="px-1.5" title="上移" onClick={() => moveBook(book.id, 'up')} disabled={reorderBooks.isPending}>
+                            <ArrowUp className="w-4 h-4" />
+                          </Button>
+                          <Button variant="ghost" size="sm" className="px-1.5" title="下移" onClick={() => moveBook(book.id, 'down')} disabled={reorderBooks.isPending}>
+                            <ArrowDown className="w-4 h-4" />
+                          </Button>
                           <Button variant="outline" size="sm" onClick={() => { setSelectedBookId(book.id); setViewMode("detail"); }}>
                             <Edit2 className="w-4 h-4 mr-1" />管理
                           </Button>

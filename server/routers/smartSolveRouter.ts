@@ -139,11 +139,12 @@ export const smartSolveAdminRouter = router({
         processingStatus: smartSolveBooks.processingStatus,
         processingStep: smartSolveBooks.processingStep,
         isPublic: smartSolveBooks.isPublic,
+        sortOrder: smartSolveBooks.sortOrder,
         createdAt: smartSolveBooks.createdAt,
         updatedAt: smartSolveBooks.updatedAt,
       })
       .from(smartSolveBooks)
-      .orderBy(desc(smartSolveBooks.createdAt));
+      .orderBy(asc(smartSolveBooks.sortOrder), desc(smartSolveBooks.createdAt));
 
     // 取得關聯教科書標題
     const bookIds = [...new Set(books.map(b => b.bookId))];
@@ -1121,6 +1122,7 @@ export const smartSolveAdminRouter = router({
       practicalNote: z.string().nullable().optional(),
       pdfPage: z.number().nullable().optional(),
       sessionId: z.number().optional(),  // 移動到其他場次
+      aiExplanation: z.string().nullable().optional(),  // 智能詳解
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1549,6 +1551,18 @@ export const smartSolveAdminRouter = router({
     }),
 
   /** 刪除解題書（含場次、題目） */
+  /** 解題書排序：傳入 [{id, sortOrder}] 陣列批次更新 */
+  reorderBooks: adminProcedure
+    .input(z.array(z.object({ id: z.number(), sortOrder: z.number() })))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      for (const item of input) {
+        await db2.update(smartSolveBooks).set({ sortOrder: item.sortOrder }).where(eq(smartSolveBooks.id, item.id));
+      }
+      return { success: true };
+    }),
+
   deleteBook: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {

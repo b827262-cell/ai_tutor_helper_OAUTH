@@ -1234,14 +1234,7 @@ function QuestionCard({
       )}
       {(showAnswer || hasAnswered) && displayResult && (
         <div className="space-y-2 border-t pt-3">
-          {question.questionType === "multiple_choice" && displayResult.explanation && (
-            <div className="bg-white dark:bg-zinc-900 border border-border rounded-lg p-3">
-              <p className="text-xs font-medium text-foreground/70 mb-1">解析</p>
-              <div className="text-sm text-foreground prose prose-sm max-w-none dark:prose-invert [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-muted [&_p]:my-1 [&_img]:max-w-full [&_img]:rounded">
-                <RichTextRenderer content={displayResult.explanation} />
-              </div>
-            </div>
-          )}
+{/* 解析已隱藏：讓同學直接看 PDF */}
           {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
             <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
@@ -1290,21 +1283,7 @@ function QuestionCard({
               <><MapPin className="w-4 h-4 mr-1" />對應章節（無法判斷）</>
             )}
           </Button>
-          {/* 判斷依據說明 */}
-          {chapterReason && !chapterAnalyzing && (
-            <p className="text-xs text-muted-foreground px-1 flex items-start gap-1">
-              <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
-                chapterMatchMethod === 'session'
-                  ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400'
-                  : chapterMatchMethod === 'page'
-                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400'
-                  : 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400'
-              }`}>
-                {chapterMatchMethod === 'session' ? '場次比對' : chapterMatchMethod === 'page' ? '頁碼比對' : 'AI 判斷'}
-              </span>
-              <span>{chapterReason}</span>
-            </p>
-          )}
+{/* AI 判斷依據說明已隱藏 */}
         </div>
       )}
 
