@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp, Wand2 } from "lucide-react";
+import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp, Wand2, Sparkles } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ export default function AdminSrtAnalyzer() {
   const [files, setFiles] = useState<File[]>([]);
   const [subject, setSubject] = useState("");
   const [examType, setExamType] = useState("");
+  const [enableCorrection, setEnableCorrection] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
   const [currentProgress, setCurrentProgress] = useState(0);
@@ -93,6 +95,7 @@ export default function AdminSrtAnalyzer() {
     files.forEach(f => formData.append("files", f));
     if (subject.trim()) formData.append("subject", subject.trim());
     if (examType.trim()) formData.append("examType", examType.trim());
+    formData.append("enableCorrection", enableCorrection ? "1" : "0");
 
     const abort = new AbortController();
     abortRef.current = abort;
@@ -221,7 +224,7 @@ export default function AdminSrtAnalyzer() {
         <div>
           <h1 className="text-2xl font-bold">SRT 批次分析</h1>
           <p className="text-muted-foreground mt-1">
-            上傳多個 SRT 字幕檔，AI 自動修正字幕錯誤，再分析產生知識點與問答題，一鍵下載 JSON
+            上傳多個 SRT 字幕檔，AI 分析產生知識點與問答題，可選擇開啟字幕校正功能，一鍵下載 JSON
           </p>
         </div>
 
@@ -250,10 +253,24 @@ export default function AdminSrtAnalyzer() {
                 />
               </div>
             </div>
-            {/* AI 流程說明 */}
-            <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-2">
-              <Wand2 size={12} className="shrink-0" />
-              <span>AI 分析流程：① 修正字幕錯別字與語音辨識錯誤 → ② 分析知識點與 QA → ③ 下載修正後 SRT 或 JSON</span>
+            {/* 字幕校正開關 */}
+            <div className="mt-4 flex items-center justify-between bg-muted/40 rounded-md px-3 py-3">
+              <div className="flex items-center gap-2">
+                <Wand2 size={14} className="text-muted-foreground shrink-0" />
+                <div>
+                  <p className="text-sm font-medium">啟用 AI 字幕校正</p>
+                  <p className="text-xs text-muted-foreground">
+                    {enableCorrection
+                      ? "會先修正同音字、斷詞錯誤（如私法↔司法），再分析知識點。會消耗較多 token。"
+                      : "關閉時直接分析，較省 token。建議法律類科開啟。"}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={enableCorrection}
+                onCheckedChange={setEnableCorrection}
+                disabled={isAnalyzing}
+              />
             </div>
           </CardContent>
         </Card>

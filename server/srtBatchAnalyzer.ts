@@ -149,6 +149,7 @@ async function analyzeSrtContent(
   filename: string,
   subject?: string,
   examType?: string,
+  enableCorrection?: boolean,
   onProgress?: (step: "correcting" | "analyzing", chunkIndex?: number, totalChunks?: number) => void
 ): Promise<{
   startTime: string;
@@ -168,10 +169,14 @@ async function analyzeSrtContent(
   const totalSec = entries[entries.length - 1].endSec;
   const totalMin = Math.floor(totalSec / 60);
 
-  // ── 步驟 1：AI 字幕修正 ──
-  onProgress?.("correcting");
-  const correctedEntries = await correctSrtEntries(entries, subject, examType);
-  const correctedSrt = entriesToSRT(correctedEntries);
+  // ── 步驟 1：AI 字幕修正（可選）──
+  let correctedEntries = entries;
+  let correctedSrt = "";
+  if (enableCorrection) {
+    onProgress?.("correcting");
+    correctedEntries = await correctSrtEntries(entries, subject, examType);
+    correctedSrt = entriesToSRT(correctedEntries);
+  }
 
   // ── 步驟 2：均勻採樣最多 300 個片段（使用修正後字幕）──
   const MAX_SAMPLES = 300;
@@ -295,6 +300,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
   try {
     const subject = (req.body?.subject as string) || "";
     const examType = (req.body?.examType as string) || "";
+    const enableCorrection = req.body?.enableCorrection === "1";
     const files = (req as any).files as Express.Multer.File[];
     if (!files || files.length === 0) {
       sendEvent({ type: "error", message: "未收到 SRT 檔案" });
@@ -323,8 +329,8 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
       // 移除 .srt 副檔名
       const displayName = filename.replace(/\.srt$/i, "");
 
-      // 步驟 1：修正字幕
-      sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "correcting" });
+      // 步驟 1：修正字幕（或直接分析）
+      sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: enableCorrection ? "correcting" : "analyzing" });
 
       try {
         const srtContent = file.buffer.toString("utf8");
@@ -333,6 +339,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
           displayName,
           subject,
           examType,
+          enableCorrection,
           (step) => {
             if (step === "analyzing") {
               sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "analyzing" });
