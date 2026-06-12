@@ -350,85 +350,10 @@ function SessionsView({
             </Button>
           </div>
 
-          <div className="grid gap-2">
-            {filteredSessions.length === 0 && (
-              <p className="text-center text-sm text-muted-foreground py-8">找不到符合「{searchKeyword}」的場次</p>
-            )}
-            {filteredSessions.map((session, idx) => {
-              const accuracy = session.myStats.total > 0
-                ? Math.round((session.myStats.correct / session.myStats.total) * 100)
-                : null;
-              return (
-                <div key={session.id} className="border rounded-xl overflow-hidden hover:border-primary/50 transition-all group">
-                <button
-                  onClick={() => onSelectSession(session.id, "all")}
-                  className="text-left w-full p-3 hover:bg-muted/40 transition-all"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                        <span className="text-xs text-muted-foreground">#{idx + 1}</span>
-                        <span className="font-medium text-sm group-hover:text-primary transition-colors">{session.title}</span>
-                        {session.examCategory && <Badge variant="outline" className="text-xs">{session.examCategory}</Badge>}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                        <span className="text-xs text-muted-foreground">{session.questionCount} 題</span>
-                        {(session as any).mcCount > 0 && (
-                          <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded-full">選擇 {(session as any).mcCount}</span>
-                        )}
-                        {!(data.book as any).hideEssayQuestions && (session as any).essayCount > 0 && (
-                          <span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full">申論 {(session as any).essayCount}</span>
-                        )}
-                      </div>
-                      {session.myStats.total > 0 && (
-                        <div className="mt-1.5">
-                          <div className="flex items-center justify-between text-xs text-muted-foreground mb-0.5">
-                            <span>已作答 {session.myStats.total}/{session.questionCount}</span>
-                            <span className={accuracy !== null && accuracy >= 60 ? "text-green-600" : "text-red-500"}>
-                              {accuracy}%
-                            </span>
-                          </div>
-                          <Progress value={session.questionCount > 0 ? (session.myStats.total / session.questionCount) * 100 : 0} className="h-1" />
-                        </div>
-                      )}
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary/50 shrink-0 mt-1" />
-                  </div>
-                </button>
-                {/* 練習模式選擇 */}
-                {((session as any).mcCount > 0 || (session as any).essayCount > 0) && (
-                  <div className="border-t px-3 py-2">
-                    {(data.book as any).hideEssayQuestions ? (
-                      /* 僅選擇題模式：直接顯示一個按鈕 */
-                      <button
-                        onClick={() => onSelectSession(session.id, "multiple_choice")}
-                        className="w-full py-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 font-medium text-center transition-colors"
-                      >
-                        開始練習選擇題 →
-                      </button>
-                    ) : (
-                      /* 一般模式：下拉選單 */
-                      <Select onValueChange={(v) => onSelectSession(session.id, v as "all" | "multiple_choice" | "essay")}>
-                        <SelectTrigger className="h-7 text-xs border-0 shadow-none bg-transparent hover:bg-muted/40 focus:ring-0 px-0">
-                          <SelectValue placeholder="選擇練習模式..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all" className="text-xs">全部練習（{session.questionCount} 題）</SelectItem>
-                          {(session as any).mcCount > 0 && (
-                            <SelectItem value="multiple_choice" className="text-xs">只練選擇題（{(session as any).mcCount} 題）</SelectItem>
-                          )}
-                          {(session as any).essayCount > 0 && (
-                            <SelectItem value="essay" className="text-xs">只練申論題（{(session as any).essayCount} 題）</SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </div>
-                )}
-              </div>
-              );
-            })}
-          </div>
+          {filteredSessions.length === 0 && searchKeyword && (
+            <p className="text-center text-sm text-muted-foreground py-8">找不到符合「{searchKeyword}」的場次</p>
+          )}
+
         </>
       ) : null}
     </div>
