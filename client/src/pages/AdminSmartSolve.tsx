@@ -347,13 +347,14 @@ export default function AdminSmartSolve() {
 
   const moveBook = (bookId: number, direction: 'up' | 'down') => {
     if (!books) return;
+    // 先依目前排序（sortOrder asc, id asc）建立有序陣列
     const sorted = [...books].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
     const idx = sorted.findIndex(b => b.id === bookId);
     if (direction === 'up' && idx <= 0) return;
     if (direction === 'down' && idx >= sorted.length - 1) return;
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    // 先給每本書一個唯一的 sortOrder（0, 1, 2, ...），再 swap
     const newOrder = sorted.map((b, i) => ({ id: b.id, sortOrder: i }));
-    // swap
     const tmp = newOrder[idx].sortOrder;
     newOrder[idx].sortOrder = newOrder[swapIdx].sortOrder;
     newOrder[swapIdx].sortOrder = tmp;
