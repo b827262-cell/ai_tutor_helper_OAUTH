@@ -70,6 +70,11 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
   }
   const fullText = sampledEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
 
+  // 組合類科資訊
+  const subjectContext = subject
+    ? `\n\n重要：這是一堂《${subject}》課程${examType ? `，針對《${examType}》準備` : ""}。請以${subject}專業角度分析，知識點標題使用專業術語，問答題答案可引用相關法條或學說。`
+    : "";
+
   // Step 1: 生成知識點
   let knowledge: Array<{ title: string; summary: string }> = [];
   try {
