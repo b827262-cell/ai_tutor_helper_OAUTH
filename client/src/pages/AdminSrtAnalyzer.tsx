@@ -136,8 +136,9 @@ export default function AdminSrtAnalyzer() {
 
   const handleDownload = () => {
     if (results.length === 0) return;
-    // 只輸出 startTime, knowledge, qa（不含 filename）
+    // 輸出 filename, startTime, knowledge, qa
     const output = results.map(r => ({
+      filename: r.filename,
       startTime: r.startTime,
       knowledge: r.knowledge,
       qa: r.qa,

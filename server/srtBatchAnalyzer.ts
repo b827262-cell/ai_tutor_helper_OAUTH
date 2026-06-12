@@ -57,8 +57,8 @@ async function analyzeSrtContent(srtContent: string, filename: string): Promise<
   const totalSec = entries[entries.length - 1].endSec;
   const totalMin = Math.floor(totalSec / 60);
 
-  // 均勻採樣最多 80 個片段（避免超過 context window）
-  const MAX_SAMPLES = 80;
+  // 均勻採樣最多 300 個片段（1小時課程約 600+ 片段，取 300 保留足夠細節）
+  const MAX_SAMPLES = 300;
   let sampledEntries = entries;
   if (entries.length > MAX_SAMPLES) {
     const step = entries.length / MAX_SAMPLES;
@@ -77,12 +77,13 @@ async function analyzeSrtContent(srtContent: string, filename: string): Promise<
       messages: [
         {
           role: "system",
-          content: `你是一位課程設計助手。請根據以下課程字幕內容，分析並切割出 3-8 個知識點。
+          content: `你是一位專業課程設計助手。請根據以下課程字幕內容，深入分析並切割出 8-15 個知識點（依課程長度和內容豐富度決定數量）。
 每個知識點需包含：
-- 標題（簡短、清楚，10字以內）
-- 摘要（2-3句話說明此知識點的核心內容）
+- 標題（簡短、清楚，10字以內，能代表該段核心概念）
+- 摘要（3-5句話，詳細說明此知識點的核心內容、重要概念、法條或案例）
 
 全片總長 ${totalMin} 分鐘（${totalSec} 秒）。
+注意：請確保知識點涵蓋課程所有重要段落，不要遺漏重要概念。
 
 請以 JSON 格式回傳：
 {"points": [{"title": "知識點標題", "summary": "摘要內容"}]}`,
@@ -130,10 +131,15 @@ async function analyzeSrtContent(srtContent: string, filename: string): Promise<
       messages: [
         {
           role: "system",
-          content: `你是一位課程出題助手。請根據以下課程字幕內容，出 3-5 道問答題（QA）。
+          content: `你是一位專業課程出題助手。請根據以下課程字幕內容，出 8-15 道深入的問答題（QA，依課程長度和內容豐富度決定數量）。
 每道題目需包含：
-- 問題（清楚、具體，針對課程重點）
-- 參考答案（2-4句話，完整但簡潔）
+- 問題（清楚、具體，針對課程重點，涵蓋定義、比較、應用、案例分析等不同層次）
+- 參考答案（3-6句話，完整、詳細，包含關鍵概念和必要說明）
+
+注意：
+1. 題目要涵蓋課程所有重要主題，不要集中在某一段
+2. 難度要有層次：基礎理解、概念比較、實際應用
+3. 答案要完整，能讓學生真正理解
 
 請以 JSON 格式回傳：
 {"qa": [{"question": "問題", "answer": "參考答案"}]}`,
