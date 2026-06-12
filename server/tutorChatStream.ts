@@ -41,12 +41,15 @@ function extractPageContent(
 export async function handleTutorChatStream(req: Request, res: Response) {
   // SSE headers
   res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
+  res.setHeader("X-Accel-Buffering", "no"); // Disable nginx/proxy buffering
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.flushHeaders(); // Flush headers immediately so Cloud Run doesn't buffer
 
   const send = (data: object) => {
     res.write(`data: ${JSON.stringify(data)}\n\n`);
+    if ((res as any).flush) (res as any).flush(); // compression middleware flush
   };
 
   try {

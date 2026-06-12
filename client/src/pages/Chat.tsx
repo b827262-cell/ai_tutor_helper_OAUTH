@@ -1433,6 +1433,7 @@ export default function Chat() {
     try {
       const response = await fetch("/api/stream/message", {
         method: "POST",
+        credentials: "include", // Ensure cookies are sent in production
         headers: {
           "Content-Type": "application/json",
         },

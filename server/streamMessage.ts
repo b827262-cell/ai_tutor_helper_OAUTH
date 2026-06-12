@@ -15,9 +15,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
   try {
     // Set SSE headers
     res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
+    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx/proxy buffering
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.flushHeaders(); // Flush headers immediately so Cloud Run doesn't buffer
 
     const { conversationId, content, aiModel: _aiModelFromClient = "gemma4", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false, extraPointCost = 0, extraPointReason = '' } = req.body;
     // 從後台 system_settings 讀取 AI 模型設定（後台優先，預設 gemma4）

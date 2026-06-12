@@ -31,9 +31,11 @@ export async function handleStreamChat(req: Request, res: Response) {
 
     // 設置 SSE 標頭
     res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
-    res.flushHeaders();
+    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx/proxy buffering
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.flushHeaders(); // Flush headers immediately so Cloud Run doesn't buffer
 
     // 獲取學習資料詳情
     const db = await getDb();

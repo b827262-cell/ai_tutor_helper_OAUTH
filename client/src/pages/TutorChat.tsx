@@ -6297,6 +6297,7 @@ export default function TutorChat() {
     try {
       const resp = await fetch("/api/stream/tutor-chat", {
         method: "POST",
+        credentials: "include", // Ensure cookies are sent in production
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bookId: bookIdNum,
