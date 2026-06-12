@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
   BookOpen,
@@ -43,6 +44,8 @@ import {
   ImagePlus,
   X,
   MapPin,
+  Shuffle,
+  Search,
 } from "lucide-react";
 const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -247,6 +250,22 @@ function SessionsView({
 }) {
   const { data, isLoading } = trpc.smartSolveStudent.getDetail.useQuery({ solveBookId });
   const { data: stats } = trpc.smartSolveStudent.getStats.useQuery({ solveBookId });
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+
+  const filteredSessions = data?.sessions.filter(s =>
+    !searchKeyword || s.title.toLowerCase().includes(searchKeyword.toLowerCase())
+  ) ?? [];
+
+  const handleRandomPractice = () => {
+    if (!data || data.sessions.length === 0) return;
+    const eligibleSessions = data.sessions.filter(s => s.questionCount > 0);
+    if (eligibleSessions.length === 0) { toast.info("目前沒有可練習的題目"); return; }
+    const randomSession = eligibleSessions[Math.floor(Math.random() * eligibleSessions.length)];
+    const typeFilter = (data.book as any).hideEssayQuestions ? "multiple_choice" : "all";
+    toast.success(`隨機選到：${randomSession.title}`);
+    onSelectSession(randomSession.id, typeFilter);
+  };
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
@@ -295,8 +314,47 @@ function SessionsView({
             </div>
           )}
 
+          {/* 搜尋 + 下拉選擇 + 隨機出題 */}
+          <div className="flex gap-2 mb-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <Input
+                value={searchKeyword}
+                onChange={e => setSearchKeyword(e.target.value)}
+                placeholder="搜尋場次名稱..."
+                className="pl-8 h-8 text-xs"
+              />
+            </div>
+            <Select
+              value={selectedSessionId}
+              onValueChange={(v) => {
+                setSelectedSessionId(v);
+                const session = data.sessions.find(s => String(s.id) === v);
+                if (session) {
+                  const typeFilter = (data.book as any).hideEssayQuestions ? "multiple_choice" : "all";
+                  onSelectSession(session.id, typeFilter);
+                }
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs w-36 shrink-0">
+                <SelectValue placeholder="跳至場次" />
+              </SelectTrigger>
+              <SelectContent className="max-h-64">
+                {data.sessions.map((s, idx) => (
+                  <SelectItem key={s.id} value={String(s.id)} className="text-xs">#{idx + 1} {s.title}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="sm" className="h-8 text-xs shrink-0 text-purple-600 border-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/20" onClick={handleRandomPractice}>
+              <Shuffle className="w-3.5 h-3.5 mr-1" />隨機出題
+            </Button>
+          </div>
+
           <div className="grid gap-2">
-            {data.sessions.map((session, idx) => {
+            {filteredSessions.length === 0 && (
+              <p className="text-center text-sm text-muted-foreground py-8">找不到符合「{searchKeyword}」的場次</p>
+            )}
+            {filteredSessions.map((session, idx) => {
               const accuracy = session.myStats.total > 0
                 ? Math.round((session.myStats.correct / session.myStats.total) * 100)
                 : null;
