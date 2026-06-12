@@ -1175,3 +1175,11 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 修復 getLinkedSets：無 examName/sourceLabel 時排除 NULL sourceLabel 題目（避免顯示未分類題目）
 - [x] 修復 getExamCategoriesBySet：totalCount 只計算有 sourceLabel 的題目，加入 nullCount 欄位
 - [x] 前端 TutorChat 加入 nullCount 提示：有未分類題目時顯示警告訊息
+
+## 🆕 智能題庫前台優化（2026-06-11）
+
+- [x] 智能題庫後台：解題書設定加入「隱藏申論題」開關（hideEssayQuestions 欄位）
+- [x] 智能題庫後台：AdminSmartSolve 書本詳情頁顯示 hideEssayQuestions 開關
+- [x] 智能題庫前台：題庫集頁面根據 hideEssayQuestions 隱藏申論題數量、申論題 badge
+- [x] 智能題庫前台：題庫集頁面根據 hideEssayQuestions 隱藏「只練申論題」按鈕
+- [x] 智能題庫前台：選題方式改為下拉選單（全部練習 / 只練選擇題 / 只練申論題）

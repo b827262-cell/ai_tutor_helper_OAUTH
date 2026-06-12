@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import {
   BookOpen,
@@ -317,7 +318,7 @@ function SessionsView({
                         {(session as any).mcCount > 0 && (
                           <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded-full">選擇 {(session as any).mcCount}</span>
                         )}
-                        {(session as any).essayCount > 0 && (
+                        {!(data.book as any).hideEssayQuestions && (session as any).essayCount > 0 && (
                           <span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full">申論 {(session as any).essayCount}</span>
                         )}
                       </div>
@@ -336,27 +337,33 @@ function SessionsView({
                     <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary/50 shrink-0 mt-1" />
                   </div>
                 </button>
-                {/* 分開練習快速入口 */}
+                {/* 練習模式選擇 */}
                 {((session as any).mcCount > 0 || (session as any).essayCount > 0) && (
-                  <div className="flex border-t">
-                    {(session as any).mcCount > 0 && (
+                  <div className="border-t px-3 py-2">
+                    {(data.book as any).hideEssayQuestions ? (
+                      /* 僅選擇題模式：直接顯示一個按鈕 */
                       <button
                         onClick={() => onSelectSession(session.id, "multiple_choice")}
-                        className="flex-1 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors font-medium"
+                        className="w-full py-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 font-medium text-center transition-colors"
                       >
-                        只練選擇題
+                        開始練習選擇題 →
                       </button>
-                    )}
-                    {(session as any).mcCount > 0 && (session as any).essayCount > 0 && (
-                      <div className="w-px bg-border" />
-                    )}
-                    {(session as any).essayCount > 0 && (
-                      <button
-                        onClick={() => onSelectSession(session.id, "essay")}
-                        className="flex-1 py-1.5 text-xs text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30 transition-colors font-medium"
-                      >
-                        只練申論題
-                      </button>
+                    ) : (
+                      /* 一般模式：下拉選單 */
+                      <Select onValueChange={(v) => onSelectSession(session.id, v as "all" | "multiple_choice" | "essay")}>
+                        <SelectTrigger className="h-7 text-xs border-0 shadow-none bg-transparent hover:bg-muted/40 focus:ring-0 px-0">
+                          <SelectValue placeholder="選擇練習模式..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all" className="text-xs">全部練習（{session.questionCount} 題）</SelectItem>
+                          {(session as any).mcCount > 0 && (
+                            <SelectItem value="multiple_choice" className="text-xs">只練選擇題（{(session as any).mcCount} 題）</SelectItem>
+                          )}
+                          {(session as any).essayCount > 0 && (
+                            <SelectItem value="essay" className="text-xs">只練申論題（{(session as any).essayCount} 題）</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
                     )}
                   </div>
                 )}

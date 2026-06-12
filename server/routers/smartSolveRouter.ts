@@ -1530,6 +1530,7 @@ export const smartSolveAdminRouter = router({
       isPublic: z.boolean().optional(),
       bookId: z.number().optional(),  // 更改關聯教科書
       coverUrl: z.string().nullable().optional(),  // 封面圖 URL
+      hideEssayQuestions: z.boolean().optional(),  // 隱藏申論題
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1542,6 +1543,7 @@ export const smartSolveAdminRouter = router({
       if (fields.isPublic !== undefined) updateData.isPublic = fields.isPublic ? 1 : 0;
       if (fields.bookId !== undefined) updateData.bookId = fields.bookId;
       if (fields.coverUrl !== undefined) updateData.coverUrl = fields.coverUrl;
+      if (fields.hideEssayQuestions !== undefined) updateData.hideEssayQuestions = fields.hideEssayQuestions ? 1 : 0;
       await db2.update(smartSolveBooks).set(updateData).where(eq(smartSolveBooks.id, id));
       return { success: true };
     }),

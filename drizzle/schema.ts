@@ -3865,6 +3865,7 @@ export const smartSolveBooks = mysqlTable("smart_solve_books", {
   coverUrl: varchar("cover_url", { length: 1000 }),  // 解題書封面圖 URL
   bookType: mysqlEnum("book_type", ['by_session', 'by_topic']).default('by_session').notNull(), // by_session=按考試場次, by_topic=按主題
   isPublic: tinyint("is_public").default(0).notNull(),
+  hideEssayQuestions: tinyint("hide_essay_questions").default(0).notNull(), // 1=隱藏申論題（前台只顯示選擇題）
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

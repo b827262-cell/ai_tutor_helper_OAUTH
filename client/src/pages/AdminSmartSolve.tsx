@@ -1506,6 +1506,14 @@ export default function AdminSmartSolve() {
                       onCheckedChange={(v) => updateBook.mutate({ id: selectedBookId, isPublic: v })}
                     />
                   </div>
+                  {/* 隱藏申論題開關 */}
+                  <div className="flex items-center gap-2 border-l pl-2">
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">僅選擇題</span>
+                    <Switch
+                      checked={(bookDetail.book as any).hideEssayQuestions === 1}
+                      onCheckedChange={(v) => updateBook.mutate({ id: selectedBookId, hideEssayQuestions: v }, { onSuccess: () => toast.success(v ? '已設為僅顯示選擇題' : '已恢復顯示申論題') })}
+                    />
+                  </div>
                   <Button
                     variant="outline"
                     size="sm"
