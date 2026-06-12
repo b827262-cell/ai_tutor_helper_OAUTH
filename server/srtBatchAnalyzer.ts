@@ -76,7 +76,7 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
     : "";
 
   // Step 1: 生成知識點
-  let knowledge: Array<{ title: string; summary: string }> = [];
+  let knowledge: Array<{ title: string; startTime: string; summary: string }> = [];
   try {
     const pointsResp = await invokeLLM({
       messages: [
@@ -84,14 +84,16 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
           role: "system",
           content: `你是一位專業課程設計助手。請根據以下課程字幕內容，深入分析並切割出 8-15 個知識點（依課程長度和內容豐富度決定數量）。
 每個知識點需包含：
-- 標題（簡短、清楚，10字以內，能代表該段核心概念）
-- 摘要（3-5句話，詳細說明此知識點的核心內容、重要概念、法條或案例）
+- title：標題（簡短、清楚，10字以內，能代表該段核心概念）
+- startTime：此知識點開始的時間，必須直接從字幕中 [HH:MM:SS] 格式的時間戳取得，格式為 "MM:SS" 或 "H:MM:SS"（例如 "8:45" 或 "1:23:10"），不可自行推算
+- summary：摘要（3-5句話，詳細說明此知識點的核心內容、重要概念、法條或案例）
 
+字幕格式為 [HH:MM:SS] 文字，startTime 必須是字幕中實際出現的時間戳，精確對應該知識點開始的位置。
 全片總長 ${totalMin} 分鐘（${totalSec} 秒）。
 注意：請確保知識點涵蓋課程所有重要段落，不要遺漏重要概念。
 
 請以 JSON 格式回傳：
-{"points": [{"title": "知識點標題", "summary": "摘要內容"}]}${subjectContext}`,
+{"points": [{"title": "知識點標題", "startTime": "MM:SS", "summary": "摘要內容"}]}${subjectContext}`,
         },
         { role: "user", content: fullText },
       ],
@@ -109,9 +111,10 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
                   type: "object",
                   properties: {
                     title: { type: "string" },
+                    startTime: { type: "string" },
                     summary: { type: "string" },
                   },
-                  required: ["title", "summary"],
+                  required: ["title", "startTime", "summary"],
                   additionalProperties: false,
                 },
               },
@@ -124,7 +127,11 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
     });
     const content = pointsResp.choices?.[0]?.message?.content ?? "{}";
     const parsed = JSON.parse(content);
-    knowledge = parsed.points ?? [];
+    knowledge = (parsed.points ?? []).map((p: any) => ({
+      title: p.title ?? "",
+      startTime: p.startTime ?? "0:00",
+      summary: p.summary ?? "",
+    }));
   } catch (err: any) {
     console.error(`[srtBatchAnalyzer] knowledge points failed for ${filename}:`, err.message);
   }
