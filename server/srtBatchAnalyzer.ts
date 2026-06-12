@@ -39,7 +39,7 @@ function secToSrtTime(sec: number): string {
 }
 
 /** 分析單個 SRT 內容，回傳知識點和 QA */
-async function analyzeSrtContent(srtContent: string, filename: string): Promise<{
+async function analyzeSrtContent(srtContent: string, filename: string, subject?: string, examType?: string): Promise<{
   startTime: string;
   filename: string;
   knowledge: Array<{ title: string; summary: string }>;
@@ -86,7 +86,7 @@ async function analyzeSrtContent(srtContent: string, filename: string): Promise<
 注意：請確保知識點涵蓋課程所有重要段落，不要遺漏重要概念。
 
 請以 JSON 格式回傳：
-{"points": [{"title": "知識點標題", "summary": "摘要內容"}]}`,
+{"points": [{"title": "知識點標題", "summary": "摘要內容"}]}${subjectContext}`,
         },
         { role: "user", content: fullText },
       ],
@@ -142,7 +142,7 @@ async function analyzeSrtContent(srtContent: string, filename: string): Promise<
 3. 答案要完整，能讓學生真正理解
 
 請以 JSON 格式回傳：
-{"qa": [{"question": "問題", "answer": "參考答案"}]}`,
+{"qa": [{"question": "問題", "answer": "參考答案"}]}${subjectContext}`,
         },
         { role: "user", content: fullText },
       ],
@@ -202,6 +202,8 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
   };
 
   try {
+    const subject = (req.body?.subject as string) || "";
+    const examType = (req.body?.examType as string) || "";
     const files = (req as any).files as Express.Multer.File[];
     if (!files || files.length === 0) {
       sendEvent({ type: "error", message: "未收到 SRT 檔案" });
@@ -234,7 +236,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
 
       try {
         const srtContent = file.buffer.toString("utf8");
-        const result = await analyzeSrtContent(srtContent, displayName);
+        const result = await analyzeSrtContent(srtContent, displayName, subject, examType);
         results.push(result);
         sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "done" });
       } catch (err: any) {

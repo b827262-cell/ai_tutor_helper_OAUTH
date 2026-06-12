@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
 interface SrtResult {
@@ -22,6 +24,8 @@ interface ProgressItem {
 
 export default function AdminSrtAnalyzer() {
   const [files, setFiles] = useState<File[]>([]);
+  const [subject, setSubject] = useState("");
+  const [examType, setExamType] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
   const [currentProgress, setCurrentProgress] = useState(0);
@@ -75,6 +79,8 @@ export default function AdminSrtAnalyzer() {
 
     const formData = new FormData();
     files.forEach(f => formData.append("files", f));
+    if (subject.trim()) formData.append("subject", subject.trim());
+    if (examType.trim()) formData.append("examType", examType.trim());
 
     const abort = new AbortController();
     abortRef.current = abort;
@@ -165,6 +171,34 @@ export default function AdminSrtAnalyzer() {
             上傳多個 SRT 字幕檔，AI 自動分析產生知識點與問答題，一鍵下載 JSON
           </p>
         </div>
+
+        {/* 類科設定 */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="subject">類科名稱 <span className="text-muted-foreground text-xs">（選填，可提升分析精準度）</span></Label>
+                <Input
+                  id="subject"
+                  placeholder="例：行政法、民法、刑法..."
+                  value={subject}
+                  onChange={e => setSubject(e.target.value)}
+                  disabled={isAnalyzing}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="examType">考試類型 <span className="text-muted-foreground text-xs">（選填）</span></Label>
+                <Input
+                  id="examType"
+                  placeholder="例：國家考試、司法特考..."
+                  value={examType}
+                  onChange={e => setExamType(e.target.value)}
+                  disabled={isAnalyzing}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* 上傳區域 */}
         <Card>
