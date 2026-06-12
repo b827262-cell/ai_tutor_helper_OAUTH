@@ -38,16 +38,22 @@ function secToSrtTime(sec: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},000`;
 }
 
-/** 分析單個 SRT 內容，回傳知識點和 QA */
+type KnowledgePoint = {
+  title: string;
+  startTime: string;
+  summary: string;
+  qa: Array<{ question: string; answer: string }>;
+};
+
+/** 分析單個 SRT 內容，回傳知識點（含 QA）*/
 async function analyzeSrtContent(srtContent: string, filename: string, subject?: string, examType?: string): Promise<{
   startTime: string;
   filename: string;
-  knowledge: Array<{ title: string; summary: string }>;
-  qa: Array<{ question: string; answer: string }>;
+  knowledge: KnowledgePoint[];
 }> {
   const entries = parseSRT(srtContent);
   if (entries.length === 0) {
-    return { startTime: "0:00", filename, knowledge: [], qa: [] };
+    return { startTime: "0:00", filename, knowledge: [] };
   }
 
   // 取第一個字幕的開始時間作為 startTime
@@ -57,7 +63,7 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
   const totalSec = entries[entries.length - 1].endSec;
   const totalMin = Math.floor(totalSec / 60);
 
-  // 均勻採樣最多 300 個片段（1小時課程約 600+ 片段，取 300 保留足夠細節）
+  // 均勻採樣最多 300 個片段
   const MAX_SAMPLES = 300;
   let sampledEntries = entries;
   if (entries.length > MAX_SAMPLES) {
@@ -75,32 +81,34 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
     ? `\n\n重要：這是一堂《${subject}》課程${examType ? `，針對《${examType}》準備` : ""}。請以${subject}專業角度分析，知識點標題使用專業術語，問答題答案可引用相關法條或學說。`
     : "";
 
-  // Step 1: 生成知識點
-  let knowledge: Array<{ title: string; startTime: string; summary: string }> = [];
+  // 一次 AI 呼叫：同時產生知識點 + 每個知識點對應的 QA
+  let knowledge: KnowledgePoint[] = [];
   try {
-    const pointsResp = await invokeLLM({
+    const resp = await invokeLLM({
       messages: [
         {
           role: "system",
           content: `你是一位專業課程設計助手。請根據以下課程字幕內容，深入分析並切割出 8-15 個知識點（依課程長度和內容豐富度決定數量）。
+
 每個知識點需包含：
 - title：標題（簡短、清楚，10字以內，能代表該段核心概念）
 - startTime：此知識點開始的時間，必須直接從字幕中 [HH:MM:SS] 格式的時間戳取得，格式為 "MM:SS" 或 "H:MM:SS"（例如 "8:45" 或 "1:23:10"），不可自行推算
 - summary：摘要（3-5句話，詳細說明此知識點的核心內容、重要概念、法條或案例）
+- qa：針對此知識點出 2-3 道問答題，每題包含 question（問題）和 answer（詳細參考答案，3-5句話）
 
 字幕格式為 [HH:MM:SS] 文字，startTime 必須是字幕中實際出現的時間戳，精確對應該知識點開始的位置。
 全片總長 ${totalMin} 分鐘（${totalSec} 秒）。
-注意：請確保知識點涵蓋課程所有重要段落，不要遺漏重要概念。
-
-請以 JSON 格式回傳：
-{"points": [{"title": "知識點標題", "startTime": "MM:SS", "summary": "摘要內容"}]}${subjectContext}`,
+注意：
+1. 請確保知識點涵蓋課程所有重要段落，不要遺漏重要概念
+2. 每個知識點的 QA 必須針對該知識點的內容出題，不可跨知識點
+3. 答案要完整詳細，能讓學生真正理解${subjectContext}`,
         },
         { role: "user", content: fullText },
       ],
       response_format: {
         type: "json_schema",
         json_schema: {
-          name: "knowledge_points",
+          name: "knowledge_with_qa",
           strict: true,
           schema: {
             type: "object",
@@ -113,8 +121,20 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
                     title: { type: "string" },
                     startTime: { type: "string" },
                     summary: { type: "string" },
+                    qa: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          question: { type: "string" },
+                          answer: { type: "string" },
+                        },
+                        required: ["question", "answer"],
+                        additionalProperties: false,
+                      },
+                    },
                   },
-                  required: ["title", "startTime", "summary"],
+                  required: ["title", "startTime", "summary", "qa"],
                   additionalProperties: false,
                 },
               },
@@ -125,74 +145,22 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
         },
       },
     });
-    const content = pointsResp.choices?.[0]?.message?.content ?? "{}";
+    const content = resp.choices?.[0]?.message?.content ?? "{}";
     const parsed = JSON.parse(content);
     knowledge = (parsed.points ?? []).map((p: any) => ({
       title: p.title ?? "",
       startTime: p.startTime ?? "0:00",
       summary: p.summary ?? "",
+      qa: (p.qa ?? []).map((q: any) => ({
+        question: q.question ?? "",
+        answer: q.answer ?? "",
+      })),
     }));
   } catch (err: any) {
-    console.error(`[srtBatchAnalyzer] knowledge points failed for ${filename}:`, err.message);
+    console.error(`[srtBatchAnalyzer] analysis failed for ${filename}:`, err.message);
   }
 
-  // Step 2: 生成 QA 問答題
-  let qa: Array<{ question: string; answer: string }> = [];
-  try {
-    const qaResp = await invokeLLM({
-      messages: [
-        {
-          role: "system",
-          content: `你是一位專業課程出題助手。請根據以下課程字幕內容，出 8-15 道深入的問答題（QA，依課程長度和內容豐富度決定數量）。
-每道題目需包含：
-- 問題（清楚、具體，針對課程重點，涵蓋定義、比較、應用、案例分析等不同層次）
-- 參考答案（3-6句話，完整、詳細，包含關鍵概念和必要說明）
-
-注意：
-1. 題目要涵蓋課程所有重要主題，不要集中在某一段
-2. 難度要有層次：基礎理解、概念比較、實際應用
-3. 答案要完整，能讓學生真正理解
-
-請以 JSON 格式回傳：
-{"qa": [{"question": "問題", "answer": "參考答案"}]}${subjectContext}`,
-        },
-        { role: "user", content: fullText },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "qa_questions",
-          strict: true,
-          schema: {
-            type: "object",
-            properties: {
-              qa: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    question: { type: "string" },
-                    answer: { type: "string" },
-                  },
-                  required: ["question", "answer"],
-                  additionalProperties: false,
-                },
-              },
-            },
-            required: ["qa"],
-            additionalProperties: false,
-          },
-        },
-      },
-    });
-    const content = qaResp.choices?.[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(content);
-    qa = parsed.qa ?? [];
-  } catch (err: any) {
-    console.error(`[srtBatchAnalyzer] qa failed for ${filename}:`, err.message);
-  }
-
-  return { startTime, filename, knowledge, qa };
+  return { startTime, filename, knowledge };
 }
 
 /**
@@ -229,8 +197,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
     const results: Array<{
       startTime: string;
       filename: string;
-      knowledge: Array<{ title: string; summary: string }>;
-      qa: Array<{ question: string; answer: string }>;
+      knowledge: KnowledgePoint[];
     }> = [];
 
     for (let i = 0; i < files.length; i++) {
@@ -254,8 +221,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
       } catch (err: any) {
         console.error(`[srtBatchAnalyzer] failed for ${filename}:`, err.message);
         sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "error", error: err.message });
-        // 即使失敗也加入空結果，保持順序
-        results.push({ startTime: "0:00", filename: displayName, knowledge: [], qa: [] });
+        results.push({ startTime: "0:00", filename: displayName, knowledge: [] });
       }
     }
 

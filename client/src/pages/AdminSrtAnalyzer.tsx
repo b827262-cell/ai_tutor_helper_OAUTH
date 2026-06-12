@@ -9,11 +9,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
+interface QaItem {
+  question: string;
+  answer: string;
+}
+
+interface KnowledgePoint {
+  title: string;
+  startTime: string;
+  summary: string;
+  qa: QaItem[];
+}
+
 interface SrtResult {
   startTime: string;
   filename: string;
-  knowledge: Array<{ title: string; summary: string }>;
-  qa: Array<{ question: string; answer: string }>;
+  knowledge: KnowledgePoint[];
 }
 
 interface ProgressItem {
@@ -142,12 +153,11 @@ export default function AdminSrtAnalyzer() {
 
   const handleDownload = () => {
     if (results.length === 0) return;
-    // 輸出 filename, startTime, knowledge, qa
+    // 輸出 filename, startTime, knowledge（含 qa）
     const output = results.map(r => ({
       filename: r.filename,
       startTime: r.startTime,
       knowledge: r.knowledge,
-      qa: r.qa,
     }));
     const blob = new Blob([JSON.stringify(output, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -334,7 +344,7 @@ export default function AdminSrtAnalyzer() {
                       <Badge variant="outline" className="text-xs font-mono">{result.startTime}</Badge>
                       <span className="font-medium text-sm">{result.filename}</span>
                       <span className="text-xs text-muted-foreground">
-                        {result.knowledge.length} 知識點 · {result.qa.length} QA
+                        {result.knowledge.length} 知識點 · {result.knowledge.reduce((acc, kp) => acc + kp.qa.length, 0)} QA
                       </span>
                     </div>
                     {expandedIndex === i ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -342,33 +352,30 @@ export default function AdminSrtAnalyzer() {
 
                   {expandedIndex === i && (
                     <div className="px-4 pb-4 space-y-4 border-t bg-muted/20">
-                      {/* 知識點 */}
                       {result.knowledge.length > 0 && (
-                        <div className="pt-3">
-                          <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">知識點</p>
-                          <div className="space-y-2">
-                            {result.knowledge.map((kp, ki) => (
-                              <div key={ki} className="text-sm">
-                                <span className="font-medium">{kp.title}</span>
-                                <p className="text-muted-foreground text-xs mt-0.5">{kp.summary}</p>
+                        <div className="pt-3 space-y-4">
+                          {result.knowledge.map((kp, ki) => (
+                            <div key={ki} className="border rounded-md p-3 bg-background">
+                              {/* 知識點標題 + 時間 */}
+                              <div className="flex items-center gap-2 mb-1">
+                                <Badge variant="outline" className="text-xs font-mono">{kp.startTime}</Badge>
+                                <span className="font-semibold text-sm">{kp.title}</span>
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* QA */}
-                      {result.qa.length > 0 && (
-                        <div>
-                          <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">問答題</p>
-                          <div className="space-y-3">
-                            {result.qa.map((q, qi) => (
-                              <div key={qi} className="text-sm">
-                                <p className="font-medium">Q{qi + 1}. {q.question}</p>
-                                <p className="text-muted-foreground text-xs mt-1">A：{q.answer}</p>
-                              </div>
-                            ))}
-                          </div>
+                              <p className="text-muted-foreground text-xs mb-2">{kp.summary}</p>
+                              {/* 對應 QA */}
+                              {kp.qa.length > 0 && (
+                                <div className="mt-2 space-y-2 border-t pt-2">
+                                  <p className="text-xs font-semibold text-muted-foreground uppercase">問答題</p>
+                                  {kp.qa.map((q, qi) => (
+                                    <div key={qi} className="text-sm">
+                                      <p className="font-medium">Q{qi + 1}. {q.question}</p>
+                                      <p className="text-muted-foreground text-xs mt-1">A：{q.answer}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
