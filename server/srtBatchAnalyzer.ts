@@ -38,6 +38,13 @@ function secToSrtTime(sec: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},000`;
 }
 
+/** 將 entries 重新組合為 SRT 字串 */
+function entriesToSRT(entries: { index: number; startSec: number; endSec: number; text: string }[]): string {
+  return entries.map(e =>
+    `${e.index}\n${secToSrtTime(e.startSec)} --> ${secToSrtTime(e.endSec)}\n${e.text}`
+  ).join("\n\n") + "\n";
+}
+
 type KnowledgePoint = {
   title: string;
   startTime: string;
@@ -45,15 +52,113 @@ type KnowledgePoint = {
   qa: Array<{ question: string; answer: string }>;
 };
 
+/**
+ * AI 字幕修正：分段修正錯別字、語音辨識錯誤
+ * 每次最多處理 CHUNK_SIZE 條字幕，避免 token 超限
+ */
+async function correctSrtEntries(
+  entries: { index: number; startSec: number; endSec: number; text: string }[],
+  subject?: string,
+  examType?: string
+): Promise<{ index: number; startSec: number; endSec: number; text: string }[]> {
+  const CHUNK_SIZE = 60; // 每次修正 60 條字幕
+  const corrected: { index: number; startSec: number; endSec: number; text: string }[] = [];
+
+  const subjectHint = subject
+    ? `這是一堂《${subject}》課程${examType ? `，針對《${examType}》準備` : ""}。`
+    : "";
+
+  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
+    const chunk = entries.slice(i, i + CHUNK_SIZE);
+    const inputLines = chunk.map(e => `[${e.index}] ${e.text}`).join("\n");
+
+    try {
+      const resp = await invokeLLM({
+        messages: [
+          {
+            role: "system",
+            content: `你是一位專業字幕校對助手。${subjectHint}
+請修正以下語音辨識字幕中的錯誤，包括：
+1. 同音字錯誤（如「的地得」、「再在」、法律術語的同音錯誤）
+2. 斷詞錯誤（語音辨識造成的不自然斷句）
+3. 專業術語錯誤（如法條名稱、學術名詞的辨識錯誤）
+4. 明顯的語意不通順
+
+規則：
+- 保持原意，只修正明顯的辨識錯誤，不要改寫內容
+- 每行格式為 [序號] 字幕文字，請保持相同格式輸出
+- 如果某行沒有錯誤，原樣輸出即可
+- 輸出行數必須與輸入完全相同`,
+          },
+          { role: "user", content: inputLines },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "corrected_subtitles",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                lines: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      index: { type: "integer" },
+                      text: { type: "string" },
+                    },
+                    required: ["index", "text"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ["lines"],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      const content = resp.choices?.[0]?.message?.content ?? "{}";
+      const parsed = JSON.parse(content);
+      const correctedLines: { index: number; text: string }[] = parsed.lines ?? [];
+
+      // 用修正後的文字替換原始 entries
+      for (let j = 0; j < chunk.length; j++) {
+        const original = chunk[j];
+        const fix = correctedLines.find(l => l.index === original.index);
+        corrected.push({
+          ...original,
+          text: fix?.text ?? original.text,
+        });
+      }
+    } catch (err: any) {
+      console.error(`[srtBatchAnalyzer] correction failed for chunk ${i}-${i + CHUNK_SIZE}:`, err.message);
+      // 修正失敗時保留原始字幕
+      corrected.push(...chunk);
+    }
+  }
+
+  return corrected;
+}
+
 /** 分析單個 SRT 內容，回傳知識點（含 QA）*/
-async function analyzeSrtContent(srtContent: string, filename: string, subject?: string, examType?: string): Promise<{
+async function analyzeSrtContent(
+  srtContent: string,
+  filename: string,
+  subject?: string,
+  examType?: string,
+  onProgress?: (step: "correcting" | "analyzing", chunkIndex?: number, totalChunks?: number) => void
+): Promise<{
   startTime: string;
   filename: string;
   knowledge: KnowledgePoint[];
+  correctedSrt: string;
 }> {
   const entries = parseSRT(srtContent);
   if (entries.length === 0) {
-    return { startTime: "0:00", filename, knowledge: [] };
+    return { startTime: "0:00", filename, knowledge: [], correctedSrt: srtContent };
   }
 
   // 取第一個字幕的開始時間作為 startTime
@@ -63,15 +168,20 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
   const totalSec = entries[entries.length - 1].endSec;
   const totalMin = Math.floor(totalSec / 60);
 
-  // 均勻採樣最多 300 個片段
+  // ── 步驟 1：AI 字幕修正 ──
+  onProgress?.("correcting");
+  const correctedEntries = await correctSrtEntries(entries, subject, examType);
+  const correctedSrt = entriesToSRT(correctedEntries);
+
+  // ── 步驟 2：均勻採樣最多 300 個片段（使用修正後字幕）──
   const MAX_SAMPLES = 300;
-  let sampledEntries = entries;
-  if (entries.length > MAX_SAMPLES) {
-    const step = entries.length / MAX_SAMPLES;
-    sampledEntries = Array.from({ length: MAX_SAMPLES }, (_, i) => entries[Math.floor(i * step)]);
-    if (sampledEntries[0] !== entries[0]) sampledEntries.unshift(entries[0]);
-    if (sampledEntries[sampledEntries.length - 1] !== entries[entries.length - 1]) {
-      sampledEntries.push(entries[entries.length - 1]);
+  let sampledEntries = correctedEntries;
+  if (correctedEntries.length > MAX_SAMPLES) {
+    const step = correctedEntries.length / MAX_SAMPLES;
+    sampledEntries = Array.from({ length: MAX_SAMPLES }, (_, i) => correctedEntries[Math.floor(i * step)]);
+    if (sampledEntries[0] !== correctedEntries[0]) sampledEntries.unshift(correctedEntries[0]);
+    if (sampledEntries[sampledEntries.length - 1] !== correctedEntries[correctedEntries.length - 1]) {
+      sampledEntries.push(correctedEntries[correctedEntries.length - 1]);
     }
   }
   const fullText = sampledEntries.map(e => `[${secToSrtTime(e.startSec)}] ${e.text}`).join("\n");
@@ -81,7 +191,8 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
     ? `\n\n重要：這是一堂《${subject}》課程${examType ? `，針對《${examType}》準備` : ""}。請以${subject}專業角度分析，知識點標題使用專業術語，問答題答案可引用相關法條或學說。`
     : "";
 
-  // 一次 AI 呼叫：同時產生知識點 + 每個知識點對應的 QA
+  // ── 步驟 3：一次 AI 呼叫：同時產生知識點 + 每個知識點對應的 QA ──
+  onProgress?.("analyzing");
   let knowledge: KnowledgePoint[] = [];
   try {
     const resp = await invokeLLM({
@@ -160,7 +271,7 @@ async function analyzeSrtContent(srtContent: string, filename: string, subject?:
     console.error(`[srtBatchAnalyzer] analysis failed for ${filename}:`, err.message);
   }
 
-  return { startTime, filename, knowledge };
+  return { startTime, filename, knowledge, correctedSrt };
 }
 
 /**
@@ -198,6 +309,7 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
       startTime: string;
       filename: string;
       knowledge: KnowledgePoint[];
+      correctedSrt: string;
     }> = [];
 
     for (let i = 0; i < files.length; i++) {
@@ -211,17 +323,28 @@ export async function handleSrtBatchAnalyze(req: Request, res: Response) {
       // 移除 .srt 副檔名
       const displayName = filename.replace(/\.srt$/i, "");
 
-      sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "processing" });
+      // 步驟 1：修正字幕
+      sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "correcting" });
 
       try {
         const srtContent = file.buffer.toString("utf8");
-        const result = await analyzeSrtContent(srtContent, displayName, subject, examType);
+        const result = await analyzeSrtContent(
+          srtContent,
+          displayName,
+          subject,
+          examType,
+          (step) => {
+            if (step === "analyzing") {
+              sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "analyzing" });
+            }
+          }
+        );
         results.push(result);
         sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "done" });
       } catch (err: any) {
         console.error(`[srtBatchAnalyzer] failed for ${filename}:`, err.message);
         sendEvent({ type: "progress", current: i + 1, total, filename: displayName, status: "error", error: err.message });
-        results.push({ startTime: "0:00", filename: displayName, knowledge: [] });
+        results.push({ startTime: "0:00", filename: displayName, knowledge: [], correctedSrt: "" });
       }
     }
 

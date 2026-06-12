@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { Upload, Download, FileText, CheckCircle, XCircle, Loader2, ChevronDown, ChevronUp, Wand2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -25,11 +25,12 @@ interface SrtResult {
   startTime: string;
   filename: string;
   knowledge: KnowledgePoint[];
+  correctedSrt: string;
 }
 
 interface ProgressItem {
   filename: string;
-  status: "pending" | "processing" | "done" | "error";
+  status: "pending" | "correcting" | "analyzing" | "done" | "error";
   error?: string;
 }
 
@@ -151,9 +152,9 @@ export default function AdminSrtAnalyzer() {
     }
   };
 
-  const handleDownload = () => {
+  const handleDownloadJson = () => {
     if (results.length === 0) return;
-    // 輸出 filename, startTime, knowledge（含 qa）
+    // 輸出 filename, startTime, knowledge（含 qa），不含 correctedSrt
     const output = results.map(r => ({
       filename: r.filename,
       startTime: r.startTime,
@@ -173,7 +174,45 @@ export default function AdminSrtAnalyzer() {
     toast.success("JSON 已下載");
   };
 
+  const handleDownloadCorrectedSrt = (result: SrtResult) => {
+    if (!result.correctedSrt) {
+      toast.error("無修正後字幕");
+      return;
+    }
+    const blob = new Blob([result.correctedSrt], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${result.filename.replace(/\.srt$/i, "")}_corrected.srt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("修正後 SRT 已下載");
+  };
+
+  const handleDownloadAllCorrectedSrt = () => {
+    results.forEach(r => {
+      if (r.correctedSrt) {
+        const blob = new Blob([r.correctedSrt], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${r.filename.replace(/\.srt$/i, "")}_corrected.srt`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    });
+    toast.success("所有修正後 SRT 已下載");
+  };
+
   const progressPercent = totalCount > 0 ? Math.round((currentProgress / totalCount) * 100) : 0;
+
+  const getStatusBadge = (status: ProgressItem["status"]) => {
+    switch (status) {
+      case "correcting": return <Badge variant="secondary" className="text-xs gap-1"><Wand2 size={10} />修正字幕中</Badge>;
+      case "analyzing": return <Badge variant="secondary" className="text-xs gap-1"><Loader2 size={10} className="animate-spin" />分析知識點中</Badge>;
+      default: return null;
+    }
+  };
 
   return (
     <DashboardLayout>
@@ -182,7 +221,7 @@ export default function AdminSrtAnalyzer() {
         <div>
           <h1 className="text-2xl font-bold">SRT 批次分析</h1>
           <p className="text-muted-foreground mt-1">
-            上傳多個 SRT 字幕檔，AI 自動分析產生知識點與問答題，一鍵下載 JSON
+            上傳多個 SRT 字幕檔，AI 自動修正字幕錯誤，再分析產生知識點與問答題，一鍵下載 JSON
           </p>
         </div>
 
@@ -210,6 +249,11 @@ export default function AdminSrtAnalyzer() {
                   disabled={isAnalyzing}
                 />
               </div>
+            </div>
+            {/* AI 流程說明 */}
+            <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-2">
+              <Wand2 size={12} className="shrink-0" />
+              <span>AI 分析流程：① 修正字幕錯別字與語音辨識錯誤 → ② 分析知識點與 QA → ③ 下載修正後 SRT 或 JSON</span>
             </div>
           </CardContent>
         </Card>
@@ -265,13 +309,22 @@ export default function AdminSrtAnalyzer() {
                     分析中...
                   </>
                 ) : (
-                  "開始 AI 分析"
+                  <>
+                    <Wand2 className="mr-2" size={16} />
+                    開始 AI 修正 + 分析
+                  </>
                 )}
               </Button>
               {results.length > 0 && (
-                <Button variant="outline" onClick={handleDownload} className="gap-2">
+                <Button variant="outline" onClick={handleDownloadJson} className="gap-2">
                   <Download size={16} />
                   下載 JSON
+                </Button>
+              )}
+              {results.length > 0 && results.some(r => r.correctedSrt) && (
+                <Button variant="outline" onClick={handleDownloadAllCorrectedSrt} className="gap-2">
+                  <Download size={16} />
+                  下載修正 SRT
                 </Button>
               )}
             </div>
@@ -296,7 +349,7 @@ export default function AdminSrtAnalyzer() {
                     {item.status === "pending" && (
                       <div className="w-4 h-4 rounded-full border-2 border-muted-foreground" />
                     )}
-                    {item.status === "processing" && (
+                    {(item.status === "correcting" || item.status === "analyzing") && (
                       <Loader2 size={16} className="animate-spin text-blue-500" />
                     )}
                     {item.status === "done" && (
@@ -308,9 +361,7 @@ export default function AdminSrtAnalyzer() {
                     <span className={item.status === "error" ? "text-red-500" : ""}>
                       {item.filename}
                     </span>
-                    {item.status === "processing" && (
-                      <Badge variant="secondary" className="text-xs">處理中</Badge>
-                    )}
+                    {getStatusBadge(item.status)}
                     {item.status === "error" && item.error && (
                       <span className="text-xs text-red-400">{item.error}</span>
                     )}
@@ -327,10 +378,18 @@ export default function AdminSrtAnalyzer() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base">分析結果預覽（{results.length} 個）</CardTitle>
-                <Button variant="outline" size="sm" onClick={handleDownload} className="gap-2">
-                  <Download size={14} />
-                  下載 JSON
-                </Button>
+                <div className="flex gap-2">
+                  {results.some(r => r.correctedSrt) && (
+                    <Button variant="outline" size="sm" onClick={handleDownloadAllCorrectedSrt} className="gap-2">
+                      <Download size={14} />
+                      修正 SRT
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={handleDownloadJson} className="gap-2">
+                    <Download size={14} />
+                    JSON
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -346,14 +405,34 @@ export default function AdminSrtAnalyzer() {
                       <span className="text-xs text-muted-foreground">
                         {result.knowledge.length} 知識點 · {result.knowledge.reduce((acc, kp) => acc + kp.qa.length, 0)} QA
                       </span>
+                      {result.correctedSrt && (
+                        <Badge variant="secondary" className="text-xs gap-1">
+                          <Wand2 size={10} />已修正
+                        </Badge>
+                      )}
                     </div>
                     {expandedIndex === i ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
 
                   {expandedIndex === i && (
                     <div className="px-4 pb-4 space-y-4 border-t bg-muted/20">
+                      {/* 下載修正後 SRT 按鈕 */}
+                      {result.correctedSrt && (
+                        <div className="pt-3">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDownloadCorrectedSrt(result)}
+                            className="gap-2 text-xs"
+                          >
+                            <Download size={12} />
+                            下載修正後 SRT（{result.filename}_corrected.srt）
+                          </Button>
+                        </div>
+                      )}
+
                       {result.knowledge.length > 0 && (
-                        <div className="pt-3 space-y-4">
+                        <div className="space-y-4">
                           {result.knowledge.map((kp, ki) => (
                             <div key={ki} className="border rounded-md p-3 bg-background">
                               {/* 知識點標題 + 時間 */}
