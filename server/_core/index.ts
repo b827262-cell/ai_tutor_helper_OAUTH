@@ -581,7 +581,15 @@ async function startServer() {
     });
   });
 
-  // PDF proxy endpoint
+  // PDF proxy endpoint（需要登入驗證，防止未登入者直接下載 PDF）
+  app.use("/api/pdf-proxy", async (req, res, next) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "請先登入才能存取此資源" });
+      return;
+    }
+    next();
+  });
   app.use("/api", pdfProxyRouter);
 
   // HLS Proxy endpoint（代理 ibrain CloudFront 串流，自動加 Referer）
