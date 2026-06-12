@@ -4167,6 +4167,7 @@ export const smartBookQuickButtons = mysqlTable("smart_book_quick_buttons", {
   textLabel: varchar("text_label", { length: 200 }),
   sortOrder: int("sort_order").default(0).notNull(),
   isEnabled: tinyint("is_enabled").default(1).notNull(),
+  enableCache: tinyint("enable_cache").default(0).notNull(), // 1=生成後存資料庫快取，0=每次重新呼叫 AI
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 }, (table) => [
@@ -4262,3 +4263,30 @@ export const questionBankPracticeRecords = mysqlTable("question_bank_practice_re
 ]);
 export type QuestionBankPracticeRecord = typeof questionBankPracticeRecords.$inferSelect;
 export type InsertQuestionBankPracticeRecord = typeof questionBankPracticeRecords.$inferInsert;
+
+// =============================================
+// 智能書本 AI 快取（Smart Book AI Cache）
+// 儲存 AI 生成的頁面重點、自訂按鈕回應等，避免重複消耗 token
+// =============================================
+
+// 快取類型：
+//   "page_summary" = 整理這頁重點（內建按鈕）
+//   "custom_btn_{id}" = 自訂按鈕（直接發送型，無填空）
+export const smartBookAiCache = mysqlTable("smart_book_ai_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),                          // 關聯 smart_books.id
+  pageNum: int("page_num"),                                  // 頁碼（page_summary 用）
+  chapterLabel: varchar("chapter_label", { length: 300 }),   // 章節標籤（自訂按鈕用，如 "第一章 刑法總則"）
+  cacheType: varchar("cache_type", { length: 100 }).notNull(), // "page_summary" 或 "custom_btn_123"
+  customBtnId: int("custom_btn_id"),                         // 自訂按鈕 ID（若為自訂按鈕快取）
+  content: longtext("content").notNull(),                    // AI 生成的內容
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("sbac_bookId_idx").on(table.bookId),
+  index("sbac_bookId_pageNum_idx").on(table.bookId, table.pageNum),
+  index("sbac_bookId_cacheType_idx").on(table.bookId, table.cacheType),
+  uniqueIndex("sbac_unique_page_idx").on(table.bookId, table.pageNum, table.cacheType),
+]);
+export type SmartBookAiCache = typeof smartBookAiCache.$inferSelect;
+export type InsertSmartBookAiCache = typeof smartBookAiCache.$inferInsert;

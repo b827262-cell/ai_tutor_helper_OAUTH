@@ -3390,6 +3390,7 @@ function BookSettingsDialog({
   const [cbAbcdLabel, setCbAbcdLabel] = React.useState('');
   const [cbTextLabel, setCbTextLabel] = React.useState('');
   const [cbGenerating, setCbGenerating] = React.useState(false);
+  const [cbEnableCache, setCbEnableCache] = React.useState(false);
 
   const customBtnsQuery = trpc.quickButtonsAdmin.list.useQuery(
     { bookId: book?.id ?? 0 },
@@ -3421,6 +3422,7 @@ function BookSettingsDialog({
     setCbPromptTemplate('');
     setCbAbcdLabel('請選擇正確答案並輸入題號');
     setCbTextLabel('');
+    setCbEnableCache(false);
     setCustomBtnDialogOpen(true);
   }
   function openEditCustomBtn(btn: any) {
@@ -3430,6 +3432,7 @@ function BookSettingsDialog({
     setCbPromptTemplate(btn.promptTemplate);
     setCbAbcdLabel(btn.abcdLabel || '');
     setCbTextLabel(btn.textLabel || '');
+    setCbEnableCache(btn.enableCache === 1);
     setCustomBtnDialogOpen(true);
   }
   async function handleGeneratePrompt() {
@@ -3444,9 +3447,9 @@ function BookSettingsDialog({
   async function handleSaveCustomBtn() {
     if (!cbLabel || !cbPromptTemplate) { toast.error('請填寫按鈕文字和 prompt 模板'); return; }
     if (editingCustomBtn) {
-      await updateCustomBtn.mutateAsync({ id: editingCustomBtn.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null });
+      await updateCustomBtn.mutateAsync({ id: editingCustomBtn.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null, enableCache: cbEnableCache });
     } else {
-      await createCustomBtn.mutateAsync({ bookId: book!.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null });
+      await createCustomBtn.mutateAsync({ bookId: book!.id, label: cbLabel, inputType: cbInputType, promptTemplate: cbPromptTemplate, abcdLabel: cbAbcdLabel || null, textLabel: cbTextLabel || null, enableCache: cbEnableCache });
     }
   }
 
@@ -3931,9 +3934,26 @@ function BookSettingsDialog({
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-xs font-medium text-indigo-800 truncate">{btn.label}</span>
                   <span className="text-xs text-indigo-400">{btn.inputType === 'abcd' ? '🗒 選項+題號' : btn.inputType === 'text' ? '✏️ 文字輸入' : '⚡ 直接發送'}</span>
+                  {btn.inputType === 'none' && btn.enableCache === 1 && <span className="text-xs text-indigo-600 bg-indigo-100 px-1 rounded">💾 快取</span>}
                   {btn.isEnabled === 0 && <span className="text-xs text-gray-400">（已停用）</span>}
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-gray-400">排序</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={999}
+                      defaultValue={btn.sortOrder ?? 0}
+                      onBlur={e => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val) && val !== btn.sortOrder) {
+                          updateCustomBtn.mutate({ id: btn.id, sortOrder: val });
+                        }
+                      }}
+                      className="w-12 text-xs text-center border border-indigo-200 rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    />
+                  </div>
                   <Switch
                     checked={btn.isEnabled !== 0}
                     onCheckedChange={v => updateCustomBtn.mutate({ id: btn.id, isEnabled: v })}
@@ -4194,6 +4214,28 @@ function BookSettingsDialog({
               <p className="text-xs text-gray-400 mt-1">可用佔位符：<code>&#123;userInput&#125;</code>（學生輸入的文字）</p>
             )}
           </div>
+          {/* 快取开關（只在直接發送類型顯示） */}
+          {cbInputType === 'none' && (
+            <div className="flex items-center justify-between rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2">
+              <div>
+                <p className="text-sm font-medium text-indigo-800">💾 快取結果到資料庫</p>
+                <p className="text-xs text-indigo-500 mt-0.5">開啟後，同一頁再次按下此按鈕時直接讀快取，不重複消耗 token。删除按鈕後快取仍保留。</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cbEnableCache}
+                onClick={() => setCbEnableCache(v => !v)}
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  cbEnableCache ? 'bg-indigo-600' : 'bg-gray-200'
+                }`}
+              >
+                <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition-transform ${
+                  cbEnableCache ? 'translate-x-4' : 'translate-x-0'
+                }`} />
+              </button>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setCustomBtnDialogOpen(false)}>取消</Button>

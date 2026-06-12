@@ -35,6 +35,7 @@ export const quickButtonsAdminRouter = router({
       abcdLabel: z.string().max(200).nullish(),
       textLabel: z.string().max(200).nullish(),
       sortOrder: z.number().default(0),
+      enableCache: z.boolean().default(false),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -49,6 +50,7 @@ export const quickButtonsAdminRouter = router({
         textLabel: input.textLabel ?? null,
         sortOrder: input.sortOrder,
         isEnabled: 1,
+        enableCache: input.enableCache ? 1 : 0,
         createdAt: now,
         updatedAt: now,
       });
@@ -66,13 +68,15 @@ export const quickButtonsAdminRouter = router({
       textLabel: z.string().max(200).nullish(),
       sortOrder: z.number().optional(),
       isEnabled: z.boolean().optional(),
+      enableCache: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { id, isEnabled, ...rest } = input;
+      const { id, isEnabled, enableCache, ...rest } = input;
       const updateData: Record<string, unknown> = { ...rest, updatedAt: Date.now() };
       if (isEnabled !== undefined) updateData.isEnabled = isEnabled ? 1 : 0;
+      if (enableCache !== undefined) updateData.enableCache = enableCache ? 1 : 0;
       // 移除 undefined 值
       Object.keys(updateData).forEach(k => updateData[k] === undefined && delete updateData[k]);
       await db.update(smartBookQuickButtons).set(updateData).where(eq(smartBookQuickButtons.id, id));

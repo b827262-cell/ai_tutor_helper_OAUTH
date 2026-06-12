@@ -3258,8 +3258,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       setTextDialogBtn(btn);
       setTextDialogInput('');
     } else {
-      // 直接發送
-      sendCustomBtnPrompt(btn.promptTemplate);
+      // 直接發送（傳遞 customBtnId 以支援快取）
+      sendCustomBtnPrompt(btn.promptTemplate, btn.id);
     }
   }
 
@@ -3278,7 +3278,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     return template.replace(/\{userInput\}/g, userInput);
   }
 
-  function sendCustomBtnPrompt(prompt: string) {
+  function sendCustomBtnPrompt(prompt: string, customBtnId?: number) {
     if (!prompt.trim()) return;
     setChatMessages(prev => [...prev,
       { role: 'user', content: prompt, createdAt: Date.now() },
@@ -3291,6 +3291,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       question: prompt,
       history,
       currentPage,
+      customBtnId,
     });
   }
 

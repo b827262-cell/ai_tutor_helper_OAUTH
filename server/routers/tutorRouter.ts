@@ -1413,6 +1413,8 @@ export const tutorChatRouter = router({
         isFollowUp: z.boolean().default(false), // 是否為預先生成的延伸問題按鈕點擊
         currentPage: z.number().optional(), // 目前 PDF 顯示的頁碼
         quickType: z.string().optional(), // 快捷按鈕類型：'summary' | 'exam_points' | 'example' | 'explain'
+        customBtnId: z.number().optional(), // 自訂按鈕 ID（enableCache=1 時用於快取）
+        chapterLabel: z.string().optional(), // 章節標籤（自訂按鈕快取用）
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1420,7 +1422,45 @@ export const tutorChatRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks, examSetQuestions, examSets, pageAiResponseCache } = await import("../../drizzle/schema");
 
-      // 0. 如果是快捷按鈕問題，先查詢 AI 回覆快取
+      // 0a. 自訂按鈕快取查詢（customBtnId 存在時）
+      if (input.customBtnId && input.currentPage && input.currentPage > 0) {
+        try {
+          const { smartBookAiCache, smartBookQuickButtons } = await import("../../drizzle/schema");
+          // 先確認此按鈕是否開啟快取
+          const [btnInfo] = await db.select({ enableCache: smartBookQuickButtons.enableCache })
+            .from(smartBookQuickButtons).where(eq(smartBookQuickButtons.id, input.customBtnId)).limit(1);
+          if (btnInfo?.enableCache === 1) {
+            const cacheType = `custom_btn_${input.customBtnId}`;
+            const [cached] = await db.select({ id: smartBookAiCache.id, content: smartBookAiCache.content })
+              .from(smartBookAiCache)
+              .where(and(
+                eq(smartBookAiCache.bookId, input.bookId),
+                eq(smartBookAiCache.pageNum, input.currentPage),
+                eq(smartBookAiCache.cacheType, cacheType),
+              ))
+              .limit(1);
+            if (cached) {
+              // 命中快取，建立 session 並回傳
+              const now = Date.now();
+              const [book] = await db.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+              if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+              let sessionId = input.sessionId;
+              if (!sessionId) {
+                const [newSession] = await db.insert(tutorChatSessions).values({
+                  userId: ctx.user.id, subjectId: input.subjectId ?? null, smartBookId: input.bookId,
+                  title: input.question.slice(0, 100), messageCount: 0, createdAt: now, updatedAt: now,
+                }).$returningId();
+                sessionId = newSession.id;
+              }
+              await db.insert(tutorChatMessages).values({ sessionId, userId: ctx.user.id, role: "user", content: input.question, sources: null, imageUrls: null, createdAt: now });
+              await db.insert(tutorChatMessages).values({ sessionId, userId: ctx.user.id, role: "assistant", content: cached.content, sources: null, createdAt: now + 1 });
+              return { answer: cached.content, sources: [], sessionId, fromCache: true };
+            }
+          }
+        } catch { /* 快取查詢失敗不影響主要回答 */ }
+      }
+
+      // 0b. 如果是快捷按鈕問題，先查詢 AI 回覆快取
       // solve_question 每題不同，不使用快取；其他 quickType 才查快取
       if (input.quickType && input.quickType !== 'solve_question' && input.currentPage && input.currentPage > 0) {
         try {
@@ -2111,6 +2151,27 @@ ${aiAnswer.slice(0, 1500)}
         } catch {
           // 提取失敗不影響主要回答
         }
+      }
+
+      // 9b-1. 自訂按鈕快取儲存（customBtnId 存在且 enableCache=1）
+      if (input.customBtnId && input.currentPage && input.currentPage > 0 && !isCasual) {
+        try {
+          const { smartBookAiCache, smartBookQuickButtons } = await import("../../drizzle/schema");
+          const [btnInfo] = await db.select({ enableCache: smartBookQuickButtons.enableCache })
+            .from(smartBookQuickButtons).where(eq(smartBookQuickButtons.id, input.customBtnId)).limit(1);
+          if (btnInfo?.enableCache === 1) {
+            const cacheType = `custom_btn_${input.customBtnId}`;
+            const now2 = Date.now();
+            await db.insert(smartBookAiCache).values({
+              bookId: input.bookId,
+              pageNum: input.currentPage,
+              chapterLabel: input.chapterLabel ?? null,
+              cacheType,
+              customBtnId: input.customBtnId,
+              content: aiAnswer,
+            }).onDuplicateKeyUpdate({ set: { content: aiAnswer, updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') } });
+          }
+        } catch { /* 存入快取失敗不影響回答 */ }
       }
 
       // 9b. 如果是快捷按鈕問題，將 AI 回覆存入快取
