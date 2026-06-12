@@ -3867,6 +3867,7 @@ export const smartSolveBooks = mysqlTable("smart_solve_books", {
   isPublic: tinyint("is_public").default(0).notNull(),
   hideEssayQuestions: tinyint("hide_essay_questions").default(0).notNull(), // 1=隱藏申論題（前台只顯示選擇題）
   sortOrder: int("sort_order").default(0).notNull(), // 自訂排序，越小越靠前
+  category: varchar("category", { length: 100 }), // 後台分類標籤（如「刑法」「中會」），null=未分類
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

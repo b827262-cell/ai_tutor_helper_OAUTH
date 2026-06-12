@@ -1405,8 +1405,22 @@ export default function AdminSmartSolve() {
                 </div>
               ) : (
                 <div className="grid gap-4">
-                  {books?.map(book => (
-                    <div key={book.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors">
+                  {(() => {
+                    // 依 category 分組
+                    const sorted = [...(books ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+                    const groups: Record<string, typeof sorted> = {};
+                    sorted.forEach(b => {
+                      const cat = (b as any).category || '未分類';
+                      if (!groups[cat]) groups[cat] = [];
+                      groups[cat].push(b);
+                    });
+                    return Object.entries(groups).map(([cat, groupBooks]) => (
+                      <div key={cat}>
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-0.5 bg-muted rounded">{cat}</span>
+                        </div>
+                        {groupBooks.map(book => (
+                    <div key={book.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors mb-2">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -1418,6 +1432,7 @@ export default function AdminSmartSolve() {
                             ) : (
                               <Badge variant="secondary" className="text-muted-foreground"><EyeOff className="w-3 h-3 mr-1" />未公開</Badge>
                             )}
+                            {(book as any).category && <Badge variant="outline" className="text-blue-600 border-blue-300">{(book as any).category}</Badge>}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1">
                             {(book as any).author && <span>作者：{(book as any).author} ｜ </span>}
@@ -1428,12 +1443,41 @@ export default function AdminSmartSolve() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <Button variant="ghost" size="sm" className="px-1.5" title="上移" onClick={() => moveBook(book.id, 'up')} disabled={reorderBooks.isPending}>
-                            <ArrowUp className="w-4 h-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" className="px-1.5" title="下移" onClick={() => moveBook(book.id, 'down')} disabled={reorderBooks.isPending}>
-                            <ArrowDown className="w-4 h-4" />
-                          </Button>
+                          {/* 排序數字輸入框 */}
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span className="text-xs text-muted-foreground">排序</span>
+                            <input
+                              type="number"
+                              className="w-14 text-center text-sm border rounded px-1 py-0.5 bg-background"
+                              defaultValue={book.sortOrder ?? 0}
+                              onBlur={(e) => {
+                                if (!book.id) return;
+                                const val = parseInt(e.target.value);
+                                if (!isNaN(val) && val !== (book.sortOrder ?? 0)) {
+                                  updateBook.mutate({ id: book.id as number, sortOrder: val });
+                                }
+                              }}
+                              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            />
+                          </div>
+                          {/* 分類標籤輸入框 */}
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span className="text-xs text-muted-foreground">分類</span>
+                            <input
+                              type="text"
+                              className="w-20 text-center text-sm border rounded px-1 py-0.5 bg-background"
+                              placeholder="未分類"
+                              defaultValue={(book as any).category ?? ""}
+                              onBlur={(e) => {
+                                if (!book.id) return;
+                                const val = e.target.value.trim();
+                                if (val !== ((book as any).category ?? "")) {
+                                  updateBook.mutate({ id: book.id as number, category: val || null });
+                                }
+                              }}
+                              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            />
+                          </div>
                           <Button variant="outline" size="sm" onClick={() => { setSelectedBookId(book.id); setViewMode("detail"); }}>
                             <Edit2 className="w-4 h-4 mr-1" />管理
                           </Button>
@@ -1458,6 +1502,9 @@ export default function AdminSmartSolve() {
                       </div>
                     </div>
                   ))}
+                      </div>
+                    ));
+                  })()}
                 </div>
               )}
             </div>

@@ -140,6 +140,7 @@ export const smartSolveAdminRouter = router({
         processingStep: smartSolveBooks.processingStep,
         isPublic: smartSolveBooks.isPublic,
         sortOrder: smartSolveBooks.sortOrder,
+        category: smartSolveBooks.category,
         createdAt: smartSolveBooks.createdAt,
         updatedAt: smartSolveBooks.updatedAt,
       })
@@ -1533,6 +1534,8 @@ export const smartSolveAdminRouter = router({
       bookId: z.number().optional(),  // 更改關聯教科書
       coverUrl: z.string().nullable().optional(),  // 封面圖 URL
       hideEssayQuestions: z.boolean().optional(),  // 隱藏申論題
+      category: z.string().nullable().optional(),  // 後台分類標籤
+      sortOrder: z.number().optional(),  // 排序編號
     }))
     .mutation(async ({ input }) => {
       const db2 = await getDb();
@@ -1546,6 +1549,8 @@ export const smartSolveAdminRouter = router({
       if (fields.bookId !== undefined) updateData.bookId = fields.bookId;
       if (fields.coverUrl !== undefined) updateData.coverUrl = fields.coverUrl;
       if (fields.hideEssayQuestions !== undefined) updateData.hideEssayQuestions = fields.hideEssayQuestions ? 1 : 0;
+      if (fields.category !== undefined) updateData.category = fields.category || null;
+      if (fields.sortOrder !== undefined) updateData.sortOrder = fields.sortOrder;
       await db2.update(smartSolveBooks).set(updateData).where(eq(smartSolveBooks.id, id));
       return { success: true };
     }),
