@@ -101,12 +101,64 @@ export default function RichTextEditor({
     },
   });
 
+  // 偵測內容是否為混合文字+HTML，若是則包裝成可解析的 HTML
+  const detectAndParseHtml = useCallback((text: string): string => {
+    if (!text) return text;
+    // 如果已經是純 HTML 格式（以 <p> <div> <table> 等開頭），直接返回
+    const startsWithHtmlTag = /^\s*<(p|div|table|ul|ol|h[1-6]|blockquote|pre)[\s>]/i.test(text);
+    if (startsWithHtmlTag) return text;
+    // 偵測是否包含 HTML 標籤（混合內容）
+    const htmlTagPattern = /<(table|tr|td|th|thead|tbody|div|span|br|ul|ol|li|h[1-6]|strong|em|b|i)[\s>/]/i;
+    if (htmlTagPattern.test(text)) {
+      // 將混合內容包裝：將文字部分轉為 <p>，保留 HTML 標籤
+      // 分割文字與 HTML 標籤區塊
+      const parts = text.split(/(<(?:table|tbody|thead|tr|td|th|div|ul|ol|li|br)[\s\S]*?(?:<\/(?:table|tbody|thead|tr|td|th|div|ul|ol|li)>|\/>))/gi);
+      const wrapped = parts.map(part => {
+        if (!part.trim()) return '';
+        // 如果是 HTML 標籤區塊，保留
+        if (/^<(table|tbody|thead|tr|td|th|div|ul|ol|li|br)/i.test(part.trim())) return part;
+        // 純文字部分，包裝成 <p>
+        const lines = part.split('\n').filter(l => l.trim());
+        return lines.map(l => `<p>${l}</p>`).join('');
+      }).join('');
+      return wrapped || text;
+    }
+    return text;
+  }, []);
+
   // 同步外部內容變化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content);
+      const parsedContent = detectAndParseHtml(content);
+      editor.commands.setContent(parsedContent);
     }
-  }, [content, editor]);
+  }, [content, editor, detectAndParseHtml]);
+
+  // 智慧貼上：偵測純文字中的 HTML 標籤，自動轉為 HTML 渲染
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom as HTMLElement;
+    const handlePaste = (e: ClipboardEvent) => {
+      const clipboardData = e.clipboardData;
+      if (!clipboardData) return;
+      // 如果剪貼簿已有 HTML 格式，讓 TipTap 自行處理
+      const htmlData = clipboardData.getData('text/html');
+      if (htmlData && htmlData.trim()) return;
+      // 取得純文字內容
+      const text = clipboardData.getData('text/plain');
+      if (!text) return;
+      // 偵測是否包含 HTML 標籤（如 <table>、<tr>、<td>、<p> 等）
+      const htmlTagPattern = /<(table|tr|td|th|thead|tbody|p|div|span|br|ul|ol|li|h[1-6]|strong|em|b|i)[\s>/]/i;
+      if (htmlTagPattern.test(text)) {
+        e.preventDefault();
+        e.stopPropagation();
+        // 以 HTML 方式插入內容
+        editor.chain().focus().insertContent(text, { parseOptions: { preserveWhitespace: false } }).run();
+      }
+    };
+    dom.addEventListener('paste', handlePaste);
+    return () => dom.removeEventListener('paste', handlePaste);
+  }, [editor]);
   
   // 外部插入圖片 URL
   useEffect(() => {
