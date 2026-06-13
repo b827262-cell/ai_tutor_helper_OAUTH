@@ -11,7 +11,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Callable
+from typing import Dict, List, Optional, Callable, Tuple
 from enum import Enum
 from pdf2image import convert_from_path
 from PIL import Image
@@ -35,7 +35,8 @@ class OCRProcessor:
         timeout: int = 300,
         max_retries: int = 3,
         retry_delay: int = 5,
-        dpi: int = 200
+        dpi: int = 200,
+        max_tokens: int = 2048
     ):
         """
         初始化 OCR 處理器
@@ -52,6 +53,7 @@ class OCRProcessor:
         self.max_retries = max_retries
         self.retry_delay = retry_delay
         self.dpi = dpi
+        self.max_tokens = max_tokens
         self.model_name = "rednote-hilab/dots.ocr"
     
     def check_service(self) -> bool:
@@ -74,7 +76,8 @@ class OCRProcessor:
         self,
         file_path: str,
         output_formats: List[OCRFormat],
-        progress_callback: Optional[Callable[[str, int], None]] = None
+        progress_callback: Optional[Callable[[str, int], None]] = None,
+        page_range: Optional[Tuple[int, int]] = None
     ) -> Dict[str, any]:
         """
         處理檔案進行 OCR 識別（支援完整多頁 PDF）
@@ -144,7 +147,8 @@ class OCRProcessor:
                 lambda msg, prog: progress_callback(
                     msg,
                     base_progress + int(prog * (100 / total_formats) / 100)
-                ) if progress_callback else None
+                ) if progress_callback else None,
+                page_range=page_range
             )
             
             if result["success"]:
@@ -174,7 +178,8 @@ class OCRProcessor:
         self,
         file_path: Path,
         output_format: OCRFormat,
-        progress_callback: Optional[Callable[[str, int], None]] = None
+        progress_callback: Optional[Callable[[str, int], None]] = None,
+        page_range: Optional[Tuple[int, int]] = None
     ) -> Dict[str, any]:
         """
         處理多頁 PDF（核心邏輯）
@@ -190,6 +195,11 @@ class OCRProcessor:
         try:
             # 如果是圖片檔案，直接處理
             if file_path.suffix.lower() != ".pdf":
+                if page_range and page_range != (1, 1):
+                    return {
+                        "success": False,
+                        "error": "Page range is only supported for PDF files"
+                    }
                 result = self._process_single_image(file_path, output_format, 1)
                 if result["success"]:
                     return {
@@ -205,7 +215,20 @@ class OCRProcessor:
                 progress_callback("正在轉換 PDF 為圖片...", 0)
             
             try:
-                images = convert_from_path(str(file_path), dpi=self.dpi)
+                convert_kwargs = {"dpi": self.dpi}
+                first_page = 1
+                if page_range:
+                    start_page, end_page = page_range
+                    if start_page < 1 or end_page < start_page:
+                        return {
+                            "success": False,
+                            "error": f"Invalid page range: {start_page}-{end_page}"
+                        }
+                    first_page = start_page
+                    convert_kwargs["first_page"] = start_page
+                    convert_kwargs["last_page"] = end_page
+
+                images = convert_from_path(str(file_path), **convert_kwargs)
                 total_pages = len(images)
             except Exception as e:
                 return {
@@ -221,10 +244,11 @@ class OCRProcessor:
             all_content = []
             temp_files = []
             
-            for page_num, image in enumerate(images, 1):
+            for processed_index, image in enumerate(images, 1):
+                page_num = first_page + processed_index - 1
                 if progress_callback:
-                    progress = 5 + int((page_num / total_pages) * 90)
-                    progress_callback(f"正在識別第 {page_num}/{total_pages} 頁...", progress)
+                    progress = 5 + int((processed_index / total_pages) * 90)
+                    progress_callback(f"OCR PDF page {page_num} ({processed_index}/{total_pages})...", progress)
                 
                 try:
                     # 保存臨時圖片
@@ -378,19 +402,19 @@ class OCRProcessor:
                             "role": "user",
                             "content": [
                                 {
-                                    "type": "text",
-                                    "text": prompt
-                                },
-                                {
                                     "type": "image_url",
                                     "image_url": {
                                         "url": f"data:image/png;base64,{image_data}"
                                     }
+                                },
+                                {
+                                    "type": "text",
+                                    "text": prompt
                                 }
                             ]
                         }
                     ],
-                    "max_tokens": 4096,
+                    "max_tokens": self.max_tokens,
                     "temperature": 0.1
                 }
                 
@@ -408,7 +432,15 @@ class OCRProcessor:
                     
                     # 提取內容
                     if "choices" in result and len(result["choices"]) > 0:
-                        content = result["choices"][0]["message"]["content"]
+                        content = result["choices"][0]["message"].get("content") or ""
+                        if not content.strip():
+                            return {
+                                "success": False,
+                                "error": (
+                                    "OCR returned empty content. "
+                                    "Try another page, lower the PDF DPI, or switch output format to text."
+                                )
+                            }
                         return {
                             "success": True,
                             "content": content
@@ -422,9 +454,17 @@ class OCRProcessor:
                     error_msg = f"HTTP {response.status_code}"
                     try:
                         error_data = response.json()
-                        error_msg = error_data.get("message", error_msg)
-                    except:
-                        pass
+                        detail = (
+                            error_data.get("message")
+                            or error_data.get("error")
+                            or error_data.get("detail")
+                        )
+                        if detail:
+                            error_msg = f"HTTP {response.status_code}: {detail}"
+                    except Exception:
+                        body = response.text.strip()
+                        if body:
+                            error_msg = f"HTTP {response.status_code}: {body[:1000]}"
                     
                     return {
                         "success": False,
@@ -435,7 +475,10 @@ class OCRProcessor:
                 if attempt == self.max_retries - 1:
                     return {
                         "success": False,
-                        "error": "請求超時"
+                        "error": (
+                            f"請求超時（等待 {self.timeout} 秒）。"
+                            "請先只跑 1 頁、降低 PDF DPI，或把 Timeout 調高後再試。"
+                        )
                     }
                 time.sleep(self.retry_delay)
             
@@ -453,6 +496,27 @@ class OCRProcessor:
         }
     
     def _build_prompt(self, output_format: OCRFormat) -> str:
+        clean_prompts = {
+            OCRFormat.TEXT: (
+                "Transcribe all visible text in this image. Return only the text."
+            ),
+            OCRFormat.MARKDOWN: (
+                "Transcribe all visible text in this image as Markdown. Return only the Markdown."
+            ),
+            OCRFormat.JSON: (
+                "You are an OCR engine. Return valid JSON only.\n"
+                "Schema: {\"text\":\"all visible text\", \"lines\":[\"line 1\", \"line 2\"]}.\n"
+                "Preserve Chinese text, numbers, punctuation, page numbers, and line order.\n"
+                "Do not summarize, explain, translate, or add extra comments."
+            ),
+            OCRFormat.LATEX: (
+                "You are an OCR engine. Transcribe all visible text in LaTeX-friendly text.\n"
+                "Keep Chinese text and normal prose as plain text. Use LaTeX only for formulas.\n"
+                "Do not summarize, explain, translate, or add extra comments."
+            ),
+        }
+        return clean_prompts.get(output_format, clean_prompts[OCRFormat.TEXT])
+
         """
         根據輸出格式構建提示詞
         
