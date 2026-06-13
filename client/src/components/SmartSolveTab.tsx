@@ -83,6 +83,7 @@ export function SmartSolveTab({
   const [timedSessionIds, setTimedSessionIds] = useState<number[]>([]);
   const [timedMinutes, setTimedMinutes] = useState<number>(30);
   const [timedLimitCount, setTimedLimitCount] = useState<number | null>(null);
+  const [timedKey, setTimedKey] = useState(0); // 重考時遞增，讓 TimedPracticeView 重新掛載
   const [practiceTypeFilter, setPracticeTypeFilter] = useState<"all" | "multiple_choice" | "essay">("all");
 
   // 查詢關聯解題書
@@ -167,11 +168,13 @@ export function SmartSolveTab({
       )}
       {subView === "timed-practice" && selectedSolveBookId && (
         <TimedPracticeView
+          key={timedKey}
           solveBookId={selectedSolveBookId}
           sessionIds={timedSessionIds}
           totalMinutes={timedMinutes}
           limitCount={timedLimitCount}
           onBack={() => setSubView("sessions")}
+          onRetake={() => setTimedKey(k => k + 1)}
           onAskAI={onAskAI}
           bookId={bookId}
           subjectName={subjectName}
@@ -724,6 +727,7 @@ function PracticeView({
 
           {/* 題目內容 */}
           <div className="flex-1 overflow-y-auto p-4">
+            <div className={showPdf ? "" : "max-w-3xl mx-auto"}>
             {currentQuestion && (
               <QuestionCard
                 question={currentQuestion}
@@ -753,6 +757,7 @@ function PracticeView({
                 onSwitchToChapters={onSwitchToChapters}
               />
             )}
+            </div>
           </div>
         </div>
       </div>
@@ -1468,6 +1473,7 @@ function TimedPracticeView({
   totalMinutes,
   limitCount,
   onBack,
+  onRetake,
   onAskAI,
   bookId,
   subjectName,
@@ -1477,6 +1483,7 @@ function TimedPracticeView({
   totalMinutes: number;
   limitCount: number | null;
   onBack: () => void;
+  onRetake?: () => void;
   onAskAI?: (q: string) => void;
   bookId?: number;
   subjectName?: string;
@@ -1661,10 +1668,10 @@ function TimedPracticeView({
 
         <div className="grid grid-cols-2 gap-3">
           <Button variant="outline" onClick={onBack} className="w-full">
-            <RotateCcw className="w-4 h-4 mr-2" />返回場次
+            <ChevronLeft className="w-4 h-4 mr-2" />返回場次
           </Button>
-          <Button onClick={onBack} className="w-full">
-            返回場次列表
+          <Button onClick={onRetake} className="w-full bg-orange-500 hover:bg-orange-600 text-white">
+            <RotateCcw className="w-4 h-4 mr-2" />重考
           </Button>
         </div>
       </div>
