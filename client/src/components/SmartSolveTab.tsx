@@ -255,10 +255,45 @@ function SessionsView({
   const { data: stats } = trpc.smartSolveStudent.getStats.useQuery({ solveBookId });
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  // 重考確認對話框狀態
+  const [retakeDialog, setRetakeDialog] = useState<{ sessionId: number; sessionTitle: string; typeFilter: "all" | "multiple_choice" | "essay" } | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+  const resetTimedAnswers = trpc.smartSolveStudent.resetTimedAnswers.useMutation();
+  const utils = trpc.useUtils();
 
   const filteredSessions = data?.sessions.filter(s =>
     !searchKeyword || s.title.toLowerCase().includes(searchKeyword.toLowerCase())
   ) ?? [];
+
+  // 選擇場次時，若有作答紀錄則彈出確認對話框
+  const handleSelectSession = (sessionId: number, typeFilter: "all" | "multiple_choice" | "essay" = "all") => {
+    const session = data?.sessions.find(s => s.id === sessionId);
+    if (!session) return;
+    // 若有作答紀錄（myStats.total > 0），彈出確認對話框
+    const answeredCount = (session as any).myStats?.total ?? 0;
+    if (answeredCount > 0) {
+      setRetakeDialog({ sessionId, sessionTitle: session.title, typeFilter });
+    } else {
+      onSelectSession(sessionId, typeFilter);
+    }
+  };
+
+  const handleRetake = async () => {
+    if (!retakeDialog) return;
+    setIsResetting(true);
+    try {
+      await resetTimedAnswers.mutateAsync({ sessionIds: [retakeDialog.sessionId] });
+      await utils.smartSolveStudent.getDetail.invalidate({ solveBookId });
+      await utils.smartSolveStudent.getStats.invalidate({ solveBookId });
+      toast.success("作答紀錄已清除，開始重考！");
+      onSelectSession(retakeDialog.sessionId, retakeDialog.typeFilter);
+    } catch {
+      toast.error("清除失敗，請稍後再試");
+    } finally {
+      setIsResetting(false);
+      setRetakeDialog(null);
+    }
+  };
 
   const handleRandomPractice = () => {
     if (!data || data.sessions.length === 0) return;
@@ -267,7 +302,7 @@ function SessionsView({
     const randomSession = eligibleSessions[Math.floor(Math.random() * eligibleSessions.length)];
     const typeFilter = (data.book as any).hideEssayQuestions ? "multiple_choice" : "all";
     toast.success(`隨機選到：${randomSession.title}`);
-    onSelectSession(randomSession.id, typeFilter);
+    handleSelectSession(randomSession.id, typeFilter);
   };
 
   return (
@@ -335,7 +370,7 @@ function SessionsView({
                 const session = data.sessions.find(s => String(s.id) === v);
                 if (session) {
                   const typeFilter = (data.book as any).hideEssayQuestions ? "multiple_choice" : "all";
-                  onSelectSession(session.id, typeFilter);
+                  handleSelectSession(session.id, typeFilter);
                 }
               }}
             >
@@ -359,6 +394,43 @@ function SessionsView({
 
         </>
       ) : null}
+
+      {/* 重考確認對話框 */}
+      <Dialog open={!!retakeDialog} onOpenChange={(open) => { if (!open) setRetakeDialog(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RotateCcw className="w-5 h-5 text-orange-500" />
+              發現作答紀錄
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <p className="text-sm text-muted-foreground mb-1">場次：<span className="font-medium text-foreground">{retakeDialog?.sessionTitle}</span></p>
+            <p className="text-sm text-muted-foreground">此場次已有作答紀錄，請選擇：</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                if (retakeDialog) {
+                  onSelectSession(retakeDialog.sessionId, retakeDialog.typeFilter);
+                  setRetakeDialog(null);
+                }
+              }}
+            >
+              繼續作答（保留紀錄）
+            </Button>
+            <Button
+              className="w-full bg-orange-500 hover:bg-orange-600 text-white"
+              onClick={handleRetake}
+              disabled={isResetting}
+            >
+              {isResetting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />清除中...</> : <><RotateCcw className="w-4 h-4 mr-2" />重新開始（清除紀錄）</>}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1170,7 +1242,7 @@ function QuestionCard({
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-1 flex items-center gap-1">
                 <BookOpen className="w-3 h-3" />解析
               </p>
-              <div className="text-sm text-foreground prose prose-sm max-w-none dark:prose-invert prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-border [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_p]:leading-relaxed [&_img]:max-w-full [&_img]:rounded [&_img]:my-2">
+              <div className="text-sm text-foreground">
                 <RichTextRenderer content={displayResult.explanation} />
               </div>
             </div>
