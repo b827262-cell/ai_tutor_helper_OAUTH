@@ -46,6 +46,45 @@ import {
 } from "@/components/ui/popover";
 import "katex/dist/katex.min.css";
 
+// 偵測內容是否為混合文字+HTML，若是則包裝成可解析的 HTML
+function parseHtmlContent(text: string): string {
+  if (!text) return text;
+  // 如果已經是純 HTML 格式（以 <p> <div> <table> 等開頭），直接返回
+  const startsWithHtmlTag = /^\s*<(p|div|table|ul|ol|h[1-6]|blockquote|pre)[\s>]/i.test(text);
+  if (startsWithHtmlTag) return text;
+  // 偵測是否包含 HTML 標籤（混合內容）
+  const htmlTagPattern = /<(table|tr|td|th|thead|tbody|div|ul|ol|li|h[1-6])[\s>]/i;
+  if (!htmlTagPattern.test(text)) return text;
+
+  // 找到第一個 HTML 標籤的位置
+  const firstTagMatch = text.match(/<(table|div|ul|ol)[\s>]/i);
+  if (!firstTagMatch || firstTagMatch.index === undefined) return text;
+
+  const beforeHtml = text.slice(0, firstTagMatch.index).trim();
+  const htmlPart = text.slice(firstTagMatch.index);
+
+  // 找到最後一個關閉標籤後的文字
+  const lastCloseTagMatch = htmlPart.match(/.*(<\/(?:table|div|ul|ol)>)(.*)/si);
+  let innerHtml = htmlPart;
+  let afterHtml = '';
+  if (lastCloseTagMatch) {
+    const closeIdx = htmlPart.lastIndexOf(lastCloseTagMatch[1]) + lastCloseTagMatch[1].length;
+    innerHtml = htmlPart.slice(0, closeIdx);
+    afterHtml = htmlPart.slice(closeIdx).trim();
+  }
+
+  // 將前後純文字包裝成 <p>，中間保留 HTML
+  const parts: string[] = [];
+  if (beforeHtml) {
+    beforeHtml.split('\n').filter(l => l.trim()).forEach(l => parts.push(`<p>${l}</p>`));
+  }
+  parts.push(innerHtml);
+  if (afterHtml) {
+    afterHtml.split('\n').filter(l => l.trim()).forEach(l => parts.push(`<p>${l}</p>`));
+  }
+  return parts.join('') || text;
+}
+
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
@@ -90,7 +129,7 @@ export default function RichTextEditor({
       TableHeader,
       TableCell,
     ],
-    content,
+    content: parseHtmlContent(content),
     onUpdate: ({ editor }) => {
       onChange(editor.getHTML());
     },
@@ -101,38 +140,15 @@ export default function RichTextEditor({
     },
   });
 
-  // 偵測內容是否為混合文字+HTML，若是則包裝成可解析的 HTML
-  const detectAndParseHtml = useCallback((text: string): string => {
-    if (!text) return text;
-    // 如果已經是純 HTML 格式（以 <p> <div> <table> 等開頭），直接返回
-    const startsWithHtmlTag = /^\s*<(p|div|table|ul|ol|h[1-6]|blockquote|pre)[\s>]/i.test(text);
-    if (startsWithHtmlTag) return text;
-    // 偵測是否包含 HTML 標籤（混合內容）
-    const htmlTagPattern = /<(table|tr|td|th|thead|tbody|div|span|br|ul|ol|li|h[1-6]|strong|em|b|i)[\s>/]/i;
-    if (htmlTagPattern.test(text)) {
-      // 將混合內容包裝：將文字部分轉為 <p>，保留 HTML 標籤
-      // 分割文字與 HTML 標籤區塊
-      const parts = text.split(/(<(?:table|tbody|thead|tr|td|th|div|ul|ol|li|br)[\s\S]*?(?:<\/(?:table|tbody|thead|tr|td|th|div|ul|ol|li)>|\/>))/gi);
-      const wrapped = parts.map(part => {
-        if (!part.trim()) return '';
-        // 如果是 HTML 標籤區塊，保留
-        if (/^<(table|tbody|thead|tr|td|th|div|ul|ol|li|br)/i.test(part.trim())) return part;
-        // 純文字部分，包裝成 <p>
-        const lines = part.split('\n').filter(l => l.trim());
-        return lines.map(l => `<p>${l}</p>`).join('');
-      }).join('');
-      return wrapped || text;
-    }
-    return text;
-  }, []);
-
   // 同步外部內容變化
   useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
-      const parsedContent = detectAndParseHtml(content);
-      editor.commands.setContent(parsedContent);
+    if (editor) {
+      const parsedContent = parseHtmlContent(content);
+      if (parsedContent !== editor.getHTML()) {
+        editor.commands.setContent(parsedContent);
+      }
     }
-  }, [content, editor, detectAndParseHtml]);
+  }, [content, editor]);
 
   // 智慧貼上：偵測純文字中的 HTML 標籤，自動轉為 HTML 渲染
   useEffect(() => {
