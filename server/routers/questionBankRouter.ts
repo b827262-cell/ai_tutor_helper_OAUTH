@@ -34,6 +34,73 @@ interface ParsedBankQuestion {
   sourceLabel: string;
 }
 
+const optionLetters = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
+
+const localQuestionImportSchema = z.object({
+  question_number: z.number().optional(),
+  questionNo: z.number().optional(),
+  question: z.string().optional(),
+  options: z.union([z.record(z.string(), z.any()), z.array(z.any())]).optional(),
+  answer: z.union([z.string(), z.number()]).nullable().optional(),
+  explanation: z.string().nullable().optional(),
+  raw_text: z.string().optional(),
+  warnings: z.array(z.string()).optional(),
+  source_page: z.number().optional(),
+  source_page_start: z.number().optional(),
+  source_page_end: z.number().optional(),
+  sourceLabel: z.string().optional(),
+  source_label: z.string().optional(),
+  question_type: z.string().optional(),
+  questionType: z.string().optional(),
+  has_table: z.boolean().optional(),
+  hasTable: z.boolean().optional(),
+  attachments: z.array(z.object({
+    kind: z.string().optional(),
+    page: z.number().optional(),
+    path: z.string().optional(),
+  })).optional(),
+}).passthrough();
+
+function normalizeLocalOptions(options: unknown): string[] {
+  if (Array.isArray(options)) {
+    return options.map((option) => String(option ?? "").trim()).filter(Boolean);
+  }
+  if (!options || typeof options !== "object") return [];
+  const record = options as Record<string, unknown>;
+  return optionLetters
+    .map((letter) => record[letter] ?? record[letter.toLowerCase()])
+    .filter((option) => option !== undefined && option !== null && String(option).trim() !== "")
+    .map((option) => String(option).trim());
+}
+
+function answerToCorrectIndex(answer: unknown, optionCount: number): number | null {
+  if (typeof answer === "number" && Number.isInteger(answer)) {
+    if (answer >= 0 && answer < optionCount) return answer;
+    if (answer >= 1 && answer <= optionCount) return answer - 1;
+    return null;
+  }
+  const normalized = String(answer ?? "").trim().toUpperCase();
+  const letter = normalized.match(/[A-H]/)?.[0];
+  if (!letter) return null;
+  const index = optionLetters.indexOf(letter as typeof optionLetters[number]);
+  return index >= 0 && index < optionCount ? index : null;
+}
+
+function normalizeQuestionType(rawType: unknown, options: string[]): "choice" | "essay" | "judgment" | "non_choice" | "unknown" {
+  const value = String(rawType ?? "").trim();
+  if (["choice", "essay", "judgment", "non_choice", "unknown"].includes(value)) {
+    return value as "choice" | "essay" | "judgment" | "non_choice" | "unknown";
+  }
+  return options.length >= 2 ? "choice" : "non_choice";
+}
+
+function inferSourcePage(q: z.infer<typeof localQuestionImportSchema>): number | null {
+  if (typeof q.source_page === "number") return q.source_page;
+  if (typeof q.source_page_start === "number") return q.source_page_start;
+  const attachmentPage = q.attachments?.find((attachment) => typeof attachment.page === "number")?.page;
+  return typeof attachmentPage === "number" ? attachmentPage : null;
+}
+
 interface RecognizePageResult {
   questions: ParsedBankQuestion[];
   detectedChapterTitle: string | null; // 本頁偵測到的章節大標題（如「114年初等考試」）
@@ -375,6 +442,135 @@ export const questionBankAdminRouter = {
     }),
 
   // 取得題庫集的所有題目
+  importLocalQuestions: adminProcedure
+    .input(z.object({
+      bankSetId: z.number().optional(),
+      createSet: z.object({
+        title: z.string().min(1).max(255),
+        subject: z.string().max(100).optional(),
+        examYear: z.number().optional(),
+        examName: z.string().max(200).optional(),
+        totalPages: z.number().optional(),
+        description: z.string().optional(),
+      }).optional(),
+      questions: z.array(localQuestionImportSchema).min(1),
+      defaultSourceLabel: z.string().max(300).optional(),
+      replaceExisting: z.boolean().optional().default(false),
+      dryRun: z.boolean().optional().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '鞈?摨恍??憭望?' });
+      if (!input.bankSetId && !input.createSet) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'bankSetId or createSet is required' });
+      }
+
+      const normalized = input.questions.map((q, index) => {
+        const questionNo = q.question_number ?? q.questionNo ?? index + 1;
+        const question = (q.question || q.raw_text || "").trim();
+        const options = normalizeLocalOptions(q.options);
+        const correctIndex = answerToCorrectIndex(q.answer, options.length);
+        const sourcePage = inferSourcePage(q);
+        const questionType = normalizeQuestionType(q.question_type ?? q.questionType, options);
+        const warnings = [...(q.warnings || [])];
+
+        if (!question) warnings.push("missing question");
+        if (questionType === "choice" && options.length < 2) warnings.push("missing options");
+        if (questionType === "choice" && correctIndex === null) warnings.push("missing answer");
+
+        return {
+          questionNo,
+          sourcePage,
+          question,
+          options,
+          correctIndex: correctIndex ?? 0,
+          explanation: q.explanation?.trim() || null,
+          sourceLabel: (q.sourceLabel || q.source_label || input.defaultSourceLabel || input.createSet?.title || "").trim() || null,
+          questionType,
+          hasTable: Boolean(q.has_table ?? q.hasTable ?? question.includes("<table") ?? q.explanation?.includes("<table")),
+          warnings,
+          sortOrder: questionNo || index + 1,
+        };
+      });
+
+      const invalid = normalized
+        .map((q, index) => ({ index, questionNo: q.questionNo, warnings: q.warnings }))
+        .filter((q) => q.warnings.includes("missing question"));
+
+      if (input.dryRun) {
+        return {
+          success: true,
+          dryRun: true,
+          bankSetId: input.bankSetId ?? null,
+          total: normalized.length,
+          importable: normalized.length - invalid.length,
+          invalid,
+          warnings: normalized.filter((q) => q.warnings.length > 0).length,
+        };
+      }
+
+      let bankSetId = input.bankSetId;
+      if (!bankSetId && input.createSet) {
+        const [result] = await db.insert(questionBankSets).values({
+          title: input.createSet.title,
+          subject: input.createSet.subject || null,
+          examYear: input.createSet.examYear || null,
+          examName: input.createSet.examName || null,
+          totalPages: input.createSet.totalPages ?? 0,
+          description: input.createSet.description || null,
+          createdBy: ctx.user.id,
+          status: 'draft',
+        });
+        bankSetId = (result as any).insertId as number;
+      }
+      if (!bankSetId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unable to resolve bank set' });
+      }
+
+      const setRows = await db.select().from(questionBankSets).where(eq(questionBankSets.id, bankSetId)).limit(1);
+      if (!setRows[0]) throw new TRPCError({ code: 'NOT_FOUND', message: 'Question bank set not found' });
+
+      if (input.replaceExisting) {
+        await db.delete(questionBankQuestions).where(eq(questionBankQuestions.bankSetId, bankSetId));
+      }
+
+      let imported = 0;
+      const skipped: Array<{ index: number; questionNo: number; reason: string }> = [];
+      for (const [index, q] of normalized.entries()) {
+        if (!q.question) {
+          skipped.push({ index, questionNo: q.questionNo, reason: "missing question" });
+          continue;
+        }
+        await db.insert(questionBankQuestions).values({
+          bankSetId,
+          questionNo: q.questionNo,
+          sourcePage: q.sourcePage,
+          pageImageUrl: null,
+          question: q.question,
+          questionHtml: null,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+          sourceLabel: q.sourceLabel,
+          questionType: q.questionType,
+          hasTable: q.hasTable ? 1 : 0,
+          sortOrder: q.sortOrder,
+          status: 'pending',
+          reviewNote: q.warnings.length ? q.warnings.join("; ") : null,
+        });
+        imported++;
+      }
+
+      return {
+        success: true,
+        dryRun: false,
+        bankSetId,
+        imported,
+        skipped,
+        warnings: normalized.filter((q) => q.warnings.length > 0).length,
+      };
+    }),
+
   listQuestions: adminProcedure
     .input(z.object({
       bankSetId: z.number(),
