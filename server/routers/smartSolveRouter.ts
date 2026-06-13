@@ -1523,6 +1523,169 @@ export const smartSolveAdminRouter = router({
       return { success: true, questionId: (result as any).insertId };
     }),
 
+  importLocalQuestions: adminProcedure
+    .input(z.object({
+      solveBookId: z.number(),
+      sessionId: z.number().nullable().optional(),
+      createSession: z.object({
+        title: z.string().min(1),
+        examCategory: z.string().optional(),
+        examSubject: z.string().optional(),
+        startPage: z.number().min(1).optional(),
+        endPage: z.number().min(1).optional(),
+      }).nullable().optional(),
+      replaceExisting: z.boolean().optional(),
+      questions: z.array(z.object({
+        question_number: z.number().optional(),
+        questionNo: z.number().optional(),
+        question: z.string().optional(),
+        questionText: z.string().optional(),
+        options: z.any().optional(),
+        answer: z.union([z.string(), z.number()]).nullable().optional(),
+        correctAnswer: z.string().nullable().optional(),
+        explanation: z.string().nullable().optional(),
+        modelAnswer: z.string().nullable().optional(),
+        raw_text: z.string().optional(),
+        source_page: z.number().optional(),
+        source_page_start: z.number().optional(),
+        source_page_end: z.number().optional(),
+        pdfPage: z.number().nullable().optional(),
+        source_tag: z.string().optional(),
+        sourceTag: z.string().optional(),
+        question_type: z.string().optional(),
+        questionType: z.string().optional(),
+        warnings: z.array(z.string()).optional(),
+      }).passthrough()).min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is unavailable" });
+
+      const [book] = await db2
+        .select({ bookId: smartSolveBooks.bookId })
+        .from(smartSolveBooks)
+        .where(eq(smartSolveBooks.id, input.solveBookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "Smart Solve book not found" });
+
+      const pageOf = (question: any) => {
+        const page = question.pdfPage ?? question.source_page ?? question.source_page_start ?? question.source_page_end ?? null;
+        return typeof page === "number" && Number.isFinite(page) ? page : null;
+      };
+      const inferredPages = input.questions.map(pageOf).filter((page): page is number => page !== null);
+
+      let sessionId = input.sessionId ?? null;
+      if (sessionId) {
+        const [session] = await db2
+          .select({ id: smartSolveSessions.id, solveBookId: smartSolveSessions.solveBookId })
+          .from(smartSolveSessions)
+          .where(eq(smartSolveSessions.id, sessionId));
+        if (!session || session.solveBookId !== input.solveBookId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Selected session does not belong to this Smart Solve book" });
+        }
+      } else if (input.createSession) {
+        const [maxSessionOrder] = await db2
+          .select({ maxOrder: sql<number>`MAX(sort_order)` })
+          .from(smartSolveSessions)
+          .where(eq(smartSolveSessions.solveBookId, input.solveBookId));
+        const [created] = await db2.insert(smartSolveSessions).values({
+          solveBookId: input.solveBookId,
+          bookId: book.bookId,
+          title: input.createSession.title,
+          examCategory: input.createSession.examCategory ?? null,
+          examSubject: input.createSession.examSubject ?? null,
+          startPage: input.createSession.startPage ?? (inferredPages.length ? Math.min(...inferredPages) : 1),
+          endPage: input.createSession.endPage ?? (inferredPages.length ? Math.max(...inferredPages) : 1),
+          sortOrder: (maxSessionOrder?.maxOrder ?? 0) + 1,
+          source: "manual",
+          questionTypeHint: "auto",
+          hasAnswer: 1,
+          hasExplanation: 1,
+          sourceCategory: "unknown",
+          decomposeNotes: "Imported from local OCR JSON.",
+        });
+        sessionId = (created as any).insertId;
+      }
+
+      if (!sessionId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Select a session or create a new one before importing" });
+      }
+      const finalSessionId = sessionId;
+
+      if (input.replaceExisting) {
+        await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, finalSessionId));
+      }
+
+      const [maxOrder] = await db2
+        .select({ maxOrder: sql<number>`MAX(sort_order)` })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, finalSessionId));
+      const [maxNum] = await db2
+        .select({ maxNum: sql<number>`MAX(question_number)` })
+        .from(smartSolveQuestions)
+        .where(eq(smartSolveQuestions.sessionId, finalSessionId));
+
+      const optionValue = (options: any, key: string) => {
+        if (Array.isArray(options)) {
+          const value = options[key.charCodeAt(0) - 65];
+          return value ? String(value).trim() : null;
+        }
+        if (options && typeof options === "object") return options[key] ? String(options[key]).trim() : null;
+        return null;
+      };
+      const normalizeAnswer = (question: any) => {
+        const raw = question.correctAnswer ?? question.answer ?? null;
+        if (raw === null || raw === undefined) return null;
+        const text = String(raw).trim().toUpperCase();
+        const match = text.match(/[A-H]/);
+        return match ? match[0] : text || null;
+      };
+      const inferQuestionType = (question: any) => {
+        const hinted = String(question.questionType ?? question.question_type ?? "").toLowerCase();
+        if (hinted.includes("essay") || hinted.includes("申論")) return "essay" as const;
+        const optionCount = ["A", "B", "C", "D"].filter((key) => optionValue(question.options, key)).length;
+        return optionCount >= 2 ? "multiple_choice" as const : "essay" as const;
+      };
+
+      const values = input.questions
+        .map((question: any, index) => {
+          const questionText = String(question.questionText ?? question.question ?? question.raw_text ?? "").trim();
+          if (!questionText) return null;
+          const questionType = inferQuestionType(question);
+          const pdfPage = pageOf(question);
+          const sourceTag = String(question.sourceTag ?? question.source_tag ?? "").trim() || null;
+          const yearMatch = sourceTag?.match(/(\d{2,3})年/);
+          const questionNumber = question.question_number ?? question.questionNo ?? (maxNum?.maxNum ?? 0) + index + 1;
+          const explanation = question.explanation ? String(question.explanation).trim() : null;
+          return {
+            sessionId: finalSessionId,
+            bookId: book.bookId,
+            questionNumber,
+            questionType,
+            questionText,
+            optionA: questionType === "multiple_choice" ? optionValue(question.options, "A") : null,
+            optionB: questionType === "multiple_choice" ? optionValue(question.options, "B") : null,
+            optionC: questionType === "multiple_choice" ? optionValue(question.options, "C") : null,
+            optionD: questionType === "multiple_choice" ? optionValue(question.options, "D") : null,
+            correctAnswer: questionType === "multiple_choice" ? normalizeAnswer(question) : null,
+            explanation: questionType === "multiple_choice" ? explanation : null,
+            modelAnswer: questionType === "essay" ? (question.modelAnswer ? String(question.modelAnswer).trim() : explanation) : null,
+            practicalNote: (question.warnings || []).length ? `Warnings: ${question.warnings.join("; ")}` : null,
+            pdfPage,
+            sourceTag,
+            sourceYear: yearMatch ? Number(yearMatch[1]) : null,
+            sortOrder: (maxOrder?.maxOrder ?? 0) + index + 1,
+          };
+        })
+        .filter(Boolean) as Array<typeof smartSolveQuestions.$inferInsert>;
+
+      if (values.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "No importable questions found in JSON" });
+      }
+
+      await db2.insert(smartSolveQuestions).values(values);
+      return { success: true, sessionId: finalSessionId, imported: values.length, skipped: input.questions.length - values.length };
+    }),
+
   /** 更新解題書設定 */
   updateBook: adminProcedure
     .input(z.object({
