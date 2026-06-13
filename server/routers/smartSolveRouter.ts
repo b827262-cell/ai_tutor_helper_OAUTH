@@ -3188,7 +3188,7 @@ export const smartSolveStudentRouter = router({
       return { explanation, fromCache: false };
     }),
 
-  /** 批次預生成詳解（後台使用） */
+  /** 批次預生成詳解（後台使用）：寫入 aiExplanation 快取，不覆蓋原始解析 */
   preGenerateExplanations: protectedProcedure
     .input(z.object({
       sessionId: z.number(),
@@ -3209,13 +3209,15 @@ export const smartSolveStudentRouter = router({
 
       const toGenerate = input.overwrite
         ? questions
-        : questions.filter(q => !q.aiExplanation);
+        : questions.filter(q => !q.aiExplanation?.trim());
 
       let generated = 0;
       let failed = 0;
+      const skipped = questions.length - toGenerate.length;
 
       for (const q of toGenerate) {
         try {
+          const questionText = (q.questionText ?? '').replace(/<[^>]+>/g, '').trim();
           const options = ["A", "B", "C", "D"]
             .map(l => ({ label: l, text: (q as any)[`option${l}`] ?? "" }))
             .filter(o => o.text);
@@ -3230,9 +3232,29 @@ export const smartSolveStudentRouter = router({
           ].filter(Boolean);
           const contextText = contextParts.length > 0 ? contextParts.join("、") + "\n" : "";
 
-          const systemPrompt = `你是考試輔導老師。請用繁體中文回答，精簡扣要，不超過 5 行。
-只需說明：①關鍵概念 ②正確答案的理由 ③常見陥阱（若有）。勿進行完整教學或展開後續知識點。`;
-          const userPrompt = `${contextText}\n題目：${q.questionText}${optionsText}${answerText}${explanationText}\n\n精簡解析（不超過 5 行）：`;
+          const systemPrompt = `你是台灣考試輔導老師，擅長會計、法科與證照題目的逐題詳解。
+請用繁體中文，回答要可直接給學生閱讀。
+若題目資訊不足，請明確標示「依題目資料判斷」，不要捏造缺漏數字或不存在的法條。`;
+          const userPrompt = q.questionType === "essay"
+            ? `${contextText}題型：申論題
+題目：${questionText}${explanationText}
+${q.modelAnswer ? `\n既有參考答案：${q.modelAnswer}` : ""}
+
+請產出 Markdown 詳解，包含：
+## 作答方向
+## 得分重點
+## 參考答案
+## 常見扣分點
+內容要完整但不要冗長。`
+            : `${contextText}題型：選擇題
+題目：${questionText}${optionsText}${answerText}${explanationText}
+
+請產出 Markdown 詳解，包含：
+## 正確答案
+## 解題關鍵
+## 選項解析
+## 常見陷阱
+選項解析請逐一說明 A、B、C、D；若選項缺漏，請只解析現有選項。`;
 
           const response = await invokeLLM({
             messages: [
@@ -3240,7 +3262,7 @@ export const smartSolveStudentRouter = router({
               { role: "user", content: userPrompt },
             ],
           });
-          const explanation = response?.choices?.[0]?.message?.content;
+          const explanation = sanitizeLLMText(response?.choices?.[0]?.message?.content ?? "").trim();
           if (explanation) {
             await db2.update(smartSolveQuestions)
               .set({ aiExplanation: explanation, isAiExplained: 1 })
@@ -3254,7 +3276,7 @@ export const smartSolveStudentRouter = router({
         }
       }
 
-      return { total: toGenerate.length, generated, failed };
+      return { total: toGenerate.length, generated, failed, skipped };
     }),
 
   /** 儲存計時練習記錄 */

@@ -4551,6 +4551,7 @@ function ChapterLearning({
   const [isGuidedMode, setIsGuidedMode] = useState(true); // 引導式學習模式（先講解再出選項題）
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [preparedAidLoading, setPreparedAidLoading] = useState<string | null>(null);
   const [selectedText, setSelectedText] = useState("");
   const [showAskBtn, setShowAskBtn] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -4590,6 +4591,8 @@ function ChapterLearning({
   // ===== 新功能狀態 =====
   // 點數
   const { data: creditData, refetch: refetchCredits } = trpc.smartBookLearning.getCredits.useQuery({ bookId: book.id });
+  const { data: studentSettings } = trpc.smartBookLearning.getStudentSettings.useQuery({ bookId: book.id });
+  const freeAskEnabled = studentSettings?.noteAskTeacherEnabled !== false;
   // 複習模式持久化：載入已完成測驗的章節 ID
   const { data: reviewStatusData, refetch: refetchReviewStatus } = trpc.smartBookLearning.getChapterReviewStatus.useQuery(
     { bookId: book.id },
@@ -5075,11 +5078,15 @@ function ChapterLearning({
                 .trimEnd();
               msgs[lastAiIdx] = {
                 ...msgs[lastAiIdx],
-                content: cleanedContent + '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！',
+                content: cleanedContent + (freeAskEnabled
+                  ? '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！'
+                  : '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n此書本已關閉自由提問，請使用下方預生成內容按鈕複習本章重點、考點整理與例題解析。'),
               };
             } else {
               // 如果找不到上一條 AI 回覆，才另開新對話框
-              msgs.push({ role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' });
+              msgs.push({ role: 'assistant' as const, content: freeAskEnabled
+                ? '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！'
+                : '🎉 **太棒了！本章節所有知識點都學完了！**\n\n此書本已關閉自由提問，請使用下方預生成內容按鈕複習本章重點、考點整理與例題解析。' });
             }
             return msgs;
           });
@@ -5127,7 +5134,9 @@ function ChapterLearning({
           setIsReviewMode(true);
           setMessages(prev => [
             ...prev,
-            { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有重點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
+            { role: 'assistant' as const, content: freeAskEnabled
+              ? '🎉 **太棒了！本章節所有重點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！'
+              : '🎉 **太棒了！本章節所有重點都學完了！**\n\n此書本已關閉自由提問，請使用下方預生成內容按鈕複習本章重點、考點整理與例題解析。' },
           ]);
         }, 800);
       }
@@ -5192,6 +5201,7 @@ function ChapterLearning({
     if (historyLoading || historyData === undefined) return;
     if (allChapters.length === 0) return;
     if (lessonPointsLoading) return; // 等待知識點資料載入，確保 hasLessonPoints 正確
+    if (studentSettings === undefined) return; // 等待書本安全開關載入，避免誤開自由問答
     setHistoryLoaded(true);
 
     // 載入時自動恢復複習模式狀態：用 progress >= 80 判斷（與勾勾顯示一致）
@@ -5210,7 +5220,9 @@ function ChapterLearning({
       }));
       if (isCurrentChapterReviewed) {
         setMessages([
-          { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
+          { role: "assistant", content: freeAskEnabled
+            ? "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。"
+            : "📚 **本章已完成**\n\n此書本已關閉自由提問，請使用下方預生成內容按鈕複習本章重點、考點整理與例題解析。" },
           ...msgs,
         ]);
       } else {
@@ -5219,27 +5231,34 @@ function ChapterLearning({
     } else {
       // 無歷史：已完成章節 → 直接 AI 開場；未完成 → 顯示開場白畫面
       if (isCurrentChapterReviewed) {
-        // 已完成章節：直接 AI 開場
-        setLoading(true);
-        setMessages([
-          { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
-          { role: "assistant", content: "", isStreaming: true },
-        ]);
-        sendMessage.mutate({
-          bookId: book.id,
-          chapterId: chapter.id,
-          message: "開始學習",
-          isInitial: false,
-          isReviewMode: true,
-          isGuidedMode: false,
-          resumeFromIndex: 0,
-        });
+        if (freeAskEnabled) {
+          // 已完成章節：直接 AI 開場
+          setLoading(true);
+          setMessages([
+            { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
+            { role: "assistant", content: "", isStreaming: true },
+          ]);
+          sendMessage.mutate({
+            bookId: book.id,
+            chapterId: chapter.id,
+            message: "開始學習",
+            isInitial: false,
+            isReviewMode: true,
+            isGuidedMode: false,
+            resumeFromIndex: 0,
+          });
+        } else {
+          setLoading(false);
+          setMessages([
+            { role: "assistant", content: "📚 **本章已完成**\n\n此書本已關閉自由提問，請使用下方預生成內容按鈕複習本章重點、考點整理與例題解析。" },
+          ]);
+        }
       } else {
         // 未完成章節：顯示開場白畫面，等學生點擊「開始學習」再觸發 AI
         setShowWelcome(true);
       }
     }
-  }, [historyData, historyLoading, allChapters, historyLoaded, chapter.id, lessonPointsLoading]);
+  }, [historyData, historyLoading, allChapters, historyLoaded, chapter.id, lessonPointsLoading, studentSettings, freeAskEnabled]);
 
   // 使用者是否正在往上滑（如果是，不要強制滾到底部）
   const isUserScrollingRef = useRef(false);
@@ -5331,6 +5350,10 @@ function ChapterLearning({
     if (!text && !pendingImageUrl) return;
     if (loading) return;
     if (isInputLocked) return; // 閱讀倒數期間鎖住
+    if (!freeAskEnabled) {
+      toast.info("此書本已關閉自由提問，請使用上方預生成內容按鈕。");
+      return;
+    }
     // 學生送出訊息時立即停止 TTS 語音（含中英混讀遞迴）
     stop();
     // 扣點（引導式學習選項不扣點）
@@ -5387,6 +5410,34 @@ function ChapterLearning({
         total: lessonPointsList.length,
       } : undefined,
     });
+  };
+
+  const handlePreparedAid = async (
+    kind: "chapter_summary" | "exam_points" | "example_questions" | "common_mistakes",
+    label: string,
+  ) => {
+    if (preparedAidLoading || loading) return;
+    stop();
+    setPreparedAidLoading(kind);
+    try {
+      const data = await utils.client.smartBookStudent.getPreparedChapterAid.query({
+        bookId: book.id,
+        chapterId: chapter.id,
+        kind,
+      });
+      setMessages(prev => [
+        ...prev.filter(m => !m.isStreaming),
+        { role: "user" as const, content: label },
+        { role: "assistant" as const, content: `# ${data.title}\n\n${data.content}` },
+      ]);
+      if ((data as any).source === "none") {
+        toast.info("這個項目還沒有預生成內容");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "讀取預生成內容失敗");
+    } finally {
+      setPreparedAidLoading(null);
+    }
   };
 
   // ===== 引導式學習：處理選項點擊 =====
@@ -7289,7 +7340,7 @@ function ChapterLearning({
           </div>
         )}
         {/* 圖片預覽區 - 只有自由問答模式才顯示 */}
-        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
+        {freeAskEnabled && isReviewMode && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -7310,6 +7361,33 @@ function ChapterLearning({
             {pendingImageUrl && <span className="text-xs text-green-600">圖片已準備，可輸入問題後送出</span>}
           </div>
         )}
+        <div className="max-w-4xl mx-auto mb-2 flex flex-wrap gap-2">
+          {[
+            { kind: "chapter_summary" as const, label: "本章重點" },
+            { kind: "exam_points" as const, label: "考點整理" },
+            { kind: "example_questions" as const, label: "例題解析" },
+            { kind: "common_mistakes" as const, label: "易錯提醒" },
+          ].map(btn => (
+            <Button
+              key={btn.kind}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handlePreparedAid(btn.kind, btn.label)}
+              disabled={loading || preparedAidLoading !== null}
+              className="h-7 rounded-full px-3 text-xs bg-white"
+              title="讀取已預生成內容，不呼叫 AI"
+            >
+              {preparedAidLoading === btn.kind && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
+              {btn.label}
+            </Button>
+          ))}
+        </div>
+        {!freeAskEnabled ? (
+          <div className="max-w-4xl mx-auto rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
+            此書本已關閉自由提問與圖片提問。請使用上方預生成內容按鈕閱讀本章重點、考點整理與例題解析。
+          </div>
+        ) : (
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
           {/* 上傳圖片按鈕 - 只有自由問答模式才顯示 */}
           {isReviewMode && (
@@ -7374,9 +7452,14 @@ function ChapterLearning({
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>
+        )}
         {/* 隱藏的檔案選取 input */}
-        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
-        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
+        {freeAskEnabled && (
+          <>
+            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
+          </>
+        )}
       </div>}
       {/* 圖片裁切 Modal */}
       <ImageEditModal

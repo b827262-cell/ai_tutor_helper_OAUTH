@@ -52,6 +52,7 @@ import {
   XCircle,
   Loader2,
   FileText,
+  FileJson,
   Lock,
   Unlock,
   GripVertical,
@@ -103,6 +104,257 @@ function cleanMarkdownForPreview(text: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .split('\n').map((line: string) => line.trim()).join('\n')
     .trim();
+}
+
+type LocalChapterImport = {
+  chapterNumber?: number;
+  sectionNumber?: number;
+  title?: string;
+  name?: string;
+  chapterTitle?: string;
+  startPage?: number;
+  start_page?: number;
+  pageStart?: number;
+  page_start?: number;
+  endPage?: number;
+  end_page?: number;
+  pageEnd?: number;
+  page_end?: number;
+  sortOrder?: number;
+  tocCode?: string | null;
+  isEnabled?: boolean;
+  sections?: LocalChapterImport[];
+};
+
+type NormalizedChapterImport = {
+  chapterNumber?: number;
+  title: string;
+  startPage: number;
+  endPage?: number;
+  sortOrder?: number;
+  tocCode?: string | null;
+  isEnabled?: boolean;
+  sections?: Array<{
+    sectionNumber?: number;
+    title: string;
+    startPage?: number;
+    endPage?: number;
+    sortOrder?: number;
+    tocCode?: string | null;
+    isEnabled?: boolean;
+  }>;
+};
+
+type LocalPageImport = {
+  page?: number;
+  pageNumber?: number;
+  page_number?: number;
+  text?: string;
+  rawText?: string;
+  raw_text?: string;
+  markdown?: string;
+  md?: string;
+};
+
+type NormalizedPageImport = {
+  page: number;
+  text: string;
+  markdown: string;
+};
+
+type PreparedChapterAidImport = {
+  chapterNumber?: number;
+  title?: string;
+  startPage?: number;
+  endPage?: number;
+  summary?: string;
+  exam_points?: string;
+  common_mistakes?: string;
+  source?: string;
+  model?: string;
+  generatedAt?: number;
+};
+
+function readPageValue(item: LocalChapterImport, start: boolean) {
+  const value = start
+    ? item.startPage ?? item.start_page ?? item.pageStart ?? item.page_start
+    : item.endPage ?? item.end_page ?? item.pageEnd ?? item.page_end;
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function extractLocalChapters(payload: unknown): LocalChapterImport[] {
+  if (Array.isArray(payload)) return payload as LocalChapterImport[];
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const candidates = [source.chapters, source.sections, source.toc_sections, source.tocSections, source.outline];
+  const found = candidates.find(Array.isArray);
+  return (found || []) as LocalChapterImport[];
+}
+
+function extractLocalPages(payload: unknown): LocalPageImport[] {
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const candidates = [source.pages, source.page_items, source.pageItems, source.files];
+  const found = candidates.find(Array.isArray);
+  return (found || []) as LocalPageImport[];
+}
+
+function extractPreparedChapterAids(payload: unknown): PreparedChapterAidImport[] {
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const found = source.preparedChapterAids ?? source.prepared_chapter_aids ?? source.chapterAids;
+  return Array.isArray(found) ? found as PreparedChapterAidImport[] : [];
+}
+
+function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
+  return chapters.map((chapter, index) => {
+    const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
+    const startPage = readPageValue(chapter, true);
+    if (!title || !startPage) {
+      throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
+    }
+    return {
+      chapterNumber: chapter.chapterNumber ?? index + 1,
+      title,
+      startPage,
+      endPage: readPageValue(chapter, false),
+      sortOrder: chapter.sortOrder ?? index,
+      tocCode: chapter.tocCode ?? null,
+      isEnabled: chapter.isEnabled ?? true,
+      sections: (chapter.sections || []).map((section, sectionIndex) => {
+        const sectionTitle = String(section.title ?? section.name ?? section.chapterTitle ?? "").trim();
+        if (!sectionTitle) {
+          throw new Error(`「${title}」第 ${sectionIndex + 1} 個小節缺少 title`);
+        }
+        return {
+          sectionNumber: section.sectionNumber ?? sectionIndex + 1,
+          title: sectionTitle,
+          startPage: readPageValue(section, true),
+          endPage: readPageValue(section, false),
+          sortOrder: section.sortOrder ?? sectionIndex,
+          tocCode: section.tocCode ?? null,
+          isEnabled: section.isEnabled ?? true,
+        };
+      }),
+    };
+  });
+}
+
+function normalizeLocalPages(pages: LocalPageImport[]): NormalizedPageImport[] {
+  return pages.map((page, index) => {
+    const pageNumber = page.page ?? page.pageNumber ?? page.page_number;
+    if (!pageNumber || !Number.isFinite(pageNumber)) {
+      throw new Error(`第 ${index + 1} 筆頁面缺少 page`);
+    }
+    return {
+      page: pageNumber,
+      text: String(page.text ?? page.rawText ?? page.raw_text ?? "").trim(),
+      markdown: String(page.markdown ?? page.md ?? "").trim(),
+    };
+  }).filter(page => page.text || page.markdown);
+}
+
+function ChapterJsonImportDialog({
+  open,
+  isPending,
+  onClose,
+  onImport,
+}: {
+  open: boolean;
+  isPending: boolean;
+  onClose: () => void;
+  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void;
+}) {
+  const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
+  const [pages, setPages] = useState<NormalizedPageImport[]>([]);
+  const [preparedChapterAids, setPreparedChapterAids] = useState<PreparedChapterAidImport[]>([]);
+  const [replaceExisting, setReplaceExisting] = useState(true);
+  const [fileName, setFileName] = useState("");
+
+  const handleFile = async (file?: File) => {
+    if (!file) return;
+    try {
+      const payload = JSON.parse(await file.text());
+      const normalized = normalizeLocalChapters(extractLocalChapters(payload));
+      const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
+      const prepared = extractPreparedChapterAids(payload);
+      if (normalized.length === 0 && normalizedPages.length === 0) throw new Error("JSON 裡沒有 chapters 或 pages 陣列");
+      setChapters(normalized);
+      setPages(normalizedPages);
+      setPreparedChapterAids(prepared);
+      setFileName(file.name);
+      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容`);
+    } catch (error) {
+      setChapters([]);
+      setPages([]);
+      setPreparedChapterAids([]);
+      toast.error(error instanceof Error ? error.message : "JSON 格式無法解析");
+    }
+  };
+
+  const totalItems = chapters.reduce((sum, chapter) => sum + 1 + (chapter.sections?.length || 0), 0);
+  const mdPages = pages.filter(page => page.markdown).length;
+  const textPages = pages.filter(page => page.text).length;
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileJson className="w-5 h-5 text-sky-600" />
+            匯入章節/原文 JSON
+          </DialogTitle>
+          <DialogDescription>
+            上傳本地端拆解好的目錄與頁面內容 JSON，系統會建立章節、頁碼、原文與 Markdown 快取。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <Input type="file" accept=".json,application/json" onChange={(event) => handleFile(event.target.files?.[0])} />
+          {fileName && (
+            <div className="rounded-md border bg-slate-50 p-3 text-sm text-slate-700">
+              <div className="font-medium">{fileName}</div>
+              <div className="mt-1 text-xs text-slate-500">
+                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）；{preparedChapterAids.length} 章預生成內容
+              </div>
+            </div>
+          )}
+          {chapters.length > 0 && (
+            <div className="max-h-64 overflow-y-auto rounded-md border">
+              {chapters.slice(0, 8).map((chapter, index) => (
+                <div key={`${chapter.title}-${index}`} className="border-b px-3 py-2 last:border-b-0">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="font-medium text-slate-800">{chapter.title}</span>
+                    <Badge variant="outline" className="shrink-0">
+                      {chapter.startPage}{chapter.endPage ? `-${chapter.endPage}` : ""}
+                    </Badge>
+                  </div>
+                  {(chapter.sections?.length || 0) > 0 && (
+                    <div className="mt-1 text-xs text-slate-500">
+                      {chapter.sections!.length} 個小節：{chapter.sections!.slice(0, 3).map(section => section.title).join("、")}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {chapters.length > 8 && (
+                <div className="px-3 py-2 text-xs text-slate-500">還有 {chapters.length - 8} 個主章節未顯示</div>
+              )}
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(checked === true)} />
+            匯入前先清空此書目前章節
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
+          <Button onClick={() => onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0) || isPending}>
+            {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+            匯入
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // ===== PDF 預覽元件 =====
@@ -372,6 +624,7 @@ function ChapterEditor({
 }) {
   // ===== 頁面快取內容預覽 =====
   const [showCacheListDialog, setShowCacheListDialog] = useState(false);
+  const [showChapterImportDialog, setShowChapterImportDialog] = useState(false);
   const [cacheListPage, setCacheListPage] = useState(1);
   const [expandedCacheId, setExpandedCacheId] = useState<number | null>(null);
   const cachePageSize = 15;
@@ -411,6 +664,14 @@ function ChapterEditor({
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       toast.success("章節已刪除");
     },
+  });
+  const importLocalPackage = trpc.smartBookAdmin.importLocalPackage.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      setShowChapterImportDialog(false);
+      toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文、${result.importedPreparedAids ?? 0} 筆預生成快取`);
+    },
+    onError: (err) => toast.error(`匯入失敗：${err.message}`),
   });
   const reorderChapters = trpc.smartBookAdmin.reorderChapters.useMutation({
     onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
@@ -929,6 +1190,18 @@ function ChapterEditor({
 
   return (
     <div className="flex flex-col h-full">
+      <ChapterJsonImportDialog
+        open={showChapterImportDialog}
+        isPending={importLocalPackage.isPending}
+        onClose={() => setShowChapterImportDialog(false)}
+        onImport={(chaptersToImport, pagesToImport, preparedChapterAids, replaceExisting) => importLocalPackage.mutate({
+          bookId,
+          chapters: chaptersToImport,
+          pages: pagesToImport,
+          preparedChapterAids,
+          replaceExistingChapters: replaceExisting,
+        })}
+      />
       {/* 目前頁碼提示 */}
       <div className="p-3 bg-blue-50 border-b text-sm">
         <div className="flex items-center justify-between">
@@ -969,6 +1242,15 @@ function ChapterEditor({
                     ))}
                   </select>
                 </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs text-sky-700 border-sky-300 hover:bg-sky-50"
+                  onClick={() => setShowChapterImportDialog(true)}
+                  title="匯入本地端拆解好的章節、頁碼、原文與 Markdown JSON"
+                >
+                  <FileJson className="w-3 h-3 mr-1" />匯入章節/原文 JSON
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -3993,8 +4275,11 @@ function BookSettingsDialog({
                 {/* 智能筆記子功能開關 */}
                 {key === 'showNote' && (tabConfig['showNote'] ?? true) && (
                   <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-green-700">💬 還是想問老師？</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs text-green-700">💬 自由提問 / 圖片提問</span>
+                        <p className="text-[11px] text-green-600 mt-0.5">關閉後學生只能使用預生成內容按鈕，不能自行輸入問題或上傳圖片</p>
+                      </div>
                       <Switch
                         checked={noteAskTeacherEnabled}
                         onCheckedChange={setNoteAskTeacherEnabled}
@@ -4933,6 +5218,19 @@ function UploadBookDialog({
   });
 
   // 中間層相關 state
+  const createPdfBookWithoutAi = trpc.smartBookAdmin.createPdfBookWithoutAi.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success('已建立 PDF 書本，未執行 AI 偵測；請進入書本管理匯入本地 JSON。');
+      handleClose();
+    },
+    onError: (err) => toast.error('建立書本失敗：' + err.message),
+    onSettled: () => {
+      setConverting(false);
+      setUploadProgress('');
+    },
+  });
+
   const [showAddChapterLayer, setShowAddChapterLayer] = useState(false);
   const [chapterLayerName, setChapterLayerName] = useState('章');
   const [hasChapterLayer, setHasChapterLayer] = useState(false);
@@ -4950,6 +5248,59 @@ function UploadBookDialog({
     setHasChapterLayer(false);
     setChapterLayerName('章');
     onClose();
+  };
+
+  const handleCreatePdfOnlyBook = async () => {
+    if (!pdfFile || !title.trim()) {
+      toast.error('請先選 PDF 並輸入書名');
+      return;
+    }
+    if (!pdfFile.name.toLowerCase().endsWith('.pdf')) {
+      toast.error('略過 AI 偵測模式請選 PDF 檔');
+      return;
+    }
+
+    setConverting(true);
+    setUploadProgress('正在上傳 PDF...');
+    try {
+      const formData = new FormData();
+      formData.append('file', pdfFile, pdfFile.name);
+      const uploadRes = await fetch('/api/upload-smart-book-pdf', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include',
+      });
+      if (!uploadRes.ok) {
+        const errData = await uploadRes.json().catch(() => ({ error: '上傳失敗' }));
+        throw new Error(errData.error || '上傳 PDF 失敗');
+      }
+
+      const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string; totalPages?: number };
+      let coverBase64: string | undefined;
+      let coverFileName: string | undefined;
+      if (coverFile) {
+        const buf = await coverFile.arrayBuffer();
+        coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+        coverFileName = coverFile.name;
+      }
+
+      setUploadProgress('正在建立書本...');
+      createPdfBookWithoutAi.mutate({
+        title: title.trim(),
+        author,
+        description,
+        pdfUrl: tempResult.pdfUrl,
+        tempKey: tempResult.tempKey,
+        fileName: tempResult.fileName,
+        totalPages: tempResult.totalPages,
+        coverBase64,
+        coverFileName,
+      });
+    } catch (err: any) {
+      toast.error('建立書本失敗：' + (err?.message || '未知錯誤'));
+      setConverting(false);
+      setUploadProgress('');
+    }
   };
 
   const handlePreview = async () => {
@@ -5319,7 +5670,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || startPreviewJobMutation.isPending || !!previewJobId; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint；previewJobId 表示非同步 job 進行中
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || startPreviewJobMutation.isPending || createPdfBookWithoutAi.isPending || !!previewJobId; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint；previewJobId 表示非同步 job 進行中
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
@@ -5962,6 +6313,17 @@ function UploadBookDialog({
                   <><CheckCircle className="w-4 h-4 mr-1" />預覽辨識結果（{previewChapters.length} 章）</>
                 </Button>
               )}
+              <Button
+                variant="outline"
+                onClick={handleCreatePdfOnlyBook}
+                disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}
+              >
+                {(converting || createPdfBookWithoutAi.isPending) ? (
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{uploadProgress || '正在建立書本...'}</>
+                ) : (
+                  <><Upload className="w-4 h-4 mr-1" />只上傳 PDF（不跑 AI）</>
+                )}
+              </Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
                   <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? (uploadProgress || 'Word 轉換中...') : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>

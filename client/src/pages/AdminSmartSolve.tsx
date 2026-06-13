@@ -337,7 +337,7 @@ export default function AdminSmartSolve() {
   });
   const preGenerateExplanations = trpc.smartSolveStudent.preGenerateExplanations.useMutation({
     onSuccess: (res) => {
-      toast.success(`批次預生成詳解完成！共生成 ${res.generated} 題，失敗 ${res.failed} 題`);
+      toast.success(`批次預生成詳解完成！生成 ${res.generated} 題，跳過 ${res.skipped ?? 0} 題，失敗 ${res.failed} 題`);
       refetchQuestions();
     },
     onError: (e) => toast.error(e.message),

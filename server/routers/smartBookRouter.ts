@@ -6,10 +6,12 @@ import { getDb, deductUserCredits, addUserCredits } from "../db";
 import {
   smartBooks,
   smartBookChapters,
+  smartBookSettings,
   smartBookVerifications,
   smartBookConversations,
   smartBookProgress,
   smartBookChapterQA,
+  smartBookUnitQA,
   smartBookCredits,
   smartBookCreditTransactions,
   smartBookChapterDailyVerifications,
@@ -34,6 +36,7 @@ import {
   examQuestions,
   bookSuggestionCache,
   pageAiResponseCache,
+  pageTextCache,
   previewJobs,
   smartBookEssayQuestions,
   tutorSubjects,
@@ -2054,6 +2057,44 @@ export const smartBookAdminRouter = router({
     return { success: true, bookId };
   }),
 
+  createPdfBookWithoutAi: adminProcedure.input(z.object({
+    title: z.string().min(1),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    pdfUrl: z.string().min(1),
+    tempKey: z.string().optional(),
+    fileName: z.string().min(1),
+    totalPages: z.number().optional(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    let coverImageUrl: string | undefined;
+    if (input.coverBase64 && input.coverFileName) {
+      const coverBuffer = Buffer.from(input.coverBase64, "base64");
+      const coverKey = `smart-books/covers/${Date.now()}-${sanitizeFilenameForS3(input.coverFileName)}`;
+      const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+      coverImageUrl = url;
+    }
+
+    const [result] = await db2.insert(smartBooks).values({
+      title: input.title.trim(),
+      author: input.author,
+      description: input.description,
+      pdfUrl: input.pdfUrl,
+      pdfKey: input.tempKey || `smart-books/temp/${sanitizeFilenameForS3(input.fileName)}`,
+      coverImageUrl,
+      totalPages: input.totalPages ?? 0,
+      processingStatus: "ready",
+      processingStep: "已建立 PDF 書本，等待匯入本地 JSON（未執行 AI 偵測）",
+      createdBy: ctx.user.id,
+    });
+
+    return { success: true, bookId: (result as any).insertId };
+  }),
+
   /** 更新書本設定 */
   update: adminProcedure.input(z.object({
     id: z.number(),
@@ -2310,6 +2351,336 @@ export const smartBookAdminRouter = router({
       sortOrder,
     });
     return { success: true, id: (result as any).insertId };
+  }),
+
+  /** 匯入本地端拆解好的章節 JSON */
+  importChapters: adminProcedure.input(z.object({
+    bookId: z.number(),
+    replaceExisting: z.boolean().optional().default(true),
+    chapters: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().min(1),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1).optional(),
+      summary: z.string().optional().nullable(),
+      sortOrder: z.number().optional(),
+      tocCode: z.string().optional().nullable(),
+      isEnabled: z.boolean().optional(),
+      sections: z.array(z.object({
+        sectionNumber: z.number().optional(),
+        title: z.string().min(1),
+        startPage: z.number().min(1).optional(),
+        endPage: z.number().min(1).optional(),
+        summary: z.string().optional().nullable(),
+        sortOrder: z.number().optional(),
+        tocCode: z.string().optional().nullable(),
+        isEnabled: z.boolean().optional(),
+      })).optional(),
+    })).min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select({ id: smartBooks.id, totalPages: smartBooks.totalPages })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
+
+    if (input.replaceExisting) {
+      await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+    }
+
+    const existing = input.replaceExisting ? [] : await db2
+      .select({ sortOrder: smartBookChapters.sortOrder })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(desc(smartBookChapters.sortOrder))
+      .limit(1);
+    let nextSortOrder = input.replaceExisting ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
+    let inserted = 0;
+
+    const normalizedChapters = input.chapters.map((chapter, index, all) => {
+      const nextStart = all[index + 1]?.startPage;
+      const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+      return {
+        ...chapter,
+        chapterNumber: chapter.chapterNumber ?? index + 1,
+        endPage: Math.max(chapter.startPage, endPage),
+        sortOrder: chapter.sortOrder ?? index,
+      };
+    });
+
+    for (const chapter of normalizedChapters) {
+      const [chapterResult] = await db2.insert(smartBookChapters).values({
+        bookId: input.bookId,
+        chapterNumber: chapter.chapterNumber,
+        title: chapter.title.trim(),
+        startPage: chapter.startPage,
+        endPage: chapter.endPage,
+        sortOrder: nextSortOrder++,
+        parentChapterId: null,
+        tocCode: chapter.tocCode ?? null,
+        isEnabled: chapter.isEnabled === false ? 0 : 1,
+      });
+      inserted++;
+      const parentChapterId = (chapterResult as any).insertId;
+
+      for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
+        const section = chapter.sections![sectionIndex];
+        const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
+        const sectionStart = section.startPage ?? chapter.startPage;
+        const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+        await db2.insert(smartBookChapters).values({
+          bookId: input.bookId,
+          chapterNumber: section.sectionNumber ?? sectionIndex + 1,
+          title: section.title.trim(),
+          startPage: sectionStart,
+          endPage: Math.max(sectionStart, sectionEnd),
+          sortOrder: nextSortOrder++,
+          parentChapterId,
+          tocCode: section.tocCode ?? null,
+          isEnabled: section.isEnabled === false ? 0 : 1,
+        });
+        inserted++;
+      }
+    }
+
+    await db2.update(smartBooks).set({
+      processingStatus: "ready",
+      processingStep: `已匯入 ${inserted} 個章節/小節`,
+    }).where(eq(smartBooks.id, input.bookId));
+
+    return { success: true, imported: inserted };
+  }),
+
+  /** 匯入本地端已拆解的 Smart Book 套件：章節 + 每頁 TXT/MD */
+  importLocalPackage: adminProcedure.input(z.object({
+    bookId: z.number(),
+    replaceExistingChapters: z.boolean().optional().default(false),
+    chapters: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().min(1),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1).optional(),
+      sortOrder: z.number().optional(),
+      tocCode: z.string().optional().nullable(),
+      isEnabled: z.boolean().optional(),
+      sections: z.array(z.object({
+        sectionNumber: z.number().optional(),
+        title: z.string().min(1),
+        startPage: z.number().min(1).optional(),
+        endPage: z.number().min(1).optional(),
+        sortOrder: z.number().optional(),
+        tocCode: z.string().optional().nullable(),
+        isEnabled: z.boolean().optional(),
+      })).optional(),
+    })).optional().default([]),
+    pages: z.array(z.object({
+      page: z.number().min(1),
+      text: z.string().optional().default(""),
+      markdown: z.string().optional().default(""),
+    })).optional().default([]),
+    preparedChapterAids: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().optional(),
+      startPage: z.number().optional(),
+      endPage: z.number().optional(),
+      summary: z.string().optional(),
+      exam_points: z.string().optional(),
+      common_mistakes: z.string().optional(),
+      source: z.string().optional(),
+      model: z.string().optional(),
+      generatedAt: z.number().optional(),
+    })).optional().default([]),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select({ id: smartBooks.id, totalPages: smartBooks.totalPages })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
+    if (input.chapters.length === 0 && input.pages.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters 或 pages" });
+    }
+
+    let importedChapters = 0;
+    const preparedAidByKey = new Map<string, typeof input.preparedChapterAids[number]>();
+    for (const aid of input.preparedChapterAids) {
+      const key = `${aid.chapterNumber ?? ""}|${aid.startPage ?? ""}|${(aid.title ?? "").trim()}`;
+      preparedAidByKey.set(key, aid);
+      if (aid.title) preparedAidByKey.set(`title|${aid.title.trim()}`, aid);
+      if (aid.chapterNumber) preparedAidByKey.set(`chapter|${aid.chapterNumber}`, aid);
+    }
+    const findPreparedAid = (chapter: { chapterNumber?: number; startPage: number; title: string }) => {
+      return preparedAidByKey.get(`${chapter.chapterNumber ?? ""}|${chapter.startPage ?? ""}|${chapter.title.trim()}`)
+        ?? preparedAidByKey.get(`title|${chapter.title.trim()}`)
+        ?? (chapter.chapterNumber ? preparedAidByKey.get(`chapter|${chapter.chapterNumber}`) : undefined);
+    };
+    const importedPreparedAids: Array<{ page: number; summary?: string; examPoints?: string; commonMistakes?: string }> = [];
+
+    if (input.chapters.length > 0) {
+      if (input.replaceExistingChapters) {
+        await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+      }
+      const existing = input.replaceExistingChapters ? [] : await db2
+        .select({ sortOrder: smartBookChapters.sortOrder })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(desc(smartBookChapters.sortOrder))
+        .limit(1);
+      let nextSortOrder = input.replaceExistingChapters ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
+      const normalizedChapters = input.chapters.map((chapter, index, all) => {
+        const nextStart = all[index + 1]?.startPage;
+        const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+        return {
+          ...chapter,
+          chapterNumber: chapter.chapterNumber ?? index + 1,
+          endPage: Math.max(chapter.startPage, endPage),
+        };
+      });
+
+      for (const chapter of normalizedChapters) {
+        const preparedAid = findPreparedAid(chapter);
+        const [chapterResult] = await db2.insert(smartBookChapters).values({
+          bookId: input.bookId,
+          chapterNumber: chapter.chapterNumber,
+          title: chapter.title.trim(),
+          startPage: chapter.startPage,
+          endPage: chapter.endPage,
+          summary: chapter.summary ?? preparedAid?.summary ?? null,
+          sortOrder: nextSortOrder++,
+          parentChapterId: null,
+          tocCode: chapter.tocCode ?? null,
+          isEnabled: chapter.isEnabled === false ? 0 : 1,
+        });
+        importedChapters++;
+        const parentChapterId = (chapterResult as any).insertId;
+        if (preparedAid) {
+          importedPreparedAids.push({
+            page: chapter.startPage,
+            summary: preparedAid.summary,
+            examPoints: preparedAid.exam_points,
+            commonMistakes: preparedAid.common_mistakes,
+          });
+        }
+
+        for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
+          const section = chapter.sections![sectionIndex];
+          const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
+          const sectionStart = section.startPage ?? chapter.startPage;
+          const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+          await db2.insert(smartBookChapters).values({
+            bookId: input.bookId,
+            chapterNumber: section.sectionNumber ?? sectionIndex + 1,
+            title: section.title.trim(),
+            startPage: sectionStart,
+            endPage: Math.max(sectionStart, sectionEnd),
+            summary: section.summary ?? null,
+            sortOrder: nextSortOrder++,
+            parentChapterId,
+            tocCode: section.tocCode ?? null,
+            isEnabled: section.isEnabled === false ? 0 : 1,
+          });
+          importedChapters++;
+        }
+      }
+    }
+
+    let importedPreparedAidCaches = 0;
+    if (importedPreparedAids.length > 0) {
+      const now = Date.now();
+      for (const aid of importedPreparedAids) {
+        const cacheItems = [
+          { type: "summary", content: aid.summary },
+          { type: "exam_points", content: aid.examPoints },
+          { type: "example", content: aid.commonMistakes },
+        ].filter(item => item.content?.trim());
+        for (const item of cacheItems) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: aid.page,
+            questionType: item.type,
+            response: item.content!.trim(),
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: item.content!.trim(), updatedAt: now } });
+          importedPreparedAidCaches++;
+        }
+      }
+    }
+
+    const sortedPages = [...input.pages]
+      .filter(page => page.text.trim() || page.markdown.trim())
+      .sort((a, b) => a.page - b.page);
+    let importedPages = 0;
+    if (sortedPages.length > 0) {
+      let fullText = "";
+      const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+      for (const page of sortedPages) {
+        const rawText = (page.text || page.markdown || "").trim();
+        if (!rawText) continue;
+        const startChar = fullText.length;
+        fullText += rawText + "\n";
+        const endChar = fullText.length;
+        pageIndex.push({ page: page.page, startChar, endChar, text: rawText.slice(0, 200) });
+      }
+
+      await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, input.bookId));
+      const now = Date.now();
+      for (const page of sortedPages) {
+        const rawText = (page.text || page.markdown || "").trim();
+        const markdown = (page.markdown || "").trim();
+        if (!rawText && !markdown) continue;
+        await db2.insert(pageTextCache).values({
+          bookId: input.bookId,
+          page: page.page,
+          text: rawText || markdown,
+          fetchCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+        if (rawText) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: page.page,
+            questionType: "page_raw_text",
+            response: rawText,
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: rawText, updatedAt: now } });
+        }
+        if (markdown) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: page.page,
+            questionType: "page_markdown",
+            response: markdown,
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: markdown, updatedAt: now } });
+        }
+        importedPages++;
+      }
+
+      await db2.update(smartBooks).set({
+        extractedText: fullText,
+        pageIndex: pageIndex as any,
+        totalPages: Math.max(book.totalPages || 0, ...sortedPages.map(page => page.page)),
+      }).where(eq(smartBooks.id, input.bookId));
+    }
+
+    await db2.update(smartBooks).set({
+      processingStatus: "ready",
+      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文`,
+    }).where(eq(smartBooks.id, input.bookId));
+
+    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches };
   }),
 
   /** 刪除章節 */
@@ -10184,6 +10555,16 @@ export const smartBookStudentRouter = router({
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
+    const [bookSettings] = await db2.select({ noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled })
+      .from(smartBookSettings)
+      .where(eq(smartBookSettings.bookId, input.bookId))
+      .limit(1);
+    const freeAskEnabled = (bookSettings?.noteAskTeacherEnabled ?? 1) !== 0;
+    const isFreeAskRequest = !!input.imageUrl || input.isReviewMode || (!input.isInitial && !input.isStartButton && !input.isGuidedMode);
+    if (!freeAskEnabled && isFreeAskRequest) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "此書本已關閉自由提問與圖片提問，請使用預生成學習內容。" });
+    }
+
     // 取得書本對應助教的專業類科（subjectFocus）
     let subjectFocus: string | null = null;
     try {
@@ -11212,6 +11593,129 @@ ${lessonPointPrompt || modePrompt}
       .orderBy(asc(smartBookChapterQA.sortOrder));
 
     return qaList;
+  }),
+
+  /** 取得章節已預生成內容（不呼叫 AI、不扣 token） */
+  getPreparedChapterAid: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    kind: z.enum(["chapter_summary", "exam_points", "example_questions", "common_mistakes"]),
+    page: z.number().optional(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const isAdmin = ctx.user.role === "admin";
+    const [book] = await db2.select({ id: smartBooks.id, title: smartBooks.title, isPublic: smartBooks.isPublic })
+      .from(smartBooks)
+      .where(isAdmin ? eq(smartBooks.id, input.bookId) : and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    const [chapter] = await db2.select()
+      .from(smartBookChapters)
+      .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
+      .limit(1);
+    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
+
+    const formatPageCaches = async (questionTypes: string[], title: string) => {
+      const startPage = Math.max(1, input.page ?? chapter.startPage);
+      const endPage = input.page ? input.page : chapter.endPage;
+      const rows = await db2.select({ page: pageAiResponseCache.page, questionType: pageAiResponseCache.questionType, response: pageAiResponseCache.response })
+        .from(pageAiResponseCache)
+        .where(and(
+          eq(pageAiResponseCache.bookId, input.bookId),
+          inArray(pageAiResponseCache.questionType, questionTypes),
+          sql`${pageAiResponseCache.page} >= ${startPage}`,
+          sql`${pageAiResponseCache.page} <= ${endPage}`,
+        ))
+        .orderBy(asc(pageAiResponseCache.page))
+        .limit(8);
+      if (rows.length === 0) return null;
+      return {
+        title,
+        source: "page_cache",
+        content: rows.map(r => `### 第 ${r.page} 頁\n${r.response}`).join("\n\n"),
+      };
+    };
+
+    if (input.kind === "chapter_summary") {
+      const summary = chapter.summary?.trim();
+      if (summary) {
+        return {
+          title: `${chapter.title}｜本章重點`,
+          source: "chapter_summary",
+          content: `## ${chapter.title}\n\n${summary}`,
+        };
+      }
+      const cached = await formatPageCaches(["summary", "page_summary"], `${chapter.title}｜頁面重點`);
+      if (cached) return cached;
+    }
+
+    if (input.kind === "exam_points") {
+      const cached = await formatPageCaches(["exam_points"], `${chapter.title}｜考點整理`);
+      if (cached) return cached;
+    }
+
+    if (input.kind === "example_questions") {
+      const unitQuestions = await db2.select({
+        questionText: smartBookUnitQA.questionText,
+        correctAnswer: smartBookUnitQA.correctAnswer,
+        explanation: smartBookUnitQA.explanation,
+        pageRef: smartBookUnitQA.pageRef,
+      })
+        .from(smartBookUnitQA)
+        .where(and(
+          eq(smartBookUnitQA.bookId, input.bookId),
+          eq(smartBookUnitQA.chapterId, input.chapterId),
+          eq(smartBookUnitQA.qaType, "question"),
+          eq(smartBookUnitQA.isActive, 1),
+        ))
+        .orderBy(asc(smartBookUnitQA.sortOrder))
+        .limit(5);
+      const chapterQAs = await db2.select({
+        question: smartBookChapterQA.question,
+        answer: smartBookChapterQA.answer,
+      })
+        .from(smartBookChapterQA)
+        .where(and(eq(smartBookChapterQA.bookId, input.bookId), eq(smartBookChapterQA.chapterId, input.chapterId)))
+        .orderBy(desc(smartBookChapterQA.isRecommended), asc(smartBookChapterQA.sortOrder))
+        .limit(5);
+
+      const parts: string[] = [];
+      for (const [idx, q] of unitQuestions.entries()) {
+        if (!q.questionText?.trim()) continue;
+        parts.push(`### 題目 ${idx + 1}${q.pageRef ? `（第 ${q.pageRef} 頁）` : ""}\n${q.questionText}\n\n**答案：** ${q.correctAnswer || "未設定"}\n\n${q.explanation ? `**解析：** ${q.explanation}` : ""}`.trim());
+      }
+      for (const [idx, qa] of chapterQAs.entries()) {
+        parts.push(`### 延伸問答 ${idx + 1}\n${qa.question}\n\n${qa.answer}`);
+      }
+      if (parts.length > 0) {
+        return {
+          title: `${chapter.title}｜例題與題目解析`,
+          source: "prepared_questions",
+          content: parts.join("\n\n---\n\n"),
+        };
+      }
+    }
+
+    if (input.kind === "common_mistakes") {
+      const cached = await formatPageCaches(["example"], `${chapter.title}｜易錯提醒`);
+      if (cached) return cached;
+      if (chapter.summary?.trim()) {
+        return {
+          title: `${chapter.title}｜易錯提醒`,
+          source: "chapter_summary",
+          content: `以下內容來自本章已預生成摘要，可作為複習檢查清單：\n\n${chapter.summary}`,
+        };
+      }
+    }
+
+    return {
+      title: `${chapter.title}｜尚無預生成內容`,
+      source: "none",
+      content: "這個項目目前還沒有預生成內容。請先在後台或本地批次生成章節摘要、頁面考點或題目解析，之後學生按這個按鈕就會直接讀快取，不會再花 token。",
+    };
   }),
 
   /** 快速通關：輸入密碼跳過驗證 */

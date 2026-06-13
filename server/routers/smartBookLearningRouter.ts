@@ -166,6 +166,19 @@ async function getBookSettings(db: any, bookId: number) {
 // 學生端 Router
 // ===========================
 export const smartBookLearningRouter = router({
+  getStudentSettings: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const settings = await getBookSettings(db, input.bookId);
+      return {
+        noteAskTeacherEnabled: settings.noteAskTeacherEnabled !== 0,
+        enableAnswerMask: settings.enableAnswerMask !== 0,
+        enableChapterSummaryBtn: settings.enableChapterSummaryBtn !== 0,
+      };
+    }),
+
   // --- 點數 ---
   getCredits: protectedProcedure
     .input(z.object({ bookId: z.number() }))
