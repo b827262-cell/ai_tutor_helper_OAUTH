@@ -2057,6 +2057,44 @@ export const smartBookAdminRouter = router({
     return { success: true, bookId };
   }),
 
+  createPdfBookWithoutAi: adminProcedure.input(z.object({
+    title: z.string().min(1),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    pdfUrl: z.string().min(1),
+    tempKey: z.string().optional(),
+    fileName: z.string().min(1),
+    totalPages: z.number().optional(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    let coverImageUrl: string | undefined;
+    if (input.coverBase64 && input.coverFileName) {
+      const coverBuffer = Buffer.from(input.coverBase64, "base64");
+      const coverKey = `smart-books/covers/${Date.now()}-${sanitizeFilenameForS3(input.coverFileName)}`;
+      const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+      coverImageUrl = url;
+    }
+
+    const [result] = await db2.insert(smartBooks).values({
+      title: input.title.trim(),
+      author: input.author,
+      description: input.description,
+      pdfUrl: input.pdfUrl,
+      pdfKey: input.tempKey || `smart-books/temp/${sanitizeFilenameForS3(input.fileName)}`,
+      coverImageUrl,
+      totalPages: input.totalPages ?? 0,
+      processingStatus: "ready",
+      processingStep: "已建立 PDF 書本，等待匯入本地 JSON（未執行 AI 偵測）",
+      createdBy: ctx.user.id,
+    });
+
+    return { success: true, bookId: (result as any).insertId };
+  }),
+
   /** 更新書本設定 */
   update: adminProcedure.input(z.object({
     id: z.number(),

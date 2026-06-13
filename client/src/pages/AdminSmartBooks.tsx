@@ -5218,6 +5218,19 @@ function UploadBookDialog({
   });
 
   // 中間層相關 state
+  const createPdfBookWithoutAi = trpc.smartBookAdmin.createPdfBookWithoutAi.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success('已建立 PDF 書本，未執行 AI 偵測；請進入書本管理匯入本地 JSON。');
+      handleClose();
+    },
+    onError: (err) => toast.error('建立書本失敗：' + err.message),
+    onSettled: () => {
+      setConverting(false);
+      setUploadProgress('');
+    },
+  });
+
   const [showAddChapterLayer, setShowAddChapterLayer] = useState(false);
   const [chapterLayerName, setChapterLayerName] = useState('章');
   const [hasChapterLayer, setHasChapterLayer] = useState(false);
@@ -5235,6 +5248,59 @@ function UploadBookDialog({
     setHasChapterLayer(false);
     setChapterLayerName('章');
     onClose();
+  };
+
+  const handleCreatePdfOnlyBook = async () => {
+    if (!pdfFile || !title.trim()) {
+      toast.error('請先選 PDF 並輸入書名');
+      return;
+    }
+    if (!pdfFile.name.toLowerCase().endsWith('.pdf')) {
+      toast.error('略過 AI 偵測模式請選 PDF 檔');
+      return;
+    }
+
+    setConverting(true);
+    setUploadProgress('正在上傳 PDF...');
+    try {
+      const formData = new FormData();
+      formData.append('file', pdfFile, pdfFile.name);
+      const uploadRes = await fetch('/api/upload-smart-book-pdf', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include',
+      });
+      if (!uploadRes.ok) {
+        const errData = await uploadRes.json().catch(() => ({ error: '上傳失敗' }));
+        throw new Error(errData.error || '上傳 PDF 失敗');
+      }
+
+      const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string; totalPages?: number };
+      let coverBase64: string | undefined;
+      let coverFileName: string | undefined;
+      if (coverFile) {
+        const buf = await coverFile.arrayBuffer();
+        coverBase64 = btoa(new Uint8Array(buf).reduce((d, b) => d + String.fromCharCode(b), ''));
+        coverFileName = coverFile.name;
+      }
+
+      setUploadProgress('正在建立書本...');
+      createPdfBookWithoutAi.mutate({
+        title: title.trim(),
+        author,
+        description,
+        pdfUrl: tempResult.pdfUrl,
+        tempKey: tempResult.tempKey,
+        fileName: tempResult.fileName,
+        totalPages: tempResult.totalPages,
+        coverBase64,
+        coverFileName,
+      });
+    } catch (err: any) {
+      toast.error('建立書本失敗：' + (err?.message || '未知錯誤'));
+      setConverting(false);
+      setUploadProgress('');
+    }
   };
 
   const handlePreview = async () => {
@@ -5604,7 +5670,7 @@ function UploadBookDialog({
     });
   };
 
-  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || startPreviewJobMutation.isPending || !!previewJobId; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint；previewJobId 表示非同步 job 進行中
+  const isLoading = converting || previewOutline.isPending || visualDetectOutline.isPending || startPreviewJobMutation.isPending || createPdfBookWithoutAi.isPending || !!previewJobId; // uploadTempPdf 已改用 /api/upload-smart-book-pdf REST endpoint；previewJobId 表示非同步 job 進行中
 
   // 輪詢書本狀態，等待文字提取完成後自動觸發 batchProcessBook
   const pendingBookQuery = trpc.smartBookAdmin.getById.useQuery(
@@ -6247,6 +6313,17 @@ function UploadBookDialog({
                   <><CheckCircle className="w-4 h-4 mr-1" />預覽辨識結果（{previewChapters.length} 章）</>
                 </Button>
               )}
+              <Button
+                variant="outline"
+                onClick={handleCreatePdfOnlyBook}
+                disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}
+              >
+                {(converting || createPdfBookWithoutAi.isPending) ? (
+                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />{uploadProgress || '正在建立書本...'}</>
+                ) : (
+                  <><Upload className="w-4 h-4 mr-1" />只上傳 PDF（不跑 AI）</>
+                )}
+              </Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
                 {(isLoading || uploadAndAutoProcess.isPending) ? (
                   <><Loader2 className="w-4 h-4 animate-spin mr-1" />{converting ? (uploadProgress || 'Word 轉換中...') : uploadProgress || (useVisualDetect ? 'AI 視覺辨識中...' : 'AI 偵測大綱中...')}</>
