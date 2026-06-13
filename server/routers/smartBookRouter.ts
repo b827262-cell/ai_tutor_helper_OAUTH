@@ -2312,6 +2312,105 @@ export const smartBookAdminRouter = router({
     return { success: true, id: (result as any).insertId };
   }),
 
+  /** 匯入本地端拆解好的章節 JSON */
+  importChapters: adminProcedure.input(z.object({
+    bookId: z.number(),
+    replaceExisting: z.boolean().optional().default(true),
+    chapters: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().min(1),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1).optional(),
+      sortOrder: z.number().optional(),
+      tocCode: z.string().optional().nullable(),
+      isEnabled: z.boolean().optional(),
+      sections: z.array(z.object({
+        sectionNumber: z.number().optional(),
+        title: z.string().min(1),
+        startPage: z.number().min(1).optional(),
+        endPage: z.number().min(1).optional(),
+        sortOrder: z.number().optional(),
+        tocCode: z.string().optional().nullable(),
+        isEnabled: z.boolean().optional(),
+      })).optional(),
+    })).min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select({ id: smartBooks.id, totalPages: smartBooks.totalPages })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
+
+    if (input.replaceExisting) {
+      await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+    }
+
+    const existing = input.replaceExisting ? [] : await db2
+      .select({ sortOrder: smartBookChapters.sortOrder })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(desc(smartBookChapters.sortOrder))
+      .limit(1);
+    let nextSortOrder = input.replaceExisting ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
+    let inserted = 0;
+
+    const normalizedChapters = input.chapters.map((chapter, index, all) => {
+      const nextStart = all[index + 1]?.startPage;
+      const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+      return {
+        ...chapter,
+        chapterNumber: chapter.chapterNumber ?? index + 1,
+        endPage: Math.max(chapter.startPage, endPage),
+        sortOrder: chapter.sortOrder ?? index,
+      };
+    });
+
+    for (const chapter of normalizedChapters) {
+      const [chapterResult] = await db2.insert(smartBookChapters).values({
+        bookId: input.bookId,
+        chapterNumber: chapter.chapterNumber,
+        title: chapter.title.trim(),
+        startPage: chapter.startPage,
+        endPage: chapter.endPage,
+        sortOrder: nextSortOrder++,
+        parentChapterId: null,
+        tocCode: chapter.tocCode ?? null,
+        isEnabled: chapter.isEnabled === false ? 0 : 1,
+      });
+      inserted++;
+      const parentChapterId = (chapterResult as any).insertId;
+
+      for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
+        const section = chapter.sections![sectionIndex];
+        const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
+        const sectionStart = section.startPage ?? chapter.startPage;
+        const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+        await db2.insert(smartBookChapters).values({
+          bookId: input.bookId,
+          chapterNumber: section.sectionNumber ?? sectionIndex + 1,
+          title: section.title.trim(),
+          startPage: sectionStart,
+          endPage: Math.max(sectionStart, sectionEnd),
+          sortOrder: nextSortOrder++,
+          parentChapterId,
+          tocCode: section.tocCode ?? null,
+          isEnabled: section.isEnabled === false ? 0 : 1,
+        });
+        inserted++;
+      }
+    }
+
+    await db2.update(smartBooks).set({
+      processingStatus: "ready",
+      processingStep: `已匯入 ${inserted} 個章節/小節`,
+    }).where(eq(smartBooks.id, input.bookId));
+
+    return { success: true, imported: inserted };
+  }),
+
   /** 刪除章節 */
   deleteChapter: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();

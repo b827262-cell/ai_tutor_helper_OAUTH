@@ -52,6 +52,7 @@ import {
   XCircle,
   Loader2,
   FileText,
+  FileJson,
   Lock,
   Unlock,
   GripVertical,
@@ -103,6 +104,188 @@ function cleanMarkdownForPreview(text: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .split('\n').map((line: string) => line.trim()).join('\n')
     .trim();
+}
+
+type LocalChapterImport = {
+  chapterNumber?: number;
+  sectionNumber?: number;
+  title?: string;
+  name?: string;
+  chapterTitle?: string;
+  startPage?: number;
+  start_page?: number;
+  pageStart?: number;
+  page_start?: number;
+  endPage?: number;
+  end_page?: number;
+  pageEnd?: number;
+  page_end?: number;
+  sortOrder?: number;
+  tocCode?: string | null;
+  isEnabled?: boolean;
+  sections?: LocalChapterImport[];
+};
+
+type NormalizedChapterImport = {
+  chapterNumber?: number;
+  title: string;
+  startPage: number;
+  endPage?: number;
+  sortOrder?: number;
+  tocCode?: string | null;
+  isEnabled?: boolean;
+  sections?: Array<{
+    sectionNumber?: number;
+    title: string;
+    startPage?: number;
+    endPage?: number;
+    sortOrder?: number;
+    tocCode?: string | null;
+    isEnabled?: boolean;
+  }>;
+};
+
+function readPageValue(item: LocalChapterImport, start: boolean) {
+  const value = start
+    ? item.startPage ?? item.start_page ?? item.pageStart ?? item.page_start
+    : item.endPage ?? item.end_page ?? item.pageEnd ?? item.page_end;
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function extractLocalChapters(payload: unknown): LocalChapterImport[] {
+  if (Array.isArray(payload)) return payload as LocalChapterImport[];
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const candidates = [source.chapters, source.sections, source.toc_sections, source.tocSections, source.outline];
+  const found = candidates.find(Array.isArray);
+  return (found || []) as LocalChapterImport[];
+}
+
+function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
+  return chapters.map((chapter, index) => {
+    const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
+    const startPage = readPageValue(chapter, true);
+    if (!title || !startPage) {
+      throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
+    }
+    return {
+      chapterNumber: chapter.chapterNumber ?? index + 1,
+      title,
+      startPage,
+      endPage: readPageValue(chapter, false),
+      sortOrder: chapter.sortOrder ?? index,
+      tocCode: chapter.tocCode ?? null,
+      isEnabled: chapter.isEnabled ?? true,
+      sections: (chapter.sections || []).map((section, sectionIndex) => {
+        const sectionTitle = String(section.title ?? section.name ?? section.chapterTitle ?? "").trim();
+        if (!sectionTitle) {
+          throw new Error(`「${title}」第 ${sectionIndex + 1} 個小節缺少 title`);
+        }
+        return {
+          sectionNumber: section.sectionNumber ?? sectionIndex + 1,
+          title: sectionTitle,
+          startPage: readPageValue(section, true),
+          endPage: readPageValue(section, false),
+          sortOrder: section.sortOrder ?? sectionIndex,
+          tocCode: section.tocCode ?? null,
+          isEnabled: section.isEnabled ?? true,
+        };
+      }),
+    };
+  });
+}
+
+function ChapterJsonImportDialog({
+  open,
+  isPending,
+  onClose,
+  onImport,
+}: {
+  open: boolean;
+  isPending: boolean;
+  onClose: () => void;
+  onImport: (chapters: NormalizedChapterImport[], replaceExisting: boolean) => void;
+}) {
+  const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
+  const [replaceExisting, setReplaceExisting] = useState(true);
+  const [fileName, setFileName] = useState("");
+
+  const handleFile = async (file?: File) => {
+    if (!file) return;
+    try {
+      const payload = JSON.parse(await file.text());
+      const normalized = normalizeLocalChapters(extractLocalChapters(payload));
+      if (normalized.length === 0) throw new Error("JSON 裡沒有 chapters 陣列");
+      setChapters(normalized);
+      setFileName(file.name);
+      toast.success(`已讀取 ${normalized.length} 個主章節`);
+    } catch (error) {
+      setChapters([]);
+      toast.error(error instanceof Error ? error.message : "JSON 格式無法解析");
+    }
+  };
+
+  const totalItems = chapters.reduce((sum, chapter) => sum + 1 + (chapter.sections?.length || 0), 0);
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileJson className="w-5 h-5 text-sky-600" />
+            匯入章節 JSON
+          </DialogTitle>
+          <DialogDescription>
+            上傳本地端拆解好的目錄 JSON，系統會建立 Smart Books 的章節與頁碼。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <Input type="file" accept=".json,application/json" onChange={(event) => handleFile(event.target.files?.[0])} />
+          {fileName && (
+            <div className="rounded-md border bg-slate-50 p-3 text-sm text-slate-700">
+              <div className="font-medium">{fileName}</div>
+              <div className="mt-1 text-xs text-slate-500">
+                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節
+              </div>
+            </div>
+          )}
+          {chapters.length > 0 && (
+            <div className="max-h-64 overflow-y-auto rounded-md border">
+              {chapters.slice(0, 8).map((chapter, index) => (
+                <div key={`${chapter.title}-${index}`} className="border-b px-3 py-2 last:border-b-0">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="font-medium text-slate-800">{chapter.title}</span>
+                    <Badge variant="outline" className="shrink-0">
+                      {chapter.startPage}{chapter.endPage ? `-${chapter.endPage}` : ""}
+                    </Badge>
+                  </div>
+                  {(chapter.sections?.length || 0) > 0 && (
+                    <div className="mt-1 text-xs text-slate-500">
+                      {chapter.sections!.length} 個小節：{chapter.sections!.slice(0, 3).map(section => section.title).join("、")}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {chapters.length > 8 && (
+                <div className="px-3 py-2 text-xs text-slate-500">還有 {chapters.length - 8} 個主章節未顯示</div>
+              )}
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(checked === true)} />
+            匯入前先清空此書目前章節
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
+          <Button onClick={() => onImport(chapters, replaceExisting)} disabled={chapters.length === 0 || isPending}>
+            {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+            匯入
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // ===== PDF 預覽元件 =====
@@ -372,6 +555,7 @@ function ChapterEditor({
 }) {
   // ===== 頁面快取內容預覽 =====
   const [showCacheListDialog, setShowCacheListDialog] = useState(false);
+  const [showChapterImportDialog, setShowChapterImportDialog] = useState(false);
   const [cacheListPage, setCacheListPage] = useState(1);
   const [expandedCacheId, setExpandedCacheId] = useState<number | null>(null);
   const cachePageSize = 15;
@@ -411,6 +595,14 @@ function ChapterEditor({
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       toast.success("章節已刪除");
     },
+  });
+  const importChapters = trpc.smartBookAdmin.importChapters.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      setShowChapterImportDialog(false);
+      toast.success(`已匯入 ${result.imported} 個章節/小節`);
+    },
+    onError: (err) => toast.error(`匯入失敗：${err.message}`),
   });
   const reorderChapters = trpc.smartBookAdmin.reorderChapters.useMutation({
     onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
@@ -929,6 +1121,16 @@ function ChapterEditor({
 
   return (
     <div className="flex flex-col h-full">
+      <ChapterJsonImportDialog
+        open={showChapterImportDialog}
+        isPending={importChapters.isPending}
+        onClose={() => setShowChapterImportDialog(false)}
+        onImport={(chaptersToImport, replaceExisting) => importChapters.mutate({
+          bookId,
+          chapters: chaptersToImport,
+          replaceExisting,
+        })}
+      />
       {/* 目前頁碼提示 */}
       <div className="p-3 bg-blue-50 border-b text-sm">
         <div className="flex items-center justify-between">
@@ -969,6 +1171,15 @@ function ChapterEditor({
                     ))}
                   </select>
                 </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs text-sky-700 border-sky-300 hover:bg-sky-50"
+                  onClick={() => setShowChapterImportDialog(true)}
+                  title="匯入本地端拆解好的章節與頁碼 JSON"
+                >
+                  <FileJson className="w-3 h-3 mr-1" />匯入章節 JSON
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
