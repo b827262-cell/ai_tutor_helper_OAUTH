@@ -257,31 +257,43 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
         return []
 
     levels = {int(item.get("_level") or 2) for item in flat_items}
-    parent_level = 1 if 1 in levels else 2 if 2 in levels else min(levels)
+    top_level = min(levels)
     chapters: List[Dict[str, object]] = []
-    current_parent: Optional[Dict[str, object]] = None
-    parent_count = 0
+    stack: List[Dict[str, object]] = []
 
     for item in flat_items:
-        level = int(item.pop("_level", parent_level))
-        if level <= parent_level or current_parent is None:
-            parent_count += 1
-            item["chapterNumber"] = parent_count
+        level = int(item.get("_level") or top_level)
+        while stack and int(stack[-1].get("_level") or top_level) >= level:
+            stack.pop()
+
+        if level <= top_level or not stack:
+            item["chapterNumber"] = len(chapters) + 1
             item["sortOrder"] = len(chapters)
             item["sections"] = []
             chapters.append(item)
-            current_parent = item
-            continue
+        else:
+            parent = stack[-1]
+            child_sections = parent.setdefault("sections", [])
+            item["sectionNumber"] = len(child_sections) + 1
+            item["sortOrder"] = len(child_sections)
+            item["sections"] = []
+            child_sections.append(item)
+        stack.append(item)
 
-        child_sections = current_parent.setdefault("sections", [])
-        item["sectionNumber"] = len(child_sections) + 1
-        item["sortOrder"] = len(child_sections)
-        child_sections.append(item)
-
-    for chapter in chapters:
-        if not chapter.get("sections"):
-            chapter.pop("sections", None)
+    strip_export_helpers(chapters)
     return chapters
+
+
+def strip_export_helpers(items: List[Dict[str, object]], root: bool = True) -> None:
+    for item in items:
+        item.pop("_level", None)
+        if not root:
+            item.pop("chapterNumber", None)
+        child_sections = item.get("sections")
+        if isinstance(child_sections, list) and child_sections:
+            strip_export_helpers(child_sections, root=False)
+        else:
+            item.pop("sections", None)
 
 
 def page_to_markdown(page_number: int, text: str) -> str:

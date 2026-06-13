@@ -58,6 +58,19 @@ import * as OpenCC from "opencc-js";
 
 const execAsync = promisify(exec);
 
+const localChapterImportSchema: z.ZodType<any> = z.lazy(() => z.object({
+  chapterNumber: z.number().optional(),
+  sectionNumber: z.number().optional(),
+  title: z.string().min(1),
+  startPage: z.number().min(0),
+  endPage: z.number().min(0).optional(),
+  summary: z.string().optional().nullable(),
+  sortOrder: z.number().optional(),
+  tocCode: z.string().optional().nullable(),
+  isEnabled: z.boolean().optional(),
+  sections: z.array(localChapterImportSchema).optional(),
+}));
+
 // 簡體→繁體轉換器（s2twp：簡體→台灣繁體，含詞彙對應）
 const _s2twConverter = OpenCC.Converter({ from: 'cn', to: 'tw' });
 /** 將文字中的簡體字轉為繁體中文（台灣用字） */
@@ -2462,24 +2475,7 @@ export const smartBookAdminRouter = router({
   importLocalPackage: adminProcedure.input(z.object({
     bookId: z.number(),
     replaceExistingChapters: z.boolean().optional().default(false),
-    chapters: z.array(z.object({
-      chapterNumber: z.number().optional(),
-      title: z.string().min(1),
-      startPage: z.number().min(0),
-      endPage: z.number().min(0).optional(),
-      sortOrder: z.number().optional(),
-      tocCode: z.string().optional().nullable(),
-      isEnabled: z.boolean().optional(),
-      sections: z.array(z.object({
-        sectionNumber: z.number().optional(),
-        title: z.string().min(1),
-        startPage: z.number().min(0).optional(),
-        endPage: z.number().min(0).optional(),
-        sortOrder: z.number().optional(),
-        tocCode: z.string().optional().nullable(),
-        isEnabled: z.boolean().optional(),
-      })).optional(),
-    })).optional().default([]),
+    chapters: z.array(localChapterImportSchema).optional().default([]),
     pages: z.array(z.object({
       page: z.number().min(1),
       text: z.string().optional().default(""),
@@ -2536,20 +2532,21 @@ export const smartBookAdminRouter = router({
         .orderBy(desc(smartBookChapters.sortOrder))
         .limit(1);
       let nextSortOrder = input.replaceExistingChapters ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
-      const normalizedChapters = input.chapters.map((chapter, index, all) => {
-        const nextStart = all[index + 1]?.startPage;
-        const endPage = chapter.startPage > 0
-          ? (chapter.endPage ?? (nextStart && nextStart > 0 ? nextStart - 1 : (book.totalPages || chapter.startPage)))
+      const normalizeImportedNode = (node: any, index: number, siblings: any[]) => {
+        const nextStart = siblings[index + 1]?.startPage;
+        const endPage = node.startPage > 0
+          ? (node.endPage ?? (nextStart && nextStart > 0 ? nextStart - 1 : (book.totalPages || node.startPage)))
           : 0;
         return {
-          ...chapter,
-          chapterNumber: chapter.chapterNumber ?? index + 1,
-          endPage: chapter.startPage > 0 ? Math.max(chapter.startPage, endPage) : 0,
+          ...node,
+          chapterNumber: node.chapterNumber ?? node.sectionNumber ?? index + 1,
+          endPage: node.startPage > 0 ? Math.max(node.startPage, endPage) : 0,
         };
-      });
+      };
 
-      for (const chapter of normalizedChapters) {
-        const preparedAid = findPreparedAid(chapter);
+      const insertChapterNode = async (node: any, index: number, siblings: any[], parentChapterId: number | null): Promise<void> => {
+        const chapter = normalizeImportedNode(node, index, siblings);
+        const preparedAid = parentChapterId == null ? findPreparedAid(chapter) : undefined;
         const [chapterResult] = await db2.insert(smartBookChapters).values({
           bookId: input.bookId,
           chapterNumber: chapter.chapterNumber,
@@ -2558,12 +2555,12 @@ export const smartBookAdminRouter = router({
           endPage: chapter.endPage,
           summary: chapter.summary ?? preparedAid?.summary ?? null,
           sortOrder: nextSortOrder++,
-          parentChapterId: null,
+          parentChapterId,
           tocCode: chapter.tocCode ?? null,
           isEnabled: chapter.isEnabled === false ? 0 : 1,
         });
         importedChapters++;
-        const parentChapterId = (chapterResult as any).insertId;
+        const currentChapterId = (chapterResult as any).insertId;
         if (preparedAid && chapter.startPage > 0) {
           importedPreparedAids.push({
             page: chapter.startPage,
@@ -2573,27 +2570,14 @@ export const smartBookAdminRouter = router({
           });
         }
 
-        for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
-          const section = chapter.sections![sectionIndex];
-          const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
-          const sectionStart = section.startPage ?? chapter.startPage;
-          const sectionEnd = sectionStart > 0
-            ? (section.endPage ?? (nextSectionStart && nextSectionStart > 0 ? nextSectionStart - 1 : chapter.endPage))
-            : 0;
-          await db2.insert(smartBookChapters).values({
-            bookId: input.bookId,
-            chapterNumber: section.sectionNumber ?? sectionIndex + 1,
-            title: section.title.trim(),
-            startPage: sectionStart,
-            endPage: sectionStart > 0 ? Math.max(sectionStart, sectionEnd) : 0,
-            summary: section.summary ?? null,
-            sortOrder: nextSortOrder++,
-            parentChapterId,
-            tocCode: section.tocCode ?? null,
-            isEnabled: section.isEnabled === false ? 0 : 1,
-          });
-          importedChapters++;
+        const childSections = chapter.sections ?? [];
+        for (let sectionIndex = 0; sectionIndex < childSections.length; sectionIndex++) {
+          await insertChapterNode(childSections[sectionIndex], sectionIndex, childSections, currentChapterId);
         }
+      };
+
+      for (let chapterIndex = 0; chapterIndex < input.chapters.length; chapterIndex++) {
+        await insertChapterNode(input.chapters[chapterIndex], chapterIndex, input.chapters, null);
       }
     }
 

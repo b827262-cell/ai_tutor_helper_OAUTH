@@ -128,21 +128,14 @@ type LocalChapterImport = {
 
 type NormalizedChapterImport = {
   chapterNumber?: number;
+  sectionNumber?: number;
   title: string;
   startPage: number;
   endPage?: number;
   sortOrder?: number;
   tocCode?: string | null;
   isEnabled?: boolean;
-  sections?: Array<{
-    sectionNumber?: number;
-    title: string;
-    startPage?: number;
-    endPage?: number;
-    sortOrder?: number;
-    tocCode?: string | null;
-    isEnabled?: boolean;
-  }>;
+  sections?: NormalizedChapterImport[];
 };
 
 type LocalPageImport = {
@@ -240,6 +233,38 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
   });
 }
 
+function normalizeLocalChapterDeep(chapter: LocalChapterImport, index: number, parentStartPage?: number): NormalizedChapterImport {
+  const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
+  const startPage = readPageValue(chapter, true) ?? parentStartPage;
+  if (!title || startPage == null) {
+    throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
+  }
+  const normalized: NormalizedChapterImport = {
+    chapterNumber: chapter.chapterNumber,
+    sectionNumber: chapter.sectionNumber,
+    title,
+    startPage,
+    endPage: readPageValue(chapter, false),
+    sortOrder: chapter.sortOrder ?? index,
+    tocCode: chapter.tocCode ?? null,
+    isEnabled: chapter.isEnabled ?? true,
+  };
+  const childSections = (chapter.sections || []).map((section, sectionIndex) =>
+    normalizeLocalChapterDeep(section, sectionIndex, startPage)
+  );
+  if (childSections.length > 0) {
+    normalized.sections = childSections;
+  }
+  return normalized;
+}
+
+function normalizeLocalChaptersDeep(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
+  return chapters.map((chapter, index) => ({
+    ...normalizeLocalChapterDeep(chapter, index),
+    chapterNumber: chapter.chapterNumber ?? index + 1,
+  }));
+}
+
 function normalizeLocalPages(pages: LocalPageImport[]): NormalizedPageImport[] {
   return pages.map((page, index) => {
     const pageNumber = page.page ?? page.pageNumber ?? page.page_number;
@@ -275,7 +300,7 @@ function ChapterJsonImportDialog({
     if (!file) return;
     try {
       const payload = JSON.parse(await file.text());
-      const normalized = normalizeLocalChapters(extractLocalChapters(payload));
+      const normalized = normalizeLocalChaptersDeep(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
       const prepared = extractPreparedChapterAids(payload);
       if (normalized.length === 0 && normalizedPages.length === 0) throw new Error("JSON 裡沒有 chapters 或 pages 陣列");
