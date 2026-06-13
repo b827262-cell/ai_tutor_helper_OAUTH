@@ -34,6 +34,7 @@ import {
   examQuestions,
   bookSuggestionCache,
   pageAiResponseCache,
+  pageTextCache,
   previewJobs,
   smartBookEssayQuestions,
   tutorSubjects,
@@ -2409,6 +2410,174 @@ export const smartBookAdminRouter = router({
     }).where(eq(smartBooks.id, input.bookId));
 
     return { success: true, imported: inserted };
+  }),
+
+  /** 匯入本地端已拆解的 Smart Book 套件：章節 + 每頁 TXT/MD */
+  importLocalPackage: adminProcedure.input(z.object({
+    bookId: z.number(),
+    replaceExistingChapters: z.boolean().optional().default(false),
+    chapters: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().min(1),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1).optional(),
+      sortOrder: z.number().optional(),
+      tocCode: z.string().optional().nullable(),
+      isEnabled: z.boolean().optional(),
+      sections: z.array(z.object({
+        sectionNumber: z.number().optional(),
+        title: z.string().min(1),
+        startPage: z.number().min(1).optional(),
+        endPage: z.number().min(1).optional(),
+        sortOrder: z.number().optional(),
+        tocCode: z.string().optional().nullable(),
+        isEnabled: z.boolean().optional(),
+      })).optional(),
+    })).optional().default([]),
+    pages: z.array(z.object({
+      page: z.number().min(1),
+      text: z.string().optional().default(""),
+      markdown: z.string().optional().default(""),
+    })).optional().default([]),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select({ id: smartBooks.id, totalPages: smartBooks.totalPages })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
+    if (input.chapters.length === 0 && input.pages.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters 或 pages" });
+    }
+
+    let importedChapters = 0;
+    if (input.chapters.length > 0) {
+      if (input.replaceExistingChapters) {
+        await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+      }
+      const existing = input.replaceExistingChapters ? [] : await db2
+        .select({ sortOrder: smartBookChapters.sortOrder })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(desc(smartBookChapters.sortOrder))
+        .limit(1);
+      let nextSortOrder = input.replaceExistingChapters ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
+      const normalizedChapters = input.chapters.map((chapter, index, all) => {
+        const nextStart = all[index + 1]?.startPage;
+        const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+        return {
+          ...chapter,
+          chapterNumber: chapter.chapterNumber ?? index + 1,
+          endPage: Math.max(chapter.startPage, endPage),
+        };
+      });
+
+      for (const chapter of normalizedChapters) {
+        const [chapterResult] = await db2.insert(smartBookChapters).values({
+          bookId: input.bookId,
+          chapterNumber: chapter.chapterNumber,
+          title: chapter.title.trim(),
+          startPage: chapter.startPage,
+          endPage: chapter.endPage,
+          sortOrder: nextSortOrder++,
+          parentChapterId: null,
+          tocCode: chapter.tocCode ?? null,
+          isEnabled: chapter.isEnabled === false ? 0 : 1,
+        });
+        importedChapters++;
+        const parentChapterId = (chapterResult as any).insertId;
+
+        for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
+          const section = chapter.sections![sectionIndex];
+          const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
+          const sectionStart = section.startPage ?? chapter.startPage;
+          const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+          await db2.insert(smartBookChapters).values({
+            bookId: input.bookId,
+            chapterNumber: section.sectionNumber ?? sectionIndex + 1,
+            title: section.title.trim(),
+            startPage: sectionStart,
+            endPage: Math.max(sectionStart, sectionEnd),
+            sortOrder: nextSortOrder++,
+            parentChapterId,
+            tocCode: section.tocCode ?? null,
+            isEnabled: section.isEnabled === false ? 0 : 1,
+          });
+          importedChapters++;
+        }
+      }
+    }
+
+    const sortedPages = [...input.pages]
+      .filter(page => page.text.trim() || page.markdown.trim())
+      .sort((a, b) => a.page - b.page);
+    let importedPages = 0;
+    if (sortedPages.length > 0) {
+      let fullText = "";
+      const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+      for (const page of sortedPages) {
+        const rawText = (page.text || page.markdown || "").trim();
+        if (!rawText) continue;
+        const startChar = fullText.length;
+        fullText += rawText + "\n";
+        const endChar = fullText.length;
+        pageIndex.push({ page: page.page, startChar, endChar, text: rawText.slice(0, 200) });
+      }
+
+      await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, input.bookId));
+      const now = Date.now();
+      for (const page of sortedPages) {
+        const rawText = (page.text || page.markdown || "").trim();
+        const markdown = (page.markdown || "").trim();
+        if (!rawText && !markdown) continue;
+        await db2.insert(pageTextCache).values({
+          bookId: input.bookId,
+          page: page.page,
+          text: rawText || markdown,
+          fetchCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+        if (rawText) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: page.page,
+            questionType: "page_raw_text",
+            response: rawText,
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: rawText, updatedAt: now } });
+        }
+        if (markdown) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: page.page,
+            questionType: "page_markdown",
+            response: markdown,
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: markdown, updatedAt: now } });
+        }
+        importedPages++;
+      }
+
+      await db2.update(smartBooks).set({
+        extractedText: fullText,
+        pageIndex: pageIndex as any,
+        totalPages: Math.max(book.totalPages || 0, ...sortedPages.map(page => page.page)),
+      }).where(eq(smartBooks.id, input.bookId));
+    }
+
+    await db2.update(smartBooks).set({
+      processingStatus: "ready",
+      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文`,
+    }).where(eq(smartBooks.id, input.bookId));
+
+    return { success: true, importedChapters, importedPages };
   }),
 
   /** 刪除章節 */
