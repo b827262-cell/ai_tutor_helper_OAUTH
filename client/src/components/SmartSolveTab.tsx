@@ -1159,7 +1159,17 @@ function QuestionCard({
       )}
       {(showAnswer || hasAnswered) && displayResult && (
         <div className="space-y-2 border-t pt-3">
-{/* 解析已隱藏：讓同學直接看 PDF */}
+          {/* 解析（選擇題/申論題通用） */}
+          {displayResult.explanation && (
+            <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3">
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-1 flex items-center gap-1">
+                <BookOpen className="w-3 h-3" />解析
+              </p>
+              <div className="text-sm text-foreground prose prose-sm max-w-none dark:prose-invert prose-p:my-1.5 prose-table:text-xs prose-td:px-2 prose-td:py-1 prose-th:px-2 prose-th:py-1 prose-table:border-collapse [&_table]:w-full [&_table]:border [&_table]:border-border [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_p]:leading-relaxed [&_img]:max-w-full [&_img]:rounded [&_img]:my-2">
+                <RichTextRenderer content={displayResult.explanation} />
+              </div>
+            </div>
+          )}
           {question.questionType === "essay" && (displayResult.aiGrading || record?.aiGrading) && (
             <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3">
               <p className="text-xs font-medium text-purple-700 dark:text-purple-400 mb-1 flex items-center gap-1">
@@ -1188,29 +1198,7 @@ function QuestionCard({
 
 
 
-      {/* 對應章節按鈕（只有在 onSwitchToChapters 存在時才顯示） */}
-      {onSwitchToChapters && (
-        <div className="flex flex-col gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (chapterStartPage) onSwitchToChapters(chapterStartPage);
-            }}
-            disabled={chapterAnalyzing || !chapterTitle || !chapterStartPage}
-            className="flex-1 text-green-700 border-green-300 hover:bg-green-50 dark:text-green-400 dark:border-green-700 dark:hover:bg-green-950/20"
-          >
-            {chapterAnalyzing ? (
-              <><Loader2 className="w-4 h-4 mr-1 animate-spin" />分析章節中...</>
-            ) : chapterTitle ? (
-              <><MapPin className="w-4 h-4 mr-1" />回書本查看：{chapterTitle}</>
-            ) : (
-              <><MapPin className="w-4 h-4 mr-1" />對應章節（無法判斷）</>
-            )}
-          </Button>
-{/* AI 判斷依據說明已隱藏 */}
-        </div>
-      )}
+{/* 回書本查看按鈕已隱藏 */}
 
       {/* 收藏筆記 + 問AI 按鈕 */}
       <div className="flex gap-2">
