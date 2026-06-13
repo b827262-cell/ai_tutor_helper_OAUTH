@@ -162,6 +162,19 @@ type NormalizedPageImport = {
   markdown: string;
 };
 
+type PreparedChapterAidImport = {
+  chapterNumber?: number;
+  title?: string;
+  startPage?: number;
+  endPage?: number;
+  summary?: string;
+  exam_points?: string;
+  common_mistakes?: string;
+  source?: string;
+  model?: string;
+  generatedAt?: number;
+};
+
 function readPageValue(item: LocalChapterImport, start: boolean) {
   const value = start
     ? item.startPage ?? item.start_page ?? item.pageStart ?? item.page_start
@@ -184,6 +197,13 @@ function extractLocalPages(payload: unknown): LocalPageImport[] {
   const candidates = [source.pages, source.page_items, source.pageItems, source.files];
   const found = candidates.find(Array.isArray);
   return (found || []) as LocalPageImport[];
+}
+
+function extractPreparedChapterAids(payload: unknown): PreparedChapterAidImport[] {
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const found = source.preparedChapterAids ?? source.prepared_chapter_aids ?? source.chapterAids;
+  return Array.isArray(found) ? found as PreparedChapterAidImport[] : [];
 }
 
 function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
@@ -243,10 +263,11 @@ function ChapterJsonImportDialog({
   open: boolean;
   isPending: boolean;
   onClose: () => void;
-  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], replaceExisting: boolean) => void;
+  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void;
 }) {
   const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
   const [pages, setPages] = useState<NormalizedPageImport[]>([]);
+  const [preparedChapterAids, setPreparedChapterAids] = useState<PreparedChapterAidImport[]>([]);
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [fileName, setFileName] = useState("");
 
@@ -256,14 +277,17 @@ function ChapterJsonImportDialog({
       const payload = JSON.parse(await file.text());
       const normalized = normalizeLocalChapters(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
+      const prepared = extractPreparedChapterAids(payload);
       if (normalized.length === 0 && normalizedPages.length === 0) throw new Error("JSON 裡沒有 chapters 或 pages 陣列");
       setChapters(normalized);
       setPages(normalizedPages);
+      setPreparedChapterAids(prepared);
       setFileName(file.name);
-      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容`);
+      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容`);
     } catch (error) {
       setChapters([]);
       setPages([]);
+      setPreparedChapterAids([]);
       toast.error(error instanceof Error ? error.message : "JSON 格式無法解析");
     }
   };
@@ -290,7 +314,7 @@ function ChapterJsonImportDialog({
             <div className="rounded-md border bg-slate-50 p-3 text-sm text-slate-700">
               <div className="font-medium">{fileName}</div>
               <div className="mt-1 text-xs text-slate-500">
-                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）
+                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）；{preparedChapterAids.length} 章預生成內容
               </div>
             </div>
           )}
@@ -323,7 +347,7 @@ function ChapterJsonImportDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
-          <Button onClick={() => onImport(chapters, pages, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0) || isPending}>
+          <Button onClick={() => onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0) || isPending}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             匯入
           </Button>
@@ -645,7 +669,7 @@ function ChapterEditor({
     onSuccess: (result) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       setShowChapterImportDialog(false);
-      toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文`);
+      toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文、${result.importedPreparedAids ?? 0} 筆預生成快取`);
     },
     onError: (err) => toast.error(`匯入失敗：${err.message}`),
   });
@@ -1170,10 +1194,11 @@ function ChapterEditor({
         open={showChapterImportDialog}
         isPending={importLocalPackage.isPending}
         onClose={() => setShowChapterImportDialog(false)}
-        onImport={(chaptersToImport, pagesToImport, replaceExisting) => importLocalPackage.mutate({
+        onImport={(chaptersToImport, pagesToImport, preparedChapterAids, replaceExisting) => importLocalPackage.mutate({
           bookId,
           chapters: chaptersToImport,
           pages: pagesToImport,
+          preparedChapterAids,
           replaceExistingChapters: replaceExisting,
         })}
       />

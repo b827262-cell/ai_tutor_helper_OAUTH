@@ -46,6 +46,7 @@ class SmartBookPreprocessGui:
         self.task_pages_var = tk.BooleanVar(value=True)
         self.task_questions_var = tk.BooleanVar(value=False)
         self.task_examples_var = tk.BooleanVar(value=False)
+        self.task_chapter_aids_var = tk.BooleanVar(value=False)
         self.task_export_var = tk.BooleanVar(value=True)
         self.save_page_images_var = tk.BooleanVar(value=True)
 
@@ -80,9 +81,9 @@ class SmartBookPreprocessGui:
 
         tasks = ttk.LabelFrame(self.root, text="任務", padding=12)
         tasks.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 8))
-        for col in range(8):
+        for col in range(9):
             tasks.columnconfigure(col, weight=0)
-        tasks.columnconfigure(8, weight=1)
+        tasks.columnconfigure(9, weight=1)
 
         ttk.Label(tasks, text="書本類型").grid(row=0, column=0, sticky="w")
         type_combo = ttk.Combobox(
@@ -98,16 +99,17 @@ class SmartBookPreprocessGui:
         ttk.Checkbutton(tasks, text="拆章節 / 頁碼 / TXT / MD", variable=self.task_pages_var).grid(row=0, column=2, padx=(0, 14), sticky="w")
         ttk.Checkbutton(tasks, text="拆解題目", variable=self.task_questions_var, command=self._sync_example_state).grid(row=0, column=3, padx=(0, 14), sticky="w")
         ttk.Checkbutton(tasks, text="產生例題解析", variable=self.task_examples_var, command=self._sync_question_state).grid(row=0, column=4, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="產生 Manus 匯入包", variable=self.task_export_var).grid(row=0, column=5, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="產生本章重點", variable=self.task_chapter_aids_var).grid(row=0, column=5, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="產生 Manus 匯入包", variable=self.task_export_var).grid(row=0, column=6, padx=(0, 14), sticky="w")
 
-        ttk.Label(tasks, text="拆題模式").grid(row=0, column=6, sticky="w")
+        ttk.Label(tasks, text="拆題模式").grid(row=0, column=7, sticky="w")
         ttk.Combobox(
             tasks,
             textvariable=self.question_mode_var,
             values=["auto", "mcq", "essay"],
             state="readonly",
             width=8,
-        ).grid(row=0, column=7, padx=(8, 0), sticky="w")
+        ).grid(row=0, column=8, padx=(8, 0), sticky="w")
 
         settings = ttk.LabelFrame(self.root, text="設定", padding=12)
         settings.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 8))
@@ -174,17 +176,20 @@ class SmartBookPreprocessGui:
             self.task_pages_var.set(True)
             self.task_questions_var.set(True)
             self.task_examples_var.set(True)
+            self.task_chapter_aids_var.set(False)
             self.task_export_var.set(True)
             self.save_page_images_var.set(True)
         elif kind == "textbook":
             self.task_pages_var.set(True)
             self.task_questions_var.set(False)
             self.task_examples_var.set(False)
+            self.task_chapter_aids_var.set(True)
             self.task_export_var.set(True)
         else:
             self.task_pages_var.set(True)
             self.task_questions_var.set(True)
             self.task_examples_var.set(False)
+            self.task_chapter_aids_var.set(True)
             self.task_export_var.set(True)
             self.save_page_images_var.set(True)
 
@@ -275,8 +280,13 @@ class SmartBookPreprocessGui:
                 "\n[例題解析] 已保留任務勾選。下一步可接 Qwen 批次詳解，輸入來源為本次 questions.json。\n",
             )
 
-        if self.task_export_var.get() and self.last_run_dir and not self.stop_requested:
-            return self._export_package(title)
+        if (self.task_export_var.get() or self.task_chapter_aids_var.get()) and self.last_run_dir and not self.stop_requested:
+            code = self._export_package(title)
+            if code != 0:
+                return code
+            if self.task_chapter_aids_var.get() and not self.stop_requested:
+                return self._generate_chapter_aids()
+            return 0
 
         self.root.after(0, self._append, f"\n[done] run folder: {self.last_run_dir}\n")
         return 0
@@ -356,6 +366,21 @@ class SmartBookPreprocessGui:
             self.completed_packages.append(package)
             self.root.after(0, self._append, f"[package] {package}\n")
         return code
+
+    def _generate_chapter_aids(self) -> int:
+        if not self.last_run_dir:
+            return 0
+        cmd = [
+            sys.executable,
+            "generate_chapter_aids.py",
+            str(self.last_run_dir),
+            "--timeout",
+            str(int(self.timeout_var.get())),
+            "--sleep",
+            str(int(self.sleep_var.get())),
+        ]
+        self.root.after(0, self._append, f"\n[chapter aids] 本章重點 / 考點 / 易錯提醒\n> {self._format_cmd(cmd)}\n\n")
+        return self._run_command(cmd)
 
     def _run_command(self, cmd: list[str]) -> int:
         try:

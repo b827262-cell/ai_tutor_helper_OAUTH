@@ -2324,6 +2324,7 @@ export const smartBookAdminRouter = router({
       title: z.string().min(1),
       startPage: z.number().min(1),
       endPage: z.number().min(1).optional(),
+      summary: z.string().optional().nullable(),
       sortOrder: z.number().optional(),
       tocCode: z.string().optional().nullable(),
       isEnabled: z.boolean().optional(),
@@ -2332,6 +2333,7 @@ export const smartBookAdminRouter = router({
         title: z.string().min(1),
         startPage: z.number().min(1).optional(),
         endPage: z.number().min(1).optional(),
+        summary: z.string().optional().nullable(),
         sortOrder: z.number().optional(),
         tocCode: z.string().optional().nullable(),
         isEnabled: z.boolean().optional(),
@@ -2441,6 +2443,18 @@ export const smartBookAdminRouter = router({
       text: z.string().optional().default(""),
       markdown: z.string().optional().default(""),
     })).optional().default([]),
+    preparedChapterAids: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().optional(),
+      startPage: z.number().optional(),
+      endPage: z.number().optional(),
+      summary: z.string().optional(),
+      exam_points: z.string().optional(),
+      common_mistakes: z.string().optional(),
+      source: z.string().optional(),
+      model: z.string().optional(),
+      generatedAt: z.number().optional(),
+    })).optional().default([]),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2455,6 +2469,20 @@ export const smartBookAdminRouter = router({
     }
 
     let importedChapters = 0;
+    const preparedAidByKey = new Map<string, typeof input.preparedChapterAids[number]>();
+    for (const aid of input.preparedChapterAids) {
+      const key = `${aid.chapterNumber ?? ""}|${aid.startPage ?? ""}|${(aid.title ?? "").trim()}`;
+      preparedAidByKey.set(key, aid);
+      if (aid.title) preparedAidByKey.set(`title|${aid.title.trim()}`, aid);
+      if (aid.chapterNumber) preparedAidByKey.set(`chapter|${aid.chapterNumber}`, aid);
+    }
+    const findPreparedAid = (chapter: { chapterNumber?: number; startPage: number; title: string }) => {
+      return preparedAidByKey.get(`${chapter.chapterNumber ?? ""}|${chapter.startPage ?? ""}|${chapter.title.trim()}`)
+        ?? preparedAidByKey.get(`title|${chapter.title.trim()}`)
+        ?? (chapter.chapterNumber ? preparedAidByKey.get(`chapter|${chapter.chapterNumber}`) : undefined);
+    };
+    const importedPreparedAids: Array<{ page: number; summary?: string; examPoints?: string; commonMistakes?: string }> = [];
+
     if (input.chapters.length > 0) {
       if (input.replaceExistingChapters) {
         await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
@@ -2477,12 +2505,14 @@ export const smartBookAdminRouter = router({
       });
 
       for (const chapter of normalizedChapters) {
+        const preparedAid = findPreparedAid(chapter);
         const [chapterResult] = await db2.insert(smartBookChapters).values({
           bookId: input.bookId,
           chapterNumber: chapter.chapterNumber,
           title: chapter.title.trim(),
           startPage: chapter.startPage,
           endPage: chapter.endPage,
+          summary: chapter.summary ?? preparedAid?.summary ?? null,
           sortOrder: nextSortOrder++,
           parentChapterId: null,
           tocCode: chapter.tocCode ?? null,
@@ -2490,6 +2520,14 @@ export const smartBookAdminRouter = router({
         });
         importedChapters++;
         const parentChapterId = (chapterResult as any).insertId;
+        if (preparedAid) {
+          importedPreparedAids.push({
+            page: chapter.startPage,
+            summary: preparedAid.summary,
+            examPoints: preparedAid.exam_points,
+            commonMistakes: preparedAid.common_mistakes,
+          });
+        }
 
         for (let sectionIndex = 0; sectionIndex < (chapter.sections ?? []).length; sectionIndex++) {
           const section = chapter.sections![sectionIndex];
@@ -2502,12 +2540,37 @@ export const smartBookAdminRouter = router({
             title: section.title.trim(),
             startPage: sectionStart,
             endPage: Math.max(sectionStart, sectionEnd),
+            summary: section.summary ?? null,
             sortOrder: nextSortOrder++,
             parentChapterId,
             tocCode: section.tocCode ?? null,
             isEnabled: section.isEnabled === false ? 0 : 1,
           });
           importedChapters++;
+        }
+      }
+    }
+
+    let importedPreparedAidCaches = 0;
+    if (importedPreparedAids.length > 0) {
+      const now = Date.now();
+      for (const aid of importedPreparedAids) {
+        const cacheItems = [
+          { type: "summary", content: aid.summary },
+          { type: "exam_points", content: aid.examPoints },
+          { type: "example", content: aid.commonMistakes },
+        ].filter(item => item.content?.trim());
+        for (const item of cacheItems) {
+          await db2.insert(pageAiResponseCache).values({
+            bookId: input.bookId,
+            page: aid.page,
+            questionType: item.type,
+            response: item.content!.trim(),
+            hitCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          }).onDuplicateKeyUpdate({ set: { response: item.content!.trim(), updatedAt: now } });
+          importedPreparedAidCaches++;
         }
       }
     }
@@ -2579,7 +2642,7 @@ export const smartBookAdminRouter = router({
       processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文`,
     }).where(eq(smartBooks.id, input.bookId));
 
-    return { success: true, importedChapters, importedPages };
+    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches };
   }),
 
   /** 刪除章節 */

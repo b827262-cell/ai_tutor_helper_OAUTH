@@ -51,6 +51,7 @@ def main() -> int:
 
     pages = load_pages(run_dir)
     chapters = build_chapters(analysis.get("toc_sections") or [], pages)
+    prepared_chapter_aids = load_prepared_chapter_aids(run_dir)
     page_items = []
     for page in pages:
         page_number = int(page["page"])
@@ -92,12 +93,14 @@ def main() -> int:
         },
         "chapters": chapters,
         "pages": page_items,
+        "preparedChapterAids": prepared_chapter_aids,
     }
     write_json(output_dir / "smart_book_package.json", package)
 
     print(f"Exported: {output_dir}")
     print(f"Pages: {len(page_items)}")
     print(f"Chapters: {len(chapters)}")
+    print(f"Prepared chapter aids: {len(prepared_chapter_aids)}")
     print(f"Upload this file in Manus: {output_dir / 'smart_book_package.json'}")
     return 0
 
@@ -139,6 +142,25 @@ def load_pages(run_dir: Path) -> List[Dict[str, object]]:
         page_number = int(page_txt.stem.split("_")[-1])
         pages.append({"page": page_number, "text": page_txt.read_text(encoding="utf-8")})
     return pages
+
+
+def load_prepared_chapter_aids(run_dir: Path) -> List[Dict[str, object]]:
+    candidates = [
+        run_dir / "smart_book_package" / "prepared_chapter_aids.json",
+        run_dir / "prepared_chapter_aids.json",
+    ]
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            data = read_json(path)
+        except Exception:
+            continue
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict) and not item.get("error")]
+        if isinstance(data, dict) and isinstance(data.get("preparedChapterAids"), list):
+            return [item for item in data["preparedChapterAids"] if isinstance(item, dict) and not item.get("error")]
+    return []
 
 
 def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
