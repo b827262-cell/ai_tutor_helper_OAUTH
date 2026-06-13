@@ -4970,6 +4970,7 @@ function UploadBookDialog({
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [converting, setConverting] = useState(false);
+  const [confirmPdfOnlyUpload, setConfirmPdfOnlyUpload] = useState(false);
   const [cachedPdfBase64, setCachedPdfBase64] = useState('');
   const [cachedFileName, setCachedFileName] = useState('');
   // 新流程：S3 URL 快取（取代 base64 傳輸，解決 Cloud Run 超時問題）
@@ -5243,6 +5244,7 @@ function UploadBookDialog({
     setCachedPdfUrl(''); setCachedTempKey(''); setUploadProgress('');
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
+    setConfirmPdfOnlyUpload(false);
     setTocImages([]); setAnalyzingToc(false); setTocAnalyzed(false);
     setParentMarkers(new Set());
     setHasChapterLayer(false);
@@ -6315,7 +6317,7 @@ function UploadBookDialog({
               )}
               <Button
                 variant="outline"
-                onClick={handleCreatePdfOnlyBook}
+                onClick={() => setConfirmPdfOnlyUpload(true)}
                 disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}
               >
                 {(converting || createPdfBookWithoutAi.isPending) ? (
@@ -6357,6 +6359,28 @@ function UploadBookDialog({
             </>
           )}
         </DialogFooter>
+        <AlertDialog open={confirmPdfOnlyUpload} onOpenChange={setConfirmPdfOnlyUpload}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>只建立 PDF 書本？</AlertDialogTitle>
+              <AlertDialogDescription>
+                這會立刻上傳 PDF 並建立書本，但不會執行 AI 偵測大綱。建立後請進入書本頁，使用「匯入 JSON」上傳本地產生的 smart_book_package.json。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={converting || createPdfBookWithoutAi.isPending}>取消</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmPdfOnlyUpload(false);
+                  handleCreatePdfOnlyBook();
+                }}
+                disabled={converting || createPdfBookWithoutAi.isPending}
+              >
+                確認上傳 PDF
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
