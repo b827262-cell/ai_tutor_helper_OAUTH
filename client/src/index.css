@@ -412,6 +412,19 @@ body {
   margin: 0.25em 0;
 }
 
+/* 統一標題字體大小，避免 AI 生成的 h1/h2/h3 顯示過大 */
+.rich-text-content h1,
+.rich-text-content h2,
+.rich-text-content h3,
+.rich-text-content h4,
+.rich-text-content h5,
+.rich-text-content h6 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0.25em 0;
+  line-height: 1.5;
+}
+
 .rich-text-content div[style*="display:flex"],
 .rich-text-content div[style*="display: flex"] {
   display: flex !important;

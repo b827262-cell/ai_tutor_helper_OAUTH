@@ -3834,6 +3834,31 @@ export const smartSolveStudentRouter = router({
     }),
 
 
+  /** 重考前清除作答紀錄（清除指定場次的所有作答，讓題目回到未作答狀態） */
+  resetTimedAnswers: protectedProcedure
+    .input(z.object({
+      sessionIds: z.array(z.number()).min(1),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 取得這些場次的所有題目 ID
+      const questions = await db2
+        .select({ id: smartSolveQuestions.id })
+        .from(smartSolveQuestions)
+        .where(inArray(smartSolveQuestions.sessionId, input.sessionIds));
+      if (!questions.length) return { deleted: 0 };
+      const questionIds = questions.map(q => q.id);
+      // 刪除該使用者在這些題目上的作答紀錄
+      const { rowsAffected } = await db2
+        .delete(smartSolveRecords)
+        .where(and(
+          eq(smartSolveRecords.userId, ctx.user.id),
+          inArray(smartSolveRecords.questionId, questionIds),
+        ));
+      return { deleted: rowsAffected ?? 0 };
+    }),
+
   /** 當找不到考題時，AI 根據章節標題和頁面內容生成可能考點 */
   generateExamPoints: protectedProcedure
     .input(z.object({

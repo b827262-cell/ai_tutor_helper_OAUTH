@@ -92,7 +92,7 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       // 避免表格中的 $ 符號（如 $3,000,000）被誤判為 LaTeX 公式
       const hasComplexHtml = /<(table|tr|td|th|tbody|thead|tfoot|colgroup|col)\b/i.test(processedContent);
       if (hasComplexHtml) {
-        return <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: processedContent }} />;
+        return <div className="rich-text-content" dangerouslySetInnerHTML={{ __html: processedContent }} />;
       }
       
       // 步驟 2：預處理：自動識別並包裹 LaTeX 語法

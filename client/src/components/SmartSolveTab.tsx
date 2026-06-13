@@ -1533,6 +1533,19 @@ function TimedPracticeView({
 
   const saveTimedRecord = trpc.smartSolveStudent.saveTimedRecord.useMutation();
   const [recordSaved, setRecordSaved] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const resetTimedAnswers = trpc.smartSolveStudent.resetTimedAnswers.useMutation();
+
+  const handleRetake = async () => {
+    setIsResetting(true);
+    try {
+      await resetTimedAnswers.mutateAsync({ sessionIds });
+    } catch (e) {
+      // 即使清除失敗也繼續重考
+    }
+    setIsResetting(false);
+    onRetake?.();
+  };
 
   // 倒數計時
   useEffect(() => {
@@ -1670,8 +1683,8 @@ function TimedPracticeView({
           <Button variant="outline" onClick={onBack} className="w-full">
             <ChevronLeft className="w-4 h-4 mr-2" />返回場次
           </Button>
-          <Button onClick={onRetake} className="w-full bg-orange-500 hover:bg-orange-600 text-white">
-            <RotateCcw className="w-4 h-4 mr-2" />重考
+          <Button onClick={handleRetake} disabled={isResetting} className="w-full bg-orange-500 hover:bg-orange-600 text-white">
+            {isResetting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />重設中...</> : <><RotateCcw className="w-4 h-4 mr-2" />重考</>}
           </Button>
         </div>
       </div>
