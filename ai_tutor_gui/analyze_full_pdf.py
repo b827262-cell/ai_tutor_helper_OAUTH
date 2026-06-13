@@ -8,6 +8,7 @@ question JSON. If the run is interrupted, run the same command again with
 """
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -25,6 +26,8 @@ from modules.question_parser import parse_questions
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = APP_DIR / "full_pdf_analysis_outputs"
+HTML_TR_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
+HTML_TD_RE = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", re.IGNORECASE | re.DOTALL)
 TOC_LINE_RE = re.compile(r"^\s*(?P<title>.+?)\s*(?:\.{2,}|…+|\s{2,})\s*(?P<page>(?:\d\s*){1,4})\s*$")
 
 
@@ -354,39 +357,142 @@ def annotate_question_pages(questions: List[Dict[str, object]], pages: List[Dict
 def extract_toc_sections(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
     sections: List[Dict[str, object]] = []
     seen = set()
+    table_toc_pages = find_table_toc_pages(pages)
 
     for page in pages:
         text = page.get("text") or ""
+        page_number = page.get("page_number")
+        if int(page_number or 0) in table_toc_pages:
+            for title, page_label in extract_toc_table_rows(str(text)):
+                add_toc_section(sections, seen, title, page_label, page_number)
         for raw_line in str(text).splitlines():
             line = normalize_toc_line(raw_line)
             match = TOC_LINE_RE.match(line)
             if not match:
                 continue
+            add_toc_section(sections, seen, match.group("title"), match.group("page"), page.get("page_number"))
 
-            title = clean_toc_title(match.group("title"))
-            printed_page_raw = re.sub(r"\s+", "", match.group("page"))
-            if not title or not printed_page_raw.isdigit():
-                continue
-
-            printed_page = int(printed_page_raw)
-            if printed_page <= 0 or len(title) < 4 or len(title) > 80:
-                continue
-            if re.match(r"^\d{1,3}[\.\)]", title):
-                continue
-
-            key = (title, printed_page)
-            if key in seen:
-                continue
-            seen.add(key)
-            sections.append({
-                "title": title,
-                "source_label": title,
-                "printed_page_start": printed_page,
-                "toc_page": page.get("page_number"),
-            })
-
-    sections.sort(key=lambda item: int(item["printed_page_start"]))
+    resolve_toc_pdf_pages(sections, pages)
+    sections.sort(key=lambda item: int(item.get("_sort_key") or item.get("pdf_page_start") or item.get("printed_page_start") or 0))
+    for section in sections:
+        section.pop("_sort_key", None)
     return sections
+
+
+def find_table_toc_pages(pages: List[Dict[str, object]]) -> set[int]:
+    marker_pages = []
+    available_pages = []
+    for page in pages:
+        try:
+            page_number = int(page.get("page_number") or 0)
+        except Exception:
+            continue
+        text = str(page.get("text") or "")
+        available_pages.append(page_number)
+        if re.search(r"CONTENTS|目\s*錄|目录", text, re.IGNORECASE):
+            marker_pages.append(page_number)
+    if marker_pages:
+        start = min(marker_pages)
+        return {page for page in available_pages if start <= page <= start + 4}
+    return {page for page in available_pages if page <= 5}
+
+
+def extract_toc_table_rows(text: str) -> List[tuple[str, str]]:
+    rows: List[tuple[str, str]] = []
+    if "<tr" not in text.lower() or "<td" not in text.lower():
+        return rows
+    for row in HTML_TR_RE.findall(text):
+        cells = [strip_html(cell) for cell in HTML_TD_RE.findall(row)]
+        if len(cells) < 2:
+            continue
+        title = cells[0]
+        page_label = cells[-1]
+        if title and page_label:
+            rows.append((title, page_label))
+    return rows
+
+
+def add_toc_section(
+    sections: List[Dict[str, object]],
+    seen: set,
+    raw_title: str,
+    raw_page_label: str,
+    toc_page: object,
+) -> None:
+    title = clean_toc_title(raw_title)
+    page_label = normalize_toc_page_label(raw_page_label)
+    if not title or not page_label:
+        return
+    if len(title) < 2 or len(title) > 100:
+        return
+    if re.match(r"^\d{1,3}[\.\)]", title):
+        return
+
+    printed_page = int(page_label) if page_label.isdigit() else None
+    sort_key = printed_page if printed_page is not None else toc_code_sort_key(page_label)
+    if sort_key <= 0:
+        return
+
+    key = (title, page_label)
+    if key in seen:
+        return
+    seen.add(key)
+
+    section: Dict[str, object] = {
+        "title": title,
+        "source_label": title,
+        "toc_page": toc_page,
+        "toc_code": page_label,
+        "_sort_key": sort_key,
+    }
+    if printed_page is not None:
+        section["printed_page_start"] = printed_page
+    sections.append(section)
+
+
+def resolve_toc_pdf_pages(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> None:
+    if not sections:
+        return
+    searchable_pages = [
+        (int(page.get("page_number") or 0), str(page.get("text") or ""))
+        for page in pages
+        if page.get("success") and page.get("text")
+    ]
+    max_toc_page = max((int(section.get("toc_page") or 0) for section in sections), default=0)
+    for section in sections:
+        code = str(section.get("toc_code") or "").strip()
+        if not code or code.isdigit():
+            continue
+        pattern = re.compile(rf"(?<!\d){re.escape(code)}(?!\d)")
+        for page_number, text in searchable_pages:
+            if page_number <= max_toc_page:
+                continue
+            if pattern.search(text):
+                section["pdf_page_start"] = page_number
+                break
+
+
+def strip_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def normalize_toc_page_label(value: str) -> str:
+    value = strip_html(value)
+    value = value.replace("－", "-").replace("—", "-").replace("–", "-")
+    value = re.sub(r"\s+", "", value)
+    match = re.search(r"\d{1,3}(?:-\d{1,3})?|\d{1,4}", value)
+    return match.group(0) if match else ""
+
+
+def toc_code_sort_key(code: str) -> int:
+    parts = [int(part) for part in re.findall(r"\d+", code)]
+    if not parts:
+        return 0
+    if len(parts) == 1:
+        return parts[0]
+    return parts[0] * 10000 + parts[1]
 
 
 def normalize_toc_line(line: str) -> str:

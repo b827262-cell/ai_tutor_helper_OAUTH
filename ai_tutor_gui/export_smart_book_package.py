@@ -50,7 +50,8 @@ def main() -> int:
         directory.mkdir(parents=True, exist_ok=True)
 
     pages = load_pages(run_dir)
-    chapters = build_chapters(analysis.get("toc_sections") or [], pages)
+    toc_sections = analysis.get("toc_sections") or infer_toc_sections_from_pages(pages)
+    chapters = build_chapters(toc_sections, pages)
     prepared_chapter_aids = load_prepared_chapter_aids(run_dir)
     page_items = []
     for page in pages:
@@ -163,6 +164,22 @@ def load_prepared_chapter_aids(run_dir: Path) -> List[Dict[str, object]]:
     return []
 
 
+def infer_toc_sections_from_pages(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
+    try:
+        from analyze_full_pdf import extract_toc_sections
+    except Exception:
+        return []
+    analysis_pages = [
+        {
+            "page_number": int(page["page"]),
+            "success": True,
+            "text": str(page.get("text") or ""),
+        }
+        for page in pages
+    ]
+    return extract_toc_sections(analysis_pages)
+
+
 def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
     if not sections:
         return []
@@ -176,11 +193,16 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
         title = str(section.get("title") or section.get("source_label") or "").strip()
         if not title:
             continue
-        start = int(section.get("pdf_page_start") or section.get("startPage") or section.get("printed_page_start") or min_page)
+        start_raw = section.get("pdf_page_start") or section.get("startPage") or section.get("printed_page_start")
+        start = int(start_raw) if start_raw else available_pages[min(index, len(available_pages) - 1)]
         next_section = sections[index + 1] if index + 1 < len(sections) else None
         next_start = None
         if next_section:
-            next_start = int(next_section.get("pdf_page_start") or next_section.get("startPage") or next_section.get("printed_page_start") or 0)
+            next_start_raw = next_section.get("pdf_page_start") or next_section.get("startPage") or next_section.get("printed_page_start")
+            if next_start_raw:
+                next_start = int(next_start_raw)
+            else:
+                next_start = available_pages[min(index + 1, len(available_pages) - 1)]
         end = int(section.get("pdf_page_end") or section.get("endPage") or ((next_start - 1) if next_start else max_page))
         start = clamp(start, min_page, max_page)
         end = clamp(max(start, end), min_page, max_page)
