@@ -6,6 +6,7 @@ import { getDb, deductUserCredits, addUserCredits } from "../db";
 import {
   smartBooks,
   smartBookChapters,
+  smartBookSettings,
   smartBookVerifications,
   smartBookConversations,
   smartBookProgress,
@@ -10452,6 +10453,16 @@ export const smartBookStudentRouter = router({
 
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    const [bookSettings] = await db2.select({ noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled })
+      .from(smartBookSettings)
+      .where(eq(smartBookSettings.bookId, input.bookId))
+      .limit(1);
+    const freeAskEnabled = (bookSettings?.noteAskTeacherEnabled ?? 1) !== 0;
+    const isFreeAskRequest = !!input.imageUrl || input.isReviewMode || (!input.isInitial && !input.isStartButton && !input.isGuidedMode);
+    if (!freeAskEnabled && isFreeAskRequest) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "此書本已關閉自由提問與圖片提問，請使用預生成學習內容。" });
+    }
 
     // 取得書本對應助教的專業類科（subjectFocus）
     let subjectFocus: string | null = null;

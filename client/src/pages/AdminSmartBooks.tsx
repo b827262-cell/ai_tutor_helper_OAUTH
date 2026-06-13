@@ -4250,8 +4250,11 @@ function BookSettingsDialog({
                 {/* 智能筆記子功能開關 */}
                 {key === 'showNote' && (tabConfig['showNote'] ?? true) && (
                   <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-green-700">💬 還是想問老師？</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs text-green-700">💬 自由提問 / 圖片提問</span>
+                        <p className="text-[11px] text-green-600 mt-0.5">關閉後學生只能使用預生成內容按鈕，不能自行輸入問題或上傳圖片</p>
+                      </div>
                       <Switch
                         checked={noteAskTeacherEnabled}
                         onCheckedChange={setNoteAskTeacherEnabled}
