@@ -2,7 +2,7 @@
  * 智能題庫管理後台
  * 功能：解題書上傳 → AI 場次偵測 → 題目拆解 → 審核
  */
-import React, { useState, useRef, useEffect, Suspense } from "react";
+import React, { useState, useRef, useEffect, useMemo, Suspense } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
