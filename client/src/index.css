@@ -377,3 +377,45 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
+
+/* ==================== RichTextRenderer 表格樣式 ==================== */
+.rich-text-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.9em;
+  overflow: auto;
+  display: table;
+}
+
+.rich-text-content table td,
+.rich-text-content table th {
+  border: 1px solid hsl(var(--border));
+  padding: 4px 8px;
+  vertical-align: top;
+  min-width: 40px;
+}
+
+.rich-text-content table th {
+  background: hsl(var(--muted));
+  font-weight: 600;
+  text-align: left;
+}
+
+.rich-text-content table td[style*="text-align:right"],
+.rich-text-content table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rich-text-content p {
+  margin: 0.25em 0;
+}
+
+.rich-text-content div[style*="display:flex"],
+.rich-text-content div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}

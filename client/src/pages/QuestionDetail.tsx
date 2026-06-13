@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle, XCircle, Lightbulb, Coins, Lock } from "lucide-react";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 export default function QuestionDetail() {
   const { user } = useAuth();
@@ -236,7 +237,7 @@ export default function QuestionDetail() {
                   <Lightbulb className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <h3 className="font-semibold mb-1">解析</h3>
-                    <p className="text-sm whitespace-pre-wrap">{question.explanation}</p>
+                    <RichTextRenderer content={question.explanation} className="text-sm" />
                   </div>
                 </div>
               </div>

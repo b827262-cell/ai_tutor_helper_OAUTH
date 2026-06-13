@@ -28,6 +28,7 @@ import {
 import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight, FileText, Columns } from "lucide-react";
 const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import RichTextEditor from "@/components/RichTextEditor";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 // =============================================
 // 題庫集列表
@@ -879,7 +880,7 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                           {/* 隱藏標記 */}
                           {isHidden && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 text-gray-600 font-medium">🚫 已隱藏</span>}
                         </div>
-                        <p className="text-sm mb-2 whitespace-pre-wrap">{q.question}</p>
+                        <RichTextRenderer content={q.question || ''} className="text-sm mb-2" />
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                           {opts.map((opt, i) => (
                             <div
@@ -891,7 +892,10 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                           ))}
                         </div>
                         {q.explanation && (
-                          <p className="text-xs text-muted-foreground mt-2 border-t pt-2">💡 {q.explanation}</p>
+                          <div className="text-xs text-muted-foreground mt-2 border-t pt-2">
+                            <span className="font-medium">💡 解析：</span>
+                            <RichTextRenderer content={q.explanation} className="text-xs mt-1" />
+                          </div>
                         )}
                         {/* 就地編輯 sourceLabel */}
                         <div className="mt-2 pt-2 border-t flex items-center gap-2">

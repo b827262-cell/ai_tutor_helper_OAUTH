@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Loader2, CheckCircle2, XCircle, Brain, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 interface PracticeQuestionsProps {
   conversationId?: number;
@@ -227,10 +228,10 @@ export function PracticeQuestions({ conversationId, mode, pdfId }: PracticeQuest
               {currentQuestion.correctAnswer}
             </p>
             {currentQuestion.explanation && (
-              <p className="text-sm text-gray-600">
+              <div className="text-sm text-gray-600">
                 <strong>解析：</strong>
-                {currentQuestion.explanation}
-              </p>
+                <RichTextRenderer content={currentQuestion.explanation} className="text-sm mt-1" />
+              </div>
             )}
           </div>
         )}

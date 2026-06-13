@@ -30,6 +30,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 // ==================== 素材管理 Tab ====================
 function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: number) => void }) {
@@ -2361,7 +2362,8 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                       ))}
                     </div>
                     <div className="pl-6 text-xs text-muted-foreground bg-blue-50 rounded p-2">
-                      💡 {q.explanation}
+                      <span className="font-medium">💡 解析：</span>
+                      <RichTextRenderer content={q.explanation || ''} className="text-xs mt-1" />
                     </div>
                     <div className="pl-6">
                       <Badge variant="outline" className="text-xs">
@@ -4680,7 +4682,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                                   {q.correctAnswer && (
                                     <div className="mt-2 p-2 bg-green-50 dark:bg-green-950/20 rounded text-xs">
                                       <p className="font-medium text-green-700 dark:text-green-400 mb-1">參考答案：</p>
-                                      <p className="text-muted-foreground whitespace-pre-wrap">{q.correctAnswer}</p>
+                                      <RichTextRenderer content={q.correctAnswer || ''} className="text-xs text-muted-foreground" />
                                     </div>
                                   )}
                                 </div>

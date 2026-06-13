@@ -16,6 +16,7 @@ import { AlertCircle, CheckCircle, AlertTriangle, Edit, Save, X, Trash2, ArrowUp
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ImageUploader } from "./ImageUploader";
+import { RichTextRenderer } from "./RichTextRenderer";
 
 interface PreviewQuestion {
   number: string;
@@ -582,15 +583,15 @@ export function QuestionPreviewDialog({
                       <>
                         <div className="text-sm">
                           <strong>題目：</strong>
-                          <span className="whitespace-pre-wrap question-text">{q.question || <span className="text-red-500">（題目內容為空）</span>}</span>
+                          {q.question ? <RichTextRenderer content={q.question} className="question-text" /> : <span className="text-red-500">（題目內容為空）</span>}
                         </div>
 
                         {q.type === "multiple_choice" && (
                           <div className="text-sm space-y-1">
-                            {q.optionA && <div><strong>A.</strong> <span className="whitespace-pre-wrap option-text">{q.optionA}</span></div>}
-                            {q.optionB && <div><strong>B.</strong> <span className="whitespace-pre-wrap option-text">{q.optionB}</span></div>}
-                            {q.optionC && <div><strong>C.</strong> <span className="whitespace-pre-wrap option-text">{q.optionC}</span></div>}
-                            {q.optionD && <div><strong>D.</strong> <span className="whitespace-pre-wrap option-text">{q.optionD}</span></div>}
+                            {q.optionA && <div><strong>A.</strong> <RichTextRenderer content={q.optionA} className="inline option-text" /></div>}
+                            {q.optionB && <div><strong>B.</strong> <RichTextRenderer content={q.optionB} className="inline option-text" /></div>}
+                            {q.optionC && <div><strong>C.</strong> <RichTextRenderer content={q.optionC} className="inline option-text" /></div>}
+                            {q.optionD && <div><strong>D.</strong> <RichTextRenderer content={q.optionD} className="inline option-text" /></div>}
                             {q.correctAnswer && (
                               <div className="text-green-600">
                                 <strong>答案：</strong>{q.correctAnswer}
@@ -627,7 +628,7 @@ export function QuestionPreviewDialog({
                             {q.explanation ? (
                               <div>
                                 <strong className="text-green-600">答案解析：</strong>
-                                <div className="mt-1 text-gray-700 whitespace-pre-wrap">{q.explanation}</div>
+                                <div className="mt-1 text-gray-700"><RichTextRenderer content={q.explanation || ''} className="text-sm" /></div>
                               </div>
                             ) : (
                               <div className="bg-yellow-50 border border-yellow-200 rounded p-2">
