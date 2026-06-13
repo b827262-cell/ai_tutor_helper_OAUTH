@@ -184,28 +184,38 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
     if not sections:
         return []
     available_pages = sorted(int(page["page"]) for page in pages)
-    if not available_pages:
-        return []
-    min_page = min(available_pages)
-    max_page = max(available_pages)
+    min_page = min(available_pages) if available_pages else 1
+    max_page = max(available_pages) if available_pages else 1
+
+    def resolved_page(item: Dict[str, object]) -> int:
+        raw = item.get("pdf_page_start") or item.get("startPage")
+        if raw is None and not (item.get("toc_code") or item.get("tocCode")):
+            raw = item.get("printed_page_start")
+        try:
+            return int(raw) if raw not in (None, "") else 0
+        except (TypeError, ValueError):
+            return 0
+
     chapters = []
     for index, section in enumerate(sections):
         title = str(section.get("title") or section.get("source_label") or "").strip()
         if not title:
             continue
-        start_raw = section.get("pdf_page_start") or section.get("startPage") or section.get("printed_page_start")
-        start = int(start_raw) if start_raw else available_pages[min(index, len(available_pages) - 1)]
+        start = resolved_page(section)
         next_section = sections[index + 1] if index + 1 < len(sections) else None
-        next_start = None
+        next_start = 0
         if next_section:
-            next_start_raw = next_section.get("pdf_page_start") or next_section.get("startPage") or next_section.get("printed_page_start")
-            if next_start_raw:
-                next_start = int(next_start_raw)
-            else:
-                next_start = available_pages[min(index + 1, len(available_pages) - 1)]
-        end = int(section.get("pdf_page_end") or section.get("endPage") or ((next_start - 1) if next_start else max_page))
-        start = clamp(start, min_page, max_page)
-        end = clamp(max(start, end), min_page, max_page)
+            next_start = resolved_page(next_section)
+        try:
+            raw_end = section.get("pdf_page_end") or section.get("endPage")
+            end = int(raw_end) if raw_end not in (None, "") else ((next_start - 1) if next_start > 0 else start)
+        except (TypeError, ValueError):
+            end = start
+        if start > 0:
+            start = clamp(start, min_page, max_page)
+            end = clamp(max(start, end), min_page, max_page)
+        else:
+            end = 0
         chapters.append({
             "chapterNumber": len(chapters) + 1,
             "title": title,

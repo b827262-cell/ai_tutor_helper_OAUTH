@@ -2360,8 +2360,8 @@ export const smartBookAdminRouter = router({
     chapters: z.array(z.object({
       chapterNumber: z.number().optional(),
       title: z.string().min(1),
-      startPage: z.number().min(1),
-      endPage: z.number().min(1).optional(),
+      startPage: z.number().min(0),
+      endPage: z.number().min(0).optional(),
       summary: z.string().optional().nullable(),
       sortOrder: z.number().optional(),
       tocCode: z.string().optional().nullable(),
@@ -2369,8 +2369,8 @@ export const smartBookAdminRouter = router({
       sections: z.array(z.object({
         sectionNumber: z.number().optional(),
         title: z.string().min(1),
-        startPage: z.number().min(1).optional(),
-        endPage: z.number().min(1).optional(),
+        startPage: z.number().min(0).optional(),
+        endPage: z.number().min(0).optional(),
         summary: z.string().optional().nullable(),
         sortOrder: z.number().optional(),
         tocCode: z.string().optional().nullable(),
@@ -2402,11 +2402,13 @@ export const smartBookAdminRouter = router({
 
     const normalizedChapters = input.chapters.map((chapter, index, all) => {
       const nextStart = all[index + 1]?.startPage;
-      const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+      const endPage = chapter.startPage > 0
+        ? (chapter.endPage ?? (nextStart && nextStart > 0 ? nextStart - 1 : (book.totalPages || chapter.startPage)))
+        : 0;
       return {
         ...chapter,
         chapterNumber: chapter.chapterNumber ?? index + 1,
-        endPage: Math.max(chapter.startPage, endPage),
+        endPage: chapter.startPage > 0 ? Math.max(chapter.startPage, endPage) : 0,
         sortOrder: chapter.sortOrder ?? index,
       };
     });
@@ -2430,13 +2432,15 @@ export const smartBookAdminRouter = router({
         const section = chapter.sections![sectionIndex];
         const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
         const sectionStart = section.startPage ?? chapter.startPage;
-        const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+        const sectionEnd = sectionStart > 0
+          ? (section.endPage ?? (nextSectionStart && nextSectionStart > 0 ? nextSectionStart - 1 : chapter.endPage))
+          : 0;
         await db2.insert(smartBookChapters).values({
           bookId: input.bookId,
           chapterNumber: section.sectionNumber ?? sectionIndex + 1,
           title: section.title.trim(),
           startPage: sectionStart,
-          endPage: Math.max(sectionStart, sectionEnd),
+          endPage: sectionStart > 0 ? Math.max(sectionStart, sectionEnd) : 0,
           sortOrder: nextSortOrder++,
           parentChapterId,
           tocCode: section.tocCode ?? null,
@@ -2461,16 +2465,16 @@ export const smartBookAdminRouter = router({
     chapters: z.array(z.object({
       chapterNumber: z.number().optional(),
       title: z.string().min(1),
-      startPage: z.number().min(1),
-      endPage: z.number().min(1).optional(),
+      startPage: z.number().min(0),
+      endPage: z.number().min(0).optional(),
       sortOrder: z.number().optional(),
       tocCode: z.string().optional().nullable(),
       isEnabled: z.boolean().optional(),
       sections: z.array(z.object({
         sectionNumber: z.number().optional(),
         title: z.string().min(1),
-        startPage: z.number().min(1).optional(),
-        endPage: z.number().min(1).optional(),
+        startPage: z.number().min(0).optional(),
+        endPage: z.number().min(0).optional(),
         sortOrder: z.number().optional(),
         tocCode: z.string().optional().nullable(),
         isEnabled: z.boolean().optional(),
@@ -2534,11 +2538,13 @@ export const smartBookAdminRouter = router({
       let nextSortOrder = input.replaceExistingChapters ? 0 : (existing[0]?.sortOrder ?? -1) + 1;
       const normalizedChapters = input.chapters.map((chapter, index, all) => {
         const nextStart = all[index + 1]?.startPage;
-        const endPage = chapter.endPage ?? (nextStart ? nextStart - 1 : (book.totalPages || chapter.startPage));
+        const endPage = chapter.startPage > 0
+          ? (chapter.endPage ?? (nextStart && nextStart > 0 ? nextStart - 1 : (book.totalPages || chapter.startPage)))
+          : 0;
         return {
           ...chapter,
           chapterNumber: chapter.chapterNumber ?? index + 1,
-          endPage: Math.max(chapter.startPage, endPage),
+          endPage: chapter.startPage > 0 ? Math.max(chapter.startPage, endPage) : 0,
         };
       });
 
@@ -2558,7 +2564,7 @@ export const smartBookAdminRouter = router({
         });
         importedChapters++;
         const parentChapterId = (chapterResult as any).insertId;
-        if (preparedAid) {
+        if (preparedAid && chapter.startPage > 0) {
           importedPreparedAids.push({
             page: chapter.startPage,
             summary: preparedAid.summary,
@@ -2571,13 +2577,15 @@ export const smartBookAdminRouter = router({
           const section = chapter.sections![sectionIndex];
           const nextSectionStart = chapter.sections![sectionIndex + 1]?.startPage;
           const sectionStart = section.startPage ?? chapter.startPage;
-          const sectionEnd = section.endPage ?? (nextSectionStart ? nextSectionStart - 1 : chapter.endPage);
+          const sectionEnd = sectionStart > 0
+            ? (section.endPage ?? (nextSectionStart && nextSectionStart > 0 ? nextSectionStart - 1 : chapter.endPage))
+            : 0;
           await db2.insert(smartBookChapters).values({
             bookId: input.bookId,
             chapterNumber: section.sectionNumber ?? sectionIndex + 1,
             title: section.title.trim(),
             startPage: sectionStart,
-            endPage: Math.max(sectionStart, sectionEnd),
+            endPage: sectionStart > 0 ? Math.max(sectionStart, sectionEnd) : 0,
             summary: section.summary ?? null,
             sortOrder: nextSortOrder++,
             parentChapterId,

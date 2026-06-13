@@ -210,7 +210,7 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
   return chapters.map((chapter, index) => {
     const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
     const startPage = readPageValue(chapter, true);
-    if (!title || !startPage) {
+    if (!title || startPage == null) {
       throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
     }
     return {
@@ -229,7 +229,7 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
         return {
           sectionNumber: section.sectionNumber ?? sectionIndex + 1,
           title: sectionTitle,
-          startPage: readPageValue(section, true),
+          startPage: readPageValue(section, true) ?? startPage,
           endPage: readPageValue(section, false),
           sortOrder: section.sortOrder ?? sectionIndex,
           tocCode: section.tocCode ?? null,
@@ -325,7 +325,9 @@ function ChapterJsonImportDialog({
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="font-medium text-slate-800">{chapter.title}</span>
                     <Badge variant="outline" className="shrink-0">
-                      {chapter.startPage}{chapter.endPage ? `-${chapter.endPage}` : ""}
+                      {chapter.startPage > 0
+                        ? `${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}`
+                        : (chapter.tocCode ? `${chapter.tocCode} 待換算` : "待換算")}
                     </Badge>
                   </div>
                   {(chapter.sections?.length || 0) > 0 && (
