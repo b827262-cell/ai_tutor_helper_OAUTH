@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
+TITLE_LEVEL_PATTERNS = [
+    (1, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+[篇部編]")),
+    (2, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+章")),
+    (3, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+節")),
+]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export a Manus Smart Books import package from OCR analysis output.")
     parser.add_argument("run_dir", nargs="?", help="Path to full_pdf_analysis_outputs/... run directory.")
@@ -180,6 +187,32 @@ def infer_toc_sections_from_pages(pages: List[Dict[str, object]]) -> List[Dict[s
     return extract_toc_sections(analysis_pages)
 
 
+def detect_title_level(title: str) -> int:
+    compact = re.sub(r"\s+", "", title)
+    for level, pattern in TITLE_LEVEL_PATTERNS:
+        if pattern.match(compact):
+            return level
+    return 2
+
+
+def build_chapter_item(
+    section: Dict[str, object],
+    item_number: int,
+    sort_order: int,
+    start: int,
+    end: int,
+) -> Dict[str, object]:
+    title = str(section.get("title") or section.get("source_label") or "").strip()
+    return {
+        "chapterNumber": item_number,
+        "title": title,
+        "startPage": start,
+        "endPage": end,
+        "sortOrder": sort_order,
+        "tocCode": section.get("toc_code") or section.get("tocCode"),
+    }
+
+
 def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
     if not sections:
         return []
@@ -196,7 +229,7 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
         except (TypeError, ValueError):
             return 0
 
-    chapters = []
+    flat_items: List[Dict[str, object]] = []
     for index, section in enumerate(sections):
         title = str(section.get("title") or section.get("source_label") or "").strip()
         if not title:
@@ -216,14 +249,38 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
             end = clamp(max(start, end), min_page, max_page)
         else:
             end = 0
-        chapters.append({
-            "chapterNumber": len(chapters) + 1,
-            "title": title,
-            "startPage": start,
-            "endPage": end,
-            "sortOrder": len(chapters),
-            "tocCode": section.get("toc_code") or section.get("tocCode"),
-        })
+        item = build_chapter_item(section, len(flat_items) + 1, len(flat_items), start, end)
+        item["_level"] = detect_title_level(title)
+        flat_items.append(item)
+
+    if not flat_items:
+        return []
+
+    levels = {int(item.get("_level") or 2) for item in flat_items}
+    parent_level = 1 if 1 in levels else 2 if 2 in levels else min(levels)
+    chapters: List[Dict[str, object]] = []
+    current_parent: Optional[Dict[str, object]] = None
+    parent_count = 0
+
+    for item in flat_items:
+        level = int(item.pop("_level", parent_level))
+        if level <= parent_level or current_parent is None:
+            parent_count += 1
+            item["chapterNumber"] = parent_count
+            item["sortOrder"] = len(chapters)
+            item["sections"] = []
+            chapters.append(item)
+            current_parent = item
+            continue
+
+        child_sections = current_parent.setdefault("sections", [])
+        item["sectionNumber"] = len(child_sections) + 1
+        item["sortOrder"] = len(child_sections)
+        child_sections.append(item)
+
+    for chapter in chapters:
+        if not chapter.get("sections"):
+            chapter.pop("sections", None)
     return chapters
 
 
