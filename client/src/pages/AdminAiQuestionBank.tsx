@@ -2357,7 +2357,8 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                         <div key={opt} className={`text-xs p-2 rounded border ${
                           q.correct_answer === opt ? 'bg-green-50 border-green-300 text-green-800 font-medium' : 'bg-muted/30'
                         }`}>
-                          <span className="font-bold">{opt}.</span> {q.options?.[opt]}
+                          <span className="font-bold">{opt}.</span>{' '}
+                          <RichTextRenderer content={q.options?.[opt] || ''} className="inline text-xs" />
                         </div>
                       ))}
                     </div>
@@ -4634,14 +4635,18 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                                   {q.options && (
                                     <div className="mt-1 space-y-0.5">
                                       {Object.entries(q.options as Record<string, string>).map(([k, v]) => (
-                                        <p key={k} className={`text-xs ${k === q.correctAnswer ? 'text-green-600 font-medium' : 'text-muted-foreground'}`}>
-                                          {k === q.correctAnswer ? '✓ ' : ''}{k}. {v}
-                                        </p>
+                                        <div key={k} className={`text-xs ${k === q.correctAnswer ? 'text-green-600 font-medium' : 'text-muted-foreground'}`}>
+                                          {k === q.correctAnswer ? '✓ ' : ''}{k}.{' '}
+                                          <RichTextRenderer content={v || ''} className="inline text-xs" />
+                                        </div>
                                       ))}
                                     </div>
                                   )}
                                   {q.explanation && (
-                                    <p className="text-xs text-muted-foreground mt-1 italic">解析：{q.explanation}</p>
+                                    <div className="text-xs text-muted-foreground mt-1">
+                                      <span className="italic">解析：</span>
+                                      <RichTextRenderer content={q.explanation} className="inline text-xs" />
+                                    </div>
                                   )}
                                 </div>
                                 <div className="flex gap-1 flex-shrink-0">

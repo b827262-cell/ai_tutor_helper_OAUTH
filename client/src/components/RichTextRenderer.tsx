@@ -1,6 +1,30 @@
-import React from 'react';
+import React, { Component } from 'react';
 import 'katex/dist/katex.min.css';
 import { InlineMath, BlockMath } from 'react-katex';
+
+// LaTeX 渲染錯誤邊界：失敗時顯示原始公式文字，不顯示紅色錯誤
+class LatexErrorBoundary extends Component<
+  { formula: string; isBlock?: boolean; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      // 渲染失敗時，顯示原始公式（去掉 $ 符號，保留文字）
+      const fallback = this.props.formula.replace(/\\[a-zA-Z]+\{?/g, '').replace(/[{}$\\]/g, '');
+      return this.props.isBlock
+        ? <div className="text-sm text-foreground my-1">{fallback}</div>
+        : <span className="text-sm text-foreground">{fallback}</span>;
+    }
+    return this.props.children;
+  }
+}
 
 interface RichTextRendererProps {
   content: string;
@@ -165,17 +189,21 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
           // 塊級公式
           const formula = latex.slice(2, -2).trim();
           parts.push(
-            <div key={`block-${latexMatch.index}`} className="my-4">
-              <BlockMath math={formula} />
-            </div>
+            <LatexErrorBoundary key={`block-${latexMatch.index}`} formula={formula} isBlock>
+              <div className="my-4">
+                <BlockMath math={formula} />
+              </div>
+            </LatexErrorBoundary>
           );
         } else if (latex.startsWith('$') && latex.endsWith('$')) {
           // 行內公式
           const formula = latex.slice(1, -1).trim();
           parts.push(
-            <span key={`inline-${latexMatch.index}`}>
-              <InlineMath math={formula} />
-            </span>
+            <LatexErrorBoundary key={`inline-${latexMatch.index}`} formula={formula}>
+              <span>
+                <InlineMath math={formula} />
+              </span>
+            </LatexErrorBoundary>
           );
         }
         

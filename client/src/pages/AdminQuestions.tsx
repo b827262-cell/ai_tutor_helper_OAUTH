@@ -204,10 +204,10 @@ export default function AdminQuestions() {
                         </div>
                         {question.questionType === "multiple_choice" && (
                           <div className="text-sm text-muted-foreground space-y-1">
-                            <div>A. {question.optionA}</div>
-                            <div>B. {question.optionB}</div>
-                            <div>C. {question.optionC}</div>
-                            <div>D. {question.optionD}</div>
+                            <div><span className="font-medium">A.</span> <RichTextDisplay content={question.optionA || ''} /></div>
+                            <div><span className="font-medium">B.</span> <RichTextDisplay content={question.optionB || ''} /></div>
+                            <div><span className="font-medium">C.</span> <RichTextDisplay content={question.optionC || ''} /></div>
+                            <div><span className="font-medium">D.</span> <RichTextDisplay content={question.optionD || ''} /></div>
                             <div className="text-green-600 font-semibold mt-2">
                               正確答案：{question.correctAnswer}
                             </div>

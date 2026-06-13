@@ -887,7 +887,8 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
                               key={i}
                               className={`text-xs px-2 py-1 rounded ${i === q.correctIndex ? 'bg-green-100 text-green-800 font-medium' : 'bg-muted/50'}`}
                             >
-                              {['A', 'B', 'C', 'D'][i]}. {opt}
+                              <span className="font-medium">{['A', 'B', 'C', 'D'][i]}.</span>{' '}
+                              <RichTextRenderer content={opt || ''} className="inline text-xs" />
                             </div>
                           ))}
                         </div>
