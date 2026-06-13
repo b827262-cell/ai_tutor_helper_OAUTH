@@ -47,6 +47,7 @@ class SmartBookPreprocessGui:
         self.task_questions_var = tk.BooleanVar(value=False)
         self.task_examples_var = tk.BooleanVar(value=False)
         self.task_export_var = tk.BooleanVar(value=True)
+        self.save_page_images_var = tk.BooleanVar(value=True)
 
         self.status_var = tk.StringVar(value="選 PDF 或資料夾，勾選任務後開始。本機建議 10 頁一批。")
         self.process: subprocess.Popen | None = None
@@ -123,6 +124,7 @@ class SmartBookPreprocessGui:
         ttk.Label(settings, text="每頁休息秒").grid(row=0, column=6, sticky="w")
         ttk.Spinbox(settings, from_=0, to=120, increment=5, textvariable=self.sleep_var, width=5).grid(row=0, column=7, padx=(8, 14), sticky="w")
         ttk.Checkbutton(settings, text="續跑", variable=self.resume_var).grid(row=0, column=8, padx=(0, 12), sticky="w")
+        ttk.Checkbutton(settings, text="保存 PDF 頁面預覽圖", variable=self.save_page_images_var).grid(row=0, column=9, padx=(0, 12), sticky="w")
 
         batch = ttk.LabelFrame(self.root, text="低負載分批", padding=12)
         batch.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 8))
@@ -142,7 +144,8 @@ class SmartBookPreprocessGui:
         self.stop_btn = ttk.Button(actions, text="停止", command=self.stop, state=tk.DISABLED)
         self.stop_btn.grid(row=0, column=2, padx=(0, 8))
         ttk.Button(actions, text="開啟輸出資料夾", command=self.open_output).grid(row=0, column=3, padx=(0, 8))
-        ttk.Button(actions, text="清除訊息", command=self.clear_output).grid(row=0, column=4)
+        ttk.Button(actions, text="預覽檢查結果", command=self.open_preview).grid(row=0, column=4, padx=(0, 8))
+        ttk.Button(actions, text="清除訊息", command=self.clear_output).grid(row=0, column=5)
 
         self.output = scrolledtext.ScrolledText(self.root, wrap=tk.WORD, font=("Consolas", 11))
         self.output.grid(row=5, column=0, sticky="nsew", padx=12, pady=(0, 8))
@@ -172,6 +175,7 @@ class SmartBookPreprocessGui:
             self.task_questions_var.set(True)
             self.task_examples_var.set(True)
             self.task_export_var.set(True)
+            self.save_page_images_var.set(True)
         elif kind == "textbook":
             self.task_pages_var.set(True)
             self.task_questions_var.set(False)
@@ -182,6 +186,7 @@ class SmartBookPreprocessGui:
             self.task_questions_var.set(True)
             self.task_examples_var.set(False)
             self.task_export_var.set(True)
+            self.save_page_images_var.set(True)
 
     def _sync_example_state(self):
         if not self.task_questions_var.get():
@@ -326,6 +331,8 @@ class SmartBookPreprocessGui:
         ]
         if self.resume_var.get():
             cmd.append("--resume")
+        if self.save_page_images_var.get():
+            cmd.append("--save-page-images")
         if skip_ocr:
             cmd.append("--skip-ocr")
         return cmd
@@ -409,6 +416,15 @@ class SmartBookPreprocessGui:
             os.startfile(str(target))
         except Exception as exc:
             messagebox.showerror("開啟失敗", str(exc))
+
+    def open_preview(self):
+        try:
+            import question_preview_gui
+
+            root = tk.Toplevel(self.root)
+            question_preview_gui.QuestionPreviewGui(root, initial_run_dir=self.last_run_dir)
+        except Exception as exc:
+            messagebox.showerror("開啟預覽失敗", str(exc))
 
     def clear_output(self):
         self.output.delete("1.0", tk.END)
