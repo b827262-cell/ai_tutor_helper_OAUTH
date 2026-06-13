@@ -33,6 +33,7 @@ import RichTextEditor from "@/components/RichTextEditor";
 // 題庫集列表
 // =============================================
 function SetList({ onSelect }: { onSelect: (id: number) => void }) {
+  const [, navigate] = useLocation();
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: "", subject: "", examYear: "", examName: "", description: "" });
 
@@ -61,9 +62,14 @@ function SetList({ onSelect }: { onSelect: (id: number) => void }) {
           <h1 className="text-2xl font-bold">📚 題庫中心</h1>
           <p className="text-muted-foreground text-sm mt-1">管理考古題題庫，AI 視覺辨識 PDF 選項</p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
-          <Plus className="w-4 h-4 mr-2" /> 新增題庫集
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => navigate("/admin/question-bank-import")}>
+            <Upload className="w-4 h-4 mr-2" /> 匯入 JSON
+          </Button>
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus className="w-4 h-4 mr-2" /> 新增題庫集
+          </Button>
+        </div>
       </div>
 
       {sets.length === 0 ? (
@@ -193,6 +199,7 @@ function SolveBookRefHint({ bankSetId, questionNo }: { bankSetId: number; questi
 // 題庫集詳情（上傳 PDF + 辨識 + 審核）
 // =============================================
 function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
+  const [, navigate] = useLocation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<"recognize" | "questions" | "links">("questions");
   const [uploading, setUploading] = useState(false);
@@ -547,6 +554,13 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
             {setInfo.examYear && <Badge variant="outline">{setInfo.examYear} 年</Badge>}
           </div>
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate("/admin/question-bank-import")}
+        >
+          <Upload className="w-4 h-4 mr-1" /> 匯入 JSON
+        </Button>
         <Button
           variant={setInfo.status === 'published' ? 'outline' : 'default'}
           size="sm"
