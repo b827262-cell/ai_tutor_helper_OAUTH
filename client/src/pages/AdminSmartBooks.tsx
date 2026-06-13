@@ -4970,6 +4970,7 @@ function UploadBookDialog({
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [converting, setConverting] = useState(false);
+  const [confirmPdfOnlyUpload, setConfirmPdfOnlyUpload] = useState(false);
   const [cachedPdfBase64, setCachedPdfBase64] = useState('');
   const [cachedFileName, setCachedFileName] = useState('');
   // 新流程：S3 URL 快取（取代 base64 傳輸，解決 Cloud Run 超時問題）
@@ -5243,6 +5244,7 @@ function UploadBookDialog({
     setCachedPdfUrl(''); setCachedTempKey(''); setUploadProgress('');
     setPreviewChapters([]); setPreviewTotalPages(0);
     setEditingIdx(null);
+    setConfirmPdfOnlyUpload(false);
     setTocImages([]); setAnalyzingToc(false); setTocAnalyzed(false);
     setParentMarkers(new Set());
     setHasChapterLayer(false);
@@ -6315,7 +6317,7 @@ function UploadBookDialog({
               )}
               <Button
                 variant="outline"
-                onClick={handleCreatePdfOnlyBook}
+                onClick={() => setConfirmPdfOnlyUpload(true)}
                 disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}
               >
                 {(converting || createPdfBookWithoutAi.isPending) ? (
@@ -6357,6 +6359,28 @@ function UploadBookDialog({
             </>
           )}
         </DialogFooter>
+        <AlertDialog open={confirmPdfOnlyUpload} onOpenChange={setConfirmPdfOnlyUpload}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>只建立 PDF 書本？</AlertDialogTitle>
+              <AlertDialogDescription>
+                這會立刻上傳 PDF 並建立書本，但不會執行 AI 偵測大綱。建立後請進入書本頁，使用「匯入 JSON」上傳本地產生的 smart_book_package.json。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={converting || createPdfBookWithoutAi.isPending}>取消</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmPdfOnlyUpload(false);
+                  handleCreatePdfOnlyBook();
+                }}
+                disabled={converting || createPdfBookWithoutAi.isPending}
+              >
+                確認上傳 PDF
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
@@ -6666,6 +6690,17 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading, refetch } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
+  const [showChapterImportDialog, setShowChapterImportDialog] = useState(false);
+  const importLocalPackage = trpc.smartBookAdmin.importLocalPackage.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      utils.smartBookAdmin.list.invalidate();
+      refetch();
+      setShowChapterImportDialog(false);
+      toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文、${result.importedPreparedAids ?? 0} 個預生成重點`);
+    },
+    onError: (err) => toast.error(`匯入失敗：${err.message}`),
+  });
   const reprocess = trpc.smartBookAdmin.reprocess.useMutation({
     onSuccess: () => {
       toast.success("已重新處理，請稍後重新整理");
@@ -7453,6 +7488,18 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 
   return (
     <div className="flex flex-col fixed inset-0 z-50 bg-white">
+      <ChapterJsonImportDialog
+        open={showChapterImportDialog}
+        isPending={importLocalPackage.isPending}
+        onClose={() => setShowChapterImportDialog(false)}
+        onImport={(chaptersToImport, pagesToImport, preparedChapterAids, replaceExisting) => importLocalPackage.mutate({
+          bookId,
+          chapters: chaptersToImport,
+          pages: pagesToImport,
+          preparedChapterAids,
+          replaceExistingChapters: replaceExisting,
+        })}
+      />
       {/* 頂部標題列 */}
       <div className="flex items-center gap-3 p-3 bg-white border-b">
         <Button variant="ghost" size="sm" onClick={onBack}>
@@ -7496,6 +7543,20 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         </Button>
         )}
         {/* ⚡ 一鍵全書流程（提取→建庫→出題） */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-sky-700 border-sky-300 bg-sky-50 hover:bg-sky-100 hover:text-sky-800 font-semibold"
+          onClick={() => setShowChapterImportDialog(true)}
+          disabled={importLocalPackage.isPending}
+          title="匯入本地端產生的 smart_book_package.json，包含章節、頁碼、TXT、MD 與預生成重點"
+        >
+          {importLocalPackage.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</>
+          ) : (
+            <><FileJson className="w-4 h-4 mr-1" />匯入 JSON</>
+          )}
+        </Button>
         <Button
           variant="outline"
           size="sm"
