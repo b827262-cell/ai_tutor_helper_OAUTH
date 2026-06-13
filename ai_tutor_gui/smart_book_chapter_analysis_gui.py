@@ -28,6 +28,7 @@ class SmartBookChapterAnalysisGui:
         self.root.minsize(980, 620)
 
         self.pdf_var = tk.StringVar()
+        self.pdf_folder_var = tk.StringVar()
         self.pages_var = tk.StringVar(value="all")
         self.title_var = tk.StringVar()
         self.dpi_var = tk.IntVar(value=100)
@@ -43,6 +44,8 @@ class SmartBookChapterAnalysisGui:
         self.stop_requested = False
         self.last_run_dir: Path | None = None
         self.last_package_path: Path | None = None
+        self.completed_packages: list[Path] = []
+        self.is_batch_run = False
         self.run_started_at = 0.0
 
         self._build_ui()
@@ -59,8 +62,12 @@ class SmartBookChapterAnalysisGui:
         ttk.Entry(top, textvariable=self.pdf_var).grid(row=0, column=1, sticky="ew")
         ttk.Button(top, text="選擇", command=self.browse_pdf).grid(row=0, column=2, padx=(8, 0))
 
-        ttk.Label(top, text="書名").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(8, 0))
-        ttk.Entry(top, textvariable=self.title_var).grid(row=1, column=1, sticky="ew", pady=(8, 0))
+        ttk.Label(top, text="PDF 資料夾").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(8, 0))
+        ttk.Entry(top, textvariable=self.pdf_folder_var).grid(row=1, column=1, sticky="ew", pady=(8, 0))
+        ttk.Button(top, text="選擇", command=self.browse_pdf_folder).grid(row=1, column=2, padx=(8, 0), pady=(8, 0))
+
+        ttk.Label(top, text="書名").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=(8, 0))
+        ttk.Entry(top, textvariable=self.title_var).grid(row=2, column=1, sticky="ew", pady=(8, 0))
 
         options = ttk.Frame(self.root, padding=(12, 0, 12, 8))
         options.grid(row=1, column=0, sticky="ew")
@@ -89,10 +96,13 @@ class SmartBookChapterAnalysisGui:
         self.run_btn = ttk.Button(options, text="開始章節/頁數分析", command=self.start_analysis)
         self.run_btn.grid(row=0, column=10, padx=(0, 8))
 
+        self.folder_run_btn = ttk.Button(options, text="批次分析資料夾", command=self.start_folder_analysis)
+        self.folder_run_btn.grid(row=0, column=11, padx=(0, 8))
+
         self.stop_btn = ttk.Button(options, text="停止", command=self.stop_analysis, state=tk.DISABLED)
-        self.stop_btn.grid(row=0, column=11, padx=(0, 8))
-        ttk.Button(options, text="開啟輸出資料夾", command=self.open_output).grid(row=0, column=12, padx=(0, 8))
-        ttk.Button(options, text="清除輸出", command=self.clear_output).grid(row=0, column=13)
+        self.stop_btn.grid(row=0, column=12, padx=(0, 8))
+        ttk.Button(options, text="開啟輸出資料夾", command=self.open_output).grid(row=0, column=13, padx=(0, 8))
+        ttk.Button(options, text="清除輸出", command=self.clear_output).grid(row=0, column=14)
 
         batch_options = ttk.Frame(self.root, padding=(12, 0, 12, 8))
         batch_options.grid(row=2, column=0, sticky="ew")
@@ -128,6 +138,11 @@ class SmartBookChapterAnalysisGui:
         if not self.title_var.get().strip():
             self.title_var.set(Path(path).stem)
 
+    def browse_pdf_folder(self):
+        path = filedialog.askdirectory(title="選擇包含多本 PDF 的資料夾")
+        if path:
+            self.pdf_folder_var.set(path)
+
     def start_analysis(self):
         pdf = self.pdf_var.get().strip()
         pages = self.pages_var.get().strip()
@@ -151,15 +166,80 @@ class SmartBookChapterAnalysisGui:
             return
 
         self.run_btn.configure(state=tk.DISABLED)
+        self.folder_run_btn.configure(state=tk.DISABLED)
         self.stop_btn.configure(state=tk.NORMAL)
         self.stop_requested = False
+        self.is_batch_run = False
+        self.completed_packages = []
         self.run_started_at = time.perf_counter()
         self.last_run_dir = self._run_dir_for(Path(pdf), selected_pages)
         self.last_package_path = None
         self.status_var.set("章節/頁數分析中；會用 page 模式，不拆題目")
         threading.Thread(target=self._run_analysis, args=(pdf, selected_pages), daemon=True).start()
 
+    def start_folder_analysis(self):
+        folder = Path(self.pdf_folder_var.get().strip())
+        pages = self.pages_var.get().strip()
+        if not folder:
+            messagebox.showwarning("沒有資料夾", "請先選擇 PDF 資料夾")
+            return
+        if not folder.exists():
+            messagebox.showwarning("資料夾不存在", "請確認 PDF 資料夾路徑")
+            return
+        if not pages:
+            messagebox.showwarning("沒有頁碼", "請輸入頁碼，例如 all 或 1-30")
+            return
+
+        pdfs = sorted(folder.glob("*.pdf"))
+        if not pdfs:
+            messagebox.showwarning("沒有 PDF", "這個資料夾裡沒有 PDF 檔")
+            return
+
+        self.run_btn.configure(state=tk.DISABLED)
+        self.folder_run_btn.configure(state=tk.DISABLED)
+        self.stop_btn.configure(state=tk.NORMAL)
+        self.stop_requested = False
+        self.is_batch_run = True
+        self.completed_packages = []
+        self.last_run_dir = None
+        self.last_package_path = None
+        self.run_started_at = time.perf_counter()
+        self.status_var.set(f"批次分析中：{len(pdfs)} 本 PDF")
+        threading.Thread(target=self._run_folder_analysis, args=(pdfs, pages), daemon=True).start()
+
     def _run_analysis(self, pdf, selected_pages):
+        return_code = self._run_pdf_pipeline(pdf, selected_pages, title_override=None)
+        self.root.after(0, self._finished, return_code)
+
+    def _run_folder_analysis(self, pdfs, pages_text):
+        total = len(pdfs)
+        for index, pdf_path in enumerate(pdfs, 1):
+            if self.stop_requested:
+                self.root.after(0, self._finished, 130)
+                return
+            try:
+                selected_pages = self._resolve_pages(str(pdf_path), pages_text)
+            except Exception as exc:
+                self.root.after(0, self._append_output, f"\n[skip {index}/{total}] {pdf_path.name}: page range error: {exc}\n")
+                continue
+            if not selected_pages:
+                self.root.after(0, self._append_output, f"\n[skip {index}/{total}] {pdf_path.name}: no pages selected\n")
+                continue
+
+            self.last_run_dir = self._run_dir_for(pdf_path, selected_pages)
+            self.last_package_path = None
+            self.root.after(0, self._append_output, f"\n========== [{index}/{total}] {pdf_path.name} ==========\n")
+            self.root.after(0, self.status_var.set, f"批次分析中 {index}/{total}：{pdf_path.name}")
+            return_code = self._run_pdf_pipeline(str(pdf_path), selected_pages, title_override=pdf_path.stem)
+            if return_code != 0:
+                self.root.after(0, self._finished, return_code)
+                return
+            if self.last_package_path:
+                self.completed_packages.append(self.last_package_path)
+
+        self.root.after(0, self._finished, 0)
+
+    def _run_pdf_pipeline(self, pdf, selected_pages, title_override=None):
         full_pages_label = self._page_label(selected_pages)
         run_label = self._run_label(selected_pages)
         return_code = 0
@@ -197,9 +277,9 @@ class SmartBookChapterAnalysisGui:
             return_code = self._run_command_sync(cmd)
 
         if return_code == 0 and self.auto_export_var.get() and not self.stop_requested:
-            return_code = self._export_package()
+            return_code = self._export_package(title_override=title_override)
 
-        self.root.after(0, self._finished, return_code)
+        return return_code
 
     def _build_analysis_cmd(self, pdf, pages, run_label, skip_ocr=False):
         cmd = [
@@ -225,7 +305,7 @@ class SmartBookChapterAnalysisGui:
             cmd.append("--skip-ocr")
         return cmd
 
-    def _export_package(self):
+    def _export_package(self, title_override=None):
         if not self.last_run_dir:
             return 0
         cmd = [
@@ -235,8 +315,9 @@ class SmartBookChapterAnalysisGui:
             "--output-dir",
             str(self.last_run_dir / "smart_book_package"),
         ]
-        if self.title_var.get().strip():
-            cmd.extend(["--title", self.title_var.get().strip()])
+        title = title_override or self.title_var.get().strip()
+        if title:
+            cmd.extend(["--title", title])
         self.root.after(0, self._append_output, f"\n[export] Manus Smart Books 匯入包\n> {self._format_cmd(cmd)}\n\n")
         code = self._run_command_sync(cmd)
         if code == 0:
@@ -297,10 +378,17 @@ class SmartBookChapterAnalysisGui:
 
     def _finished(self, return_code):
         self.run_btn.configure(state=tk.NORMAL)
+        self.folder_run_btn.configure(state=tk.NORMAL)
         self.stop_btn.configure(state=tk.DISABLED)
         self.process = None
         elapsed = self._format_duration(time.perf_counter() - self.run_started_at) if self.run_started_at else ""
         if return_code == 0:
+            if self.is_batch_run:
+                count = len(self.completed_packages)
+                self.status_var.set(f"批次完成（耗時 {elapsed}）：{count} 本已產生 Manus 匯入包")
+                if count:
+                    messagebox.showinfo("批次完成", f"已產生 {count} 本 Manus 匯入包。\n\n耗時：{elapsed}")
+                return
             if self.last_package_path:
                 self.status_var.set(f"完成（耗時 {elapsed}）：{self.last_package_path}")
                 messagebox.showinfo("完成", f"已產生 Manus 匯入包：\n{self.last_package_path}\n\n耗時：{elapsed}")
