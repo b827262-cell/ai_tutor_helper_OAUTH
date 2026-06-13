@@ -4551,6 +4551,7 @@ function ChapterLearning({
   const [isGuidedMode, setIsGuidedMode] = useState(true); // 引導式學習模式（先講解再出選項題）
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [preparedAidLoading, setPreparedAidLoading] = useState<string | null>(null);
   const [selectedText, setSelectedText] = useState("");
   const [showAskBtn, setShowAskBtn] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -5387,6 +5388,34 @@ function ChapterLearning({
         total: lessonPointsList.length,
       } : undefined,
     });
+  };
+
+  const handlePreparedAid = async (
+    kind: "chapter_summary" | "exam_points" | "example_questions" | "common_mistakes",
+    label: string,
+  ) => {
+    if (preparedAidLoading || loading) return;
+    stop();
+    setPreparedAidLoading(kind);
+    try {
+      const data = await utils.client.smartBookStudent.getPreparedChapterAid.query({
+        bookId: book.id,
+        chapterId: chapter.id,
+        kind,
+      });
+      setMessages(prev => [
+        ...prev.filter(m => !m.isStreaming),
+        { role: "user" as const, content: label },
+        { role: "assistant" as const, content: `# ${data.title}\n\n${data.content}` },
+      ]);
+      if ((data as any).source === "none") {
+        toast.info("這個項目還沒有預生成內容");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "讀取預生成內容失敗");
+    } finally {
+      setPreparedAidLoading(null);
+    }
   };
 
   // ===== 引導式學習：處理選項點擊 =====
@@ -7310,6 +7339,28 @@ function ChapterLearning({
             {pendingImageUrl && <span className="text-xs text-green-600">圖片已準備，可輸入問題後送出</span>}
           </div>
         )}
+        <div className="max-w-4xl mx-auto mb-2 flex flex-wrap gap-2">
+          {[
+            { kind: "chapter_summary" as const, label: "本章重點" },
+            { kind: "exam_points" as const, label: "考點整理" },
+            { kind: "example_questions" as const, label: "例題解析" },
+            { kind: "common_mistakes" as const, label: "易錯提醒" },
+          ].map(btn => (
+            <Button
+              key={btn.kind}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handlePreparedAid(btn.kind, btn.label)}
+              disabled={loading || preparedAidLoading !== null}
+              className="h-7 rounded-full px-3 text-xs bg-white"
+              title="讀取已預生成內容，不呼叫 AI"
+            >
+              {preparedAidLoading === btn.kind && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
+              {btn.label}
+            </Button>
+          ))}
+        </div>
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
           {/* 上傳圖片按鈕 - 只有自由問答模式才顯示 */}
           {isReviewMode && (

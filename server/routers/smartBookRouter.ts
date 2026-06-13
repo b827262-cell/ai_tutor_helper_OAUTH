@@ -10,6 +10,7 @@ import {
   smartBookConversations,
   smartBookProgress,
   smartBookChapterQA,
+  smartBookUnitQA,
   smartBookCredits,
   smartBookCreditTransactions,
   smartBookChapterDailyVerifications,
@@ -11480,6 +11481,129 @@ ${lessonPointPrompt || modePrompt}
       .orderBy(asc(smartBookChapterQA.sortOrder));
 
     return qaList;
+  }),
+
+  /** 取得章節已預生成內容（不呼叫 AI、不扣 token） */
+  getPreparedChapterAid: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    kind: z.enum(["chapter_summary", "exam_points", "example_questions", "common_mistakes"]),
+    page: z.number().optional(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const isAdmin = ctx.user.role === "admin";
+    const [book] = await db2.select({ id: smartBooks.id, title: smartBooks.title, isPublic: smartBooks.isPublic })
+      .from(smartBooks)
+      .where(isAdmin ? eq(smartBooks.id, input.bookId) : and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)))
+      .limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    const [chapter] = await db2.select()
+      .from(smartBookChapters)
+      .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
+      .limit(1);
+    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
+
+    const formatPageCaches = async (questionTypes: string[], title: string) => {
+      const startPage = Math.max(1, input.page ?? chapter.startPage);
+      const endPage = input.page ? input.page : chapter.endPage;
+      const rows = await db2.select({ page: pageAiResponseCache.page, questionType: pageAiResponseCache.questionType, response: pageAiResponseCache.response })
+        .from(pageAiResponseCache)
+        .where(and(
+          eq(pageAiResponseCache.bookId, input.bookId),
+          inArray(pageAiResponseCache.questionType, questionTypes),
+          sql`${pageAiResponseCache.page} >= ${startPage}`,
+          sql`${pageAiResponseCache.page} <= ${endPage}`,
+        ))
+        .orderBy(asc(pageAiResponseCache.page))
+        .limit(8);
+      if (rows.length === 0) return null;
+      return {
+        title,
+        source: "page_cache",
+        content: rows.map(r => `### 第 ${r.page} 頁\n${r.response}`).join("\n\n"),
+      };
+    };
+
+    if (input.kind === "chapter_summary") {
+      const summary = chapter.summary?.trim();
+      if (summary) {
+        return {
+          title: `${chapter.title}｜本章重點`,
+          source: "chapter_summary",
+          content: `## ${chapter.title}\n\n${summary}`,
+        };
+      }
+      const cached = await formatPageCaches(["summary", "page_summary"], `${chapter.title}｜頁面重點`);
+      if (cached) return cached;
+    }
+
+    if (input.kind === "exam_points") {
+      const cached = await formatPageCaches(["exam_points"], `${chapter.title}｜考點整理`);
+      if (cached) return cached;
+    }
+
+    if (input.kind === "example_questions") {
+      const unitQuestions = await db2.select({
+        questionText: smartBookUnitQA.questionText,
+        correctAnswer: smartBookUnitQA.correctAnswer,
+        explanation: smartBookUnitQA.explanation,
+        pageRef: smartBookUnitQA.pageRef,
+      })
+        .from(smartBookUnitQA)
+        .where(and(
+          eq(smartBookUnitQA.bookId, input.bookId),
+          eq(smartBookUnitQA.chapterId, input.chapterId),
+          eq(smartBookUnitQA.qaType, "question"),
+          eq(smartBookUnitQA.isActive, 1),
+        ))
+        .orderBy(asc(smartBookUnitQA.sortOrder))
+        .limit(5);
+      const chapterQAs = await db2.select({
+        question: smartBookChapterQA.question,
+        answer: smartBookChapterQA.answer,
+      })
+        .from(smartBookChapterQA)
+        .where(and(eq(smartBookChapterQA.bookId, input.bookId), eq(smartBookChapterQA.chapterId, input.chapterId)))
+        .orderBy(desc(smartBookChapterQA.isRecommended), asc(smartBookChapterQA.sortOrder))
+        .limit(5);
+
+      const parts: string[] = [];
+      for (const [idx, q] of unitQuestions.entries()) {
+        if (!q.questionText?.trim()) continue;
+        parts.push(`### 題目 ${idx + 1}${q.pageRef ? `（第 ${q.pageRef} 頁）` : ""}\n${q.questionText}\n\n**答案：** ${q.correctAnswer || "未設定"}\n\n${q.explanation ? `**解析：** ${q.explanation}` : ""}`.trim());
+      }
+      for (const [idx, qa] of chapterQAs.entries()) {
+        parts.push(`### 延伸問答 ${idx + 1}\n${qa.question}\n\n${qa.answer}`);
+      }
+      if (parts.length > 0) {
+        return {
+          title: `${chapter.title}｜例題與題目解析`,
+          source: "prepared_questions",
+          content: parts.join("\n\n---\n\n"),
+        };
+      }
+    }
+
+    if (input.kind === "common_mistakes") {
+      const cached = await formatPageCaches(["example"], `${chapter.title}｜易錯提醒`);
+      if (cached) return cached;
+      if (chapter.summary?.trim()) {
+        return {
+          title: `${chapter.title}｜易錯提醒`,
+          source: "chapter_summary",
+          content: `以下內容來自本章已預生成摘要，可作為複習檢查清單：\n\n${chapter.summary}`,
+        };
+      }
+    }
+
+    return {
+      title: `${chapter.title}｜尚無預生成內容`,
+      source: "none",
+      content: "這個項目目前還沒有預生成內容。請先在後台或本地批次生成章節摘要、頁面考點或題目解析，之後學生按這個按鈕就會直接讀快取，不會再花 token。",
+    };
   }),
 
   /** 快速通關：輸入密碼跳過驗證 */
