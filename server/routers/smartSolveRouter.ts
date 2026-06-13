@@ -1535,6 +1535,7 @@ export const smartSolveAdminRouter = router({
         endPage: z.number().min(1).optional(),
       }).nullable().optional(),
       replaceExisting: z.boolean().optional(),
+      autoSplitByPage: z.boolean().optional(),
       questions: z.array(z.object({
         question_number: z.number().optional(),
         questionNo: z.number().optional(),
@@ -1552,6 +1553,8 @@ export const smartSolveAdminRouter = router({
         pdfPage: z.number().nullable().optional(),
         source_tag: z.string().optional(),
         sourceTag: z.string().optional(),
+        source_label: z.string().optional(),
+        sourceLabel: z.string().optional(),
         question_type: z.string().optional(),
         questionType: z.string().optional(),
         warnings: z.array(z.string()).optional(),
@@ -1574,6 +1577,7 @@ export const smartSolveAdminRouter = router({
       const inferredPages = input.questions.map(pageOf).filter((page): page is number => page !== null);
 
       let sessionId = input.sessionId ?? null;
+      let autoSplitSessions: Array<{ id: number; startPage: number | null; endPage: number | null }> = [];
       if (sessionId) {
         const [session] = await db2
           .select({ id: smartSolveSessions.id, solveBookId: smartSolveSessions.solveBookId })
@@ -1581,6 +1585,15 @@ export const smartSolveAdminRouter = router({
           .where(eq(smartSolveSessions.id, sessionId));
         if (!session || session.solveBookId !== input.solveBookId) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Selected session does not belong to this Smart Solve book" });
+        }
+      } else if (input.autoSplitByPage) {
+        autoSplitSessions = await db2
+          .select({ id: smartSolveSessions.id, startPage: smartSolveSessions.startPage, endPage: smartSolveSessions.endPage })
+          .from(smartSolveSessions)
+          .where(eq(smartSolveSessions.solveBookId, input.solveBookId))
+          .orderBy(asc(smartSolveSessions.startPage), asc(smartSolveSessions.sortOrder));
+        if (autoSplitSessions.length === 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "No sessions found. Create the table-of-contents sessions before using page-based import" });
         }
       } else if (input.createSession) {
         const [maxSessionOrder] = await db2
@@ -1606,31 +1619,47 @@ export const smartSolveAdminRouter = router({
         sessionId = (created as any).insertId;
       }
 
-      if (!sessionId) {
+      if (!sessionId && !input.autoSplitByPage) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Select a session or create a new one before importing" });
       }
-      const finalSessionId = sessionId;
 
-      if (input.replaceExisting) {
-        await db2.delete(smartSolveQuestions).where(eq(smartSolveQuestions.sessionId, finalSessionId));
-      }
-
-      const [maxOrder] = await db2
-        .select({ maxOrder: sql<number>`MAX(sort_order)` })
-        .from(smartSolveQuestions)
-        .where(eq(smartSolveQuestions.sessionId, finalSessionId));
-      const [maxNum] = await db2
-        .select({ maxNum: sql<number>`MAX(question_number)` })
-        .from(smartSolveQuestions)
-        .where(eq(smartSolveQuestions.sessionId, finalSessionId));
-
+      const cleanImportedText = (value: string | null) => {
+        if (!value) return null;
+        let text = value;
+        text = text.replace(/\\text\{([^{}]*)\}/g, "$1");
+        text = text.replace(/\\times/g, "×");
+        text = text.replace(/\\div/g, "÷");
+        text = text.replace(/\\underline\{\\underline\{([^{}]*)\}\}/g, "$1");
+        text = text.replace(/\\underline\{([^{}]*)\}/g, "$1");
+        text = text.replace(/\\\$/g, "$");
+        text = text.replace(/\\,/g, " ");
+        text = text.replace(/\s+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+        return text.trim() || null;
+      };
       const optionValue = (options: any, key: string) => {
         if (Array.isArray(options)) {
           const value = options[key.charCodeAt(0) - 65];
-          return value ? String(value).trim() : null;
+          return value ? cleanImportedText(String(value).trim()) : null;
         }
-        if (options && typeof options === "object") return options[key] ? String(options[key]).trim() : null;
+        if (options && typeof options === "object") return options[key] ? cleanImportedText(String(options[key]).trim()) : null;
         return null;
+      };
+      const sourceTagOf = (question: any) => {
+        const raw = question.sourceTag ?? question.source_tag ?? question.sourceLabel ?? question.source_label ?? null;
+        const tag = raw === null || raw === undefined ? "" : String(raw).trim();
+        if (!tag || ["questions", "items", "pages"].includes(tag.toLowerCase())) return null;
+        return tag;
+      };
+      const sessionForQuestion = (question: any) => {
+        if (sessionId) return sessionId;
+        const page = pageOf(question);
+        if (!input.autoSplitByPage || page === null) return null;
+        const matched = autoSplitSessions.find((session) => {
+          const start = session.startPage ?? 1;
+          const end = session.endPage ?? start;
+          return page >= start && page <= end;
+        });
+        return matched?.id ?? null;
       };
       const normalizeAnswer = (question: any) => {
         const raw = question.correctAnswer ?? question.answer ?? null;
@@ -1646,20 +1675,22 @@ export const smartSolveAdminRouter = router({
         return optionCount >= 2 ? "multiple_choice" as const : "essay" as const;
       };
 
-      const values = input.questions
+      const parsedRows = input.questions
         .map((question: any, index) => {
-          const questionText = String(question.questionText ?? question.question ?? question.raw_text ?? "").trim();
+          const targetSessionId = sessionForQuestion(question);
+          if (!targetSessionId) return null;
+          const questionText = cleanImportedText(String(question.questionText ?? question.question ?? question.raw_text ?? ""));
           if (!questionText) return null;
           const questionType = inferQuestionType(question);
           const pdfPage = pageOf(question);
-          const sourceTag = String(question.sourceTag ?? question.source_tag ?? "").trim() || null;
+          const sourceTag = sourceTagOf(question);
           const yearMatch = sourceTag?.match(/(\d{2,3})年/);
-          const questionNumber = question.question_number ?? question.questionNo ?? (maxNum?.maxNum ?? 0) + index + 1;
-          const explanation = question.explanation ? String(question.explanation).trim() : null;
+          const explanation = cleanImportedText(question.explanation ? String(question.explanation) : null);
           return {
-            sessionId: finalSessionId,
+            targetSessionId,
+            sourceQuestionNumber: question.question_number ?? question.questionNo ?? null,
+            sourceIndex: index,
             bookId: book.bookId,
-            questionNumber,
             questionType,
             questionText,
             optionA: questionType === "multiple_choice" ? optionValue(question.options, "A") : null,
@@ -1668,22 +1699,56 @@ export const smartSolveAdminRouter = router({
             optionD: questionType === "multiple_choice" ? optionValue(question.options, "D") : null,
             correctAnswer: questionType === "multiple_choice" ? normalizeAnswer(question) : null,
             explanation: questionType === "multiple_choice" ? explanation : null,
-            modelAnswer: questionType === "essay" ? (question.modelAnswer ? String(question.modelAnswer).trim() : explanation) : null,
+            modelAnswer: questionType === "essay" ? (cleanImportedText(question.modelAnswer ? String(question.modelAnswer) : null) ?? explanation) : null,
             practicalNote: (question.warnings || []).length ? `Warnings: ${question.warnings.join("; ")}` : null,
             pdfPage,
             sourceTag,
             sourceYear: yearMatch ? Number(yearMatch[1]) : null,
-            sortOrder: (maxOrder?.maxOrder ?? 0) + index + 1,
           };
         })
-        .filter(Boolean) as Array<typeof smartSolveQuestions.$inferInsert>;
+        .filter(Boolean);
 
-      if (values.length === 0) {
+      if (parsedRows.length === 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "No importable questions found in JSON" });
       }
 
+      const targetSessionIds = Array.from(new Set(parsedRows.map((row: any) => row.targetSessionId)));
+      if (input.replaceExisting) {
+        await db2.delete(smartSolveQuestions).where(inArray(smartSolveQuestions.sessionId, targetSessionIds));
+      }
+
+      const counters = new Map<number, { maxOrder: number; maxNum: number }>();
+      for (const targetSessionId of targetSessionIds) {
+        const [maxOrder] = await db2
+          .select({ maxOrder: sql<number>`MAX(sort_order)` })
+          .from(smartSolveQuestions)
+          .where(eq(smartSolveQuestions.sessionId, targetSessionId));
+        const [maxNum] = await db2
+          .select({ maxNum: sql<number>`MAX(question_number)` })
+          .from(smartSolveQuestions)
+          .where(eq(smartSolveQuestions.sessionId, targetSessionId));
+        counters.set(targetSessionId, {
+          maxOrder: maxOrder?.maxOrder ?? 0,
+          maxNum: maxNum?.maxNum ?? 0,
+        });
+      }
+
+      const values = parsedRows.map((row: any) => {
+        const counter = counters.get(row.targetSessionId) ?? { maxOrder: 0, maxNum: 0 };
+        counter.maxOrder += 1;
+        counter.maxNum += 1;
+        counters.set(row.targetSessionId, counter);
+        const { targetSessionId, sourceQuestionNumber, sourceIndex, ...rest } = row;
+        return {
+          ...rest,
+          sessionId: targetSessionId,
+          questionNumber: sourceQuestionNumber ?? counter.maxNum,
+          sortOrder: counter.maxOrder,
+        };
+      }) as Array<typeof smartSolveQuestions.$inferInsert>;
+
       await db2.insert(smartSolveQuestions).values(values);
-      return { success: true, sessionId: finalSessionId, imported: values.length, skipped: input.questions.length - values.length };
+      return { success: true, sessionId: targetSessionIds[0], imported: values.length, skipped: input.questions.length - values.length, sessionsTouched: targetSessionIds.length };
     }),
 
   /** 更新解題書設定 */

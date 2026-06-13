@@ -94,6 +94,10 @@ type LocalSmartSolveQuestion = {
   source_page_start?: number;
   source_page_end?: number;
   pdfPage?: number | null;
+  source_label?: string;
+  sourceLabel?: string;
+  source_tag?: string;
+  sourceTag?: string;
   question_type?: string;
   questionType?: string;
   raw_text?: string;
@@ -3211,7 +3215,7 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
 }) {
   const [fileName, setFileName] = useState("");
   const [questions, setQuestions] = useState<LocalSmartSolveQuestion[]>([]);
-  const [targetMode, setTargetMode] = useState<"new" | "existing">(sessions.length > 0 ? "existing" : "new");
+  const [targetMode, setTargetMode] = useState<"auto" | "new" | "existing">(sessions.length > 0 ? "auto" : "new");
   const [sessionId, setSessionId] = useState("");
   const [newSessionTitle, setNewSessionTitle] = useState("");
   const [replaceExisting, setReplaceExisting] = useState(false);
@@ -3219,7 +3223,7 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
   useEffect(() => {
     if (!open) return;
     if (sessions.length > 0) {
-      setTargetMode("existing");
+      setTargetMode("auto");
       setSessionId((current) => current || String(sessions[0].id));
     } else {
       setTargetMode("new");
@@ -3272,12 +3276,14 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
 
   const submit = () => {
     if (questions.length === 0) return toast.error("請先選擇 JSON 檔");
+    if (targetMode === "auto" && sessions.length === 0) return toast.error("目前沒有場次，請先建立目錄場次或改用建立新場次");
     if (targetMode === "existing" && !sessionId) return toast.error("請選擇要匯入的場次");
     if (targetMode === "new" && !newSessionTitle.trim()) return toast.error("請輸入新場次名稱");
 
     importMutation.mutate({
       solveBookId,
       sessionId: targetMode === "existing" ? Number(sessionId) : null,
+      autoSplitByPage: targetMode === "auto",
       createSession: targetMode === "new" ? {
         title: newSessionTitle.trim(),
         startPage: stats.minPage,
@@ -3297,7 +3303,7 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
             匯入本機分析 JSON
           </DialogTitle>
           <DialogDescription>
-            將本機 OCR 分析出的 questions.json 匯入這本解題書的場次。
+            將本機 OCR 分析出的 questions.json 匯入這本解題書，可依目錄頁碼自動分配到場次。
           </DialogDescription>
         </DialogHeader>
 
@@ -3329,18 +3335,23 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <Label>匯入位置</Label>
-              <Select value={targetMode} onValueChange={(value) => setTargetMode(value as "new" | "existing")}>
+              <Select value={targetMode} onValueChange={(value) => setTargetMode(value as "auto" | "new" | "existing")}>
                 <SelectTrigger className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="auto" disabled={sessions.length === 0}>依目錄頁碼自動分配</SelectItem>
                   <SelectItem value="new">建立新場次</SelectItem>
                   <SelectItem value="existing" disabled={sessions.length === 0}>匯入既有場次</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {targetMode === "existing" ? (
+            {targetMode === "auto" ? (
+              <div className="rounded border bg-muted/40 p-3 text-sm text-muted-foreground">
+                會依每題頁碼自動分到現有目錄場次。請先確認每個場次都有正確的開始頁與結束頁。
+              </div>
+            ) : targetMode === "existing" ? (
               <div>
                 <Label>場次</Label>
                 <Select value={sessionId} onValueChange={setSessionId}>
@@ -3391,6 +3402,7 @@ function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSu
                       {countLocalOptions(question.options) >= 2 ? "選擇題" : "申論題"}
                       {" · "}
                       頁碼 {question.pdfPage ?? question.source_page ?? question.source_page_start ?? "-"}
+                      {(question.sourceLabel || question.source_label || question.sourceTag || question.source_tag) ? ` · ${(question.sourceLabel || question.source_label || question.sourceTag || question.source_tag)}` : ""}
                     </div>
                   </div>
                 ))}
