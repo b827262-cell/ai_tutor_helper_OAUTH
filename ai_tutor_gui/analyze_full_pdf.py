@@ -54,6 +54,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    run_started_dt = datetime.now()
+    run_started_perf = time.perf_counter()
     args = parse_args()
     pdf_path = Path(args.pdf)
     if not pdf_path.exists():
@@ -89,7 +91,7 @@ def main() -> int:
         "dpi": args.dpi,
         "sleep_between_pages": args.sleep_between_pages,
         "ocr_url": args.ocr_url,
-        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "started_at": run_started_dt.isoformat(timespec="seconds"),
         "run_dir": str(run_dir),
     }
     write_json(run_dir / "manifest.json", manifest)
@@ -141,7 +143,19 @@ def main() -> int:
                 print(f"      low-load rest: {args.sleep_between_pages}s")
                 time.sleep(args.sleep_between_pages)
 
-    analysis = build_analysis(pdf_path, run_dir, pages_dir, page_numbers, args.mode, args.save_page_images)
+    completed_at = datetime.now()
+    elapsed_seconds = time.perf_counter() - run_started_perf
+    analysis = build_analysis(
+        pdf_path,
+        run_dir,
+        pages_dir,
+        page_numbers,
+        args.mode,
+        args.save_page_images,
+        run_started_dt,
+        completed_at,
+        elapsed_seconds,
+    )
     write_json(run_dir / "analysis.json", analysis)
     write_json(run_dir / "questions.json", analysis["questions"])
     write_json(run_dir / "page_items.json", analysis["page_items"])
@@ -151,6 +165,7 @@ def main() -> int:
     print(f"Analysis done: {run_dir}")
     print(f"Pages: {analysis['summary']['successful_pages']} successful, {analysis['summary']['failed_pages']} failed")
     print(f"Questions: {analysis['summary']['questions']}, warnings: {analysis['summary']['questions_with_warnings']}")
+    print(f"Elapsed: {format_duration(elapsed_seconds)}")
     return 0
 
 
@@ -179,6 +194,17 @@ def parse_page_selection(selection: str, total_pages: int) -> List[int]:
         else:
             pages.add(int(part))
     return sorted(page for page in pages if 1 <= page <= total_pages)
+
+
+def format_duration(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}h {minutes}m {secs}s"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
 
 
 def page_selection_label(page_numbers: List[int]) -> str:
@@ -237,6 +263,9 @@ def build_analysis(
     page_numbers: List[int],
     mode: str,
     include_page_images: bool,
+    started_at: datetime,
+    completed_at: datetime,
+    elapsed_seconds: float,
 ) -> Dict[str, object]:
     page_records = load_page_records(pages_dir, page_numbers)
     successful_pages = [p for p in page_records if p.get("success")]
@@ -257,6 +286,9 @@ def build_analysis(
         toc_sections = extract_toc_sections(successful_pages)
         page_items = build_page_items(successful_pages, mode, include_page_images)
 
+    ocr_seconds = sum(float(p.get("seconds") or 0) for p in successful_pages)
+    avg_success_seconds = ocr_seconds / len(successful_pages) if successful_pages else 0.0
+
     summary = {
         "successful_pages": len(successful_pages),
         "failed_pages": len(failed_pages),
@@ -271,6 +303,14 @@ def build_analysis(
         "source_pdf": str(pdf_path),
         "run_dir": str(run_dir),
         "mode": mode,
+        "timing": {
+            "started_at": started_at.isoformat(timespec="seconds"),
+            "completed_at": completed_at.isoformat(timespec="seconds"),
+            "elapsed_seconds": round(elapsed_seconds, 3),
+            "elapsed_human": format_duration(elapsed_seconds),
+            "ocr_success_seconds": round(ocr_seconds, 3),
+            "avg_success_page_seconds": round(avg_success_seconds, 3),
+        },
         "summary": summary,
         "pages": page_records,
         "toc_sections": toc_sections,

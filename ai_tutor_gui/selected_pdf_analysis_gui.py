@@ -8,6 +8,7 @@ low-load mode so OCR can pause between pages and keep the desktop more usable.
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
@@ -40,6 +41,7 @@ class SelectedPdfAnalysisGui:
         self.status_var = tk.StringVar(value="選 PDF、輸入頁碼，例如 3-5,10,18-20；輸入 all 可跑整本")
         self.process = None
         self.stop_requested = False
+        self.run_started_at = 0.0
 
         self._build_ui()
 
@@ -154,6 +156,7 @@ class SelectedPdfAnalysisGui:
         self.run_btn.configure(state=tk.DISABLED)
         self.stop_btn.configure(state=tk.NORMAL)
         self.stop_requested = False
+        self.run_started_at = time.perf_counter()
         if self.batch_var.get():
             self.status_var.set("分批分析中；每批完成會保存，停止後可續跑")
         else:
@@ -269,12 +272,13 @@ class SelectedPdfAnalysisGui:
         self.run_btn.configure(state=tk.NORMAL)
         self.stop_btn.configure(state=tk.DISABLED)
         self.process = None
+        elapsed = self._format_duration(time.perf_counter() - self.run_started_at) if self.run_started_at else ""
         if return_code == 0:
-            self.status_var.set("完成，請到 full_pdf_analysis_outputs 查看結果")
+            self.status_var.set(f"完成（耗時 {elapsed}），請到 full_pdf_analysis_outputs 查看結果")
         elif return_code == 130:
-            self.status_var.set("已停止；已完成批次可用續跑接續")
+            self.status_var.set(f"已停止（已跑 {elapsed}）；已完成批次可用續跑接續")
         else:
-            self.status_var.set(f"分析停止或失敗，return code {return_code}")
+            self.status_var.set(f"分析停止或失敗（已跑 {elapsed}），return code {return_code}")
 
     def clear_output(self):
         self.output.delete("1.0", tk.END)
@@ -282,6 +286,17 @@ class SelectedPdfAnalysisGui:
     @staticmethod
     def _format_cmd(cmd):
         return " ".join(f'"{part}"' if " " in part else part for part in cmd)
+
+    @staticmethod
+    def _format_duration(seconds):
+        total = max(0, int(round(seconds)))
+        hours, remainder = divmod(total, 3600)
+        minutes, secs = divmod(remainder, 60)
+        if hours:
+            return f"{hours}h {minutes}m {secs}s"
+        if minutes:
+            return f"{minutes}m {secs}s"
+        return f"{secs}s"
 
     @staticmethod
     def _page_label(page_numbers):

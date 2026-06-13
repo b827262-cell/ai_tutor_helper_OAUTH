@@ -8,6 +8,7 @@ smart_book_package.json.
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
@@ -42,6 +43,7 @@ class SmartBookChapterAnalysisGui:
         self.stop_requested = False
         self.last_run_dir: Path | None = None
         self.last_package_path: Path | None = None
+        self.run_started_at = 0.0
 
         self._build_ui()
 
@@ -151,6 +153,7 @@ class SmartBookChapterAnalysisGui:
         self.run_btn.configure(state=tk.DISABLED)
         self.stop_btn.configure(state=tk.NORMAL)
         self.stop_requested = False
+        self.run_started_at = time.perf_counter()
         self.last_run_dir = self._run_dir_for(Path(pdf), selected_pages)
         self.last_package_path = None
         self.status_var.set("章節/頁數分析中；會用 page 模式，不拆題目")
@@ -296,16 +299,17 @@ class SmartBookChapterAnalysisGui:
         self.run_btn.configure(state=tk.NORMAL)
         self.stop_btn.configure(state=tk.DISABLED)
         self.process = None
+        elapsed = self._format_duration(time.perf_counter() - self.run_started_at) if self.run_started_at else ""
         if return_code == 0:
             if self.last_package_path:
-                self.status_var.set(f"完成：{self.last_package_path}")
-                messagebox.showinfo("完成", f"已產生 Manus 匯入包：\n{self.last_package_path}")
+                self.status_var.set(f"完成（耗時 {elapsed}）：{self.last_package_path}")
+                messagebox.showinfo("完成", f"已產生 Manus 匯入包：\n{self.last_package_path}\n\n耗時：{elapsed}")
             else:
-                self.status_var.set(f"完成：{self.last_run_dir}")
+                self.status_var.set(f"完成（耗時 {elapsed}）：{self.last_run_dir}")
         elif return_code == 130:
-            self.status_var.set("已停止；已完成批次可用續跑接續")
+            self.status_var.set(f"已停止（已跑 {elapsed}）；已完成批次可用續跑接續")
         else:
-            self.status_var.set(f"分析停止或失敗，return code {return_code}")
+            self.status_var.set(f"分析停止或失敗（已跑 {elapsed}），return code {return_code}")
 
     def clear_output(self):
         self.output.delete("1.0", tk.END)
@@ -313,6 +317,17 @@ class SmartBookChapterAnalysisGui:
     @staticmethod
     def _format_cmd(cmd):
         return " ".join(f'"{part}"' if " " in part else part for part in cmd)
+
+    @staticmethod
+    def _format_duration(seconds):
+        total = max(0, int(round(seconds)))
+        hours, remainder = divmod(total, 3600)
+        minutes, secs = divmod(remainder, 60)
+        if hours:
+            return f"{hours}h {minutes}m {secs}s"
+        if minutes:
+            return f"{minutes}m {secs}s"
+        return f"{secs}s"
 
     @staticmethod
     def _page_label(page_numbers):
