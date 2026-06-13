@@ -258,7 +258,7 @@ class SmartBookPreprocessGui:
         self.last_run_dir = self._run_dir_for(pdf, selected_pages)
 
         if self.task_pages_var.get():
-            code = self._run_analysis_pipeline(pdf, selected_pages, run_label, "page", final_skip_ocr=True)
+            code = self._run_analysis_pipeline(pdf, selected_pages, run_label, "page", final_skip_ocr=False)
             if code != 0:
                 return code
 
