@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export a Manus Smart Books import package from OCR analysis output.")
-    parser.add_argument("run_dir", help="Path to full_pdf_analysis_outputs/... run directory.")
+    parser.add_argument("run_dir", nargs="?", help="Path to full_pdf_analysis_outputs/... run directory.")
     parser.add_argument("--title", default=None, help="Book title to store in the package metadata.")
     parser.add_argument("--output-dir", default=None, help="Output directory. Defaults to <run_dir>/smart_book_package.")
     return parser.parse_args()
@@ -25,7 +25,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    run_dir = Path(args.run_dir)
+    run_dir = Path(args.run_dir) if args.run_dir else choose_run_dir()
+    if not run_dir:
+      print("No folder selected.")
+      return 1
     if not run_dir.exists():
       print(f"Run directory not found: {run_dir}")
       return 2
@@ -97,6 +100,26 @@ def main() -> int:
     print(f"Chapters: {len(chapters)}")
     print(f"Upload this file in Manus: {output_dir / 'smart_book_package.json'}")
     return 0
+
+
+def choose_run_dir() -> Optional[Path]:
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except Exception:
+        print("Please pass a run folder path, e.g. full_pdf_analysis_outputs\\my_book_p1-20")
+        return None
+
+    initial_dir = Path(__file__).resolve().parent / "full_pdf_analysis_outputs"
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    selected = filedialog.askdirectory(
+        title="選擇 analyze_full_pdf.py 產生的分析結果資料夾",
+        initialdir=str(initial_dir if initial_dir.exists() else Path.cwd()),
+    )
+    root.destroy()
+    return Path(selected) if selected else None
 
 
 def load_pages(run_dir: Path) -> List[Dict[str, object]]:
