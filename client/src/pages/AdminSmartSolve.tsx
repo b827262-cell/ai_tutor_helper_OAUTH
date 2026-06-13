@@ -50,6 +50,7 @@ import {
   EyeOff,
   Loader2,
   FileText,
+  FileJson,
   Sparkles,
   CheckCircle,
   XCircle,
@@ -77,6 +78,42 @@ import RichTextEditor from "@/components/RichTextEditor";
 
 // ===== 型別 =====
 type ViewMode = "list" | "detail" | "sessions" | "questions";
+
+type LocalSmartSolveQuestion = {
+  question_number?: number;
+  questionNo?: number;
+  question?: string;
+  questionText?: string;
+  options?: Record<string, unknown> | unknown[];
+  answer?: string | number | null;
+  correctAnswer?: string | null;
+  explanation?: string | null;
+  modelAnswer?: string | null;
+  warnings?: string[];
+  source_page?: number;
+  source_page_start?: number;
+  source_page_end?: number;
+  pdfPage?: number | null;
+  question_type?: string;
+  questionType?: string;
+  raw_text?: string;
+};
+
+function extractLocalSmartSolveQuestions(payload: unknown): LocalSmartSolveQuestion[] {
+  if (Array.isArray(payload)) return payload as LocalSmartSolveQuestion[];
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    if (Array.isArray(record.questions)) return record.questions as LocalSmartSolveQuestion[];
+    if (Array.isArray(record.items)) return record.items as LocalSmartSolveQuestion[];
+  }
+  return [];
+}
+
+function countLocalOptions(options: LocalSmartSolveQuestion["options"]): number {
+  if (Array.isArray(options)) return options.filter(Boolean).length;
+  if (!options || typeof options !== "object") return 0;
+  return ["A", "B", "C", "D"].filter((key) => Boolean((options as Record<string, unknown>)[key])).length;
+}
 
 // ===== 一鍵排版工具函式 =====
 // 修正 PDF 提取的圓圈符號數字，並在標題前自動斷行
@@ -162,6 +199,7 @@ export default function AdminSmartSolve() {
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [showAddSessionDialog, setShowAddSessionDialog] = useState(false);
   const [showAddQuestionDialog, setShowAddQuestionDialog] = useState(false);
+  const [showJsonImportDialog, setShowJsonImportDialog] = useState(false);
   const [deleteBookId, setDeleteBookId] = useState<number | null>(null);
   const [deleteSessionId, setDeleteSessionId] = useState<number | null>(null);
   const [deleteQuestionId, setDeleteQuestionId] = useState<number | null>(null);
@@ -1630,6 +1668,9 @@ export default function AdminSmartSolve() {
                       <><Sparkles className="w-4 h-4 mr-2" />AI 偵測場次</>
                     )}
                   </Button>
+                  <Button variant="outline" onClick={() => setShowJsonImportDialog(true)}>
+                    <FileJson className="w-4 h-4 mr-2" />匯入 JSON
+                  </Button>
                   <Button onClick={() => setShowAddSessionDialog(true)}>
                     <Plus className="w-4 h-4 mr-2" />手動新增場次
                   </Button>
@@ -2059,6 +2100,20 @@ export default function AdminSmartSolve() {
         onClose={() => setShowAddQuestionDialog(false)}
         sessionId={selectedSessionId!}
         onSuccess={() => { setShowAddQuestionDialog(false); refetchQuestions(); toast.success("題目已新增"); }}
+      />
+
+      <SmartSolveJsonImportDialog
+        open={showJsonImportDialog}
+        onClose={() => setShowJsonImportDialog(false)}
+        solveBookId={selectedBookId!}
+        sessions={bookDetail?.sessions ?? []}
+        onSuccess={(sessionId) => {
+          setShowJsonImportDialog(false);
+          setSelectedSessionId(sessionId);
+          refetchDetail();
+          refetchQuestions();
+          toast.success("JSON 題目已匯入 Smart Solve");
+        }}
       />
 
       {/* ===== 編輯題目 Dialog ===== */}
@@ -3140,6 +3195,214 @@ function AddSessionDialog({ open, onClose, solveBookId, onSuccess }: {
             });
           }} disabled={addSession.isPending}>
             {addSession.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />新增中...</> : "新增"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SmartSolveJsonImportDialog({ open, onClose, solveBookId, sessions, onSuccess }: {
+  open: boolean;
+  onClose: () => void;
+  solveBookId: number;
+  sessions: any[];
+  onSuccess: (sessionId: number) => void;
+}) {
+  const [fileName, setFileName] = useState("");
+  const [questions, setQuestions] = useState<LocalSmartSolveQuestion[]>([]);
+  const [targetMode, setTargetMode] = useState<"new" | "existing">(sessions.length > 0 ? "existing" : "new");
+  const [sessionId, setSessionId] = useState("");
+  const [newSessionTitle, setNewSessionTitle] = useState("");
+  const [replaceExisting, setReplaceExisting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (sessions.length > 0) {
+      setTargetMode("existing");
+      setSessionId((current) => current || String(sessions[0].id));
+    } else {
+      setTargetMode("new");
+      setSessionId("");
+    }
+  }, [open, sessions]);
+
+  const stats = useMemo(() => {
+    const multipleChoice = questions.filter((question) => countLocalOptions(question.options) >= 2).length;
+    const essay = questions.length - multipleChoice;
+    const missingAnswer = questions.filter((question) => countLocalOptions(question.options) >= 2 && !question.answer && !question.correctAnswer).length;
+    const pages = questions
+      .map((question) => question.pdfPage ?? question.source_page ?? question.source_page_start ?? question.source_page_end)
+      .filter((page): page is number => typeof page === "number");
+    return {
+      total: questions.length,
+      multipleChoice,
+      essay,
+      missingAnswer,
+      minPage: pages.length ? Math.min(...pages) : 1,
+      maxPage: pages.length ? Math.max(...pages) : 1,
+    };
+  }, [questions]);
+
+  const importMutation = trpc.smartSolveAdmin.importLocalQuestions.useMutation({
+    onSuccess: (result) => onSuccess(result.sessionId),
+    onError: (error) => toast.error(`匯入失敗：${error.message}`),
+  });
+
+  const handleFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const extracted = extractLocalSmartSolveQuestions(parsed);
+        if (extracted.length === 0) {
+          toast.error("這個 JSON 找不到 questions 陣列");
+          return;
+        }
+        setFileName(file.name);
+        setQuestions(extracted);
+        setNewSessionTitle((current) => current || file.name.replace(/\.json$/i, ""));
+        toast.success(`已讀取 ${extracted.length} 題`);
+      } catch (error) {
+        toast.error(`JSON 解析失敗：${error instanceof Error ? error.message : "未知錯誤"}`);
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  };
+
+  const submit = () => {
+    if (questions.length === 0) return toast.error("請先選擇 JSON 檔");
+    if (targetMode === "existing" && !sessionId) return toast.error("請選擇要匯入的場次");
+    if (targetMode === "new" && !newSessionTitle.trim()) return toast.error("請輸入新場次名稱");
+
+    importMutation.mutate({
+      solveBookId,
+      sessionId: targetMode === "existing" ? Number(sessionId) : null,
+      createSession: targetMode === "new" ? {
+        title: newSessionTitle.trim(),
+        startPage: stats.minPage,
+        endPage: stats.maxPage,
+      } : null,
+      replaceExisting,
+      questions,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileJson className="w-5 h-5" />
+            匯入本機分析 JSON
+          </DialogTitle>
+          <DialogDescription>
+            將本機 OCR 分析出的 questions.json 匯入這本解題書的場次。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5 py-2">
+          <div className="border rounded-lg p-4">
+            <Label>JSON 檔案</Label>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Input
+                type="file"
+                accept=".json,application/json"
+                className="max-w-sm"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) handleFile(file);
+                }}
+              />
+              {fileName && <Badge variant="outline">{fileName}</Badge>}
+            </div>
+            {questions.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
+                <div className="rounded border p-2">總題數：{stats.total}</div>
+                <div className="rounded border p-2">選擇題：{stats.multipleChoice}</div>
+                <div className="rounded border p-2">申論題：{stats.essay}</div>
+                <div className="rounded border p-2">缺答案：{stats.missingAnswer}</div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <Label>匯入位置</Label>
+              <Select value={targetMode} onValueChange={(value) => setTargetMode(value as "new" | "existing")}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new">建立新場次</SelectItem>
+                  <SelectItem value="existing" disabled={sessions.length === 0}>匯入既有場次</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {targetMode === "existing" ? (
+              <div>
+                <Label>場次</Label>
+                <Select value={sessionId} onValueChange={setSessionId}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue placeholder="選擇場次" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sessions.map((session) => (
+                      <SelectItem key={session.id} value={String(session.id)}>
+                        {session.title} {session.questionCount ? `(${session.questionCount} 題)` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div>
+                <Label>新場次名稱</Label>
+                <Input
+                  className="mt-1"
+                  value={newSessionTitle}
+                  onChange={(event) => setNewSessionTitle(event.target.value)}
+                  placeholder="例如：114 年初等考試會計學大意"
+                />
+              </div>
+            )}
+          </div>
+
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={replaceExisting}
+              onChange={(event) => setReplaceExisting(event.target.checked)}
+            />
+            匯入前先清空此場次既有題目
+          </label>
+
+          {questions.length > 0 && (
+            <div className="border rounded-lg p-4 bg-muted/30">
+              <div className="text-sm font-medium mb-2">預覽前 3 題</div>
+              <div className="space-y-2 text-sm">
+                {questions.slice(0, 3).map((question, index) => (
+                  <div key={index} className="rounded border bg-background p-2">
+                    <div className="font-medium line-clamp-2">
+                      {question.question_number ?? question.questionNo ?? index + 1}. {question.question ?? question.questionText ?? question.raw_text ?? "(無題目文字)"}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {countLocalOptions(question.options) >= 2 ? "選擇題" : "申論題"}
+                      {" · "}
+                      頁碼 {question.pdfPage ?? question.source_page ?? question.source_page_start ?? "-"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={submit} disabled={importMutation.isPending}>
+            {importMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</> : "開始匯入"}
           </Button>
         </DialogFooter>
       </DialogContent>
