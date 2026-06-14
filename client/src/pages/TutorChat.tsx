@@ -4424,15 +4424,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
             </button>
-            {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
-            <button
-              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-300"
-              onClick={() => triggerCapture({ askMode: true })}
-              title="截圖裁切後直接送到 AI 問答"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>截圖問 AI</span>
-            </button>
+
             {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
             {!isTouchDevice && (
               <button
@@ -4933,6 +4925,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   清除全書
                 </button>
               )}
+              {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
+              <button
+                className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md font-medium transition-colors flex-shrink-0 text-violet-600 hover:text-violet-800 hover:bg-violet-50 border border-violet-300 whitespace-nowrap"
+                onClick={() => triggerCapture({ askMode: true })}
+                title="截圖裁切後直接送到 AI 問答"
+              >
+                <Camera className="w-3 h-3" />
+                <span>截圖問 AI</span>
+              </button>
               {/* 存到手稿按鈕：截取 PDF+筆跡合併圖存入智能手稿 */}
               {highlightMode && (
                 <button
