@@ -708,6 +708,106 @@ function TutorScopeGuide({
   );
 }
 
+function TutorScopeToolbar({
+  tutorName,
+  books,
+  chapters,
+  selectedBookId,
+  selectedChapterId,
+  pageInput,
+  onSelectBook,
+  onSelectChapter,
+  onPageInput,
+  onPrompt,
+}: {
+  tutorName: string;
+  books: TutorScopeBook[];
+  chapters: TutorScopeChapter[];
+  selectedBookId: number | null;
+  selectedChapterId: number | null;
+  pageInput: string;
+  onSelectBook: (bookId: number) => void;
+  onSelectChapter: (chapterId: number | null) => void;
+  onPageInput: (value: string) => void;
+  onPrompt: (kind: "summary" | "page" | "example" | "quiz") => void;
+}) {
+  if (books.length === 0) {
+    return (
+      <div className="mb-2 rounded-xl border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+        {tutorName} 尚未設定可回答的書本範圍
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-2 rounded-xl border border-border bg-muted/20 px-2.5 py-2">
+      <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <BookOpen className="h-3.5 w-3.5 text-primary" />
+        <span className="font-medium text-foreground">{tutorName}</span>
+        <span>回答範圍</span>
+      </div>
+      <div className="grid gap-2 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_96px]">
+        <Select
+          value={selectedBookId ? String(selectedBookId) : ""}
+          onValueChange={(value) => onSelectBook(Number(value))}
+        >
+          <SelectTrigger className="h-8 bg-background text-xs">
+            <SelectValue placeholder="選書" />
+          </SelectTrigger>
+          <SelectContent>
+            {books.map((book) => (
+              <SelectItem key={book.id} value={String(book.id)}>
+                {book.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={selectedChapterId ? String(selectedChapterId) : "all"}
+          onValueChange={(value) => onSelectChapter(value === "all" ? null : Number(value))}
+          disabled={!selectedBookId}
+        >
+          <SelectTrigger className="h-8 bg-background text-xs">
+            <SelectValue placeholder="章節" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">不指定章節</SelectItem>
+            {chapters.slice(0, 100).map((chapter) => (
+              <SelectItem key={chapter.id} value={String(chapter.id)}>
+                {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
+                {chapter.title}
+                {chapter.startPage ? `（第 ${chapter.startPage} 頁）` : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Input
+          value={pageInput}
+          onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
+          placeholder="頁碼"
+          className="h-8 bg-background text-xs"
+        />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("summary")} disabled={!selectedBookId}>
+          本章重點
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("page")} disabled={!selectedBookId}>
+          解釋頁碼
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("example")} disabled={!selectedBookId}>
+          例題解析
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBookId}>
+          出題檢測
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -734,6 +834,15 @@ export default function Chat() {
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
   const [chatStyle, setChatStyle] = useState<ChatStyle>(urlChatStyle ?? 'sister_kind');
+  const chatStyleLabelMap: Record<ChatStyle, string> = {
+    brother_kind: '親切學長',
+    brother_strict: '嚴格學長',
+    brother_funny: '幽默學長',
+    sister_kind: '親切學姊',
+    sister_strict: '嚴格學姊',
+    sister_funny: '幽默學姊',
+  };
+  const currentTutorName = chatStyleLabelMap[chatStyle] ?? (chatStyle.startsWith('brother') ? '學長' : '學姊');
 
   // 頭像圖片 map（全域共用，避免重複定義）
   // 全身/半身圖（空白頁顯示用）
@@ -1780,7 +1889,11 @@ export default function Chat() {
         setLocation(`/chat/${newConvId}`);
         conversationsQuery.refetch();
         // 直接用新的 conversationId 發送，不用等待路由更新（避免競態條件造成重複建立對話）
-        doSendMessage(messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : ""), uploadedFiles, undefined, undefined, undefined, newConvId);
+        const initialContent = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
+        const initialContentToSend = customMessage === undefined && selectedFiles.length === 0
+          ? buildScopedQuestion(initialContent)
+          : initialContent;
+        doSendMessage(initialContentToSend, uploadedFiles, undefined, undefined, undefined, newConvId, initialContent);
       } catch (error) {
         toast.error("建立對話失敗，請重試");
       }
@@ -1833,18 +1946,21 @@ export default function Chat() {
       return; // 等待用戶從對話框確認後再送出
     }
 
-    doSendMessage(content, attachments);
+    const contentToSend = customMessage === undefined
+      ? buildScopedQuestion(content)
+      : content;
+    doSendMessage(contentToSend, attachments, undefined, undefined, undefined, undefined, content);
   };
 
   // 實際發送訊息的內部函數
-  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number, extraPointCost?: number, extraPointReason?: string, overrideConversationId?: number) => {
+  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number, extraPointCost?: number, extraPointReason?: string, overrideConversationId?: number, displayContent?: string) => {
     const activeConvId = overrideConversationId ?? conversationId;
     // 樂觀更新：立即顯示用戶訊息
     const optimisticUserMessage = {
       id: Date.now(), // 臨時 ID
       conversationId: activeConvId,
       role: 'user' as const,
-      content,
+      content: displayContent ?? content,
       createdAt: new Date(),
       attachments: attachments.map(a => ({
         id: a.fileId,
@@ -1894,6 +2010,20 @@ export default function Chat() {
       // 錯誤時重新獲取訊息列表
       messagesQuery.refetch();
     }
+  };
+
+  const buildScopedQuestion = (question: string) => {
+    const book = scopedTutorBooks.find((item) => item.id === selectedScopeBookId);
+    if (!book) return question;
+    const chapter = scopeChapters.find((item) => item.id === selectedScopeChapterId);
+    const pageText = scopePageInput.trim();
+    const scopeLines = [
+      `請只根據「${book.title}」回答學生問題。`,
+      chapter ? `目前章節：${chapter.title}${chapter.startPage ? `（第 ${chapter.startPage}${chapter.endPage && chapter.endPage !== chapter.startPage ? `-${chapter.endPage}` : ""} 頁）` : ""}。` : "",
+      pageText ? `目前頁碼：第 ${pageText} 頁。` : "",
+      `學生問題：${question}`,
+    ].filter(Boolean);
+    return scopeLines.join("\n");
   };
 
   const buildScopePrompt = (kind: "summary" | "page" | "example" | "quiz") => {
@@ -3076,6 +3206,18 @@ export default function Chat() {
         {/* 輸入區域（固定在底部，沒有對話時隱藏） */}
         {conversationId && <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           <div className="max-w-4xl mx-auto">
+          <TutorScopeToolbar
+            tutorName={currentTutorName}
+            books={scopedTutorBooks}
+            chapters={scopeChapters}
+            selectedBookId={selectedScopeBookId}
+            selectedChapterId={selectedScopeChapterId}
+            pageInput={scopePageInput}
+            onSelectBook={setSelectedScopeBookId}
+            onSelectChapter={setSelectedScopeChapterId}
+            onPageInput={setScopePageInput}
+            onPrompt={handleScopePrompt}
+          />
           {/* 圖片上傳提示（有圖片時顯示） */}
           {selectedFiles.some(f => f.type.startsWith('image/')) && (
             <div className="mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
