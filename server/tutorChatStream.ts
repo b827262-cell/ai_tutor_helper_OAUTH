@@ -60,7 +60,7 @@ export async function handleTutorChatStream(req: Request, res: Response) {
       return;
     }
 
-    const { bookId, question, sessionId: inputSessionId, subjectId, imageUrls, history, chapterId, isFollowUp, answerMode } = req.body;
+    const { bookId, question, sessionId: inputSessionId, subjectId, imageUrls, history, chapterId, isFollowUp, answerMode, currentPage } = req.body;
     const isBriefMode = answerMode === "brief";
 
     if (!bookId || !question) {
@@ -181,6 +181,9 @@ export async function handleTutorChatStream(req: Request, res: Response) {
         ...pageHintMatches.map((m: string) => parseInt(m.replace(/[^\d]/g, ""))).filter((n: number) => !isNaN(n) && n > 0),
         ...rangePages,
       ])];
+      if (pageHints.length === 0 && currentPage && Number(currentPage) > 0) {
+        pageHints.push(Number(currentPage));
+      }
       const rawTokens = q.split(/[\s，。？！、：；,\.?!;\(\)（）「」【】]/).filter((k: string) => k.length >= 2 && k.length <= 10);
       const keywords: string[] = [...new Set(rawTokens)].slice(0, 6);
 

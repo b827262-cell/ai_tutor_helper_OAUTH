@@ -6236,11 +6236,27 @@ export default function TutorChat() {
   const [chapterSessionId, setChapterSessionId] = useState<number | undefined>();
 
   const bookIdNum = parseInt(bookId ?? "0");
+  const chatUrlParams = new URLSearchParams(window.location.search);
+  const multiBookIds = useMemo(() => {
+    const ids = (chatUrlParams.get("multiIds") ?? "")
+      .split(",")
+      .map((id) => parseInt(id.trim()))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    return Array.from(new Set([bookIdNum, ...ids].filter((id) => id > 0)));
+  }, [bookIdNum, window.location.search]);
+  const [selectedTutorBookId, setSelectedTutorBookId] = useState<number>(bookIdNum);
+  const [scopePageInput, setScopePageInput] = useState("");
+  const activeTutorBookId = selectedTutorBookId || bookIdNum;
+  const scopedPage = scopePageInput.trim() ? parseInt(scopePageInput.trim()) : undefined;
+
+  useEffect(() => {
+    if (bookIdNum && !selectedTutorBookId) setSelectedTutorBookId(bookIdNum);
+  }, [bookIdNum, selectedTutorBookId]);
 
   // TutorChat Tab 開關
   const { data: tutorTabToggles } = trpc.featureToggles.getTutorTabToggles.useQuery(
-    { bookId: bookIdNum || undefined },
-    { enabled: !!bookIdNum, staleTime: 0, refetchOnMount: 'always' }
+    { bookId: activeTutorBookId || undefined },
+    { enabled: !!activeTutorBookId, staleTime: 0, refetchOnMount: 'always' }
   );
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
@@ -6265,8 +6281,17 @@ export default function TutorChat() {
     : null;
 
   const { data: book, isLoading: bookLoading } = trpc.tutorPublic.getBookDetail.useQuery(
-    { bookId: bookIdNum },
-    { enabled: !!bookIdNum && !!user, retry: false }
+    { bookId: activeTutorBookId },
+    { enabled: !!activeTutorBookId && !!user, retry: false }
+  );
+  const { data: teacherBooks = [] } = trpc.tutorPublic.getBooksByIds.useQuery(
+    { bookIds: multiBookIds },
+    { enabled: !!user && multiBookIds.length > 1, retry: false }
+  );
+  const availableTutorBooks = teacherBooks.length > 0 ? teacherBooks : (book ? [book] : []);
+  const { data: scopeChapters = [] } = trpc.tutorChat.getChapters.useQuery(
+    { bookId: activeTutorBookId },
+    { enabled: !!user && !!activeTutorBookId && activeTab === "chat", retry: false }
   );
 
   const utils = trpc.useUtils();
@@ -6293,6 +6318,14 @@ export default function TutorChat() {
   // Streaming 提問：SSE 收集完整回答後一次呼現示（不邊生成邊跳動）
   const handleStreamAsk = async (q: string, images: string[], mode: "brief" | "detail" = "detail") => {
     const history = messages.filter((m) => m.content !== "__loading__").slice(-6).map((m) => ({ role: m.role, content: m.content }));
+    const pageScope = scopedPage && Number.isFinite(scopedPage) && scopedPage > 0 ? scopedPage : undefined;
+    const activeBookTitle = availableTutorBooks.find((b: any) => b.id === activeTutorBookId)?.title ?? book?.title;
+    const scopePrompt = [
+      activeBookTitle ? `請優先根據《${activeBookTitle}》回答。` : "",
+      selectedChapterTitle ? `回答範圍限制在「${selectedChapterTitle}」。` : "",
+      pageScope ? `回答範圍限制在第 ${pageScope} 頁附近。` : "",
+    ].filter(Boolean).join("\n");
+    const scopedQuestion = scopePrompt ? `${scopePrompt}\n\n學生問題：${q}` : q;
 
     try {
       const resp = await fetch("/api/stream/tutor-chat", {
@@ -6300,13 +6333,14 @@ export default function TutorChat() {
         credentials: "include", // Ensure cookies are sent in production
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          bookId: bookIdNum,
-          question: q,
+          bookId: activeTutorBookId,
+          question: scopedQuestion,
           sessionId,
           subjectId: subjectIdFromUrl,
           imageUrls: images.length > 0 ? images : undefined,
           history,
           chapterId: selectedChapterId,
+          currentPage: pageScope,
           isFollowUp: false,
           answerMode: mode,
         }),
@@ -6521,26 +6555,55 @@ export default function TutorChat() {
   const handleAskAboutChapter = (chapterId: number, chapterTitle: string) => {
     setSelectedChapterId(chapterId);
     setSelectedChapterTitle(chapterTitle);
+    setScopePageInput("");
     setActiveTab("chat");
     setInput("");
     toast.info(`切換為「${chapterTitle}」章節提問模式`);
   };
 
   // 推薦問題：從 QA 動態生成
-  const sessionKey = typeof window !== 'undefined' ? `shown_q_${bookIdNum}` : '';
+  const handleTutorBookChange = (nextBookId: number) => {
+    if (!nextBookId || nextBookId === activeTutorBookId) return;
+    setSelectedTutorBookId(nextBookId);
+    setSelectedChapterId(undefined);
+    setSelectedChapterTitle(undefined);
+    setScopePageInput("");
+    setSessionId(undefined);
+    setMessages([]);
+  };
+
+  const handleScopeChapterChange = (chapterIdValue: string) => {
+    const chapterId = parseInt(chapterIdValue);
+    if (!chapterIdValue || !Number.isFinite(chapterId)) {
+      setSelectedChapterId(undefined);
+      setSelectedChapterTitle(undefined);
+      return;
+    }
+    const chapter = scopeChapters.find((ch: any) => ch.id === chapterId);
+    setSelectedChapterId(chapterId);
+    setSelectedChapterTitle(chapter?.title ?? undefined);
+    setScopePageInput("");
+  };
+
+  const setScopedPrompt = (prompt: string) => {
+    setInput(prompt);
+    setTimeout(() => textareaRef.current?.focus(), 50);
+  };
+
+  const sessionKey = typeof window !== 'undefined' ? `shown_q_${activeTutorBookId}` : '';
   const getShownQuestions = React.useCallback(() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } }, [sessionKey]);
   const addShownQuestions = React.useCallback((qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} }, [sessionKey, getShownQuestions]);
   // useMemo 穩定陣列參考，避免每次 render 產生新陣列導致 tRPC query 重新 fetch
-  const excludeQuestions = React.useMemo(() => getShownQuestions(), [bookIdNum]); // eslint-disable-line react-hooks/exhaustive-deps
+  const excludeQuestions = React.useMemo(() => getShownQuestions(), [activeTutorBookId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const {
     data: dynamicSuggestions,
     isLoading: suggestionsLoading,
     refetch: refetchSuggestions,
   } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
-    { bookIds: bookIdNum ? [bookIdNum] : [], excludeQuestions },
+    { bookIds: activeTutorBookId ? [activeTutorBookId] : [], excludeQuestions },
     {
-      enabled: !!bookIdNum && !authLoading && !!user,
+      enabled: !!activeTutorBookId && !authLoading && !!user,
       staleTime: 0,
       gcTime: 0,
       refetchOnMount: true,
@@ -6900,6 +6963,82 @@ export default function TutorChat() {
       <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border" style={{ display: activeTab === "chat" ? "block" : "none" }}>
         <div className="max-w-4xl mx-auto px-4 pt-3 pb-2 space-y-2">
           {/* 章節限制提示 */}
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <BookOpen className="w-4 h-4 text-primary" />
+              <span>{teacherLabel || "助教"}先幫你鎖定回答範圍</span>
+            </div>
+            {availableTutorBooks.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {availableTutorBooks.map((b: any) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => handleTutorBookChange(Number(b.id))}
+                    className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
+                      Number(b.id) === activeTutorBookId
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
+                    }`}
+                    title={b.title ?? ""}
+                  >
+                    <span className="inline-block max-w-[180px] truncate align-bottom">{b.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_120px_auto] gap-2">
+              <select
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                value={selectedChapterId ?? ""}
+                onChange={(e) => handleScopeChapterChange(e.target.value)}
+              >
+                <option value="">整本書</option>
+                {scopeChapters.map((chapter: any) => (
+                  <option key={chapter.id} value={chapter.id}>
+                    {chapter.title}
+                  </option>
+                ))}
+              </select>
+              <Input
+                value={scopePageInput}
+                onChange={(e) => {
+                  setScopePageInput(e.target.value.replace(/[^\d]/g, ""));
+                  if (e.target.value.trim()) {
+                    setSelectedChapterId(undefined);
+                    setSelectedChapterTitle(undefined);
+                  }
+                }}
+                placeholder="頁碼"
+                className="h-9"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={() => {
+                  setSelectedChapterId(undefined);
+                  setSelectedChapterTitle(undefined);
+                  setScopePageInput("");
+                }}
+              >
+                清除範圍
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {["整理這個範圍的重點", "用例題解釋", "列出常考陷阱", "出 3 題檢測我"].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => setScopedPrompt(prompt)}
+                  className="px-3 py-1.5 rounded-full bg-background border border-border text-xs text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
           {selectedChapterTitle && (
             <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-lg text-xs">
               <BookMarked className="w-3.5 h-3.5 text-primary flex-shrink-0" />
