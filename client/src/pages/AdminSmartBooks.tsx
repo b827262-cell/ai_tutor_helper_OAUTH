@@ -352,9 +352,9 @@ function ChapterJsonImportDialog({
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="font-medium text-slate-800">{chapter.title}</span>
                     <Badge variant="outline" className="shrink-0">
-                      {chapter.startPage > 0
-                        ? `${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}`
-                        : (chapter.tocCode ? `${chapter.tocCode} 待換算` : "待換算")}
+                      {chapter.tocCode
+                        ? `${chapter.tocCode}（PDF ${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}）`
+                        : (chapter.startPage > 0 ? `${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}` : "待換算")}
                     </Badge>
                   </div>
                   {(chapter.sections?.length || 0) > 0 && (
@@ -1116,6 +1116,15 @@ function ChapterEditor({
   const currentChapter = chapters.find(
     ch => displayPage >= ch.startPage && displayPage <= ch.endPage
   );
+  const formatChapterPageLabel = (chapter: any, pageCount?: number) => {
+    const pdfRange = chapter.endPage && chapter.endPage !== chapter.startPage
+      ? `PDF ${chapter.startPage}-${chapter.endPage}`
+      : `PDF ${chapter.startPage || '?'}`;
+    if (chapter.tocCode) {
+      return `${chapter.tocCode}（${pdfRange}${pageCount ? `，${pageCount}頁` : ""}）`;
+    }
+    return `第 ${chapter.startPage || '?'}-${chapter.endPage} 頁${pageCount ? `（${pageCount}頁）` : ""}`;
+  };
 
   // ===== 共用：計算標題最終顯示格式（與節顯示邏輯保持一致）=====
   /**
@@ -1564,7 +1573,7 @@ function ChapterEditor({
                               </form>
                             ) : (
                               <button type="button" className="text-xs text-gray-400 hover:text-violet-600 hover:underline cursor-pointer transition-colors" title="點擊手動設定起始頁" onClick={() => { setEditingStartPageId(ch.id); setEditingStartPageValue(ch.startPage || 1); }}>
-                                第 {ch.startPage || '?'}-{ch.endPage} 頁 ({chPages}頁)
+                                {formatChapterPageLabel(ch, chPages)}
                               </button>
                             )}
                             {editingStartPageId !== ch.id && displayPage > 0 && (
@@ -2066,7 +2075,7 @@ function ChapterEditor({
                                 title="點擊編輯頁碼"
                                 onClick={() => { setEditingSubPageId(st.id); setEditingSubStart(st.startPage); }}
                               >
-                                第 {st.startPage} 頁
+                                {formatChapterPageLabel(st)}
                               </button>
                               {displayPage > 0 && (
                                 <button
@@ -2332,7 +2341,7 @@ function ChapterEditor({
                                     title="點擊編輯頁碼"
                                     onClick={() => { setEditingSubPageId(sec.id); setEditingSubStart(sec.startPage); }}
                                   >
-                                    第 {sec.startPage} 頁
+                                    {formatChapterPageLabel(sec)}
                                   </button>
                                   {displayPage > 0 && (
                                     <button
@@ -6725,7 +6734,9 @@ function MergePdfsDialog({
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-gray-400 w-5">{ch.chapterNumber}.</span>
                             <span className="flex-1 text-sm truncate">{ch.title}</span>
-                            <span className="text-xs text-gray-400 whitespace-nowrap">p.{ch.startPage}–{ch.endPage}</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">
+                              {ch.tocCode ? `${ch.tocCode}（PDF ${ch.startPage}–${ch.endPage}）` : `p.${ch.startPage}–${ch.endPage}`}
+                            </span>
                             <Button variant="ghost" size="icon" className="w-6 h-6" onClick={() => { setEditingPdfIdx(pi); setEditingChIdx(ci); setEditTitle(ch.title); setEditStart(ch.startPage); setEditEnd(ch.endPage); }}>
                               <Pencil className="w-3 h-3" />
                             </Button>
