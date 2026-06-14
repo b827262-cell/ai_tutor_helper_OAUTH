@@ -409,8 +409,23 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
             child_sections.append(item)
         stack.append(item)
 
+    expand_parent_ranges(chapters)
     strip_export_helpers(chapters)
     return chapters
+
+
+def expand_parent_ranges(items: List[Dict[str, object]]) -> None:
+    for item in items:
+        child_sections = item.get("sections")
+        if not isinstance(child_sections, list) or not child_sections:
+            continue
+        expand_parent_ranges(child_sections)
+        child_starts = [int(child["startPage"]) for child in child_sections if int(child.get("startPage") or 0) > 0]
+        child_ends = [int(child["endPage"]) for child in child_sections if int(child.get("endPage") or 0) > 0]
+        if child_starts:
+            item["startPage"] = min(int(item.get("startPage") or child_starts[0]), min(child_starts))
+        if child_ends:
+            item["endPage"] = max(int(item.get("endPage") or child_ends[-1]), max(child_ends))
 
 
 def strip_export_helpers(items: List[Dict[str, object]], root: bool = True) -> None:
