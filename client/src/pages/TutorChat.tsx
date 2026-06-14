@@ -3824,6 +3824,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pendingViewNoteCapture, setPendingViewNoteCapture] = useState<{ noteId: number; drawingJson?: string; backgroundImageUrl?: string | null } | null>(null);
   // 截圖問 AI 模式：記錄截圖前的 UI 狀態，截圖完成後還原
   const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean; scale: number } | null>(null);
+  // 截圖貼頁面筆記模式：截圖完成後開啟 pasteNote 浮動視窗
+  const [pendingPasteNoteCapture, setPendingPasteNoteCapture] = useState(false);
   // 截圖前暫存的縮放比例（截完後還原）
   const pendingScaleRestoreRef = React.useRef<number | null>(null);
   const handleBookCapture = (dataUrl: string) => {
@@ -3844,6 +3846,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     } else if (pendingDrawingCapture) {
       setPendingDrawingCapture(false);
       openPdfDrawingCanvas(dataUrl);
+    } else if (pendingPasteNoteCapture) {
+      setPendingPasteNoteCapture(false);
+      // 還原 UI 狀態
+      if (pendingScreenshotRestore) {
+        const { chat, sidebar } = pendingScreenshotRestore;
+        setPendingScreenshotRestore(null);
+        if (chat) setShowChat(true);
+        if (sidebar) setShowSidebar(true);
+      }
+      setPasteNoteImages([dataUrl]);
+      setPasteNoteOpen(true);
     } else {
       setBookScreenshotSrc(dataUrl);
       // 截圖完成後還原 UI 狀態
@@ -3856,7 +3869,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   };
   // 統一截圖前處理：重置縮放到 100%，關閉側欄，等待渲染後截圖
-  const triggerCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string }; chatWasOpen?: boolean; sidebarWasOpen?: boolean }) => {
+  const triggerCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string }; chatWasOpen?: boolean; sidebarWasOpen?: boolean; pasteNoteMode?: boolean }) => {
     const chatWasOpen = opts?.chatWasOpen ?? showChat;
     const sidebarWasOpen = opts?.sidebarWasOpen ?? showSidebar;
     const scaleWas = pdfScale;
@@ -3866,7 +3879,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     if (needScaleReset) pendingScaleRestoreRef.current = scaleWas;
     if (opts?.drawingMode) setPendingDrawingCapture(true);
     if (opts?.viewNote) setPendingViewNoteCapture(opts.viewNote);
-    if (!opts?.drawingMode && !opts?.viewNote) {
+    if (opts?.pasteNoteMode) {
+      setPendingPasteNoteCapture(true);
+      // pasteNote 模式也需要還原 UI
+      setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
+    }
+    if (!opts?.drawingMode && !opts?.viewNote && !opts?.pasteNoteMode) {
       setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
     }
     if (needLayoutChange) { setShowChat(false); setShowSidebar(false); }
@@ -4461,6 +4479,17 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                 <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
+              </button>
+            )}
+            {/* 貼頁面筆記按鈕：截圖 PDF 頁面後開啟浮動視窗（電腦版） */}
+            {!isTouchDevice && (
+              <button
+                className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/20 border-teal-300"
+                onClick={() => triggerCapture({ pasteNoteMode: true })}
+                title="截取目前 PDF 頁面，儲存為頁面筆記"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>貼頁面筆記</span>
               </button>
             )}
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
@@ -5755,22 +5784,13 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
               <div className="flex gap-2 items-end">
-                <button
-                  className="flex-shrink-0 w-7 h-7 rounded-lg text-muted-foreground hover:text-primary hover:bg-muted flex items-center justify-center disabled:opacity-40"
-                  onClick={() => splitFileInputRef.current?.click()}
-                  disabled={splitPendingImages.length >= 2}
-                  title="上傳圖片"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                </button>
                 <textarea
                   className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                   rows={2}
-                  placeholder={splitPendingImages.length > 0 ? "描述圖片問題或直接送出..." : "問 AI 問題（支援貼上圖片）..."}
+                  placeholder="問 AI 問題..."
                   value={chatInput}
                   onChange={e => setChatInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSplitSend(); } }}
-                  onPaste={handleSplitPaste}
                   disabled={isAsking}
                 />
                 <button
