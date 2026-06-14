@@ -173,6 +173,20 @@ const getPublicLinkedBooks = publicProcedure.query(async () => {
   return result;
 });
 
+// 公開：取得指定助教角色綁定的書本。一般聊天頁必須精準依助教分流，不能混用其他助教書單。
+const getPublicLinkedBooksByStyle = publicProcedure
+  .input(z.object({ chatStyle: z.enum(VALID_CHAT_STYLES) }))
+  .query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) return [];
+    const bookRows = await db2
+      .select({ id: smartBooks.id, title: smartBooks.title, author: smartBooks.author })
+      .from(personaBookBindings)
+      .leftJoin(smartBooks, eq(personaBookBindings.bookId, smartBooks.id))
+      .where(and(eq(personaBookBindings.chatStyle, input.chatStyle), eq(personaBookBindings.isActive, 1)));
+    return bookRows.filter((row) => row.id !== null) as Array<{ id: number; title: string; author: string | null }>;
+  });
+
 // 公開：前端學生端取得所有助教的設定（抬頭、擅長科目）
 const getPublicPersonaSettings = publicProcedure.query(async () => {
   const db2 = await getDb();
@@ -227,6 +241,7 @@ export const personaBookBindingRouter = router({
   setPersonaShowLinkedBooks,
   getPublicPersonaSettings,
   getPublicLinkedBooks,
+  getPublicLinkedBooksByStyle,
   getPersonaVisibility,
   setPersonaVisibility,
 });
