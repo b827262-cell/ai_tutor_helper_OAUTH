@@ -4415,15 +4415,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
-            {/* 截圖按鈕：電腦和 iPad 共用，截圖 → 裁切 → 選擇（貼圖筆記 / 問 AI） */}
-            <button
-              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-blue-300"
-              onClick={() => triggerCapture()}
-              title="截取目前 PDF 頁面，裁切後選擇用途"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>截圖</span>
-            </button>
 
             {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
             {!isTouchDevice && (
@@ -5537,16 +5528,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   整理整章重點
                 </button>
               )}
-              {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
-              <button
-                className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border bg-violet-50 text-violet-700 hover:bg-violet-100 border-violet-300"
-                disabled={isAsking}
-                onClick={() => triggerCapture({ askMode: true })}
-                title="截圖裁切後直接送到 AI 問答"
-              >
-                <Camera className="w-3 h-3 inline mr-0.5" />
-                截圖問 AI
-              </button>
+
               {/* 本章有考題？按鈕 */}
               {isQuickBtnVisible('showChapterQuiz', true) && (
               <button
@@ -5807,7 +5789,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <textarea
                   className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                   rows={2}
-                  placeholder="問 AI 問題..."
+                  placeholder="問 AI 問題...（可直接框選 PDF 文字發問）"
                   value={chatInput}
                   onChange={e => setChatInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSplitSend(); } }}
@@ -5828,28 +5810,14 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       )}
 
             {/* 擷取全文快取已静默存入資料庫，不顯示給學生 */}
-      {/* 截圖裁切強式視窗 */}
-      {bookAskScreenshotSrc && (
-        <ImageEditorModal
-          src={bookAskScreenshotSrc}
-          showActionChoice={false}
-          onConfirm={(editedDataUrl) => {
-            setBookAskScreenshotSrc(null);
-            setSplitPendingImages(prev => [...prev, editedDataUrl]);
-            if (!showChat) setShowChat(true);
-            toast.success('截圖已貼入問答框！');
-          }}
-          onCancel={() => setBookAskScreenshotSrc(null)}
-        />
-      )}
 
       {bookScreenshotSrc && (
         <ImageEditorModal
           src={bookScreenshotSrc}
-          showActionChoice={true}
-          onConfirm={async (editedDataUrl, action) => {
+          showActionChoice={false}
+          onConfirm={async (editedDataUrl) => {
             setBookScreenshotSrc(null);
-            if (action === 'note') {
+            if (true) {
               // 匠入手寫筆記：檢查該頁是否已有筆記
               if (bookId && pdfNotePages.includes(currentPage)) {
                 // 有既有筆記：查詢筆記資料
@@ -5901,10 +5869,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               setPdfDrawingJson(undefined);
               setPdfDrawingAppendScreenshot(null);
               toast.success('截圖已載入手寫筆記！');
-            } else {
-              // 貼到 AI 問答
-              setSplitPendingImages(prev => [...prev, editedDataUrl]);
-              toast.success('截圖已貼入問答框！');
             }
           }}
           onCancel={() => setBookScreenshotSrc(null)}
