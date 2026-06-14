@@ -3831,6 +3831,10 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pendingScreenshotRestore, setPendingScreenshotRestore] = useState<{ chat: boolean; sidebar: boolean; scale: number } | null>(null);
   // 截圖貼頁面筆記模式：截圖完成後開啟 pasteNote 浮動視窗
   const [pendingPasteNoteCapture, setPendingPasteNoteCapture] = useState(false);
+  // 截圖直接問 AI 模式：截圖→裁切→直接送到 AI 問答（不顯示選擇視窗）
+  const [pendingAskCapture, setPendingAskCapture] = useState(false);
+  // 截圖直接問 AI 的暫存截圖（等待 ImageEditorModal 裁切）
+  const [bookAskScreenshotSrc, setBookAskScreenshotSrc] = useState<string | null>(null);
   // 截圖前暫存的縮放比例（截完後還原）
   const pendingScaleRestoreRef = React.useRef<number | null>(null);
   const handleBookCapture = (dataUrl: string) => {
@@ -3862,6 +3866,16 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       }
       setPasteNoteImages([dataUrl]);
       setPasteNoteOpen(true);
+    } else if (pendingAskCapture) {
+      setPendingAskCapture(false);
+      setBookAskScreenshotSrc(dataUrl);
+      // 截圖完成後還原 UI 狀態
+      if (pendingScreenshotRestore) {
+        const { chat, sidebar } = pendingScreenshotRestore;
+        setPendingScreenshotRestore(null);
+        if (chat) setShowChat(true);
+        if (sidebar) setShowSidebar(true);
+      }
     } else {
       setBookScreenshotSrc(dataUrl);
       // 截圖完成後還原 UI 狀態
@@ -3874,7 +3888,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     }
   };
   // 統一截圖前處理：重置縮放到 100%，關閉側欄，等待渲染後截圖
-  const triggerCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string }; chatWasOpen?: boolean; sidebarWasOpen?: boolean; pasteNoteMode?: boolean }) => {
+  const triggerCapture = React.useCallback((opts?: { drawingMode?: boolean; viewNote?: { noteId: number; drawingJson?: string }; chatWasOpen?: boolean; sidebarWasOpen?: boolean; pasteNoteMode?: boolean; askMode?: boolean }) => {
     const chatWasOpen = opts?.chatWasOpen ?? showChat;
     const sidebarWasOpen = opts?.sidebarWasOpen ?? showSidebar;
     const scaleWas = pdfScale;
@@ -3889,7 +3903,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       // pasteNote 模式也需要還原 UI
       setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
     }
-    if (!opts?.drawingMode && !opts?.viewNote && !opts?.pasteNoteMode) {
+    if (opts?.askMode) {
+      setPendingAskCapture(true);
+      setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
+    }
+    if (!opts?.drawingMode && !opts?.viewNote && !opts?.pasteNoteMode && !opts?.askMode) {
       setPendingScreenshotRestore({ chat: chatWasOpen, sidebar: sidebarWasOpen, scale: scaleWas });
     }
     if (needLayoutChange) { setShowChat(false); setShowSidebar(false); }
@@ -4405,6 +4423,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             >
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
+            </button>
+            {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
+            <button
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-300"
+              onClick={() => triggerCapture({ askMode: true })}
+              title="截圖裁切後直接送到 AI 問答"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>截圖問 AI</span>
             </button>
             {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
             {!isTouchDevice && (
@@ -5801,6 +5828,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
             {/* 擷取全文快取已静默存入資料庫，不顯示給學生 */}
       {/* 截圖裁切強式視窗 */}
+      {bookAskScreenshotSrc && (
+        <ImageEditorModal
+          src={bookAskScreenshotSrc}
+          showActionChoice={false}
+          onConfirm={(editedDataUrl) => {
+            setBookAskScreenshotSrc(null);
+            setSplitPendingImages(prev => [...prev, editedDataUrl]);
+            if (!showChat) setShowChat(true);
+            toast.success('截圖已貼入問答框！');
+          }}
+          onCancel={() => setBookAskScreenshotSrc(null)}
+        />
+      )}
+
       {bookScreenshotSrc && (
         <ImageEditorModal
           src={bookScreenshotSrc}
