@@ -4392,11 +4392,11 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
-            {/* 截圖貼圖按鈕：電腦和 iPad 共用，截圖後開啟貼圖筆記浮動視窗 */}
+            {/* 截圖按鈕：電腦和 iPad 共用，截圖 → 裁切 → 選擇（貼圖筆記 / 問 AI） */}
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-blue-300"
-              onClick={() => triggerCapture({ pasteNoteMode: true })}
-              title="截取目前 PDF 頁面，儲存為貼圖筆記"
+              onClick={() => triggerCapture()}
+              title="截取目前 PDF 頁面，裁切後選擇用途"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>截圖</span>
