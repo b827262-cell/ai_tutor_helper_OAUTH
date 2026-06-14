@@ -2463,7 +2463,7 @@ ${aiAnswer.slice(0, 1500)}
         })
         .from(smartBookChapters)
         .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
-        .orderBy(asc(smartBookChapters.sortOrder));
+        .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder), asc(smartBookChapters.id));
       return chapters;
     }),
 

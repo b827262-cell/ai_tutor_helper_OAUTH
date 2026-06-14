@@ -578,7 +578,23 @@ type TutorScopeChapter = {
   startPage?: number | null;
   endPage?: number | null;
   level?: number | null;
+  sortOrder?: number | null;
 };
+
+function sortChaptersByPage(chapters: TutorScopeChapter[]) {
+  return [...chapters].sort((a, b) => {
+    const pageA = a.startPage ?? Number.MAX_SAFE_INTEGER;
+    const pageB = b.startPage ?? Number.MAX_SAFE_INTEGER;
+    if (pageA !== pageB) return pageA - pageB;
+    const levelA = a.level ?? 1;
+    const levelB = b.level ?? 1;
+    if (levelA !== levelB) return levelA - levelB;
+    const orderA = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    const orderB = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.id - b.id;
+  });
+}
 
 function TutorScopeGuide({
   books,
@@ -602,7 +618,8 @@ function TutorScopeGuide({
   onPrompt: (kind: "summary" | "page" | "example" | "quiz") => void;
 }) {
   const selectedBook = books.find((book) => book.id === selectedBookId) ?? null;
-  const selectedChapter = chapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
+  const orderedChapters = useMemo(() => sortChaptersByPage(chapters), [chapters]);
+  const selectedChapter = orderedChapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
 
   return (
     <div className="w-full max-w-2xl rounded-2xl border border-primary/15 bg-background/90 p-4 text-left shadow-sm">
@@ -664,7 +681,7 @@ function TutorScopeGuide({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">整本書</SelectItem>
-              {chapters.slice(0, 80).map((chapter) => (
+              {orderedChapters.slice(0, 80).map((chapter) => (
                 <SelectItem key={chapter.id} value={String(chapter.id)}>
                   {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
                   {chapter.title}
@@ -733,7 +750,8 @@ function TutorScopeToolbar({
 }) {
   const [expanded, setExpanded] = useState(false);
   const selectedBook = books.find((book) => book.id === selectedBookId) ?? null;
-  const selectedChapter = chapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
+  const orderedChapters = useMemo(() => sortChaptersByPage(chapters), [chapters]);
+  const selectedChapter = orderedChapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
   const scopeText = selectedBook
     ? [
         selectedBook.title,
@@ -796,7 +814,7 @@ function TutorScopeToolbar({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">不指定章節</SelectItem>
-                {chapters.slice(0, 100).map((chapter) => (
+                {orderedChapters.slice(0, 100).map((chapter) => (
                   <SelectItem key={chapter.id} value={String(chapter.id)}>
                     {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
                     {chapter.title}
