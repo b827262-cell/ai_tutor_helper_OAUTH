@@ -687,7 +687,7 @@ function TutorScopeGuide({
           本章重點
         </Button>
         <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={() => onPrompt("page")} disabled={!selectedBook}>
-          解釋頁面
+          解釋頁碼
         </Button>
         <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={() => onPrompt("example")} disabled={!selectedBook}>
           例題解析
@@ -1905,21 +1905,35 @@ export default function Chat() {
     if (!book) return "";
     const chapter = scopeChapters.find((item) => item.id === selectedScopeChapterId);
     const pageText = scopePageInput.trim();
+    const scopeLabel = [
+      chapter ? `「${chapter.title}」` : "",
+      pageText ? `第 ${pageText} 頁` : "",
+    ].filter(Boolean).join("、");
     const scopeLines = [
       `請只根據「${book.title}」回答。`,
       chapter ? `章節範圍：${chapter.title}${chapter.startPage ? `（第 ${chapter.startPage}${chapter.endPage && chapter.endPage !== chapter.startPage ? `-${chapter.endPage}` : ""} 頁）` : ""}。` : "",
       pageText ? `頁碼範圍：第 ${pageText} 頁。` : "",
     ].filter(Boolean);
     const actionText: Record<"summary" | "page" | "example" | "quiz", string> = {
-      summary: "請整理這個範圍的本章重點，列出考試常考觀念與容易混淆的地方。",
-      page: "請解釋這個範圍的內容，先用白話說明，再補上必要公式或分錄。",
-      example: "請挑這個範圍內的例題或典型題型做解析，指出解題步驟與常見錯誤。",
-      quiz: "請根據這個範圍出 3 題小測驗，先不要直接給答案，等我作答後再批改。",
+      summary: `請整理${scopeLabel}的重點，列出考試常考觀念與容易混淆的地方。`,
+      page: `請解釋${scopeLabel}的內容，先用白話說明，再補上必要公式或分錄。`,
+      example: `請挑${scopeLabel}內的例題或典型題型做解析，指出解題步驟與常見錯誤。`,
+      quiz: `請根據${scopeLabel}出 3 題小測驗，先不要直接給答案，等我作答後再批改。`,
     };
     return [...scopeLines, actionText[kind]].join("\n");
   };
 
   const handleScopePrompt = (kind: "summary" | "page" | "example" | "quiz") => {
+    const hasChapter = !!selectedScopeChapterId;
+    const hasPage = !!scopePageInput.trim();
+    if (kind === "page" && !hasPage) {
+      toast.error("請先輸入要解釋的頁碼");
+      return;
+    }
+    if (kind !== "page" && !hasChapter && !hasPage) {
+      toast.error("請先選章節或輸入頁碼，回答才會精準");
+      return;
+    }
     const prompt = buildScopePrompt(kind);
     if (!prompt) {
       toast.error("請先選擇一本書");
