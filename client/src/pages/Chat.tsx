@@ -731,6 +731,17 @@ function TutorScopeToolbar({
   onPageInput: (value: string) => void;
   onPrompt: (kind: "summary" | "page" | "example" | "quiz") => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const selectedBook = books.find((book) => book.id === selectedBookId) ?? null;
+  const selectedChapter = chapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
+  const scopeText = selectedBook
+    ? [
+        selectedBook.title,
+        selectedChapter?.title,
+        pageInput ? `第 ${pageInput} 頁` : "",
+      ].filter(Boolean).join(" / ")
+    : "未指定範圍，會依問題自動判斷";
+
   if (books.length === 0) {
     return (
       <div className="mb-2 rounded-xl border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
@@ -741,69 +752,83 @@ function TutorScopeToolbar({
 
   return (
     <div className="mb-2 rounded-xl border border-border bg-muted/20 px-2.5 py-2">
-      <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-        <BookOpen className="h-3.5 w-3.5 text-primary" />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <BookOpen className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
         <span className="font-medium text-foreground">{tutorName}</span>
-        <span>回答範圍</span>
-      </div>
-      <div className="grid gap-2 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_96px]">
-        <Select
-          value={selectedBookId ? String(selectedBookId) : ""}
-          onValueChange={(value) => onSelectBook(Number(value))}
+        <span className="flex-shrink-0">目前參考</span>
+        <span className="min-w-0 flex-1 truncate text-foreground">{scopeText}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          onClick={() => setExpanded((value) => !value)}
         >
-          <SelectTrigger className="h-8 bg-background text-xs">
-            <SelectValue placeholder="選書" />
-          </SelectTrigger>
-          <SelectContent>
-            {books.map((book) => (
-              <SelectItem key={book.id} value={String(book.id)}>
-                {book.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={selectedChapterId ? String(selectedChapterId) : "all"}
-          onValueChange={(value) => onSelectChapter(value === "all" ? null : Number(value))}
-          disabled={!selectedBookId}
-        >
-          <SelectTrigger className="h-8 bg-background text-xs">
-            <SelectValue placeholder="章節" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">不指定章節</SelectItem>
-            {chapters.slice(0, 100).map((chapter) => (
-              <SelectItem key={chapter.id} value={String(chapter.id)}>
-                {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
-                {chapter.title}
-                {chapter.startPage ? `（第 ${chapter.startPage} 頁）` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Input
-          value={pageInput}
-          onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
-          placeholder="頁碼"
-          className="h-8 bg-background text-xs"
-        />
-      </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("summary")} disabled={!selectedBookId}>
-          本章重點
-        </Button>
-        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("page")} disabled={!selectedBookId}>
-          解釋頁碼
-        </Button>
-        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("example")} disabled={!selectedBookId}>
-          例題解析
-        </Button>
-        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBookId}>
-          出題檢測
+          {expanded ? "收起" : "更改"}
         </Button>
       </div>
+      {expanded && (
+        <>
+          <div className="mt-2 grid gap-2 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_96px]">
+            <Select
+              value={selectedBookId ? String(selectedBookId) : ""}
+              onValueChange={(value) => onSelectBook(Number(value))}
+            >
+              <SelectTrigger className="h-8 bg-background text-xs">
+                <SelectValue placeholder="選書" />
+              </SelectTrigger>
+              <SelectContent>
+                {books.map((book) => (
+                  <SelectItem key={book.id} value={String(book.id)}>
+                    {book.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={selectedChapterId ? String(selectedChapterId) : "all"}
+              onValueChange={(value) => onSelectChapter(value === "all" ? null : Number(value))}
+              disabled={!selectedBookId}
+            >
+              <SelectTrigger className="h-8 bg-background text-xs">
+                <SelectValue placeholder="章節" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">不指定章節</SelectItem>
+                {chapters.slice(0, 100).map((chapter) => (
+                  <SelectItem key={chapter.id} value={String(chapter.id)}>
+                    {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
+                    {chapter.title}
+                    {chapter.startPage ? `（第 ${chapter.startPage} 頁）` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Input
+              value={pageInput}
+              onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
+              placeholder="頁碼"
+              className="h-8 bg-background text-xs"
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("summary")} disabled={!selectedBookId}>
+              本章重點
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("page")} disabled={!selectedBookId}>
+              解釋頁碼
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("example")} disabled={!selectedBookId}>
+              例題解析
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBookId}>
+              出題檢測
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1097,8 +1122,12 @@ export default function Chat() {
       setSelectedScopeBookId(null);
       return;
     }
-    if (!selectedScopeBookId || !scopedTutorBooks.some((book) => book.id === selectedScopeBookId)) {
+    if (!selectedScopeBookId && scopedTutorBooks.length === 1) {
       setSelectedScopeBookId(scopedTutorBooks[0].id);
+      return;
+    }
+    if (selectedScopeBookId && !scopedTutorBooks.some((book) => book.id === selectedScopeBookId)) {
+      setSelectedScopeBookId(scopedTutorBooks.length === 1 ? scopedTutorBooks[0].id : null);
     }
   }, [scopedTutorBooks, selectedScopeBookId]);
 
