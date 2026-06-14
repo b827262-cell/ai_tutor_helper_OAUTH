@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
+TITLE_LEVEL_PATTERNS = [
+    (1, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+[篇部編]")),
+    (2, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+章")),
+    (3, re.compile(r"^第[零〇一二三四五六七八九十百千\d]+節")),
+]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export a Manus Smart Books import package from OCR analysis output.")
     parser.add_argument("run_dir", nargs="?", help="Path to full_pdf_analysis_outputs/... run directory.")
@@ -50,7 +57,8 @@ def main() -> int:
         directory.mkdir(parents=True, exist_ok=True)
 
     pages = load_pages(run_dir)
-    chapters = build_chapters(analysis.get("toc_sections") or [], pages)
+    toc_sections = analysis.get("toc_sections") or infer_toc_sections_from_pages(pages)
+    chapters = build_chapters(toc_sections, pages)
     prepared_chapter_aids = load_prepared_chapter_aids(run_dir)
     page_items = []
     for page in pages:
@@ -163,36 +171,129 @@ def load_prepared_chapter_aids(run_dir: Path) -> List[Dict[str, object]]:
     return []
 
 
+def infer_toc_sections_from_pages(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
+    try:
+        from analyze_full_pdf import extract_toc_sections
+    except Exception:
+        return []
+    analysis_pages = [
+        {
+            "page_number": int(page["page"]),
+            "success": True,
+            "text": str(page.get("text") or ""),
+        }
+        for page in pages
+    ]
+    return extract_toc_sections(analysis_pages)
+
+
+def detect_title_level(title: str) -> int:
+    compact = re.sub(r"\s+", "", title)
+    for level, pattern in TITLE_LEVEL_PATTERNS:
+        if pattern.match(compact):
+            return level
+    return 2
+
+
+def build_chapter_item(
+    section: Dict[str, object],
+    item_number: int,
+    sort_order: int,
+    start: int,
+    end: int,
+) -> Dict[str, object]:
+    title = str(section.get("title") or section.get("source_label") or "").strip()
+    return {
+        "chapterNumber": item_number,
+        "title": title,
+        "startPage": start,
+        "endPage": end,
+        "sortOrder": sort_order,
+        "tocCode": section.get("toc_code") or section.get("tocCode"),
+    }
+
+
 def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
     if not sections:
         return []
     available_pages = sorted(int(page["page"]) for page in pages)
-    if not available_pages:
-        return []
-    min_page = min(available_pages)
-    max_page = max(available_pages)
-    chapters = []
+    min_page = min(available_pages) if available_pages else 1
+    max_page = max(available_pages) if available_pages else 1
+
+    def resolved_page(item: Dict[str, object]) -> int:
+        raw = item.get("pdf_page_start") or item.get("startPage")
+        if raw is None and not (item.get("toc_code") or item.get("tocCode")):
+            raw = item.get("printed_page_start")
+        try:
+            return int(raw) if raw not in (None, "") else 0
+        except (TypeError, ValueError):
+            return 0
+
+    flat_items: List[Dict[str, object]] = []
     for index, section in enumerate(sections):
         title = str(section.get("title") or section.get("source_label") or "").strip()
         if not title:
             continue
-        start = int(section.get("pdf_page_start") or section.get("startPage") or section.get("printed_page_start") or min_page)
+        start = resolved_page(section)
         next_section = sections[index + 1] if index + 1 < len(sections) else None
-        next_start = None
+        next_start = 0
         if next_section:
-            next_start = int(next_section.get("pdf_page_start") or next_section.get("startPage") or next_section.get("printed_page_start") or 0)
-        end = int(section.get("pdf_page_end") or section.get("endPage") or ((next_start - 1) if next_start else max_page))
-        start = clamp(start, min_page, max_page)
-        end = clamp(max(start, end), min_page, max_page)
-        chapters.append({
-            "chapterNumber": len(chapters) + 1,
-            "title": title,
-            "startPage": start,
-            "endPage": end,
-            "sortOrder": len(chapters),
-            "tocCode": section.get("toc_code") or section.get("tocCode"),
-        })
+            next_start = resolved_page(next_section)
+        try:
+            raw_end = section.get("pdf_page_end") or section.get("endPage")
+            end = int(raw_end) if raw_end not in (None, "") else ((next_start - 1) if next_start > 0 else start)
+        except (TypeError, ValueError):
+            end = start
+        if start > 0:
+            start = clamp(start, min_page, max_page)
+            end = clamp(max(start, end), min_page, max_page)
+        else:
+            end = 0
+        item = build_chapter_item(section, len(flat_items) + 1, len(flat_items), start, end)
+        item["_level"] = detect_title_level(title)
+        flat_items.append(item)
+
+    if not flat_items:
+        return []
+
+    levels = {int(item.get("_level") or 2) for item in flat_items}
+    top_level = min(levels)
+    chapters: List[Dict[str, object]] = []
+    stack: List[Dict[str, object]] = []
+
+    for item in flat_items:
+        level = int(item.get("_level") or top_level)
+        while stack and int(stack[-1].get("_level") or top_level) >= level:
+            stack.pop()
+
+        if level <= top_level or not stack:
+            item["chapterNumber"] = len(chapters) + 1
+            item["sortOrder"] = len(chapters)
+            item["sections"] = []
+            chapters.append(item)
+        else:
+            parent = stack[-1]
+            child_sections = parent.setdefault("sections", [])
+            item["sectionNumber"] = len(child_sections) + 1
+            item["sortOrder"] = len(child_sections)
+            item["sections"] = []
+            child_sections.append(item)
+        stack.append(item)
+
+    strip_export_helpers(chapters)
     return chapters
+
+
+def strip_export_helpers(items: List[Dict[str, object]], root: bool = True) -> None:
+    for item in items:
+        item.pop("_level", None)
+        if not root:
+            item.pop("chapterNumber", None)
+        child_sections = item.get("sections")
+        if isinstance(child_sections, list) and child_sections:
+            strip_export_helpers(child_sections, root=False)
+        else:
+            item.pop("sections", None)
 
 
 def page_to_markdown(page_number: int, text: str) -> str:

@@ -128,21 +128,14 @@ type LocalChapterImport = {
 
 type NormalizedChapterImport = {
   chapterNumber?: number;
+  sectionNumber?: number;
   title: string;
   startPage: number;
   endPage?: number;
   sortOrder?: number;
   tocCode?: string | null;
   isEnabled?: boolean;
-  sections?: Array<{
-    sectionNumber?: number;
-    title: string;
-    startPage?: number;
-    endPage?: number;
-    sortOrder?: number;
-    tocCode?: string | null;
-    isEnabled?: boolean;
-  }>;
+  sections?: NormalizedChapterImport[];
 };
 
 type LocalPageImport = {
@@ -210,7 +203,7 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
   return chapters.map((chapter, index) => {
     const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
     const startPage = readPageValue(chapter, true);
-    if (!title || !startPage) {
+    if (!title || startPage == null) {
       throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
     }
     return {
@@ -229,7 +222,7 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
         return {
           sectionNumber: section.sectionNumber ?? sectionIndex + 1,
           title: sectionTitle,
-          startPage: readPageValue(section, true),
+          startPage: readPageValue(section, true) ?? startPage,
           endPage: readPageValue(section, false),
           sortOrder: section.sortOrder ?? sectionIndex,
           tocCode: section.tocCode ?? null,
@@ -238,6 +231,38 @@ function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapt
       }),
     };
   });
+}
+
+function normalizeLocalChapterDeep(chapter: LocalChapterImport, index: number, parentStartPage?: number): NormalizedChapterImport {
+  const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();
+  const startPage = readPageValue(chapter, true) ?? parentStartPage;
+  if (!title || startPage == null) {
+    throw new Error(`第 ${index + 1} 筆章節缺少 title 或 startPage`);
+  }
+  const normalized: NormalizedChapterImport = {
+    chapterNumber: chapter.chapterNumber,
+    sectionNumber: chapter.sectionNumber,
+    title,
+    startPage,
+    endPage: readPageValue(chapter, false),
+    sortOrder: chapter.sortOrder ?? index,
+    tocCode: chapter.tocCode ?? null,
+    isEnabled: chapter.isEnabled ?? true,
+  };
+  const childSections = (chapter.sections || []).map((section, sectionIndex) =>
+    normalizeLocalChapterDeep(section, sectionIndex, startPage)
+  );
+  if (childSections.length > 0) {
+    normalized.sections = childSections;
+  }
+  return normalized;
+}
+
+function normalizeLocalChaptersDeep(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
+  return chapters.map((chapter, index) => ({
+    ...normalizeLocalChapterDeep(chapter, index),
+    chapterNumber: chapter.chapterNumber ?? index + 1,
+  }));
 }
 
 function normalizeLocalPages(pages: LocalPageImport[]): NormalizedPageImport[] {
@@ -275,7 +300,7 @@ function ChapterJsonImportDialog({
     if (!file) return;
     try {
       const payload = JSON.parse(await file.text());
-      const normalized = normalizeLocalChapters(extractLocalChapters(payload));
+      const normalized = normalizeLocalChaptersDeep(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
       const prepared = extractPreparedChapterAids(payload);
       if (normalized.length === 0 && normalizedPages.length === 0) throw new Error("JSON 裡沒有 chapters 或 pages 陣列");
@@ -325,7 +350,9 @@ function ChapterJsonImportDialog({
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="font-medium text-slate-800">{chapter.title}</span>
                     <Badge variant="outline" className="shrink-0">
-                      {chapter.startPage}{chapter.endPage ? `-${chapter.endPage}` : ""}
+                      {chapter.startPage > 0
+                        ? `${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}`
+                        : (chapter.tocCode ? `${chapter.tocCode} 待換算` : "待換算")}
                     </Badge>
                   </div>
                   {(chapter.sections?.length || 0) > 0 && (
