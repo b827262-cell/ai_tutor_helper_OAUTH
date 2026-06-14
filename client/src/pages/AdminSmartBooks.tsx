@@ -5252,7 +5252,6 @@ function UploadBookDialog({
     onClose();
   };
 
-<<<<<<< Updated upstream
   const handleCreatePdfOnlyBook = async () => {
     if (!pdfFile || !title.trim()) {
       toast.error('請先選 PDF 並輸入書名');
@@ -5268,36 +5267,6 @@ function UploadBookDialog({
     try {
       const formData = new FormData();
       formData.append('file', pdfFile, pdfFile.name);
-=======
-  // 直接上傳（不分析大綱）：上傳 PDF 到 S3，以空章節建立書本
-  const handleDirectUpload = async () => {
-    if (!pdfFile || !title) return;
-    setConverting(true);
-    setUploadProgress('正在上傳 PDF...');
-    try {
-      // 如果是 Word 檔，先轉換為 PDF
-      let uploadFile: File = pdfFile;
-      let fileName = pdfFile.name;
-      const isWordFile = pdfFile.name.toLowerCase().endsWith('.doc') || pdfFile.name.toLowerCase().endsWith('.docx');
-      if (isWordFile) {
-        const wordFormData = new FormData();
-        wordFormData.append('file', pdfFile);
-        const convRes = await fetch('/api/convert/word-to-pdf', { method: 'POST', body: wordFormData, credentials: 'include' });
-        if (!convRes.ok) {
-          const err = await convRes.json().catch(() => ({ error: 'Word 轉換失敗' }));
-          throw new Error(err.error || 'Word 轉 PDF 失敗');
-        }
-        const convData = await convRes.json();
-        const pdfRes = await fetch(convData.pdfUrl);
-        const pdfBlob = await pdfRes.blob();
-        uploadFile = new File([pdfBlob], convData.pdfFileName, { type: 'application/pdf' });
-        fileName = convData.pdfFileName;
-      }
-
-      // 上傳 PDF 到 S3
-      const formData = new FormData();
-      formData.append('file', uploadFile, fileName);
->>>>>>> Stashed changes
       const uploadRes = await fetch('/api/upload-smart-book-pdf', {
         method: 'POST',
         body: formData,
@@ -5307,14 +5276,8 @@ function UploadBookDialog({
         const errData = await uploadRes.json().catch(() => ({ error: '上傳失敗' }));
         throw new Error(errData.error || '上傳 PDF 失敗');
       }
-<<<<<<< Updated upstream
 
       const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string; totalPages?: number };
-=======
-      const tempResult = await uploadRes.json() as { pdfUrl: string; tempKey: string; fileName: string };
-
-      // 取得封面 base64（如果有）
->>>>>>> Stashed changes
       let coverBase64: string | undefined;
       let coverFileName: string | undefined;
       if (coverFile) {
@@ -5323,7 +5286,6 @@ function UploadBookDialog({
         coverFileName = coverFile.name;
       }
 
-<<<<<<< Updated upstream
       setUploadProgress('正在建立書本...');
       createPdfBookWithoutAi.mutate({
         title: title.trim(),
@@ -5338,21 +5300,6 @@ function UploadBookDialog({
       });
     } catch (err: any) {
       toast.error('建立書本失敗：' + (err?.message || '未知錯誤'));
-=======
-      // 呼叫 uploadWithOutline，傳入空章節陣列（直接建立書本，不分析大綱）
-      uploadWithOutline.mutate({
-        title: title.trim(), author, description,
-        pdfUrl: tempResult.pdfUrl,
-        fileName: tempResult.fileName,
-        tempKey: tempResult.tempKey,
-        coverBase64, coverFileName,
-        structureLevel: 2,
-        chapters: [], // 空章節，之後可手動建立或用「重新處理」
-      });
-    } catch (err: any) {
-      toast.error('上傳失敗：' + (err.message || '未知錯誤'));
-    } finally {
->>>>>>> Stashed changes
       setConverting(false);
       setUploadProgress('');
     }
@@ -6370,7 +6317,6 @@ function UploadBookDialog({
               )}
               <Button
                 variant="outline"
-<<<<<<< Updated upstream
                 onClick={() => setConfirmPdfOnlyUpload(true)}
                 disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}
               >
@@ -6378,16 +6324,6 @@ function UploadBookDialog({
                   <><Loader2 className="w-4 h-4 animate-spin mr-1" />{uploadProgress || '正在建立書本...'}</>
                 ) : (
                   <><Upload className="w-4 h-4 mr-1" />只上傳 PDF（不跑 AI）</>
-=======
-                onClick={handleDirectUpload}
-                disabled={!pdfFile || !title || isLoading || uploadWithOutline.isPending || uploadAndAutoProcess.isPending}
-                className="text-gray-600 border-gray-300"
-              >
-                {uploadWithOutline.isPending ? (
-                  <><Loader2 className="w-4 h-4 animate-spin mr-1" />上傳中...</>
-                ) : (
-                  <><FileText className="w-4 h-4 mr-1" />直接上傳（不分析大綱）</>
->>>>>>> Stashed changes
                 )}
               </Button>
               <Button onClick={handlePreview} disabled={!pdfFile || !title || isLoading || uploadAndAutoProcess.isPending}>
