@@ -7027,7 +7027,7 @@ export default function TutorChat() {
               </Button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {["整理這個範圍的重點", "用例題解釋", "列出常考陷阱", "出 3 題檢測我"].map((prompt) => (
+              {["整理這個範圍的重點", "用例題解釋", "列出常考陷阱", "只出 1 題檢測我，先不要給答案"].map((prompt) => (
                 <button
                   key={prompt}
                   type="button"

@@ -693,7 +693,7 @@ function TutorScopeGuide({
           例題解析
         </Button>
         <Button type="button" size="sm" className="h-9 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBook}>
-          出題檢測
+          出一題
         </Button>
       </div>
 
@@ -824,7 +824,7 @@ function TutorScopeToolbar({
               例題解析
             </Button>
             <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBookId}>
-              出題檢測
+              出一題
             </Button>
           </div>
         </>
@@ -2073,7 +2073,7 @@ export default function Chat() {
       summary: `請整理${scopeLabel}的重點，列出考試常考觀念與容易混淆的地方。`,
       page: `請解釋${scopeLabel}的內容，先用白話說明，再補上必要公式或分錄。`,
       example: `請挑${scopeLabel}內的例題或典型題型做解析，指出解題步驟與常見錯誤。`,
-      quiz: `請根據${scopeLabel}出 3 題小測驗，先不要直接給答案，等我作答後再批改。`,
+      quiz: `請根據${scopeLabel}只出 1 題選擇題檢測我。請只輸出一題，包含題目與 (A)(B)(C)(D) 四個選項；先不要給答案或解析，等我作答後再批改。`,
     };
     return [...scopeLines, actionText[kind]].join("\n");
   };
