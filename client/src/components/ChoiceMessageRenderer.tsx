@@ -126,13 +126,13 @@ export function ChoiceMessageRenderer({
 
       {/* 選項按鈕區 */}
       <div className="flex flex-col gap-2 my-3">
-        {options.map(({ key, text }) => {
+        {options.map(({ key, text }, idx) => {
           const isSelected = selectedOption === key;
           const isDisabled = hasAnswered;
 
           return (
             <button
-              key={key}
+              key={`${key}-${idx}`}
               disabled={isDisabled}
               onClick={() => {
                 if (!isDisabled && onSelectOption) {
