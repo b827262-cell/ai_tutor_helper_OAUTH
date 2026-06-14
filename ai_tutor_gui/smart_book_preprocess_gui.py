@@ -226,8 +226,8 @@ class SmartBookPreprocessGui:
         self._start(pdfs, title_override=None)
 
     def _start(self, pdfs: list[Path], title_override: str | None):
-        if not (self.task_pages_var.get() or self.task_questions_var.get()):
-            messagebox.showwarning("沒有任務", "請至少勾選「拆章節 / 頁碼 / TXT / MD」或「拆解題目」")
+        if not (self.task_pages_var.get() or self.task_questions_var.get() or self.task_chapter_aids_var.get() or self.task_export_var.get()):
+            messagebox.showwarning("沒有任務", "請至少勾選一個任務")
             return
         try:
             plans = [(pdf, self._resolve_pages(pdf, self.pages_var.get().strip() or "all")) for pdf in pdfs]
@@ -285,7 +285,10 @@ class SmartBookPreprocessGui:
             if code != 0:
                 return code
             if self.task_chapter_aids_var.get() and not self.stop_requested:
-                return self._generate_chapter_aids()
+                code = self._generate_chapter_aids()
+                if code != 0:
+                    return code
+                return self._export_package(title)
             return 0
 
         self.root.after(0, self._append, f"\n[done] run folder: {self.last_run_dir}\n")
