@@ -4925,15 +4925,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   清除全書
                 </button>
               )}
-              {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
-              <button
-                className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md font-medium transition-colors flex-shrink-0 text-violet-600 hover:text-violet-800 hover:bg-violet-50 border border-violet-300 whitespace-nowrap"
-                onClick={() => triggerCapture({ askMode: true })}
-                title="截圖裁切後直接送到 AI 問答"
-              >
-                <Camera className="w-3 h-3" />
-                <span>截圖問 AI</span>
-              </button>
               {/* 存到手稿按鈕：截取 PDF+筆跡合併圖存入智能手稿 */}
               {highlightMode && (
                 <button
@@ -5546,6 +5537,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                   整理整章重點
                 </button>
               )}
+              {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
+              <button
+                className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border bg-violet-50 text-violet-700 hover:bg-violet-100 border-violet-300"
+                onClick={() => triggerCapture({ askMode: true })}
+                title="截圖裁切後直接送到 AI 問答"
+              >
+                <Camera className="w-3 h-3 inline mr-0.5" />
+                截圖問 AI
+              </button>
               {/* 本章有考題？按鈕 */}
               {isQuickBtnVisible('showChapterQuiz', true) && (
               <button
