@@ -303,7 +303,7 @@ function ChapterJsonImportDialog({
       const normalized = normalizeLocalChaptersDeep(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
       const prepared = extractPreparedChapterAids(payload);
-      if (normalized.length === 0 && normalizedPages.length === 0) throw new Error("JSON 裡沒有 chapters 或 pages 陣列");
+      if (normalized.length === 0 && normalizedPages.length === 0 && prepared.length === 0) throw new Error("JSON 裡沒有 chapters、pages 或 preparedChapterAids 陣列");
       setChapters(normalized);
       setPages(normalizedPages);
       setPreparedChapterAids(prepared);
@@ -374,7 +374,7 @@ function ChapterJsonImportDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
-          <Button onClick={() => onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0) || isPending}>
+          <Button onClick={() => onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0) || isPending}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             匯入
           </Button>
