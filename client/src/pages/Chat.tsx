@@ -571,6 +571,143 @@ function BookListDropdown({ books }: { books: Array<{ chatStyle: string; books: 
   );
 }
 
+type TutorScopeBook = { id: number; title: string; author?: string | null };
+type TutorScopeChapter = {
+  id: number;
+  title: string;
+  startPage?: number | null;
+  endPage?: number | null;
+  level?: number | null;
+};
+
+function TutorScopeGuide({
+  books,
+  chapters,
+  selectedBookId,
+  selectedChapterId,
+  pageInput,
+  onSelectBook,
+  onSelectChapter,
+  onPageInput,
+  onPrompt,
+}: {
+  books: TutorScopeBook[];
+  chapters: TutorScopeChapter[];
+  selectedBookId: number | null;
+  selectedChapterId: number | null;
+  pageInput: string;
+  onSelectBook: (bookId: number) => void;
+  onSelectChapter: (chapterId: number | null) => void;
+  onPageInput: (value: string) => void;
+  onPrompt: (kind: "summary" | "page" | "example" | "quiz") => void;
+}) {
+  const selectedBook = books.find((book) => book.id === selectedBookId) ?? null;
+  const selectedChapter = chapters.find((chapter) => chapter.id === selectedChapterId) ?? null;
+
+  return (
+    <div className="w-full max-w-2xl rounded-2xl border border-primary/15 bg-background/90 p-4 text-left shadow-sm">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-foreground">先幫你鎖定範圍</div>
+          <div className="text-xs text-muted-foreground">選一本書，再指定章節或頁碼，回答會更準。</div>
+        </div>
+        <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+          {books.length} 本
+        </span>
+      </div>
+
+      <div className="mb-3 grid gap-2 sm:grid-cols-2">
+        {books.slice(0, 6).map((book) => (
+          <button
+            key={book.id}
+            type="button"
+            onClick={() => onSelectBook(book.id)}
+            className={cn(
+              "rounded-xl border px-3 py-2 text-left text-xs transition-colors",
+              selectedBookId === book.id
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border bg-muted/30 hover:bg-muted"
+            )}
+          >
+            <div className="line-clamp-2 font-medium">{book.title}</div>
+            {book.author && <div className="mt-0.5 text-[11px] text-muted-foreground">{book.author}</div>}
+          </button>
+        ))}
+      </div>
+
+      {books.length > 6 && (
+        <Select
+          value={selectedBookId ? String(selectedBookId) : ""}
+          onValueChange={(value) => onSelectBook(Number(value))}
+        >
+          <SelectTrigger className="mb-3 h-9 text-xs">
+            <SelectValue placeholder="選擇其他書本" />
+          </SelectTrigger>
+          <SelectContent>
+            {books.map((book) => (
+              <SelectItem key={book.id} value={String(book.id)}>
+                {book.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+
+      {selectedBook && (
+        <div className="grid gap-2 sm:grid-cols-[1fr_120px]">
+          <Select
+            value={selectedChapterId ? String(selectedChapterId) : "all"}
+            onValueChange={(value) => onSelectChapter(value === "all" ? null : Number(value))}
+          >
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="整本書或指定章節" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">整本書</SelectItem>
+              {chapters.slice(0, 80).map((chapter) => (
+                <SelectItem key={chapter.id} value={String(chapter.id)}>
+                  {"　".repeat(Math.max(0, (chapter.level ?? 1) - 1))}
+                  {chapter.title}
+                  {chapter.startPage ? `（第 ${chapter.startPage} 頁）` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            value={pageInput}
+            onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
+            placeholder="頁碼"
+            className="h-9 text-xs"
+          />
+        </div>
+      )}
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={() => onPrompt("summary")} disabled={!selectedBook}>
+          本章重點
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={() => onPrompt("page")} disabled={!selectedBook}>
+          解釋頁面
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={() => onPrompt("example")} disabled={!selectedBook}>
+          例題解析
+        </Button>
+        <Button type="button" size="sm" className="h-9 text-xs" onClick={() => onPrompt("quiz")} disabled={!selectedBook}>
+          出題檢測
+        </Button>
+      </div>
+
+      {selectedBook && (
+        <div className="mt-2 text-[11px] text-muted-foreground">
+          目前鎖定：{selectedBook.title}
+          {selectedChapter ? ` / ${selectedChapter.title}` : ""}
+          {pageInput ? ` / 第 ${pageInput} 頁` : ""}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -828,6 +965,42 @@ export default function Chat() {
     staleTime: 60000,
   });
   const publicLinkedBooks = publicLinkedBooksQuery.data ?? [];
+  const scopedTutorBooks = useMemo(() => {
+    const currentStyleBooks = publicLinkedBooks.find((group) => group.chatStyle === chatStyle)?.books ?? [];
+    const sourceBooks = currentStyleBooks.length > 0
+      ? currentStyleBooks
+      : publicLinkedBooks.flatMap((group) => group.books);
+    const seen = new Set<number>();
+    return sourceBooks
+      .filter((book) => {
+        if (!book?.id || seen.has(book.id)) return false;
+        seen.add(book.id);
+        return true;
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, "zh-TW"));
+  }, [chatStyle, publicLinkedBooks]);
+  const [selectedScopeBookId, setSelectedScopeBookId] = useState<number | null>(null);
+  const [selectedScopeChapterId, setSelectedScopeChapterId] = useState<number | null>(null);
+  const [scopePageInput, setScopePageInput] = useState("");
+  const { data: scopeChapters = [] } = trpc.tutorChat.getChapters.useQuery(
+    { bookId: selectedScopeBookId ?? 0 },
+    { enabled: !!selectedScopeBookId }
+  );
+
+  useEffect(() => {
+    if (scopedTutorBooks.length === 0) {
+      setSelectedScopeBookId(null);
+      return;
+    }
+    if (!selectedScopeBookId || !scopedTutorBooks.some((book) => book.id === selectedScopeBookId)) {
+      setSelectedScopeBookId(scopedTutorBooks[0].id);
+    }
+  }, [scopedTutorBooks, selectedScopeBookId]);
+
+  useEffect(() => {
+    setSelectedScopeChapterId(null);
+    setScopePageInput("");
+  }, [selectedScopeBookId]);
 
   // 登出
   const logoutMutation = trpc.auth.logout.useMutation({
@@ -1727,6 +1900,34 @@ export default function Chat() {
     }
   };
 
+  const buildScopePrompt = (kind: "summary" | "page" | "example" | "quiz") => {
+    const book = scopedTutorBooks.find((item) => item.id === selectedScopeBookId);
+    if (!book) return "";
+    const chapter = scopeChapters.find((item) => item.id === selectedScopeChapterId);
+    const pageText = scopePageInput.trim();
+    const scopeLines = [
+      `請只根據「${book.title}」回答。`,
+      chapter ? `章節範圍：${chapter.title}${chapter.startPage ? `（第 ${chapter.startPage}${chapter.endPage && chapter.endPage !== chapter.startPage ? `-${chapter.endPage}` : ""} 頁）` : ""}。` : "",
+      pageText ? `頁碼範圍：第 ${pageText} 頁。` : "",
+    ].filter(Boolean);
+    const actionText: Record<"summary" | "page" | "example" | "quiz", string> = {
+      summary: "請整理這個範圍的本章重點，列出考試常考觀念與容易混淆的地方。",
+      page: "請解釋這個範圍的內容，先用白話說明，再補上必要公式或分錄。",
+      example: "請挑這個範圍內的例題或典型題型做解析，指出解題步驟與常見錯誤。",
+      quiz: "請根據這個範圍出 3 題小測驗，先不要直接給答案，等我作答後再批改。",
+    };
+    return [...scopeLines, actionText[kind]].join("\n");
+  };
+
+  const handleScopePrompt = (kind: "summary" | "page" | "example" | "quiz") => {
+    const prompt = buildScopePrompt(kind);
+    if (!prompt) {
+      toast.error("請先選擇一本書");
+      return;
+    }
+    handleSendMessage(prompt);
+  };
+
   // 搜尋對話
   const filteredConversations = conversationsQuery.data?.filter((conv) =>
     conv.title?.toLowerCase().includes(searchQuery.toLowerCase())
@@ -2624,8 +2825,20 @@ export default function Chat() {
                       <span>📸 相機拍照</span>
                     </div>
 
-                    {/* 公開關聯書本列表（下拉式） */}
-                    {publicLinkedBooks.length > 0 && (
+                    {/* 助教主動引導：先選書本與範圍，再提問 */}
+                    {scopedTutorBooks.length > 0 ? (
+                      <TutorScopeGuide
+                        books={scopedTutorBooks}
+                        chapters={scopeChapters}
+                        selectedBookId={selectedScopeBookId}
+                        selectedChapterId={selectedScopeChapterId}
+                        pageInput={scopePageInput}
+                        onSelectBook={setSelectedScopeBookId}
+                        onSelectChapter={setSelectedScopeChapterId}
+                        onPageInput={setScopePageInput}
+                        onPrompt={handleScopePrompt}
+                      />
+                    ) : publicLinkedBooks.length > 0 && (
                       <BookListDropdown books={publicLinkedBooks} />
                     )}
                   </div>
