@@ -3488,6 +3488,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pdfDrawingOpen, setPdfDrawingOpen] = useState(false); // 畫板覆蓋層是否開啟
   const [showDrawingCloseConfirm, setShowDrawingCloseConfirm] = useState(false); // X 按鈕確認關閉對話框
   const drawingSaveTriggerRef = React.useRef<(() => void) | null>(null); // 觸發 DrawingCanvas 內部儲存
+  const pdfDrawingSavedRef = React.useRef(false); // 追蹤是否已儲存過（儲存後關閉不再彈確認）
   const [pdfDrawingKey, setPdfDrawingKey] = useState(0); // 每次開啟畫板時遞增，強制重新掛載
   const [pdfDrawingBg, setPdfDrawingBg] = useState<string | null>(null); // 畫板背景（PDF 底圖，非截圖）
   const [pdfDrawingInitialScreenshot, setPdfDrawingInitialScreenshot] = useState<string | null>(null); // 截圖貼入圖片物件（不作為背景底圖）
@@ -3625,6 +3626,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
       toast.success('第二張截圖已插入新頁！');
       return;
     }
+    pdfDrawingSavedRef.current = false; // 開啟新畫板時重置儲存狀態
     setPdfDrawingBg(null);
     setPdfDrawingInitialScreenshot(capturedDataUrl);
     setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
@@ -3652,10 +3654,12 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
         : {}),
     });
     setPdfDrawingJson(pagesJson);
+    pdfDrawingSavedRef.current = true; // 標記已儲存，關閉時不再彈確認視窗
   }, [bookId, pdfDrawingPage, pdfDrawingNoteId, pdfDrawingBg, savePdfImageNoteMutation, selectedChapterTitle]);
 
   // 完成並關閉畫板
   const handlePdfDrawingClose = React.useCallback(() => {
+    pdfDrawingSavedRef.current = false; // 重置儲存狀態
     setPdfDrawingOpen(false);
     setPdfDrawingBg(null);
     setPdfDrawingInitialScreenshot(null); // 清空截圖圖片物件
@@ -3699,6 +3703,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
     // 不重新截圖，保留現有背景圖，只將筆記 ID 設為 null（下次儲存會新增一筆記）
     setPdfDrawingNoteId(null);
     setPdfDrawingJson(undefined);
+    pdfDrawingSavedRef.current = false; // 新增筆記後重置儲存狀態
   }, []);
 
   // 換頁時自動儲存畫板
@@ -5120,8 +5125,8 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 className="w-9 h-9 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                 style={{ touchAction: 'manipulation' }}
                 title="關閉"
-                onClick={() => setShowDrawingCloseConfirm(true)}
-                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setShowDrawingCloseConfirm(true); }}
+                onClick={() => { if (pdfDrawingSavedRef.current) { handlePdfDrawingClose(); } else { setShowDrawingCloseConfirm(true); } }}
+                onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); if (pdfDrawingSavedRef.current) { handlePdfDrawingClose(); } else { setShowDrawingCloseConfirm(true); } }}
               >×</button>
             </div>
           </div>
