@@ -59,7 +59,7 @@ import {
   LogOut,
   Lock,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
@@ -728,7 +728,8 @@ function TutorScopeGuide({
           <Input
             value={pageInput}
             onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
-            placeholder="頁碼"
+            placeholder={selectedChapterId ? "已依章節" : "頁碼"}
+            disabled={!!selectedChapterId}
             className="h-9 text-xs"
           />
         </div>
@@ -862,7 +863,8 @@ function TutorScopeToolbar({
             <Input
               value={pageInput}
               onChange={(event) => onPageInput(event.target.value.replace(/[^\d,-]/g, ""))}
-              placeholder="頁碼"
+              placeholder={selectedChapterId ? "已依章節" : "頁碼"}
+              disabled={!!selectedChapterId}
               className="h-8 bg-background text-xs"
             />
           </div>
@@ -1188,6 +1190,11 @@ export default function Chat() {
     setSelectedScopeChapterId(null);
     setScopePageInput("");
   }, [selectedScopeBookId]);
+
+  const handleSelectScopeChapter = useCallback((chapterId: number | null) => {
+    setSelectedScopeChapterId(chapterId);
+    setScopePageInput("");
+  }, []);
 
   // 登出
   const logoutMutation = trpc.auth.logout.useMutation({
@@ -2099,10 +2106,11 @@ export default function Chat() {
     if (!book) return question;
     const chapter = scopeChapters.find((item) => item.id === selectedScopeChapterId);
     const pageText = scopePageInput.trim();
+    const effectivePageText = chapter ? "" : pageText;
     const scopeLines = [
       `請只根據「${book.title}」回答學生問題。`,
       chapter ? `目前章節：${chapter.title}${chapter.startPage ? `（第 ${chapter.startPage}${chapter.endPage && chapter.endPage !== chapter.startPage ? `-${chapter.endPage}` : ""} 頁）` : ""}。` : "",
-      pageText ? `目前頁碼：第 ${pageText} 頁。` : "",
+      effectivePageText ? `目前頁碼：第 ${effectivePageText} 頁。` : "",
       `學生問題：${question}`,
     ].filter(Boolean);
     return scopeLines.join("\n");
@@ -2113,14 +2121,15 @@ export default function Chat() {
     if (!book) return "";
     const chapter = scopeChapters.find((item) => item.id === selectedScopeChapterId);
     const pageText = scopePageInput.trim();
+    const effectivePageText = chapter ? "" : pageText;
     const scopeLabel = [
       chapter ? `「${chapter.title}」` : "",
-      pageText ? `第 ${pageText} 頁` : "",
+      effectivePageText ? `第 ${effectivePageText} 頁` : "",
     ].filter(Boolean).join("、");
     const scopeLines = [
       `請只根據「${book.title}」回答。`,
       chapter ? `章節範圍：${chapter.title}${chapter.startPage ? `（第 ${chapter.startPage}${chapter.endPage && chapter.endPage !== chapter.startPage ? `-${chapter.endPage}` : ""} 頁）` : ""}。` : "",
-      pageText ? `頁碼範圍：第 ${pageText} 頁。` : "",
+      effectivePageText ? `頁碼範圍：第 ${effectivePageText} 頁。` : "",
     ].filter(Boolean);
     const actionText: Record<"summary" | "page" | "example" | "quiz", string> = {
       summary: `請整理${scopeLabel}的重點，列出考試常考觀念與容易混淆的地方。`,
@@ -2134,8 +2143,8 @@ export default function Chat() {
   const handleScopePrompt = (kind: "summary" | "page" | "example" | "quiz") => {
     const hasChapter = !!selectedScopeChapterId;
     const hasPage = !!scopePageInput.trim();
-    if (kind === "page" && !hasPage) {
-      toast.error("請先輸入要解釋的頁碼");
+    if (kind === "page" && !hasChapter && !hasPage) {
+      toast.error("請先選章節或輸入要解釋的頁碼");
       return;
     }
     if (kind !== "page" && !hasChapter && !hasPage) {
@@ -3056,7 +3065,7 @@ export default function Chat() {
                         selectedChapterId={selectedScopeChapterId}
                         pageInput={scopePageInput}
                         onSelectBook={setSelectedScopeBookId}
-                        onSelectChapter={setSelectedScopeChapterId}
+                        onSelectChapter={handleSelectScopeChapter}
                         onPageInput={setScopePageInput}
                         onPrompt={handleScopePrompt}
                       />
@@ -3296,7 +3305,7 @@ export default function Chat() {
             selectedChapterId={selectedScopeChapterId}
             pageInput={scopePageInput}
             onSelectBook={setSelectedScopeBookId}
-            onSelectChapter={setSelectedScopeChapterId}
+            onSelectChapter={handleSelectScopeChapter}
             onPageInput={setScopePageInput}
             onPrompt={handleScopePrompt}
           />
