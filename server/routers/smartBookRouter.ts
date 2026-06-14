@@ -2502,8 +2502,8 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBooks.id, input.bookId))
       .limit(1);
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
-    if (input.chapters.length === 0 && input.pages.length === 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters 或 pages" });
+    if (input.chapters.length === 0 && input.pages.length === 0 && input.preparedChapterAids.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters、pages 或 preparedChapterAids" });
     }
 
     let importedChapters = 0;
@@ -2582,6 +2582,29 @@ export const smartBookAdminRouter = router({
     }
 
     let importedPreparedAidCaches = 0;
+    if (input.preparedChapterAids.length > 0 && input.chapters.length === 0) {
+      const existingChapters = await db2.select({
+        id: smartBookChapters.id,
+        chapterNumber: smartBookChapters.chapterNumber,
+        title: smartBookChapters.title,
+        startPage: smartBookChapters.startPage,
+      }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+      const byTitle = new Map(existingChapters.map(ch => [(ch.title || "").trim(), ch]));
+      const byNumber = new Map(existingChapters.map(ch => [ch.chapterNumber, ch]));
+      for (const aid of input.preparedChapterAids) {
+        const matched = (aid.title ? byTitle.get(aid.title.trim()) : undefined)
+          ?? (aid.chapterNumber ? byNumber.get(aid.chapterNumber) : undefined);
+        const page = (aid.startPage && aid.startPage > 0) ? aid.startPage : (matched?.startPage ?? 0);
+        if (page > 0) {
+          importedPreparedAids.push({
+            page,
+            summary: aid.summary,
+            examPoints: aid.exam_points,
+            commonMistakes: aid.common_mistakes,
+          });
+        }
+      }
+    }
     if (importedPreparedAids.length > 0) {
       const now = Date.now();
       for (const aid of importedPreparedAids) {
