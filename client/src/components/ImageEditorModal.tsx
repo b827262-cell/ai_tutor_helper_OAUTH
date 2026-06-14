@@ -1,10 +1,10 @@
 /**
  * ImageEditorModal - 全螢幕圖片裁切編輯器
  * 採用自製裁切框（四角把手），框永遠存在，點選框外不消失
- * 支援：旋轉、裁切、雙功能選擇（匯入手寫筆記 / 貼到AI問答）
+ * 支援：旋轉、裁切、局部放大（滾輪/捏合/按鈕）、平移、雙功能選擇
  */
 import { useState, useRef, useEffect, useCallback } from "react";
-import { RotateCcw, RotateCw, NotebookPen, MessageSquare, X } from "lucide-react";
+import { RotateCcw, RotateCw, NotebookPen, MessageSquare, X, ZoomIn, ZoomOut } from "lucide-react";
 
 export type ScreenshotAction = "note" | "ask";
 
@@ -25,6 +25,8 @@ interface CropBox {
 
 const HANDLE_R = 14; // 四角控制點半徑 px（手機觸控友善）
 const MIN_CROP = 0.05;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
 type DragMode = "move" | "nw" | "ne" | "sw" | "se" | null;
 
 export default function ImageEditorModal({ src, onConfirm, onCancel, showActionChoice = false }: ImageEditorModalProps) {
@@ -38,6 +40,12 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
   const [imgOffset, setImgOffset] = useState({ left: 0, top: 0 });
   const [crop, setCrop] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
 
+  // 視窗縮放 & 平移（純顯示層，不影響裁切輸出）
+  const [viewZoom, setViewZoom] = useState(1);
+  const [viewPan, setViewPan] = useState({ x: 0, y: 0 });
+  const viewZoomRef = useRef(1);
+  const viewPanRef = useRef({ x: 0, y: 0 });
+
   // 雙功能選擇：先產生 base64，再讓使用者選擇動作
   const [pendingBase64, setPendingBase64] = useState<string | null>(null);
 
@@ -48,6 +56,15 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     startCrop: CropBox;
   } | null>(null);
 
+  // 捏合縮放 refs
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(1);
+  const pinchStartPanRef = useRef({ x: 0, y: 0 });
+  const pinchMidRef = useRef({ x: 0, y: 0 });
+
+  // 平移拖曳（兩指或空白區域）
+  const panDragRef = useRef<{ startX: number; startY: number; startPan: { x: number; y: number } } | null>(null);
+
   // 載入圖片
   useEffect(() => {
     if (!src) return;
@@ -55,6 +72,10 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     setRotation(0);
     setCrop({ x: 0, y: 0, w: 1, h: 1 });
     setPendingBase64(null);
+    setViewZoom(1);
+    setViewPan({ x: 0, y: 0 });
+    viewZoomRef.current = 1;
+    viewPanRef.current = { x: 0, y: 0 };
     const img = new Image();
     img.onload = () => {
       imgRef.current = img;
@@ -63,7 +84,7 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     img.src = src;
   }, [src]);
 
-  // 計算顯示尺寸
+  // 計算顯示尺寸（基礎尺寸，不含 viewZoom）
   const computeDisplaySize = useCallback(() => {
     const el = containerRef.current;
     const img = imgRef.current;
@@ -100,44 +121,156 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     return () => ro.disconnect();
   }, [imgLoaded, computeDisplaySize]);
 
-  // 取得相對於圖片的座標（比例）
+  // 限制 pan 範圍，避免圖片跑出視窗
+  const clampPan = useCallback((pan: { x: number; y: number }, zoom: number, dw: number, dh: number) => {
+    const el = containerRef.current;
+    if (!el || dw === 0) return pan;
+    const scaledW = dw * zoom;
+    const scaledH = dh * zoom;
+    const maxPanX = Math.max(0, (scaledW - el.clientWidth) / 2 + dw * 0.1);
+    const maxPanY = Math.max(0, (scaledH - el.clientHeight) / 2 + dh * 0.1);
+    return {
+      x: Math.max(-maxPanX, Math.min(maxPanX, pan.x)),
+      y: Math.max(-maxPanY, Math.min(maxPanY, pan.y)),
+    };
+  }, []);
+
+  // 套用縮放（以某點為中心）
+  const applyZoom = useCallback((newZoom: number, centerX?: number, centerY?: number) => {
+    const el = containerRef.current;
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
+    const oldZoom = viewZoomRef.current;
+    const oldPan = viewPanRef.current;
+
+    let newPan = oldPan;
+    if (el && centerX !== undefined && centerY !== undefined && clamped !== oldZoom) {
+      // 以游標/捏合中心為縮放原點
+      const rect = el.getBoundingClientRect();
+      const cx = centerX - rect.left - el.clientWidth / 2;
+      const cy = centerY - rect.top - el.clientHeight / 2;
+      const ratio = clamped / oldZoom;
+      newPan = {
+        x: cx - (cx - oldPan.x) * ratio,
+        y: cy - (cy - oldPan.y) * ratio,
+      };
+    }
+    if (clamped === MIN_ZOOM) newPan = { x: 0, y: 0 };
+    const clampedPan = clampPan(newPan, clamped, displaySize.w, displaySize.h);
+    viewZoomRef.current = clamped;
+    viewPanRef.current = clampedPan;
+    setViewZoom(clamped);
+    setViewPan(clampedPan);
+  }, [clampPan, displaySize]);
+
+  // 滾輪縮放
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.15 : 0.15;
+      applyZoom(viewZoomRef.current + delta, e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [applyZoom]);
+
+  // 取得相對於圖片的座標（比例），考慮 viewZoom & viewPan
   const getPropPos = useCallback((clientX: number, clientY: number) => {
     const el = containerRef.current;
     if (!el || !displaySize.w) return null;
     const rect = el.getBoundingClientRect();
-    const x = (clientX - rect.left - imgOffset.left) / displaySize.w;
-    const y = (clientY - rect.top - imgOffset.top) / displaySize.h;
+    const zoom = viewZoomRef.current;
+    const pan = viewPanRef.current;
+    // 圖片在螢幕上的實際左上角
+    const imgScreenLeft = imgOffset.left + (el.clientWidth / 2 + pan.x) - (displaySize.w * zoom) / 2 + (displaySize.w * zoom - displaySize.w) / 2 * 0;
+    // 更精確：圖片中心 = el中心 + pan，圖片左上 = 中心 - 縮放後尺寸/2
+    const imgCenterX = el.clientWidth / 2 + pan.x;
+    const imgCenterY = el.clientHeight / 2 + pan.y;
+    const scaledW = displaySize.w * zoom;
+    const scaledH = displaySize.h * zoom;
+    const imgLeft = imgCenterX - scaledW / 2;
+    const imgTop = imgCenterY - scaledH / 2;
+    const x = (clientX - rect.left - imgLeft) / scaledW;
+    const y = (clientY - rect.top - imgTop) / scaledH;
     return { x, y };
-  }, [displaySize, imgOffset]);
+  }, [displaySize, imgOffset, viewZoom, viewPan]);
 
   const getHitMode = useCallback((px: number, py: number): DragMode => {
     const { x, y, w, h } = crop;
-    const hr = HANDLE_R / displaySize.w;
-    const hry = HANDLE_R / displaySize.h;
+    const zoom = viewZoomRef.current;
+    const hr = HANDLE_R / (displaySize.w * zoom);
+    const hry = HANDLE_R / (displaySize.h * zoom);
     if (Math.abs(px - x) < hr * 2 && Math.abs(py - y) < hry * 2) return "nw";
     if (Math.abs(px - (x + w)) < hr * 2 && Math.abs(py - y) < hry * 2) return "ne";
     if (Math.abs(px - x) < hr * 2 && Math.abs(py - (y + h)) < hry * 2) return "sw";
     if (Math.abs(px - (x + w)) < hr * 2 && Math.abs(py - (y + h)) < hry * 2) return "se";
     if (px > x && px < x + w && py > y && py < y + h) return "move";
     return null;
-  }, [crop, displaySize]);
+  }, [crop, displaySize, viewZoom]);
 
   const handlePointerDown = useCallback((e: React.MouseEvent | React.TouchEvent) => {
+    // 雙指：捏合縮放 or 平移
+    if ("touches" in e && e.touches.length === 2) {
+      e.preventDefault();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      pinchStartDistRef.current = dist;
+      pinchStartZoomRef.current = viewZoomRef.current;
+      pinchStartPanRef.current = { ...viewPanRef.current };
+      pinchMidRef.current = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+      dragRef.current = null;
+      return;
+    }
     e.preventDefault();
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
     const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
     const pos = getPropPos(clientX, clientY);
     if (!pos) return;
     const mode = getHitMode(pos.x, pos.y);
-    if (!mode) return; // 點選框外：不做事，框保持不變
+    if (!mode) {
+      // 空白區域：開始平移
+      panDragRef.current = { startX: clientX, startY: clientY, startPan: { ...viewPanRef.current } };
+      return;
+    }
     dragRef.current = { mode, startX: pos.x, startY: pos.y, startCrop: { ...crop } };
   }, [getPropPos, getHitMode, crop]);
 
   const handlePointerMove = useCallback((e: MouseEvent | TouchEvent) => {
+    // 雙指捏合
+    if ("touches" in e && (e as TouchEvent).touches.length === 2) {
+      e.preventDefault();
+      const te = e as TouchEvent;
+      const t0 = te.touches[0], t1 = te.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      if (pinchStartDistRef.current !== null) {
+        const newZoom = pinchStartZoomRef.current * (dist / pinchStartDistRef.current);
+        applyZoom(newZoom, pinchMidRef.current.x, pinchMidRef.current.y);
+      }
+      return;
+    }
+
+    const clientX = "touches" in e ? (e as TouchEvent).touches[0]?.clientX : (e as MouseEvent).clientX;
+    const clientY = "touches" in e ? (e as TouchEvent).touches[0]?.clientY : (e as MouseEvent).clientY;
+    if (clientX === undefined) return;
+
+    // 平移
+    if (panDragRef.current) {
+      e.preventDefault();
+      const dx = clientX - panDragRef.current.startX;
+      const dy = clientY - panDragRef.current.startY;
+      const newPan = {
+        x: panDragRef.current.startPan.x + dx,
+        y: panDragRef.current.startPan.y + dy,
+      };
+      const clamped = clampPan(newPan, viewZoomRef.current, displaySize.w, displaySize.h);
+      viewPanRef.current = clamped;
+      setViewPan(clamped);
+      return;
+    }
+
     if (!dragRef.current) return;
     e.preventDefault();
-    const clientX = "touches" in e ? (e as TouchEvent).touches[0].clientX : (e as MouseEvent).clientX;
-    const clientY = "touches" in e ? (e as TouchEvent).touches[0].clientY : (e as MouseEvent).clientY;
     const pos = getPropPos(clientX, clientY);
     if (!pos) return;
 
@@ -170,10 +303,12 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
       }
       return { x: nx, y: ny, w: nw, h: nh };
     });
-  }, [getPropPos]);
+  }, [getPropPos, applyZoom, clampPan, displaySize]);
 
   const handlePointerUp = useCallback(() => {
     dragRef.current = null;
+    panDragRef.current = null;
+    pinchStartDistRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -197,10 +332,10 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     const cursors: Record<string, string> = {
       move: "move", nw: "nw-resize", ne: "ne-resize", sw: "sw-resize", se: "se-resize"
     };
-    containerRef.current.style.cursor = mode ? (cursors[mode] || "default") : "default";
-  }, [getPropPos, getHitMode]);
+    containerRef.current.style.cursor = mode ? (cursors[mode] || "default") : (viewZoom > 1 ? "grab" : "default");
+  }, [getPropPos, getHitMode, viewZoom]);
 
-  // 產生裁切後 base64
+  // 產生裁切後 base64（使用原始圖片座標，不受 viewZoom 影響）
   const buildBase64 = useCallback((): string | null => {
     const img = imgRef.current;
     const canvas = canvasRef.current;
@@ -265,8 +400,14 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
     setPendingBase64(null);
   };
 
-  const dw = displaySize.w;
-  const dh = displaySize.h;
+  // 計算圖片在容器中的實際顯示位置（含 viewZoom & viewPan）
+  const scaledW = displaySize.w * viewZoom;
+  const scaledH = displaySize.h * viewZoom;
+  const el = containerRef.current;
+  const containerW = el?.clientWidth ?? 0;
+  const containerH = el?.clientHeight ?? 0;
+  const imgLeft = containerW / 2 + viewPan.x - scaledW / 2;
+  const imgTop = containerH / 2 + viewPan.y - scaledH / 2;
 
   // ── 雙功能選擇畫面 ──
   if (pendingBase64) {
@@ -332,8 +473,8 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
         </button>
       </div>
 
-      {/* ── 旋轉工具列 ── */}
-      <div className="flex items-center gap-3 px-4 py-2 border-b border-white/10 flex-shrink-0">
+      {/* ── 旋轉 + 縮放工具列 ── */}
+      <div className="flex items-center gap-2 px-4 py-2 border-b border-white/10 flex-shrink-0 flex-wrap">
         <button
           onClick={() => { setRotation(r => (r - 90 + 360) % 360); setTimeout(computeDisplaySize, 50); }}
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 active:bg-white/20 text-white text-xs"
@@ -347,6 +488,35 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
           <RotateCw className="w-4 h-4" />順時針
         </button>
         <span className="text-white/40 text-xs">{rotation}°</span>
+
+        {/* 分隔線 */}
+        <div className="w-px h-5 bg-white/20 mx-1" />
+
+        {/* 縮放按鈕 */}
+        <button
+          onClick={() => applyZoom(viewZoom - 0.25)}
+          disabled={viewZoom <= MIN_ZOOM}
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/10 active:bg-white/20 text-white disabled:opacity-30"
+          title="縮小"
+        >
+          <ZoomOut className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => { setViewZoom(1); setViewPan({ x: 0, y: 0 }); viewZoomRef.current = 1; viewPanRef.current = { x: 0, y: 0 }; }}
+          className="px-2 py-1 rounded-lg bg-white/10 active:bg-white/20 text-white text-xs min-w-[44px] text-center"
+          title="重置縮放"
+        >
+          {Math.round(viewZoom * 100)}%
+        </button>
+        <button
+          onClick={() => applyZoom(viewZoom + 0.25)}
+          disabled={viewZoom >= MAX_ZOOM}
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/10 active:bg-white/20 text-white disabled:opacity-30"
+          title="放大"
+        >
+          <ZoomIn className="w-4 h-4" />
+        </button>
+
         <button
           onClick={() => setCrop({ x: 0, y: 0, w: 1, h: 1 })}
           className="ml-auto text-white/50 text-xs hover:text-white/80"
@@ -356,8 +526,8 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
       </div>
 
       {/* ── 提示文字 ── */}
-      <p className="text-white/50 text-xs text-center py-2 flex-shrink-0">
-        拖曳裁切框調整範圍，確認後送出
+      <p className="text-white/50 text-xs text-center py-1.5 flex-shrink-0">
+        {viewZoom > 1 ? "放大模式：拖曳空白區域平移，拖曳橘色控制點裁切" : "滾輪/捏合放大，拖曳裁切框調整範圍，確認後送出"}
       </p>
 
       {/* ── 圖片裁切區 ── */}
@@ -370,18 +540,18 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
         onMouseMove={handleMouseMove}
         onMouseLeave={() => { if (containerRef.current) containerRef.current.style.cursor = "default"; }}
       >
-        {imgLoaded && src && dw > 0 ? (
+        {imgLoaded && src && scaledW > 0 ? (
           <>
-            {/* 圖片 */}
+            {/* 圖片（含 viewZoom & viewPan） */}
             <img
               src={src}
               alt="裁切預覽"
               style={{
                 position: "absolute",
-                left: imgOffset.left,
-                top: imgOffset.top,
-                width: dw,
-                height: dh,
+                left: imgLeft,
+                top: imgTop,
+                width: scaledW,
+                height: scaledH,
                 transform: `rotate(${rotation}deg)`,
                 objectFit: "contain",
                 userSelect: "none",
@@ -391,28 +561,28 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
               draggable={false}
             />
 
-            {/* SVG 遮罩 + 裁切框 */}
+            {/* SVG 遮罩 + 裁切框（跟隨 viewZoom & viewPan） */}
             <svg
               style={{
                 position: "absolute",
-                left: imgOffset.left,
-                top: imgOffset.top,
-                width: dw,
-                height: dh,
+                left: imgLeft,
+                top: imgTop,
+                width: scaledW,
+                height: scaledH,
                 pointerEvents: "none",
                 overflow: "visible",
               }}
             >
               {/* 暗色遮罩四塊 */}
-              <rect x={0} y={0} width={dw} height={crop.y * dh} fill="rgba(0,0,0,0.6)" />
-              <rect x={0} y={(crop.y + crop.h) * dh} width={dw} height={(1 - crop.y - crop.h) * dh} fill="rgba(0,0,0,0.6)" />
-              <rect x={0} y={crop.y * dh} width={crop.x * dw} height={crop.h * dh} fill="rgba(0,0,0,0.6)" />
-              <rect x={(crop.x + crop.w) * dw} y={crop.y * dh} width={(1 - crop.x - crop.w) * dw} height={crop.h * dh} fill="rgba(0,0,0,0.6)" />
+              <rect x={0} y={0} width={scaledW} height={crop.y * scaledH} fill="rgba(0,0,0,0.6)" />
+              <rect x={0} y={(crop.y + crop.h) * scaledH} width={scaledW} height={(1 - crop.y - crop.h) * scaledH} fill="rgba(0,0,0,0.6)" />
+              <rect x={0} y={crop.y * scaledH} width={crop.x * scaledW} height={crop.h * scaledH} fill="rgba(0,0,0,0.6)" />
+              <rect x={(crop.x + crop.w) * scaledW} y={crop.y * scaledH} width={(1 - crop.x - crop.w) * scaledW} height={crop.h * scaledH} fill="rgba(0,0,0,0.6)" />
 
               {/* 裁切框邊框（橘色） */}
               <rect
-                x={crop.x * dw} y={crop.y * dh}
-                width={crop.w * dw} height={crop.h * dh}
+                x={crop.x * scaledW} y={crop.y * scaledH}
+                width={crop.w * scaledW} height={crop.h * scaledH}
                 fill="none" stroke="#f97316" strokeWidth={2}
               />
 
@@ -420,13 +590,13 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
               {[1/3, 2/3].map((t, i) => (
                 <g key={i}>
                   <line
-                    x1={crop.x * dw + crop.w * dw * t} y1={crop.y * dh}
-                    x2={crop.x * dw + crop.w * dw * t} y2={(crop.y + crop.h) * dh}
+                    x1={crop.x * scaledW + crop.w * scaledW * t} y1={crop.y * scaledH}
+                    x2={crop.x * scaledW + crop.w * scaledW * t} y2={(crop.y + crop.h) * scaledH}
                     stroke="rgba(255,255,255,0.2)" strokeWidth={0.8}
                   />
                   <line
-                    x1={crop.x * dw} y1={crop.y * dh + crop.h * dh * t}
-                    x2={(crop.x + crop.w) * dw} y2={crop.y * dh + crop.h * dh * t}
+                    x1={crop.x * scaledW} y1={crop.y * scaledH + crop.h * scaledH * t}
+                    x2={(crop.x + crop.w) * scaledW} y2={crop.y * scaledH + crop.h * scaledH * t}
                     stroke="rgba(255,255,255,0.2)" strokeWidth={0.8}
                   />
                 </g>
@@ -434,10 +604,10 @@ export default function ImageEditorModal({ src, onConfirm, onCancel, showActionC
 
               {/* 四角控制點（橘色圓形） */}
               {[
-                { cx: crop.x * dw, cy: crop.y * dh },
-                { cx: (crop.x + crop.w) * dw, cy: crop.y * dh },
-                { cx: crop.x * dw, cy: (crop.y + crop.h) * dh },
-                { cx: (crop.x + crop.w) * dw, cy: (crop.y + crop.h) * dh },
+                { cx: crop.x * scaledW, cy: crop.y * scaledH },
+                { cx: (crop.x + crop.w) * scaledW, cy: crop.y * scaledH },
+                { cx: crop.x * scaledW, cy: (crop.y + crop.h) * scaledH },
+                { cx: (crop.x + crop.w) * scaledW, cy: (crop.y + crop.h) * scaledH },
               ].map((pt, i) => (
                 <circle key={i} cx={pt.cx} cy={pt.cy} r={HANDLE_R} fill="#f97316" stroke="white" strokeWidth={2} />
               ))}
