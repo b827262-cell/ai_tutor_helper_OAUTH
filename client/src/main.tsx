@@ -66,11 +66,28 @@ const trpcClient = trpc.createClient({
     httpLink({
       url: "/api/trpc",
       transformer: superjson,
-      fetch(input, init) {
-        return globalThis.fetch(input, {
+      async fetch(input, init) {
+        const response = await globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
         });
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("text/html")) {
+          return new Response(JSON.stringify({
+            error: {
+              message: "API returned HTML instead of JSON. The dev server may still be compiling or the API route is unavailable.",
+              code: -32603,
+              data: {
+                code: "INTERNAL_SERVER_ERROR",
+                httpStatus: response.status || 502,
+              },
+            },
+          }), {
+            status: response.status || 502,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return response;
       },
     }),
   ],
