@@ -960,16 +960,12 @@ export default function Chat() {
     staleTime: 0, gcTime: 0, refetchOnMount: 'always',
   });
   const studentPortalEnabled = featureTogglesQuery.data?.toggles?.student_portal === true || user?.role === 'admin';
-  // 公開關聯書本（歡迎畫面顯示）
-  const publicLinkedBooksQuery = trpc.personaBookBinding.getPublicLinkedBooks.useQuery(undefined, {
+  // 目前助教的關聯書本（歡迎畫面顯示）。不可退回其他助教書單，避免刑法助教顯示中會書。
+  const currentTutorBooksQuery = trpc.personaBookBinding.getPublicLinkedBooksByStyle.useQuery({ chatStyle }, {
     staleTime: 60000,
   });
-  const publicLinkedBooks = publicLinkedBooksQuery.data ?? [];
   const scopedTutorBooks = useMemo(() => {
-    const currentStyleBooks = publicLinkedBooks.find((group) => group.chatStyle === chatStyle)?.books ?? [];
-    const sourceBooks = currentStyleBooks.length > 0
-      ? currentStyleBooks
-      : publicLinkedBooks.flatMap((group) => group.books);
+    const sourceBooks = currentTutorBooksQuery.data ?? [];
     const seen = new Set<number>();
     return sourceBooks
       .filter((book) => {
@@ -978,7 +974,7 @@ export default function Chat() {
         return true;
       })
       .sort((a, b) => a.title.localeCompare(b.title, "zh-TW"));
-  }, [chatStyle, publicLinkedBooks]);
+  }, [currentTutorBooksQuery.data]);
   const [selectedScopeBookId, setSelectedScopeBookId] = useState<number | null>(null);
   const [selectedScopeChapterId, setSelectedScopeChapterId] = useState<number | null>(null);
   const [scopePageInput, setScopePageInput] = useState("");
@@ -2852,8 +2848,10 @@ export default function Chat() {
                         onPageInput={setScopePageInput}
                         onPrompt={handleScopePrompt}
                       />
-                    ) : publicLinkedBooks.length > 0 && (
-                      <BookListDropdown books={publicLinkedBooks} />
+                    ) : (
+                      <div className="w-full max-w-md rounded-2xl border border-dashed border-border bg-background/70 p-4 text-center text-sm text-muted-foreground">
+                        這位助教目前尚未設定可回答的書本範圍。
+                      </div>
                     )}
                   </div>
                 )}
