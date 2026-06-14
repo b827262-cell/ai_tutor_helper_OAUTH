@@ -248,7 +248,10 @@ def build_chapters(sections: List[Dict[str, object]], pages: List[Dict[str, obje
             start = clamp(start, min_page, max_page)
             end = clamp(max(start, end), min_page, max_page)
         else:
-            end = 0
+            # Manus deployments may still validate page ranges as >= 1.
+            # Keep tocCode for later recalculation, but use a harmless placeholder page.
+            start = 1
+            end = 1
         item = build_chapter_item(section, len(flat_items) + 1, len(flat_items), start, end)
         item["_level"] = detect_title_level(title)
         flat_items.append(item)
