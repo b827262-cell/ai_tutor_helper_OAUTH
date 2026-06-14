@@ -5471,21 +5471,6 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               <div ref={chatEndRef} />
             </div>
 
-            {/* 待傳圖片預覽 */}
-            {splitPendingImages.length > 0 && (
-              <div className="px-3 pt-2 flex gap-2 flex-wrap flex-shrink-0">
-                {splitPendingImages.map((img, i) => (
-                  <div key={i} className="relative">
-                    <img src={img} alt="" className="h-14 rounded-lg object-contain border border-border" />
-                    <button
-                      className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-white rounded-full text-[10px] flex items-center justify-center"
-                      onClick={() => setSplitPendingImages(prev => prev.filter((_, idx) => idx !== i))}
-                    >×</button>
-                  </div>
-                ))}
-              </div>
-            )}
-
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
@@ -5802,6 +5787,20 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
             )}
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
+              {/* 待傳圖片預覽（緊貼輸入框上方） */}
+              {splitPendingImages.length > 0 && (
+                <div className="mb-2 flex gap-2 flex-wrap">
+                  {splitPendingImages.map((img, i) => (
+                    <div key={i} className="relative">
+                      <img src={img} alt="" className="h-16 rounded-lg object-contain border border-border" />
+                      <button
+                        className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-white rounded-full text-[10px] flex items-center justify-center"
+                        onClick={() => setSplitPendingImages(prev => prev.filter((_, idx) => idx !== i))}
+                      >×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex gap-2 items-end">
                 <textarea
                   className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
