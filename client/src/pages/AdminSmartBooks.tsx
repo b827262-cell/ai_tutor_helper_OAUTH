@@ -155,6 +155,8 @@ type NormalizedPageImport = {
   markdown: string;
 };
 
+const LOCAL_IMPORT_PAGE_CHUNK_SIZE = 60;
+
 type PreparedChapterAidImport = {
   chapterNumber?: number;
   title?: string;
@@ -288,7 +290,7 @@ function ChapterJsonImportDialog({
   open: boolean;
   isPending: boolean;
   onClose: () => void;
-  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void;
+  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void | Promise<void>;
 }) {
   const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
   const [pages, setPages] = useState<NormalizedPageImport[]>([]);
@@ -374,7 +376,7 @@ function ChapterJsonImportDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
-          <Button onClick={() => onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0) || isPending}>
+          <Button onClick={() => void onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0) || isPending}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             匯入
           </Button>
@@ -693,8 +695,9 @@ function ChapterEditor({
     },
   });
   const importLocalPackage = trpc.smartBookAdmin.importLocalPackage.useMutation({
-    onSuccess: (result) => {
+    onSuccess: (result, variables) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      if (variables.suppressImportToast) return;
       setShowChapterImportDialog(false);
       toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文、${result.importedPreparedAids ?? 0} 筆預生成快取`);
     },
@@ -1215,19 +1218,72 @@ function ChapterEditor({
     });
   };
 
+  const importChapterJsonPackage = async (
+    chaptersToImport: NormalizedChapterImport[],
+    pagesToImport: NormalizedPageImport[],
+    preparedChapterAids: PreparedChapterAidImport[],
+    replaceExisting: boolean
+  ) => {
+    if (pagesToImport.length <= LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
+      importLocalPackage.mutate({
+        bookId,
+        chapters: chaptersToImport,
+        pages: pagesToImport,
+        preparedChapterAids,
+        replaceExistingChapters: replaceExisting,
+        replacePageCache: true,
+      });
+      return;
+    }
+
+    try {
+      let importedChapters = 0;
+      let importedPages = 0;
+      let importedPreparedAids = 0;
+      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0) {
+        const result = await importLocalPackage.mutateAsync({
+          bookId,
+          chapters: chaptersToImport,
+          pages: [],
+          preparedChapterAids,
+          replaceExistingChapters: replaceExisting,
+          replacePageCache: true,
+          suppressImportToast: true,
+        });
+        importedChapters += result.importedChapters;
+        importedPages += result.importedPages;
+        importedPreparedAids += result.importedPreparedAids ?? 0;
+      }
+
+      for (let index = 0; index < pagesToImport.length; index += LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
+        const chunk = pagesToImport.slice(index, index + LOCAL_IMPORT_PAGE_CHUNK_SIZE);
+        const result = await importLocalPackage.mutateAsync({
+          bookId,
+          chapters: [],
+          pages: chunk,
+          preparedChapterAids: [],
+          replaceExistingChapters: false,
+          replacePageCache: index === 0,
+          suppressImportToast: true,
+        });
+        importedPages += result.importedPages;
+      }
+
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      setShowChapterImportDialog(false);
+      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容`);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full">
       <ChapterJsonImportDialog
         open={showChapterImportDialog}
         isPending={importLocalPackage.isPending}
         onClose={() => setShowChapterImportDialog(false)}
-        onImport={(chaptersToImport, pagesToImport, preparedChapterAids, replaceExisting) => importLocalPackage.mutate({
-          bookId,
-          chapters: chaptersToImport,
-          pages: pagesToImport,
-          preparedChapterAids,
-          replaceExistingChapters: replaceExisting,
-        })}
+        onImport={importChapterJsonPackage}
       />
       {/* 目前頁碼提示 */}
       <div className="p-3 bg-blue-50 border-b text-sm">
@@ -6719,10 +6775,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const { data, isLoading, refetch } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
   const [showChapterImportDialog, setShowChapterImportDialog] = useState(false);
   const importLocalPackage = trpc.smartBookAdmin.importLocalPackage.useMutation({
-    onSuccess: (result) => {
+    onSuccess: (result, variables) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       utils.smartBookAdmin.list.invalidate();
       refetch();
+      if (variables.suppressImportToast) return;
       setShowChapterImportDialog(false);
       toast.success(`已匯入 ${result.importedChapters} 個章節/小節、${result.importedPages} 頁原文、${result.importedPreparedAids ?? 0} 個預生成重點`);
     },
@@ -7493,6 +7550,67 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     toast.success(`建庫完成！共處理 ${done} 頁`);
   }
 
+  const importChapterJsonPackage = async (
+    chaptersToImport: NormalizedChapterImport[],
+    pagesToImport: NormalizedPageImport[],
+    preparedChapterAids: PreparedChapterAidImport[],
+    replaceExisting: boolean
+  ) => {
+    if (pagesToImport.length <= LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
+      importLocalPackage.mutate({
+        bookId,
+        chapters: chaptersToImport,
+        pages: pagesToImport,
+        preparedChapterAids,
+        replaceExistingChapters: replaceExisting,
+        replacePageCache: true,
+      });
+      return;
+    }
+
+    try {
+      let importedChapters = 0;
+      let importedPages = 0;
+      let importedPreparedAids = 0;
+      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0) {
+        const result = await importLocalPackage.mutateAsync({
+          bookId,
+          chapters: chaptersToImport,
+          pages: [],
+          preparedChapterAids,
+          replaceExistingChapters: replaceExisting,
+          replacePageCache: true,
+          suppressImportToast: true,
+        });
+        importedChapters += result.importedChapters;
+        importedPages += result.importedPages;
+        importedPreparedAids += result.importedPreparedAids ?? 0;
+      }
+
+      for (let index = 0; index < pagesToImport.length; index += LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
+        const chunk = pagesToImport.slice(index, index + LOCAL_IMPORT_PAGE_CHUNK_SIZE);
+        const result = await importLocalPackage.mutateAsync({
+          bookId,
+          chapters: [],
+          pages: chunk,
+          preparedChapterAids: [],
+          replaceExistingChapters: false,
+          replacePageCache: index === 0,
+          suppressImportToast: true,
+        });
+        importedPages += result.importedPages;
+      }
+
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      utils.smartBookAdmin.list.invalidate();
+      refetch();
+      setShowChapterImportDialog(false);
+      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容`);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   const effectivePageOffset = book?.pageOffset || 0;
   // currentPage 是 PDF 頁碼，初始値應從書本第 1 頁開始（= 1 + pageOffset）
   const [currentPage, setCurrentPage] = useState(() => 1 + (book?.pageOffset || 0));
@@ -7519,13 +7637,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         open={showChapterImportDialog}
         isPending={importLocalPackage.isPending}
         onClose={() => setShowChapterImportDialog(false)}
-        onImport={(chaptersToImport, pagesToImport, preparedChapterAids, replaceExisting) => importLocalPackage.mutate({
-          bookId,
-          chapters: chaptersToImport,
-          pages: pagesToImport,
-          preparedChapterAids,
-          replaceExistingChapters: replaceExisting,
-        })}
+        onImport={importChapterJsonPackage}
       />
       {/* 頂部標題列 */}
       <div className="flex items-center gap-3 p-3 bg-white border-b">

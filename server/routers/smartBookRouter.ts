@@ -2475,6 +2475,8 @@ export const smartBookAdminRouter = router({
   importLocalPackage: adminProcedure.input(z.object({
     bookId: z.number(),
     replaceExistingChapters: z.boolean().optional().default(false),
+    replacePageCache: z.boolean().optional().default(true),
+    suppressImportToast: z.boolean().optional().default(false),
     chapters: z.array(localChapterImportSchema).optional().default([]),
     pages: z.array(z.object({
       page: z.number().min(1),
@@ -2633,8 +2635,24 @@ export const smartBookAdminRouter = router({
       .sort((a, b) => a.page - b.page);
     let importedPages = 0;
     if (sortedPages.length > 0) {
-      let fullText = "";
-      const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+      const existingPageIndex = Array.isArray(book.pageIndex) ? book.pageIndex : [];
+      let fullText = input.replacePageCache ? "" : (book.extractedText || "");
+      const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = input.replacePageCache
+        ? []
+        : existingPageIndex
+            .map((item: any) => ({
+              page: Number(item?.page || 0),
+              startChar: Number(item?.startChar || 0),
+              endChar: Number(item?.endChar || 0),
+              text: String(item?.text || ""),
+            }))
+            .filter((item) => item.page > 0);
+      const incomingPages = new Set(sortedPages.map(page => page.page));
+      const retainedPageIndex = pageIndex.filter(item => !incomingPages.has(item.page));
+      if (!input.replacePageCache && retainedPageIndex.length !== pageIndex.length) {
+        pageIndex.splice(0, pageIndex.length, ...retainedPageIndex);
+      }
+      if (fullText && !fullText.endsWith("\n")) fullText += "\n";
       for (const page of sortedPages) {
         const rawText = (page.text || page.markdown || "").trim();
         if (!rawText) continue;
@@ -2644,7 +2662,14 @@ export const smartBookAdminRouter = router({
         pageIndex.push({ page: page.page, startChar, endChar, text: rawText.slice(0, 200) });
       }
 
-      await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, input.bookId));
+      if (input.replacePageCache) {
+        await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, input.bookId));
+      } else {
+        await db2.delete(pageTextCache).where(and(
+          eq(pageTextCache.bookId, input.bookId),
+          inArray(pageTextCache.page, sortedPages.map(page => page.page))
+        ));
+      }
       const now = Date.now();
       for (const page of sortedPages) {
         const rawText = (page.text || page.markdown || "").trim();
@@ -2685,8 +2710,8 @@ export const smartBookAdminRouter = router({
 
       await db2.update(smartBooks).set({
         extractedText: fullText,
-        pageIndex: pageIndex as any,
-        totalPages: Math.max(book.totalPages || 0, ...sortedPages.map(page => page.page)),
+        pageIndex: pageIndex.sort((a, b) => a.page - b.page) as any,
+        totalPages: Math.max(book.totalPages || 0, ...pageIndex.map(page => page.page), ...sortedPages.map(page => page.page)),
       }).where(eq(smartBooks.id, input.bookId));
     }
 
