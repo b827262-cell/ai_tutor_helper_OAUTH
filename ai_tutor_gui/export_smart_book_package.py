@@ -58,6 +58,7 @@ def main() -> int:
 
     pages = load_pages(run_dir)
     toc_sections = analysis.get("toc_sections") or infer_toc_sections_from_pages(pages)
+    repair_toc_pdf_pages(toc_sections, pages)
     chapters = build_chapters(toc_sections, pages)
     prepared_chapter_aids = load_prepared_chapter_aids(run_dir)
     page_items = []
@@ -185,6 +186,131 @@ def infer_toc_sections_from_pages(pages: List[Dict[str, object]]) -> List[Dict[s
         for page in pages
     ]
     return extract_toc_sections(analysis_pages)
+
+
+def repair_toc_pdf_pages(sections: List[Dict[str, object]], pages: List[Dict[str, object]]) -> None:
+    """Map book page labels like 5-68 to real PDF pages.
+
+    The OCR text often contains accounting formulas such as X2/12/1, which can
+    accidentally match TOC codes like 1-2.  Use chapter starts instead: if 5-1
+    is PDF page 308, then 5-68 is PDF page 375.
+    """
+    if not sections or not pages:
+        return
+    available_pages = sorted(int(page["page"]) for page in pages)
+    if not available_pages:
+        return
+    min_page = min(available_pages)
+    max_page = max(available_pages)
+    page_texts = [
+        (int(page["page"]), normalize_heading_text(str(page.get("text") or "")))
+        for page in pages
+    ]
+    max_toc_page = max(int(section.get("toc_page") or 0) for section in sections)
+
+    chapter_starts: Dict[int, int] = {}
+    for section in sections:
+        chapter_no, book_page = split_toc_code(str(section.get("toc_code") or ""))
+        if chapter_no is None or book_page != 1:
+            continue
+        found = find_title_page(section, page_texts, max_toc_page)
+        if found:
+            chapter_starts[chapter_no] = found
+
+    if 0 not in chapter_starts:
+        first_after_toc = [page for page in available_pages if page > max_toc_page]
+        if first_after_toc:
+            chapter_starts[0] = first_after_toc[0]
+
+    for section in sections:
+        chapter_no, book_page = split_toc_code(str(section.get("toc_code") or ""))
+        if chapter_no is None or book_page is None:
+            continue
+        chapter_start = chapter_starts.get(chapter_no)
+        if not chapter_start:
+            continue
+        mapped = chapter_start + book_page - 1
+        if min_page <= mapped <= max_page:
+            section["pdf_page_start"] = mapped
+
+    ordered = sorted(
+        sections,
+        key=lambda item: int(item.get("_sort_key") or toc_code_sort_key(str(item.get("toc_code") or "")) or 0),
+    )
+    for index, section in enumerate(ordered):
+        start = section.get("pdf_page_start")
+        if not start:
+            continue
+        next_start = next(
+            (
+                int(next_section["pdf_page_start"])
+                for next_section in ordered[index + 1 :]
+                if next_section.get("pdf_page_start") and int(next_section["pdf_page_start"]) > int(start)
+            ),
+            None,
+        )
+        section["pdf_page_end"] = min(max_page, next_start - 1) if next_start else max_page
+
+
+def split_toc_code(code: str) -> tuple[Optional[int], Optional[int]]:
+    match = re.match(r"^\s*(\d{1,2})-(\d{1,3})\s*$", code)
+    if not match:
+        return None, None
+    return int(match.group(1)), int(match.group(2))
+
+
+def toc_code_sort_key(code: str) -> int:
+    parts = [int(part) for part in re.findall(r"\d+", code)]
+    if not parts:
+        return 0
+    if len(parts) == 1:
+        return parts[0]
+    return parts[0] * 10000 + parts[1]
+
+
+def normalize_heading_text(text: str) -> str:
+    text = strip_html_fragment(text)
+    return re.sub(r"[\s#*_`~\-—–:：,，.。()（）\[\]【】<>《》/\\]+", "", text)
+
+
+def strip_html_fragment(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def find_title_page(
+    section: Dict[str, object],
+    page_texts: List[tuple[int, str]],
+    max_toc_page: int,
+) -> Optional[int]:
+    title = str(section.get("title") or section.get("source_label") or "").strip()
+    compact_title = normalize_heading_text(title)
+    if not compact_title:
+        return None
+    candidates = []
+    for page_number, text in page_texts:
+        if page_number <= max_toc_page:
+            continue
+        pos = text.find(compact_title)
+        if pos >= 0:
+            candidates.append((page_number, pos))
+            continue
+        if is_loose_title_match(compact_title, text):
+            candidates.append((page_number, 0))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[1] > 20, item[0]))
+    return candidates[0][0]
+
+
+def is_loose_title_match(compact_title: str, compact_text: str) -> bool:
+    chapter_match = re.match(r"^(第[一二三四五六七八九十零百]+章)(.+)$", compact_title)
+    if chapter_match:
+        return chapter_match.group(1) in compact_text[:120] and chapter_match.group(2) in compact_text[:180]
+    section_match = re.match(r"^(第[一二三四五六七八九十零百]+節)(.+)$", compact_title)
+    if section_match:
+        return section_match.group(1) in compact_text[:120] and section_match.group(2) in compact_text[:180]
+    return False
 
 
 def detect_title_level(title: str) -> int:
