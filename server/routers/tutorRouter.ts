@@ -600,6 +600,31 @@ export const tutorPublicRouter = router({
       }
     }),
 
+  getBooksByIds: protectedProcedure
+    .input(z.object({ bookIds: z.array(z.number()).min(1).max(30) }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const ids = Array.from(new Set(input.bookIds.filter((id) => Number.isFinite(id) && id > 0)));
+      if (ids.length === 0) return [];
+      const rows = await db
+        .select({
+          id: smartBooksTable.id,
+          title: smartBooksTable.title,
+          author: smartBooksTable.author,
+          coverImageUrl: smartBooksTable.coverImageUrl,
+          examType: smartBooksTable.examType,
+          pdfUrl: smartBooksTable.pdfUrl,
+          totalPages: smartBooksTable.totalPages,
+          subjectId: tutorSubjectBooks.subjectId,
+        })
+        .from(smartBooksTable)
+        .leftJoin(tutorSubjectBooks, eq(tutorSubjectBooks.smartBookId, smartBooksTable.id))
+        .where(and(inArrayDrizzle(smartBooksTable.id, ids), eq(smartBooksTable.isPublic, 1)));
+      const byId = new Map(rows.filter((r) => r.id !== null).map((r) => [r.id as number, r]));
+      return ids.map((id) => byId.get(id)).filter(Boolean);
+    }),
+
   // 搜尋書本（科目名稱、作者）
   searchBooks: protectedProcedure
     .input(z.object({ keyword: z.string() }))
