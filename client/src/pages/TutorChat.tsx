@@ -4392,18 +4392,15 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
-            {/* 截圖按鈕 */}
-            {/* iPad 專屬截圖按鈕：觸控裝置才顯示 */}
-            {isTouchDevice && (
-              <button
-                className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-blue-300"
-                onClick={() => triggerCapture({ drawingMode: false })}
-                title="截圖 PDF 發問 AI"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>截圖</span>
-              </button>
-            )}
+            {/* 截圖貼圖按鈕：電腦和 iPad 共用，截圖後開啟貼圖筆記浮動視窗 */}
+            <button
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 border-blue-300"
+              onClick={() => triggerCapture({ pasteNoteMode: true })}
+              title="截取目前 PDF 頁面，儲存為貼圖筆記"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>截圖</span>
+            </button>
             {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
             {!isTouchDevice && (
               <button
@@ -4481,17 +4478,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                 <span>{bookId && pdfNotePages.includes(currentPage) ? '查看筆記' : '手寫筆記'}</span>
               </button>
             )}
-            {/* 貼頁面筆記按鈕：截圖 PDF 頁面後開啟浮動視窗（電腦版） */}
-            {!isTouchDevice && (
-              <button
-                className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/20 border-teal-300"
-                onClick={() => triggerCapture({ pasteNoteMode: true })}
-                title="截取目前 PDF 頁面，儲存為頁面筆記"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>貼頁面筆記</span>
-              </button>
-            )}
+
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
