@@ -2270,18 +2270,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             >
               <Trash2 className="w-3.5 h-3.5 mr-1" />清空
             </Button>
-            {onSave && (
-              <Button
-                size="sm"
-                className="h-7 px-3 text-xs bg-blue-500 hover:bg-blue-600 text-white min-w-[72px] justify-center"
-                onClick={() => { handleSave(); }}
-                disabled={isSaving}
-              >
-                {isSaving ? (
-                  <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin mr-1 inline-block" />儲存中</>
-                ) : '💾 儲存'}
-              </Button>
-            )}
+
             {noteMode && onCancel && (
               <Button
                 size="sm"
