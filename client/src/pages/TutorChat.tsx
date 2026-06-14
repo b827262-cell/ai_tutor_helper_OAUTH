@@ -5540,6 +5540,7 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               {/* 截圖直接問 AI 按鈕：截圖 → 裁切 → 直接送到 AI 問答 */}
               <button
                 className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border bg-violet-50 text-violet-700 hover:bg-violet-100 border-violet-300"
+                disabled={isAsking}
                 onClick={() => triggerCapture({ askMode: true })}
                 title="截圖裁切後直接送到 AI 問答"
               >
