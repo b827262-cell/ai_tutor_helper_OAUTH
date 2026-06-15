@@ -4970,14 +4970,28 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
                <button
                  className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-full shadow-lg hover:bg-primary/90 active:scale-95 transition-all whitespace-nowrap"
                  onMouseDown={e => e.preventDefault()}
-                 onClick={() => {
-                   const text = pdfSelectionPopup.text;
-                   setPdfSelectionPopup(null);
-                   window.getSelection()?.removeAllRanges();
-                   setChatInput(prev => prev ? prev + '\n' + text : text);
-                   if (!showChat) setShowChat(true);
-                   setTimeout(() => chatTextareaRef.current?.focus(), 100);
-                 }}
+                  onClick={() => {
+                    const text = pdfSelectionPopup.text;
+                    setPdfSelectionPopup(null);
+                    window.getSelection()?.removeAllRanges();
+                    const question = `請解釋：${text}`;
+                    if (!showChat) setShowChat(true);
+                    // 填入並自動送出
+                    setChatInput(question);
+                    setTimeout(() => {
+                      // 直接觸發送出（模擬 handleSplitSend 邏輯）
+                      if (isAskingRef.current) return;
+                      isAskingRef.current = true;
+                      setChatMessages(prev => [...prev,
+                        { role: 'user', content: question, createdAt: Date.now() },
+                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                      ]);
+                      setChatInput("");
+                      setIsAsking(true);
+                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                      splitAskMutation.mutate({ bookId, question, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                    }, 50);
+                  }}
                >
                  <Bot className="w-3.5 h-3.5" />
                  問 AI
