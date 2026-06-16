@@ -14,7 +14,7 @@ import {
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
-  ClipboardList,
+  ClipboardList, ListChecks, Bookmark, Calendar, Bot, ImagePlus, Clipboard, Send, Eraser,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
