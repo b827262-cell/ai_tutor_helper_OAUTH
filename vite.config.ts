@@ -169,18 +169,62 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          // 將 React 相關庫分割到單獨的 chunk
-          'react-vendor': ['react', 'react-dom'],
-          // 將 TanStack Query 分割到單獨的 chunk
-          'query-vendor': ['@tanstack/react-query'],
-          // PDF 相關庫已改為動態 import，不需要手動分割
-          // 將 UI 組件庫分割到單獨的 chunk
-          'ui-vendor': ['lucide-react', 'streamdown'],
+        manualChunks(id) {
+          // React core
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+            return 'react-vendor';
+          }
+          // TanStack Query
+          if (id.includes('@tanstack/react-query') || id.includes('@trpc/react-query')) {
+            return 'query-vendor';
+          }
+          // UI icons
+          if (id.includes('lucide-react') || id.includes('streamdown')) {
+            return 'ui-vendor';
+          }
+          // PDF.js related
+          if (id.includes('pdfjs-dist') || id.includes('react-pdf')) {
+            return 'pdf-vendor';
+          }
+          // Large page components - force separate chunks
+          if (id.includes('/pages/TutorChat')) return 'page-tutor-chat';
+          if (id.includes('/pages/ChaptersTab')) return 'page-chapters-tab';
+          if (id.includes('/pages/TutorChatHelpers')) return 'page-tutor-helpers';
+          if (id.includes('/pages/AIClassroomTab')) return 'page-ai-classroom';
+          if (id.includes('/pages/InlineNotesTab')) return 'page-inline-notes';
+          if (id.includes('/pages/DrawingNotesTab')) return 'page-drawing-notes';
+          if (id.includes('/components/PdfViewer')) return 'comp-pdf-viewer';
+          if (id.includes('/components/SmartSolveTab')) return 'comp-smart-solve';
+          if (id.includes('/components/DrawingCanvas')) return 'comp-drawing-canvas';
+          if (id.includes('/components/ImageEditorModal')) return 'comp-image-editor';
+          if (id.includes('/pages/AdminSmartBooksBookEditor')) return 'page-admin-sb-book-editor';
+          if (id.includes('/pages/AdminSmartBooksChapterEditor')) return 'page-admin-sb-chapter-editor';
+          if (id.includes('/pages/AdminSmartBooksDialogs')) return 'page-admin-sb-dialogs';
+          if (id.includes('/pages/AdminSmartBooks')) return 'page-admin-smart-books';
+          if (id.includes('/pages/SmartBooksChapterLearning')) return 'page-sb-chapter-learning';
+          if (id.includes('/pages/SmartBooksBookTabs')) return 'page-sb-book-tabs';
+          if (id.includes('/pages/SmartBooksBookDetail')) return 'page-sb-book-detail';
+          if (id.includes('/pages/SmartBooks')) return 'page-smart-books';
+          if (id.includes('/pages/AdminAiQuestionBank')) return 'page-admin-ai-qbank';
+          if (id.includes('/pages/Chat')) return 'page-chat';
+          if (id.includes('/pages/AdminSmartSolve')) return 'page-admin-smart-solve';
+          if (id.includes('/pages/VideoCourse')) return 'page-video-course';
+          if (id.includes('/pages/AiQuestionPractice')) return 'page-ai-question-practice';
+          if (id.includes('/pages/AdminSmartBookUnitQA')) return 'page-admin-unit-qa';
+          if (id.includes('/pages/ExamQuestions')) return 'page-exam-questions';
+          if (id.includes('/pages/LectureMaterialsManagement')) return 'page-lecture-materials';
+          if (id.includes('/pages/AdminVideoCourse')) return 'page-admin-video-course';
+          if (id.includes('/pages/ExamPractice')) return 'page-exam-practice';
+          if (id.includes('/pages/TeacherLearningZone')) return 'page-teacher-zone';
+          if (id.includes('/pages/AdminAuditoryHall')) return 'page-admin-auditory';
+          if (id.includes('/pages/AdminQuestionManagement')) return 'page-admin-qm';
+          if (id.includes('/pages/QuestionEditor')) return 'page-question-editor';
         },
       },
+      // 限制並行處理數量，降低記憶體峰值
+      maxParallelFileOps: 1,
     },
-    chunkSizeWarningLimit: 1000,
+    chunkSizeWarningLimit: 2000,
   },
   server: {
     host: true,

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { VideoCourseEmbedded } from "@/pages/VideoCourse";
+const VideoCourseEmbedded = React.lazy(() => import("@/pages/VideoCourse").then(m => ({ default: m.VideoCourseEmbedded })));
 
 // ==================== AI 智能課堂 ====================
 type ClassroomPhase = "select" | "loading" | "teaching" | "quiz" | "feedback" | "summary" | "noData";
@@ -44,7 +44,9 @@ function LectureCourseTab({ subjectId, bookId, jumpTo, onJumpConsumed, onOpenHan
   // 將 jumpTo 傳給 VideoCourseEmbedded，跳轉完成後清除
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-      <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} onOpenHandwriting={onOpenHandwriting} />
+      <React.Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
+        <VideoCourseEmbedded subjectId={subjectId} bookId={bookId} jumpTo={jumpTo} onJumpConsumed={onJumpConsumed} onOpenHandwriting={onOpenHandwriting} />
+      </React.Suspense>
     </div>
   );
 }
