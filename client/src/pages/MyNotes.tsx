@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 // ─── 型別 ───────────────────────────────────────────────
 type MarkType = "highlight" | "color" | "underline" | "bold";
@@ -362,7 +363,7 @@ function HighlightedContent({
         }}
         style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}
       >
-        {renderSegments()}
+        {highlights.length > 0 ? renderSegments() : <MarkdownRenderer>{content}</MarkdownRenderer>}
       </div>
     </div>
   );
