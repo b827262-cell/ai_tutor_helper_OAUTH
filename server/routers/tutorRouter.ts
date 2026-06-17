@@ -43,6 +43,7 @@ import {
   examSourceQuestions,
   examSourceBookLinks,
   examSourceQuestionExcludes,
+  smartBookSavedMessages,
 } from "../../drizzle/schema";
 import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -1928,29 +1929,54 @@ export const tutorChatRouter = router({
       // 5b-2. 搜尋學員個人筆記（RAG）
       let notesContent = "";
       if (!isCasual) try {
-        const { savedNotes } = await import("../../drizzle/schema");
-        // 取該學員在此書本的所有筆記
+        // 取該學員在此書本的所有筆記（使用正確的 schema 表格名稱）
         const userNotes = await db
-          .select({ title: savedNotes.title, content: savedNotes.content, note: savedNotes.note, category: savedNotes.folderName })
-          .from(savedNotes)
-          .where(and(eq(savedNotes.userId, ctx.user.id), eq(savedNotes.bookId, input.bookId)))
-          .limit(100);
+          .select({
+            title: smartBookSavedMessages.title,
+            question: smartBookSavedMessages.question,
+            content: smartBookSavedMessages.content,
+            note: smartBookSavedMessages.note,
+            folderName: smartBookSavedMessages.folderName,
+          })
+          .from(smartBookSavedMessages)
+          .where(and(
+            eq(smartBookSavedMessages.userId, ctx.user.id),
+            eq(smartBookSavedMessages.bookId, input.bookId),
+            // 排除資料夾占位符
+            sql`${smartBookSavedMessages.content} != '__folder_placeholder__'`,
+          ))
+          .limit(200);
         if (userNotes.length > 0) {
-          const kwTokens = input.question.split(/[\s，。？！、：；,\.?!;（）「」【】]/).filter(k => k.length >= 2 && k.length <= 10);
-          const matchedNotes = userNotes.filter(n => {
-            const text = `${n.title ?? ''} ${n.content ?? ''} ${n.note ?? ''}`;
-            return kwTokens.some(k => text.includes(k));
-          }).slice(0, 3);
+          const kwTokens = input.question
+            .split(/[\s，。？！、：；,\.?!;(（）「」【】]/)  
+            .filter(k => k.length >= 2 && k.length <= 10);
+          // 比對所有欄位：title + question + content + note
+          const matchedNotes = userNotes
+            .map(n => {
+              const searchText = [
+                n.title ?? '',
+                n.question ?? '',
+                n.content ?? '',
+                n.note ?? '',
+              ].join(' ');
+              const score = kwTokens.filter(k => searchText.includes(k)).length;
+              return { ...n, score };
+            })
+            .filter(n => n.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 5);
           if (matchedNotes.length > 0) {
-            notesContent = "\n\n【學員個人筆記（與問題相關）】\n";
+            notesContent = "\n\n【📚 你的個人筆記（與此問題相關）】\n以下是你先前儲存的相關筆記，可作為回答參考：\n";
             for (const n of matchedNotes) {
-              notesContent += `\n📝 ${n.title ?? '（無標題）'}\n`;
-              if (n.content) notesContent += `   內容：${n.content.slice(0, 400)}\n`;
-              if (n.note) notesContent += `   個人筆記：${n.note.slice(0, 200)}\n`;
+              notesContent += `\n📝 **${n.title ?? '（無標題）'}**\n`;
+              if (n.question) notesContent += `   問題：${n.question.slice(0, 150)}\n`;
+              if (n.content) notesContent += `   AI 解釋：${n.content.slice(0, 500)}\n`;
+              if (n.note) notesContent += `   個人筆記：${n.note.slice(0, 300)}\n`;
             }
+            notesContent += `\n（以上為你的個人筆記，回答時請標示「📚 來自你的筆記」）\n`;
           }
         }
-      } catch { /* 筆記 RAG 搜尋失敗不影響主要回答 */ }
+      } catch (e) { console.error('[Notes RAG] 筆記搜尋失敗:', e); /* 筆記 RAG 搜尋失敗不影響主要回答 */ }
 
       // 5b-3. 擷取全文快取 context（當前頁 ± 1 頁，支援跨頁內容）
       let cachedPageContent = "";
@@ -3791,7 +3817,6 @@ export const tutorAdminRecordsRouter = router({
 });
 
 // ==================== 學習筆記本（收藏 AI 回覆）====================
-import { smartBookSavedMessages } from "../../drizzle/schema";
 export const savedNotesRouter = router({
   // 收藏一則 AI 回覆
   save: protectedProcedure
