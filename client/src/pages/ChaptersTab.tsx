@@ -364,6 +364,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [abcdDialogBtn, setAbcdDialogBtn] = React.useState<any>(null); // 目前對話中的按鈕
   const [abcdQuestionNum, setAbcdQuestionNum] = React.useState('');
   const [abcdAnswer, setAbcdAnswer] = React.useState('');
+  const [abcdQuestionContent, setAbcdQuestionContent] = React.useState(''); // 學生貼入的題目內容
+  const [abcdOcrLoading, setAbcdOcrLoading] = React.useState(false); // OCR 辨識中
   // 文字輸入對話框 state
   const [textDialogBtn, setTextDialogBtn] = React.useState<any>(null);
   const [textDialogInput, setTextDialogInput] = React.useState('');
@@ -373,6 +375,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
       setAbcdDialogBtn(btn);
       setAbcdQuestionNum('');
       setAbcdAnswer('');
+      setAbcdQuestionContent('');
     } else if (btn.inputType === 'text') {
       setTextDialogBtn(btn);
       setTextDialogInput('');
@@ -382,15 +385,24 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     }
   }
 
-  function buildAbcdPrompt(template: string, questionNum: string, answer: string): string {
+  function buildAbcdPrompt(template: string, questionNum: string, answer: string, questionContent?: string): string {
     // 其他選項：排除正確答案後的其他選項
     const allOptions = ['A', 'B', 'C', 'D'];
     const wrongOpts = allOptions.filter(o => o !== answer.toUpperCase());
     const wrongOptionsText = wrongOpts.length > 0 ? `以及為何 ${wrongOpts.join('、')} 是錯的？` : '';
-    return template
+    const base = template
       .replace(/\{questionNum\}/g, questionNum)
       .replace(/\{answer\}/g, answer)
       .replace(/\{wrongOptions\}/g, wrongOptionsText);
+    // 如果有題目內容，前置題目內容讓 AI 瞭解題目
+    if (questionContent?.trim()) {
+      return `【題目內容】
+${questionContent.trim()}
+
+【問題】
+${base}`;
+    }
+    return base;
   }
 
   function buildTextPrompt(template: string, userInput: string): string {
@@ -416,7 +428,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
 
   function handleAbcdConfirm() {
     if (!abcdQuestionNum || !abcdAnswer || !abcdDialogBtn) return;
-    const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+    const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
     setAbcdDialogBtn(null);
     sendCustomBtnPrompt(prompt);
   }
@@ -3071,6 +3083,44 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                       ))}
                     </div>
                   </div>
+                  {/* 題目內容（可選） */}
+                  <div>
+                    <div className="text-xs text-indigo-600 mb-1 flex items-center justify-between">
+                      <span>題目內容（可選）</span>
+                      {abcdOcrLoading && <span className="text-[10px] text-indigo-400 animate-pulse">✨ OCR 辨識中...</span>}
+                    </div>
+                    <textarea
+                      value={abcdQuestionContent}
+                      onChange={e => setAbcdQuestionContent(e.target.value)}
+                      placeholder="貼入题目文字，或截圖後 Ctrl+V 貼圖自動 OCR 辨識..."
+                      className="w-full h-20 text-xs p-2 rounded-lg border border-indigo-200 bg-white resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                      onPaste={e => {
+                        const items = Array.from(e.clipboardData?.items ?? []);
+                        const imgItem = items.find(i => i.type.startsWith('image/'));
+                        if (imgItem) {
+                          e.preventDefault();
+                          const file = imgItem.getAsFile();
+                          if (!file) return;
+                          setAbcdOcrLoading(true);
+                          compressImage(file, 1920, 0.8).then(dataUrl => {
+                            const base64 = dataUrl.split(',')[1];
+                            ocrImageMutation.mutate(
+                              { imageBase64: base64, bookTitle: selectedBook?.title },
+                              {
+                                onSuccess: (data) => {
+                                  if (data.text) setAbcdQuestionContent(data.text);
+                                  setAbcdOcrLoading(false);
+                                  toast.success('題目內容已自動辨識！');
+                                },
+                                onError: () => { setAbcdOcrLoading(false); }
+                              }
+                            );
+                          }).catch(() => setAbcdOcrLoading(false));
+                        }
+                      }}
+                    />
+                    <div className="text-[10px] text-indigo-400 mt-0.5">支援直接貼入文字，或截圖後 Ctrl+V 貼圖自動 OCR 辨識為文字</div>
+                  </div>
                   <button
                     className="w-full py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
                     disabled={!abcdQuestionNum || !abcdAnswer}
@@ -3085,7 +3135,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                         <button
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#10a37f] text-white text-[10px] font-medium hover:bg-[#0d8a6d]"
                           onClick={() => {
-                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                             window.open(`https://chat.openai.com/?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3096,7 +3146,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                         <button
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#4285f4] text-white text-[10px] font-medium hover:bg-[#3367d6]"
                           onClick={() => {
-                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                             window.open(`https://gemini.google.com/app?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3107,7 +3157,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                         <button
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#d97757] text-white text-[10px] font-medium hover:bg-[#c4633f]"
                           onClick={() => {
-                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                             window.open(`https://claude.ai/new?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3118,7 +3168,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                         <button
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-medium hover:bg-[#16213e]"
                           onClick={() => {
-                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                             window.open(`https://www.perplexity.ai/search?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3130,7 +3180,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                       <button
                         className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-600 text-[10px] font-medium hover:bg-indigo-50"
                         onClick={() => {
-                          const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                          const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                           navigator.clipboard.writeText(prompt).then(() => {
                             toast.success('已複製到剪貼簿，可貼到任何 AI！');
                           }).catch(() => {
