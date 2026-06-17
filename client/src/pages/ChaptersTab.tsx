@@ -1088,6 +1088,10 @@ ${base}`;
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const splitFileInputRef = useRef<HTMLInputElement>(null);
+  // AI 問答框貼圖 OCR 面板
+  const [chatOcrImage, setChatOcrImage] = useState<string | null>(null); // 貼入的圖片 base64
+  const [chatOcrText, setChatOcrText] = useState<string>(''); // OCR 辨識結果
+  const [chatOcrLoading, setChatOcrLoading] = useState(false); // OCR 辨識中
   const chatTextareaRef = useRef<HTMLTextAreaElement>(null);
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   // PDF 框選文字→問 AI popup
@@ -3223,6 +3227,85 @@ ${base}`;
             )}
             {/* 輸入區 */}
             <div className="p-3 border-t border-border flex-shrink-0">
+              {/* OCR 題目面板：貼圖後顯示辨識結果 + 外部 AI 按鈕 */}
+              {chatOcrImage && (
+                <div className="mb-2 rounded-xl border border-blue-200 bg-blue-50/60 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-blue-700 flex items-center gap-1">
+                      {chatOcrLoading ? (
+                        <><Loader2 className="w-3 h-3 animate-spin" /> OCR 辨識中...</>
+                      ) : (
+                        <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg> 題目已辨識，帶去外部 AI 詢問</>
+                      )}
+                    </span>
+                    <button
+                      className="text-[10px] text-blue-400 hover:text-blue-700"
+                      onClick={() => { setChatOcrImage(null); setChatOcrText(''); }}
+                    >✕ 關閉</button>
+                  </div>
+                  {/* 圖片預覽 */}
+                  <img src={chatOcrImage} alt="截圖" className="w-full max-h-32 object-contain rounded-lg border border-blue-200" />
+                  {/* 辨識文字（可編輯） */}
+                  {!chatOcrLoading && (
+                    <>
+                      <textarea
+                        className="w-full h-20 text-xs p-2 rounded-lg border border-blue-200 bg-white resize-none focus:outline-none focus:ring-2 focus:ring-blue-300"
+                        placeholder="OCR 辨識結果（可修改）..."
+                        value={chatOcrText}
+                        onChange={e => setChatOcrText(e.target.value)}
+                      />
+                      {/* 外部 AI 按鈕 */}
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#10a37f] text-white text-[10px] font-medium hover:bg-[#0d8a6d] disabled:opacity-50"
+                          disabled={!chatOcrText.trim()}
+                          onClick={() => window.open(`https://chat.openai.com/?q=${encodeURIComponent(chatOcrText.trim())}`, '_blank')}
+                        >
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.843-3.372L15.115 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.403-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z"/></svg>
+                          ChatGPT
+                        </button>
+                        <button
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#4285f4] text-white text-[10px] font-medium hover:bg-[#3367d6] disabled:opacity-50"
+                          disabled={!chatOcrText.trim()}
+                          onClick={() => window.open(`https://gemini.google.com/app?q=${encodeURIComponent(chatOcrText.trim())}`, '_blank')}
+                        >
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#fff"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff"/></svg>
+                          Gemini
+                        </button>
+                        <button
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#d97757] text-white text-[10px] font-medium hover:bg-[#c4633f] disabled:opacity-50"
+                          disabled={!chatOcrText.trim()}
+                          onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(chatOcrText.trim())}`, '_blank')}
+                        >
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-1.89-.17-.703-.194-.63-.485-.243-.703.17-.606.436-.388.461-.17.776.17 1.068.387 1.552.461 1.841.388 1.695.242h.34l.073-.17-.097-.194-.897-1.744-1.068-1.987-1.019-2.011-.824-1.889-.267-.8-.073-.752.17-.63.534-.485.752-.146.63.146.461.388.436.606.897 1.647.994 1.841 1.019 1.889.945 1.647.146.34.194-.024.073-.17V9.2l-.146-2.014-.097-2.11-.049-1.816.049-1.068.267-.873.582-.558.703-.146.776.17.509.485.34.727.049 1.019-.049 1.092-.146 2.014-.146 2.11v.34l.17.073.146-.097.994-1.647 1.068-1.841 1.019-1.744.897-1.38.679-.946.703-.461.8-.097.703.267.461.606.073.727-.17.703-.582.994-.897 1.55-1.019 1.816-.994 1.744-.146.388.073.146h.267l1.647-.267 1.914-.315 1.744-.194 1.068.024.8.243.558.485.194.703-.17.703-.461.509-.752.267-1.019.073-1.647-.024-2.11-.097h-.413l-.049.194.097.146 1.019 1.019 1.55 1.55 1.38 1.453.994 1.165.388.727.049.703-.267.606-.582.388-.703.049-.727-.267-.873-.703-1.38-1.38-1.55-1.647-1.165-1.26-.146-.194-.194.049-.073.17.388 1.938.315 2.014.17 1.647-.049 1.019-.267.8-.558.509-.727.146-.703-.194-.509-.509-.267-.8.049-1.019.315-2.014.267-1.938v-.267l-.17-.097-.146.097-2.647 4.72-.897 1.307-.8.727-.873.267-.776-.194-.582-.558-.146-.776.194-.727.461-.606z"/></svg>
+                          Claude
+                        </button>
+                        <button
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-medium hover:bg-[#16213e] disabled:opacity-50"
+                          disabled={!chatOcrText.trim()}
+                          onClick={() => window.open(`https://www.perplexity.ai/search?q=${encodeURIComponent(chatOcrText.trim())}`, '_blank')}
+                        >
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10zm-10-7v4.586l-3.293-3.293-1.414 1.414L11 11.414V17h2v-5.586l3.707-3.707-1.414-1.414L12 9.586V5h-2z"/></svg>
+                          Perplexity
+                        </button>
+                      </div>
+                      {/* 複製到剪貼簿 */}
+                      <button
+                        className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-blue-200 bg-white text-blue-600 text-[10px] font-medium hover:bg-blue-50 disabled:opacity-50"
+                        disabled={!chatOcrText.trim()}
+                        onClick={() => {
+                          navigator.clipboard.writeText(chatOcrText.trim()).then(() => {
+                            toast.success('已複製到剪貼簿，可貼到任何 AI！');
+                          }).catch(() => toast.error('複製失敗'));
+                        }}
+                      >
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                        複製題目文字（貼到任何 AI）
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
               {/* 待傳圖片預覽（緊貼輸入框上方） */}
               {splitPendingImages.length > 0 && (
                 <div className="mb-2 flex gap-2 flex-wrap">
@@ -3242,12 +3325,69 @@ ${base}`;
                   ref={chatTextareaRef}
                   className="flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                   rows={2}
-                  placeholder="問 AI 問題...（可直接框選 PDF 文字發問）"
+                  placeholder="問 AI 問題...（可直接框選 PDF 文字，或截圖後 Ctrl+V 貼圖）"
                   value={chatInput}
                   onChange={e => setChatInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSplitSend(); } }}
                   disabled={isAsking}
+                  onPaste={e => {
+                    const items = Array.from(e.clipboardData?.items ?? []);
+                    const imgItem = items.find(i => i.type.startsWith('image/'));
+                    if (imgItem) {
+                      e.preventDefault();
+                      const file = imgItem.getAsFile();
+                      if (!file) return;
+                      // 貼圖後先 OCR 辨識，再整理成題目式
+                      compressImage(file, 1920, 0.8).then(dataUrl => {
+                        setChatOcrImage(dataUrl);
+                        setChatOcrText('');
+                        setChatOcrLoading(true);
+                        const base64 = dataUrl.split(',')[1];
+                        ocrImageMutation.mutate(
+                          { imageBase64: base64, bookTitle: selectedBook?.title },
+                          {
+                            onSuccess: (data) => {
+                              setChatOcrText(data.text ?? '');
+                              setChatOcrLoading(false);
+                            },
+                            onError: () => {
+                              setChatOcrLoading(false);
+                              toast.error('OCR 辨識失敗');
+                            }
+                          }
+                        );
+                      }).catch(() => {
+                        // 壓縮失敗，用原始檔案
+                        const reader = new FileReader();
+                        reader.onload = ev => {
+                          const dataUrl = ev.target?.result as string;
+                          if (!dataUrl) return;
+                          setChatOcrImage(dataUrl);
+                          setChatOcrText('');
+                          setChatOcrLoading(true);
+                          const base64 = dataUrl.split(',')[1];
+                          ocrImageMutation.mutate(
+                            { imageBase64: base64, bookTitle: selectedBook?.title },
+                            {
+                              onSuccess: (data) => { setChatOcrText(data.text ?? ''); setChatOcrLoading(false); },
+                              onError: () => { setChatOcrLoading(false); toast.error('OCR 辨識失敗'); }
+                            }
+                          );
+                        };
+                        reader.readAsDataURL(file);
+                      });
+                    }
+                  }}
                 />
+                {/* 貼圖按鈕（觸控裝置用） */}
+                <button
+                  className="flex-shrink-0 w-8 h-8 rounded-xl border border-border text-muted-foreground flex items-center justify-center hover:bg-muted/50 disabled:opacity-50"
+                  title="上傳截圖（截圖後也可直接 Ctrl+V 貼入）"
+                  disabled={isAsking || splitPendingImages.length >= 2}
+                  onClick={() => splitFileInputRef.current?.click()}
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                </button>
                 <button
                   className="flex-shrink-0 w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center disabled:opacity-50"
                   onTouchEnd={(e) => { e.preventDefault(); handleSplitSend(); }}
